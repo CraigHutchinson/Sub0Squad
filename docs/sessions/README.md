@@ -47,7 +47,7 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 
 - [Resume the tier work](tier-work-resume.md) — hello world end to end, reasoned planner sizing, then T0 to T2 on the 35B. Start here for the tier work.
 
-- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — the migration plan. Phase 1 done bar its T0 check; next is the pin to v0.5.0 (one format, `%2F` revision names). Start here for the backbone work.
+- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — the migration plan. Phase 1 done bar its T0 check; next, ready to start, is the pin to v0.5.0 (one format, `%2F` revision names). Start here for the backbone work.
 
 - [Canvas reasoning workflow](canvas-reasoning-workflow.md) — measure structured thinking and design feedback from scratch checks.
 

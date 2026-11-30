@@ -1,6 +1,6 @@
 # Follow-up session: adopt Sub0Canvas as the squad's backbone (migration plan)
 
-Status: open (written 2026-11-23, brought up to date 2026-11-30). Phase 1 is done except its T0 check. Phase 2, the next Sub0Canvas tag, is next.
+Status: open (written 2026-11-23, brought up to date 2026-11-30). Phase 1 is done except its T0 check. Phase 2 can start: Sub0Canvas `v0.5.0` is tagged.
 Backlog: [layered document, the backbone](../BACKLOG.md#next-what-the-experiments-need). The library side, all in Sub0Canvas:
 [docs/BACKLOG.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/BACKLOG.md) item 2 (the release and this PR),
 [docs/INTEGRATION.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/INTEGRATION.md) (how a change reaches this repository, and the
@@ -17,25 +17,25 @@ on T0. Backbone mechanisms are built in Sub0Canvas, never here.
 | phase | what lands here | state |
 |---|---|---|
 | 1 | turn control and the reply applier move to the library; the pin is a tag | done 2026-11-23 (pin `v0.3.0`); the T0 check is open |
-| 2 | the one `layered-doc-1` format, `%2F` revision names, the changed API | **next**; waits on the Sub0Canvas v0.5.0 tag |
+| 2 | the one `layered-doc-1` format, `%2F` revision names, the changed API | **next**; ready to start (`v0.5.0`, 2026-11-30) |
 | 3 | the gate verdict through a per-attempt `Store`, then its log on disk | after phase 2 |
 | 4 | the orchestration layer, then a scheduler subscription | after phase 3 |
 | alongside | the job journal onto Sub0Fabric's log, behind an option | after Fabric's protocol and transports (Sub0Canvas backlog item 6) |
 
 ## What is known (checked 2026-11-30)
 
-- This repository's `main` (`5ebbf54`) pins Sub0Canvas `v0.3.0`. The newest Sub0Canvas tag is `v0.4.0`; there is no `v0.5.0` yet. Do not stop at
-  `v0.4.0`: the format changes after it, so go from `v0.3.0` to `v0.5.0` in one PR.
-- Sub0Canvas `main` (`f564bab`) is far past `v0.4.0`: the C++23 adoption, the one-format cleanup, a native block protocol, a Git browse session,
-  MSVC and Windows Clang builds. The squad consumes none of the new surfaces yet.
-- **This repository does not compile against Sub0Canvas `main`.** On a machine where `CPM_Sub0Canvas_SOURCE` points at a sibling checkout of `main`
+- This repository pins Sub0Canvas `v0.3.0`. **`v0.5.0` is tagged** (commit `b055a0b`; its full tier passed on Linux GCC and Clang and Windows MinGW).
+  Do not stop at `v0.4.0`: the format changes after it, so go from `v0.3.0` to `v0.5.0` in one PR.
+- Beyond what the squad needs, `v0.5.0` also carries the C++23 adoption, the one-format cleanup, a native block protocol, a Git browse session and local
+  MSVC and Windows Clang builds. The squad consumes none of the new surfaces yet. Its macOS build fails (not a platform this repository uses).
+- **This repository does not compile against Sub0Canvas `v0.5.0` or later.** On a machine where `CPM_Sub0Canvas_SOURCE` points at a sibling checkout of `main`
   (the owner's Windows machine sets it for the user), a fresh configure builds that checkout, not the pin. Until phase 2 lands, clear the variable
   for ordinary work here:
 
       CPM_Sub0Canvas_SOURCE= cmake --preset default
 
   An existing build directory keeps the cached value; reconfigure a fresh one, or pass `-DCPM_Sub0Canvas_SOURCE=` to drop it.
-- Measured by building `5ebbf54` against `f564bab` (MinGW GCC, Release, `-k 0`): configure passes and there are three compile errors. They are the
+- Measured by building `caaf489` (the code of `5ebbf54`) against the `v0.5.0` tag (MinGW GCC, Release, `-k 0`): configure passes and there are three compile errors. They are the
   first three rows of the table below. The build stops there, so **no test ran** against the new library.
 - The compiler finds only part of the work. The revision-file names change silently (the last rows).
 
@@ -49,11 +49,6 @@ the phase 2 pin, covering both phases, if the phase 1 pin was never measured; sa
 One `test_canvas_agent` failure in a first full run on 2026-11-23 was not captured and did not recur. If it returns, capture it.
 
 ## Phase 2: take Sub0Canvas v0.5.0
-
-### Before the pull request (in Sub0Canvas, backlog item 2)
-
-The tag needs the owner's go-ahead and one hosted full-tier run, including once the MSVC, macOS and sanitizer legs, which have never run.
-A branch here may be built and tested earlier against a sibling checkout, but never push a pin to a tag that is not on GitHub.
 
 ### The changes here
 
