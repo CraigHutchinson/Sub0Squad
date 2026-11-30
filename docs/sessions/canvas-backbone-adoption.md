@@ -1,75 +1,136 @@
-# Follow-up session: adopt Sub0Canvas as the squad's backend (backbone migration, phase 1)
+# Follow-up session: adopt Sub0Canvas as the squad's backbone (migration plan)
 
-Status: open (written 2026-11-23). Backlog: [layered document, the backbone](../BACKLOG.md#next-what-the-experiments-need). Design: Sub0Canvas
-`docs/PLAN.md` (phase 1, section 5 "Across repositories"), `docs/BACKBONE.md` section 8 (how the squad's pieces become layers and adapters),
-`docs/INTEGRATION.md` (how a change reaches this repository).
+Status: open (written 2026-11-23, brought up to date 2026-11-30). Phase 1 is done except its T0 check. Phase 2, the next Sub0Canvas tag, is next.
+Backlog: [layered document, the backbone](../BACKLOG.md#next-what-the-experiments-need). The library side, all in Sub0Canvas:
+[docs/BACKLOG.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/BACKLOG.md) item 2 (the release and this PR),
+[docs/INTEGRATION.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/INTEGRATION.md) (how a change reaches this repository, and the
+full "v0.5.0 breaking" list), [docs/BACKBONE.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/BACKBONE.md) sections 8 (how the
+squad's pieces become layers) and 10 (slices), [docs/MOCK_SQUAD.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/MOCK_SQUAD.md)
+section 7 (what the mock squad found for this repository).
 
 ## Goal
 
-Make Sub0Canvas the one home of the canvas backend this repository uses: the reply applier and turn control move out of Sub0Squad, the pin moves to
-a release tag, and the squad's copies are deleted. This is the first step of Sub0Canvas's phase 1 and the base every later backbone slice lands on
-(B0's format revision, then the per-attempt store). Behaviour must not regress on the squad's tests or on T0. Do not build backbone mechanisms
-(events, inboxes, claims) here: they are Sub0Canvas slices and arrive as pin bumps.
+Sub0Canvas is the one home of the canvas backend this repository uses. It arrives in phases, each a pull request that bumps the pin to a release tag,
+adds the squad's side behind an option where behaviour could change, and carries its own evidence. Behaviour must not regress on the squad's tests or
+on T0. Backbone mechanisms are built in Sub0Canvas, never here.
 
-## What is known (checked 2026-11-23)
+| phase | what lands here | state |
+|---|---|---|
+| 1 | turn control and the reply applier move to the library; the pin is a tag | done 2026-11-23 (pin `v0.3.0`); the T0 check is open |
+| 2 | the one `layered-doc-1` format, `%2F` revision names, the changed API | **next**; waits on the Sub0Canvas v0.5.0 tag |
+| 3 | the gate verdict through a per-attempt `Store`, then its log on disk | after phase 2 |
+| 4 | the orchestration layer, then a scheduler subscription | after phase 3 |
+| alongside | the job journal onto Sub0Fabric's log, behind an option | after Fabric's protocol and transports (Sub0Canvas backlog item 6) |
 
-- **Both trees are clean on `main` and pushed.** Sub0Canvas: `ctest --preset full` 8/8, `npm test` 40/40. Sub0Squad: `ctest` 47/47.
-- **The pin** is the commit `fcaa76c` in `cmake/dependencies.cmake`, past the last tag `v0.2.1`. Sub0Canvas has 41 commits since `v0.2.1`; the
-  library ones since the pin only switch its tests to Sub0Platform's shared helper.
-- **Sub0Squad still carries its copies**, which Sub0Canvas took over on 2026-11-18 (its RESUME, "Known gaps"):
-  - `include/sub0squad/turn_control.hpp` and `src/turn_control.cpp` (Canvas: `lib/include/sub0canvas/turn_control.hpp`);
-  - `applyCanvasReply` and `applyAsTransactions` in `src/canvas_agent.cpp` (declared in `src/agent_impl.hpp`; Canvas: `applyReply` and
-    `applyReplyText` in `canvas.hpp`). Used by `canvas_agent.cpp`, `blocks.cpp`, `llm_agent.cpp` and `tests/test_blocks.cpp`.
-- **The copies have drifted: the squad's are newer.** Since the move the squad added, in turn control:
-  - `Runaway::detail` (what repeated), used for the thinking-loop carry-over (`canvas_agent.cpp` around line 812, `daemon_governance.cpp:129`);
-  - `endsInsideBlock(text)`, the half-written cut-off check (`canvas_agent.cpp:398`).
-  These go to Sub0Canvas first, or the squad loses them. Diff again before starting: other T0 work may have touched them since.
-- **One intended behaviour change.** Canvas's `applyReply` makes all-or-nothing atomic (a refusal leaves the canvas exactly as it was, whole files
-  written earlier in the reply included). The squad's copy can leave whole files written before a later refusal. The partial path matches.
-- **Sub0Canvas's owner decisions** (its `PLAN.md` section 3): O1, the v0.3.0 release, was approved 2026-11-23; O2-O13 are still open. This step needs
-  only O1.
+## What is known (checked 2026-11-30)
 
-## Steps
+- This repository's `main` (`5ebbf54`) pins Sub0Canvas `v0.3.0`. The newest Sub0Canvas tag is `v0.4.0`; there is no `v0.5.0` yet. Do not stop at
+  `v0.4.0`: the format changes after it, so go from `v0.3.0` to `v0.5.0` in one PR.
+- Sub0Canvas `main` (`f564bab`) is far past `v0.4.0`: the C++23 adoption, the one-format cleanup, a native block protocol, a Git browse session,
+  MSVC and Windows Clang builds. The squad consumes none of the new surfaces yet.
+- **This repository does not compile against Sub0Canvas `main`.** On a machine where `CPM_Sub0Canvas_SOURCE` points at a sibling checkout of `main`
+  (the owner's Windows machine sets it for the user), a fresh configure builds that checkout, not the pin. Until phase 2 lands, clear the variable
+  for ordinary work here:
 
-1. **Sub0Canvas: upstream the drift.** Add `Runaway::detail` and `endsInsideBlock` to `turn_control`, each with a test in `test_turn_control` and a
-   requirement row (R-TURN in `docs/REQUIREMENTS.md`). Diff both copies of `turn_control` and the reply applier once more, until nothing remains
-   that only the squad has.
-2. **Release v0.3.0** (Sub0Canvas `PLAN.md` O1). **The owner approved it on 2026-11-23**, once step 1 is in and both suites are green. Push the tag; the
-   full CI tier runs on it, and it must pass before the pin moves.
-3. **Sub0Squad: adopt.** Bump the pin to the tag. Include `sub0canvas/turn_control.hpp`, replace `applyCanvasReply` / `applyAsTransactions` with
-   `applyReply` / `applyReplyText`, and delete the copies and their declarations. Keep `test_blocks`' recorded replies running against the new pin.
-   Drop squad tests only where Sub0Canvas's `test_replies` / `test_turn_control` now hold the same case.
-4. **Check for regressions.** Run `ctest` (quick, then full) and the pre-push gate. Then run a short T0 run on the simple profile, on cases that
-   exercise refusals and cut-offs (`half-written`, `undeclared-member`; `validation/tiers/run_t0.sh`, one loop at a time), and compare with the
-   last cohort. Any difference is the atomicity change or a bug: record which.
-5. **Then the next slices, each its own pin bump:** B0's format revision (Sub0Canvas `docs/sessions/b0-format-catch-up.md`: the producer here
-   writes item `id`, `column`, `layerMeta`, per-turn events), then the per-attempt store (O10, after the owner answers).
+      CPM_Sub0Canvas_SOURCE= cmake --preset default
+
+  An existing build directory keeps the cached value; reconfigure a fresh one, or pass `-DCPM_Sub0Canvas_SOURCE=` to drop it.
+- Measured by building `5ebbf54` against `f564bab` (MinGW GCC, Release, `-k 0`): configure passes and there are three compile errors. They are the
+  first three rows of the table below. The build stops there, so **no test ran** against the new library.
+- The compiler finds only part of the work. The revision-file names change silently (the last rows).
+
+## Phase 1 remainder: the T0 check (owner-run)
+
+Run a short T0 on the simple profile, on the cases that exercise refusals and cut-offs (`half-written`, `undeclared-member`;
+`validation/tiers/run_t0.sh`, one loop at a time), and compare with the last cohort. The one intended change is that the library's `applyReply` is
+all-or-nothing (a refusal leaves the canvas as it was). Any other difference is a bug: record which. It needs the shared engine. It may be run once on
+the phase 2 pin, covering both phases, if the phase 1 pin was never measured; say so in the outcome, because a difference then has two causes.
+
+One `test_canvas_agent` failure in a first full run on 2026-11-23 was not captured and did not recur. If it returns, capture it.
+
+## Phase 2: take Sub0Canvas v0.5.0
+
+### Before the pull request (in Sub0Canvas, backlog item 2)
+
+The tag needs the owner's go-ahead and one hosted full-tier run, including once the MSVC, macOS and sanitizer legs, which have never run.
+A branch here may be built and tested earlier against a sibling checkout, but never push a pin to a tag that is not on GitHub.
+
+### The changes here
+
+| where | today | becomes |
+|---|---|---|
+| `src/canvas_agent.cpp:434` | `layeredJson(calls, files, revisions, blockIndex, {{"issues", issues}})` | fill a `SnapshotSpec` (`turn`, `files`, `revisions`, `layers`), set `layerMeta["issues"] = issuesLayerMeta()`, keep `eventsFrom` and a `std::set<std::string> textsCarried` for the attempt beside `blockIndex` (set `eventsFrom` to the events earlier turns wrote, then advance it), call `layeredJson(spec, blockIndex)` |
+| `src/blocks.cpp:122` | `applyEdits(text, c.base, allowed, err)` | returns `std::expected`; the reason is `.error()` |
+| `src/llm_agent.cpp:325` | `applyEdits(asEdits, currentFiles, allowed, conflictError)` | the same |
+| `src/canvas_agent.cpp:240` (`persistCanvas`) | writes `canvas/<path with / as _>.rN` | `canvas/` + `revisionFileName(path, revision)` (`%` as `%25`, `/` as `%2F`; the `_` form made `src/a_b.cpp` and `src_a/b.cpp` one name) |
+| `src/fork.cpp:505` | rebuilds the `_` name to restore a removed section from an earlier attempt | `revisionFileName`. **Compiles either way; missed, it silently restores nothing** |
+| `web/portal.js:495` (`revPath`) and the comment at `:425` | builds the `_` name | encode `%` first, then `/` (`replace(/%/g,'%25').replace(/\//g,'%2F')`). The page already passes the name through `encodeURIComponent` and the server decodes once; check that with a test |
+| `tests/test_fork.cpp`, `tests/test_canvas_agent.cpp`, `tests/test_executors.cpp`, `tests/test_nearpass.cpp`, `tests/portal_page_test.js` | read or write `src_calc.cpp.rN`, `calc_engine.py.rN` | the new names; the checks on `layers/turn-N.json` follow the new shape |
+| `cmake/dependencies.cmake` | `GIT_TAG v0.3.0` and its comment | `v0.5.0` |
+| `docs/CANVAS.md`, `docs/LAYERED_DOCUMENT.md`, the comment in `src/agent_impl.hpp:71` | describe the old names and shape | the new ones |
+
+What else the format changes: each turn file carries only its own events (from `eventsFrom`), and each text once per attempt, in a `texts` table, by
+content id. A consumer of `layers/` must read the turns in order. The Sub0Canvas viewer reads only this shape, so **attempts written before this PR
+no longer open in it**; keep `v0.3.0`'s viewer if an old run must be opened. Issue item keys (`issues/<kind>/<hex>`) are derived differently:
+do not compare a stored key across the pins.
+
+The other removed symbols in the "v0.5.0 breaking" list have no use here (searched 2026-11-30: no include of the store, inbox, claims, session, view,
+query or resolver headers). `CanvasChange` gained a `spans` member and `Canvas` behaviour around multi-operation transactions changed with it: this
+compiles, so `test_blocks`' recorded replies and `test_canvas_agent` are what must show nothing moved. The floor is GCC 14.
+
+### Evidence
+
+- `ctest` full and the pre-push gate, on a fresh build against the tag **with `CPM_Sub0Canvas_SOURCE` cleared**. Run the portal page test, and open
+  one canvas attempt in the portal to see its revisions load.
+- `test_blocks`' recorded replies unchanged.
+- One real attempt's `layers/` opens in the Sub0Canvas viewer, and *Trace across turns* follows an issue by `id`.
+- When what a model sees changes, a T0 A/B with an off arm, 5 or more runs per arm (Sub0Canvas `docs/INTEGRATION.md`). The format change alone does
+  not change a prompt; show that with the rendered messages.
+- Owner-run: capture a real attempt with compiler diagnostics at several places, written by the new writer. It replaces the converted
+  `fixtures/golden` in Sub0Canvas (R-U1-4).
+- Run the PR with real review comments on real lines and do not squash them away: Sub0Canvas uses these PRs as data for its GitHub view.
+
+## Phases 3 and 4: the store, then orchestration
+
+In this order, each its own PR and pin bump, each behind an option that is off by default (Sub0Canvas `docs/BACKBONE.md` section 8):
+
+1. The canvas loop builds its verdict through a `Store` with a `MemoryLog` per attempt. Check: `test_canvas_agent` and `test_blocks` unchanged and the
+   verdict text byte-identical over the recorded replies (0 changed bytes, option on).
+2. The store's log is written to the attempt directory beside `layers/`.
+3. The daemon writes the orchestration layer (one item per workflow node); the portal and the viewer read it. The journal stays the truth for job state.
+4. Only then may a scheduler subscription replace a direct call.
+
+Fork executor, later: write claims per section, a seeded conflict refused with the holder named (B3). Which loop parts should become library code is
+open: Sub0Canvas `docs/MOCK_SQUAD.md` sections 6 and 7.
 
 ## Done means
 
-Sub0Squad pins a Sub0Canvas release tag and holds no copy of turn control or the reply applier (`grep -rn applyCanvasReply src include` is empty).
-Both suites are green, and a T0 check on the new pin matches the last cohort or its differences are explained. Sub0Canvas's RESUME no longer
-lists the copies as a known gap. This brief has an Outcome.
+- Phase 1: this repository pins a release tag and holds no copy of turn control or the reply applier (true today:
+  `grep -rn applyCanvasReply src include` is empty), and the T0 check matches the last cohort or its differences are explained.
+- Phase 2: the pin is `v0.5.0`; a fresh build against the tag is green; no `_` revision name is written or read (`fork.cpp` and the portal
+  included); the evidence above is in the PR and in [LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md), every regression named; Sub0Canvas's backlog
+  item 2 is closed in a change there.
+- Phases 3 and 4: each step's check passes with its option on, and nothing changes with it off. When phase 2 closes, move these two phases to a brief
+  of their own if they have grown.
 
 ## Environment and constraints
 
 Windows host. Sub0Squad: MinGW dev tree `out/build/mingw-dev`; the pre-push hook builds `out/build/default`, and a running daemon or portal exe
 locks it. Sub0Canvas: `cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++`, `ctest --preset quick|full`,
-`npm test`. Both: `export CPM_SOURCE_CACHE='D:\Craig\GitHub\Sub0Squad\out\cpm-cache'`. A change to the library is made in Sub0Canvas first, then
-the pin is bumped here. The owner's rules: [STATUS.md](../STATUS.md) section 6 and Sub0Canvas `AGENTS.md` ("Rules"). In particular: commit as
-you go, confirm before pushing or tagging, and never skip hooks.
+`npm test`. Both may share one `CPM_SOURCE_CACHE`. A change to the library is made in Sub0Canvas first, then the pin is bumped here. The owner's
+rules: [STATUS.md](../STATUS.md) section 6 and Sub0Canvas `AGENTS.md` ("Rules"). In particular: commit as you go, confirm before pushing or tagging,
+and never skip hooks.
 
-## Outcome (2026-11-23)
+## Outcome, phase 1 (2026-11-23)
 
-Steps 1-3 done, step 4 partly. Sub0Canvas `8bf7024` upstreamed `Runaway::detail` and `endsInsideBlock` (R-TURN-6, R-TURN-7); v0.3.0 is tagged and its full CI tier
-passed. Sub0Squad now pins `v0.3.0`, holds no copy of turn control or the reply applier (`grep -rn applyCanvasReply src include` is empty), and
-`test_blocks` keeps its recorded replies and drops only turn-control checks Sub0Canvas's `test_turn_control` holds. `Runaway` declares `detail` after `keep`,
-the squad's order; its one positional call site now uses designated initialisers.
+Sub0Canvas `8bf7024` upstreamed `Runaway::detail` and `endsInsideBlock` (R-TURN-6, R-TURN-7); v0.3.0 is tagged and its full CI tier passed. This
+repository pins `v0.3.0`, holds no copy of turn control or the reply applier, and `test_blocks` keeps its recorded replies and drops only
+turn-control checks Sub0Canvas's `test_turn_control` holds. `Runaway` declares `detail` after `keep`, the squad's order; its one positional call
+site now uses designated initialisers. These commits are on `main`.
 
-Checked: `ctest` 47/47 on a fresh build against the tag with `CPM_Sub0Canvas_SOURCE` cleared (`out/build/pin`); 47/47 and quick 15/15 on the dev tree; layering and
-test-coverage checks pass. One `test_canvas_agent` failure in a first full run was not captured and did not recur (suspected load; watch it).
+Checked then: `ctest` 47/47 on a fresh build against the tag with `CPM_Sub0Canvas_SOURCE` cleared (`out/build/pin`); 47/47 and quick 15/15 on the
+dev tree; layering and test-coverage checks pass.
 
-Not done: the T0 comparison (`half-written`, `undeclared-member` on the simple profile). The shared engine on port 8092 was not running and real-model runs
-are not for agents (STATUS.md section 7); the owner or a session that holds the engine runs it and records which differences are the atomicity change. The
-brief's mentions of `daemon_governance.cpp:129` and of which files use which applier were wrong: the former is `RequestRecord::detail`; `llm_agent.cpp` and
-`planner.cpp` use `applyAsTransactions`, `blocks.cpp` and `canvas_agent.cpp` use `applyCanvasReply`. Not pushed.
+Not done: the T0 comparison (above). The first version of this brief was wrong in two places: `daemon_governance.cpp:129` is
+`RequestRecord::detail`, and `llm_agent.cpp` and `planner.cpp` used `applyAsTransactions` while `blocks.cpp` and `canvas_agent.cpp` used
+`applyCanvasReply`.

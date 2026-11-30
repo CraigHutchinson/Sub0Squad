@@ -47,7 +47,7 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 
 - [Resume the tier work](tier-work-resume.md) — hello world end to end, reasoned planner sizing, then T0 to T2 on the 35B. Start here for the tier work.
 
-- [Adopt Sub0Canvas as the backend](canvas-backbone-adoption.md) — backbone migration phase 1: upstream the drifted turn control, release v0.3.0, drop the squad's copies. Start here for the backbone work.
+- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — the migration plan. Phase 1 done bar its T0 check; next is the pin to v0.5.0 (one format, `%2F` revision names). Start here for the backbone work.
 
 - [Canvas reasoning workflow](canvas-reasoning-workflow.md) — measure structured thinking and design feedback from scratch checks.
 
@@ -59,7 +59,7 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 | [platform-unification.md](platform-unification.md) | Sub0Platform (github.com/CraigHutchinson/Sub0Platform): Python package live; Sub0Squad's C++ move done 2026-11-19; the other repositories and the owner's decisions open | 2026-11-17 |
 
 Elsewhere: Sub0LlmEngine's `docs/sessions/` has the brief for isolating the Qwen3.8-27B UD-IQ3_XXS CUDA fault.
-Sub0Canvas's `docs/sessions/` has the canvas briefs (S0 scale harness, B0 format catch-up, G1 git history); work that reaches this repository arrives as a pull request bumping its pin.
+Sub0Canvas's `docs/sessions/` has the canvas briefs; work that reaches this repository arrives as a pull request bumping its pin.
 
 ## Done
 
