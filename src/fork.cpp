@@ -192,7 +192,10 @@ std::string applySectionSignature(const std::string& textIn, const std::string& 
         }
         return out;
     }
-    const bool script = path.size() > 3 && (path.compare(path.size() - 3, 3, ".js") == 0 || path.compare(path.size() - 4, 4, ".mjs") == 0);
+    // a page's inline script is script (the C++ layout put each function's brace on its own line, a language-by-extension fault like the skeleton's)
+    const auto dot = path.rfind('.');
+    const std::string ext = dot == std::string::npos ? std::string{} : path.substr(dot);
+    const bool script = ext == ".js" || ext == ".mjs" || ext == ".cjs" || ext == ".html" || ext == ".htm";
     const auto brace = text.find('{');
     // Whether what precedes the first brace is the model's own declaration (it holds a parameter list); if not, the reply is a body alone.
     const bool declared = brace != std::string::npos && text.substr(0, brace).find('(') != std::string::npos;
