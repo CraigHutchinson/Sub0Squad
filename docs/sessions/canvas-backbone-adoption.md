@@ -159,6 +159,8 @@ pass). A rung that fails is a finding: its mend goes to the phase or library tha
 
 Only after these pass is assembly considered again, then L5 of the fixture ladder (the browser OS).
 
+**Evidence before the scripted rungs (local2, 2026-12-01; real model, not a rung).** Forked sections wrote a whole HTML page: 37 sections landed, none refused, no conflicts and no lost edits, and the item passed its gate. The page did not parse (the outline's forward declarations and a C++ include line were kept) and was blank when repaired, so S1 stays to be run, now with two known faults to expect (GW23). Its outline step had been cut off at a fixed 1,500 tokens in four of its attempts; the sixth attempt's second try passed. The outline-then-delegate workflow for a page is parked as GW24.
+
 **Push-back from the planner** (GW22) is separate from the file question and part of "every flow is two-way": a planner that cannot meet a requirement says which,
 why and what it proposes; the owner answers; nothing is dropped without a record.
 

@@ -59,9 +59,16 @@ compare directly with later ones. Its "single script" gets no special building y
 
 **Where the 2026-12-01 browser OS test stands:** no deliverable yet. Three hosted-bridge runs found harness faults (the last two: a one-line stub made an
 unsatisfiable section declaration; a plan size limit refused all 8 planner turns), each fixed with a test. A first run on the local engine (Inkling 2 Mini,
-one slot; run data under `out/`, not committed) planned on its second planner job and was still building when this was written; what it had shown is in the unified workflow's
+one slot; run data under `out/`, not committed) planned on its second planner job and was cancelled; what it had shown is in the unified workflow's
 section 2 (the run's 24,000 tokens never reached the planner, which capped replies at 7,000 then 3,500; READ requests the planner does not offer; testers that
 could not read the module they test).
+
+**The second local run ("local2", the earlier request, code `fa812d0`, owner-cancelled after about 220 minutes)** planned 20 items in 14 minutes; 19 were
+accepted, the file manager was not, and integration never ran. **The page does not work:** its accepted `index.html` still holds the outline's forward
+declarations (`function openApp(appId);`) and a C++ `#include` line, so it fails to parse; with those removed it parses but is blank (an empty style block, nothing
+called at load); its gate passed on word checks. What it showed, as rows: GW23 (the outline's fixed 1,500-token limit, the C++-style expansion of a page's outline,
+a gate that never parses the script), GW24 (the outline-then-delegate workflow for a page, parked), GW25 (a developer's concern reaches no one; conflicting
+accepted test suites). A record (the squad's state, the merged project, the checks, screenshots) is kept locally, outside the repository.
 
 **The next milestone is the Canvas backbone (owner, 2026-12-01)** ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md)), **which
 includes the Canvas viewer as the backbone of the portal view**. The viewer part is designed as the front door
