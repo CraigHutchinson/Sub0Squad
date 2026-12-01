@@ -1,10 +1,110 @@
 # Backlog
 
-Work that is understood but not done, in three horizons. Updated 2026-11-23. Each item names where its design lives. The focus is the proving sandbox: every
+Work that is understood but not done, in three horizons. Updated 2026-12-01. Each item names where its design lives. The focus is the proving sandbox: every
 change to how the squad works is an experiment on the local engine, with a hypothesis, a fixture and an A/B on the same seeds
 ([EXPERIMENTS.md](EXPERIMENTS.md)). What is done is in [STATUS.md](STATUS.md); the older backlog is in git ([ARCHIVE.md](ARCHIVE.md)).
 **Resuming the tier work?** [RESUME.md](RESUME.md) (2026-11-23) is where it stands and what comes next; the brief is
 [sessions/tier-work-resume.md](sessions/tier-work-resume.md).
+
+## Next priority: no project-specific assumptions, a reported parallelism ceiling, a safer daemon workflow (owner, 2026-12-01)
+
+Brief: [sessions/generic-harness.md](sessions/generic-harness.md) (it quotes the owner). Starts after the 2026-12-01 web harness work lands.
+
+## Soft faults, kept work and ongoing planning (owner, 2026-12-01)
+
+> Lets also allow for repeated failures to allow soft-faults to pass through so they can be addressed in a follow up so for example the pack() issue could be
+> explicitly ignored - and potentially resolve at the next step or kept as a deficiency for follow up manager/architecture/planner update. The effectiveness of
+> work is a critical lever - discarding done work is a failure of the harness, especially when its over small matters such as this. Make a detailed opus review
+> and consolidation plan as to how to support this. Consider if a new canvas layer could accommodate recording these issues etc. Also note the intent was that
+> planning is an iterative thing that should be ongoing, evolved, the development itself is a form of planning also, so planning via actual code is the strong
+> form of the architectural design. The system should encourage modularisation, and shared components and dependency ordering - so for example if a test
+> feature could be utilised to make other/all later work better the common blocks should be passed back upto a planning/manager to consider a reshape etc. The
+> Squad shall be a SCRUM like team of experts etc.
+
+The pack() issue: the harness made a wrong section declaration from a one-line stub, then refused every reply against it until the run's call budget was gone
+(fixed the same day; the point is that the work should have been kept and the fault recorded). Design (Opus):
+[sessions/living-delivery.md](sessions/living-delivery.md), for the owner's review.
+
+## Who waives a fault: a model arbitrator, self-healing by default (owner, 2026-12-01)
+
+> Who can waive a fault - the fault, where it is from a plan an agent planner made a mistake and worker cannot satisfy needs no user-validation to waive - We
+> should have a model oversee as an arbitrator on the fault with the planning excerpt, and the issue as input - so that the workflow should be self healing by
+> default. Where a heal is not viable and keeps reoccurring the arbitration could then escalate.
+
+Design: [sessions/living-delivery.md](sessions/living-delivery.md) section 3.6.
+
+## Micro-delegation: hello world as the proving ground for splitting (owner, 2026-12-01)
+
+> We could also consider that the Hello World sample could be panellised via micro-delegation of work. So for example one agent writes the `int main(){}` one
+> writes the `str = "Hello World", one job writes the "return ..." etc. This is an extreme, fragmented, fast case of what actually occurs in a larger project -
+> so getting the delegation/split/canvas workflow working at this fine/small case could infact be a valid proving ground. This would need introducting a
+> lever/slider a system promp level for size-delegation. This would normally be auto-derived by a plan agent but the lever could be pushed for the test towards
+> the point of considering delegation on a line-by-line basis, and in some places to parts of a line which is semantically the same just this actually could
+> flag some early deficiencies.
+
+The delegation lever is normally derived by the planner (hello world: justified serial) and pushed by hand for the proving test. Design: with the soft-fault
+plan, [sessions/living-delivery.md](sessions/living-delivery.md).
+
+## Make it easy to switch between a hosted and a local engine (owner, 2026-12-01)
+
+Today a switch means editing a long `--engine` line in an uncommitted run script, starting or stopping the bridge by hand, and remembering what leaves the
+machine. Wanted: named engine profiles chosen with one word (a hosted-model bridge, a local server), each carrying its URL, model, context, slots and
+whether prompts leave the machine; a preflight that checks the engine answers and says which one a run will use. With "Engine telemetry for any inference
+option" below, and brief [sessions/generic-harness.md](sessions/generic-harness.md) part C.
+
+## Planning adds detail by dividing the work (owner, 2026-12-01)
+
+With the parallelism theme. A planner turn of the 2026-12-01 browser OS run was sent back with "the plan is 16437 bytes; keep it under 16000 (short cards,
+one-line examples, no filler)". The limit is meant to make the planner split the work, but as worded it asks for less text: it is unclear whether the next turn
+divided anything or only abbreviated and lost detail. **Goal:** more detail through modularisation, delegation and division: an architectural plan divided into
+many small work plans, each with MORE detail, owned by focused experts who collaborate.
+* No hard-coded numeric boundaries. A per-plan size, as a token count, is a configurable lever that REQUESTS a division or modularity pass.
+* An A/B shootout of planning shapes: one monolith, parallel plans, and architectural blocks (a precursor to reason over, not necessarily parallel).
+* The harness's division workflows must raise the overall level of detail. Token count can reward repetition, so a codified harness consolidates all the
+  plans, removes duplication and infers how much of the detail is new.
+
+Design (Opus): [sessions/plan-decomposition.md](sessions/plan-decomposition.md), for the owner's review.
+
+**Related, seen the same day:** the first OS plan had no item writing the page, and the planner believed it had one slot because only llama-server reports
+slots, then spent every turn on an unreachable speedup bar. Both fixed (the bar is now at most 0.75 per slot, none on one slot). Whether 2.0 is the right bar
+is open. **The item limit is removed** (owner, the same day: more division is wanted): the 8-item check, the 32-item and 8-stub limits in validation, and the
+prompt's "at most 8", "more than 6 is cut off" and "few items".
+
+## The web harness and a large web request (seen 2026-12-01, a hosted model)
+
+The harness could build only its own calculator. Fixed that day, each with a test: the integrator's serve check named the calculator's modules; every web
+workspace held the calculator's stubs and a fake DOM that knew its three fields (now a generic one, and the calculator's stubs are its blueprint's); a request
+that only MENTIONED a calculator got the calculator blueprint; a non-ASCII request was refused on Windows; a web plan could have no item writing the page; a
+one-line stub became the section declaration `export function pack() { return ''; } {`, which no reply could repair. **Open:**
+* The browser OS request has not produced a deliverable yet. Re-run it (the owner asks for each hosted run).
+* A single-file deliverable: modules pass their gates and nothing inlines them ([sessions/plan-decomposition.md](sessions/plan-decomposition.md)).
+* **The plan size limit is removed** (the owner saw it): the fourth OS run's 8 planner turns were all refused for that one problem. The plan shrank from
+  20,504 to 19,026 bytes over turns 2 to 4, partly by deleting lines, then came back essentially unchanged until the turns ran out. The planner prompt still
+  names reply and card sizes; a token lever that asks for DIVISION is [sessions/plan-decomposition.md](sessions/plan-decomposition.md).
+
+## Engine telemetry for any inference option (owner, 2026-12-01)
+
+The portal's Engines panel must be extensible: it reports llama-server only, and many inference options are to be considered. **Today** it is llama.cpp
+throughout: `src/portal_sampler.cpp` reads `/slots`, `/props` and `/v1/models`; the snapshot it publishes is built from slots; `web/portal.js` draws a slot table
+and says "No llama-server found yet"; `engineSlots` (`engine.hpp`, used to size a plan) reads `/slots` too. Any other engine answers HTTP 404 and shows as
+"unreachable" although it is serving (the hosted-model bridge on 2026-12-01).
+
+**Proposed shape** (for review, not yet decided):
+* **One neutral snapshot, every part optional:** the adapter's name, health, model identity, requests running and waiting, capacity, token rates, units of
+  concurrency (llama.cpp's slots are one kind), cost and call limits, and **whether prompts leave the machine**. The panel draws what is reported and says
+  "not reported" for the rest; it never shows a zero for an unknown.
+* **A floor that needs no server API:** the squad's own client sees every request, so health, requests in flight, token rates and time to first token can be
+  measured for any OpenAI-compatible engine. An engine with no adapter shows these instead of "unreachable".
+* **Adapters add what only the server knows**, behind one interface (probe, sample, capacity), chosen by a profile key such as `telemetry=` with a probe as the
+  default. Not `kind=`: that key says who starts the server. llama.cpp is the first adapter, moved as it is.
+* **The same adapter answers capacity** ("Engine capacity discovery" below), so planning and the portal cannot disagree.
+* **The off-machine fact feeds the ledger**, which today calls any loopback engine `local` and prints "nothing was sent anywhere".
+* **Candidates** (what each one exposes is to be verified before it is relied on): vLLM, SGLang, TGI (metrics endpoints), Ollama, LM Studio, MLX servers, NPU
+  servers, and hosted APIs or bridges (no server telemetry: the floor, plus cost and limits).
+* **Where it lives:** engine supervision moved to Sub0LlmEngine; keep the interface free of portal types so it can follow.
+
+**Order:** (1) the snapshot, the floor and the llama.cpp adapter, tested against recorded replies with no engine; (2) ONE second real adapter, for the engine the
+owner means to run next, which is the test of the interface; (3) others when wanted.
 
 ## Engine capacity discovery
 

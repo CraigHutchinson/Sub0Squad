@@ -51,6 +51,16 @@ regenerations; every change to how the squad works is an A/B on the same seeds (
 
 ## 4. Priority order for the next session
 
+**Where the 2026-12-01 browser OS test stands:** no deliverable yet. Three hosted-bridge runs found harness faults (the last two: a one-line stub made an
+unsatisfiable section declaration; a plan size limit refused all 8 planner turns), each fixed with a test. A first run on the local engine (Inkling 2 Mini,
+one slot; run data under `out/`, not committed) was started after them and had not finished its planning when this was written. Designs for the owner's review:
+[sessions/living-delivery.md](sessions/living-delivery.md) (kept work, recorded deficiencies, and the owner's model arbitrator) and
+[sessions/plan-decomposition.md](sessions/plan-decomposition.md).
+
+**First (owner, 2026-12-01), ahead of the list below:** [sessions/generic-harness.md](sessions/generic-harness.md): remove project-specific assumptions from
+the harness (sizing, scope, topic), replace the desired speedup with a ceiling the model reports and justifies (proved on T0 as its own exercise, with a
+justified-serial mode for hello world), and make the agents' daemon workflow safer and cheaper in tokens. It changes how items 2 and 3 below are reached.
+
 1. **Hello world end to end.** Add a test that configures an app-only workspace, run the request through `do`, and grade it. Fix what it finds the same
    way: a defect in the harness is fixed in the harness, and the model is never asked to work round it.
 2. **The reasoned decision step for planning size**, so hello world is not forced into parallel items. Then the test-plan step for testers.

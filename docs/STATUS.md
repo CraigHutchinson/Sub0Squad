@@ -96,6 +96,9 @@ sub0squad archive --label NAME                         # after the run, daemon s
 * **Stop and ask:** the final name; enabling any frontier tier; changes to Sub0Pipeline or Sub0Pub; downloads; installing software; credentials.
 * **Dependencies during development** (2026-12-01): the Sub0 libraries and Version.cmake follow their default branch, so a fresh build verifies against the
   latest; a release pins tags ([DEV_SETUP.md](DEV_SETUP.md) "Pin policy").
+* **Sub0Canvas is built from its local checkout** (owner, 2026-12-01, "to avoid retag churn"): configure with `CPM_Sub0Canvas_SOURCE` set to the sibling
+  checkout (the dev machine sets it for the user; do not clear it with the other `CPM_*` variables unless a pinned or fresh-`main` build is the point). A fix
+  made there is used by the next build here, with no tag or push in between. Record the revision it was at with any measurement.
 * **Nothing leaves the machine:** local models only (frontier off); no uploading of code or data. A run through the hosted-model bridge
   ([DEV_SETUP.md](DEV_SETUP.md)) needs the owner to ask for that run; one such request is not a standing permission. This repository is public, so it
   never names or links a private repository (the pre-push gate checks, [DEV_SETUP.md](DEV_SETUP.md)).

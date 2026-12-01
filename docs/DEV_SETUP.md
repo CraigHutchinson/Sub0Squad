@@ -88,6 +88,11 @@ cmake --build out/build/dev --target Sub0Squad_Bench_baseline                   
 ```
 ### Test tiers
 
+**A stale build shouts.** Every test requires `build_current`: after a failed link or an edit that was not built, it fails with a `STALE BUILD` banner and
+the others are "Not Run", instead of passing on the old programs. So build everything (not one `--target`) before `ctest`, and read the build's result. A
+script that runs the binaries calls the same check first: `cmake -DBUILD_DIR=<dir> -P cmake/CheckBuildCurrent.cmake` (Ninja builds; with another generator
+it says nothing was checked). On Windows a link that cannot happen because the program is running says `LINK WILL FAIL` and lists who holds it.
+
 Every test carries two ctest labels ([cmake/TestTiers.cmake](../cmake/TestTiers.cmake), checked at configure: a test without them fails it):
 a **tier**, `smoke` or `full`, and an **area**. The smoke tier is a few fast tests from every area, run on every change; the full tier is
 the rest, the long suites, run at the quality gates. The family's CI strategy (`CraigHutchinson/.github`, `docs/ci-strategy.md`) defines

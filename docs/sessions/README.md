@@ -43,6 +43,13 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 
 ## Open
 
+- [A harness with no project-specific assumptions](generic-harness.md) — **next priority** (owner, 2026-12-01): generic sizing, scope and topic; a reported
+  parallelism ceiling with a justified-serial mode; a safer, token-efficient daemon workflow.
+
+- [Living delivery](living-delivery.md): soft faults and recorded deficiencies, kept work, ongoing planning, a delegation-grain lever. Design for the
+  owner's review; nothing built.
+
+- [plan-decomposition.md](plan-decomposition.md): planning adds detail by dividing the work. Design for the owner's review; nothing built.
 - [Engine capacity discovery](engine-capacity-discovery.md) — reconcile reported server slots with planner and workflow admission.
 
 - [Resume the tier work](tier-work-resume.md) — hello world end to end, reasoned planner sizing, then T0 to T2 on the 35B. Start here for the tier work.
