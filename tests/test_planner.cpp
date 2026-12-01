@@ -181,6 +181,41 @@ int main()
         const auto small = budgets("planner-budget-small", 16384, "", nullptr);
         CHECK(small.first[0] > 7000 && small.first[1] > 3500);
     }
+    {   // READ in the planner (the local1 run): the repair prompt offers read requests, so one is answered from the plan document and is not a turn.
+        const fs::path fixture = fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "planner" / "local1";
+        const std::string theirPlan = slurp(fixture / "plan.json"), theirRead = slurp(fixture / "turn-4.txt");
+        CHECK(!theirPlan.empty() && theirRead.rfind("=== READ: plan.json LINES 418-520 ===", 0) == 0);
+        const fs::path d = makeTempDir("planner-read");
+        fake::Engine engine({{theirPlan}, {theirRead}, {"=== READ: plan.json LINES 2-3 === === READ: plan.json LINES 5-5 ===\n=== READ: nowhere.js LINES 1-2 ==="}, {good}});
+        CHECK_EQ(runLlmPlanner(plannerArgs(d, engine, 2)), 0);   // two turns: the first plan and the whole new one; the two reads cost none
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(4));
+        if (rq.size() == 4) {
+            CHECK(rq[1].last().find("The lines you asked to read") == std::string::npos);
+            const std::string second = rq[2].last();
+            CHECK(second.find("The lines you asked to read") != std::string::npos && second.find("plan.json lines 418-") != std::string::npos);
+            CHECK(second.find("SMALLEST edits") != std::string::npos);   // still the same repair, with its problems
+            const std::string third = rq[3].last();                      // every answer since the last turn is kept: no history is carried
+            CHECK(third.find("plan.json lines 418-") != std::string::npos && third.find("plan.json lines 2-3") != std::string::npos && third.find("plan.json lines 5-5") != std::string::npos);
+            CHECK(third.find("nowhere.js: the plan document has no such file") != std::string::npos);
+        }
+        const std::string record = slurp(d / "planner.json");
+        CHECK(record.find("\"turns\":2") != std::string::npos && record.find("\"reads\":2") != std::string::npos && record.find("\"readAllowanceSpent\":false") != std::string::npos);
+        CHECK(record.find("no edit blocks") == std::string::npos);
+        CHECK(fs::exists(d / "planner" / "turn-2-read-1.txt") && fs::exists(d / "planner" / "turn-2-read-2.txt") && fs::exists(d / "planner" / "turn-2.txt"));
+    }
+    {   // Free reads are bounded (the read allowance, a cost guard: as many as the run has turns); past it a read is a turn like any reply, and it is said.
+        const fs::path d = makeTempDir("planner-read-bound");
+        auto draft = Plan::fromJson(good);
+        if (draft) draft->items[0].card.examples.clear();
+        const std::string read = "=== READ: plan.json LINES 1-4 ===";
+        fake::Engine engine({{draft ? draft->toJson() : std::string{}}, {read}, {read}, {read}, {read}});
+        CHECK_EQ(runLlmPlanner(plannerArgs(d, engine, 2)), 1);
+        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(4));
+        const std::string record = slurp(d / "planner.json");
+        CHECK(record.find("\"reads\":2") != std::string::npos && record.find("\"readAllowanceSpent\":true") != std::string::npos);
+        CHECK(record.find("the read allowance is spent") != std::string::npos);
+    }
     {   // A real planner's scaffold whose main calls `calc::run`, declared in a header and defined in no stub: it compiles file by file and does not link.
         const std::string bad = cppCheckPlanScaffold(data("planner-unlinked.json"));
         CHECK(bad.find("do not link together") != std::string::npos && bad.find("calc::run") != std::string::npos);

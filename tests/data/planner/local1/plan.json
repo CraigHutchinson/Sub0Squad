@@ -1,0 +1,425 @@
+{
+  "schema": "plan-2",
+  "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), 5+ apps (calculator, notes, file manager, paint, settings), 2 playable games, and one original special feature documented in-app.",
+  "harness": "web-static",
+  "project": "browser-os",
+  "reasons": [
+    "Split by independent module: window manager, desktop shell, apps, games, special feature.",
+    "Each pair is one tester (tests from contract) + one developer (implements against those tests).",
+    "Modules are ES modules wired by index.html; no build step."
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-core",
+      "title": "Window manager tests",
+      "persona": "tester",
+      "goal": "Write tests for the window manager.",
+      "complexity": 2,
+      "card": {
+        "context": "Browser OS core. Module src/window-manager.js exports createWindowManager(doc).",
+        "contract": "createWindowManager(doc) returns { open(id,title), close(id), minimize(id), maximize(id), restore(id), focus(id), isOpen(id), openCount() }. open() creates a div.window with dataset.id and dataset.title and appends to doc.body; close() removes it; minimize() adds class minimized; maximize() toggles class maximized; focus() adds class focused to that window and removes it from all others; isOpen(id) true iff a window with that dataset.id exists; openCount() returns number of .window elements.",
+        "acceptance": [
+          "open then isOpen true",
+          "close then isOpen false",
+          "openCount reflects open windows",
+          "focus moves focused class",
+          "maximize toggles class"
+        ],
+        "include": [],
+        "notes": [
+          "Use tests/helpers/dom-stub.mjs createDom()."
+        ],
+        "examples": [
+          "open('a','A'); isOpen('a') = true",
+          "open('a','A'); openCount() = 1",
+          "close('a'); isOpen('a') = false"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": true,
+        "tests": [
+          "tests/window-manager.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/window-manager.test.mjs"
+      ],
+      "deps": []
+    },
+    {
+      "id": "dev-core",
+      "title": "Window manager",
+      "persona": "developer",
+      "goal": "Implement src/window-manager.js.",
+      "complexity": 3,
+      "card": {
+        "context": "Implement the window manager per contract.",
+        "contract": "Same interface and behavior as the tester contract.",
+        "acceptance": [
+          "All tests in tests/window-manager.test.mjs pass."
+        ],
+        "include": [
+          "tests/window-manager.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "open('a','A'); isOpen('a') = true",
+          "open('a','A'); openCount() = 1",
+          "close('a'); isOpen('a') = false"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": false,
+        "tests": [
+          "tests/window-manager.test.mjs"
+        ]
+      },
+      "files": [
+        "src/window-manager.js"
+      ],
+      "deps": [
+        "test-core"
+      ]
+    },
+    {
+      "id": "test-shell",
+      "title": "Desktop shell tests",
+      "persona": "tester",
+      "goal": "Write tests for start menu, taskbar clock, right-click menu.",
+      "complexity": 2,
+      "card": {
+        "context": "Desktop shell module src/shell.js exports createShell(doc).",
+        "contract": "createShell(doc) returns { toggleStartMenu(), tickClock(date), showContextMenu(x,y), hideContextMenu() }. toggleStartMenu() toggles class open on element #start-menu. tickClock(date) sets #clock text to HH:MM (24h) and #date text to YYYY-MM-DD from the given Date. showContextMenu(x,y) appends a div.context-menu with dataset.x and dataset.y to doc.body. hideContextMenu() removes all .context-menu elements.",
+        "acceptance": [
+          "toggleStartMenu toggles class open",
+          "tickClock sets clock and date text",
+          "showContextMenu appends menu with x/y",
+          "hideContextMenu removes it"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "toggleStartMenu(); #start-menu classList contains open = true",
+          "tickClock(new Date(2024,0,5,9,30,0)); #clock text = '09:30'",
+          "showContextMenu(10,20); .context-menu dataset.x = '10'"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": true,
+        "tests": [
+          "tests/shell.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/shell.test.mjs"
+      ],
+      "deps": []
+    },
+    {
+      "id": "dev-shell",
+      "title": "Desktop shell",
+      "persona": "developer",
+      "goal": "Implement src/shell.js.",
+      "complexity": 3,
+      "card": {
+        "context": "Implement the shell per contract.",
+        "contract": "Same interface and behavior as the tester contract.",
+        "acceptance": [
+          "All tests in tests/shell.test.mjs pass."
+        ],
+        "include": [
+          "tests/shell.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "toggleStartMenu(); #start-menu classList contains open = true",
+          "tickClock(new Date(2024,0,5,9,30,0)); #clock text = '09:30'",
+          "showContextMenu(10,20); .context-menu dataset.x = '10'"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": false,
+        "tests": [
+          "tests/shell.test.mjs"
+        ]
+      },
+      "files": [
+        "src/shell.js"
+      ],
+      "deps": [
+        "test-shell"
+      ]
+    },
+    {
+      "id": "test-apps",
+      "title": "Apps tests",
+      "persona": "tester",
+      "goal": "Write tests for calculator, notes, file manager, settings.",
+      "complexity": 2,
+      "card": {
+        "context": "Apps module src/apps.js exports createApps(doc).",
+        "contract": "createApps(doc) returns { calcEvaluate(expr), notesAdd(text), notesList(), fileList(), setTheme(theme), getTheme() }. calcEvaluate(expr) evaluates a + - * / expression with parentheses using standard precedence and returns a number (throws on invalid input). notesAdd(text) pushes text to an in-memory list; notesList() returns that list (copy). fileList() returns a fixed array of file names. setTheme(theme) stores theme; getTheme() returns it (default 'light').",
+        "acceptance": [
+          "calcEvaluate('2+3*4') = 14",
+          "calcEvaluate('(2+3)*4') = 20",
+          "notesAdd then notesList contains text",
+          "setTheme/getTheme round-trips"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "calcEvaluate('2+3*4') = 14",
+          "calcEvaluate('(2+3)*4') = 20",
+          "setTheme('dark'); getTheme() = 'dark'"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": true,
+        "tests": [
+          "tests/apps.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/apps.test.mjs"
+      ],
+      "deps": []
+    },
+    {
+      "id": "dev-apps",
+      "title": "Apps",
+      "persona": "developer",
+      "goal": "Implement src/apps.js.",
+      "complexity": 3,
+      "card": {
+        "context": "Implement the apps module per contract.",
+        "contract": "Same interface and behavior as the tester contract.",
+        "acceptance": [
+          "All tests in tests/apps.test.mjs pass."
+        ],
+        "include": [
+          "tests/apps.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "calcEvaluate('2+3*4') = 14",
+          "calcEvaluate('(2+3)*4') = 20",
+          "setTheme('dark'); getTheme() = 'dark'"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": false,
+        "tests": [
+          "tests/apps.test.mjs"
+        ]
+      },
+      "files": [
+        "src/apps.js"
+      ],
+      "deps": [
+        "test-apps"
+      ]
+    },
+    {
+      "id": "test-games",
+      "title": "Games tests",
+      "persona": "tester",
+      "goal": "Write tests for snake and memory game logic.",
+      "complexity": 2,
+      "card": {
+        "context": "Games module src/games.js exports createGames(doc).",
+        "contract": "createGames(doc) returns { snakeStep(state), memoryFlip(state, index) }. snakeStep(state) where state = {pos:[x,y], dir:[dx,dy], food:[x,y], alive:true, score:0} returns a new state with pos advanced by dir; if pos equals food, score increments and pos stays at food (food not relocated). memoryFlip(state, index) where state = {cards:[...], flipped:[], matched:[]} returns a new state with index added to flipped (or removed if already flipped).",
+        "acceptance": [
+          "snakeStep advances pos",
+          "snakeStep increments score on food",
+          "memoryFlip adds index to flipped",
+          "memoryFlip removes index if already flipped"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).pos = [1,0]",
+          "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).score = 1",
+          "memoryFlip({cards:['a','b','a'],flipped:[],matched:[]},0).flipped = [0]"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": true,
+        "tests": [
+          "tests/games.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/games.test.mjs"
+      ],
+      "deps": []
+    },
+    {
+      "id": "dev-games",
+      "title": "Games",
+      "persona": "developer",
+      "goal": "Implement src/games.js.",
+      "complexity": 3,
+      "card": {
+        "context": "Implement the games module per contract.",
+        "contract": "Same interface and behavior as the tester contract.",
+        "acceptance": [
+          "All tests in tests/games.test.mjs pass."
+        ],
+        "include": [
+          "tests/games.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).pos = [1,0]",
+          "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).score = 1",
+          "memoryFlip({cards:['a','b','a'],flipped:[],matched:[]},0).flipped = [0]"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": false,
+        "tests": [
+          "tests/games.test.mjs"
+        ]
+      },
+      "files": [
+        "src/games.js"
+      ],
+      "deps": [
+        "test-games"
+      ]
+    },
+    {
+      "id": "test-feature",
+      "title": "Special feature tests",
+      "persona": "tester",
+      "goal": "Write tests for the special feature (Focus Mode).",
+      "complexity": 2,
+      "card": {
+        "context": "Special feature module src/feature.js exports createFeature(doc). Feature: Focus Mode, a full-screen zen overlay with a countdown timer, toggled from the start menu and documented in an in-app help note.",
+        "contract": "createFeature(doc) returns { toggle(), isActive(), startTimer(seconds), tick(), remaining() }. toggle() toggles class focus-active on element #focus-mode. isActive() returns whether #focus-mode has class focus-active. startTimer(seconds) sets internal remaining to seconds and updates #focus-timer text to seconds. tick() decrements remaining by 1 (floor 0) and updates #focus-timer text. remaining() returns the internal remaining value.",
+        "acceptance": [
+          "toggle toggles focus-active",
+          "startTimer sets remaining and text",
+          "tick decrements remaining",
+          "remaining floors at 0"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "toggle(); isActive() = true",
+          "startTimer(25); remaining() = 25",
+          "startTimer(25); tick(); remaining() = 24"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": true,
+        "tests": [
+          "tests/feature.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/feature.test.mjs"
+      ],
+      "deps": []
+    },
+    {
+      "id": "dev-feature",
+      "title": "Special feature",
+      "persona": "developer",
+      "goal": "Implement src/feature.js.",
+      "complexity": 3,
+      "card": {
+        "context": "Implement the special feature per contract.",
+        "contract": "Same interface and behavior as the tester contract.",
+        "acceptance": [
+          "All tests in tests/feature.test.mjs pass."
+        ],
+        "include": [
+          "tests/feature.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "toggle(); isActive() = true",
+          "startTimer(25); remaining() = 25",
+          "startTimer(25); tick(); remaining() = 24"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": false,
+        "tests": [
+          "tests/feature.test.mjs"
+        ]
+      },
+      "files": [
+        "src/feature.js"
+      ],
+      "deps": [
+        "test-feature"
+      ]
+    },
+    {
+      "id": "test-page",
+      "title": "Single-file page tests",
+      "persona": "tester",
+      "goal": "Write tests that index.html is a complete single-file OS.",
+      "complexity": 2,
+      "card": {
+        "context": "The request is one self-contained index.html with embedded CSS and JS. Tests read index.html as text with node:fs.",
+        "contract": "index.html at repo root contains embedded <style> and <script> and no external <script src=. It must include: a desktop; a start menu (id=\"start-menu\"); a taskbar with a live clock (id=\"clock\") and date (id=\"date\"); a right-click context menu (contextmenu handling); draggable/resizable windows with minimize, maximize and close buttons; apps: calculator, notes, file manager, paint, settings (wallpaper/theme); two playable games (snake, memory); and the special feature Focus Mode (full-screen zen overlay with countdown timer) with in-app help documentation.",
+        "acceptance": [
+          "index.html contains <style> and <script> and no <script src=",
+          "index.html contains start-menu, clock, date, contextmenu and window min/max/close controls",
+          "index.html mentions calculator, notes, file manager, paint, settings, snake, memory and focus"
+        ],
+        "include": [],
+        "notes": [
+          "Read index.html with node:fs; tests must fail while index.html is missing or a stub."
+        ],
+        "examples": [
+          "index.html contains 'id=\"start-menu\"' = true",
+          "index.html contains '<script>' with no src = true",
+          "index.html mentions 'focus' and 'snake' = true"
+        ]
+      },
+      "gate": {
+        "kind": "node-test",
+        "minTests": 3,
+        "mustFailOnStub": true,
+        "tests": [
+          "tests/page.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/page.test.mjs"
+      ],
+      "deps": []
+    },
+    {
+      "id": "dev-page",
+      "title": "Single-file index.html",
+      "persona": "developer",
+      "goal": "Write index.html: the complete single-file browser OS.",
+      "complexity": 5,
+      "card": {
+        "context": "One self-contained index.html at the repo root; no external assets or module imports; all CSS and JS embedded.",

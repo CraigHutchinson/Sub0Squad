@@ -276,6 +276,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
     }
     auto engine = EngineProfile::parse(arg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-planner: %s\n", engine.error().c_str()); return 64; }
+    // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
+    // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
+    int freeReads = 0, readsThisTurn = 0;
+    bool readAllowanceSpent = false;
+    std::string readAnswers;   ///< what was read since the last turn: no history is carried, so each repair prompt holds all of it
     std::vector<std::pair<int, ReplyBudget>> budgets;   ///< by turn (0: the prose step): kept in planner.json, so a cut reply can be traced to its limit
     const auto budgetFor = [&](int turn, const std::vector<ChatMessage>& asked) {
         budgets.push_back({turn, replyBudget(*engine, asked, maxTokensArg)});
@@ -332,7 +337,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).kv("replyTokens", static_cast<std::int64_t>(b.tokens)).kv("boundBy", b.boundBy).kv("ctx", static_cast<std::int64_t>(engine->contextTokens))
                 .kv("promptEstimate", static_cast<std::int64_t>(b.promptEstimate)).kv("margin", static_cast<std::int64_t>(b.margin)).kv("engineReply", static_cast<std::int64_t>(engine->replyTokens))
                 .kv("runMaxTokens", static_cast<std::int64_t>(maxTokensArg)).kv("reasoning", engine->reasoningBudget).endObject();
-        w.endArray().kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
+        w.endArray().kv("reads", static_cast<std::int64_t>(freeReads)).kvBool("readAllowanceSpent", readAllowanceSpent).kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
         writeFile(dir / "planner.json", w.take() + "\n");
         writeFile(dir / "planner" / "conversation.md", conversation);
     };
@@ -383,6 +388,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             std::string fix = "Request: " + request + "\n\nYou wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:\n";
             for (const auto& p : lastProblems) fix += "- " + p + "\n";
             fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.\n\n" + documentView(lastProblems) + "\n" + agent::kEditSyntax + "\n";
+            if (!readAnswers.empty()) fix += "\nThe lines you asked to read:\n" + readAnswers;
             messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", fix}};
             conversation += "\n## Turn " + std::to_string(turn) + " (the harness: the document and the problems)\n\n" + fix.substr(0, fix.find("=== plan.json ===")) + "...\n";
         }
@@ -396,15 +402,43 @@ int runLlmPlanner(const std::vector<std::string>& args)
         fs::remove(live, ec);
         if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
         promptTokens += reply->promptTokens; completionTokens += reply->completionTokens;
-        writeFile(dir / "planner" / ("turn-" + std::to_string(turn) + ".txt"), reply->content);
-        conversation += "\n## Turn " + std::to_string(turn) + " (the planner)\n\n```\n" + reply->content + "\n```\n";
+        const std::vector<ReadRequest> asked = haveDocument ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
+        const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
+        const bool freeRead = onlyReads && freeReads < maxTurns;
+        const std::string replyName = "turn-" + std::to_string(turn) + (freeRead ? "-read-" + std::to_string(++readsThisTurn) : std::string{});
+        writeFile(dir / "planner" / (replyName + ".txt"), reply->content);
+        conversation += "\n## Turn " + std::to_string(turn) + " (the planner" + (freeRead ? ", reading" : "") + ")\n\n```\n" + reply->content + "\n```\n";
+        // What is read: from the document, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
+        const auto answerReads = [&](const std::map<std::string, std::string>& from) {
+            const std::size_t room = static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 4;
+            for (const auto& r : asked) {
+                const auto file = from.find(r.path);
+                const std::string answer = file == from.end() ? "=== " + r.path + ": the plan document has no such file ===\n" : answerRead(r, file->second, isPythonPath(r.path));
+                if (readAnswers.size() + answer.size() > room) { readAnswers += "=== " + r.path + ": not shown, there is no more room for reads: reply with your edits ===\n"; break; }
+                readAnswers += answer;
+            }
+        };
+        if (freeRead) {
+            ++freeReads;
+            answerReads(doc);
+            std::fprintf(stderr, "llm-planner: turn %d: answered %zu read request(s) from the plan document (read %d of %d)\n", turn, asked.size(), freeReads, maxTurns);
+            --turn;   // the same turn is asked again, with the answers
+            continue;
+        }
+        readAnswers.clear();
+        readsThisTurn = 0;
 
         std::vector<std::string> problems;
         std::string withoutBlocks;
         std::vector<PlanFile> blocks = extractFileBlocks(reply->content, withoutBlocks);
         std::string json = extractJsonObject(withoutBlocks);
         bool edited = false;
-        if (haveDocument && withoutBlocks.find("\"schema\"") == std::string::npos) {   // not a second plan: the edits apply to the document
+        if (onlyReads) {   // past the allowance
+            readAllowanceSpent = true;
+            answerReads(doc);
+            problems = lastProblems;
+            problems.insert(problems.begin(), "the read allowance is spent (" + std::to_string(freeReads) + " free reads): this reply only reads, so it used a turn; reply with your edits");
+        } else if (haveDocument && withoutBlocks.find("\"schema\"") == std::string::npos) {   // not a second plan: the edits apply to the document
             std::set<std::string> allowed;
             for (const auto& [path, text] : doc) allowed.insert(path);
             for (const auto& b : blocks) allowed.insert(b.path);
@@ -493,6 +527,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             for (const auto& p : problems) again += "- " + p + "\n";
             messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", again}};
         }
+        if (!onlyReads && !asked.empty()) answerReads(doc);   // reads sent beside edits: answered from the document as it now is
         // The document is kept on disk, every turn: the planner can be resumed from it, and a reader sees what each repair changed.
         for (const auto& [path, text] : doc) writeFile(dir / "planner" / "doc" / ("turn-" + std::to_string(turn)) / path, text);
         lastProblems = problems;
