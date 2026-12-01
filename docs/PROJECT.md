@@ -35,7 +35,8 @@ neighbours.
 
 ### The canvas is the one working surface
 
-File, folder, view, line and block are abstractions of the canvas ([Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas)). How the work is laid out in
+**A worker is given whatever it asks to see on it**, and works through it: it queries, delegates and pushes back. The fold is what is shown unasked, not a
+wall; what a role may write is its own part. File, folder, view, line and block are abstractions of the canvas ([Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas)). How the work is laid out in
 a deliverable (one HTML file, many modules, a source tree) is a projection the harness makes. The plan lives on the canvas as prose and layers. Every
 activity is visible there, thinking and problem solving included; temporary working documents clean themselves up after anything worth keeping is saved.
 There is one canvas viewer.

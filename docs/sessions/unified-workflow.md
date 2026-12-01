@@ -169,8 +169,8 @@ really proceed at once, with its reason. The harness admits at most `min(ceiling
 
 ### 3.6 Agreements between siblings
 
-A sibling's agreement is visible to every sibling (folded); its body is not, except read-only when the fold policy allows (a tester may see the module's
-skeleton, section 17 decision 4). A child that needs a sibling's agreement changed writes a `PROPOSE` addressed to the agreement's author; its owner answers
+A sibling's agreement is visible to every sibling (folded); its body is folded too, and shown to whoever asks to read it (section 6; owner, 2026-12-01).
+A child that needs a sibling's agreement changed writes a `PROPOSE` addressed to the agreement's author; its owner answers
 in one call (accept: the agreement's version goes up and users are marked stale; modify; reject with a reason delivered as guidance). Two owners that cannot
 settle go to their common parent's owner.
 
@@ -202,8 +202,9 @@ settle go to their common parent's owner.
 **Where the claim holds:** outline, fold, decide, write, compose, check, keep coherent, the lever, the grain, the ceiling, ownership, claims, deficiencies,
 arbitration and escalation are one mechanism with one implementation; a discipline is a row of this table (data: a fold policy, an agreement form, a check).
 **Where it breaks, stated:**
-1. **Visibility is a rule, not only a fold.** A tester must not see the implementation and a developer must not write tests (catalogue rules; `src/plan.cpp`
-   personas [V]). This is a fold policy plus a write rule per discipline: a fifth thing that differs, kept as data in the same row.
+1. **Writing is a rule, not only a fold.** A tester writes tests and a developer writes code (catalogue rules; `src/plan.cpp` personas [V]): a write rule
+   per discipline, kept as data in the same row. **Reading is not restricted** (owner, 2026-12-01): the fold chooses what is shown unasked, and whatever is
+   asked for is given. A test is still derived from the contract, not copied from what the code happens to do.
 2. **Some parts cannot be judged alone.** A statement slot, a design paragraph, a QA section: their own check is weak or none, so they are `committed-unjudged`
    until the composition check runs. The cycle allows it; the report names it.
 3. **QA composes upwards.** Its whole-check is the product, which needs every other discipline's parts; it is the last consumer, not a parallel one.
@@ -367,8 +368,9 @@ offers less and no wording drifts:
 | raise | `=== CONCERN ===`, `=== PROPOSE: ... ===` | CONCERN only |
 | a working note | `=== NOTE ===` (section 9: a temporary, scoped note) | none |
 
-Rules that are the same for every role: several requests on one line are split (local1); a read of a container that is not in the role's visible set is answered
-with the reason, never ignored; reads do not use a turn; the read allowance is a cost guard recorded when it acts.
+Rules that are the same for every role: several requests on one line are split (local1); **a read of anything on the project's canvas is answered with it**
+(owner, 2026-12-01), and a read that names nothing there is answered with what there is; no read is ignored; reads do not use a turn; the read allowance is a
+cost guard recorded when it acts. What is outside the canvas (the host's files, the outside graders) is not readable.
 
 ## 7. Budgets and the delegation record
 
@@ -723,7 +725,7 @@ faults, next after them; then the planner's reply limits (GW1a, GW1b) and READ i
 | GW17a | Say it openly: every role's message names whom it can ask and how; the tester's says it owes each fact a test or a request. The `CONCERN` syntax in the baseline stance; the acknowledgement says only what happens today | medium | `src/stance.cpp`, `src/llm_agent.cpp`, `src/canvas_agent.cpp`, `src/fork.cpp`, `docs/PROMPTS.md`, `tests/test_stance.cpp` | a baseline tester's rendered system message has no way to push back | every persona and shape renders it; the baseline wording's test is changed on purpose and the prompts diffed; the effect is measured A/B before any claim |
 | GW17b | A fixture of the games case (2.1): local1's card and stub, a contract fact with no observable, and a scripted tester that raises `missing`. Copy what it needs from `out/runs/web-os/local1` before that run data is cleaned up | small | `tests/test_canvas_agent.cpp` or `tests/test_workflow.cpp`, `tests/data/` | the concern lands in `concerns.md`, nothing else changes and the gate fails the attempt | the fixture asserts today's behaviour, marked as what the first slice (3.9) changes |
 | GW17c | The first two-way slice (3.9): a tester's request travels on the workflow's request records, one planner call amends the item's contract or declines with a reason, and the tester's next attempt carries the answer; a part that cannot go on waits without spending attempts; behind a switch until measured | medium | `src/stance.cpp`, `src/workflow.cpp`, `src/planner.cpp`, `src/briefing.cpp`, `tests/test_workflow.cpp` | GW17b's fixture with the switch on: the request is never answered | the fixture's contract gains the observable (or a recorded refusal), the next attempt's prompt holds the answer, and an unanswered request keeps the run from a clean pass |
-| GW18 | Every READ gets an answer: before the first file exists too, and a refused one says why and what is visible; the log counts only what was shown. The harness's own helpers are readable | medium | `src/canvas_agent.cpp`, `src/fork.cpp`, `tests/test_canvas_agent.cpp` | attempt 2's replies get "no transaction in the reply" | each read is answered or refused with its reason, and no turn is lost to an unexplained refusal. Showing a tester the module's stub waits for decision 4 |
+| GW18 | Every READ is answered from the canvas: before the first file exists too, and for any file of the project (stubs, bodies, tests, the harness's helpers), not only the item's own; a name that is not there gets the list of what is; the log counts only what was shown | medium | `src/canvas_agent.cpp`, `src/fork.cpp`, `src/llm_agent.cpp`, `tests/test_canvas_agent.cpp` | attempt 2's replies get "no transaction in the reply" | each read is answered with the content or the list; writing another item's file is still refused |
 | GW19 | The card rewriter is given the evidence: each failed attempt's reason, the refusal text and the original worked examples; a new card that drops an example or forbids what an acceptance line needs is reported | medium | `src/architect.cpp`, `tests/test_workflow.cpp` or the architect's test | the `rearchitect` prompt holds no failure reason | the prompt carries it; local1's card is the fixture |
 | GW20 | The stub refusal names the tests that passed on the stub and says the other result a tester may return (3.9: a request). The 7 in 10 share itself goes with GW17c | small | `src/harness_common.cpp`, `tests/test_platforms.cpp` | the refusal is a count | names listed; the tester's next prompt holds them |
 | GW15 | Viewer migration groundwork: serve Sub0Canvas's viewer files from the portal at a loopback path and open one finished attempt's bundle, beside the old viewer | medium | `src/portal_files.cpp`, `src/portal_page.cpp`, `CMakeLists.txt`, `tests/test_portal.cpp` | the portal has no route to the viewer | a finished attempt opens; the old viewer still there until U5 |
@@ -732,7 +734,6 @@ faults, next after them; then the planner's reply limits (GW1a, GW1b) and READ i
 
 * **Arbitrator escalation to the owner** (a blocking request) before decision 3: build heal, waive, uphold and escalation to the parent's owner and the architect only.
 * **Flipping infrastructure pauses on by default** before decision 1 (GW13 builds it behind a switch).
-* **A tester's read-only view of its module's skeleton** before decision 4 (GW4's planner reads do not depend on it).
 * **Deleting the JSON plan form** before the A/B of 14.3 arm E (the standing A/B rule, not a new decision).
 * **Any A/B run** (U8) before decision 5; **any hosted run** without the owner asking for that run.
 * **A second engine or a larger model for the architect or arbitrator** before decision 2.
@@ -745,7 +746,7 @@ faults, next after them; then the planner's reply limits (GW1a, GW1b) and READ i
 | 1 | Infrastructure faults stop costing attempts: on by default (a defect fix, with a switch to reproduce) or off? | On by default with the switch. |
 | 2 | May the architect and the arbitrator use a different engine profile than the workers (local only, for example a larger local model when one is available)? | Yes, a per-role profile, local only; the same engine by default. |
 | 3 | The arbitrator's limits: escalation order (parent owner, architect, owner) and what it may never change (accepted tests, the owner's request, hard faults) | As proposed in 8.3. |
-| 4 | May a tester see its module's skeleton (signatures and stubs, never bodies) read-only? local1's testers asked for it | Yes; bodies stay hidden. |
+| 4 | **Settled** (owner, 2026-12-01): the canvas gives any role whatever it asks to see, stubs and bodies alike (section 6); what a role may write is unchanged | |
 | 5 | Engine time for U8 (planning only first, about 30 hours as plan-decomposition 6.6 estimates, then execution on the calculator) | Approve the planning-only stage on the local engine first. |
 
 Not re-asked (settled by the owner's words): division over abbreviation and no hard numeric boundaries; the token lever requesting division; the monolith, parallel and

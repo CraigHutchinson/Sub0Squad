@@ -31,6 +31,21 @@ faults and kept work → **phase 3** (the store) → **U3** the plan as document
 **U7** planning from code → **U8** the A/B shootouts and the T0 ceiling exercise. Dependencies, tests seen failing first and deletions per phase:
 [unified-workflow.md](unified-workflow.md) section 14; the work that can start now: its section 15. This brief keeps the detail of phases 1 to 5.
 
+## The squad works through the canvas: query, delegate, push back (owner, 2026-12-01)
+
+> Lets include this into the Canvas backbone work plan - lets stop the current run and make the planned changes as the agent shall use the unified workflow at
+> which the canvas allows access to any/all the necessary requested information - the model will be able to query, delegate, push-back etc.
+
+This is part of the backbone plan, not an extra beside it. An agent in the unified workflow reaches everything through the canvas:
+* **Query:** whatever it asks to see on the project's canvas, it is given: a part, its stub or its real body, a neighbour, a helper the harness provides, a
+  record. The fold is what is shown without asking, never a wall. Each read is answered and recorded. What a role may **write** is unchanged, and the outside
+  graders are not on the canvas.
+* **Delegate:** it divides its part and hands the pieces down.
+* **Push back:** it questions or asks for something to be included, and is answered ([unified-workflow.md](unified-workflow.md) 3.9).
+
+**Started now, ahead of the store** (they work on today's per-attempt canvas, and phases 3 to 5 carry them over): [unified-workflow.md](unified-workflow.md)
+section 15, GW17a to GW20, then GW1 and GW4. The evidence is the traced failure there (2.1).
+
 ## What is known (checked 2026-12-01)
 
 - The Sub0 libraries follow `main` here (the owner, 2026-12-01: use the latest `main` of all; [DEV_SETUP.md](../DEV_SETUP.md) "Pin policy"), so a change on

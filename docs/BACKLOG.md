@@ -6,6 +6,14 @@ change to how the squad works is an experiment on the local engine, with a hypot
 **Resuming the tier work?** [RESUME.md](RESUME.md) (2026-11-23) is where it stands and what comes next; the brief is
 [sessions/tier-work-resume.md](sessions/tier-work-resume.md).
 
+## The canvas gives what is asked for; agents query, delegate and push back (owner, 2026-12-01)
+
+> Lets include this into the Canvas backbone work plan - lets stop the current run and make the planned changes as the agent shall use the unified workflow at
+> which the canvas allows access to any/all the necessary requested information - the model will be able to query, delegate, push-back etc.
+
+In the backbone plan ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md), "The squad works through the canvas"). The local run was
+stopped for it. This settles unified-workflow decision 4, and goes further than its recommendation: bodies are readable too.
+
 ## Every flow is two-way: the tester first (owner, 2026-12-01)
 
 > Its possible the tester is in a hard place wihtout knowing about pushback "Hmm, actually — wait. Let me reconsider the pong contract. "step() advances the
