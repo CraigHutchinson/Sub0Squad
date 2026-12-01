@@ -1,9 +1,11 @@
 // The stance of a worker's system block and the CONCERN channel (include/sub0squad/stance.hpp, docs/PROMPTS.md).
 #include "sub0squad/stance.hpp"
+#include "json_util.hpp"
 #include "sub0platform/file.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <format>
 #include <fstream>
 
@@ -124,6 +126,27 @@ bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view wh
     std::string text;
     for (const auto& c : concerns) text += std::format("## CONCERN: {}  ({}, turn {})\n\n{}\n\n", c.kind.empty() ? "(no kind)" : c.kind, who, turn, c.text);
     return sub0platform::appendToFile(attemptDir / "concerns.md", text).has_value();
+}
+
+std::string concernsResult(const std::vector<Concern>& concerns)
+{
+    constexpr std::size_t kMost = 4, kText = 700;
+    json::Writer w;
+    w.beginObject().key("concerns").beginArray();
+    for (std::size_t i = 0; i < concerns.size() && i < kMost; ++i) {
+        std::size_t n = std::min(concerns[i].text.size(), kText);
+        while (n > 0 && n < concerns[i].text.size() && (static_cast<unsigned char>(concerns[i].text[n]) & 0xC0) == 0x80) --n;   // not inside a UTF-8 sequence
+        w.beginObject().kv("kind", concerns[i].kind).kv("text", concerns[i].text.substr(0, n)).endObject();
+    }
+    w.endArray().endObject();
+    return w.take();
+}
+
+void publishConcerns(const std::vector<Concern>& concerns)
+{
+    const char* runDir = std::getenv("SUB0SQUAD_RUN_DIR");
+    if (!runDir || !*runDir || concerns.empty()) return;
+    (void)sub0platform::writeFile(std::filesystem::path{runDir} / "result.json", concernsResult(concerns) + "\n");
 }
 
 std::string concernAcknowledgement(const std::vector<Concern>& concerns)

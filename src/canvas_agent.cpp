@@ -286,6 +286,7 @@ int runCanvasAttempt(const AttemptContext& a)
     int prefilled = 0;                    // continuations sent as a prefill (the rest fell back to the tail prompt)
     int spent = 0;                        // turns used of repairTurns + 1
     int readReplies = 0, rejects = 0, aborts = 0, continuations = 0, calls = 0, commits = 0, reverts = 0, concernCount = 0, concernOnly = 0;
+    std::vector<Concern> raised;   // every concern of this attempt: the job's result (stance.hpp)
     const char* const simpleProfile = std::getenv("SUB0SQUAD_T0_SIMPLE");
     const bool simpleT0 = simpleProfile && std::string_view{simpleProfile} == "1";
     const int freeRejects = simpleT0 ? 0 : 3;
@@ -885,6 +886,8 @@ int runCanvasAttempt(const AttemptContext& a)
         if (const auto concerns = takeConcerns(text); !concerns.empty()) {
             concernCount += static_cast<int>(concerns.size());
             (void)recordConcerns(attemptDir, a.itemId, call, concerns);
+            raised.insert(raised.end(), concerns.begin(), concerns.end());
+            publishConcerns(raised);
             traceVerdict(tracePath, call, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             events::note("worker raised " + std::to_string(concerns.size()) + " concern(s)");
             if (text.find("=== ") == std::string::npos) {   // concerns and no work: acknowledged; the first such reply costs no turn

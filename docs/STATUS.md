@@ -33,7 +33,8 @@ experiment queue (E1 to E10) is [EXPERIMENTS.md](EXPERIMENTS.md) section 8.
 | Near pass kept, best state never lost, class members as sections, thrash control, first-cause attribution | test_nearpass, test_thrash, test_mends |
 | The planner from a bare request: validation, plan checks, repair as edits, JSON mends | test_planner |
 | The planning stage that asks once and remembers (`--process clarified`) | test_clarify |
-| Stances and the CONCERN channel: the exact baseline wording, the parser, recording, acknowledgement | test_stance, test_agent |
+| Stances and the CONCERN channel: the `closed` wording pinned, push-back stated to every worker, the parser, recording, acknowledgement | test_stance, test_agent |
+| A tester's request answered by the planner (off by default, `leaf.allow.requests`): the engine, the answer job, and the loop through a real daemon | test_workflow, test_agent, test_executors |
 | `sub0squad wizard` from recorded keystrokes | test_wizard |
 | The portal page; the archive; the model-free block proofs; the scenario fixtures | test_portal, test_portal_page (needs node), test_archive, test_blocks, test_scenarios |
 | Layering: includes go downward and no layer calls upward (one library per layer); only Sub0Platform uses the operating system (no file of this repository does) | layering, link_kernel ... link_presentation |

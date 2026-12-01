@@ -3,9 +3,23 @@
 // answered in the same conversation, a file cut off at the token limit and continued), so the forms keep working while the loop is rebuilt.
 #include "agent_bench.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/stance.hpp"
+
+#include <cstdlib>
 
 using namespace sub0squad;
 using namespace bench;
+
+// What a daemon sets for a job it runs: where the job's `result.json` goes.
+static void setRunDir(const std::string& dir)
+{
+#ifdef _WIN32
+    _putenv_s("SUB0SQUAD_RUN_DIR", dir.c_str());
+#else
+    if (dir.empty()) unsetenv("SUB0SQUAD_RUN_DIR"); else setenv("SUB0SQUAD_RUN_DIR", dir.c_str(), 1);
+#endif
+}
 
 int main()
 {
@@ -155,6 +169,58 @@ int main()
         const auto rq = engine.requests();
         CHECK(rq.size() == 2 && rq[1].last().find("recorded with this attempt") != std::string::npos);
         CHECK(rq.size() == 2 && rq[1].last().find("(underspecified)") != std::string::npos);
+    }
+    {   // A tester's concern leaves the job as its result, so it reaches the journal with the job's end and the engine can act on it.
+        for (const std::string executor : {"session", "canvas"}) {
+            const fs::path d = workflow(("agent-concern-result-" + executor).c_str());
+            const fs::path runDir = d / "run";
+            fs::create_directories(runDir);
+            setRunDir(runDir.string());
+            fake::Engine engine({{"=== CONCERN: missing ===\nThe contract says the ball moves and gives no way to see it.\n=== END CONCERN ===\n"}, {"I cannot go on."}});
+            auto args = agentArgs(d, engine, 2, 0, {"--executor", executor});
+            for (std::size_t i = 0; i + 1 < args.size(); ++i) if (args[i] == "--item") args[i + 1] = "test-engine";
+            (void)runLlmAgent(args);
+            setRunDir("");
+            const std::string result = slurp(runDir / "result.json");
+            CHECK(result.find("\"concerns\":[{\"kind\":\"missing\"") != std::string::npos);
+            CHECK(result.find("no way to see it") != std::string::npos);
+        }
+    }
+    {   // The planner answers a tester's request (the games case, tests/data/games-pushback): it sees the request and the card with its examples, and
+        // either changes the card or declines with a reason; either way the answer is the job's result.
+        const fs::path fixture = fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback";
+        const auto games = Plan::fromJson(slurp(fixture / "plan.json"));
+        CHECK(games.has_value());
+        const auto ask = [&](const char* tag, const std::string& modelReply, std::string& prompt, std::string& result, std::string& card) {
+            const fs::path d = makeTempDir(tag), runDir = d / "run";
+            put(d / "plan.json", slurp(fixture / "plan.json"));
+            std::string text = slurp(fixture / "request.txt");
+            CHECK(recordConcerns(d / "items" / "test-games" / "attempt-1", "test-games", 0, takeConcerns(text)));
+            fs::create_directories(runDir);
+            setRunDir(runDir.string());
+            fake::Engine engine({{modelReply}});
+            const int rc = runLlmArchitect({"--mode", "answer", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"});
+            setRunDir("");
+            const auto rq = engine.requests();
+            prompt = rq.empty() ? std::string{} : rq[0].all();
+            result = slurp(runDir / "result.json");
+            card = slurp(d / "items" / "test-games" / "card-override.json");
+            return rc;
+        };
+        std::string prompt, result, card;
+        CHECK_EQ(ask("answer-included",
+                     "{\"decision\":\"included\",\"answer\":\"createPong also returns getBall().\",\"context\":\"games\",\"contract\":\"createPong(doc) returns { movePaddle(dir), step(), getScore(), getBall() }; "
+                     "getBall() returns {x, y}.\",\"acceptance\":[\"snake and pong behave as specified\"],\"notes\":[]}", prompt, result, card), 0);
+        CHECK(prompt.find("no test can see the ball move") != std::string::npos);
+        CHECK(prompt.find("pong: movePaddle('left') -> paddle shifted left") != std::string::npos);   // the original worked examples
+        CHECK(card.find("getBall()") != std::string::npos);
+        CHECK(result.find("\"decision\":\"included\"") != std::string::npos);
+        CHECK(result.find("The contract is now") != std::string::npos && result.find("getBall() returns {x, y}") != std::string::npos);
+        CHECK_EQ(ask("answer-declined", "{\"decision\":\"declined\",\"answer\":\"Do not test the ball: test only getScore().\"}", prompt, result, card), 0);
+        CHECK(card.empty());
+        CHECK(result.find("\"decision\":\"declined\"") != std::string::npos && result.find("test only getScore()") != std::string::npos);
+        CHECK(ask("answer-useless", "I am not sure.", prompt, result, card) != 0);
+        CHECK(result.empty() && card.empty());
     }
     {   // An unknown stance is a usage error, before any engine call.
         const fs::path d = workflow("agent-stance-unknown");

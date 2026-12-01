@@ -237,6 +237,7 @@ const char* kindName(WorkflowAction::Kind k)
         case WorkflowAction::Kind::writeDispute: return "writeDispute";
         case WorkflowAction::Kind::sendDown: return "sendDown";
         case WorkflowAction::Kind::raiseRequest: return "raiseRequest";
+        case WorkflowAction::Kind::answerRequest: return "answerRequest";
         case WorkflowAction::Kind::setStrategy: return "setStrategy";
         case WorkflowAction::Kind::settleBrief: return "settleBrief";
     }
@@ -250,6 +251,7 @@ std::string WorkflowAction::toJson() const
     switch (kind) {
         case Kind::startJob: w.kvRaw("job", job.toJson()); break;
         case Kind::loadPlan: break;
+        case Kind::answerRequest: w.kv("rid", request.id).kv("answer", request.answer); break;
         case Kind::recordDecision:
             w.kv("item", item).kv("attempt", attempt).kv("action", decisionAction).kv("tier", decisionTier);
             if (!decisionJson.empty()) w.kvRaw("decision", decisionJson);
@@ -331,6 +333,7 @@ struct ItemView
     int maxAttempt = 0;
     int localAttempts = 0, frontierAttempts = 0;
     bool decomposeTried = false, rearchitectTried = false;
+    int answerJobs = 0, answersGiven = 0;   ///< the planner's jobs on this item's requests, and those that answered
     std::string latestTier;
     const JobRecord* latest = nullptr;              ///< the attempt-like job with the highest attempt number
 };
@@ -345,12 +348,13 @@ ItemView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
         if (j->spec.item != it.id) continue;
         if (!terminalJob(j)) v.active = true;
         const std::string& role = j->spec.role;
-        if (role == "agent" || role == "decompose" || role == "rearchitect") {
+        if (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer") {
             v.attempts.push_back(j);
             v.maxAttempt = std::max<int>(v.maxAttempt, static_cast<int>(j->spec.attempt));
             if (role == "agent") { if (j->spec.tier == "frontier-stub") ++v.frontierAttempts; else ++v.localAttempts; }
             if (role == "decompose") v.decomposeTried = true;
             if (role == "rearchitect") v.rearchitectTried = true;
+            if (role == "answer") { ++v.answerJobs; if (j->state == JobState::succeeded) ++v.answersGiven; }
             if (!v.latest || j->spec.attempt >= v.latest->spec.attempt) { v.latest = j; v.latestTier = j->spec.tier; }
         } else if (role == "gate") {
             v.gates.push_back(j);
@@ -465,6 +469,53 @@ std::optional<GateTests> gateTestsIn(const std::string& exitJson)
         });
     } catch (const simdjson::simdjson_error&) { return std::nullopt; }
     return out;
+}
+
+/// A tester's request, as its job reported it (`{.., "result":{"concerns":[..]}}`, stance.hpp): one paragraph per concern that asks for something.
+/// A `better-idea` asks for nothing the part needs, so it is not one.
+std::string requestIn(const std::string& exitJson)
+{
+    if (exitJson.find("\"concerns\"") == std::string::npos) return {};
+    std::string asked;
+    try {
+        json::withObject(exitJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "result") continue;
+                for (auto g : f.value().get_object()) {
+                    if (json::keyOf(g) != "concerns") continue;
+                    for (auto x : g.value().get_array()) {
+                        std::string kind, text;
+                        for (auto h : x.get_object()) {
+                            const std::string_view k = json::keyOf(h);
+                            if (k == "kind") kind = json::toString(h.value());
+                            else if (k == "text") text = json::toString(h.value());
+                        }
+                        if (kind != "better-idea" && !text.empty()) asked += (asked.empty() ? "" : "\n") + kind + ": " + text;
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    return asked;
+}
+
+/// The planner's answer, as its job reported it (`{.., "result":{"decision":"included"|"declined","answer":".."}}`). Empty when there is none.
+std::string answerIn(const std::string& exitJson)
+{
+    std::string decision, answer;
+    try {
+        json::withObject(exitJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "result") continue;
+                for (auto g : f.value().get_object()) {
+                    const std::string_view k = json::keyOf(g);
+                    if (k == "decision") decision = json::toString(g.value());
+                    else if (k == "answer") answer = json::toString(g.value());
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    return (decision != "included" && decision != "declined") || answer.empty() ? std::string{} : decision + ": " + answer;
 }
 
 /// How many times a mend was applied to an item (`name` empty: any mend). Mends are decisions, so this is read from the journal.
@@ -764,6 +815,20 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
                 continue;
             }
             failed = true;
+        } else if (role == "answer" && !disputed) {
+            const std::string answer = latest->state == JobState::succeeded ? answerIn(latest->exitJson) : std::string{};
+            if (!answer.empty() && !d) {
+                for (const auto& r : wf.requests)
+                    if (r.kind == "question" && r.from == v.item->id && r.attempt == n - 1 && r.status == "open") {
+                        WorkflowAction a;
+                        a.kind = WorkflowAction::Kind::answerRequest;
+                        a.request.id = r.id; a.request.answer = answer.substr(0, 4000);
+                        out.push_back(std::move(a));   // before the next attempt: its prompt carries the answer
+                    }
+                out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local")));
+                continue;
+            }
+            failed = true;   // no answer: the ladder goes on as if nothing was asked, and the request stays open
         } else if (role == "rearchitect" && !disputed) {
             if (latest->state == JobState::succeeded && !d) { out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local"))); continue; }
             failed = true;
@@ -795,18 +860,47 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
                 continue;
             }
         }
+        // Two-way (docs/sessions/unified-workflow.md 3.9): a tester's failed attempt that asked for something is answered before any rung is spent. The
+        // request is recorded, the planner's job answers it, and the part waits for that. Bounded: after kMaxRequests the ladder decides as ever.
+        constexpr int kMaxRequests = 2;
+        if (!d && failed && !disputed && role == "agent" && v.item->persona == "tester" && itemsStageOf(wf).leaf.allowRequests) {
+            const std::string asked = requestIn(latest->exitJson);
+            const auto before = std::count_if(wf.decisions.begin(), wf.decisions.end(), [&](const DecisionRecord& x) { return x.item == v.item->id && x.action == "request"; });
+            if (!asked.empty() && before < kMaxRequests) {
+                json::Writer w;
+                w.beginObject().kv("action", "request").key("reasons").beginArray()
+                    .str("'" + v.item->id + "' attempt " + std::to_string(n) + " asked for something it needs: the planner answers it; no rung of the ladder is spent")
+                    .endArray().key("inputs").beginObject().kv("item", v.item->id).kv("attempt", n).endObject().endObject();
+                WorkflowAction rec;
+                rec.kind = WorkflowAction::Kind::recordDecision;
+                rec.item = v.item->id; rec.attempt = n; rec.decisionAction = "request"; rec.decisionTier = "planner"; rec.decisionJson = w.take();
+                out.push_back(std::move(rec));
+                WorkflowAction rq;
+                rq.kind = WorkflowAction::Kind::raiseRequest;
+                rq.request.kind = "question"; rq.request.from = v.item->id; rq.request.attempt = n; rq.request.blocking = false;
+                rq.request.scope = {v.item->id};
+                for (const auto& other : plan.items)   // the parts built on this one hear the answer too
+                    if (std::find(other.deps.begin(), other.deps.end(), v.item->id) != other.deps.end()) rq.request.scope.push_back(other.id);
+                rq.request.title = "'" + v.item->id + "' asks the planner";
+                rq.request.detail = asked.substr(0, 4000);
+                out.push_back(std::move(rq));
+                out.push_back(start(architectJob(wf, st, *v.item, n + 1, "answer")));
+                continue;
+            }
+        }
         if (!d && (failed || disputed)) {
             DecisionContext ctx;
             ctx.workflow = wf.id; ctx.item = v.item->id; ctx.attempt = n;
             const int mended = mendsApplied(wf, v.item->id);   // a mend's attempt is the harness's work: it counts against no budget of the ladder
-            ctx.localAttempts = v.localAttempts - mended; ctx.frontierAttempts = v.frontierAttempts;
+            // An attempt that asked and was answered, and the planner's job on it, count against no budget either.
+            ctx.localAttempts = v.localAttempts - mended - v.answersGiven; ctx.frontierAttempts = v.frontierAttempts;
             ctx.failedRole = role == "agent" ? (latest->state != JobState::succeeded ? "agent" : "gate") : role;
             ctx.failure = std::string{toString(latest->state)} + (latest->note.empty() ? "" : ": " + latest->note);
             ctx.complexity = v.item->complexity;
             ctx.frontier = st.frontier;
             ctx.maxLocalAttempts = wf.spec.maxLocalAttempts;
             ctx.depth = static_cast<int>(std::count(v.item->id.begin(), v.item->id.end(), '.'));
-            ctx.totalAttempts = n - mended;
+            ctx.totalAttempts = n - mended - v.answersGiven - v.answerJobs;
             ctx.splittable = v.item->files.size() > 1 || v.item->complexity >= 2;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":3") != std::string::npos) ctx.nearPass = true;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":5") != std::string::npos) ctx.repeatedFailure = true;
@@ -906,6 +1000,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             const RequestRecord* rq = escalationFor(wf, v.item->id, n);
             if (rq && rq->status == "answered") { if (rq->resolution == "stop") failedItem = v.item->id; else out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local"))); }
         }
+        else if (d->action == "request") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "answer")));
         else if (d->action == "decompose") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "decompose")));
         else if (d->action == "rearchitect") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "rearchitect")));
         else out.push_back(start(agentJob(wf, st, *v.item, n + 1, d->tier.empty() ? "local" : d->tier)));  // retry, escalate, reviseTests, disputed
@@ -956,7 +1051,13 @@ std::vector<WorkflowAction> advance(const WorkflowRecord& wf, const JobStore& st
         if (sv.stage->kind == StageKind::job) { if (!sv.done && advanceJobStage(wf, mine, st, *sv.stage, derived.snapshot, out)) return out; }
         else if (wf.plan && advanceItems(wf, views, st, policy, anyActive, out)) return out;
     }
-    if (allDone) out.push_back(finish(WorkflowState::succeeded, successNote(wf.spec.process)));
+    if (allDone) {
+        std::string note = successNote(wf.spec.process), unanswered;
+        for (const auto& r : wf.requests)
+            if (r.kind == "question" && r.status == "open") unanswered += (unanswered.empty() ? "" : ", ") + r.id + " from '" + r.from + "'";
+        if (!unanswered.empty()) note += "; NOT a clean pass, unanswered requests: " + unanswered;   // what was asked and never answered is never lost
+        out.push_back(finish(WorkflowState::succeeded, note));
+    }
     return out;
 }
 

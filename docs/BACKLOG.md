@@ -42,6 +42,7 @@ given no failure evidence. Groundwork GW18 to GW20.
 * It is still one-way. It is appended to the attempt's `concerns.md`, and the only other reader found is `sub0squad replay`, which counts and points at
   it. The workflow, the daemon, the planner and the portal do not read it. The acknowledgement told the worker it was "recorded for the owner of what you
   questioned", which nothing did; it now says only that the concern is recorded with the attempt.
+  **Changed since (GW17c, off by default):** a failed tester attempt's concerns can be answered by the planner ([sessions/unified-workflow.md](sessions/unified-workflow.md) 3.9).
 * The workflow has request records (`raiseRequest`, answered by a person) that a worker's request could travel on.
 
 ## The one plan for the 2026-12-01 concerns: the unified workflow

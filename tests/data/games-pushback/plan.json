@@ -1,0 +1,90 @@
+{
+ "schema": "plan-2",
+ "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), >=5 apps (calculator, notes, file manager, paint, settings), >=1 playable game, and one original special feature documented in the README.",
+ "harness": "web-static",
+ "project": "games",
+ "reasons": [
+  "the two games items of a real run, 2026-12-01"
+ ],
+ "items": [
+  {
+   "id": "test-games",
+   "title": "Games tests",
+   "persona": "tester",
+   "goal": "Write tests for a playable snake game.",
+   "complexity": 2,
+   "card": {
+    "context": "src/games.js exports createSnake(doc) and createPong(doc). Tests use dom-stub.",
+    "contract": "createSnake(doc) returns { move(dir), step(), getScore(), getStatus() }. move('up'|'down'|'left'|'right') sets direction; step() moves the snake one cell (status 'playing'); getScore() returns integer score (starts 0); getStatus() returns 'playing'|'over'. createPong(doc) returns { movePaddle(dir), step(), getScore() } where movePaddle('left'|'right') shifts the paddle, step() advances the ball, getScore() returns integer.",
+    "acceptance": [
+     "snake and pong behave as specified",
+     "tests fail against the stub"
+    ],
+    "include": [],
+    "notes": [
+     "Do not write src/."
+    ],
+    "examples": [
+     "snake: getScore() starts 0",
+     "snake: move('up') then step() -> status 'playing'",
+     "snake: step() after eating food increments getScore()",
+     "pong: movePaddle('left') -> paddle shifted left",
+     "pong: step() -> status/score changes"
+    ]
+   },
+   "gate": {
+    "kind": "node-test",
+    "minTests": 4,
+    "mustFailOnStub": true,
+    "tests": [
+     "tests/games.test.mjs"
+    ]
+   },
+   "files": [
+    "tests/games.test.mjs"
+   ],
+   "deps": []
+  },
+  {
+   "id": "dev-games",
+   "title": "Games implementation",
+   "persona": "developer",
+   "goal": "Implement src/games.js so the game tests pass.",
+   "complexity": 3,
+   "card": {
+    "context": "Implement snake and pong from the tester card.",
+    "contract": "src/games.js exports createSnake(doc) and createPong(doc) with the exact methods and behaviour in the tester card.",
+    "acceptance": [
+     "every test in tests/games.test.mjs passes"
+    ],
+    "include": [
+     "tests/games.test.mjs"
+    ],
+    "notes": [
+     "Do not edit tests."
+    ],
+    "examples": [
+     "snake: getScore() starts 0",
+     "snake: move('up') then step() -> status 'playing'",
+     "snake: step() after eating food increments getScore()",
+     "pong: movePaddle('left') -> paddle shifted left",
+     "pong: step() -> status/score changes"
+    ]
+   },
+   "gate": {
+    "kind": "node-test",
+    "minTests": 4,
+    "mustFailOnStub": false,
+    "tests": [
+     "tests/games.test.mjs"
+    ]
+   },
+   "files": [
+    "src/games.js"
+   ],
+   "deps": [
+    "test-games"
+   ]
+  }
+ ]
+}

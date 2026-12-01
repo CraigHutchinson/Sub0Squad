@@ -16,10 +16,17 @@
 #include "sub0squad/overseer.hpp"
 #include "sub0squad/qa.hpp"
 #include "sub0squad/recall.hpp"
+#include "sub0squad/stance.hpp"
 #include "sub0squad/trace.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/workflow.hpp"
+
+static const Stage& itemsStageOfProcess(const Process& p)
+{
+    for (const Stage& s : p.stages) if (s.kind == StageKind::items) return s;
+    return p.stages.front();
+}
 
 int main()
 {
@@ -485,6 +492,103 @@ int main()
             if (withFallback) CHECK(strategies.size() == 2 && strategies[1] == "engine" && engineOfAgent.back() == "big" && engineOfAgent.front() == "small");
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::failed);   // after the strategies, a failed item fails the workflow (no --ask)
             CHECK(s.wfs.find("w-000001")->requests.empty());                  // and nothing was ever put to the owner
+        }
+    }
+    // ---- every flow is two-way (docs/sessions/unified-workflow.md 3.9): the games case of a real run (tests/data/games-pushback) ----
+    {
+        std::ifstream planIn(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"), askIn(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "request.txt");
+        std::stringstream planText, askText;
+        planText << planIn.rdbuf();
+        askText << askIn.rdbuf();
+        const auto games = Plan::fromJson(planText.str());
+        CHECK(games.has_value());
+        std::string reply = askText.str();
+        const auto raised = takeConcerns(reply);
+        CHECK(raised.size() == 1 && raised[0].kind == "missing");
+        const std::string asked = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":" + concernsResult(raised) + "}";
+        const std::string included = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":0,\"result\":{\"decision\":\"included\",\"answer\":\"createPong also returns getBall()\"}}";
+        Process twoWay = standardProcess();
+        for (Stage& st : twoWay.stages) if (st.kind == StageKind::items) st.leaf.allowRequests = true;
+        const auto begin = [&](const Process& process) {
+            Sim s = startSim(2, FrontierMode::stub, false, process);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", *games));
+            return s;
+        };
+        const auto has = [](const std::vector<WorkflowAction>& acts, WorkflowAction::Kind k) {
+            return std::any_of(acts.begin(), acts.end(), [k](const WorkflowAction& a) { return a.kind == k; });
+        };
+        if (games && raised.size() == 1) {
+            {   // Off (the default): the request lands in the journal and nothing else changes; the ladder spends an attempt as before.
+                SCENARIO("two-way-off");
+                CHECK(!itemsStageOfProcess(standardProcess()).leaf.allowRequests);
+                Sim s = begin(standardProcess());
+                auto ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed, asked);
+                const auto acts = s.step();
+                CHECK(acts.size() == 2 && acts[0].decisionAction == "retry" && acts[1].job.role == "agent");
+                CHECK(s.wfs.find("w-000001")->requests.empty());
+            }
+            {   // On: the tester's request goes to the planner; its answer reaches the tester's next attempt; neither spends a rung.
+                SCENARIO("two-way-answered");
+                Sim s = begin(twoWay);
+                auto ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed, asked);
+                auto acts = s.step();
+                CHECK(acts.size() == 3 && acts[0].decisionAction == "request");
+                CHECK(acts.size() == 3 && acts[1].kind == WorkflowAction::Kind::raiseRequest && acts[1].request.from == "test-games" && !acts[1].request.blocking);
+                CHECK(acts.size() == 3 && acts[1].request.detail.find("getBall()") != std::string::npos);
+                CHECK(acts.size() == 3 && acts[2].job.role == "answer" && acts[2].job.attempt == 2);
+                ids = s.run(acts);
+                CHECK(s.step().empty());                                                      // the part waits; nothing is spent while it does
+                s.finishJob(ids[0], JobState::succeeded, included);
+                acts = s.step();
+                CHECK(acts.size() == 2 && acts[0].kind == WorkflowAction::Kind::answerRequest && acts[0].request.id == "r-1");
+                CHECK(acts.size() == 2 && acts[0].request.answer.find("getBall()") != std::string::npos);
+                CHECK(acts.size() == 2 && acts[1].job.role == "agent" && acts[1].job.attempt == 3);
+                ids = s.run(acts);
+                const auto* wf = s.wfs.find("w-000001");
+                CHECK(wf->requests.size() == 1 && wf->requests[0].status == "answered" && wf->requests[0].answeredBy == "planner");
+                s.finishJob(ids[0], JobState::failed);
+                acts = s.step();
+                CHECK(!acts.empty() && acts[0].decisionAction == "retry");                     // the asking attempt cost nothing: this is the first failure of two
+            }
+            {   // The planner cannot answer: the ladder goes on as if nothing was asked, and the run is never a clean pass.
+                SCENARIO("two-way-unanswered");
+                Sim s = begin(twoWay);
+                auto ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed, asked);
+                ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed);                                        // the answer job fails
+                auto acts = s.step();
+                CHECK(!acts.empty() && acts[0].decisionAction == "retry");
+                CHECK(!has(acts, WorkflowAction::Kind::answerRequest));
+                for (int guard = 0; guard < 30 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
+                    for (const auto& id : s.run(acts)) s.finishJob(id, JobState::succeeded);
+                    acts = s.step();
+                    if (has(acts, WorkflowAction::Kind::finish)) { s.run(acts); break; }
+                }
+                const auto* wf = s.wfs.find("w-000001");
+                CHECK(wf->state == WorkflowState::succeeded);
+                CHECK(wf->note.find("unanswered") != std::string::npos && wf->note.find("r-1") != std::string::npos);
+            }
+            {   // Bounded: after two requests from one part, the next goes to the ladder.
+                SCENARIO("two-way-bounded");
+                Sim s = begin(twoWay);
+                auto ids = s.run(s.step());
+                int answers = 0;
+                std::vector<WorkflowAction> acts;
+                for (int round = 0; round < 3; ++round) {
+                    s.finishJob(ids[0], JobState::failed, asked);
+                    acts = s.step();
+                    if (acts.empty() || acts[0].decisionAction != "request") break;
+                    ids = s.run(acts);
+                    ++answers;
+                    s.finishJob(ids[0], JobState::succeeded, included);
+                    ids = s.run(s.step());
+                }
+                CHECK_EQ(answers, 2);
+                CHECK(!acts.empty() && acts[0].decisionAction == "retry");
+            }
         }
     }
     checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "actions", "engine");

@@ -1,0 +1,4 @@
+=== CONCERN: missing ===
+The contract says pong's step() advances the ball, but createPong returns only movePaddle, step and getScore: no test can see the ball move.
+I need a way to observe it, such as getBall() returning { x, y }, or the line dropped from what I must test.
+=== END CONCERN ===

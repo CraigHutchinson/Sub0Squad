@@ -56,6 +56,7 @@ std::vector<Field> fieldsOf(Stage& st)
         flag("leaf.allow.thinkFirst", st.leaf.allowThinkFirst);
         flag("leaf.allow.strategies", st.leaf.allowStrategies);
         flag("leaf.allow.nearPassRepair", st.leaf.allowNearPassRepair);
+        flag("leaf.allow.requests", st.leaf.allowRequests);
         num("leaf.wallSeconds.agentLlm", st.leaf.agentWallLlmSeconds);
         num("leaf.wallSeconds.agentOther", st.leaf.agentWallOtherSeconds);
         num("leaf.wallSeconds.gate", st.leaf.gateWallSeconds);
@@ -136,7 +137,7 @@ std::string validateStage(const Stage& st, const std::string& where)
     if (st.kind == StageKind::job) {
         const JobParams& j = st.job;
         if (!validName(j.step)) return where + "job.step '" + j.step + "' must be 1 to 40 characters of a-z, 0-9 and '-'";
-        for (const char* taken : {"agent", "gate", "decompose", "rearchitect"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of an item's job: pick another name";
+        for (const char* taken : {"agent", "gate", "decompose", "rearchitect", "answer"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of an item's job: pick another name";
         if (j.label.empty() || j.label.size() > 40) return where + "job.label must be 1 to 40 characters";
         for (const char c : j.label) if (!std::isprint(static_cast<unsigned char>(c)) || c == '"' || c == '\\') return where + "job.label must be plain printable text";
         const auto& tools = stageTools();

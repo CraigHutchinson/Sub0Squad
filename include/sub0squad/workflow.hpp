@@ -131,13 +131,13 @@ struct WorkflowSettings
 /// What the engine asks the daemon to do, in order.
 struct WorkflowAction
 {
-    enum class Kind { startJob, loadPlan, recordDecision, cancelJob, finish, amendPlan, writeDispute, sendDown, raiseRequest, setStrategy, settleBrief } kind = Kind::finish;
+    enum class Kind { startJob, loadPlan, recordDecision, cancelJob, finish, amendPlan, writeDispute, sendDown, raiseRequest, setStrategy, settleBrief, answerRequest } kind = Kind::finish;
     JobSpec job;                                       ///< startJob
     std::string jobId;                                 ///< cancelJob
     std::string item;                                  ///< recordDecision
     int attempt = 0;                                   ///< recordDecision
     std::string decisionAction, decisionTier, decisionJson;  ///< recordDecision
-    RequestRecord request;                             ///< raiseRequest (the daemon assigns the id)
+    RequestRecord request;                             ///< raiseRequest (the daemon assigns the id); answerRequest: its id and the answer
     std::string fromItem;                              ///< writeDispute: the item whose failure disputes `item`'s output (attempt is that item's attempt)
     WorkflowState finalState = WorkflowState::failed;  ///< finish
     std::string note;                                  ///< finish

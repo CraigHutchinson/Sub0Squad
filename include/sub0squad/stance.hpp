@@ -56,6 +56,13 @@ struct Concern
 /// Appends `concerns` to `concerns.md` in `attemptDir` (who raised them and on which turn). Returns false when the file cannot be written.
 bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view who, int turn, const std::vector<Concern>& concerns);
 
+/// Concerns as a job's result: `{"concerns":[{"kind":..,"text":..}]}`, the first four, each text clipped, so it fits an exit record.
+[[nodiscard]] std::string concernsResult(const std::vector<Concern>& concerns);
+
+/// Writes `concernsResult` to the running job's `result.json` (SUB0SQUAD_RUN_DIR; nothing outside a job or with no concerns). The shim carries it into the
+/// journal with the job's end, where the workflow engine reads it.
+void publishConcerns(const std::vector<Concern>& concerns);
+
 /// What a worker is told after a reply that held concerns and no work: they are recorded with the attempt; nobody answers during it; do the work as well as it can be done, and keep code that is right even where an expectation was questioned.
 [[nodiscard]] std::string concernAcknowledgement(const std::vector<Concern>& concerns);
 

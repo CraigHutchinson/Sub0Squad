@@ -110,6 +110,10 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             break;
         }
         case WorkflowAction::Kind::raiseRequest: raiseRequest(wfId, a.request); break;
+        case WorkflowAction::Kind::answerRequest:
+            if (const std::string err = answerRequest(wfId, a.request.id, a.request.answer, "", "planner"); !err.empty())
+                logf("workflow %s: the planner's answer to %s was not recorded: %s", wfId.c_str(), a.request.id.c_str(), err.c_str());
+            break;
         case WorkflowAction::Kind::setStrategy: {
             // what the manager decided for this item, read by its next attempt: reasoning on and a bigger budget; the engine switch is made when the job is built
             const WorkflowRecord* wf = wfStore.find(wfId);

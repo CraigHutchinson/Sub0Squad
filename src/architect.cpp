@@ -1,5 +1,6 @@
 // Architect jobs: the dedicated roles of the escalation ladder (OPTIMIZATION.md (archived: docs/ARCHIVE.md)). `decompose` asks the model to divide a failing work
-// item into smaller work packages (a plan-2 fragment); `rearchitect` rewrites the item's work card, shorter and focused on the failures.
+// item into smaller work packages (a plan-2 fragment); `rearchitect` rewrites the item's work card, shorter and focused on the failures; `answer` is the
+// planner answering what a tester asked for: it changes the card or declines with a reason.
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.
 #include "json_util.hpp"
 #include "sub0squad/engine.hpp"
@@ -10,6 +11,7 @@
 #include "sub0squad/harness_web.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/sandbox.hpp"
+#include "sub0squad/stance.hpp"
 #include "sub0squad/harness_common.hpp"
 
 #include <algorithm>
@@ -60,6 +62,31 @@ std::string extractJson(const std::string& reply)
     const auto a = reply.find('{');
     const auto b = reply.rfind('}');
     return a == std::string::npos || b == std::string::npos || b < a ? std::string{} : reply.substr(a, b - a + 1);
+}
+
+std::string clipped(const std::string& s, std::size_t most)
+{
+    std::size_t n = std::min(s.size(), most);
+    while (n > 0 && n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;
+    return s.substr(0, n);
+}
+
+std::string examplesText(const WorkCard& c)
+{
+    std::string out;
+    for (const auto& e : c.examples) out += "- " + e + "\n";
+    return out.empty() ? out : "Worked examples:\n" + out;
+}
+
+/// The job's result, carried into the journal by the shim: what the workflow engine hands the tester.
+bool publishAnswer(const fs::path& attemptDir, const std::string& decision, const std::string& answer)
+{
+    json::Writer w;
+    w.beginObject().kv("decision", decision).kv("answer", answer).endObject();
+    const std::string result = w.take();
+    if (!writeFile(attemptDir / "answer.json", result)) return false;
+    const char* runDir = std::getenv("SUB0SQUAD_RUN_DIR");
+    return !runDir || !*runDir || writeFile(fs::path{runDir} / "result.json", result + "\n");
 }
 
 bool parseCard(const std::string& text, WorkCard& card)
@@ -116,6 +143,14 @@ int runMockArchitect(const std::vector<std::string>& args)
         std::printf("mock architect declines to divide '%s'\n", itemId.c_str());
         return 3;
     }
+    if (mode == "answer") {
+        const fs::path attemptDir = dir / "items" / itemId / ("attempt-" + std::to_string(attempt));
+        std::error_code ec;
+        fs::create_directories(attemptDir, ec);
+        if (!publishAnswer(attemptDir, "declined", "(mock planner) do what the card says and test only what it states")) return 1;
+        std::printf("mock planner answered '%s'\n", itemId.c_str());
+        return 0;
+    }
     if (mode == "rearchitect") {
         WorkCard c = it.card;
         const std::string failure = latestFailure(dir, itemId, attempt);
@@ -162,12 +197,27 @@ int runLlmArchitect(const std::vector<std::string>& args)
         system = "You rewrite work cards for a small model that keeps failing a task. Make the card shorter, concrete and focused on what failed: exact interface, worked input/output examples, the specific pitfalls. "
                  "Reply with ONE JSON object and nothing else: {\"context\":\"1-2 sentences\",\"contract\":\"exact interface and examples\",\"acceptance\":[\"checks\"],\"notes\":[\"pitfalls\"]}";
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + "\nRewrite the card.";
+    } else if (mode == "answer") {
+        system = "You are the planner of a small software squad: you own every work card. A tester asks for something it needs before it can do its work. Either INCLUDE it (add to the "
+                 "contract the smallest exact observable or rule that settles it, keeping everything the contract already says) or DECLINE it with the reason and what the tester "
+                 "is to do instead. Never leave the tester to invent a rule. Reply with ONE JSON object and nothing else. To include: {\"decision\":\"included\",\"answer\":\"one or two "
+                 "sentences to the tester\",\"context\":\"..\",\"contract\":\"the whole new contract\",\"acceptance\":[\"checks\"],\"notes\":[]}. To decline: {\"decision\":\"declined\","
+                 "\"answer\":\"why, and what to do instead\"}";
+        WorkCard current = it.card;
+        (void)readCardOverride(dir / "items" / itemId / "card-override.json", current);   // an earlier answer already changed it
+        WorkItem shown = it;
+        shown.card = current;
+        const std::string asked = slurp(dir / "items" / itemId / ("attempt-" + std::to_string(attempt - 1)) / "concerns.md");
+        if (asked.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' asked nothing\n", attempt - 1, itemId.c_str()); return 1; }
+        user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else {
         std::fprintf(stderr, "llm-architect: unknown mode '%s'\n", mode.c_str());
         return 64;
     }
     if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); slot && *slot) events::metric("engine.slot", static_cast<double>(std::atoi(slot)));  // so the portal can show this on the node that raised it
     const fs::path attemptDir = dir / "items" / itemId / ("attempt-" + std::to_string(attempt));
+    std::error_code made;
+    fs::create_directories(attemptDir, made);
     writeFile(attemptDir / "prompt.txt", "SYSTEM:\n" + system + "\nUSER:\n" + user);
     // Iterate: a division with one defect (a part without test files, a part graded by the parent's tests) is sent back with the reason, up to
     // two more times, instead of being thrown away: the same repair loop the workers have, applied to the architect.
@@ -209,6 +259,36 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 traceVerdict(tracePath, turn, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
                 if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;
                 std::printf("proposed a division of '%s' into %zu items%s\n", itemId.c_str(), fragment->items.size(), turn ? (" (after " + std::to_string(turn) + " correction" + (turn > 1 ? "s" : "") + ")").c_str() : "");
+                return 0;
+            }
+        } else if (mode == "answer") {
+            std::string decision, answer;
+            try {
+                json::withObject(json, [&](simdjson::ondemand::object& obj) {
+                    for (auto f : obj) {
+                        const std::string_view k = json::keyOf(f);
+                        if (k == "decision") decision = json::toString(f.value());
+                        else if (k == "answer") answer = json::toString(f.value());
+                    }
+                });
+            } catch (const simdjson::simdjson_error&) { decision.clear(); }
+            WorkCard card;
+            const bool include = decision == "included";
+            if (!include && decision != "declined") error = "\"decision\" must be \"included\" or \"declined\"";
+            else if (answer.empty()) error = "\"answer\" is missing: tell the tester what was decided and why";
+            else if (include && !parseCard(json, card)) error = "to include, the reply needs the whole new \"contract\"";
+            else if (include && card.estimatedTokens() > 1500) error = "the new card is over the token budget";
+            else {
+                std::string reply = clipped(answer, 1200);
+                if (include) {
+                    if (card.acceptance.empty()) card.acceptance = it.card.acceptance;
+                    if (!writeFile(dir / "items" / itemId / "card-override.json", cardJson(card))) return 1;
+                    reply += "\nThe contract is now:\n" + clipped(card.contract, 2500);
+                }
+                traceVerdict(tracePath, turn, "accepted: the request is " + decision);
+                if (!publishAnswer(attemptDir, decision, reply)) return 1;
+                events::progress(kTurns, kTurns, "answered");
+                std::printf("answered '%s': %s\n", itemId.c_str(), decision.c_str());
                 return 0;
             }
         } else {

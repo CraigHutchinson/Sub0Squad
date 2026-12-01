@@ -63,6 +63,7 @@ struct LeafParams
     /// process that measures one step (tier 0: a run ends at its own attempts, not in a long failure through every strategy).
     bool allowStrategies = true;
     bool allowNearPassRepair = true;             ///< a near pass can open a new worker attempt beyond the local attempt budget
+    bool allowRequests = false;                  ///< a tester's concern goes to the planner, which includes what it asks or declines (off until measured)
     int agentWallLlmSeconds = 10800;             ///< a local model-driven attempt
     int agentWallOtherSeconds = 120;             ///< a mock or stub attempt
     int gateWallSeconds = 120;

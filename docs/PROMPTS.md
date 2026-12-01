@@ -105,7 +105,10 @@ break an edit or count as prose), appended to the attempt's `concerns.md`, noted
 `agent.concerns` metric and `fork.json`, and shown by `replay`. A reply that holds only concerns is acknowledged ("recorded with this attempt; no one can answer during the attempt ... keep code that is right")
 and the first such reply costs no turn.
 
-**Nothing sends a concern to anyone yet**, and the texts say no more than that. Not built: routing a concern to the owner of what it questions, a keeper that answers it
+**One route exists, off by default** (`leaf.allow.requests`): a failed tester attempt's concerns go to the planner's `answer` job, which includes what is asked
+(a new card) or declines with a reason, and the tester's next attempt carries the answer ([sessions/unified-workflow.md](sessions/unified-workflow.md) 3.9). Its
+system prompt is in `src/architect.cpp`: "You are the planner of a small software squad: you own every work card ... Either INCLUDE it ... or DECLINE it with the
+reason ... Never leave the tester to invent a rule." Everywhere else nothing sends a concern to anyone, and the worker's texts say no more than that. Not built: routing a concern to the owner of what it questions, a keeper that answers it
 (accept, modify, reject with a reason), and the answer delivered back to the worker ([CONTEXT_AND_PLANNING.md](CONTEXT_AND_PLANNING.md) section 5); concern
 counts in the campaign report.
 

@@ -205,6 +205,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     std::string partialPath, partialText;               // a file cut off at the token limit, and what was written of it: the next turn continues it instead of starting over
     std::map<std::string, std::string> carryFiles;      // the files that were complete before the cut
     int continuations = 0, reads = 0, aborts = 0, concernCount = 0, concernOnly = 0;
+    std::vector<Concern> raised;   // every concern of this attempt: the job's result (stance.hpp)
     std::string partialEdit;                            // an EDIT reply cut off at the token limit, so far: the next reply is appended to it
     std::map<std::string, std::string> currentFiles = baselineFiles;  // the files of the latest turn (or the best earlier attempt): what an edit applies to
     int turnLimit = repairTurns;   // continuing a cut-off file does not use up a repair turn
@@ -260,6 +261,8 @@ int runLlmAgent(const std::vector<std::string>& args)
         if (const auto concerns = takeConcerns(reply->content); !concerns.empty()) {
             concernCount += static_cast<int>(concerns.size());
             (void)recordConcerns(attemptDir, itemId, turn, concerns);
+            raised.insert(raised.end(), concerns.begin(), concerns.end());
+            publishConcerns(raised);
             traceVerdict(tracePath, turn, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             events::note("worker raised " + std::to_string(concerns.size()) + " concern(s)");
             std::printf("turn %d: %zu concern(s) recorded\n", turn, concerns.size());
