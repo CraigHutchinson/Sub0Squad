@@ -1,11 +1,16 @@
 import json
 import unittest
 
-from t0_contract import CASES, HOLDOUT_CASES, score
+from t0_contract import CASES, HOLDOUT_CASES, SYSTEM, score
 from compare_t0_contract import compare
 
 
 class ContractTest(unittest.TestCase):
+    def test_worker_prompt_is_not_an_exercise_instruction(self):
+        self.assertIn("worker in a squad", SYSTEM)
+        self.assertNotIn("demonstrat", SYSTEM.lower())
+        self.assertNotIn("for this exercise", SYSTEM.lower())
+
     def test_controls(self):
         for _, expected in list(CASES.values()) + list(HOLDOUT_CASES.values()):
             self.assertTrue(score(json.dumps(expected), expected)["exact"])

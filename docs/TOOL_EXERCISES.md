@@ -17,15 +17,15 @@ $endpoint = 'http://127.0.0.1:8092/v1/chat/completions'
 Invoke-RestMethod http://127.0.0.1:8092/props | Select-Object model_alias, total_slots
 Invoke-RestMethod http://127.0.0.1:8092/slots | Select-Object id, is_processing, state
 
-# Run matched seeds against the baseline and the revised prompt.
-python -B validation/tiers/run_t0_contract.py --out "$outDir/baseline" --model $modelName --url $endpoint --samples 3 --seed 9201 --max-tokens 1024
-python -B validation/tiers/run_t0_contract.py --out "$outDir/v2" --model $modelName --url $endpoint --samples 3 --seed 9201 --max-tokens 1024 --prompt validation/tiers/tool_prompt_v2.txt
+# Run the general squad system prompt. Exercise-only instructions are in the later user request.
+python -B validation/tiers/run_t0_contract.py --out "$outDir/squad" --model $modelName --url $endpoint --samples 3 --seed 9201 --max-tokens 1024 --direct-exercise
 
-# Inspect the paired KPI and the full requests, raw responses, finish reasons and token usage.
-python -B validation/tiers/compare_t0_contract.py "$outDir/baseline/manifest.json" "$outDir/v2/manifest.json"
-Get-Content "$outDir/v2/manifest.json" -Raw | ConvertFrom-Json | Select-Object status, kpi, results
+# Inspect the full requests, raw responses, finish reasons and token usage.
+Get-Content "$outDir/squad/manifest.json" -Raw | ConvertFrom-Json | Select-Object status, kpi, results
 ```
 
+For an alternative general worker prompt, repeat with a new `--out` and `--prompt path/to/prompt.txt`, retaining the other settings. Then run
+`python -B validation/tiers/compare_t0_contract.py "$outDir/squad/manifest.json" "$outDir/alternative/manifest.json"`.
 The comparator refuses incomplete runs or different models, seeds, sampling settings, tasks or expected answers. It reports exact matches, paired
 improvements and regressions, and seeds where every operation passed. Three seeds are a diagnostic, not a statistically strong comparison. Increase
 `--samples` equally in both arms. `--heldout` selects a second fixed set; pass it to **both** arms. These cases were authored during this session,

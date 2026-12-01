@@ -158,6 +158,14 @@ The exact messages, replies and usage are in local ignored artifacts `out/runs/s
 grammar and canonical semantics, include wrong-argument and missing-guard controls, then compare generated and canonical prompts on held-out tasks
 and matched seeds before considering adoption. The three seeds are replication of one candidate, not three prompt revisions.
 
+Correction (2026-11-27): `tool_prompt_v2.txt` contains instructions to demonstrate calls and skip preliminary inspection. It is an exercise-specific
+control, not a squad worker system prompt, and its results do not establish that a squad system prompt works. The general experimental worker prompt is
+`validation/tiers/squad_system_candidate.txt`; direct-example instructions belong in the later user request (`--direct-exercise`). This prompt describes
+the proposed five-operation surface; it is not wired into the current production parser, which still expects the existing framed forms.
+With the general worker prompt as the system message and direct-example instructions only in later user messages, Inkling 2 Mini produced 15/15 exact
+calls across seeds 9201–9203 for the five simple cases (`out/runs/tool-contract-20261127-squad-system/manifest.json`). This verifies neither multi-turn
+work nor all address kinds, negative cases, effects or acceptance by the current parser; it is not a final production prompt.
+
 On 2026-11-27 a narrower, fixed JSON exercise was added in `validation/tiers/t0_contract.py`: five tasks, exact parsed operation and arguments, plus
 negative controls. The acceptance KPI requires all five exact calls per seed, not just an average. On seeds 9201–9203 the baseline got 11/15 calls
 and 0/3 all-five seeds; `tool_prompt_v2.txt`, which explicitly asks for the demonstrated call without a preliminary call, got 15/15 and 3/3.

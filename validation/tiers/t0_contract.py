@@ -3,15 +3,9 @@
 These are prompt experiments, not a production parser or authorization to execute calls.
 """
 import json
+import pathlib
 
-SYSTEM = '''You work on a shared file canvas. Return exactly one JSON object and no other text.
-The object has exactly two keys: "operation" and "arguments". Use these operations:
-- view: arguments path (string), start (integer), end (integer); reads inclusive lines.
-- search: arguments path (string), pattern (string), mode ("literal" or "regex"), scope ("content" or "paths").
-- edit: arguments path (string), pattern (string), mode ("literal" or "regex"), expected_count (integer), replacement (string). The harness refuses the write if the match count differs.
-- rename: arguments source (string), destination (string). The harness refuses an existing destination. A destination under .bin/ is a recoverable deletion.
-- request: arguments capability (string). This records a need and changes nothing.
-Use the operation the task explicitly asks to demonstrate. Do not invent arguments or call other operations.'''
+SYSTEM = pathlib.Path(__file__).with_name("squad_system_candidate.txt").read_text(encoding="utf-8")
 
 # These exact exercises are visible to the model. Hold a separate set out before using the result to adopt a prompt.
 CASES = {

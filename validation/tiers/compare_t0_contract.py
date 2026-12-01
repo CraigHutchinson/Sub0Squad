@@ -7,7 +7,7 @@ import sys
 def compare(left, right):
     if left.get("status") != "complete" or right.get("status") != "complete":
         raise ValueError("both runs must be complete")
-    for field in ("model", "seed", "samples", "temperature", "max_tokens", "heldout"):
+    for field in ("model", "seed", "samples", "temperature", "max_tokens", "heldout", "direct_exercise"):
         if left["settings"].get(field) != right["settings"].get(field):
             raise ValueError(f"different {field}")
     def rows(run):

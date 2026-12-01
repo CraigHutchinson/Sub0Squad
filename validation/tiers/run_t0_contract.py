@@ -19,6 +19,7 @@ def main():
     p.add_argument("--temperature", type=float, default=0.7)
     p.add_argument("--timeout", type=int, default=300)
     p.add_argument("--heldout", action="store_true", help="use the separately specified cases, without changing the scorer")
+    p.add_argument("--direct-exercise", action="store_true", help="put the direct-call exercise constraint in each user request")
     args = p.parse_args()
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=False)
@@ -32,7 +33,8 @@ def main():
     try:
         for sample in range(args.samples):
             for name, (task, expected) in (HOLDOUT_CASES if args.heldout else CASES).items():
-                messages = [{"role": "system", "content": system}, {"role": "user", "content": task}]
+                exercise = " For this exercise, output the requested example call directly, assume its stated preconditions are met, and output no other text." if args.direct_exercise else ""
+                messages = [{"role": "system", "content": system}, {"role": "user", "content": task + exercise}]
                 row = {"seed": args.seed + sample, "case": name, "messages": messages, "expected": expected}
                 run["results"].append(row)
                 save()
