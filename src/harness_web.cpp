@@ -3,6 +3,7 @@
 #include "sub0squad/qa.hpp"
 
 #include "json_util.hpp"
+#include "sub0platform/proc.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/plan.hpp"
@@ -29,6 +30,12 @@ const char* kCalculatorWeb = R"JSON({
   "task": "calculator-web",
   "harness": "web-static",
   "project": "sci-calc",
+  "scaffold": [
+    { "path": "src/calc.js", "content": "// harness stub: the developer replaces this file\nexport function evaluate(expr, options = {}) { /* stub: returns undefined, never throws, so value tests and error tests both fail against it */ }\n" },
+    { "path": "src/lexer.js", "content": "// harness stub: the developer replaces this file\nexport function tokenize(text) { /* stub: returns undefined */ }\n" },
+    { "path": "src/functions.js", "content": "// harness stub: the developer replaces this file\nexport function constant(name) { /* stub */ }\nexport function callFunction(name, args, degrees = false) { /* stub */ }\nexport function factorial(n) { /* stub */ }\n" },
+    { "path": "src/ui.js", "content": "// harness stub: the developer replaces this file\nexport function mount(document, evaluate) { /* stub: does nothing */ }\n" }
+  ],
   "reasons": [
     "task is a web page with testable logic: the engine and the page are separate deliverables with a clear interface",
     "triage: complexity 3, known blueprint, no architect or project manager needed",
@@ -72,11 +79,11 @@ const char* kCalculatorWeb = R"JSON({
       "files": ["tests/ui.test.mjs"], "deps": [],
       "card": {
         "context": "A developer will build the page against your tests. The fake DOM replaces a browser.",
-        "contract": "src/ui.js exports mount(document). It uses #expr (input, .value), #result (output, .textContent), #degrees (checkbox, .checked) and every button[data-key] from document.querySelectorAll('button[data-key]'). Clicking a button appends its data-key to #expr.value, except: 'C' clears #expr and #result; 'DEL' removes the last character of #expr; '=' evaluates #expr.value with evaluate(value, { degrees: #degrees.checked }) from ./calc.js and sets #result.textContent to the number, or to 'Error: ' + message if it throws. A keydown event with key 'Enter' on #expr also evaluates. index.html contains elements with ids expr, result and degrees, a button with data-key=\"=\", and <script type=\"module\" src=\"src/ui.js\">. The harness file tests/helpers/dom-stub.mjs exports createDom() returning { document, expr, result, degrees, buttons, press(key), keydown(key) }.",
+        "contract": "src/ui.js exports mount(document). It uses #expr (input, .value), #result (output, .textContent), #degrees (checkbox, .checked) and every button[data-key] from document.querySelectorAll('button[data-key]'). Clicking a button appends its data-key to #expr.value, except: 'C' clears #expr and #result; 'DEL' removes the last character of #expr; '=' evaluates #expr.value with evaluate(value, { degrees: #degrees.checked }) from ./calc.js and sets #result.textContent to the number, or to 'Error: ' + message if it throws. A keydown event with key 'Enter' on #expr also evaluates. index.html contains elements with ids expr, result and degrees, a button with data-key=\"=\", and <script type=\"module\" src=\"src/ui.js\">. The harness file tests/helpers/dom-stub.mjs is a fake DOM: const { document, add } = createDom(); add(tag, { id, dataset }) puts an element in the page and returns it (it does not read index.html, so the test adds #expr, #result, #degrees and one button per key it presses with add('button', { dataset: { key } })); elements have value, textContent, checked, click() and dispatch(type, props).",
         "acceptance": [
           "imports createDom from './helpers/dom-stub.mjs', mount from '../src/ui.js', and uses node:test and node:assert/strict",
           "at least 6 tests: building an expression, equals, clear, delete, error display, the Enter key, degrees mode, and one that reads index.html with node:fs and checks the required ids",
-          "each test creates its own dom with createDom() and calls mount(dom.document)"
+          "each test creates its own page with createDom(), adds the elements, then calls mount(document)"
         ],
         "include": [], "notes": ["Output only tests/ui.test.mjs"]
       },
@@ -154,6 +161,40 @@ namespace {
 const GateHooks& webHooks() { static const GateHooks hooks = {&webScaffold, &webPrecheck, &webBuildAndRun}; return hooks; }
 }  // namespace
 
+std::string checkWebPlanScaffold(const std::string& planJson)
+{
+    const auto plan = Plan::fromJson(planJson);
+    if (!plan) return {};   // the plan's own checks say what is wrong with it
+    std::string missing;
+    for (const auto& item : plan->items) {
+        if (item.persona != "developer") continue;
+        for (const auto& file : item.files) {
+            if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
+            if (std::none_of(plan->scaffold.begin(), plan->scaffold.end(), [&](const PlanFile& f) { return f.path == file; }))
+                missing += "the plan has no stub for '" + file + "' (item '" + item.id + "'): add a scaffold file block for it that exports every name the tests import, with bodies that do nothing and never throw\n";
+        }
+    }
+    const bool page = std::any_of(plan->items.begin(), plan->items.end(), [](const WorkItem& i) {
+        return i.persona == "developer" && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
+    if (!page)
+        missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
+                   "tester item; the tests read index.html as text) that depends on the modules it loads; when the request asks for a single file, one item writes "
+                   "all of index.html with its CSS and script embedded, and it loads no module\n";
+    if (!missing.empty() || plan->scaffold.empty()) return missing;
+    std::error_code ec;
+    const fs::path ws = fs::temp_directory_path(ec) / ("s0q-web-scaffold-" + std::to_string(sub0platform::currentProcess()) + "-" + std::to_string(reinterpret_cast<std::uintptr_t>(&planJson)));
+    fs::remove_all(ws, ec);
+    writeScaffold(*plan, webScaffold(), ws);
+    std::string broken;
+    for (const auto& f : plan->scaffold) {
+        if (!f.path.ends_with(".js") && !f.path.ends_with(".mjs")) continue;
+        const Cmd c = run({"node", "--check", (ws / f.path).string()}, ws, 15);
+        if (c.exitCode != 0) broken += "the stub '" + f.path + "' does not parse:\n" + c.output.substr(0, 400) + "\n";
+    }
+    fs::remove_all(ws, ec);
+    return broken;
+}
+
 int runHarnessGate(const std::vector<std::string>& args) { return runGateFlow(webHooks(), args); }
 std::string runWebPrecheck(const std::vector<std::string>& args) { return runPrecheckFlow(webHooks(), args); }
 
@@ -186,17 +227,52 @@ int runHarnessIntegrate(const std::vector<std::string>& args)
     const Tap tap = parseTap(t.output);
     if (t.exitCode != 0 || tap.fail != 0 || tap.tests < 1) { std::printf("INTEGRATION FAIL: the whole suite: %d of %d failed\n%s\n", tap.fail, tap.tests, tap.excerpt.c_str()); return 1; }
     events::progress(2, 3, "serve");
-    const char* script = "import { startServer } from './serve.mjs';"
-                         "const s = await startServer(0);"
-                         "const base = 'http://127.0.0.1:' + s.address().port;"
-                         "let bad = [];"
-                         "for (const p of ['/', '/src/calc.js', '/src/ui.js', '/style.css']) {"
-                         "  const r = await fetch(base + p); if (r.status !== 200) bad.push(p + ' -> ' + r.status); }"
-                         "const html = await (await fetch(base + '/')).text();"
-                         "if (!html.includes('src/ui.js')) bad.push('index.html does not load src/ui.js');"
-                         "const t = await fetch(base + '/tests/ui.test.mjs'); if (t.status !== 404) bad.push('tests are served');"
-                         "s.close(); if (bad.length) { console.log(bad.join('; ')); process.exit(1); } console.log('served ok');";
-    const Cmd s = run({"node", "--input-type=module", "-e", script}, project, 30);
+    // What THIS page loads, not a fixed list: the page is not the harness's stub, every local file it (and each module it imports) names is served and is not
+    // a stub, and the tests are not served. Script and style bodies and comments are cut first, so markup written inside them is not taken for a reference.
+    const char* script = R"JS(import { startServer } from './serve.mjs';
+const s = await startServer(0);
+const base = 'http://127.0.0.1:' + s.address().port + '/';
+const bad = [];
+const page = await fetch(base);
+const html = page.status === 200 ? await page.text() : '';
+if (page.status !== 200) bad.push('/ -> ' + page.status);
+else if (html.trim() === '<!doctype html><title>stub</title>') bad.push('index.html is still the harness stub: no item wrote the page');
+const queue = [];
+const add = (ref, from) => {
+  if (!ref || /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref)) return;
+  queue.push([new URL(ref, from).href, ref]);
+};
+const imports = (code, from) => {
+  for (const m of code.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"](\.{0,2}\/[^'"]+)['"]/gm)) add(m[1], from);
+};
+const markup = html.replace(/<!--[\s\S]*?-->/g, '').replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi, (all, open, tag, body, close) => {
+  if (tag.toLowerCase() === 'script') imports(body, base);
+  return open + close;
+});
+for (const m of markup.matchAll(/<(script|img|source|audio|video|iframe|link)\b[^>]*?\s(src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) {
+  if ((m[1].toLowerCase() === 'link') === (m[2].toLowerCase() === 'href')) add(m[3] ?? m[4] ?? m[5], base);
+}
+const seen = new Set();
+while (queue.length) {
+  const [url, ref] = queue.shift();
+  if (seen.has(url)) continue;
+  seen.add(url);
+  const r = await fetch(url);
+  if (r.status !== 200) { bad.push('the page loads ' + ref + ' -> ' + r.status); continue; }
+  const body = await r.text();
+  if (body.startsWith('// harness stub:')) bad.push('the page loads ' + ref + ', which is still the harness stub');
+  else if (/\.m?js$/.test(new URL(url).pathname)) imports(body, url);
+}
+for (const test of process.argv.slice(1)) {
+  if ((await fetch(base + test)).status !== 404) bad.push('tests are served: ' + test);
+}
+s.close();
+if (bad.length) { console.log(bad.join('; ')); process.exit(1); }
+console.log('served ok');
+)JS";
+    std::vector<std::string> serve = {"node", "--input-type=module", "-e", script};
+    serve.insert(serve.end(), testFiles.begin(), testFiles.end());
+    const Cmd s = run(serve, project, 30);
     if (s.exitCode != 0) { std::printf("INTEGRATION FAIL: serve check: %s\n", s.output.substr(0, 500).c_str()); return 1; }
     events::progress(3, 3, "integrated");
     // The deliverables manifest and the final report: what the run produced and how to open it. The web harness decides by rule (the page,

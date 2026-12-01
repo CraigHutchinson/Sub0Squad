@@ -12,7 +12,8 @@
 
 namespace sub0squad {
 
-/// Scaffold and stubs of the web-static harness (package.json, serve.mjs, tests/helpers/dom-stub.mjs, stub src/calc.js, src/ui.js, index.html).
+/// The files every web-static workspace starts with: package.json, serve.mjs, tests/helpers/dom-stub.mjs (a fake DOM) and a stub index.html. The stubs of a
+/// project's own modules come from its plan's scaffold.
 [[nodiscard]] const std::vector<HarnessFile>& webScaffold();
 /// Total bytes of scaffold and stubs: work the harness did, so an agent did not have to.
 [[nodiscard]] std::size_t webScaffoldBytes();
@@ -32,6 +33,9 @@ namespace sub0squad {
 /// actual values and the assertion's file (an empty string when nothing failed).
 [[nodiscard]] std::string webFailureExcerpt(const std::string& tapOutput);
 
+/// The plan-time check of a web plan: every .js module a developer writes has a stub in the plan's scaffold, and each stub parses. "" when sound, else what
+/// the planner must fix.
+[[nodiscard]] std::string checkWebPlanScaffold(const std::string& planJson);
 /// `harness-gate --workflow-dir D --item I --attempt N`
 [[nodiscard]] int runHarnessGate(const std::vector<std::string>& args);
 /// The precheck alone over candidate files (`--files-dir DIR`): "" when they pass, else the located diagnostic (the commit gate of a canvas transaction).

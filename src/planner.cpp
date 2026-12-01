@@ -197,16 +197,16 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     s += "AFTER the JSON object, write each scaffold file as a plain file block (NOT inside the JSON):\n=== FILE: include/<name>/<name>.hpp ===\n<the project's interface: declarations only>\n=== END FILE ===\n=== FILE: src/<file>.cpp ===\n<a STUB: defines every declared function, returns a neutral value, never throws>\n=== END FILE ===\n\n";
     if (slots > 0) {
         s += "THE ENGINE: it runs " + std::to_string(slots) + " requests at once, one per slot, and the goal is to keep every slot busy. Items take different, unknown amounts of time, so some finish early: a slot that frees must find a ready item waiting. ";
-        s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts, and keep every reply small (a plan of more than 6 items is cut off and refused). Each item must fit one slot's context window and about an hour.\n\n";
+        s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window and about an hour.\n\n";
     }
     s += "RULES\n";
     s += "- Test-first. A tester item (persona \"tester\", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.\n";
     s += "- The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.\n";
     s += "- Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.\n";
     s += "- Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.\n";
-    s += "- Few items, each with one purpose. Make ONE tester item and ONE developer item per independent deliverable (a library; a command-line program that uses it): a calculator is an engine item pair and a command-line app item pair, four items (more only where the work is really independent). NEVER make items of a file's internal parts (a lexer, a parser, a \"misc\" item): the developer divides its own file into sections, and two items may not edit the same file. At most 8 items.\n";
+    s += "- Divide the work: as many items as it really divides into, each with one purpose, so that each is owned by one expert and its card says everything that expert needs. There is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Make ONE tester item and ONE developer item per independent deliverable (a module or library; a command-line program or a page that uses it): a calculator is an engine item pair and a command-line app item pair. NEVER make items of a file's internal parts (a lexer, a parser, a \"misc\" item): the developer divides its own file into sections, and two items may not edit the same file.\n";
     s += "- Keep the whole reply SMALL: under about 2500 tokens. One-line examples, short contracts, no filler. A reply that is cut off is refused. Test files are named tests/NAME followed by the test suffix of the harness.\n";
-    s += "- Item ids are lowercase letters, digits, - and _, and say the role and area: test-NAME for a tester, dev-NAME for a developer. At most 32 items; each work card at most about 1500 tokens.\n";
+    s += "- Item ids are lowercase letters, digits, - and _, and say the role and area: test-NAME for a tester, dev-NAME for a developer. Each work card at most about 1500 tokens.\n";
     s += "- Every gate is declarative (a gate kind and test files); a plan never contains commands. A tester's gate has mustFailOnStub true and minTests of 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass); a developer's has mustFailOnStub false.\n";
     return s;
 }
@@ -267,7 +267,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         events::progress(0, 1, "writing the plan in prose");
         const auto capacity = engineSlots(*engine);
         const int configured = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
-        const int available = capacity ? std::min(configured, capacity->total) : 1;
+        const int available = capacity ? std::min(configured, capacity->total) : configured;
         const std::vector<ChatMessage> proseMessages = {{"system", prosePlannerPrompt(std::max(1, available))}, {"user", user + "\nWrite the plan in prose."}};
         auto lead = chatCompleteMessages(*engine, proseMessages, 1800, std::min(timeoutSec, wallSec), {});
         if (!lead) { std::fprintf(stderr, "llm-planner: the prose step failed: %s\n", lead.error().c_str()); return 2; }
@@ -280,7 +280,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
 
     const int configuredSlots = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
     const auto capacity = engineSlots(*engine);
-    const int slots = std::max(1, capacity ? std::min(configuredSlots, capacity->total) : 1);
+    const int slots = std::max(1, capacity ? std::min(configuredSlots, capacity->total) : configuredSlots);   // only llama-server reports its slots
+    // The bar the plan is held to is never one these slots cannot reach: no speedup beats the slot count, a perfect fill needs sizes nobody knows, and on one
+    // slot there is none.
+    const double bar = slots < 2 ? 0.0 : std::min(minSpeedup, 0.75 * slots);
+    barMet = bar <= 0;
     std::vector<ChatMessage> messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", user}};
     long promptTokens = 0, completionTokens = 0;
     std::string lintText;
@@ -297,7 +301,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         for (const auto& k : kindByTurn) w.str(k);
         w.endArray().key("mends").beginArray();
         for (const auto& m : mendsMade) w.beginObject().kv("turn", static_cast<std::int64_t>(m.first)).kv("text", m.second).endObject();
-        w.endArray().kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
+        w.endArray().kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
         writeFile(dir / "planner.json", w.take() + "\n");
         writeFile(dir / "planner" / "conversation.md", conversation);
     };
@@ -419,14 +423,14 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (problems.empty()) {
                     barLint = lintPlan(*plan, 5.0, slots);
                     lastSpeedup = barLint.expectedSpeedup;
-                    if (minSpeedup > 0 && barLint.expectedSpeedup + 1e-9 < minSpeedup) {
+                    if (bar > 0 && barLint.expectedSpeedup + 1e-9 < bar) {
                         if (barLint.expectedSpeedup > bestSpeedup) { bestSpeedup = barLint.expectedSpeedup; bestPlanJson = plan->toJson(); bestLintText = barLint.toText(); }
                         char num[400];
-                        std::snprintf(num, sizeof num, "the plan is valid but too serial: its expected speedup on %d slots is %.2fx and the bar is %.2fx (at most %d items can be ready at once; no schedule can beat %.2fx)", slots, barLint.expectedSpeedup, minSpeedup, barLint.maxWidth, barLint.boundSpeedup);
+                        std::snprintf(num, sizeof num, "the plan is valid but too serial: its expected speedup on %d slots is %.2fx and the bar is %.2fx (at most %d items can be ready at once; no schedule can beat %.2fx)", slots, barLint.expectedSpeedup, bar, barLint.maxWidth, barLint.boundSpeedup);
                         std::string why = num;
                         why += ". Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card short";
                         problems.push_back(why);
-                        std::fprintf(stderr, "llm-planner: turn %d: valid, but %.2fx is below the %.2fx bar\n", turn, barLint.expectedSpeedup, minSpeedup);
+                        std::fprintf(stderr, "llm-planner: turn %d: valid, but %.2fx is below the %.2fx bar\n", turn, barLint.expectedSpeedup, bar);
                     }
                 }
                 if (problems.empty()) {
@@ -473,7 +477,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         lastSpeedup = bestSpeedup;
         record(true, static_cast<int>(problemsByTurn.size()));
         std::printf("%s", lintText.c_str());
-        std::printf("planned with the BAR NOT MET: best expected speedup %.2fx, bar %.2fx, after %zu turn(s)\n", bestSpeedup, minSpeedup, problemsByTurn.size());
+        std::printf("planned with the BAR NOT MET: best expected speedup %.2fx, bar %.2fx, after %zu turn(s)\n", bestSpeedup, bar, problemsByTurn.size());
         return 0;
     }
     record(false, static_cast<int>(problemsByTurn.size()));

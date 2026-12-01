@@ -130,7 +130,7 @@ int main(int, char** argv)
         const std::string s = wfStatus(sq, wf);
         CHECK(s.find("\"action\":\"retry\"") != std::string::npos && s.find("\"action\":\"escalate\"") != std::string::npos);
         CHECK(s.find("\"workRatio\":") != std::string::npos && field(s, "workRatio") != "0");
-        CHECK(s.find("\"harnessBytes\":3") != std::string::npos);  // the harness supplied its scaffold: work the agents did not do
+        CHECK(s.find("\"harnessBytes\":") != std::string::npos && s.find("\"harnessBytes\":0") == std::string::npos);  // the harness supplied its scaffold: work the agents did not do
         const auto project = sq.home() / "state" / "workflows" / wf / "project";
         CHECK(std::filesystem::exists(project / "index.html") && std::filesystem::exists(project / "src" / "calc.js") && std::filesystem::exists(project / "serve.mjs"));
         const Result t = sq.cli({"submit", "--cwd", project.string(), "--wall", "60", "--", "node", "--test", "tests/eval.test.mjs", "tests/ui.test.mjs"});   // node 22+ takes files, not a directory
@@ -177,6 +177,15 @@ int main(int, char** argv)
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode == 0);
         CHECK(waitWorkflow(sq, wf, "succeeded", 90000));
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode != 0);  // no longer awaiting
+    }
+    { // A request in any script arrives as it was typed: on Windows a program's arguments are in the system's code page unless it asks for UTF-8 (a request
+      // with a dash like this one was refused by the daemon as invalid UTF-8). The escapes are UTF-8 bytes: an em dash, an e acute and a CJK character.
+        Squad sq(exe, "projutf8");
+        sq.startDaemon(2);
+        const std::string words = "build a converter page \xE2\x80\x94 caf\xC3\xA9 \xE6\x97\xA5";
+        const Result d = sq.cli({"do", words});
+        CHECK(d.exitCode == 0);
+        CHECK(slurp(sq.home() / "state" / "workflows" / "w-000001" / "needs-plan.md").find(words) != std::string::npos);
     }
     { // The request inbox from the CLI: raise a blocking question, see it open, answer it, see the answer.
         Squad sq(exe, "inbox");

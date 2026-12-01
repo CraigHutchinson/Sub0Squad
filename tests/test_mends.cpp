@@ -313,5 +313,22 @@ int main()
         CHECK((harnessutil::gateTestCounts("GATE FAIL: ") == std::pair{-1, -1}));
         CHECK((harnessutil::gateTestCounts("") == std::pair{-1, -1}));
     }
+    {   // A stub written on ONE line (what a planner writes for a web module): the signature ends where the body opens. Taken whole, the section the harness
+        // declared was `export function pack() { return ''; } {`, which no reply could repair because the declaration is the harness's (the browser OS run).
+        const auto g = contractFunctions("src/capsule.js", "export function pack() { return ''; }\nexport function open({ a } = {}, b = '{') { return a; }\nexport function none() {}\n", {});
+        CHECK_EQ(g.size(), static_cast<std::size_t>(3));
+        if (g.size() == 3) {
+            CHECK_EQ(g[0].signature, std::string("export function pack()"));
+            CHECK_EQ(g[1].signature, std::string("export function open({ a } = {}, b = '{')"));
+            CHECK_EQ(g[2].signature, std::string("export function none()"));
+        }
+        const auto stubbed = withStubFunction("const M = 1;\n", "src/capsule.js", "export function pack()", "");
+        CHECK(contains(stubbed, "export function pack() {") && !contains(stubbed, "{ return ''; } {"));
+        const auto cpp = contractFunctions("src/a.cpp", "int sides(int) { return 0; }\n", {});
+        CHECK(cpp.size() == 1 && cpp[0].signature == "int sides(int)");
+        CHECK_EQ(declarationOfLine("  export function pack() { return ''; }"), std::string("export function pack()"));
+        CHECK_EQ(declarationOfLine("export function pack() {"), std::string("export function pack()"));
+        CHECK_EQ(declarationOfLine("def pack(a={}):"), std::string("def pack(a={})"));
+    }
     return finish();
 }

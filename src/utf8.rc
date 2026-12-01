@@ -1,0 +1,3 @@
+// The program's code page is UTF-8, so its arguments, environment and narrow file APIs carry any script as typed (Windows 10 1903 and later).
+// 1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST.
+1 24 "utf8.manifest"

@@ -18,6 +18,10 @@ struct ContractFunction
     std::string signature;   ///< as a definition has it, with parameter NAMES and no default arguments: the header's declaration when one exists, else the stub's line
 };
 
+/// The declaration a line of code starts: without the body it opens or holds whole (`export function f() { return 0; }` gives `export function f()`), and
+/// without a trailing `{`, `:` or `;`.
+[[nodiscard]] std::string declarationOfLine(std::string line);
+
 /// The contract of the file at `path`: every non-static, non-private function its scaffold stub `stubText` defines (C++: not `static`, not `main`;
 /// Python: module-level, not starting with `_`). `headers` are the scaffold's header texts: a declaration of the same name there supplies the signature
 /// (the stub's own may leave parameters unnamed).

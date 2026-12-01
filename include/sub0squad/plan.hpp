@@ -67,7 +67,7 @@ struct Plan
     std::vector<PlanFile> given;
 
     [[nodiscard]] std::string toJson() const;
-    /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, 1..32 items, personas write only their own kind
+    /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), personas write only their own kind
     /// of file, cards within `cardBudgetTokens`. Accepts plan-1 and plan-2.
     [[nodiscard]] static std::expected<Plan, std::string> fromJson(std::string_view text, int cardBudgetTokens = 1500);
     [[nodiscard]] const WorkItem* find(std::string_view id) const;

@@ -165,12 +165,6 @@ std::vector<std::string> checkPlan(const Plan& plan)
 {
     std::vector<std::string> problems;
     const Harness* harness = findHarness(plan.harness);
-    // Small models write what they are asked and no more: a plan that is large is a plan whose reply is cut off, and whose pieces nobody can hold together
-    // (the first real planner wrote 20 KB and a lexer, a parser and a "misc" item for one calculator).
-    if (plan.items.size() > kMaxPlanItems)
-        problems.push_back("the plan has " + std::to_string(plan.items.size()) + " items; use at most " + std::to_string(kMaxPlanItems) + ": one tester item and one developer item per independent deliverable (a library, a command-line program). Do NOT make items of a file's internal parts (a lexer, a parser): the developer divides its own file into sections");
-    if (plan.toJson().size() > kMaxPlanBytes)
-        problems.push_back("the plan is " + std::to_string(plan.toJson().size()) + " bytes; keep it under " + std::to_string(kMaxPlanBytes) + " (short cards, one-line examples, no filler)");
     for (const auto& it : plan.items) {
         const std::string suffix = harness ? harness->testSuffix : "";
         if (it.persona == "tester" && !suffix.empty())

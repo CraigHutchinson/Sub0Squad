@@ -165,5 +165,43 @@ int main()
         CHECK(g.find("INTERFACE MISMATCH") != std::string::npos);
         CHECK(g.find("evaluate") != std::string::npos);
     }
+    // A web project that is not the calculator: one self-contained page. The integrator checks what THIS page loads, not the calculator's modules.
+    {
+        const auto item = [](const std::string& id, const std::string& persona, const std::string& file, const std::string& deps) {
+            return R"J({"id":")J" + id + R"J(","title":"t","persona":")J" + persona + R"J(","goal":"g","complexity":1,"files":[")J" + file + R"J("],"deps":[)J" + deps +
+                   R"J(],"card":{"context":"c","contract":"c","acceptance":["a"],"include":[],"notes":[]},"gate":{"kind":"node-test","tests":["tests/page.test.mjs"],"minTests":1,"mustFailOnStub":false}})J";
+        };
+        const std::string planJson = R"J({"schema":"plan-2","task":"a page","harness":"web-static","project":"page","reasons":[],"items":[)J"
+            + item("test-page", "tester", "tests/page.test.mjs", "") + "," + item("dev-page", "developer", "index.html", "\"test-page\"") + "]}";
+        const auto integrate = [&](const std::string& page) {
+            const fs::path d = makeTempDir("platform-web-page");
+            put(d / "plan.json", planJson);
+            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "items" / "dev-page" / "accepted" / "index.html", page);
+            put(d / "items" / "dev-page" / "accepted" / "style.css", "body {}\n");
+            return runHarnessIntegrate({"--workflow-dir", d.string()});
+        };
+        CHECK(Plan::fromJson(planJson).has_value());
+        {   // A module a developer writes needs the plan's stub (the harness has none of another project's names), and the stub must parse.
+            CHECK_EQ(checkWebPlanScaffold(planJson), std::string{});   // a page alone needs no stub
+            auto headless = Plan::fromJson(planJson);   // modules and no page: every item can pass and there is still nothing to open (the first OS plan)
+            headless->items[1].files = {"src/app.js"};
+            headless->scaffold = {{"src/app.js", "export function start() {}\n"}};
+            CHECK(checkWebPlanScaffold(headless->toJson()).find("no developer item writes index.html") != std::string::npos);
+            auto modules = Plan::fromJson(planJson);
+            modules->items[1].files = {"index.html", "src/app.js"};
+            CHECK(checkWebPlanScaffold(modules->toJson()).find("no stub for 'src/app.js'") != std::string::npos);
+            modules->scaffold = {{"src/app.js", "export function start( {\n"}};
+            CHECK(checkWebPlanScaffold(modules->toJson()).find("does not parse") != std::string::npos);
+            modules->scaffold = {{"src/app.js", "export function start() {}\n"}};
+            CHECK_EQ(checkWebPlanScaffold(modules->toJson()), std::string{});
+        }
+        // One self-contained file; markup written inside a script is not something the page loads.
+        CHECK_EQ(integrate("<!doctype html><title>os</title><style>body{}</style><script>const a = '<img src=\"x.png\">';</script>\n"), 0);
+        // Local files that exist are fine; other sites, anchors and data: URLs are not this server's to answer.
+        CHECK_EQ(integrate("<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><a href=\"https://example.com/\">x</a><a href=\"#top\">t</a><img src=\"data:,\">\n"), 0);
+        CHECK(integrate("<!doctype html><title>os</title><script type=\"module\" src=\"src/missing.js\"></script>\n") != 0);   // loads a file nobody wrote
+        CHECK(integrate("<!doctype html><title>stub</title>\n") != 0);                                                          // the harness's stub is not a page
+    }
     return finish();
 }

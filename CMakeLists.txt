@@ -70,6 +70,22 @@ add_custom_command(OUTPUT ${SUB0SQUAD_PORTAL_WEB}
 target_sources(sub0squad_presentation PRIVATE ${SUB0SQUAD_PORTAL_WEB})
 
 add_executable(sub0squad src/sub0squad.cpp)
+# Without a UTF-8 code page a Windows request with a character outside the system's one (a dash, an accent) reaches the daemon as invalid UTF-8 and is refused.
+if(MINGW)
+  enable_language(RC)
+  target_sources(sub0squad PRIVATE src/utf8.rc)
+  set_source_files_properties(src/utf8.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/utf8.manifest")
+  # The compiler links a default manifest of its own and two cannot be merged: this program finds an EMPTY default-manifest.o first (-B).
+  set(SUB0SQUAD_NOMANIFEST "${CMAKE_CURRENT_BINARY_DIR}/nomanifest")
+  file(CONFIGURE OUTPUT "${SUB0SQUAD_NOMANIFEST}/empty.c" CONTENT "")
+  add_custom_command(OUTPUT "${SUB0SQUAD_NOMANIFEST}/default-manifest.o"
+    COMMAND ${CMAKE_CXX_COMPILER} -x c -c "${SUB0SQUAD_NOMANIFEST}/empty.c" -o "${SUB0SQUAD_NOMANIFEST}/default-manifest.o" VERBATIM)
+  add_custom_target(sub0squad_nomanifest DEPENDS "${SUB0SQUAD_NOMANIFEST}/default-manifest.o")
+  add_dependencies(sub0squad sub0squad_nomanifest)
+  target_link_options(sub0squad PRIVATE "-B${SUB0SQUAD_NOMANIFEST}/")
+elseif(MSVC)
+  target_sources(sub0squad PRIVATE src/utf8.manifest)
+endif()
 target_include_directories(sub0squad PRIVATE src)
 target_link_libraries(sub0squad PRIVATE version::version)
 target_compile_options(sub0squad PRIVATE ${SUB0SQUAD_STRICT})
@@ -186,6 +202,18 @@ if(NOT WIN32)
   target_compile_options(m0_graph_growth PRIVATE ${SUB0SQUAD_STRICT})
   target_link_libraries(m0_graph_growth PRIVATE Sub0Pipeline::Sub0Pipeline Sub0Pipeline::Priority Threads::Threads)
   add_test(NAME m0_graph_growth COMMAND m0_graph_growth)
+endif()
+
+# A failed link or an unbuilt edit leaves the OLD programs in place, and ctest would pass on them: every test requires the build to be current.
+add_test(NAME build_current COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckBuildCurrent.cmake)
+get_property(builtTests DIRECTORY PROPERTY TESTS)
+list(REMOVE_ITEM builtTests build_current)
+set_property(TEST ${builtTests} APPEND PROPERTY FIXTURES_REQUIRED build_current)
+set_tests_properties(build_current PROPERTIES FIXTURES_SETUP build_current)
+# On Windows a running program cannot be replaced: say who holds it, just before the link that will fail.
+if(WIN32)
+  add_custom_command(TARGET sub0squad PRE_LINK
+    COMMAND ${CMAKE_COMMAND} "-DEXE=$<TARGET_FILE:sub0squad>" -P "${CMAKE_SOURCE_DIR}/cmake/CheckNotInUse.cmake" VERBATIM)
 endif()
 
 # Every test's tier (smoke or full) and area labels, checked at configure; after the last add_test.

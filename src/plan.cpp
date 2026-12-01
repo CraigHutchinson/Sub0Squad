@@ -189,8 +189,6 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
     const Plan& plan = *this;
     if (!findHarness(plan.harness)) return std::unexpected("unknown project harness '" + plan.harness + "' (known: " + knownHarnesses() + ")");
     if (plan.items.empty()) return std::unexpected("plan has no items");
-    if (plan.items.size() > 32) return std::unexpected("plan has more than 32 items");
-    if (plan.scaffold.size() > 8) return std::unexpected("the plan's scaffold has more than 8 files");
     {
         std::set<std::string> seen;
         for (const auto& f : plan.scaffold) {

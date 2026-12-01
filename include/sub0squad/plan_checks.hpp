@@ -16,10 +16,6 @@ namespace sub0squad {
 /// The fewest worked examples a contract must carry for an item that has tests (the tester's literals and the developer's code are both checked against them).
 inline constexpr int kMinWorkedExamples = 3;
 
-/// The most items a model-made plan may have, and its largest size in bytes (a small engine's reply must fit its token limit and its slot).
-inline constexpr std::size_t kMaxPlanItems = 8;
-inline constexpr std::size_t kMaxPlanBytes = 16000;
-
 /// The slips a plan can be mended from without asking the model again (each costs a repair turn, and on a slow engine a turn is half an hour): a gate that
 /// is not strict enough or asks for more tests than the examples can give, a developer not tied to the tester whose tests it is graded by (when exactly one
 /// tester item owns those tests), a command-line program's `src/main.cpp` with no stub. Returns one sentence per mend made.

@@ -55,13 +55,6 @@ std::string withoutDefaults(const std::string& s)
     return out;
 }
 
-std::string signatureOfLine(std::string line)
-{
-    line = trimmed(line);
-    while (!line.empty() && (line.back() == '{' || line.back() == ':' || line.back() == ';' || line.back() == ' ')) line.pop_back();
-    return line;
-}
-
 /// The innermost NAMED namespace open before line `index` (0-based): braces are counted from the top, and namespaces nest (an anonymous one inside
 /// `namespace calc` closes without closing `calc`).
 std::string namespaceBefore(const std::vector<std::string>& v, std::size_t index)
@@ -97,6 +90,28 @@ std::string qualified(const std::string& signature, const std::string& name, con
 
 }  // namespace
 
+std::string declarationOfLine(std::string line)
+{
+    line = trimmed(line);
+    // A whole function on one line: the declaration ends at the brace that opens the body, the first one outside the parameter list (a default value or a
+    // destructured parameter has braces, and quoted ones, inside it).
+    if (!line.empty() && (line.back() == '}' || (line.size() > 1 && line.compare(line.size() - 2, 2, "};") == 0))) {
+        int depth = 0;
+        bool parameters = false;
+        char quote = 0;
+        for (std::size_t i = 0; i < line.size(); ++i) {
+            const char c = line[i];
+            if (quote) { if (c == '\\') ++i; else if (c == quote) quote = 0; continue; }
+            if (c == '\'' || c == '"' || c == '`') quote = c;
+            else if (c == '(') { ++depth; parameters = true; }
+            else if (c == ')') --depth;
+            else if (c == '{' && depth == 0 && parameters) { line.resize(i); break; }
+        }
+    }
+    while (!line.empty() && (line.back() == '{' || line.back() == ':' || line.back() == ';' || line.back() == ' ')) line.pop_back();
+    return line;
+}
+
 std::vector<ContractFunction> contractFunctions(const std::string& path, const std::string& stubText, const std::vector<std::string>& headers)
 {
     std::vector<ContractFunction> out;
@@ -112,12 +127,12 @@ std::vector<ContractFunction> contractFunctions(const std::string& path, const s
         else if (line.rfind("static ", 0) == 0 || f.name == "main" || line.rfind("class ", 0) == 0 || line.rfind("struct ", 0) == 0 || line.rfind("namespace", 0) == 0) continue;
         if (std::any_of(out.begin(), out.end(), [&](const ContractFunction& e) { return e.name == f.name; })) continue;
         if (!python) f.scope = namespaceBefore(v, static_cast<std::size_t>(r.first) - 1);
-        f.signature = signatureOfLine(decl);
+        f.signature = declarationOfLine(decl);
         for (const auto& header : headers)
             for (const auto& hl : linesOf(header)) {
                 const std::string t = trimmed(hl);
                 if (t.empty() || t.back() != ';' || t[0] == '/' || t[0] == '#' || t.rfind("return", 0) == 0 || callAt(t, f.name) == std::string::npos) continue;
-                f.signature = withoutDefaults(signatureOfLine(t));
+                f.signature = withoutDefaults(declarationOfLine(t));
             }
         out.push_back(std::move(f));
     }
@@ -300,7 +315,7 @@ std::string prototypeScope(const std::string& text, const std::string& name)
     const std::string proto = prototypeOf(text, name);
     if (proto.empty()) return {};
     const auto v = linesOf(text);
-    for (std::size_t i = 0; i < v.size(); ++i) if (signatureOfLine(v[i]) == proto && trimmed(v[i]).back() == ';') return namespaceBefore(v, i);
+    for (std::size_t i = 0; i < v.size(); ++i) if (declarationOfLine(v[i]) == proto && trimmed(v[i]).back() == ';') return namespaceBefore(v, i);
     return {};
 }
 
@@ -312,7 +327,7 @@ std::string prototypeOf(const std::string& text, const std::string& name)
         const auto at = callAt(t, name);
         if (at == std::string::npos || at == 0 || t.find('=') < at || t.find(')') == std::string::npos) continue;
         if (t.substr(0, at).find('(') != std::string::npos) continue;   // a call inside another expression, not a declaration
-        return signatureOfLine(t);
+        return declarationOfLine(t);
     }
     return {};
 }

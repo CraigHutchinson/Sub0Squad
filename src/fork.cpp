@@ -450,7 +450,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         s.name = name; s.file = path; s.symbol = name; s.brief = brief;
         const auto v = linesOf(canvas.text(path));
         const auto regions = foldRegions(canvas.text(path), isPythonPath(path), true);
-        if (const FoldRegion* r = regionOf(regions, name)) { const std::string& decl = v[static_cast<std::size_t>(r->first) - 1]; s.indent = decl.substr(0, decl.find_first_not_of(" \t")); s.signature = trimmed(decl); s.symbol = r->name; }
+        if (const FoldRegion* r = regionOf(regions, name)) { const std::string& decl = v[static_cast<std::size_t>(r->first) - 1]; s.indent = decl.substr(0, decl.find_first_not_of(" \t")); s.signature = declarationOfLine(decl); s.symbol = r->name; }
         while (!s.signature.empty() && (s.signature.back() == '{' || s.signature.back() == ':' || s.signature.back() == ' ')) s.signature.pop_back();
         res.sections.erase(std::remove_if(res.sections.begin(), res.sections.end(), [&](const ForkSection& e) { return e.file == path && (e.symbol == s.symbol || e.name == name); }), res.sections.end());
         res.sections.push_back(std::move(s));
@@ -632,8 +632,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 s.name = name; s.file = path; s.symbol = reg->name;
                 const std::string& decl = v[static_cast<std::size_t>(reg->first) - 1];
                 s.indent = decl.substr(0, decl.find_first_not_of(" \t"));
-                s.signature = trimmed(decl);
-                while (!s.signature.empty() && (s.signature.back() == '{' || s.signature.back() == ':' || s.signature.back() == ' ')) s.signature.pop_back();
+                s.signature = declarationOfLine(decl);
                 res.sections.push_back(std::move(s));
             }
         }

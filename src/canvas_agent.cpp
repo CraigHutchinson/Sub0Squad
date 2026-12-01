@@ -309,9 +309,11 @@ int runCanvasAttempt(const AttemptContext& a)
     // after it: the completion stopped as a big edit over and over). It is named as cut off, with the form that finishes it (the A/B of 2026-11-18 on
     // the 35B, 5 runs an arm: the hint 2/5 in 4-7 turns; treating it as a stub 0/5; lifting the edit size limits 0/5; neither 4/19).
     const auto cutOff = [&](const std::string& path, const std::string& text) { return !isPythonPath(path) && endsInsideBlock(text); };
-    const auto isStub = [&](const std::string& path, const std::string& text) {   // the harness's own stub, or a skeleton's `not implemented` bodies
+    const auto starting = startingFiles(harness, *a.plan);
+    const auto isStub = [&](const std::string& path, const std::string& text) {   // the stub a workspace starts with (the harness's or the plan's), or a skeleton's `not implemented` bodies
         if (text.find("not implemented") != std::string::npos) return true;
-        return harness && harness->scaffoldFile && !text.empty() && text == harness->scaffoldFile(path);
+        const auto stub = starting.find(path);
+        return !text.empty() && stub != starting.end() && text == stub->second;
     };
     // After a loop's rollback the worker may move on to other blocks instead of continuing the kept one (35B, 2026-11-18: an EDIT of the file's enum, the
     // step its looping comments had been circling). The kept FILE is not thrown away: it is closed, made whole from the file's current revision (its

@@ -180,6 +180,55 @@ int main()
         CHECK_EQ(engine2.requestCount(), static_cast<std::size_t>(1));
         CHECK(slurp(d2 / "planner.json").find("\"barMet\":true") != std::string::npos);
     }
+    {   // An engine that does not say how many slots it has (any server but llama-server: no /slots) keeps the number configured, not 1; and the bar is never
+        // one those slots cannot reach (a run was held to 2.00x on "1 slot" and spent every planning turn).
+        const fs::path d = makeTempDir("planner-slots-unknown");
+        fake::Engine engine({{good}, {good}});
+        auto args = plannerArgs(d, engine, 2);
+        args.push_back("--slots"); args.push_back("2");
+        args.push_back("--min-speedup"); args.push_back("2.0");
+        CHECK_EQ(runLlmPlanner(args), 0);
+        const std::string record = slurp(d / "planner.json");
+        CHECK(record.find("\"slots\":2") != std::string::npos && record.find("\"bar\":1.5") != std::string::npos);
+        const fs::path one = makeTempDir("planner-one-slot");   // one slot: nothing can run beside anything, so there is no bar
+        fake::Engine engine1({{good}});
+        auto args1 = plannerArgs(one, engine1, 2);
+        args1.push_back("--slots"); args1.push_back("1");
+        args1.push_back("--min-speedup"); args1.push_back("2.0");
+        CHECK_EQ(runLlmPlanner(args1), 0);
+        CHECK_EQ(engine1.requestCount(), static_cast<std::size_t>(1));
+        CHECK(slurp(one / "planner.json").find("\"barMet\":true") != std::string::npos);
+    }
+    {   // Division has no limit on the number of items or of stubs: a large request is meant to become many small, detailed ones (owner, 2026-12-01).
+        auto many = Plan::fromJson(good);
+        CHECK(many.has_value());
+        if (many) {
+            const auto items = many->items;
+            const auto stubs = many->scaffold;
+            for (int n = 0; n < 20; ++n) {
+                const std::string tag = "-m" + std::to_string(n);
+                for (WorkItem item : items) {
+                    item.id += tag;
+                    for (auto& dep : item.deps) dep += tag;
+                    for (auto* list : {&item.files, &item.gate.tests, &item.card.include}) for (auto& f : *list) f.insert(f.rfind('/') + 1, "m" + std::to_string(n) + "_");
+                    many->items.push_back(item);
+                }
+                many->scaffold.push_back({"src/m" + std::to_string(n) + "_stub.cpp", stubs.back().content});
+            }
+            CHECK(many->items.size() > 32 && many->scaffold.size() > 8);
+            const auto parsed = Plan::fromJson(many->toJson());
+            CHECK(parsed.has_value());
+            if (!parsed) std::fprintf(stderr, "%s\n", parsed.error().c_str());
+            // Nor on its length: asked to be shorter, a planner deletes detail, or sends the same plan until its turns are gone (the fourth browser OS run: all
+            // 8 turns refused for the size alone).
+            CHECK(many->toJson().size() > 16000);
+            for (const auto& problem : checkPlan(*many)) CHECK(problem.find("items; use at most") == std::string::npos && problem.find("bytes; keep it under") == std::string::npos);
+        }
+        for (const int slots : {0, 2}) {
+            const std::string prompt = plannerSystemPrompt(slots, "baseline");
+            for (const char* limit : {"At most 8 items", "more than 6 items", "At most 32 items", "Few items"}) CHECK(prompt.find(limit) == std::string::npos);
+        }
+    }
     {   // A supplied plan is not re-planned (the engine is never called) but goes through the same mends and checks.
         const fs::path d = makeTempDir("planner-supplied");
         put(d / "plan.json", good);

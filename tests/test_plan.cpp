@@ -88,6 +88,14 @@ int main()
         const TriageResult unknown = triage("build a unit converter page with length and mass");
         CHECK(unknown.blueprint.empty() && unknown.architect == "deferred" && unknown.projectType == "web-static");
         CHECK(needsPlanPacket("x", unknown, "w-1").find("plan-2 syntax") != std::string::npos);
+        // A blueprint builds ONE thing: it takes a request FOR that thing, never one that only mentions it (an operating system with a calculator among its
+        // apps was once answered with the calculator).
+        for (const char* more : {"Build a browser-based operating system in a single HTML file with a calculator, a notes app and a paint app",
+                                 "write a calculator and a unit converter as a web page", "write a web page with a calculator widget and a to-do list",
+                                 "write a mortgage calculator web page", "write a calculator in C++ that keeps a history of results"}) {
+            const TriageResult r = triage(more);
+            CHECK(r.blueprint.empty() && r.architect == "deferred" && !r.platformAssumed);
+        }
         // Engine profiles: parse, round trip, loopback only.
         auto e = EngineProfile::parse("q=http://127.0.0.1:8342/v1,model=m,ctx=8192,slots=2");
         CHECK(e && e->model == "m" && e->contextTokens == 8192 && e->maxConcurrent == 2);
