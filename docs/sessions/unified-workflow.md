@@ -1,0 +1,707 @@
+# Follow-up session: the unified workflow (one cycle for every discipline, the plan on the canvas, kept work)
+
+Status: open (written 2026-12-01, Opus planning session): the design for the owner's review and **the one consolidated plan** of the owner's concerns of
+2026-12-01. Nothing here is built. Backlog: every 2026-12-01 entry of [../BACKLOG.md](../BACKLOG.md) points here. Its phases are merged with the backbone
+plan's ([canvas-backbone-adoption.md](canvas-backbone-adoption.md), "The consolidated order"). Detail that stays in the earlier designs, which this one
+supersedes where they disagree: [plan-decomposition.md](plan-decomposition.md) (evidence of the second run, the inventory of numeric limits, the
+consolidation harness, the shootout arms), [living-delivery.md](living-delivery.md) (evidence of the third and fourth runs, the review of where work is lost,
+fault classes and signatures, the deficiency record, salvage, the micro ladder) and [generic-harness.md](generic-harness.md) (the topic inventory and the table of
+daemon-driving mistakes). Evidence: the browser OS runs under `out/runs/web-os/` (local, not committed): `second`, `third`, `fourth` (hosted bridge) and `local1`
+(the local engine, read while it was still running).
+
+**Marks.** **[V]** verified, with a file and line or a run path (line numbers as read on 2026-12-01; Sub0Canvas at `5fecbb8`, braces@4); **[I]** inference;
+**[U]** unknown. Every run cited is one run on one model: it says nothing about another model, and no rate.
+
+## Goal
+
+One way of working that resolves all of the owner's concerns of 2026-12-01 as one package: **one delegation cycle** that planning, architecture, design,
+development, test and QA all use, with only the task differing; **the canvas as the one working surface**, where file, folder, view, line and block are
+abstractions and a deliverable's physical layout is the harness's projection; **the plan as documents on the canvas**, not fixed JSON; budgets derived from the
+engine with no hard numeric boundaries; work kept, faults recorded and arbitrated by a model, and results reported honestly; a generic harness with switchable
+engine profiles and telemetry; a safer, cheaper daemon workflow; one canvas viewer. This brief designs and orders the work; it changes no code.
+
+## 1. The owner's concerns and where each is resolved
+
+Quotes are verbatim in [../BACKLOG.md](../BACKLOG.md) and in the earlier briefs; short forms here.
+
+| # | Concern (short) | Resolved in | Phase | Groundwork |
+|---|---|---|---|---|
+| 1 | The Engines panel must be extensible: many inference options, not only llama-server | 11.3 (neutral snapshot, client floor, adapters) | U1 | GW9 |
+| 2 | Plan size refusal compresses instead of dividing; more detail through division; token lever; no hard numbers; A/B monolith, parallel, architectural blocks; a consolidation harness that removes duplication and infers new detail | 3 (the cycle), 7 (the lever), 14.3 (shootout arms A to D), plan-decomposition section 5 (the consolidation harness) | U0, U4, U8 | GW1b, GW2, GW6b |
+| 3 | "at most 8 items" is the wrong sort of limit: more division is wanted | 7.1 (no detail caps; cost guards only); the prompt line that still contradicts it [V `src/planner.cpp:208`] | U0 | GW2 |
+| 4 | Next priority: no project-specific assumptions (sizing, scope, topic); a parallelism ceiling the model reports, hard limit, justified serial for hello world, its own T0 exercise; a safer, token-efficient daemon workflow | 11.1, 7.3, 11.4 | U0, U1, U8 (T0 exercise) | GW1, GW7, GW10 |
+| 5 | We own Sub0Canvas: make the fixes there, delegated to a Haiku or Sonnet worker by size | 13 (each gap a sized package) | U0, U3 | GW11 |
+| 6 | Soft faults pass with a follow-up; discarding done work is a harness failure; a canvas layer for issues; planning is ongoing and code is its strong form; modularisation, shared components, dependency order; common blocks raised to a reshape; a SCRUM-like team of experts | 8, 3.7 (coherence and reconcile), 10 | U2, U5, U7 | GW5, GW6a, GW13 |
+| 7 | Hello world by micro-delegation, a size-delegation lever at system-prompt level, auto-derived, pushed for the test to line and part-of-line grain | 7.2 (grain), 14.2 (fixture ladder) | U6 | GW12 |
+| 8 | The plan failed on the same 16000 many times (refusal now removed) | 8.1 (S6: a harness limit never refuses a plan); fixture from the fourth run | U2 | GW5 |
+| 9 | Check for stale running or failed sessions, or wait for other work (contention) | 11.4 (preflight: stale state, held locks, engine busy; wait or refuse naming the holder) | U1 | GW7d |
+| 10 | Make a link failure shout and make an old build obvious | built: `cmake/CheckBuildCurrent.cmake`, `cmake/CheckNotInUse.cmake` [V generic-harness C]; the preflight reuses them | done; U1 | GW7d |
+| 11 | Squad uses the latest Sub0Canvas via `CPM_Sub0Canvas_SOURCE` | done ([../STATUS.md](../STATUS.md) section 6) | done | |
+| 12 | This run on the local Inkling 2 Mini at 127.0.0.1:8092; an easy hosted or local switch later | `local1` read (section 2); named engine profiles 11.2 | U1 | GW1a, GW8 |
+| 13 | Who waives: a model arbitrator with the planning excerpt and the issue; self-healing by default; escalate when a heal is not viable and recurs | 8.3 (owner's decisions as settled; the rest proposed) | U2 | |
+| 14 | 7,000 then 3,500 token caps: is the plan one document? Divide by skeleton, fold and split; the architect keeps it coherent | 2 (verified: yes), 3, 7.1 | U0, U4 | GW1b |
+| 15 | The same delegation and split way of working for every discipline | 3.8 (the claim and where it breaks) | U4 | |
+| 16 | The plan as a prose or plan layer on the canvas, not fixed JSON (potential major rework) | 5 | U3 | GW11 |
+| 17 | Fit today's review tasks into the canvas backbone plan | 14 and [canvas-backbone-adoption.md](canvas-backbone-adoption.md) | all | |
+| 18 | Run this planning session; start the groundwork once the plan lands | this brief; section 15 | | all |
+| 19 | A file is less rigid on the canvas: file, view, line, block and folder are abstract; the squad works in one unified way and the layout is a harness detail; Sub0Canvas gaps delegated; temporary canvases with self-cleanup for working documents and notes; use and extend Sub0Canvas's own viewer instead of the portal's old one (**critical**) | 4, 9, 12.1, 13 | U3, U5 | GW11, GW14, GW15 |
+| 20 | (later follow-up) The planned work graph shows work packages but no integrator or QA oversight; unclear whether such an item was planned | 12.2 (answered from source: not planned; what the graph will show) | U5 | |
+| 21 | For the full backbone: test that every activity is canvas-visible (intermediate thinking, problem resolution and so on); a holistic code cleanup; control, test and bench layers | 12.3 (inventory, the three layers, the coverage test, the cleanup, size and retention) | B5 (with U5) | GW16 |
+
+## 2. What the local run shows (`out/runs/web-os/local1`, read while running)
+
+Engine `inkling=http://127.0.0.1:8092/v1,model=Inkling 2 Mini,ctx=94208,slots=1`, the run's `--max-tokens 24000` (`out/runs/web-os/run.sh`) [V]; the browser OS
+request, process `planned`, fork executor. New findings, beside those of the hosted runs (living-delivery section 1, plan-decomposition section 1):
+
+| Finding | Evidence |
+|---|---|
+| **The run's 24,000 never reached the planner.** The planner stage passes no `--max-tokens`, so the planner capped its reply at `clamp(ctx x 0.45, 2000, 7000)` = 7,000 and every turn with a document at 3,500, on a model whose reasoning counts against the reply | [V] `state/jobs/j-000001/run-1/spec.json` argv; `src/process.cpp:447`, `registry/processes/planned@1.json`; `src/planner.cpp:257`, `:363`; `include/sub0squad/engine.hpp:60` (completion tokens include reasoning) |
+| **The planner was asked to plan the whole project in one reply**: turn 1 of both planner jobs was refused as "cut off at the token limit: make the plan smaller (fewer or shorter items and cards)" | [V] `j-000001` and `j-000002` `stderr.log` |
+| **The prompt contradicts itself**: "There is no limit on the number of items, and more small items with full detail are wanted" and, two lines later, "Keep the whole reply SMALL: under about 2500 tokens ... Each work card at most about 1500 tokens" | [V] `src/planner.cpp:206`, `:208`, `:209`; `planner/conversation.md:39-40` |
+| **JSON refusals in the failed first job**: turn 3 `INCOMPLETE_ARRAY_OR_OBJECT`, turn 5 `UNCLOSED_STRING`; 8 turns, 809 s, no valid plan | [V] `j-000001/run-1/stderr.log`, `exit.json` |
+| **READ requests the planner does not offer**: four of that job's turns were `=== READ: plan.json LINES a-b ===` and nothing else, each refused as "the reply holds no edit blocks" | [V] `planner/turn-4.txt`, `-6`, `-7`, `-8` (left from the first job: the retry had 3 turns [I]); no READ handling in `src/planner.cpp` [V] |
+| **The retry was accepted**: 3 turns (cut off; no item writes `index.html`; an edit), 558 s, 14,030 prompt and 16,724 completion tokens, 10 items, 5 ready at once on 1 slot | [V] `workflows/w-000001/planner.json`, `j-000002` |
+| **The ledger records both planner jobs as 0 tokens** (the defect seen in the third run) | [V] `state/ledger.ndjson`, rows `j-000001`, `j-000002` |
+| **Testers failed with "no reply was kept"**: `test-shell`, `test-page`, `test-games` attempt 1 (and `test-games` attempt 2): "6 call(s), 0 transaction(s) refused; last finish stop" | [V] `items/*/attempt-*/failure.json` |
+| **Why, in `test-games` attempt 1**: plan turns alternate with reads of `src/games.js`, the module the tests are for, which is **not on the tester's canvas**; the agent's record shows 0 reads served. One read line held two requests (`=== READ: src/games.js ====== READ: src/games.js ===`) | [V] `items/test-games/attempt-1/conversation.md:53,271,492`, `agent.json` (`canvas.reads` 0). Sub0Canvas `parseReadRequests` skips the first request of such a line and reads the second as an outline request [V `lib/src/outline.cpp:235-256`]; that the path was then unanswered because it is not on the canvas is [I] |
+| Other refusals: a skeleton with `constructor` declared twice; a skeleton cut off at the token limit; a skeleton with `export` inside a body; a tester gate "only 6 of 15 tests fail against the stub" | [V] `items/dev-apps/attempt-1`, `dev-special/attempt-1`, `-2`, `test-games/attempt-4` `failure.json` |
+
+What it says: the hosted runs' main faults recur on a local model (the whole plan in one reply, a numeric limit the prompt states and the engine does not have,
+a reading affordance that one role offers and another does not). What it cannot say: whether a divided plan would do better on this model (never tried), or any
+rate. The run was still building when read.
+
+## 3. The one cycle
+
+### 3.1 The unit of work: a part
+
+A **part** is one block of one canvas document: a function or method in code, a heading section in a Markdown document, a test function, a test-plan case
+section (section 4 says what a document is). Every part has:
+
+* an **identity**: the block id the Sub0Canvas block index gives it (functions, and Markdown headings [V `lib/src/block_index.cpp:561-562`, `lib/src/blocks.cpp:392-441`]);
+* **one owner**: a role call (a stance with "you own part X") that holds a write claim on the block while it works (Sub0Canvas `claims.hpp` [V]);
+* an **agreement**: what its parent said it must be (a signature, a heading's first paragraph, the fact lines of section 5.2), written by the parent's owner;
+* a **check**: how this part alone is judged (section 3.8), and the parent's composition check that judges it in place;
+* a **state** in the `orchestration` layer: unwritten, outlined, written, committed-unjudged, accepted, accepted-with-deficiency, stale.
+
+The root part is the request itself: its agreement is the owner's words (and the `clarified` answers), its owner the architect.
+
+### 3.2 The steps
+
+| Step | Who | What happens | Built today as |
+|---|---|---|---|
+| **1 outline** | the part's owner | writes its part as a skeleton: the children's places and each child's agreement (code: `@@ signature` lines; a document: one `## id` heading per child with its agreement paragraph and fact lines). The harness expands it: each child becomes an unwritten placeholder (code: a stub that raises `not implemented: name`; a document: a section holding only its agreement and the marker `(unwritten)`) | `expandSkeleton` for code [V Sub0Canvas `outline.hpp:49-62`]; nothing for documents |
+| **2 fold** | the harness | renders each child's view: its own block open, its parent's agreement for it, its siblings as signatures or agreement paragraphs (folded), the requirement quotes it traces to, the deficiencies and proposals anchored to it, and read-only neighbours it may need (the module a test is for). Sized from the derived budget (7.1) | `sectionView` for code [V `outline.hpp:39`]; a forked section's view |
+| **3 decide and delegate** | the owner, then the harness | for each child, the owner says in its outline reply **write** (fits one call under the lever and has a check) or **divide** (with a reason). A child over the lever (7.1) is divided whatever the owner said; a pinned grain (7.2) forces the floor. Each child becomes a part with its owner (a new call), admitted up to the effective parallelism (7.3) | the fork's sections (`src/fork.cpp:617-637` [V]); division only after failures (`src/architect.cpp` [V]) |
+| **4 write** | each child's owner | writes its own block (a canvas transaction on its block only); may outline instead when its reply says it must divide (the recursion) | canvas and fork executors |
+| **5 compose** | the canvas | the parent's document IS the composition: children land in place as transactions, refused or rebased on conflict naming the holder (Sub0Canvas `Canvas::apply` [V `canvas.hpp:73`]). A physical deliverable is a projection of the canvas (section 4), never a model's job | the fork's assembly; the integrator |
+| **6 check** | the harness (and a gate job) | the child's own check, then the parent's composition check on the composed part (tests of the module; the consolidation report of a plan document; the whole product's acceptance at the root) | gates, plan checks, the integrator |
+| **7 keep coherent** | each owner for its subtree; the architect for the whole | on every landing, reconcile (3.7): what landed against its agreement; a difference nobody depends on updates the agreement (code is the strong form); one a dependant relies on is a proposal or a deficiency routed to the agreement's author | nothing ([V] living-delivery section 7 is design) |
+
+**What a child returns:** its block's text (one transaction), optional `CONCERN` and `PROPOSE` blocks (recorded before the reply is read, `takeConcerns`
+[V `src/stance.cpp`]), and, when it divides, its outline instead of its body. Nothing else: no JSON, no summary of what it did (the canvas log says).
+
+**When it stops:** a part is a leaf when its own writer can write it within the lever and it has its own check; or at the pinned grain floor; or when a cost guard
+(planning calls, wall time) acts, which is recorded as a deficiency (`stopped-by-guard`), never as "done".
+
+### 3.3 Dividing further
+
+Division is the same step at every depth: an owner that cannot write its part within the lever writes its outline, and its children are parts. A plan's block
+divides into sub-blocks exactly as a module divides into functions and a function (at statement grain) into slots. Depth is reported, never capped; the guard
+against loops is the cost guard (the planning-call budget) plus a refusal of a division whose children are the parent restated (same agreement text).
+
+### 3.4 A stuck part: classification, arbitration, escalation
+
+When a part's writer cannot get past a refusal, the evidence (living-delivery 3.2 and 3.3: the signatures S1 to S6) classifies it first: **H** harness,
+**I** infrastructure (pause, no attempt), **P** plan (the agreement cannot be met), **C** contract between parts, **M** model. Then (8.3): an H fault is
+quarantined mechanically and stays loud; P, C and repeating M faults go to the **arbitrator**, whose input is the **planning excerpt** (the part's agreement
+and its parent's section, as the fold shows them) and the **issue** (the refusal, what was tried, the signatures). Verdicts: heal (amend the agreement),
+waive (accept with a deficiency), uphold (repair, with the reason in the card), escalate. **Escalation climbs the ownership tree**: the parent's owner (a
+reshape of its outline), then the architect (a reshape of the architecture), then the owner of the project. Because every part in every discipline has a
+parent agreement, the same arbitration serves a plan section the harness refuses, a test the developer disputes and a function that cannot be written.
+
+### 3.5 Width
+
+The children an owner outlines form a dependency graph (fact lines `Needs:`, section 5.2). The owner reports the **ceiling**: how many of its children can
+really proceed at once, with its reason. The harness admits at most `min(ceiling, engine slots free, ready width)` (7.3).
+
+### 3.6 Agreements between siblings
+
+A sibling's agreement is visible to every sibling (folded); its body is not, except read-only when the fold policy allows (a tester may see the module's
+skeleton, section 17 decision 4). A child that needs a sibling's agreement changed writes a `PROPOSE` addressed to the agreement's author; its owner answers
+in one call (accept: the agreement's version goes up and users are marked stale; modify; reject with a reason delivered as guidance). Two owners that cannot
+settle go to their common parent's owner.
+
+### 3.7 Coherence as work lands
+
+* **Reconcile** after every acceptance (deterministic, no model): read what the code or document now declares (Sub0Canvas outline; `contractFunctions` in
+  `src/contract.cpp` [V]) and compare with its agreement. Equal: nothing. Different and unused: the agreement follows the code (a silent revision). Different
+  and used by a dependant: a `C` deficiency to the agreement's author.
+* **Versions**: every agreement carries a revision; a part accepted against an older one is `stale`, re-gated (a gate job, no model call), redone only if it fails.
+* **Reshape triggers** (to the subtree's owner, recorded with evidence): a cluster of deficiencies on one part; an accepted common-block proposal; a contradiction
+  the consolidation report finds; an uncovered requirement; a part over the lever.
+* **Common blocks** (living-delivery section 8): a worker's `PROPOSE: common <name>` or a mechanical duplicate found across accepted canvases becomes an item of the
+  `proposals` layer; the owner of the common parent judges it; accepted, a new part is ordered ahead of the pending parts that would use it, and accepted users get a
+  soft "migrate" deficiency, never a forced redo.
+* **The architect** owns the root document, every interface agreement between top-level parts, and the reshape decisions those need. It is called only when one of
+  the triggers above names its level: coherence is a duty with a subscription (its inbox, section 6), not a standing call.
+
+### 3.8 Per discipline: only the artefact, the fold, the agreements and the checks differ
+
+| Discipline | Artefact (canvas documents) | Fold (what a child sees) | Agreements | Checks: a part / the whole |
+|---|---|---|---|---|
+| Architecture | `plan/architecture.md`: requirements (each with a quote), parts (top-level blocks), interfaces, decisions | each part's section open, the others as their agreement paragraphs | interface names and owners; file and folder ownership; the requirement each part owns | a part: its fact lines parse, quotes are in the request / the whole: every request clause is quoted, every requirement owned once, interfaces closed, the graph acyclic |
+| Design | `plan/<part>.md` design sections, and the code skeleton (`@@` lines, headers) | the part's interfaces open, the neighbours' signatures | signatures and data shapes | a part: the skeleton expands and compiles / the whole: signatures match the architecture's interfaces |
+| Planning | `plan/<part>.md` work sections: goal, files, needs, facts, examples | the section open, the part's design and the siblings' agreements folded | the facts a tester and a developer will both be held to | a part: fact lines parse, examples well formed / the whole: the derived plan validates (`Plan::validate` [V]); the consolidation report (coverage, duplicates, contradictions) |
+| Development | source files | one function open, the neighbours as signatures | the signature and the facts it implements | a part: compiles inside its region (`src/fork.cpp:757-761` [V]) / the whole: the module's tests |
+| Test | `tests/<area>.plan.md` (one section per case), then the test file (one test per case) | the contract facts open, the module's skeleton read-only, never its bodies | the cases the plan promises; the facts each case covers | a part: the case fails against the stub / the whole: every fact covered by a case, every case by a test, the tester gate |
+| QA | `qa/<area>.md`, one section per requirement, items in the `review` layer | the requirement, its parts' states, their deficiencies | the acceptance criteria | a part: the verdict cites its evidence / the whole: every requirement has a verdict; graded from outside (`validation/`) |
+
+**Where the claim holds:** outline, fold, decide, write, compose, check, keep coherent, the lever, the grain, the ceiling, ownership, claims, deficiencies,
+arbitration and escalation are one mechanism with one implementation; a discipline is a row of this table (data: a fold policy, an agreement form, a check).
+**Where it breaks, stated:**
+1. **Visibility is a rule, not only a fold.** A tester must not see the implementation and a developer must not write tests (catalogue rules; `src/plan.cpp`
+   personas [V]). This is a fold policy plus a write rule per discipline: a fifth thing that differs, kept as data in the same row.
+2. **Some parts cannot be judged alone.** A statement slot, a design paragraph, a QA section: their own check is weak or none, so they are `committed-unjudged`
+   until the composition check runs. The cycle allows it; the report names it.
+3. **QA composes upwards.** Its whole-check is the product, which needs every other discipline's parts; it is the last consumer, not a parallel one.
+4. **The root has no parent agreement:** its agreement is the owner's request, so the arbitrator may never heal it (8.3).
+
+## 4. The canvas as the one working surface (concern 19)
+
+> Also for the perspective of the Sub0Canvas a 'file' is less rigid, as the 'single html file' rule on the existing plan doesn't fit without proper
+> Sub0Canvas concepts applied - this is a critical aspect that a file/view/line/block/folder are abstract so it should be possible to have the squad stick to
+> working in a unified file manner - it becomes a harness detail abstraction etc. There will liekly be requiremnts and work to be delegated to improve the
+> sub0canvas as/if gaps are identified. This may also need extension to consider canvas temporary and self-cleanup for working documents, temporary notes and
+> so forth which could be needed for tracking work progress. The portal currently embeds an old concept of the canvas viewer - the canvas project has its own -
+> we should use and extend as needed as to unify the apporahc.
+
+### 4.1 Today: the file is the unit of everything [V]
+
+* An item owns a list of **paths** (`WorkItem::files`, disjoint across items: `include/sub0squad/plan.hpp:41`); a gate names test **files**; a dependency means "the
+  other item's files are accepted" (`src/harness_common.cpp:455`, `src/workflow.cpp:718`); conflicts are refused by path in validation (`src/plan.cpp`).
+* The web harness refuses a plan with no developer item writing `index.html`, and for a single-file request asks that "one item writes all of index.html with its
+  CSS and script embedded, and it loads no module" (`src/harness_web.cpp:177-182`). One item then owns the whole deliverable: the monolith the cycle exists to
+  avoid. Plan-decomposition proposed an inliner after integration (its phase 5); it is not built.
+* The integrator's serve check follows what the page loads (`src/harness_web.cpp:229-232`); stubs are per file (`:170-175`).
+
+### 4.2 The design: work on canvas blocks; the deliverable is a projection
+
+* **Workers address blocks, never physical files.** The unit of ownership is a part (a block id, or a subtree of blocks); a file is one kind of container, a folder a
+  prefix of paths, a view a rendering, a line an address inside a view. An item's allowlist becomes a set of parts (with their containers), checked by the canvas
+  claim on each block (Sub0Canvas `claims.hpp` [V]: block claims follow merges and splits).
+* **Canvas documents are organised for the work**, one container per natural unit: `src/os/wm.js`, `src/os/apps/notes.js`, `src/os/style.css`, `src/os/shell.html`. A
+  request for "a single HTML file" is a **projection rule** of the deliverable, not a plan rule: the harness's projector composes the canvas containers into
+  `index.html` (style and script elements embedded, modules inlined in dependency order) deterministically, and the gate and the integrator judge the projection.
+  The same canvas could be projected as separate files for another request. No model writes the monolith and no planning rule mentions it.
+* **The projection is a source map.** Every byte of a projected file records the canvas block and revision it came from. A check that runs on the projection (a
+  browser test, a syntax error at `index.html:812`) is mapped back to the block that wrote line 812 and becomes an `issues` item anchored there, so the fault
+  lands on its owner and the arbitrator sees the right excerpt. A fault in projector-written bytes (the joins, the wrapper) is H by signature S1.
+* **Address stability:** parts are addressed by block id and name (`SYMBOL id`), never by line; line numbers appear only in a view and are re-derived each
+  turn. A projected file's line numbers are never shown to a worker as an address.
+* **Composition order and dependencies** come from the agreements (`Needs:`), not from file names; the projector's order is the dependency order, and a cycle is
+  a planning problem raised to the owner.
+
+Today's per-file assumptions and what replaces each:
+
+| Assumption [V] | Replaced by |
+|---|---|
+| item file lists, disjoint by path (`plan.hpp:41`, `plan.cpp` validation) | a part set per item, disjoint by block claim; a file is the container of its parts |
+| "one item writes all of index.html" (`harness_web.cpp:177-182`) | the projection rule `single-file` of the web harness; the check is that every requirement is reachable in the projection |
+| gates name test files | gates name test parts (a test section or a test function) in their containers; the harness projects them to runnable files |
+| contract sections per function declaration of a file (`src/fork.cpp`) | parts with agreements; the fork's sections are the code case of parts |
+| the integrator composes accepted files | the projector composes accepted parts; the integrator gates the projection |
+| dependencies wait on accepted files (`harness_common.cpp:455`) | dependencies wait on accepted agreements (a dependant may start on an agreement with a deficiency that blocks nothing it uses, living-delivery 5.5) |
+
+### 4.3 What Sub0Canvas has and lacks for this [V unless marked]
+
+| Need | In Sub0Canvas today | Gap (work package in section 13) |
+|---|---|---|
+| a file as one container among many | `Canvas` is a flat map of path to revisions (`canvas.hpp:63-92`); `QueryDocument` keeps a folder tree for queries (`query.hpp:83-89`) | none for the squad's use; folders stay path prefixes |
+| HTML with embedded CSS and JS as one document | `.html` is not a known extension, so the brace fallback outlines it (`lib/src/blocks.cpp:454-466`): no element or embedded-script blocks. Injections are designed only (BLOCK_DISCOVERY.md, tree-sitter row) | **CG4** an HTML provider with embedded `<script>` and `<style>` regions as child blocks (or keep HTML out of worker documents: 4.2 makes the containers separate, so this is needed only for checks mapped onto a projected page) |
+| a composed or virtual document (a projection of several containers, with a source map) | none | **CG5** a projection: an ordered composition of blocks into one text with a map from every output line back to (path, block id, revision) |
+| views of a Markdown document by heading | the `markdown@1` provider exists, headings are blocks; but `foldedView`, `sectionView` and `answerRead` take `bool python` and use the brace heuristic, not the path's provider (`outline.hpp:35`, `:39`, `:47`) | **CG1** path-based views and reads |
+| nested sections | `markdown@1` headings are a flat list whatever their level (`blocks.cpp:433-437`) | **CG2** nesting by heading level |
+| addressing a section by name | `SYMBOL` takes one whitespace token (`lib/src/canvas.cpp:308-309`) and matches the text after the last `:` (`canvas.cpp:80`) | convention: a heading's text is the part id alone (`## dev-fs`), title on the next line; **CG3** tests that pin it |
+| a part not yet written (a plan names `term()`) | name anchors designed (BACKBONE.md 3.2, slice B4) but `Anchor` has no `name` (`layer.hpp:12-21`) | **CG6** name anchors |
+
+## 5. The plan as documents on the canvas, not fixed JSON
+
+### 5.1 What a plan is
+
+A plan is a set of Markdown documents on the run's canvas, written and edited with the same forms as code: `plan/architecture.md` (the root) and one
+`plan/<part>.md` per top-level part, each section a part of the cycle. A small example of one work section:
+
+```markdown
+## dev-fs
+File system module: paths, folders and the capsule format that saves the whole tree.
+Persona: developer
+Parts: src/os/fs.js
+Needs: test-fs
+Covers: R7, R8
+Tests: tests/fs.test.mjs
+Example: pack({}) = "CAPSULE1|00f8|{}"
+Example: splitPath('/a/b') = ['a', 'b']
+Every function returns a new state and never mutates its input. ...
+```
+
+### 5.2 The typed facts the machine still needs, and where each comes from
+
+| Fact | Derived from | Checked by |
+|---|---|---|
+| item id | the section's heading text (a block of `markdown@1`) | unique within the run's plan documents |
+| role (persona) | a `Persona:` fact line, or the document's discipline | known persona |
+| what it may write | `Parts:` (containers or block names); later the block claims the harness takes | disjoint claims |
+| dependencies | `Needs:` lines; also stored as `blocks` links between plan items | known ids, acyclic |
+| requirement traces | `Covers:` lines; stored as `implements` links to requirement items of `plan/architecture.md` | every requirement covered |
+| gate | `Tests:` lines plus the discipline's gate kind from the harness | the harness knows the kind |
+| examples and rules | `Example:` lines; the prose is the contract | consolidation (duplicates, contradictions: plan-decomposition 5.4) |
+| owner | the write claim on the section, recorded in the `orchestration` item | one holder |
+| state, revision | the canvas revision of the section; the `plan` layer item's state | |
+
+A fact line is `Key: value` on one line, keys from a small closed list, case-insensitive, lists comma-separated. A deterministic **projector** reads the documents'
+outlines and fact lines and builds the existing `Plan` struct as derived data (so `Plan::validate`, the lint, the workflow and the harnesses keep working
+unchanged at first), and the `plan` layer items (key `plan/<workflow>/<id>`) with their links. Nothing in the plan is model-written JSON.
+
+### 5.3 How small models write it reliably
+
+* **No document-wide syntax**: a broken fact line is one refusal naming that line in that section; the rest of the section and the document stand. There is no
+  closing brace a cut-off can lose (local1's `INCOMPLETE_ARRAY_OR_OBJECT` and `UNCLOSED_STRING` cannot occur).
+* **No line numbers**: a writer edits its section with `=== EDIT: plan/os.md SYMBOL dev-fs ===` (the whole section); the harness lays out the headings (the
+  outline step), so the model never creates structure it must later address by line.
+* **One section per call** when the lever asks (section 7): a plan larger than any reply is many sections written by many calls (concern 14).
+* **Tolerant reading**: unknown keys are prose; a misspelt known key (`Need:`) is a refusal with the right spelling; an `Example:` without `=` is a refusal.
+
+### 5.4 Migration and what is deleted
+
+1. U3a: the projector and the plan documents, with the JSON form as a second arm (`planning.form = json | canvas`, off by default); the planner prompt's
+   document form rendered from the same key list the projector reads.
+2. U3b: A/B on the fixture ladder (14.2) and the calculator, same seeds (14.3 arm E).
+3. When the canvas form is no worse on hello world and better or equal on the calculator: it becomes the default and the JSON form is **deleted**: the
+   plan-2 prompt section (`src/planner.cpp:190-196` [V]), the JSON mends and `repairJson` uses for plans, repair turns that edit numbered `plan.json`, the
+   planner's "the reply holds no edit blocks" path, `docs/calculator-*.plan.json` (re-written as `.plan.md` fixtures), and plan-decomposition's `plan-3` facts.
+   `Plan` stays as the internal derived struct until the cycle (U4) replaces its readers with parts; `Plan::toJson` stays only as a record format of what ran.
+
+## 6. Canvas operations, offered the same way to every role
+
+One affordance table, rendered from one source into every role's system message (planner, architect, owners, testers, developers, the arbitrator), so no role
+offers less and no wording drifts:
+
+| Operation | Form | Today |
+|---|---|---|
+| view | the harness's folded rendering of the role's fold (given, not asked) | per executor, different wording |
+| read a part | `=== READ: <container> SYMBOL <id> ===` | workers only; not the planner [V local1] |
+| read lines | `=== READ: <container> LINES a-b ===` (lines of the current view only) | workers only |
+| outline of a container | `=== READ: <container> ===` | parsed by Sub0Canvas [V `outline.cpp:255`]; whether answered depends on the executor |
+| read a layer item | `=== READ: ISSUE n ===`, and the same for `DEFICIENCY`, `PROPOSAL`, `PLAN` | `ISSUE` only (canvas executor) |
+| write a part | `=== EDIT: <container> SYMBOL <id> ===` (replace or create) | code only in practice |
+| write lines | `=== EDIT: <container> LINES a-b ===`, `AFTER n` | yes |
+| outline children | the same EDIT, with `@@` lines (code) or `## id` headings with agreements (documents) | `@@` skeletons only |
+| new container | `=== FILE: <container> ===` | yes |
+| raise | `=== CONCERN ===`, `=== PROPOSE: ... ===` | CONCERN only |
+| a working note | `=== NOTE ===` (section 9: a temporary, scoped note) | none |
+
+Rules that are the same for every role: several requests on one line are split (local1); a read of a container that is not in the role's visible set is answered
+with the reason, never ignored; reads do not use a turn; the read allowance is a cost guard recorded when it acts.
+
+## 7. Budgets and the delegation record
+
+### 7.1 Budgets derived from the engine
+
+The engine profile (11.2) gives `ctx` (per slot), optional `reply` (the server's or provider's reply limit), optional `reasoning` (the server's reasoning budget, or
+`auto`), and `slots`. For every call the harness derives:
+
+* **reply budget** = `min(reply, ctx - prompt - margin, run's --max-tokens)`; on a model that reasons, `visible = reply budget - reasoning reserve`, the
+  reserve measured from the engine's reported reasoning (`ChatResult::reasoningChars` [V `engine.hpp:60`]) or the server's budget;
+* **context budget** for the fold = `ctx - reply budget - system - card`;
+* **the division lever** `divideAt` = a share of the *visible* reply budget of the call that would write the part (`divideAtShare`, a calibration, overridable;
+  or an absolute token count). A part whose estimated size crosses it is divided (3.3); the message asks for a division and never for less text.
+
+Every number a prompt states is rendered from this one record, so the prompt cannot disagree with the checks (a prompt-consistency test). Cost guards stay, named
+as cost guards and recorded when they act: planning calls, wall time, read allowance, revisions budget, waiver budget. No limit on detail, items or depth remains
+(plan-decomposition section 2 is the inventory each number is removed from).
+
+### 7.2 The delegation grain
+
+`delegation.grain`: `auto` (default) | `whole` | `module` | `function` | `statement` | `expression` (living-delivery 9.1). `auto`: the owner chooses the coarsest
+grain at which each part fits one call under the lever and has a check, and reports it with its reason. A pinned grain (a test, `--grain statement`) is stated in
+the system prompt as one rendered paragraph and enforced on the outline. Hello world with `auto` is `whole`; pushed, it is micro-delegation (concern 7).
+
+### 7.3 The parallelism ceiling and justified serial
+
+The owner of a part reports `ceiling` for its children with its reason; the harness admits `min(ceiling, free slots, ready width)` and never more (a hard limit,
+concern 4). A ceiling below the ready width needs a reason (recorded); a ceiling above it is cut to it and noted. **Justified serial** is `ceiling: 1` with a reason,
+accepted in the same turn. Reporting 1 cannot avoid division: division follows the lever (size), the ceiling only limits concurrency. The speedup bar and its
+Monte Carlo stop being a gate (`--min-speedup` deleted); the lint's slot-fill report stays as evidence in the record.
+
+### 7.4 One record
+
+Each outline writes one `delegation-1` decision, journalled with the brief: `{part, grain, grainReason, ceiling, ceilingReason, divideAt, derivation{ctx, reply,
+reasoning, visible, share}, children[{id, write|divide, reason}], pinnedBy}`. Grain says what a unit is, the lever refines a unit that is too big, the ceiling
+says how many run at once: one record, three forces, no competing bars.
+
+## 8. Faults, kept work, deficiencies, arbitration, honest results
+
+The mechanisms are living-delivery's; this section fixes how they fit the cycle and what is settled.
+
+### 8.1 Classes and signatures
+
+H, P, M, C, I with signatures S1 (the error is in harness-authored text, which now includes projector-written bytes), S2 (invariance), S3 (breadth), S4 (the
+model's text passes alone), S5 (infrastructure), S6 (a harness limit, not a defect) (living-delivery 3.1 to 3.3). S6 covers the fourth run's eight size
+refusals (concern 8) and local1's cut-off plans: a plan whose only problems are soft proceeds with its best version and a deficiency, never with nothing.
+
+### 8.2 Kept work
+
+Living-delivery section 4: the best refused candidate per part; tests run on what is accepted when a part is missing (`PARTIAL: 37 of 41`); a division inherits
+the parent's accepted parts (the fork joins the other executors); a division never answers an H fault and may not contradict accepted tests; infrastructure
+faults pause instead of costing attempts; a salvage report at every stop. In the cycle, salvage is natural: a part is a block, a division is an outline over the
+same blocks, so accepted children are kept by identity.
+
+### 8.3 Arbitration
+
+**Settled by the owner (living-delivery 3.6):** a fault from an agent planner's mistake that the worker cannot satisfy needs no user validation to waive; a model
+arbitrator judges it with the planning excerpt and the issue as input; self-healing by default; escalation when a heal is not viable and recurs.
+**Proposed here** (open, section 17 decision 3): the arbitrator is a fresh call (its own context); verdicts heal, waive, uphold, escalate; a heal is proved by the
+same checks and gates; escalation climbs the ownership tree (3.4); it cannot pass a hard fault, change accepted tests or change the owner's request (a heal
+that would is not viable, so it escalates); an H fault's waiver never closes its harness-defect row; I faults are never arbitrated; it costs nothing on a run with
+no stuck part.
+
+### 8.4 Deficiencies and honest results
+
+The `deficiency-1` record (living-delivery 5.1), journalled as the truth and projected to a `deficiencies` layer once the store exists (U5); before that a
+`deficiencies.json` projection and the portal's view. `succeededWithDeficiencies` and `paused` states, distinct exit codes, a report whose first line says
+`ACCEPTED WITH N DEFICIENCIES (k harness defects)`, graders and tier gates that never count a deficiency as a pass (living-delivery 5.4).
+
+## 9. Working canvases: temporary documents with self-cleanup (concern 19)
+
+Workers and owners need scratch: a plan turn's notes (today's `=== PLAN ===`, carried in memory by `src/canvas_agent.cpp:851-863` [V]), a progress list, an
+owner's working outline, a reconcile diff. Today these live in conversation text and vanish, or are written as files nobody reads.
+
+| Scope | Lifetime | Holds | Promoted before cleanup |
+|---|---|---|---|
+| turn | until the next turn | the reply's plan, read answers | nothing (it is carried once) |
+| attempt | until the attempt ends | `NOTE`s, the best refused candidate, a scratch clone of the view | refusals and candidates to the attempt record; a note naming a defect becomes a deficiency |
+| part (item) | until the part is accepted | the owner's working outline, progress notes | the final agreement to the plan document; open notes to deficiencies or proposals |
+| run | until the run ends | the progress board, arbitration drafts | every decision to the journal; open items to the salvage report |
+
+**Rules:** nothing durable lives only in a temporary scope (a deficiency, a decision or accepted work is promoted first, by a deterministic step); cleanup is done by
+the harness at the scope's end, recorded as one event per scope (`dropped` with reason `scope-ended`), never by a model; a crash or budget stop leaves temporary
+items in the log, and resume either re-attaches them (the scope is still open) or promotes and drops them (the scope ended); temporary items are tagged and hidden
+from durable views by default.
+
+**What exists in Sub0Canvas [V]:** a session's pending edits in a `ScratchLayer`, never logged (`view.hpp:214-230`, `session.hpp:208-215`); scratch clones of a view
+(`ForkOptions::withPending`, `session.hpp:162-171`); session expiry by an idle limit (`SessionLimits`, `Workspace::sweep`); claims with a time to live
+(`claims.hpp`); `private/` tag prefixes hidden from queries unless named (`store.hpp:165-167`); an item state `dropped`. **What it lacks:** a scope or lifetime on
+layer items and documents (a temporary document that the store drops at its scope's end with an event, and a promotion step that moves an item to a durable layer
+keeping its key and links): **CG7**.
+
+## 10. Roles: a SCRUM-like squad without paid ceremony
+
+| Role | In the cycle | Model calls |
+|---|---|---|
+| Product owner | the owner: the request, clarified answers, accept-as-known, escalations that reach the top | 0 |
+| Architect (overseer) | owns the root part and the top-level interfaces; coherence for the whole; reshapes on triggers | one outline call at the start; then only on a trigger |
+| Part owners (experts) | own a subtree: outline, decide write or divide, answer proposals and concerns from their children | one call per outline, per proposal |
+| Writers | leaf parts: code, tests, plan sections, QA verdicts | one per write and repair |
+| Arbitrator | a stuck part's verdict | only when a part is stuck |
+| Scrum master | the harness and daemon: folds, admission, mends, fault signatures, pauses, cleanup | 0 |
+
+A sprint is a wave of ready parts up to the ceiling; its review is the composition check plus reconcile (deterministic); stand-ups are inboxes (subscriptions on
+the layers an owner owns); a retrospective is the harness's draft catalogue rows and the scorecard. Any further ceremony is a model call that needs an A/B first.
+
+**Hello world stays cheap:** the architect's one call outlines two parts (tester, developer) with `grain: whole, ceiling: 1` and a reason, and, because both fit
+under the lever, writes their sections in the same reply (the outline step may write leaves inline). Then one tester call and one developer call: three calls,
+the minimum today, with no arbitration, no reshape and no manager call.
+
+## 11. Generic harness, engine profiles, telemetry, daemon safety
+
+### 11.1 No project-specific assumptions
+
+Generic-harness part A's inventory (topic, size, scope) stands as the list. A test fails when shared code names a fixture's topic, with an allowlist of today's
+offenders that may only shrink (as the layering test's tolerated list). Behaviour first (the integrator's `build/calc_cli '2^3^2'`, triage's word lists), then prompts
+(the calculator teaching example), then sizes (section 7).
+
+### 11.2 Engine profiles: one word to switch
+
+Named profiles in `registry/engines/<name>.json` (shared, committed, no secrets) and an optional user file: `endpoint`, `model`, `kind`, `ctx`, `slots`, `reply`,
+`reasoning`, `offMachine` (true for any hosted model or bridge), `telemetry` (adapter name, default `probe`). `--engine local` or `--engine haiku`; the long inline
+form stays for tests. A run with `offMachine` refuses to start unless the owner's per-run go-ahead is given on the command line (`--allow-off-machine`), and the
+ledger and the report say "prompts left the machine" (today any loopback engine is `local` and "nothing was sent anywhere": [V] `src/cli_project.cpp:160`).
+
+### 11.3 Engine telemetry for any inference option
+
+As proposed in the backlog entry: one neutral snapshot with every field optional and "not reported" for unknowns; a floor the squad's own client measures for any
+OpenAI-compatible engine (health, requests in flight, token rates, time to first token); adapters for what only a server knows (llama.cpp first, moved as it is;
+one second adapter for the engine the owner runs next); the same adapter answers capacity for planning, so the portal and admission cannot disagree
+([engine-capacity-discovery.md](engine-capacity-discovery.md) folds in here).
+
+### 11.4 The daemon workflow: safe and cheap
+
+Generic-harness table C, plus concerns 9 and 10: `project wait` on an unknown id fails at once listing the known ones; `down` ends every job and child it started and
+says which; the bridge exits with its parent; a committed runner script that stops on a failed `do`, closes standard input and never pushes; compact `project status`
+(state, items, turns, calls, spend, calls left, the last problem; details on request). **The preflight** (`sub0squad preflight --engine NAME`): the binary is current
+(`CheckBuildCurrent`), not held (`CheckNotInUse`), no daemon of this state directory is running or stale (`run/daemon.lock`, `control.sock`), other state
+directories' running or failed runs are listed, the engine answers, its slots are free or busy (telemetry): **wait** (bounded, printing who holds it) or **refuse**
+naming the holder. Every mistake gets a catalogue row with a detector and a fixture ([../INTERVENTIONS.md](../INTERVENTIONS.md)).
+
+## 12. One canvas viewer, oversight on the graph, every activity on the canvas (concerns 19, 20, 21)
+
+### 12.1 One canvas viewer (concern 19)
+
+**Today [V]:** the portal embeds its own canvas viewer (`web/portal.js:423-560`: reads `canvas.json` and `canvas/<path>.rN` from an attempt, polls every second, shows
+one file at one revision and the log); Sub0Canvas has its own viewer (`index.html`, `src/view.js`, `src/model.js`, tests `test/*.test.js` run by `npm test`) that reads
+`layers/turn-N.json` and accepts a bundle by URL (`?bundle=`, `src/view.js:624-626`).
+
+**Design:** the portal serves Sub0Canvas's viewer (its files, from the local checkout the build already uses, embedded at build time as the portal's page is today)
+and points it at the attempt's layered document through a read-only, loopback URL; the portal keeps the workflow overview, the inbox of requests and deficiencies,
+the engines panel and the archive, and links into the viewer for any attempt, part or layer item. What the Sub0Canvas viewer lacks for this is added there:
+**CG8** live follow of an attempt in progress (re-fetch the newest turn; the portal's one-second poll), **CG9** the squad's layers rendered (deficiencies,
+proposals, plan, orchestration) as generic layers with their `layerMeta`, **CG10** a deep-link scheme (MOCK_SQUAD.md 7 item 6 already plans one). Then the
+portal's canvas viewer is **deleted** (`web/portal.js` canvas section, its HTML, `test_portal_page` cases moved to the viewer's own tests). The portal's
+guarantees stay: loopback only, read-only, nothing fetched from the network.
+
+### 12.2 Integration and QA oversight on the work graph (concern 20, a later follow-up)
+
+> For a later follow up - I should note that the current daemon planned work splits out to work packages but the work graph has no integrator/qa oversight
+> visible on the graph. If such an item was planned is unclear.
+
+**Answered from source [V]:** in the `planned` process nothing like it was planned. Its stages are `plan` (the model planner), `build` (the items) and
+`integrate`, a stub-tier tool job `harness:integrate` with no model (`registry/processes/planned@1.json`). The only QA step in any process is the `review` stage of
+`reviewed@1`, a rule-based scan (duplicated code, a helper declared twice, long functions) that "never changes acceptance" (`src/process.cpp:430-436`,
+`include/sub0squad/qa.hpp`); `planned` does not include it. The planner's prompt asks for tester and developer items only (`src/planner.cpp:203-206`); an
+`integrator` persona appears only as the container of a division (`src/plan.cpp`, `web/portal.js:117`). The portal's graph draws a planning node and the plan's
+items (`web/portal.js:293`, `:365`), never the stages, so the integration job is not on it, and there is no coherence owner anywhere to draw.
+
+**In the unified workflow:** the graph is drawn from the `orchestration` layer (backbone B4), whose nodes are parts, so oversight is on it by construction: the
+**architect** as the root node (its coherence duty and the reshapes it decided), each **part owner** as a container node over its children, the **composition
+check** of every container (the integration of that part, and at the root the integration of the product, with the projection of section 4) as that container's
+own state, the **QA** parts (3.8) as nodes that depend on the parts they judge, and the **arbitrator's** verdicts as marks on the parts they concern. A plan that
+has no QA part for a requirement is an uncovered requirement (a deficiency), so "was it planned?" is answered on the graph. Built in U5, after B4.
+
+### 12.3 Every activity on the canvas (concern 21)
+
+> For the full canvas backbone we should add that we shall need to test that every activity is canvas-visible, be it intermediate think, problem resolution
+> etc - current canvas view some work is not visible as it sits outside a node/canvas so we should ensure that there is a hollistic code cleanup and control,
+> test, bench layers.
+
+**What sits outside any canvas today** [V from the run trees under `out/runs/web-os/local1/state/` and `third/state/`, and the named sources]:
+
+| Activity | Where it is now |
+|---|---|
+| planner turns, its prompts, replies and refusals | `workflows/<w>/planner/conversation.md`, `turn-N.txt`, `planner.json`, `doc/turn-N/plan.json` and `src/` (snapshots of files, not canvas revisions) |
+| a worker's prompts, replies, reasoning text and verdicts | `items/<i>/attempt-N/prompt.txt`, `reply-N.txt`, `conversation.md` (one per section in the fork: `conversation-<name>.md`); reasoning is kept only in the conversation text (`ChatResult::reasoning`, `include/sub0squad/engine.hpp:61`) |
+| think and plan turns | the canvas executor's carried plan, in memory and in `conversation.md` (`src/canvas_agent.cpp:851-863`) |
+| refused, unreadable and empty replies | `conversation.md` verdicts and `failure.json`; the canvas holds only committed transactions (`canvas.json`, `canvas/*.rN`) |
+| issues seen by a worker | `layers/turn-N.json` only when the issue layer is on and only in the canvas executor (present in `test-games/attempt-4`, absent in the fork's `dev-shell/attempt-1`) |
+| a fork's skeleton, sections and rounds | `fork.json`, `conversation-skeleton.md` |
+| gate runs and test results | `gate.txt`, `failures.txt`, `out/` |
+| ladder decisions, disputes, divisions, rearchitect, escalations, guidance | the journal (`journal/journal-*.ndjson`), `dispute.txt`, `failure.json` |
+| mends applied, concerns raised | the mend log in the attempt; `concerns.md` |
+| model calls' cost and timing | `ledger.ndjson` (with the planner's tokens missing), `agent.json`, job `events.ndjson`, `stderr.log`, `stdout.log`, `shim.log` |
+| live streaming | `live.txt` (read by the portal) |
+| integration and QA | the integrate job's log; the `review` stage's log |
+
+**The rule:** every model call and every harness decision of a run is an item reachable from a part node of the `orchestration` layer. The journal stays the
+truth for job state (backbone decision); every journal decision is also an item linked from its part, so the two are joined, never merged.
+
+**Three layers (in the store of B3 and B4):**
+
+| Layer | One item per | Holds | Links |
+|---|---|---|---|
+| `control` | model turn (any role), harness decision (admission, ladder rung, division, mend, quarantine, pause, cleanup), arbitration verdict, escalation, reconcile | kind, role, the prompt by content id, the reply, the reasoning text by content id (retention below), the verdict (accepted, refused with the reason, unreadable, cut off, empty), the decision and its evidence | `partOf` the part; `causes` to issues and deficiencies; `repliesTo` the previous turn |
+| `test` | check run (a part's own check, a composition check, a gate, a projection check, a QA verdict) | the command's kind (never a command line from a plan), counts, each test's result, the projection's source map reference | `tests` the part; `causes` issues |
+| `bench` | model call and job | engine profile name, off-machine flag, prompt, completion and reasoning tokens, cached tokens, time to first token, decode rate, wall time, cost when reported | `partOf` the control item of its turn |
+
+Views replace the side files: a conversation is rendered from `control` items (the Sub0Canvas viewer and a text renderer for `sub0squad` commands), the ledger and
+the portal's cost figures from `bench`, the gate report from `test`.
+
+**The coverage test (mechanical):** `sub0squad run coverage <state dir>` enumerates every model call (the engine client records one bench item per call, and for
+a saved run the counts in `conversation*.md`, `agent.json`, `fork.json` and the bridge logs), every journal record and every job, and checks each is reachable from
+a part node by links; anything unaccounted is listed and fails the command. It **fails first** on a saved run (local1: the planner's 11 calls and every
+`conversation*.md` turn are unreachable, since there is no store) and in a scripted test on today's code; it passes when B5 is done. In the fixture ladder (14.2) it
+runs on every rung, faults included, so an activity added later without a node fails the build.
+
+**Size and retention (with section 9):** prompts are stored once by content id (a system prompt repeated over turns costs one copy; Sub0Canvas keeps texts by content
+id in its query document [V `query.hpp:115`], the store has no text store: **CG11**); reasoning text is the largest item (local1's tester turns spent up to 6,998
+completion tokens, mostly reasoning [V `test-games/attempt-1/conversation.md:576`]): kept whole in the attempt scope, then by run policy either kept (an archived
+run, `--keep-thinking`) or reduced to its content id, length and its last part at scope end, recorded as such, never silently. The bench and control items without
+their large texts are kept for the run's life; cleanup follows the scope rules of section 9.
+
+**The holistic cleanup (no legacy), as B5 lands:** writers of `prompt.txt`, `reply-N.txt`, `conversation*.md`, `planner/turn-N.txt` and `planner/doc/turn-N/`
+are removed (rendered views instead); `agent.json`, `fork.json`, `failure.json`, `concerns.md`, `dispute.txt` become items; `live.txt` becomes the streaming
+reply of a control item in its turn scope (the viewer follows it, CG8); `ledger.ndjson` becomes a projection of `bench` (or is removed when no reader remains);
+the portal's readers of those files are removed with its old canvas viewer (12.1). Job logs (`stdout.log`, `stderr.log`, `shim.log`) stay as process records of
+the runtime, linked from the job's bench item.
+
+## 13. What Sub0Canvas must provide
+
+Each gap is a package for a Sub0Canvas worker (concern 5: Haiku-class for small, Sonnet-class for medium), made there first and used here from the local checkout
+(`CPM_Sub0Canvas_SOURCE`, [../STATUS.md](../STATUS.md) section 6), in the order the squad needs them. Files are as read at `5fecbb8`.
+
+| # | Package | Size | Files | Test seen failing first | Done when | Needed by |
+|---|---|---|---|---|---|---|
+| CG1 | Views and reads chosen by path: `foldedViewFor`, `sectionViewFor`, `answerReadFor` use the path's provider (Markdown headings fold and open by name) | medium | `lib/include/sub0canvas/outline.hpp`, `lib/src/outline.cpp`, `test/` C++ unit test | `sectionViewFor("plan/a.md", text, {"dev-fs"})` shows `dev-fs` open and the other headings folded; today the brace heuristic folds nothing | the three take a path; old `bool python` forms kept only where callers remain, then removed (no legacy) | U0 (GW4), U3 |
+| CG2 | `markdown@2`: headings nested by level (children), a section's span includes its sub-sections | medium | `lib/src/blocks.cpp` (`MarkdownProvider`), golden outlines | a `##` with two `###` under it has two children; today three siblings | provider bumped and recorded; block ids of existing documents carried (`block.carry@1`) | U3 |
+| CG3 | `SYMBOL` addressing of a heading: replace and create a section by its id, and refuse an ambiguous one | small | `lib/src/canvas.cpp`, tests | `EDIT plan/a.md SYMBOL dev-fs` replaces exactly that section, including when a sibling heading has the same leaf after `:` | pinned by tests; the convention documented in `docs/CANVAS.md` | U3 |
+| CG4 | HTML outline provider: elements with an `id`, and `<script>` and `<style>` bodies as child blocks outlined by their own providers | medium | `lib/src/blocks.cpp`, `lib/include/sub0canvas/blocks.hpp`, goldens | a page with one script function gives a block for that function; today the brace fallback | `.html` detected; mapping a page line to its embedded block | U3 (mapping faults on a projected page) |
+| CG5 | Projections: compose an ordered list of blocks (or containers) into one text with a line map back to (path, block id, revision), and map a diagnostic's line back | medium | new `lib/include/sub0canvas/projection.hpp`, `lib/src/projection.cpp` (a private `projection.hpp` exists in `lib/src/` for another purpose: check before naming) | an error at projected line 812 maps to the block that wrote it; projector bytes map to none | deterministic, byte-identical reruns | U3 |
+| CG6 | Name anchors: an item anchored to a block not yet written resolves when it appears (BACKBONE slice B4 remainder) | medium | `lib/include/sub0canvas/layer.hpp`, `resolver.hpp`, `lib/src/resolver.cpp` | a deficiency on `term()` before `term()` exists is waiting, then resolved | B4's check on name anchors | U5 |
+| CG7 | Scoped (temporary) items and documents: a scope tag with a lifetime, a sweep that drops them with an event, and a promotion that moves an item to a durable layer keeping key and links | medium | `lib/include/sub0canvas/store.hpp` (or a new reducer file as B2 and B3 did), tests | ending scope `attempt/3` drops its notes with one event each and leaves promoted ones; replay equals live | the policy as data, as `ClaimPolicy` is | U5 |
+| CG8 | Viewer: follow a live attempt (re-fetch the newest turn on an interval) | small | `src/view.js`, `src/model.js`, `test/` | a test fixture adds turn 3 after load and the view shows it | `npm test` green | U5 |
+| CG9 | Viewer: any layer rendered from its `layerMeta`, state, tags and links (the squad's layers need no special code) | medium | `src/view.js`, `src/model.js`, fixtures | a bundle with a `deficiencies` layer lists its items with state and links | | U5 |
+| CG10 | Viewer: deep links to an attempt, a turn, a block, a layer item | small | `src/view.js` | a URL opens the named item | | U5 |
+| CG11 | A text store by content id for item bodies (prompts, replies, reasoning), referenced from item `data`, with a retention policy (keep, or reduce to id, length and tail, recorded) | medium | new reducer file and header beside `store.hpp` (as B2 and B3 did), `content_id.hpp`, tests | 50 turns with one system prompt hold 50 copies in a snapshot; after, one | replay equals live; a reduced text says so in its item | B5 |
+
+Not a gap: folders (path prefixes; the query folder tree exists), claims on blocks, subscriptions and inboxes, the event store, source anchors and the resolver, the
+canvas transactions: all built [V headers named in sections 4 and 9].
+
+## 14. The consolidated phase plan
+
+Each phase is independently landable, writes its tests first and sees them fail, keeps new behaviour off by default (except arbitration and self-healing, owner
+3.6), ends with the quick tier passing, and deletes what it replaces. Recorded replies and scripted agents only, until the A/B phase: no agent starts a real-model
+run (STATUS section 7). "B" columns refer to the backbone phases of [canvas-backbone-adoption.md](canvas-backbone-adoption.md).
+
+| Phase | What | Depends on | Test seen failing first | Deletes |
+|---|---|---|---|---|
+| **U0 honest limits and uniform reads** | derived budgets (7.1) and the run's `--max-tokens` reaching the planner; the prompt rendered from the record; READ offered to the planner and split per line; the ledger's planner tokens; measurement tools (salvage report; consolidation phase 0); regression fixtures; Sub0Canvas CG1 | nothing | the planner's argv carries the run's max tokens; a prompt-consistency test; local1's READ turns answered; the third run's salvage numbers reproduced | the 7,000 clamp and the 3,500 edit cap (`planner.cpp:257`, `:363`); "under about 2500 tokens", "at most about 1500 tokens" (`:208-209`); the 7,000-character include cut (`src/agent_card.cpp:190`) |
+| **U1 the daemon and the engine** | preflight with stale state and contention; `down`, `wait`, status, runner; named engine profiles with `offMachine`; telemetry snapshot, floor, llama.cpp adapter; the topic test | nothing (parallel with U0) | `wait` on an unknown id returns at once; a mock engine with no `/slots` shows the floor, not "unreachable"; the ledger says prompts left the machine for an off-machine profile | the uncommitted run scripts' inline engine lines; the portal's llama-only snapshot |
+| **U2 faults and kept work** | living-delivery phases 2 to 6: I pauses; H detection with S6 in the planner; deficiency records and states; scripted arbitrator verdicts; partial gates; salvage across divisions | U0's fixtures | the pack-class fixture, the 502 fixture, the fourth run's planner fixture, local1's tester fixture: each fails as today, then passes | the policy path that decomposes on `sections-missing` without a class; the overseer's own engine-fault rule; disputes raised by I or H failures |
+| **B2 close, B3 store** (backbone) | phase 2's open evidence; the per-attempt `Store` (verdict byte-identical), then its log on disk | U0 | as in the backbone brief | as there |
+| **U3 the plan on the canvas, projection** | plan documents and the projector (5); fact lines; SYMBOL editing of sections; the deliverable as a projection with a source map (4.2), the web harness's `single-file` rule; Sub0Canvas CG2 to CG5; `planning.form` arm | U0, B3, CG1 to CG5 | a recorded hello-world plan document projects to the same `Plan` as its JSON twin; a recorded OS plan with no `index.html` item still projects one page; a syntax error at a projected line lands on its block | after the A/B (U8): the plan-2 prompt and JSON plan repair (5.4); the web harness's "one item writes all of index.html" rule |
+| **U4 the cycle** | outline, fold, decide, compose, check, reconcile (3) for planning (architecture and part plans), then test (test plans), then development (sections become parts), then QA; the lever, grain, ceiling and the `delegation-1` record (7); proposals between siblings; the consolidation report on plan documents | U2, U3 | recorded replies for hello world give 3 calls with `whole, 1`; a part over the lever gets a division request; an interface proposal re-plans its users | `--min-speedup` and the bar as a gate; the architect's "2 to 4" division prompt (`src/architect.cpp:151-180`); `Plan::amended` once divisions are outlines over parts |
+| **B4 orchestration** (backbone) | the orchestration layer from the daemon; then a scheduler subscription | B3 | as in the backbone brief | the direct calls the subscription replaces |
+| **U5 layers, temporary scopes, one viewer** | `deficiencies`, `proposals`, `plan`, `review` layers in the store, re-anchoring and name anchors; scoped temporary items and cleanup (9); owners' inboxes; the portal serving Sub0Canvas's viewer; CG6 to CG10 | B4, U2, U4 | a deficiency follows its function across an edit; ending an attempt drops its notes and keeps a promoted one; the portal opens an attempt in the Sub0Canvas viewer | `deficiencies.json` as anything but a projection; the portal's canvas viewer (`web/portal.js:423-560`) |
+| **B5 every activity on the canvas** (backbone, with U5) | the `control`, `test` and `bench` layers (12.3); the coverage test as a gate on every fixture rung; the holistic cleanup of side files; the graph drawn from `orchestration` with oversight nodes (12.2); Sub0Canvas CG11 | B4, U5 | `run coverage` fails on local1 and on a scripted run of today's code | `prompt.txt`, `reply-N.txt`, `conversation*.md`, `planner/turn-N.txt`, `planner/doc/`, `agent.json`, `fork.json`, `failure.json`, `concerns.md`, `dispute.txt` writers; `live.txt`; the ledger as a separate truth |
+| **U6 micro-delegation** | the grain lever at `statement` and `expression` (slots laid out by the harness), scripted rungs H0 to H3 with faults F1 to F9 | U4 | H2 with F1 raises one H deficiency and composes the rest | |
+| **U7 planning from code, common blocks** | reconcile versions, stale marking, reshape triggers, `PROPOSE: common`, code duplicates | U4, U5 | a duplicated helper becomes a proposal and an accepted one is ordered first | |
+| **U8 A/B and proving** | section 14.3 on the local engine, owner-run; the T0 ceiling exercise (generic-harness B) | each arm's phase | the drivers and graders on recorded runs, no model | the losing arms' code (no legacy) |
+
+**Independently landable now:** U0 and U1 (and B2's evidence). U2 after U0's fixtures. U3 needs B3 only for the `plan` layer: its projector and documents can land
+behind the option before B3, the layer projection after. U6 and U7 need U4.
+
+### 14.1 Where today's briefs went
+
+[plan-decomposition.md](plan-decomposition.md) phases 0 and 1 are U0; its phases 2 to 4 are replaced by U3 and U4 (documents and the cycle, not JSON and a separate
+`blocks` process); its phase 5 (an inliner) by U3's projection; its phase 6 by U8. [living-delivery.md](living-delivery.md) phases 0 and 1 are U0; 2 to 6 are U2; 7 is
+U6; 8 is U5; 9 is U7; 10 is U8. [generic-harness.md](generic-harness.md) A and C are U0 and U1, B's design is 7.3 (built in U4) and its proving is U8.
+
+### 14.2 The fixture ladder (scripted agents, no model calls, first)
+
+Every rung runs through the real daemon with a scripted engine (recorded replies, as `test_fork` and `test_executors` do), clean and with injected faults, before
+the local model sees it.
+
+| Rung | What | Disciplines at fine grain |
+|---|---|---|
+| L0 | hello world, `auto` (must choose `whole`, ceiling 1, one planning call) | architecture (one requirement), plan (two sections), test plan (two cases), test, code, QA (one verdict) |
+| L1 | hello world at `function` | the same, with `main` and any justified helper |
+| L2 | hello world at `statement` (slots) | code slots; test cases one per behaviour |
+| L3 | hello world at `expression` | literal, stream target, line end, return value |
+| L4 | the calculator (web), `auto` | every discipline at its natural grain |
+| L5 | the browser OS, `auto`, single-file projection | every discipline; the projection and fault mapping |
+
+Faults, each raising exactly one deficiency of the right class while every other part is kept: F1 a harness-wrong declaration (H), F2 a syntax error in the writer's
+own part (M), F3 two agreements whose types disagree (C), F4 two writers on one line (none: rebased or refused naming the holder), F5 an engine 502 (I, pause), F6 a
+part never answered (soft), F7 a harness soft check a plan cannot meet (the fourth run; H by S6), F8 a reply cut off at the reply limit (local1), F9 a read of a
+container the role cannot see (local1's tester).
+
+### 14.3 Measurements and A/B arms (same seeds, same engine profile, rendered prompts diffed)
+
+| Arm | What | Against |
+|---|---|---|
+| A monolith | today's planner, with U0's honest limits | control |
+| B parallel | a thin item list, then one call per item | A |
+| C architectural blocks, reasoned | architecture, then part plans in dependency order | A |
+| D blocks, parallel | C with parts planned at once, proposals between them | C |
+| E plan form | canvas documents against JSON, same planning shape | A (JSON) |
+| F faults | U2 on against off | off |
+| G grain | L0 to L3 on hello world | L0 |
+
+Primary: requirements met by the graded deliverable (from outside the harness); uncovered requirements and unique traced facts per requirement from the
+consolidation report (planning only); **work kept per call** and **accepted work discarded**. Secondary: duplication, contradictions, untraced facts (padding),
+valid first try, calls and tokens (reasoning separately), deficiencies raised, resolved and left by class, harness-fault detection against the labelled
+fixtures, I faults that cost an attempt (target zero). Wilson intervals; five seeds a rough look, twenty the decision; three distinct paired iterations on any
+promising arm ([../EXPERIMENTS.md](../EXPERIMENTS.md)). Hosted runs are machinery checks, each asked for by the owner; evidence is the local engine, and one model's
+result is not another's.
+
+## 15. Groundwork: what can start now
+
+None needs an open owner decision, and each is needed whichever way the decisions go. In order; small is for a Haiku-class worker, medium for a Sonnet-class one.
+Builds follow STATUS section 7 (one at a time, `-j2`). Each ends with the quick tier passing and is its own commit.
+
+| # | Package | Size | Files (main) | Test seen failing first | Done when |
+|---|---|---|---|---|---|
+| GW1a | Engine profile keys `reply=`, `reasoning=`, `offmachine=`, `telemetry=` parsed and written back | small | `include/sub0squad/engine.hpp`, `src/engine.cpp`, `tests/test_agent.cpp` (or the engine's test) | `EngineProfile::parse("x=http://h/v1,reply=4000,offmachine=1")` keeps both and `toArg` writes them | round trip for every key; unknown keys still refused as today |
+| GW1b | The planner's reply budget derived (7.1) and the run's `--max-tokens` passed to the planner stage | medium | `src/process.cpp:447`, `registry/processes/planned@1.json`, `src/planner.cpp:221-257`, `:363`, `tests/test_planner.cpp`, `tests/test_process.cpp` | the planned process's planner job argv carries `--max-tokens 24000`; an edit turn's budget equals the first turn's | no constant clamp; the derivation recorded in `planner.json` |
+| GW2 | Every number in the planner's prompt rendered from the derived record; a prompt-consistency test | small | `src/planner.cpp:190-212`, `tests/test_planner.cpp`, `docs/INTERVENTIONS.md` (a row) | the rendered prompt for two profiles contains "2500" and "1500" whatever the profile | no stated number disagrees with a check; the "more small items" line stands alone |
+| GW3 | The ledger records the planner's tokens | small | `src/ledger.cpp`, the planner job's result, a ledger test | a planner job's ledger row has tokens 0 (local1, third run) | non-zero, equal to `planner.json` |
+| GW4 | READ in the planner: requests parsed per line (several on one line split), answered from the current plan document, not counted as turns; uses Sub0Canvas `parseReadRequests`/`answerRead` | medium | `src/planner.cpp`, `tests/test_planner.cpp`, `tests/data/planner/local1/` | local1's `turn-4` reply gives "the reply holds no edit blocks" | the read is answered and the next turn proceeds; the reader moves to the plan document in U3 unchanged |
+| GW5 | Regression fixtures, failing as today: the pack class through a seam; a 502 mid-ladder; the fourth run's planner soft-check loop (with a stand-in soft check); local1's cut-off planner; local1's tester read of an invisible module | medium | `tests/test_fork.cpp`, `tests/test_workflow.cpp`, `tests/test_planner.cpp`, `tests/test_canvas_agent.cpp`, `tests/data/...` | each asserts today's behaviour, marked as the behaviour U2 changes | five fixtures in the quick or full tier as their cost allows |
+| GW6a | `sub0squad run salvage <dir>`: calls and tokens by class, accepted work discarded, work kept per call, over saved runs | medium | `src/cli_tools.cpp`, tests with copies of the third run's `fork.json`, journal and ledger | reproduces living-delivery 1.2 (189 calls on six sections, 15 sections discarded, 22 I jobs) | byte-identical reruns |
+| GW6b | `sub0squad plan consolidate`: plan-decomposition phase 0 (facts, duplicates, contradictions, new and lost facts) over saved plans | medium | `include/sub0squad/plan_consolidate.hpp`, `src/plan_consolidate.cpp`, `tests/test_plan_consolidate.cpp`, `tests/data/consolidate/` | reproduces plan-decomposition 1.2 (19 duplicate examples in turn 1; the page decision lost by turn 4) | fact extraction behind one interface, so U3's fact lines feed it exactly |
+| GW7a | `project wait` on an unknown workflow fails at once naming the known ids | small | `src/cli_project.cpp`, `tests/test_project.cpp` | today it waits the whole timeout | returns non-zero in under a second |
+| GW7b | Compact `project status` (state, items, turns, calls, spend, calls left, last problem; `--detail` for the rest) | small | `src/cli_project.cpp`, `src/workflow_status.cpp`, tests | output over a set size on a recorded workflow | the compact form is the default |
+| GW7c | `down` ends every job and child it started and says which | medium | `src/first_use.cpp`, `src/daemon_jobs.cpp`, `tests/test_e2e.cpp` | a running job survives `down` | none survives; the report lists them |
+| GW7d | `sub0squad preflight`: binary current and not held, stale or running daemons and runs (this and other state directories), engine reachable, slots busy: wait (bounded) or refuse naming the holder | medium | `src/first_use.cpp`, `cmake/CheckBuildCurrent.cmake`, `cmake/CheckNotInUse.cmake`, tests | a held `daemon.lock` of a dead process is not reported | each condition reported; the runner script calls it |
+| GW7e | A committed runner script (stop on failed `do`, stdin closed, preflight first, no push) | small | `scripts/run-request.sh`, `docs/DEV_SETUP.md` | | replaces the uncommitted `out/runs/*/run.sh` pattern |
+| GW8 | Named engine profiles and `offMachine` in the ledger and report | medium | `registry/engines/`, `src/engine.cpp`, `src/cli_project.cpp:160`, `src/ledger.cpp`, tests | `--engine haiku` is refused as an unknown profile; an off-machine run's report says "nothing was sent anywhere" | one word selects a profile; an off-machine run needs `--allow-off-machine` |
+| GW9 | Telemetry: the neutral snapshot, the client floor, the llama.cpp adapter on recorded replies; the portal shows "not reported" | medium | `src/portal_sampler.cpp`, `include/sub0squad/engine.hpp`, `web/portal.js`, `tests/test_portal.cpp` | an engine answering 404 on `/slots` shows "unreachable" | it shows the floor; llama.cpp output unchanged |
+| GW10 | The topic test with a shrinking allowlist | small | a CMake check or `tests/` test, `cmake/TestTiers.cmake` | a new mention of the calculator in `src/planner.cpp` is not caught | caught; today's offenders listed |
+| GW11 | Sub0Canvas CG1 and CG3 (in Sub0Canvas, delegated) | medium, small | section 13 | section 13 | used here from the local checkout |
+| GW12 | The fixture ladder's L0 through today's planned process with a scripted engine; L1 to L3 data written, marked pending | medium | `tests/data/ladder/`, `tests/test_executors.cpp` | L0's "one planning call with a recorded justification" fails today | L0 data and driver in; the failure documented |
+| GW13 | The I classifier (S5) and the `paused` state behind a switch (default left to decision 1) | medium | `src/workflow.cpp`, `include/sub0squad/workflow.hpp`, `src/policy.cpp`, `src/overseer.cpp` | GW5's 502 fixture | with the switch on it pauses; off, unchanged |
+| GW14 | Projection design spike: a deterministic projector over canvas containers to one `index.html` with a line map, in the web harness, on recorded files only (no planner change) | medium | `src/harness_web.cpp`, `tests/test_platforms.cpp` | a two-module recorded project has no single-file projection | one page whose gate passes; each line maps to its container (moves to CG5 once it exists) |
+| GW16 | `sub0squad run coverage <state dir>`: list every model call, journal record and job of a saved run that no canvas node reaches (today: all of them outside canvas attempts); report only, no behaviour change | medium | `src/cli_tools.cpp`, tests with a copy of a small saved run | on a copy of local1's planner and one attempt it reports the planner's calls and the turns as unaccounted (the test asserts today's count) | the count is the baseline B5 drives to zero |
+| GW15 | Viewer migration groundwork: serve Sub0Canvas's viewer files from the portal at a loopback path and open one finished attempt's bundle, beside the old viewer | medium | `src/portal_files.cpp`, `src/portal_page.cpp`, `CMakeLists.txt`, `tests/test_portal.cpp` | the portal has no route to the viewer | a finished attempt opens; the old viewer still there until U5 |
+
+## 16. What must not start before
+
+* **Arbitrator escalation to the owner** (a blocking request) before decision 3: build heal, waive, uphold and escalation to the parent's owner and the architect only.
+* **Flipping infrastructure pauses on by default** before decision 1 (GW13 builds it behind a switch).
+* **A tester's read-only view of its module's skeleton** before decision 4 (GW4's planner reads do not depend on it).
+* **Deleting the JSON plan form** before the A/B of 14.3 arm E (the standing A/B rule, not a new decision).
+* **Any A/B run** (U8) before decision 5; **any hosted run** without the owner asking for that run.
+* **A second engine or a larger model for the architect or arbitrator** before decision 2.
+* **U3 beyond the projector spike** before B3 lands (the `plan` layer needs the store), and **U5's viewer switch** before CG8 to CG10 exist in Sub0Canvas.
+
+## 17. Owner decisions still open
+
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | Infrastructure faults stop costing attempts: on by default (a defect fix, with a switch to reproduce) or off? | On by default with the switch. |
+| 2 | May the architect and the arbitrator use a different engine profile than the workers (local only, for example a larger local model when one is available)? | Yes, a per-role profile, local only; the same engine by default. |
+| 3 | The arbitrator's limits: escalation order (parent owner, architect, owner) and what it may never change (accepted tests, the owner's request, hard faults) | As proposed in 8.3. |
+| 4 | May a tester see its module's skeleton (signatures and stubs, never bodies) read-only? local1's testers asked for it | Yes; bodies stay hidden. |
+| 5 | Engine time for U8 (planning only first, about 30 hours as plan-decomposition 6.6 estimates, then execution on the calculator) | Approve the planning-only stage on the local engine first. |
+
+Not re-asked (settled by the owner's words): division over abbreviation and no hard numeric boundaries; the token lever requesting division; the monolith, parallel and
+blocks shootout; more division wanted (no item cap); a reported, hard ceiling with justified serial; Sub0Canvas fixes made there by delegated workers; soft
+faults passing as deficiencies; a model arbitrator, self-healing by default; the grain lever, auto-derived and pushed for the test; one way for every discipline;
+the plan on the canvas; one canvas viewer; file, folder, view, line and block as abstractions with the layout a harness detail.
+[../STATUS.md](../STATUS.md) question 8 (a grammar for the JSON plan) becomes moot once the JSON form is deleted.
+
+## 18. Risks
+
+* **More calls on a slow engine**: the outline-writes-leaves rule keeps small work at today's cost; the lever is derived so a small request stays one call; shared
+  text first in every prompt for the slot cache.
+* **Small models may not outline well**: deterministic checks on outlines, repair by section edits, and the A/B decides; the monolith stays until it loses.
+* **Interface drift between parts planned apart**: agreements are versioned; consolidation flags contradictions; proposals settle them.
+* **Waivers hiding defects**: loud H path, distinct exits, graders that never count a deficiency as a pass.
+* **The projection hides where a fault is**: the source map is a requirement of CG5, and projector bytes are H by S1.
+* **Temporary scopes losing records**: promotion before cleanup is deterministic and tested on crash and budget-stop fixtures.
+* **Work in progress**: the planner and web harness are being changed by other sessions; GW1b, GW2, GW4 and GW14 touch them: start each after that work lands
+  and rebase.
+* **One run on one model** is all the evidence for most of section 2: rates are unknown.
+
+## Done means
+
+U0 to U2 landed with their fixtures turned from today's behaviour to the designed one; hello world at L0 plans in one call with a recorded `whole, 1` and costs three
+calls; a plan larger than any reply is written section by section on the canvas and projects to a valid plan; the browser OS's single-file deliverable is a projection
+whose faults land on blocks; the portal opens attempts in Sub0Canvas's viewer and its own canvas viewer is gone; `run coverage` finds no activity outside a
+canvas node on any fixture rung, and the graph shows the architect, every composition check and the QA parts; the A/B results are in
+[../EXPERIMENTS.md](../EXPERIMENTS.md) and the defaults follow them, with the losing forms deleted.
+
+## Environment and constraints
+
+The standing rules of [../STATUS.md](../STATUS.md) sections 6 and 7: nothing leaves the machine and frontier stays off; a hosted run only when the owner asks for
+that run; no downloads or installs without asking; agents start no engine, daemon, portal or real-model run, and never touch port 8092's server; builds at `-j2`,
+one at a time; new capability off by default; every manual fix is a catalogue row; commit as you go and confirm before pushing; Sub0Canvas changes are made there
+first and reach this repository through its local checkout (`CPM_Sub0Canvas_SOURCE`); this repository is public and names no private repository.

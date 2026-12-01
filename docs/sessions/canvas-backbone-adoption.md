@@ -1,6 +1,7 @@
 # Follow-up session: adopt Sub0Canvas as the squad's backbone (migration plan)
 
 Status: open (written 2026-11-23, brought up to date 2026-12-01). Phase 1 is done except its T0 check. Phase 2 is built; three pieces of its evidence are open.
+**The one consolidated plan** of the 2026-12-01 concerns is merged into these phases: "The consolidated order" below and [unified-workflow.md](unified-workflow.md).
 Backlog: [layered document, the backbone](../BACKLOG.md#next-what-the-experiments-need). The library side, all in Sub0Canvas:
 [docs/BACKLOG.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/BACKLOG.md) item 2 (the release and this PR),
 [docs/INTEGRATION.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/INTEGRATION.md) (how a change reaches this repository, and the
@@ -20,7 +21,15 @@ on T0. Backbone mechanisms are built in Sub0Canvas, never here.
 | 2 | the one `layered-doc-1` format, `%2F` revision names, the changed API; Sub0 dependencies follow `main` | built 2026-12-01; open evidence below |
 | 3 | the gate verdict through a per-attempt `Store`, then its log on disk | after phase 2 |
 | 4 | the orchestration layer, then a scheduler subscription | after phase 3 |
+| 5 | every activity on the canvas: `control`, `test` and `bench` layers, a coverage test that fails on any activity no canvas node reaches, the cleanup of side files (owner, 2026-12-01, concern 21) | with the unified workflow's U5, after phase 4 |
 | alongside | the job journal onto Sub0Fabric's log, behind an option | after Fabric's protocol and transports (Sub0Canvas backlog item 6) |
+
+**The consolidated order (2026-12-01).** The owner's concerns of 2026-12-01 are one package, designed in [unified-workflow.md](unified-workflow.md); its phases
+U0 to U8 are merged with these: **U0** honest limits and uniform reads, and **U1** the daemon and the engine (both now, beside phase 2's open evidence) → **U2**
+faults and kept work → **phase 3** (the store) → **U3** the plan as documents on the canvas and deliverables as projections → **U4** the one delegation cycle →
+**phase 4** (orchestration) → **U5** layers, temporary scopes and Sub0Canvas's viewer, with **phase 5** (every activity on the canvas) → **U6** micro-delegation,
+**U7** planning from code → **U8** the A/B shootouts and the T0 ceiling exercise. Dependencies, tests seen failing first and deletions per phase:
+[unified-workflow.md](unified-workflow.md) section 14; the work that can start now: its section 15. This brief keeps the detail of phases 1 to 5.
 
 ## What is known (checked 2026-12-01)
 
@@ -57,6 +66,8 @@ In this order, each its own PR, each behind an option that is off by default (Su
 2. The store's log is written to the attempt directory beside `layers/`.
 3. The daemon writes the orchestration layer (one item per workflow node); the portal and the viewer read it. The journal stays the truth for job state.
 4. Only then may a scheduler subscription replace a direct call.
+5. Phase 5: the `control`, `test` and `bench` layers and the coverage test ([unified-workflow.md](unified-workflow.md) section 12.3). Check: `sub0squad run
+   coverage` reports no model call, journal record or job that no canvas node reaches, on every rung of the fixture ladder; it fails first on a saved run.
 
 Fork executor, later: write claims per section, a seeded conflict refused with the holder named (B3). Which loop parts should become library code is
 open: Sub0Canvas `docs/MOCK_SQUAD.md` sections 6 and 7.
@@ -65,16 +76,18 @@ open: Sub0Canvas `docs/MOCK_SQUAD.md` sections 6 and 7.
 
 > Todays review tasks likely need to fit wihtin the canvas backbone integration plan - so note on the folow up to ensure the consolidation is made
 
-Not yet done. Fit each of these into this plan's phases, or say why it stays outside; then this brief is the one place for their order, and the others link
-here. The owner's entries are quoted in [../BACKLOG.md](../BACKLOG.md), 2026-12-01.
+**Done (2026-12-01):** the order is "The consolidated order" above; the design is [unified-workflow.md](unified-workflow.md). Each piece of work and where it went:
 
-| Work | Where it is now |
+| Work | Phase |
 |---|---|
-| The plan as a prose layer on the canvas instead of fixed JSON (potential major rework) | BACKLOG |
-| One delegation and split way of working for every discipline; the plan divided by skeleton, fold and split; the architect keeps it coherent | BACKLOG; [plan-decomposition.md](plan-decomposition.md) (to be revised) |
-| Kept work, recorded deficiencies, a `deficiencies` and a `proposals` layer, the model arbitrator, planning as an ongoing activity | [living-delivery.md](living-delivery.md) |
-| The delegation-grain lever and micro-delegation on hello world | [living-delivery.md](living-delivery.md) section 9 |
-| No project-specific assumptions, the reported parallelism ceiling, the daemon workflow | [generic-harness.md](generic-harness.md) (next priority: say how it orders against these phases) |
+| The plan as a prose layer on the canvas instead of fixed JSON (potential major rework) | U3, after phase 3 (unified-workflow section 5) |
+| One delegation and split way of working for every discipline; the plan divided by skeleton, fold and split; the architect keeps it coherent | U4, after U3 (section 3) |
+| Kept work, recorded deficiencies, the model arbitrator, planning as an ongoing activity | U2 before phase 3 (records in the journal); the `deficiencies` and `proposals` layers in U5 after phase 4; planning from code U7 |
+| The delegation-grain lever and micro-delegation on hello world | the record in U4, the micro ladder in U6 (sections 7, 14.2) |
+| No project-specific assumptions, the reported parallelism ceiling, the daemon workflow (the owner's next priority) | U0 and U1 first, now; the ceiling in U4, proved in U8 |
+| A file, folder, view, line and block as canvas abstractions; deliverables as projections; temporary canvases; one viewer (concern 19) | U3 (projection), U5 (scopes, viewer) |
+| Integration and QA oversight on the graph (concern 20, later) | U5 |
+| Every activity canvas-visible; control, test and bench layers (concern 21) | phase 5 above, with U5 |
 
 ## Done means
 

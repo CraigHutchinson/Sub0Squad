@@ -1,7 +1,9 @@
 # Follow-up session: a harness with no project-specific assumptions
 
-Status: open (written 2026-12-01). **Next priority** after the web harness work of the same day (owner). Backlog:
-[../BACKLOG.md](../BACKLOG.md) "Next priority". Related: [plan-decomposition.md](plan-decomposition.md).
+Status: open (written 2026-12-01). **Next priority** (owner), ordered in [unified-workflow.md](unified-workflow.md), the one consolidated plan of the day:
+parts A and C are its phases U0 and U1 and groundwork GW1 to GW10 (first, now); part B's design is its section 7.3 (built in U4) and its T0 proving is U8. That
+design supersedes this brief's Steps and Done means; this brief keeps the owner's words, the topic and size inventory (A) and the table of daemon-driving
+mistakes (C). Backlog: [../BACKLOG.md](../BACKLOG.md) "Next priority". Related: [plan-decomposition.md](plan-decomposition.md).
 
 ## The owner's request
 
@@ -99,13 +101,11 @@ Each is a missing rule in the sense of [../STATUS.md](../STATUS.md) section 6, "
 
 ## Steps
 
-1. **A, inventory.** Complete the table; mark each entry as behaviour, prompt text, fixture or comment. Add a test that fails when shared code names a
-   fixture's topic, with an explicit list of the files allowed to.
-2. **A, change.** Behaviour first (integration, triage), then prompts, then size limits (with the lever from the decomposition plan, if the owner approves
-   it). Each with a test seen failing first. Keep the calculator as a fixture: it must still pass, through the same generic path as anything else.
-3. **C.** Build the mends above before the next hosted or long local run; they make the other two cheaper to prove.
-4. **B, design.** A short design for the reported ceiling and the justified-serial mode, for the owner, before building.
-5. **B, proving.** A T0 tier exercise on at least two sizes (hello world and one larger work), same seeds, before and after.
+In [unified-workflow.md](unified-workflow.md) section 15, in order: the engine profile keys and the planner's derived reply budget (GW1a, GW1b; the local run
+showed the run's 24,000 tokens never reaching the planner), the prompt rendered from derived values (GW2), the daemon mends of table C (GW7a to GW7e, with the
+preflight for stale or contending runs), named engine profiles with the off-machine flag (GW8), telemetry (GW9) and the topic test (GW10). Behaviour, then prompts,
+then size limits, each with a test seen failing first; the calculator stays a fixture and passes through the same generic path. Part B: the reported ceiling and
+justified serial are designed in that brief's section 7.3; the T0 exercise on two sizes, same seeds, is its phase U8.
 
 ## Done means
 
@@ -114,6 +114,8 @@ Each is a missing rule in the sense of [../STATUS.md](../STATUS.md) section 6, "
 * On T0: hello world is planned serially in one turn with a recorded justification; the larger work is run wider than hello world, never beyond its reported
   ceiling; results are in [../EXPERIMENTS.md](../EXPERIMENTS.md).
 * Each mistake in table C has a catalogue row, a detector and a test, or a written reason why not.
+
+(Unchanged; the same criteria are part of [unified-workflow.md](unified-workflow.md) "Done means".)
 
 ## Environment and constraints
 

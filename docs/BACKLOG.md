@@ -6,9 +6,16 @@ change to how the squad works is an experiment on the local engine, with a hypot
 **Resuming the tier work?** [RESUME.md](RESUME.md) (2026-11-23) is where it stands and what comes next; the brief is
 [sessions/tier-work-resume.md](sessions/tier-work-resume.md).
 
+## The one plan for the 2026-12-01 concerns: the unified workflow
+
+Every 2026-12-01 entry below is resolved in ONE design, [sessions/unified-workflow.md](sessions/unified-workflow.md) (its section 1 traces each owner concern to a
+design section and a phase), and its phases are merged into the backbone plan ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md), "The
+consolidated order"). Work that can start now, with no open owner decision: its section 15. Open owner decisions: its section 17.
+
 ## Next priority: no project-specific assumptions, a reported parallelism ceiling, a safer daemon workflow (owner, 2026-12-01)
 
-Brief: [sessions/generic-harness.md](sessions/generic-harness.md) (it quotes the owner). Starts after the 2026-12-01 web harness work lands.
+Brief: [sessions/generic-harness.md](sessions/generic-harness.md) (it quotes the owner). Ordered as the unified workflow's phases U0 and U1 (first) and the ceiling in
+U4, proved in U8; its groundwork packages GW1 to GW10.
 
 ## Soft faults, kept work and ongoing planning (owner, 2026-12-01)
 
@@ -23,7 +30,8 @@ Brief: [sessions/generic-harness.md](sessions/generic-harness.md) (it quotes the
 
 The pack() issue: the harness made a wrong section declaration from a one-line stub, then refused every reply against it until the run's call budget was gone
 (fixed the same day; the point is that the work should have been kept and the fault recorded). Design (Opus):
-[sessions/living-delivery.md](sessions/living-delivery.md), for the owner's review.
+[sessions/living-delivery.md](sessions/living-delivery.md) (detail), ordered and fitted to the one cycle by [sessions/unified-workflow.md](sessions/unified-workflow.md)
+section 8 (phases U2, U5, U7).
 
 ## Who waives a fault: a model arbitrator, self-healing by default (owner, 2026-12-01)
 
@@ -31,7 +39,8 @@ The pack() issue: the harness made a wrong section declaration from a one-line s
 > should have a model oversee as an arbitrator on the fault with the planning excerpt, and the issue as input - so that the workflow should be self healing by
 > default. Where a heal is not viable and keeps reoccurring the arbitration could then escalate.
 
-Design: [sessions/living-delivery.md](sessions/living-delivery.md) section 3.6.
+Design: [sessions/living-delivery.md](sessions/living-delivery.md) section 3.6; in the one cycle, [sessions/unified-workflow.md](sessions/unified-workflow.md)
+sections 3.4 and 8.3 (escalation climbs the ownership tree; the proposed limits are its owner decision 3).
 
 ## Micro-delegation: hello world as the proving ground for splitting (owner, 2026-12-01)
 
@@ -42,15 +51,15 @@ Design: [sessions/living-delivery.md](sessions/living-delivery.md) section 3.6.
 > the point of considering delegation on a line-by-line basis, and in some places to parts of a line which is semantically the same just this actually could
 > flag some early deficiencies.
 
-The delegation lever is normally derived by the planner (hello world: justified serial) and pushed by hand for the proving test. Design: with the soft-fault
-plan, [sessions/living-delivery.md](sessions/living-delivery.md).
+The delegation lever is normally derived by the planner (hello world: justified serial) and pushed by hand for the proving test. Design:
+[sessions/unified-workflow.md](sessions/unified-workflow.md) sections 7.2 and 14.2 (phase U6), detail in [sessions/living-delivery.md](sessions/living-delivery.md) section 9.
 
 ## Make it easy to switch between a hosted and a local engine (owner, 2026-12-01)
 
 Today a switch means editing a long `--engine` line in an uncommitted run script, starting or stopping the bridge by hand, and remembering what leaves the
 machine. Wanted: named engine profiles chosen with one word (a hosted-model bridge, a local server), each carrying its URL, model, context, slots and
 whether prompts leave the machine; a preflight that checks the engine answers and says which one a run will use. With "Engine telemetry for any inference
-option" below, and brief [sessions/generic-harness.md](sessions/generic-harness.md) part C.
+option" below. Design: [sessions/unified-workflow.md](sessions/unified-workflow.md) sections 11.2 and 11.4 (groundwork GW1a, GW7d, GW8).
 
 ## The plan is larger than any one reply: division by skeleton, fold and split, held together by the architect (owner, 2026-12-01)
 
@@ -66,7 +75,8 @@ build time, and a division of an item happens only after failures. So the whole 
 (its owner decision 1). Division through skeleton, fold and split is instead how planning is meant to work; the monolith stays only as an A/B arm until the
 comparison is made. And coherence is a standing duty of the overseer or architect for the whole project, not a consolidation at the end of planning: it owns
 the skeleton, judges proposed interface changes, and re-checks the plan as work lands ([living-delivery.md](living-delivery.md) section 7, and 3.6 for
-escalation). The designs need revising to say so; not yet done.
+escalation). **Revised in [sessions/unified-workflow.md](sessions/unified-workflow.md)** (sections 3 and 7; the local run of the same day, its section 2,
+shows the same one-reply plan and the run's 24,000 tokens never reaching the planner).
 
 ## One way of working for every discipline (owner, 2026-12-01)
 
@@ -76,16 +86,15 @@ escalation). The designs need revising to say so; not yet done.
 So delegation by skeleton, fold and split is ONE mechanism for planning, architecture, design, development, test and QA; a discipline supplies only what
 differs about its task. **Proposed here (for the owner to correct):** one cycle (skeleton, fold, split and delegate, compose, check, keep coherent), and for
 each discipline four things: its artefact, how that folds into an outline, what its parts must agree on, and how one part and the whole are checked. The
-delegation-grain lever, ownership, recorded deficiencies, the arbitrator and escalation are shared, not rebuilt per discipline. This sits over
-[sessions/plan-decomposition.md](sessions/plan-decomposition.md) and [sessions/living-delivery.md](sessions/living-delivery.md), which need one design above
-them; not yet written.
+delegation-grain lever, ownership, recorded deficiencies, the arbitrator and escalation are shared, not rebuilt per discipline. **Written:**
+[sessions/unified-workflow.md](sessions/unified-workflow.md) section 3 (the cycle; section 3.8 per discipline and where "only the task differs" breaks).
 
 ## Consolidate 2026-12-01's reviews into the canvas backbone plan (owner)
 
 > Todays review tasks likely need to fit wihtin the canvas backbone integration plan - so note on the folow up to ensure the consolidation is made
 
-The follow-up must fold these into [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md) (see its "Consolidation to make"), so there is
-one plan and not several that can disagree. Do this consolidation before building from any of them.
+**Done (2026-12-01):** [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md) carries the consolidated order ("The consolidated order"; its
+"Consolidation to make" is resolved), and the design is [sessions/unified-workflow.md](sessions/unified-workflow.md). Build from that order.
 
 ## Follow-up, potentially a major rework: the plan as a prose layer on the canvas, not fixed JSON (owner, 2026-12-01)
 
@@ -105,6 +114,8 @@ folded, split and kept coherent depends on what a plan is.
   the JSON form is removed.
 * **Related:** [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md); [sessions/living-delivery.md](sessions/living-delivery.md)
   section 6 (canvas layers); plan-decomposition's optional model-written `plan-3` JSON facts are superseded if this is taken.
+* **Designed:** [sessions/unified-workflow.md](sessions/unified-workflow.md) section 5 (plan documents with one-line fact lines, a deterministic projector to the
+  typed facts, section edits by heading id, migration and what is deleted; phase U3) and section 13 (the Sub0Canvas gaps, CG1 to CG5).
 
 ## Planning adds detail by dividing the work (owner, 2026-12-01)
 
@@ -117,7 +128,8 @@ many small work plans, each with MORE detail, owned by focused experts who colla
 * The harness's division workflows must raise the overall level of detail. Token count can reward repetition, so a codified harness consolidates all the
   plans, removes duplication and infers how much of the detail is new.
 
-Design (Opus): [sessions/plan-decomposition.md](sessions/plan-decomposition.md), for the owner's review.
+Design (Opus): [sessions/plan-decomposition.md](sessions/plan-decomposition.md) (evidence, the limits inventory, the consolidation harness, the shootout arms);
+the lever and the order: [sessions/unified-workflow.md](sessions/unified-workflow.md) sections 7 and 14.
 
 **Related, seen the same day:** the first OS plan had no item writing the page, and the planner believed it had one slot because only llama-server reports
 slots, then spent every turn on an unreachable speedup bar. Both fixed (the bar is now at most 0.75 per slot, none on one slot). Whether 2.0 is the right bar
@@ -131,7 +143,8 @@ workspace held the calculator's stubs and a fake DOM that knew its three fields 
 that only MENTIONED a calculator got the calculator blueprint; a non-ASCII request was refused on Windows; a web plan could have no item writing the page; a
 one-line stub became the section declaration `export function pack() { return ''; } {`, which no reply could repair. **Open:**
 * The browser OS request has not produced a deliverable yet. Re-run it (the owner asks for each hosted run).
-* A single-file deliverable: modules pass their gates and nothing inlines them ([sessions/plan-decomposition.md](sessions/plan-decomposition.md)).
+* A single-file deliverable: modules pass their gates and nothing inlines them. Designed as a projection of the canvas with a source map, not a planning rule
+  ([sessions/unified-workflow.md](sessions/unified-workflow.md) section 4; groundwork GW14).
 * **The plan size limit is removed** (the owner saw it): the fourth OS run's 8 planner turns were all refused for that one problem. The plan shrank from
   20,504 to 19,026 bytes over turns 2 to 4, partly by deleting lines, then came back essentially unchanged until the turns ran out. The planner prompt still
   names reply and card sizes; a token lever that asks for DIVISION is [sessions/plan-decomposition.md](sessions/plan-decomposition.md).
@@ -158,7 +171,39 @@ and says "No llama-server found yet"; `engineSlots` (`engine.hpp`, used to size 
 * **Where it lives:** engine supervision moved to Sub0LlmEngine; keep the interface free of portal types so it can follow.
 
 **Order:** (1) the snapshot, the floor and the llama.cpp adapter, tested against recorded replies with no engine; (2) ONE second real adapter, for the engine the
-owner means to run next, which is the test of the interface; (3) others when wanted.
+owner means to run next, which is the test of the interface; (3) others when wanted. In the one plan: [sessions/unified-workflow.md](sessions/unified-workflow.md)
+section 11.3, phase U1, groundwork GW9.
+
+## The canvas as the one working surface: file, view, line, block and folder are abstractions (owner, 2026-12-01, critical)
+
+> Also for the perspective of the Sub0Canvas a 'file' is less rigid, as the 'single html file' rule on the existing plan doesn't fit without proper
+> Sub0Canvas concepts applied - this is a critical aspect that a file/view/line/block/folder are abstract so it should be possible to have the squad stick to
+> working in a unified file manner - it becomes a harness detail abstraction etc. There will liekly be requiremnts and work to be delegated to improve the
+> sub0canvas as/if gaps are identified. This may also need extension to consider canvas temporary and self-cleanup for working documents, temporary notes and
+> so forth which could be needed for tracking work progress. The portal currently embeds an old concept of the canvas viewer - the canvas project has its own -
+> we should use and extend as needed as to unify the apporahc.
+
+Design: [sessions/unified-workflow.md](sessions/unified-workflow.md) section 4 (workers address blocks; a deliverable such as one HTML file is a projection with a
+source map, so faults land on blocks; the per-file assumptions and what replaces each), section 9 (temporary scopes and cleanup), section 12.1 (the portal uses
+Sub0Canvas's viewer; its own is deleted) and section 13 (the Sub0Canvas work packages CG1 to CG11, each sized for a delegated worker).
+
+## Integration and QA oversight on the work graph (owner, 2026-12-01, a later follow-up)
+
+> For a later follow up - I should note that the current daemon planned work splits out to work packages but the work graph has no integrator/qa oversight
+> visible on the graph. If such an item was planned is unclear.
+
+Answered from source in [sessions/unified-workflow.md](sessions/unified-workflow.md) section 12.2: `planned` has no QA step (only `reviewed@1` adds a rule-based
+review), its integration is a stage job the graph does not draw, and no coherence owner exists; in the unified workflow the graph is drawn from the orchestration
+layer, with the architect, each composition check and the QA parts as nodes (phase U5).
+
+## Every activity canvas-visible: control, test and bench layers (owner, 2026-12-01, for the full backbone)
+
+> For the full canvas backbone we should add that we shall need to test that every activity is canvas-visible, be it intermediate think, problem resolution
+> etc - current canvas view some work is not visible as it sits outside a node/canvas so we should ensure that there is a hollistic code cleanup and control,
+> test, bench layers.
+
+Design: [sessions/unified-workflow.md](sessions/unified-workflow.md) section 12.3 (what sits outside a canvas today, the three layers, a coverage test that fails on
+any model call, journal record or job no canvas node reaches, the side files removed, size and retention of thinking); backbone phase 5; groundwork GW16.
 
 ## Engine capacity discovery
 

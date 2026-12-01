@@ -53,13 +53,16 @@ regenerations; every change to how the squad works is an A/B on the same seeds (
 
 **Where the 2026-12-01 browser OS test stands:** no deliverable yet. Three hosted-bridge runs found harness faults (the last two: a one-line stub made an
 unsatisfiable section declaration; a plan size limit refused all 8 planner turns), each fixed with a test. A first run on the local engine (Inkling 2 Mini,
-one slot; run data under `out/`, not committed) was started after them and had not finished its planning when this was written. Designs for the owner's review:
-[sessions/living-delivery.md](sessions/living-delivery.md) (kept work, recorded deficiencies, and the owner's model arbitrator) and
-[sessions/plan-decomposition.md](sessions/plan-decomposition.md).
+one slot; run data under `out/`, not committed) planned on its second planner job and was building when read; what it showed is in the unified workflow's
+section 2 (the run's 24,000 tokens never reached the planner, which capped replies at 7,000 then 3,500; READ requests the planner does not offer; testers that
+could not read the module they test).
 
-**First (owner, 2026-12-01), ahead of the list below:** [sessions/generic-harness.md](sessions/generic-harness.md): remove project-specific assumptions from
-the harness (sizing, scope, topic), replace the desired speedup with a ceiling the model reports and justifies (proved on T0 as its own exercise, with a
-justified-serial mode for hello world), and make the agents' daemon workflow safer and cheaper in tokens. It changes how items 2 and 3 below are reached.
+**The one plan (2026-12-01), ahead of the list below:** [sessions/unified-workflow.md](sessions/unified-workflow.md) resolves all of the owner's concerns of the day
+as one package and is merged into the backbone phases ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md), "The consolidated order").
+Start with its section 15, the groundwork that needs no open decision; its first packages are the owner's next priority
+([sessions/generic-harness.md](sessions/generic-harness.md): no project-specific assumptions, a reported ceiling with justified serial, a safer and cheaper daemon
+workflow). The open owner decisions are its section 17. It changes how items 2 and 3 below are reached. Detail it builds on:
+[sessions/living-delivery.md](sessions/living-delivery.md) and [sessions/plan-decomposition.md](sessions/plan-decomposition.md).
 
 1. **Hello world end to end.** Add a test that configures an app-only workspace, run the request through `do`, and grade it. Fix what it finds the same
    way: a defect in the harness is fixed in the harness, and the model is never asked to work round it.

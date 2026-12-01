@@ -43,18 +43,19 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 
 ## Open
 
-- [A harness with no project-specific assumptions](generic-harness.md) — **next priority** (owner, 2026-12-01): generic sizing, scope and topic; a reported
-  parallelism ceiling with a justified-serial mode; a safer, token-efficient daemon workflow.
-
-- [Living delivery](living-delivery.md): soft faults and recorded deficiencies, kept work, ongoing planning, a delegation-grain lever. Design for the
-  owner's review; nothing built.
-
-- [plan-decomposition.md](plan-decomposition.md): planning adds detail by dividing the work. Design for the owner's review; nothing built.
-- [Engine capacity discovery](engine-capacity-discovery.md) — reconcile reported server slots with planner and workflow admission.
+- [The unified workflow](unified-workflow.md) — **the one consolidated plan of the owner's 2026-12-01 concerns** (design for the owner's review): one
+  delegation cycle for every discipline, the canvas as the one working surface, the plan as canvas documents, kept work and the arbitrator, generic harness,
+  engine profiles and telemetry, one viewer, every activity on the canvas. Its phases are merged into the backbone plan below; its section 15 is the work that
+  can start now (the owner's next priority, generic sizing and the daemon workflow, comes first there).
+  - Detail it builds on, each with a header saying what it supersedes: [generic-harness.md](generic-harness.md) (the topic inventory, the daemon mistakes),
+    [living-delivery.md](living-delivery.md) (fault evidence, classes, deficiencies, salvage, the micro ladder), [plan-decomposition.md](plan-decomposition.md)
+    (the second run's evidence, the limits inventory, the consolidation harness, the shootout).
+- [Engine capacity discovery](engine-capacity-discovery.md) — reconcile reported server slots with planner and workflow admission (folded into the unified
+  workflow's engine telemetry, section 11.3).
 
 - [Resume the tier work](tier-work-resume.md) — hello world end to end, reasoned planner sizing, then T0 to T2 on the 35B. Start here for the tier work.
 
-- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — the migration plan. Phase 1 done bar its T0 check; phase 2 built (2026-12-01), with three pieces of evidence and its pull request open. Start here for the backbone work.
+- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — the migration plan, carrying the consolidated phase order. Phase 1 done bar its T0 check; phase 2 built (2026-12-01), with three pieces of evidence and its pull request open. Start here for the backbone work.
 
 - [Canvas reasoning workflow](canvas-reasoning-workflow.md) — measure structured thinking and design feedback from scratch checks.
 

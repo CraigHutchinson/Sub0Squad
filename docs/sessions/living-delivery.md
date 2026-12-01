@@ -1,11 +1,17 @@
 # Follow-up session: living delivery: soft faults, kept work, planning from code, and micro-delegation
 
-Status: open (written 2026-12-01, Opus): a design for the owner's review. Nothing here is built. Backlog: [Soft faults, kept work and ongoing
+Status: detail under [unified-workflow.md](unified-workflow.md) (written 2026-12-01, Opus; cut down the same day). Nothing here is built. Backlog: [Soft faults, kept work and ongoing
 planning](../BACKLOG.md#soft-faults-kept-work-and-ongoing-planning-owner-2026-12-01) and [Micro-delegation](../BACKLOG.md#micro-delegation-hello-world-as-the-proving-ground-for-splitting-owner-2026-12-01).
 Related designs it consolidates with: [plan-decomposition.md](plan-decomposition.md) (planning by division) and [generic-harness.md](generic-harness.md)
 (next priority: generic sizing, a reported parallelism ceiling). Evidence: the browser OS runs of 2026-12-01, local files (`out/` is not committed):
 `out/runs/web-os/second/`, `out/runs/web-os/third/` and the hosted-model bridge logs `out/runs/web-os/bridge*/calls.jsonl`. `out/runs/web-os/fourth/` was in
 progress while sections 1 to 5 were written and was read only after it was stopped (section 1.6).
+
+**What supersedes what (2026-12-01).** [unified-workflow.md](unified-workflow.md) is the one consolidated plan of the owner's 2026-12-01 concerns and fits this
+design into one delegation cycle. It replaces this brief's sections 10 (roles), 11 (consolidation), 12 (phases) and 13 (decisions), and owns the delegation
+record (its 7.4, over this brief's 9.1) and the order of work. **What remains this brief's own detail:** the evidence (section 1), the review of where work is lost
+(2), fault classes, signatures and the owner's arbitrator decision (3), salvage (4), the deficiency record (5), the canvas layers (6), planning from code (7),
+common blocks (8) and the micro ladder (9.2 to 9.5).
 
 **Read this first.** Every run measured here used Claude Haiku 5.5 at low effort through the hosted-model bridge. **It says nothing about a local model.**
 Marks used below: **[V]** verified (with a file and line, or a run path), **[I]** inference, **[U]** unknown or not established. Line numbers are as read on
@@ -39,7 +45,7 @@ Make the squad keep the work it has done. A fault the harness caused is detected
 the model caused may pass as a **recorded deficiency** that a later step, the manager, the architect, the planner or the owner resolves, and the result is never
 reported as a clean pass. Accepted work survives attempts, divisions, disputes, reshapes and run ends. Planning continues from the code. Common blocks are
 proposed upward and ordered ahead of what needs them. A delegation-granularity lever, automatic by default and pinned by a test, makes hello world both the
-justified-serial case and the finest proving ground for splitting. This brief is the review, the design and the order of work; it changes no code.
+justified-serial case and the finest proving ground for splitting. This brief is the review and the detailed design; the order of work is [unified-workflow.md](unified-workflow.md) section 14.
 
 ## 1. What the third run lost, measured
 
@@ -130,7 +136,7 @@ This is the clearest harness-authored soft fault seen: the refusal was the harne
 at `src/plan_checks.cpp:172` as read for [plan-decomposition.md](plan-decomposition.md) section 2), not any defect of the plan; the signature is S2 at its
 plainest (the same refusal, the plan unchanged, then an identical reply); and the result was the worst possible: a plan with no other problem was thrown away
 with every token spent on it, and no work started. The coordinator is removing that refusal in the working tree, so the behaviour is cited from the run data.
-Under this design a size problem is never a refusal: it is the division lever's request ([plan-decomposition.md](plan-decomposition.md) section 4.4), and a
+Under this design a size problem is never a refusal: it is the division lever's request ([unified-workflow.md](unified-workflow.md) section 7.1), and a
 planner that cannot meet a soft check after the evidence of 3.2 proceeds with its best valid plan and a recorded deficiency (`plan-over-size`, assigned to the
 architect), never with nothing.
 
@@ -200,7 +206,7 @@ line, each a calibration recorded with the decision:
 * `faults.harnessDetect` (off | on): run the harness-fault signatures of 3.3.
 * `faults.arbitrate` (**on by default**, owner 3.6; off reproduces the old behaviour): a model arbitrator judges a fault the worker cannot get past.
 * `faults.evidence.distinctReplies`: how many DIFFERENT replies must meet the SAME first error before the signature S2 counts. A starting value is a
-  calibration from labelled fixtures (section 10.1), not a rule.
+  calibration from labelled fixtures (the fault fixtures of [unified-workflow.md](unified-workflow.md) section 14.2), not a rule.
 * `faults.waiverBudget`: a cost guard per run on soft passes, recorded when it acts (a waiver past it becomes an escalation, never a silent pass).
 
 ### 3.3 Telling the harness's fault from the model's
@@ -239,7 +245,7 @@ A model must not learn to fail its way to a waiver:
 * H classification depends on the error being in text the model did not write (S1) or the model's text passing alone (S4); failing repeatedly does not produce
   either.
 * An M soft pass needs the rest of the item to pass its tests; a model that fails everything gets nothing.
-* Soft passes per model, stance and item kind are counted; a rise is visible in the A/B (section 10.3).
+* Soft passes per model, stance and item kind are counted; a rise is visible in the A/B ([unified-workflow.md](unified-workflow.md) section 14.3, arm F).
 * The waiver budget is a cost guard; past it a soft fault becomes an escalation.
 
 ### 3.6 Who may waive: a model arbitrator, self-healing by default (owner, 2026-12-01)
@@ -450,7 +456,7 @@ Each trigger is evidence for a recorded decision, sent to the architect (or the 
 * an accepted common-block proposal (section 8);
 * a contradiction found by consolidation between plan facts, or between a plan fact and accepted code or tests;
 * an uncovered requirement at reconcile;
-* the division lever of [plan-decomposition.md](plan-decomposition.md) section 4.4 crossed by a block's plan.
+* the division lever of [unified-workflow.md](unified-workflow.md) section 7.1 crossed by a block's plan.
 
 **What survives a reshape**: accepted items whose files and interfaces the reshape does not touch stay accepted; touched ones are inherited by the new items
 (section 4.2), re-gated, and redone only where they fail; deficiencies follow their subject (6.3).
@@ -475,7 +481,7 @@ are found the same way. Each finding is a proposal with `source: harness`.
 
 * **Judged** by the manager rule or the architect in one call, from recorded evidence: the number of pending items that would use it, the estimated size it
   saves, and its cost (one tester and one developer item, a reorder). The decision and its numbers are recorded.
-* **Accepted**: a new item `common.<name>` (tester first) is added (`Plan::extended`, designed in PROCESS_DESIGN 2.3 and planned in plan-decomposition phase 3),
+* **Accepted**: a new item `common.<name>` (tester first) is added (`Plan::extended`, designed in PROCESS_DESIGN 2.3; in the one cycle a new part ordered ahead, [unified-workflow.md](unified-workflow.md) phase U7),
   and the PENDING items that would use it gain it as a dependency, so it runs ahead of them. Accepted items are not redone: each gets a soft deficiency
   "migrate to common.<name>" carried to a later reshape or to its next touch.
 * A **test helper** that would make later tests better (the owner's example; the web harness already ships `tests/helpers/dom-stub.mjs`) is the same: a common
@@ -500,7 +506,7 @@ are found the same way. Each finding is a proposal with `source: harness`.
 adds the derived parts and records it all as one `delegation-1` decision in the brief:
 
 * **grain** (this design): the unit of work. `auto` lets the planner choose the coarsest grain at which each unit fits one call and has its own check;
-* the **division lever** ([plan-decomposition.md](plan-decomposition.md) section 4.4, `divideAtTokens`): pushes a unit FINER when it would not fit one call. It
+* the **division lever** ([unified-workflow.md](unified-workflow.md) section 7.1, `divideAt`): pushes a unit FINER when it would not fit one call. It
   is the upper force on grain, in tokens derived from the engine;
 * the **parallelism ceiling** ([generic-harness.md](generic-harness.md) B): how many units may run at once, reported and justified by the model, capped by the
   engine's slots and the ready width. It never changes the grain.
@@ -585,113 +591,44 @@ composition). They are the same records as section 5, which makes this ladder th
 
 ## 10. The Squad as a SCRUM-like team of experts
 
-Mapped onto what exists; a ceremony that costs model calls is added only with evidence.
-
-| Scrum | In the squad | Cost |
-|---|---|---|
-| Product owner | the owner: the request, the `clarified` answers, accept-as-known, required requirements | 0 calls |
-| Scrum master | the harness and daemon: mends, harness-fault detection, pauses, impediment removal | 0 calls |
-| Product backlog | plan items, open deficiencies, proposals (data) | 0 |
-| Sprint and increment | a wave: the ready items up to the ceiling; its increment is what passes its gates and the integrator | 0 extra |
-| Sprint planning | the planner or architect (and block owners in the `blocks` process) | existing calls |
-| Daily stand-up | none: inboxes and subscriptions deliver what changed | 0 |
-| Sprint review | the integrator's gate plus reconcile (deterministic); a manager call only when a wave ends with open deficiencies | 0, or 1 call per such wave |
-| Retrospective | the harness's own: draft catalogue rows, mend outcomes, the scorecard | 0 calls; a model retrospective stays off without evidence |
-| Experts who own areas | specialist stances owning blocks ([plan-decomposition.md](plan-decomposition.md) section 4.3) | existing calls |
-
-Hello world stays cheap: one wave, no manager call when nothing is open, no reconcile difference to report. The squad adds calls only where a deficiency or a
-proposal asks for a decision.
+Moved to [unified-workflow.md](unified-workflow.md) section 10 (roles in the one cycle: the architect as coherence owner, part owners, writers, the arbitrator,
+the harness as scrum master; no ceremony that costs model calls without an A/B; hello world at three calls).
 
 ## 11. Consolidation with the earlier designs
 
-**One design, three briefs.** [plan-decomposition.md](plan-decomposition.md) owns how a plan gets more detail (architecture, blocks, the division lever,
-consolidation of facts). [generic-harness.md](generic-harness.md) owns generic sizing, the reported ceiling and the daemon workflow. This brief owns what
-happens when work meets faults (classification, deficiencies, salvage), planning from code, common blocks, and the grain lever.
+Done in [unified-workflow.md](unified-workflow.md): one design above this brief, plan-decomposition and generic-harness (its section 14.1 says where each
+phase went). The overlaps listed here earlier are resolved there: one `delegation-1` record (its 7.4); an uncovered requirement is a deficiency (P,
+`uncovered-requirement`); one normalisation and fixture set for plan facts and code duplicates; `proposal` requests for interfaces and common blocks; the
+correction of plan-decomposition 1.2 (made there); the budget as an admission input after the daemon work (U1 before U2); one S5 classifier, the overseer's
+copy deleted; the `deficiencies` and `proposals` layers after backbone phases 3 and 4 (U5). The conflict it named is settled there: the harness-fault check runs
+before any rung, a division never answers an H fault and never contradicts accepted tests.
 
-| Overlap | Resolution |
-|---|---|
-| plan-decomposition's division lever, generic-harness's ceiling, this grain | one `delegation-1` decision record (9.1); each brief keeps its part |
-| plan-decomposition principle 6 "a requirement no block owns is raised to the architect" | that "problem" is a deficiency (class P, signature `uncovered-requirement`, assignee architect): one record |
-| plan-decomposition's consolidation harness (facts, duplicates, contradictions) | reused for division checks against accepted tests (4.2) and for code duplication (8.2): one normalisation, one fixture set |
-| plan-decomposition: interface proposals as `proposal` requests | the same kind carries common-block proposals (8.1) |
-| plan-decomposition section 1.2's open attribution of run 2's failure to the 7,000-character cut | **corrected here (1.3)**: the harness's declaration; that sentence should change when the brief is next edited |
-| generic-harness table C "calls used and left", "no preflight" | the budget as an admission input and the pause (4.4) build on it; do C first |
-| INTERVENTIONS "the self-mending loop (to build)" and "missing: a mending ledger" | the fault-decision records and draft rows (3.4) are that ledger's first form; the sketch there is superseded when this lands |
-| the overseer's fatal rule for `engine call failed` (`src/overseer.cpp`) and the ladder's blindness to it | one classifier (S5) feeding both; the overseer's copy is deleted |
-| canvas-backbone-adoption phases 3 and 4 | the `deficiencies` and `proposals` layers ride on them (6.2) |
-| BACKLOG's "a reasoning or evidence step in each workflow decision" | the fault decisions and the grain decision are such steps |
+**To delete when this lands** (unchanged): the policy path that decomposes on `sections-missing` without a fault class; the duplicate engine fault rule in the
+overseer; the "self-mending loop (to build)" sketch in INTERVENTIONS once the ledger exists; the planner ledger row's zero tokens (a bug).
 
-**Conflicts to settle (the owner's, section 13):** plan-decomposition lets the architect divide "until the lever is satisfied"; here a division in response to an
-H fault is forbidden and a division may not contradict accepted tests. Order: the harness-fault check runs before any rung of the ladder.
+## 12. Phases, measurements and risks
 
-**To delete when this lands** (the project keeps no legacy): the policy path that decomposes on `sections-missing` without a fault class; the duplicate engine
-fault rule in the overseer; the "self-mending loop (to build)" sketch in INTERVENTIONS once the ledger exists; the planner ledger row's zero tokens (a bug). There
-is no `docs/PLAN_FORMAT.md` [V]; the plan form lives in `include/sub0squad/plan.hpp`, and the `delegation` and `deficiency` forms are documented there and in
-`workflow.hpp`.
+The phases are [unified-workflow.md](unified-workflow.md) section 14: phases 0 and 1 here are groundwork GW6a and GW5 (U0); phases 2 to 6 are U2 (phase 2's
+classifier is GW13); phase 7 is U6; phase 8 is U5; phase 9 is U7; phase 10 is U8 (arm F). The measurements (work kept per call, accepted work discarded,
+requirements met; deficiencies by class; harness-fault precision and recall; I faults that cost an attempt) are in its section 14.3.
 
-## 12. Phases
-
-Each phase lands on its own, writes its tests first and sees them fail, keeps new behaviour off by default (a process parameter) except arbitration and the self-healing it
-drives, which the owner wants on by default (3.6), and ends with the quick tier passing. Recorded replies only until phase 10; no agent starts a real-model run.
-
-| Phase | What | Files (main) | Test seen failing first | Leaves out |
-|---|---|---|---|---|
-| **0 measure** | a salvage and waste report over saved runs: calls and tokens per class (H, I, M), accepted work discarded, work kept per call; fix the planner's ledger row | `src/cli_tools.cpp` (`run salvage <dir>`), `src/ledger.cpp`, tests with copies of run 3's `fork.json`, journal and ledger | the report on run 3 reproduces section 1's numbers (189 calls on six sections, 15 sections discarded by divisions, 22 I jobs); the ledger's planner row is non-zero | any behaviour |
-| **1 regression fixtures** | (a) **the pack class**: a fork fixture with recorded replies in which a test seam corrupts a section declaration (any corruption, not only the one-liner), so the harness-fault path is tested independently of `declarationOfLine`; (b) an engine 502 in the middle of a ladder; (c) **the planner's soft-check loop**: run 4's recorded replies (turn 1 and the edits, turn 8 identical to turn 5) against a soft check the plan cannot meet | `tests/test_fork.cpp`, `tests/data/fork/harness-decl/`, `tests/test_workflow.cpp` goldens, `tests/test_planner.cpp`, `tests/data/planner/run4/` | (a) today: `sections-missing` after N refusals, no H class, a `decompose` decision; (b) today: attempts consumed and an accepted tester disputed; (c) as run 4 behaved: 8 turns, `valid: false`, no plan (with the size refusal removed, the fixture keeps a stand-in soft check so the path stays tested) | the fix |
-| **2 infrastructure is not an attempt** | S5 classification, `paused`, budget-aware admission, no disputes from I | `src/workflow.cpp`, `include/sub0squad/workflow.hpp`, `src/policy.cpp`, `src/overseer.cpp`, `src/daemon_workflow.cpp` | fixture 1(b) passes: no attempt, no dispute, a pause; resume continues | soft passes |
-| **3 harness-fault detection** | S1, S4, S2, S3 in the fork and canvas executors; S6 in the planner (the best plan whose only problems are soft proceeds with a deficiency; an identical reply ends the turn loop early); quarantine (stub kept, candidate kept), the draft defect row, the distinct exit (`faults.harnessDetect`) | `src/fork.cpp`, `src/canvas_agent.cpp`, `src/attempt_failure.cpp`, `docs/INTERVENTIONS.md` (a row for the detector) | fixture 1(a): H classified on the first refusal that shows S1 or S4, no rung spent, the rest of the item continues | deficiencies as records |
-| **4 the deficiency record** | journal records, `WorkflowRecord::deficiencies`, lifecycle, cards, report, portal view, the new states and exit codes (`faults.arbitrate`) | `include/sub0squad/workflow.hpp`, `src/workflow.cpp`, `src/agent_card.cpp`, `src/workflow_status.cpp`, `src/portal*.cpp`, `web/portal.js` | a mock run with a quarantined section ends `succeededWithDeficiencies`, never `succeeded`; its report's first line says so; scripted arbitrator verdicts (heal, waive, uphold, escalate) each take their path, and a heal that does not hold escalates | partial gates |
-| **5 partial gate and dependants** | non-throwing stubs in the gate workspace, failures attributed, `accepted-with-deficiency`, the dependant rule (5.5) | `src/harness_common.cpp`, harness hooks, `src/workflow.cpp` | run 3's `dev-fs` shape: the gate reports how many tests pass and which reach `pack`; `dev-shell` may start | |
-| **6 salvage across divisions** | `Plan::amended` inheritance, fork seeding from ancestors, the architect's facts, contradiction check against accepted tests, no division for H | `src/plan.cpp`, `src/fork.cpp`, `src/architect.cpp`, `src/plan_consolidate.cpp` (plan-decomposition phase 0) | a division of a fork item keeps its committed sections; run 3's `CAPSULE1` fragment is refused | |
-| **7 micro-delegation, scripted** | the grain lever and its record, the prompt paragraph, slots at `statement` grain, the partial slot check, H0 to H2 with scripted agents and faults F1 to F6 | `src/planner.cpp`, `src/fork.cpp`, `src/cpp_templates.cpp`, `tests/test_fork.cpp`, `tests/data/micro/` | H2 with F1 raises one H deficiency and composes the rest; `auto` on hello world records `whole` with its reason | `expression` grain |
-| **8 the canvas layers** | `deficiencies` and `proposals` projected into a Sub0Canvas store, anchors and re-anchoring | after backbone phase 3; `src/` projector, portal | a deficiency follows its function across an edit and is `dropped` with a reason when a reshape removes it | library changes |
-| **9 planning from code, common blocks** | reconcile, plan revisions and stale marking, reshape triggers, `PROPOSE` blocks, code duplication | `src/workflow.cpp`, `src/plan.cpp`, `src/stance.cpp`, `src/plan_consolidate.cpp` | a duplicated helper in two accepted canvases becomes a proposal; an accepted one is ordered ahead of pending users | model-backed manager |
-| **10 A/B** | section 12.1 | `experiments/`, `docs/EXPERIMENTS.md` | the driver and graders on recorded runs, no model | |
-
-### 12.1 Measurements for the A/B (same seeds, same engine profile)
-
-Arms: today (all `faults` off) against phases 2 to 6 on. Fixtures: hello world (H0), the calculator as a web page, the browser OS; the micro ladder H0 to H3
-on its own. Primary: **work kept per call** (accepted sections and test files per model call), **accepted work discarded** (sections or items accepted and later
-lost to a division, dispute or reshape), and requirements met by the graded deliverable. Secondary: **deficiencies raised, resolved later, left at the end**,
-by class; harness-fault detections against the labelled fixtures (precision and recall); I faults that cost an attempt (target zero); calls and tokens to the
-first deliverable; disputes raised. Rates with Wilson intervals (`scenario compare`). Hosted-bridge runs only as machinery checks, each asked for by the owner;
-the evidence is the local 35B.
-
-### 12.2 Risks
-
-* **Hiding defects behind waivers**: the loud path (3.4), distinct exits, graders that never count a deficiency as a pass.
-* **False H classification** lets a model fault through as "the harness's": S1 and S4 are byte-level and tested on labelled fixtures; an H item still costs
-  calls in the scorecard.
-* **Soft passes accumulate** into an integration that never works: severity follows use (5.5), the waiver budget, the integrator re-checks every deficiency.
-* **Salvaged code is wrong code kept**: inherited sections are re-gated; a stale mark forces a check, not trust.
-* **Micro grain cost**: overhead per useful token; it is a proving ground, never a default.
-* **Work in progress**: phases 2 and 6 touch the ladder and the fork that the generic-harness and web harness work also change; start after those land.
-* **One hosted run**: everything in section 1 is one model on one request; rates are unknown.
+Risks that stay this brief's detail: hiding defects behind waivers (the loud path, distinct exits, graders that never count a deficiency as a pass); a false H
+classification letting a model fault through (S1 and S4 are byte-level and tested on labelled fixtures; an H item still costs calls in the scorecard); soft passes
+accumulating into an integration that never works (severity follows use, the waiver budget, the integrator re-checks every deficiency); salvaged code being
+wrong code kept (inherited sections are re-gated); micro grain cost (a proving ground, never a default); one hosted run being all the evidence of section 1.
 
 ## 13. Decisions for the owner
 
-| # | Decision | Recommendation |
-|---|---|---|
-| 1 | Infrastructure faults stop costing attempts (phase 2): on by default as a defect fix with a switch to reproduce, like STATUS question 7, or off by default? | On by default, with the switch; it only stops the harness charging the model for a dead engine. |
-| 2 | Harness-fault quarantine (phase 3) and soft passes (phases 4 and 5) | **Decided (owner): self-healing by default** (3.6). The A/B measures it against a switched-off arm. |
-| 3 | Who may waive | **Decided (owner):** a model arbitrator, with no user validation for a plan fault the worker cannot satisfy; it escalates when a heal is not viable and the fault recurs (3.6). Open: the proposed limits in 3.6, above all the order of escalation and what it may not change. |
-| 4 | New terminal state `succeededWithDeficiencies`, `paused`, and distinct exit codes | Yes; never counted as a pass by any grader or tier gate. |
-| 5 | Where deficiencies live | The journal as truth, projected to a Sub0Canvas `deficiencies` layer after backbone phase 3; no library change for the first version. |
-| 6 | May a division or reshape change a contract that accepted tests cover? | No, unless the owner or the planner revises those tests explicitly; a contradicting fragment is refused. |
-| 7 | Divisions carry accepted work in the fork (phase 6) | Yes, on by default once tested (it is the fork joining what the other executors already do). |
-| 8 | The grain lever, its stops, `auto` as default, and the micro ladder as a proving rung | Yes; scripted first, then the local 35B; `expression` grain by the line-layout route before any Sub0Canvas column op. |
-| 9 | Name anchors in Sub0Canvas (for deficiencies about functions not yet written) | Ask for them in Sub0Canvas when phase 8 needs them; not a blocker. |
-| 10 | Scrum ceremonies as model calls (stand-up, retrospective) | No; only a manager call per wave that ends with open deficiencies, measured. |
-| 11 | Correct plan-decomposition section 1.2 with section 1.3's finding | Yes, in the next edit of that brief. |
+Moved to [unified-workflow.md](unified-workflow.md) section 17. Decided by the owner (unchanged): self-healing by default; a model arbitrator with no user
+validation for a plan fault the worker cannot satisfy, escalating when a heal is not viable and recurs (3.6). Still open there: infrastructure faults on by
+default (its decision 1) and the arbitrator's limits (its decision 3). The other recommendations made here (new states and exit codes, deficiencies in the
+journal projected to a layer, no contract change against accepted tests, divisions carrying accepted work, the grain lever with `auto`, name anchors when
+needed, no paid ceremonies, the plan-decomposition correction) are part of the unified design.
 
 ## Done means
 
-Phase 0's report reproduces section 1 from the saved runs with no model. Fixture 1(c), run 4's planner replies, ends with a plan carrying a recorded
-deficiency instead of no plan. Fixture 1(a), the pack class injected through a seam, ends with one H deficiency, the
-rest of the item kept and no rung spent; fixture 1(b) pauses instead of disputing. A mock run with a quarantined section ends `succeededWithDeficiencies` and
-says so on its first line, with a distinct exit. A division of a fork item keeps its committed sections and refuses a contradicting contract. The micro ladder
-H0 to H2 passes with scripted agents, each injected fault raising exactly one deficiency of the right class. The A/B result is in
-[EXPERIMENTS.md](../EXPERIMENTS.md) with its cost, and the defaults follow it.
+See [unified-workflow.md](unified-workflow.md), "Done means"; this brief's fixtures (1(a) to 1(c)) are groundwork GW5 and its micro ladder is that design's
+section 14.2.
 
 ## Environment and constraints
 

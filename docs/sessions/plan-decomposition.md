@@ -1,19 +1,23 @@
 # Design: planning adds detail by dividing the work
 
-Status: design for the owner's review (written 2026-12-01, Opus). Nothing here is built. Backlog: [Planning adds detail by dividing the
+Status: detail under [unified-workflow.md](unified-workflow.md) (written 2026-12-01, Opus; cut down the same day). Nothing here is built. Backlog: [Planning adds detail by dividing the
 work](../BACKLOG.md#planning-adds-detail-by-dividing-the-work-owner-2026-12-01). Evidence: the 2026-12-01 browser OS run, whose files are local
 (`out/` is not committed): `out/runs/web-os/second/state/workflows/w-000001/` (`planner.json`, `planner/conversation.md`, `planner/doc/turn-N/`,
 `plan.json`, `items/`).
 
-## Owner's clarification after this design was written (2026-12-01): read this first
+## What supersedes what (2026-12-01): read this first
 
-**Possible major rework, to settle before anything here is built** (the full entry is in [../BACKLOG.md](../BACKLOG.md), "the plan as a prose layer on the
-canvas"). It questions this design's JSON `plan-2` and `plan-3` forms:
+**Superseded in part by [unified-workflow.md](unified-workflow.md)**, the one consolidated plan of the owner's 2026-12-01 concerns. That design replaces this
+one's section 4 (a separate `blocks` process with JSON `architecture-1` and `block-plan-1` artefacts: now the one delegation cycle over plan documents on the
+canvas, unified-workflow sections 3 and 5), section 5.3 (model-written `plan-3` JSON facts: now one-line fact lines in plan documents), section 7 (phases: now
+unified-workflow section 14) and section 9 (decisions: unified-workflow section 17). **What remains this brief's own detail:** section 1 (the second run's
+evidence), section 2 (the one inventory of numeric limits, each removed or derived in phase U0), section 3 (principles), section 5 except 5.3 (the consolidation
+harness: groundwork GW6b), section 6 (the shootout's arms, fixtures and decision rule: unified-workflow 14.3) and section 8 (risks).
+
+The owner's words that changed it (the full entries are in [../BACKLOG.md](../BACKLOG.md)):
 
 > The gap in the planning could be the json plan notation - this was prior to the Sub0Canvas backbone and ideally the planning is a prose/plan layer on the
 > canvas instead of a fixed json. Ensure this is included on the follow up as its a potential major reworking that is needed.
-
-**And, the same day, wider than planning** (the full entry is in [../BACKLOG.md](../BACKLOG.md), "One way of working for every discipline"):
 
 > The sample delegation/split workflows should apply for all disciplines - so a coherant strategy should be found that works across
 > planning,development,test,qa,architecture,design etc - they should share the thematic ways of working, its only the task at hand that differs.
@@ -22,16 +26,8 @@ canvas"). It questions this design's JSON `plan-2` and `plan-3` forms:
 > employ a delegation - for example via skeleton/fold/split workflows so that the entire plan can be much larger than each part. But the overseer/architect is
 > responsible for ensuring the plan remains coherent throughout the project
 
-**Today (verified in `src/planner.cpp`):** yes. One planner conversation writes one `plan.json` (every item, card and gate) plus the stubs, in one reply. A
-repair turn sends the whole numbered `plan.json` back and takes edits to it. Nothing folds or splits the plan; skeleton, fold and split are used on code at
-build time, and a division of an item happens only after failures. So the whole plan must fit one reply, here 7,000 tokens, then 3,500 for edits.
-
-**What the clarification changes in this design:** it recommended division as a separate `blocks` process, off by default
-(its owner decision 1). Division through skeleton, fold and split is instead how planning is meant to work; the monolith stays only as an A/B arm until the
-comparison is made. And coherence is a standing duty of the overseer or architect for the whole project, not a consolidation at the end of planning: it owns
-the skeleton, judges proposed interface changes, and re-checks the plan as work lands ([living-delivery.md](living-delivery.md) section 7, and 3.6 for
-escalation). The designs need revising to say so; not yet done.
-
+**Verified (`src/planner.cpp`):** yes, one planner conversation writes the whole plan in one reply, capped at 7,000 tokens and 3,500 for edits (the local run of
+the same day shows the same, unified-workflow section 2).
 
 ## Goal
 
@@ -39,8 +35,8 @@ The planner should add detail by dividing the work, never by abbreviating it. An
 writes that block's work plan in a call of its own, with more detail than a single plan could hold; the experts collaborate only through explicit
 interfaces. No hard-coded number limits how much detail a plan may have. A size threshold stays as a configurable lever, and crossing it ASKS FOR a
 division or modularity pass. A deterministic consolidation harness merges the plans, finds duplication and contradictions, and measures how much detail is
-new, because a token count rewards repetition. An A/B/C shootout decides whether the hierarchy beats today's single plan. This brief is the design and
-the order of work; it changes no code.
+new, because a token count rewards repetition. An A/B/C shootout decides whether the hierarchy beats today's single plan. The order of work is
+[unified-workflow.md](unified-workflow.md) section 14; this brief keeps the evidence, the limits inventory, the consolidation harness and the shootout design.
 
 ## 1. The problem and the evidence
 
@@ -94,7 +90,8 @@ The owner's suspicion is right for this run: **the size problem produced compres
 * **Downstream, the testers added the detail the plan could not hold**, and a fixed cut hid it again. The three accepted test files have 41, 43 and 29
   tests from 7, 6 and 6 examples. The developer of `src/wm.js` was shown its 9,597-byte test file cut at 7,000 characters (`src/agent_card.cpp:190`): 15
   of the 41 tests never reached any section. That attempt failed (sections never accepted, 102 refused transactions, 71 thrash turns); the cut is a fact,
-  not shown to be the cause.
+  not shown to be the cause. **Cause found later** ([living-delivery.md](living-delivery.md) section 1.3): the harness's own section declaration from one-line
+  stubs; all 193 syntax errors of those sections are `Illegal return statement` on that line.
 
 ### 1.3 What one run can and cannot say
 
@@ -115,12 +112,12 @@ which is presumably where the number came from. On this run's engine it was not 
 
 | Where | Value | What it protects | What replaces it |
 |---|---|---|---|
-| `include/sub0squad/plan_checks.hpp:21`, used `src/plan_checks.cpp:172` | 16,000 bytes per plan; "keep it under ... (short cards, one-line examples, no filler)" | a reply that fits the reply limit on an 8,192-token slot | the **division lever** (section 4.4), in tokens, derived from the call's reply budget; crossing it asks for a division, never for less text |
+| `include/sub0squad/plan_checks.hpp:21`, used `src/plan_checks.cpp:172` | 16,000 bytes per plan; "keep it under ... (short cards, one-line examples, no filler)" | a reply that fits the reply limit on an 8,192-token slot | the **division lever** ([unified-workflow.md](unified-workflow.md) section 7.1), in tokens, derived from the call's reply budget; crossing it asks for a division, never for less text |
 | `plan_checks.hpp:20`, `plan_checks.cpp:170` | 8 items per plan | the first planner's 20 KB plan with lexer, parser and "misc" items; holding the plan together | the lever per level: a large project goes deeper, not wider. "No items of a file's internal parts" stays, as a rule without a number |
 | `src/planner.cpp:200` | "more than 6 items is cut off and refused" | nothing: no code refuses 7 items | deleted |
 | `src/planner.cpp:207`, `:208`, `:209` | "At most 8 items", "under about 2500 tokens", "At most 32 items; each work card at most about 1500 tokens" | reply size, card size | rendered from the same derived values the checks use, so the prompt cannot disagree with them |
 | `src/planner.cpp:257`, `:363` | reply budget `clamp(ctx x 0.45, 2000, 7000)`; repair turns at most 3,500 | the reply fits the window | the engine profile's reply limit (a new optional `reply=N`, else the window minus the prompt and a margin), with no constant ceiling |
-| `src/planner.cpp:159`, `:272`, `:276` | prose plan "under about 450 words", 1,800 tokens, refused under 200 characters | the prose step's reply | the lever (the prose step becomes the architect's, section 4.3) |
+| `src/planner.cpp:159`, `:272`, `:276` | prose plan "under about 450 words", 1,800 tokens, refused under 200 characters | the prose step's reply | the lever (the prose step becomes the architect's outline, unified-workflow section 3) |
 | `src/plan.cpp:192` | 32 items | a sanity bound in validation | a process budget, `budgets.maxItems` (already designed, [PROCESS_DESIGN.md](../PROCESS_DESIGN.md) 2.3), counted per level |
 | `include/sub0squad/plan.hpp:72`, `:75`, `:79`; `include/sub0squad/triage.hpp:21`; `src/architect.cpp:217` | 1,500 tokens per work card | the worker's window: card, included files and reply must fit one slot | derived per worker call: window minus reply minus the included files; a card over it is a division request for that item |
 | `src/plan.cpp:193`, `:201`, `:240` | scaffold at most 8 files, each 1 to 16,384 bytes | a stub that is really the implementation; a runaway reply | one stub per developer file (derived from the items); "a stub only returns neutral values" checked by content, as the C++ 30-line rule already does (`plan_checks.cpp:250`) |
@@ -155,103 +152,10 @@ Request text limits (`src/daemon_governance.cpp`: title 300, detail 4,000) and d
 
 ## 4. The design
 
-### 4.1 Levels
-
-| Level | Artefact | Written by | Reads | Checked by (deterministic) |
-|---|---|---|---|---|
-| 0 intent | the request and the owner's answers (the `clarified` stage) | owner | | |
-| 1 architecture | `architecture-1` | the architect: one call, prose first then form ([CLEAN_SLATE.md](../CLEAN_SLATE.md) section 8) | the request | requirement coverage of the request, interface closure, ownership, files, DAG |
-| 2 block plan | `block-plan-1`, one per block | the block's owner, one call each, in parallel on idle slots or one after another | the architecture, its own block, the interfaces it uses and provides | facts typed and traced, interfaces match the architecture, size against the lever |
-| 2' sub-blocks | `block-plan-1` again, ids `wm.layout` | the owner of the sub-block | the parent block plan's interfaces and decisions | the same |
-| 3 work items | plan-2 items rendered from the block plans (plan-3 facts, section 5.3) | the harness | | `Plan::validate`, `checkPlan`, the harness's scaffold check |
-
-Blocks become coordinator items in the plan (persona `integrator`, already valid, `src/plan.cpp:212`), with their items as dotted children: exactly the
-tree `Plan::amended` builds today when an item is divided, and the V of [PROCESS_DESIGN.md](../PROCESS_DESIGN.md) 2.4. A block's coordinator runs its
-block's acceptance over its parts; the root's integration block runs the requirement-level acceptance.
-
-### 4.2 What each artefact holds
-
-**`architecture-1`** (small; one call can always hold it, because detail lives below it):
-* `requirements`: `{id, text, quote, kind}`. `quote` is a verbatim span of the request (or of an owner's answer); `kind` is feature, constraint (a single
-  HTML file) or quality. The harness checks each quote is in the request and that every clause of the request (split on sentence and list punctuation)
-  is quoted by some requirement. Turn 1 of the run would have failed this on "document how to use it" and on "a single HTML file".
-* `blocks`: `{id, title, purpose, owns: [requirement ids], provides: [interface ids], uses: [interface ids], files, deps, kind}`; `kind` is module,
-  integration or documentation.
-* `interfaces`: `{id, owner, names, summary}`: names and a one-line purpose only; the signatures are the owner's to write.
-* `decisions`: `{id, text, why, rejected}`. This is where "the page is assembled from modules" lives, so cutting text can never remove it.
-* `integration`: the block that owns each final deliverable.
-
-Checks: every requirement has exactly one owning block; every used interface is provided by exactly one block; files are disjoint; the block graph is
-acyclic; a harness with a single deliverable (the web page) has an integration block that owns it and depends on every block whose interfaces it composes.
-
-**`block-plan-1`**, per block:
-* the owner's stance line and block id;
-* `facts` (section 5.3): the full signatures and data shapes of what it provides, behaviour rules, worked examples, error cases and acceptance checks,
-  each traced to requirements;
-* a test plan: the cases that cover the contract, each tied to facts (the BACKLOG's "test plan before tests");
-* `items`: tester and developer items whose cards cite fact ids instead of copying text;
-* `needs`: questions or proposals to other blocks' interfaces;
-* `divide`: when the owner (or the lever) divides the block, the sub-blocks with their interfaces, in the same shape as the architecture's blocks.
-
-### 4.3 The workflow: a `blocks` process
-
-A new process beside `planned`, off by default, in `registry/processes/blocks@1.json`:
-
-1. **clarify** (optional, as `clarified`).
-2. **architect**: one call. Prose first, then the form, repaired by edits with the existing machinery (`documentView`, `applyReplyText`, the JSON mends).
-   Problems are the checks above, worded as what to add or move.
-3. **plan blocks**: one call per block, each with its own context (the architecture, its block, the interface entries it touches, the decisions).
-   Blocks whose interfaces they use are already planned can see those signatures; others see the architecture's summary. Run in parallel on idle slots,
-   or in dependency order (the shootout tests both, section 6).
-4. **lever**: a block plan whose estimated tokens exceed the lever, or that no one call could render, gets a division request: "Block `wm`'s plan is about
-   5,200 tokens and the division lever is 3,000. Divide `wm` into sub-blocks, each with the interfaces it provides and uses; each sub-block is planned by
-   its own call. Keep every rule, example and check: each moves to the sub-block that owns it." Then the sub-blocks are planned (step 3), recursing while
-   the lever asks, within the planning-call budget. A **modularity pass** is the same request at the architecture level, started when consolidation shows
-   one block owning far more requirements or facts than its peers, or two blocks coupled through many interfaces.
-5. **settle interfaces**: each `needs` entry becomes a `proposal` request (the existing kinds, `include/sub0squad/workflow.hpp:65`) addressed to the
-   owning block. Its owner answers in one call with its block plan as context: accept (the interface's version goes up and the blocks that use it are
-   re-planned), modify, or reject with a reason, which the asking owner receives as guidance (`applyGuidance`). What two owners cannot settle goes to the
-   architect, bounded by a revisions budget (`budgets.maxContractRevisions`, designed in PROCESS_DESIGN section 8).
-6. **consolidate** (section 5): merge, find duplicates and contradictions, check coverage. Contradictions go to the owners of both facts as repair
-   problems; uncovered requirements to their owner; unowned ones to the architect.
-7. **build** and **integrate**: unchanged. The items stage and its ladder run on the merged plan; the integration block is the last item.
-
-**Integration and a single deliverable.** The integration block is planned like any other: its owner writes the page shell and the wiring (which
-module's interface each window, menu and app calls), and its tests are the requirement-level checks ("the start menu lists five apps", "the clock shows
-the time and date") on the harness's DOM stub. When the request asks for one file, the web harness assembles it deterministically after integration (ES
-modules inlined into `index.html`, the gate re-run on the result), so blocks stay separate files and no model is asked to write a monolith. If the
-integration block's plan crosses the lever it is divided like any other (shell, app registry, one view per app).
-
-**Experts who own and collaborate.** An owner is a role, not a person: the specialist stance (`src/stance.cpp`) with "you own block X", its block plan as
-its memory, and its inbox. During the build, a `CONCERN` raised by one of its items is answered by its owner's call with the block plan in context,
-instead of by a generic planner (behind a switch; it costs calls).
-
-**How this fits the existing division workflows.**
-
-| Existing | Role in the design |
-|---|---|
-| `llm-planner` (`src/planner.cpp`) and `--prose` | the architect step reuses its turn loop, repair by edits and mends; the prose step becomes the architecture's prose |
-| `decompose` (`src/architect.cpp`) and `Plan::amended` | a build-time division of a failing item is the same "divide this block" request, answered with a block plan fragment and applied by `Plan::amended` |
-| `completeDivision` (`src/division.cpp`) | still completes a division a small model left with a part missing a developer or a tester |
-| `sections` and `fork` (`src/fork.cpp`) | the lowest level: a file divided into functions. Facts tied to an interface name become the section cards of those functions (a later phase) |
-| disputes, `reviseTests`, `rearchitect` | unchanged during the build; `rearchitect` of a block is the last rung for a block whose owner cannot settle its interfaces |
-| request inbox (`raiseRequest`, `applyGuidance`) | carries interface proposals; the scope today names plan nodes, and blocks are nodes once they are coordinator items |
-| `Plan::extended` (designed, PROCESS_DESIGN 2.3) | how the block stage adds items to the plan; built in phase 3 |
-
-**New code:** the two artefacts and their checks, the block-planning stage, the lever, the consolidation harness, the plan-3 facts and card rendering, the
-single-file assembly, proposals scoped to blocks.
-
-### 4.4 The lever and the budgets
-
-Configuration in the process's `planning` object, every value overridable on the command line:
-
-* `divideAtTokens`: `auto` (default) or a number. `auto` is a share of the reply budget of the call that writes the artefact (`divideAtShare`,
-  configurable; a starting value is a calibration, not a rule), so an artefact is divided before a reply could be cut off.
-* `replyTokens`: from the engine profile (a new optional `reply=N`), else the window minus the prompt and a margin. Token counts use the engine's own
-  count where it offers one, else the existing estimate (`WorkCard::estimatedTokens`, characters over 4).
-* `modularityPass`: on or off.
-* Cost guards, recorded with every decision they make: `maxPlanCalls`, `planWallSeconds`, `maxContractRevisions`, and a depth guard against loops. When
-  a guard stops division, the plan proceeds with the detail it has and the record says so; no guard asks for shorter text.
+Replaced by [unified-workflow.md](unified-workflow.md): the levels (architecture, part plans, work items) are the one cycle's parts (its section 3), the
+artefacts are plan documents on the canvas with fact lines (section 5), division by the lever and interface proposals are sections 3.3, 3.6 and 7, integration
+and a single deliverable are a projection of the canvas (section 4), and the lever's configuration and budgets are section 7.1. The earlier text (a `blocks`
+process off by default, JSON `architecture-1` and `block-plan-1`) is in git history.
 
 ## 5. The consolidation harness
 
@@ -285,13 +189,10 @@ over data), `sub0squad plan consolidate <plan files or a workflow directory>`, w
 
 Its precision is measured against hand-labelled fixtures (section 5.6), and the report says which numbers came from heuristics.
 
-### 5.3 The format change that makes extraction exact: plan-3 facts
+### 5.3 Exact extraction
 
-The plan gains an optional top-level `facts` list: `{id, type, iface, text, input, result, req: [...], owner}`. Cards cite fact ids
-(`card.facts: ["wm.r3", "wm.e1"]`); the harness renders `contract`, `examples` and `acceptance` from them, so a worker's card reads exactly as today and
-no worker prompt changes. The tester's and developer's examples are then one fact cited twice, not two copies (19 of 38 example lines in turn 1 were
-copies). Plan-2 still parses; a plan-3 fact citing an unknown requirement or interface is refused. Writing facts is more structure in a reply: the
-shootout measures whether a small model can do it (valid-first-try rate), and the heuristic extraction stays for plan-2.
+Superseded: exact extraction comes from the plan documents' fact lines ([unified-workflow.md](unified-workflow.md) section 5.2), not from model-written `plan-3`
+JSON. Heuristic extraction (5.2) stays for saved `plan-2` plans, behind one interface so both feed the same harness.
 
 ### 5.4 Normalisation and near duplicates
 
@@ -347,7 +248,7 @@ No metric from this harness is the decision alone: the shootout's primary measur
 * a requirement with no check is uncovered; a template acceptance line counts zero;
 * new units of turn 4 over turn 3: no rule facts; lost units: one decision (the page assembly);
 * extraction from the labelled turns reaches the precision the fixture states;
-* plan-3 facts parse exactly and render cards identical to a hand-written plan-2 equivalent;
+* (superseded with 5.3: fact lines of plan documents project to the same cards as a hand-written plan-2 equivalent, a U3 test);
 * the report is byte-identical across runs and independent of plan order; consolidating a consolidated plan changes nothing.
 
 ## 6. The shootout
@@ -409,19 +310,8 @@ says it is worth it. Agents do not start these runs (STATUS section 7): the owne
 
 ## 7. Phases
 
-Each phase writes its tests first, ends with the quick tier passing, and keeps new behaviour off by default.
-
-| Phase | What | Files | Tests first | Acceptance | Leaves out |
-|---|---|---|---|---|---|
-| **0 measure** (no model calls) | the consolidation harness over saved plans | `include/sub0squad/plan_consolidate.hpp`, `src/plan_consolidate.cpp`, `src/cli_tools.cpp` (`plan consolidate`), `tests/test_plan_consolidate.cpp`, `tests/data/consolidate/`, `CMakeLists.txt`, `cmake/Layers.cmake`, `cmake/TestTiers.cmake` | section 5.7 | the report on the run's eight turns reproduces section 1's measurements (19 duplicate examples in turn 1, no rule lost from turn 3 to 4, the page decision lost by turn 4, the page, UI and documentation uncovered); byte-identical reruns | plan-3, any model call, any change to the planner |
-| **1 honest limits** | every number in section 2 derived from the engine profile and the process, the prompt rendered from the same values, the size problem worded as a division request (behind `planning.lever`, off), per-turn consolidation in `planner.json`, folded included files | `src/planner.cpp`, `include/sub0squad/plan_checks.hpp`, `src/plan_checks.cpp`, `include/sub0squad/plan.hpp`, `src/plan.cpp`, `include/sub0squad/engine.hpp`, `src/engine.cpp`, `src/agent_card.cpp`, `src/briefing.cpp`, `tests/test_planner.cpp`, `tests/test_plan.cpp`, `tests/test_agent.cpp`, `docs/INTERVENTIONS.md` | the prompts rendered for two engine profiles differ only in derived numbers and never disagree with the checks; no problem text contains "keep it under" or "short"; a 7-item plan within the lever is accepted; a 9.6 KB test file under a smaller budget shows every test name; cutting copied examples does not lower a gate | recorded planner replies in `tests/data/` give the same plans; the contradictory prompt lines are gone, catalogued as an intervention with a detector (a prompt-consistency test) | hierarchy; the lever only rewords and records |
-| **2 plan-3 facts** | the `facts` list, card rendering from fact ids, exact extraction | `plan.hpp`, `src/plan.cpp`, `src/plan_consolidate.cpp`, `src/plan_checks.cpp`, tests | plan-2 parses as before; plan-3 renders the same cards as its plan-2 equivalent; unknown references refused; consolidation of plan-3 is exact | the plan form is documented where it lives (`plan.hpp`; there is no `PLAN_FORMAT.md`) | prompts asking a model for facts |
-| **3 architecture and blocks** | `architecture-1`, `block-plan-1`, the `blocks` process, the lever's division requests, `Plan::extended`, the integration block | new `include/sub0squad/architecture.hpp`, `src/architecture.cpp` (layer 2), new `src/block_planner.cpp` (layer 4, model calls through a `ChatFn` as `fork.cpp` does), `src/process.cpp`, `registry/processes/blocks@1.json`, `src/workflow.cpp`, `src/plan.cpp`, `tests/test_architecture.cpp`, `tests/test_planner.cpp` | recorded architect and block replies for the calculator and the OS give a valid merged plan; a request clause no requirement quotes is a problem; an unowned requirement goes to the architect; a block over the lever gets a division request worded as section 4.3 says; a single-deliverable harness without an integration block is refused | a mock-engine run of `--process blocks` from recorded replies reaches an integrated mock project (`test_executors` style) | interface settlement; model runs |
-| **4 owners and interfaces** | proposals scoped to blocks, answered by the owner's call; interface versions and stale marking; owners answering their items' `CONCERN`s (switch) | `src/workflow.cpp`, `src/daemon_governance.cpp`, `include/sub0squad/workflow.hpp`, `src/block_planner.cpp`, tests | an accepted proposal re-plans the blocks that use the interface; a rejected one delivers its reason; a spent revisions budget becomes `rearchitect` of the block | the same mock run with a recorded interface dispute settles it | design revisits at the root (PROCESS_DESIGN section 8 rows beyond this) |
-| **5 single deliverable** | the web harness's deterministic single-file assembly after integration | `src/harness_web.cpp`, `src/web_templates.cpp`, `tests/test_platforms.cpp` | an integrated multi-module project inlined into one `index.html` passes the same gate | the OS's integration block owns one file | other harnesses |
-| **6 shootout** | section 6, planning only then execution | `experiments/` (driver and checklist), `validation/` (the OS grader), `docs/EXPERIMENTS.md` | the graders and the driver on recorded plans, no model | the result and its cost recorded; the default decided by the rule | |
-
-Phase 0 needs no decision from the owner and costs no model calls; phases 1 to 5 need none either (recorded replies only); phase 6 needs the owner.
+Replaced by [unified-workflow.md](unified-workflow.md) section 14: phase 0 here is groundwork GW6b (U0); phase 1 is U0 (GW1b, GW2); phases 2 to 4 are replaced
+by U3 and U4; phase 5 (an inliner) by U3's projection; phase 6 by U8. The tests listed in section 5.7 remain the consolidation harness's tests.
 
 ## 8. Risks
 
@@ -433,7 +323,7 @@ Phase 0 needs no decision from the owner and costs no model calls; phases 1 to 5
   shootout says so and A stays.
 * **Goodhart on units.** Units are never the decision alone; the primary measure is the graded deliverable.
 * **Over-division of small requests.** The lever only acts above a size; untraced facts are reported; hello world is a fixture with its own rule.
-* **Heuristic extraction errors** distort phase 0's numbers: hand-labelled fixtures, reported precision, then plan-3.
+* **Heuristic extraction errors** distort phase 0's numbers: hand-labelled fixtures, reported precision, then the plan documents' fact lines.
 * **The integration block becomes the new monolith.** It is a block like any other and is divided when it crosses the lever.
 * **Grading the OS** may need a real browser (a download): start with the DOM stub and static checks, and ask.
 * **Overlap with work in progress**: phase 1 edits the lines of `src/planner.cpp` that another session is changing (slots, the bar), and phase 5 the web
@@ -442,23 +332,12 @@ Phase 0 needs no decision from the owner and costs no model calls; phases 1 to 5
 
 ## 9. Decisions for the owner
 
-| # | Decision | Recommendation |
-|---|---|---|
-| 1 | Add `blocks` as a separate process, or change `planned`? | A separate process, off by default, until the shootout decides. |
-| 2 | The lever's default: derived from the reply budget (`auto`), or a fixed token number? | `auto`, overridable per process and per run. |
-| 3 | Plan-3 facts written by the model (more structure per reply)? | Yes, optional beside plan-2, with valid-first-try measured in the shootout. |
-| 4 | Keep any absolute guard? | Keep cost guards only (planning calls, wall time, revisions, a loop guard), each recorded when it acts; remove every detail cap. |
-| 5 | The speedup bar in the blocks process? | Drop it there: width is reported from the block graph. Whether 2.0 stays for `planned` is the BACKLOG's open question. |
-| 6 | A single-file deliverable: a deterministic inliner in the harness, or a model writing one file? | The inliner. |
-| 7 | The OS as a shootout fixture, with its grader in `validation/`; may grading use a headless browser (a download)? | Yes to the fixture; start with the DOM stub and static checks; ask before any download. |
-| 8 | Block owners answer their items' concerns during the build (more calls)? | Yes, behind a switch, measured in phase 4. |
-| 9 | Engine time for the shootout (about 30 hours planning only, 20 to 120 more for execution on the medium fixture), local 35B only? | Approve the planning-only stage first; hosted-bridge runs only for checking the machinery, each asked for by you. |
+Replaced by [unified-workflow.md](unified-workflow.md) section 17. Settled by the owner's later words: division is how planning works (not a separate process),
+no detail caps, the lever requests division. The rest are answered by the unified design or are its open decisions.
 
 ## Done means
 
-Phase 0's report reproduces section 1 from the saved plans with no model; the numbers of section 2 are gone from the code and prompts or derived from
-the engine; the `blocks` process runs end to end on recorded replies; the shootout's result is in [EXPERIMENTS.md](../EXPERIMENTS.md) with its cost, and
-the default follows its decision rule.
+See [unified-workflow.md](unified-workflow.md), "Done means".
 
 ## Environment and constraints
 
