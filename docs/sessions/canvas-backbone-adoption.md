@@ -124,6 +124,44 @@ provider. It asks this plan for two changes of order (its section 11, 3): the pe
 daemon's `orchestration` layer (the third step of the orchestration phase) before the rest of the store phase, so the work graph has its data. Its activity
 record is the first slice of the control layer, and its section 9 says what else it supersedes.
 
+## One file, several writers: a backbone need, smoke tests first (owner, 2026-12-01)
+
+> Lets park the single-file aspect (planner can reject this in theory) as its a need for the Canvas backbone support - it should be viable already but we need
+> to run some more basic smoke prooving ground tests for this first. Consider and include into the backbone work
+
+**Parked:** any step that assembles one file for a deliverable, GW14's projection spike included. A request for one file (the browser OS prompt,
+[../requests/browser-os.txt](../requests/browser-os.txt), asks for "a single script") gets no special building. It belongs to the backbone: several workers on
+one file is what the canvas is for (U3's deliverable as a projection, U4's parts that own blocks; [unified-workflow.md](unified-workflow.md) section 4).
+
+**What is known (read in source, 2026-12-01; none of it run for this):**
+
+| | Today |
+|---|---|
+| one worker, one file | the normal case |
+| several writers, one file, inside one item | the fork executor's sections write one file under one lock, for script and native sources. An HTML page with script and style inside it: **untested** |
+| two items, one file | **refused** by the plan check ("editable sets must be disjoint", `src/plan.cpp`) |
+| the library on HTML | no HTML-specific block support in Sub0Canvas's `lib/`. Whether its general rules split an embedded script usefully: **untested** |
+| the planner declining a requirement | **no channel**: `src/planner.cpp` reads no CONCERN and raises no request, so it can only plan or fail. "The planner can reject this" holds in theory only |
+| the web harness's wording | still tells a planner that for a single-file request "one item writes all of index.html" |
+
+So "viable already" is the expectation to prove, not yet a result.
+
+**The proving ground, smallest first** (GW21; scripted workers through the real daemon first, as the fixture ladder does, then the local model on the rungs that
+pass). A rung that fails is a finding: its mend goes to the phase or library that owns it, and the rungs above wait.
+
+| Rung | What it shows | Passes when |
+|---|---|---|
+| S0 | one item writes a small single page | the page opens in a browser and its gate passes |
+| S1 | forked sections of **one** item write the script inside one HTML page | every section lands, none lost; a reply that breaks the page is refused naming its section |
+| S2 | two writers touch the same lines of one file through canvas transactions | the second is rebased, or refused naming the holder (fault F4); no text is lost |
+| S3 | **two items** contribute to one file, each owning its own blocks | each is checked on its own part and the whole on the composed file; today this stops at the plan check |
+| S4 | a fault in the composed file | the failure maps back to the block, and so to the worker, that wrote the line |
+
+Only after these pass is assembly considered again, then L5 of the fixture ladder (the browser OS).
+
+**Push-back from the planner** (GW22) is separate from the file question and part of "every flow is two-way": a planner that cannot meet a requirement says which,
+why and what it proposes; the owner answers; nothing is dropped without a record.
+
 ## Done means
 
 - Phase 1: this repository holds no copy of turn control or the reply applier (true today:
