@@ -89,6 +89,12 @@ each discipline four things: its artefact, how that folds into an outline, what 
 delegation-grain lever, ownership, recorded deficiencies, the arbitrator and escalation are shared, not rebuilt per discipline. **Written:**
 [sessions/unified-workflow.md](sessions/unified-workflow.md) section 3 (the cycle; section 3.8 per discipline and where "only the task differs" breaks).
 
+## Project documentation states the goals, scope, method and workflows (owner, 2026-12-01)
+
+> We shoudl also update the project documentation to instil the project goals/scope.methodology/workflows
+
+Done the same day: [PROJECT.md](PROJECT.md), linked from the README, AGENTS.md and the standing rules. Keep it current as the unified workflow lands.
+
 ## Consolidate 2026-12-01's reviews into the canvas backbone plan (owner)
 
 > Todays review tasks likely need to fit wihtin the canvas backbone integration plan - so note on the folow up to ensure the consolidation is made

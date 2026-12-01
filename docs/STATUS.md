@@ -88,6 +88,8 @@ sub0squad archive --label NAME                         # after the run, daemon s
 
 ## 6. Standing rules
 
+* **Work to [PROJECT.md](PROJECT.md)** (owner, 2026-12-01): it holds the goals, scope, method and workflows. When the owner changes the direction, change
+  it there in the same change.
 * **No legacy.** There is no production version: remove dead code, compatibility shims and retired documents (git keeps them: [ARCHIVE.md](ARCHIVE.md)).
 * **Style:** C++23, camelCase, Doxygen on every interface, `#pragma once`, `[[nodiscard]]`, `-Wall -Wextra -Werror` clean; `std::format`/`std::print`, not `printf` ([DECISIONS.md](DECISIONS.md) 25). New capability off by default.
 * **Self-mending:** every manual fix is a missing rule: catalogue it in [INTERVENTIONS.md](INTERVENTIONS.md) with a detector, a mend and a regression fixture.

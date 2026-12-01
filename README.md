@@ -3,6 +3,9 @@
 **Many small minds, one whole solution.** Small work: be the expert and do it as well as it can be done. Larger work: divide it well, and make
 sure the separation and the interactions hold. The squad is part of your team, delivering complete solutions, delegated and shared among workers.
 
+**Goals, scope, method and workflows: [docs/PROJECT.md](docs/PROJECT.md).** It states the direction; this page and
+[docs/STATUS.md](docs/STATUS.md) say what works today.
+
 A native C++23 toolbox for **delegated background work**: submit a job, check its progress, follow its log, cancel it,
 resume it. Jobs run in **parallel** on workers that **share resources** (cores, memory, a model server, the exclusive
 measurement window) under a **collaborative scheduler**, and one task can be **split automatically into sub-tasks**.
