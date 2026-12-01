@@ -116,7 +116,7 @@ open: Sub0Canvas `docs/MOCK_SQUAD.md` sections 6 and 7.
 
 ## The viewer and the portal (owner, 2026-12-01)
 
-[canvas-front-door.md](canvas-front-door.md) (a design for the owner's review) makes Sub0Canvas's viewer the front door, with Squad as its extension and
+**The next milestone for the full backbone integration (owner, 2026-12-01).** [canvas-front-door.md](canvas-front-door.md) makes Sub0Canvas's viewer the front door, with Squad as its extension and
 provider. It asks this plan for two changes of order (its section 11, 3): the per-attempt log part of the store phase, early, for following a worker; and the
 daemon's `orchestration` layer (the third step of the orchestration phase) before the rest of the store phase, so the work graph has its data. Its activity
 record is the first slice of the control layer, and its section 9 says what else it supersedes.

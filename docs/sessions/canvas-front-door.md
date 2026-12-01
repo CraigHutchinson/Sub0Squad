@@ -1,6 +1,7 @@
 # Follow-up session: the Canvas is the front door (Squad as views, pages and controls inside Sub0Canvas)
 
-Status: open (2026-12-01): a design for the owner's review. Design only; nothing here is built. Written by a Claude Sonnet 5.5 session (the task asked for Opus),
+Status: open (2026-12-01). **The next milestone for the full backbone integration** (owner, 2026-12-01). Nothing here is built. The owner has answered
+decision 8 of section 11; decisions 1 to 7 are open, and the plan is carried on their recommendations until then. Written by a Claude Sonnet 5.5 session (the task asked for Opus),
 then reviewed by a Claude Opus subagent and revised by the same Sonnet session; the revision has had no second review. Backlog and the owner's words:
 [the Canvas is the front door](../BACKLOG.md#the-canvas-is-the-front-door-squad-injects-its-views-and-controls-owner-2026-12-01). It fits into
 [unified-workflow.md](unified-workflow.md) and the backbone plan ([canvas-backbone-adoption.md](canvas-backbone-adoption.md)), and **supersedes** them where
@@ -397,8 +398,9 @@ Anchors report the resolver's own three (resolved, moved, orphaned).
 
 ## 7. What Sub0Canvas must gain
 
-Each is a Sub0Canvas change under its own rules, made there first. Sizes are as unified section 13 (small: Haiku-class; medium: Sonnet-class; large: split before
-delegating). **FD1a, FD2, FD4 and FD7 replace CG8, CG9 and CG10** (live follow: FD2 and FD4; generic layers: FD7; deep links: FD1a and FD4); CG1 to CG7 and CG11
+Each is a Sub0Canvas change under its own rules, made there first. **Their status is tracked in Sub0Canvas's [front door brief](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/sessions/canvas-front-door.md),
+which is current if the two lists differ.** Sizes are as unified section 13 (small: Haiku-class; medium: Sonnet-class; large: split before
+delegating). **FD2, FD4 and FD7 replace CG8 and CG9** (live follow: FD2 and FD4; generic layers: FD7), and **CG10, deep links, stays open as FD13**; CG1 to CG7 and CG11
 stand. FD1a and FD1b are the page work of Sub0Canvas's V1a pulled forward, which its backlog must say.
 
 | # | Work item | Size | Test seen failing first | Slice |
@@ -417,6 +419,7 @@ stand. FD1a and FD1b are the page work of Sub0Canvas's V1a pulled forward, which
 | FD8a | **`view-spec-1`**, the renderer registry, `list@1` and the table, budgets | medium | one fixture draws by spec; an unknown renderer falls back and says so | F2 |
 | FD8b | **`graph@1`** with badges and live marks | medium | one orchestration fixture draws as a list and as a graph; a status change moves no node | F3 |
 | FD9 | **Link health:** `item.link@2` with `seen`, restatement, `putLinks`, `link-policy-1`, the derived health in C++, the report | medium | a change of a named field reads stale; a change of `data` or state leaves it ok; a target outside scope reads elsewhere, not missing; replay equals live | F3 |
+| FD13 | **Deep links for sharing context** (was CG10; MOCK_SQUAD.md 7 item 6): a documented, stable link to a document, turn, block, layer item or frontier that **any** tool, message or document can carry, and that says what it cannot resolve. It builds on FD1a's router and FD4's URL form | small | a link made outside the viewer opens the named block and item; one whose target is gone says so and opens nothing else in its place | after F1; gates no phase |
 | FD10 | **People:** a writer and actor filter in `SubscriptionQuery` (or VIEWS.md corrected), the first `PresenceProvider`, `presence@1` with its time to live | medium | an inbox selects one actor's events; presence expires and never reaches the log | F5 |
 
 ## 8. What stays in Squad
@@ -445,6 +448,9 @@ command schemas). Squad's work items. Squad links only the library's core today 
 | **F3 graph and links** | FD8b, FD9, FD11; SQ5; the work graph | F2; SQ5 brought ahead of the rest of B3 (section 11, 3) | |
 | **F4 controls** | FD6's rest, SQ6: New project, cancel, resume; a security review first | F2; U1's preflight and engine profiles; section 11, 1 | |
 | **F5 the whole record** | `control`, `test`, `bench` (B5) with touches linked to them; transcripts and planning as views; deficiencies and proposals (U5); people and presence (FD10); windowed `query-1` | B3, U5, B5 | the side files B5 lists |
+
+**FD13 (deep links)** sits outside the phase gates: it is kept open for sharing context in other work, reprioritised behind the shell, and provisionally follows
+F1, whose URL forms it builds on. The owner set no place for it beyond that it is not dropped.
 
 Between F2 and F3 there is no work graph: the old page goes with F2, and the Run page lists the parts. If that gap is not acceptable, SQ5 and FD8b move into F2
 (section 11, 2).
@@ -475,11 +481,11 @@ Evidence and Engines are part of F2, not after it. Archived runs in old shapes a
 |---|---|
 | unified 12.1: the portal keeps overview, inbox, engines and archive and **links into** the viewer | the viewer is the shell and those are Squad's pages in it |
 | GW15: open one finished attempt in the served viewer, replacing the old one | F1: the same replacement, with the shell served and follow in place of a single attempt |
-| unified 14, U5 deletes the old canvas viewer; 16 holds the switch until CG8 to CG10 | F1 and F2, with FD items replacing CG8 to CG10 |
+| unified 14, U5 deletes the old canvas viewer; 16 holds the switch until CG8 to CG10 | F1 and F2, with FD items in place of CG8 and CG9; CG10 (FD13) does not hold the switch |
 | GW9: "the portal shows not reported" | the snapshot, floor and adapter stand; the display is the Engines page. Nothing is added to the old panel |
-| [portal-access.md](portal-access.md): the portal joins in three steps (deep links, shell, items) | the first step is skipped. A remote viewer stays a separate, **command-free**, field-allowlisted provider; its brief needs re-basing on this seam |
+| [portal-access.md](portal-access.md): the portal joins in three steps (deep links, shell, items) | deep links no longer come first and are not dropped (FD13). A remote viewer stays a separate, **command-free**, field-allowlisted provider; its brief needs re-basing on this seam |
 | backbone B4: "the portal and the viewer read" orchestration | one reader, the shell |
-| Sub0Canvas D8: portal integration in that order: deep links, then the shell, then work items | the first step is skipped (forward only). To be amended in Sub0Canvas's DECISIONS, with the owner's agreement (section 11, 8) |
+| Sub0Canvas D8: portal integration in that order: deep links, then the shell, then work items | the shell comes first; **deep links are kept open and reprioritised** (FD13), as the owner decided (section 11, 8). Recorded in Sub0Canvas's DECISIONS |
 
 U0 to U2 and backbone phase 2's open evidence are unaffected and keep their order. SQ1 and SQ2 touch `src/canvas_agent.cpp` and `src/fork.cpp`, which other work
 is changing: start after it lands and rebase.
@@ -510,7 +516,7 @@ is changing: start after it lands and rebase.
 | 5 | May a person's live position be published for others to follow? (Following a user needs it.) | Off by default, switched on per session, local only, never logged, never sent to a remote viewer |
 | 6 | May script from an extension, Squad's included, ever run in a shell that holds a command token? | Not through F4: extensions are data. Later only with an isolation design; third parties not before then |
 | 7 | May where a person **looked** be recorded, so that it can be replayed? | No. Their answers and commands are recorded; their reading is not |
-| 8 | Amend Sub0Canvas's recorded portal order (D8) to skip "deep links first" | Yes: it follows from "forward only". The store-per-project decision is kept, not amended |
+| 8 | Sub0Canvas's recorded portal order (D8) puts deep links first | **Decided (owner, 2026-12-01):** "keep this open as deep links for sharing context is of value for other work, so its not dropped, just reprioritised" (FD13). The store-per-project decision is kept |
 
 ## 12. Technical choices to settle early
 
@@ -525,7 +531,7 @@ DECISIONS.md section 9 when the work starts.
 
 ## Done means
 
-The owner has settled section 11; the FD items are in Sub0Canvas's backlog (a change made there); F1's seven checks pass with scripted agents only; and the design
+The owner has settled decisions 1 to 7 of section 11; the FD items are in Sub0Canvas's backlog ([its brief](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/sessions/canvas-front-door.md)); F1's seven checks pass with scripted agents only; and the design
 is moved into the documents that own each part, with this brief given its Outcome.
 
 ## Environment and constraints

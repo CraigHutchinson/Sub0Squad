@@ -18,10 +18,28 @@ change to how the squad works is an experiment on the local engine, with a hypot
 
 > The old/current Squad portal was based around pre-canvas architecture so legacy suport is not necessary - the plan is forward looking only
 
-Design, for the owner's review, nothing built: [sessions/canvas-front-door.md](sessions/canvas-front-door.md). In short: Sub0Canvas's viewer becomes the shell,
+> For item 8 - keep this open as deep links for sharing context is of value for other work, so its not dropped, just reprioritised.
+
+> Continue - ensure all related projects have the planned backlog updated respectively as the forward looking design is the next milestone for the full backbone
+> integration .
+
+**This is the next milestone for the full backbone integration.** Nothing is built. Design: [sessions/canvas-front-door.md](sessions/canvas-front-door.md). In short: Sub0Canvas's viewer becomes the shell,
 Squad an extension of it and the provider behind it, and Squad's data are layers; following needs a new activity record; the task graph is the `orchestration`
 layer drawn by a generic graph view, in the project's one logical store rather than a partition of its own. The first slice follows scripted workers: a
-canvas item and a forked one. The decisions only the owner can make are its section 11.
+canvas item and a forked one. Decisions 1 to 7 of its section 11 are open and the plan is carried on their recommendations; 8 is answered: deep links are kept
+open and reprioritised.
+
+| Phase | This repository's work (design section 8) | The other repositories |
+|---|---|---|
+| **F1** follow a worker | SQ0 the provider's server and its security rules; SQ1 a snapshot at every commit; SQ2 activity records (pulls the per-attempt log part of the store phase forward); SQ3 the served shell and the Squad extension, with a Runs page; delete the old Canvas tab | Sub0Canvas FD1a to FD5, E7, FD12 |
+| **F2** the run lives in the Canvas | SQ4 Run, Home, Evidence and Engines pages; then SQ7, delete the old portal | Sub0Canvas FD6 (answering), FD7, FD8a |
+| **F3** graph and links | SQ5 the daemon's `orchestration` layer | Sub0Canvas FD8b, FD9, FD11 |
+| **F4** controls | SQ6 spend and steer commands, after a security review | Sub0Canvas FD6, the rest |
+| **F5** the whole record | the control, test and bench layers (backbone phase 5) | Sub0Canvas FD10 |
+| no phase gate | | Sub0Canvas FD13, deep links for sharing context (provisionally after F1) |
+
+The Sub0Canvas side: its [front door brief](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/sessions/canvas-front-door.md). Sub0Fabric (the
+transports, W4; the shared viewer contracts, W7) and Sub0LlmEngine (what the Engines page can show) note their parts in their own backlogs.
 
 ## The canvas gives what is asked for; agents query, delegate and push back (owner, 2026-12-01)
 
