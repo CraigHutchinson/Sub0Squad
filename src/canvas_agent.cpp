@@ -34,7 +34,7 @@ namespace fs = std::filesystem;
 
 constexpr std::string_view kFoldDescription = "FOLDED to `... (N lines folded: a-b; name)`.";
 constexpr std::string_view kReadInstruction =
-    "To change a folded function you have not seen, read it first: reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or "
+    "To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or "
     "`=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).";
 constexpr std::string_view kFoldFooter = "(folded regions hide their lines:";
 
@@ -899,7 +899,7 @@ int runCanvasAttempt(const AttemptContext& a)
         const std::vector<int> issueAsks = issueLayer ? parseIssueReads(text) : std::vector<int>{};
         if (parsed.error.empty() && !parsed.hasEdits()) {
             const bool asksToRead = !parsed.reads.empty() || !issueAsks.empty();
-            if (asksToRead && !canvas.paths().empty() && readReplies >= freeReads) {
+            if (asksToRead && readReplies >= freeReads) {
                 // Past the allowance a read is refused, not answered: answered, it let a worker read until its turns ran out. What it read last stays in view.
                 ++readReplies;
                 ++spent;
@@ -912,12 +912,20 @@ int runCanvasAttempt(const AttemptContext& a)
                 std::printf("canvas turn %d: read refused (reads used up), turn spent\n", call);
                 continue;
             }
-            if (asksToRead && !canvas.paths().empty()) {
+            if (asksToRead) {
                 // A read (docs/CANVAS.md (Folded views)): the first two read-only replies are answered without using a turn; after that the worker must edit.
                 std::string answer;
                 int readEarlier = -1;   // every region read before, on the same revision: the turn it was first read in; -1 when any region is new
+                std::size_t notFound = 0;
+                const auto project = projectFiles(harness, *a.plan, a.dir);   // read now: another item's work may have landed since the last turn
                 for (const auto& rq : parsed.reads) {
-                    if (!canvas.has(rq.path)) { answer += "=== " + rq.path + ": not one of the files of this item ===\n"; readEarlier = -2; continue; }
+                    if (!canvas.has(rq.path)) {
+                        bool found = false;
+                        answer += answerProjectRead(rq, project, found);
+                        if (!found) ++notFound;
+                        readEarlier = -2;
+                        continue;
+                    }
                     const std::string& textNow = canvas.text(rq.path);
                     answer += answerRead(rq, textNow, isPythonPath(rq.path));
                     int from = rq.from, to = rq.to;
@@ -951,7 +959,8 @@ int runCanvasAttempt(const AttemptContext& a)
                                                    : "Now reply with your edit.\n";
                 verdict += "The lines you asked to read:\n" + answer;
                 verdictIsRead = true;
-                traceVerdict(tracePath, call, "read request: " + std::to_string(parsed.reads.size() + issueAsks.size()) + " region(s) or issue(s) shown, no turn used");
+                traceVerdict(tracePath, call, "read request: " + std::to_string(parsed.reads.size() + issueAsks.size() - notFound) + " region(s) or issue(s) shown" +
+                                                  (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + ", no turn used");
                 std::printf("canvas turn %d: read answered (%zu region(s))\n", call, parsed.reads.size() + issueAsks.size());
                 continue;
             }

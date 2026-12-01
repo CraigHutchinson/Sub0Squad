@@ -235,6 +235,42 @@ int main()
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reverted\":1") != std::string::npos);
         CHECK(slurp(attemptDir(d, 2) / "canvas.json").find("\"by\":\"harness\"") != std::string::npos);   // the log says who changed what
     }
+    {   // A read is answered from the whole project (owner, 2026-12-01), also before the item has a file of its own. local1's games tester asked for the
+        // stub it was to test, got "no transaction in the reply" with no reason, asked again, and lost two attempts.
+        const fs::path d = workflow("canvas-project-read");
+        fake::Engine engine({{std::string{"=== READ: "} + kFile + " ===\n=== READ: calc/nothing.py ===\n"},
+                             {"=== FILE: tests/eval_test.py ===\nimport unittest\n=== END FILE ===\n"}});
+        auto args = canvasArgs(d, engine, 2, 0);
+        for (std::size_t i = 0; i + 1 < args.size(); ++i) if (args[i] == "--item") args[i + 1] = "test-engine";
+        (void)runLlmAgent(args);   // the one-line test file is not the point: what the second request holds is
+        const auto rq = engine.requests();
+        CHECK(rq.size() >= 2u);
+        if (rq.size() >= 2) {
+            const std::string answer = rq[1].last();
+            CHECK(answer.find("The lines you asked to read") != std::string::npos);
+            CHECK(answer.find(std::string{kFile} + ": read only") != std::string::npos);   // not its file: shown, and said to be so
+            CHECK(answer.find("def evaluate") != std::string::npos);                     // the module's text itself: its stub
+            CHECK(answer.find("calc/nothing.py: no such file in the project") != std::string::npos);
+            CHECK(answer.find("The project's files:") != std::string::npos);             // a wrong name is answered with what there is
+            CHECK(answer.find("no transaction") == std::string::npos);
+            CHECK(rq[0].messages[0].second.find("or any project file") != std::string::npos);
+        }
+    }
+    {   // A developer reads another item's accepted file (the tests it is held to). Reading never widens what it may write.
+        const fs::path d = workflow("canvas-neighbour-read");
+        failedAttempt(d, 1, bad);
+        const std::string write = "=== FILE: tests/eval_test.py ===\nimport unittest\n=== END FILE ===\n";
+        fake::Engine engine({{"=== READ: tests/eval_test.py ===\n"}, {write}, {fixByLine}});
+        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+        CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
+        CHECK(!fs::exists(attemptDir(d, 2) / "out" / "tests" / "eval_test.py"));
+        const auto rq = engine.requests();
+        CHECK(rq.size() >= 2u);
+        if (rq.size() >= 2) {
+            CHECK(rq[1].last().find("tests/eval_test.py: read only, accepted from test-engine") != std::string::npos);
+            CHECK(rq[1].last().find("def test_") != std::string::npos);
+        }
+    }
     {   // Reads are bounded (row 36): two read-only replies are answered free; the third is REFUSED (not answered), costs a turn, and keeps the last
         // answer in view; a path-only read gives the outline.
         const fs::path d = workflow("canvas-reads");

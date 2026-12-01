@@ -3,6 +3,7 @@
 #include "agent_impl.hpp"
 
 #include "sub0squad/harness.hpp"
+#include "sub0squad/harness_common.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0platform/file.hpp"
@@ -191,6 +192,37 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
     }
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
     return card.str();
+}
+
+std::map<std::string, ProjectFile> projectFiles(const Harness* harness, const Plan& plan, const fs::path& dir)
+{
+    std::map<std::string, ProjectFile> files;
+    for (auto& [path, text] : startingFiles(harness, plan)) files[path] = {std::move(text), "the project's starting file"};
+    for (const auto& item : plan.items) {   // plan order, so the answer is the same on every machine
+        const fs::path accepted = dir / "items" / item.id / "accepted";
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(accepted, ec), last; !ec && it != last; it.increment(ec))
+            if (it->is_regular_file(ec)) files[it->path().lexically_relative(accepted).generic_string()] = {slurp(it->path()), "accepted from " + item.id};
+    }
+    return files;
+}
+
+std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, bool& found)
+{
+    constexpr std::size_t kWholeFile = 6000;   // characters: a file up to this is shown whole, a longer one with its long bodies folded (READ them by name)
+    const std::string path = request.path.starts_with("./") ? request.path.substr(2) : request.path;
+    const auto file = project.find(path);
+    found = file != project.end();
+    if (!found) {
+        std::string names;
+        for (const auto& entry : project) names += (names.empty() ? "" : ", ") + entry.first;
+        return "=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n";
+    }
+    std::string answer = "=== " + path + ": read only, " + file->second.origin + " ===\n";
+    if (request.from == 0 && request.symbol.empty()) return answer + foldedView(file->second.text, isPythonPath(path), {}, kWholeFile) + "\n";
+    ReadRequest asked = request;
+    asked.path = path;
+    return answer + answerRead(asked, file->second.text, isPythonPath(path));
 }
 
 }  // namespace sub0squad::agent

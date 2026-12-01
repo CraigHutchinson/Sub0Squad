@@ -279,20 +279,24 @@ int runLlmAgent(const std::vector<std::string>& args)
             continueWith(reply->content, true, "Your reply was cut off at the token limit in the middle of an edit. It ended with:\n```\n" + (partialEdit.size() > 700 ? partialEdit.substr(partialEdit.size() - 700) : partialEdit) + "\n```\nContinue from exactly that point: reply with only the rest (no header, no repetition, no explanation) and finish it.");
             continue;
         }
-        if (!currentFiles.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos) {
+        if (reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos) {
             // A read request (docs/CANVAS.md (Folded views)): the worker asks for folded lines before editing. Answered in the same conversation; it costs no repair turn.
             const auto requests = parseReadRequests(reply->content);
             if (!requests.empty()) {
                 std::string answer;
+                std::size_t notFound = 0;
+                const auto project = projectFiles(findHarness(plan->harness), *plan, dir);
                 for (const auto& rq : requests) {
-                    const auto f = currentFiles.find(rq.path);
-                    answer += f == currentFiles.end() ? "=== " + rq.path + ": not one of the files of this item ===\n" : answerRead(rq, f->second, isPythonPath(rq.path));
+                    if (const auto f = currentFiles.find(rq.path); f != currentFiles.end()) { answer += answerRead(rq, f->second, isPythonPath(rq.path)); continue; }
+                    bool found = false;
+                    answer += answerProjectRead(rq, project, found);
+                    if (!found) ++notFound;
                 }
                 // Reads are bounded (row 36): two read-only replies are answered without using a turn; from the third each one is a spent turn.
                 ++reads;
                 const bool freeRead = reads <= 2;
                 if (freeRead) ++turnLimit;
-                traceVerdict(tracePath, turn, "read request: " + std::to_string(requests.size()) + " region(s) shown" + (freeRead ? ", no repair turn used" : ", counted as a turn (reads are used up)"));
+                traceVerdict(tracePath, turn, "read request: " + std::to_string(requests.size() - notFound) + " region(s) shown" + (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + (freeRead ? ", no repair turn used" : ", counted as a turn (reads are used up)"));
                 std::printf("turn %d: read request answered (%zu region(s))%s\n", turn, requests.size(), freeRead ? "" : ", turn spent");
                 if (turn == turnLimit) break;
                 continueWith(reply->content, false, answer + (reads >= 2 ? "You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a complete file, not another read." : "Now reply with your edits (or complete files)."));

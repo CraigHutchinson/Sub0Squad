@@ -297,6 +297,9 @@ structure and let the worker ask for the lines it needs, like an editor that fol
 * **READ requests:** `=== READ: path LINES a-b ===` or `=== READ: path SYMBOL name ===`, at most 160 lines each. Bounded since catalogue row 36: the first two
   read-only replies of an attempt are free, from the third each costs a turn, and the answer to the second says the next reply must be an edit. A read naming
   only the path returns the outline, never the whole file.
+* **Any project file can be read** (owner, 2026-12-01), in the canvas and session executors: the starting files (stubs, helpers, given tests) and every
+  item's accepted files, also before the item has a file of its own. One that is not the worker's own is marked read only and shown whole when small; a name
+  that is not there is answered with the list of files. What a worker may write is unchanged. Forked sections cannot read yet.
 * **Next:** a cross-file outline (the signatures of the files a card includes, for interface mismatches like rows 25 and 28); a `=== SEARCH: text ===` request;
   measure tokens per attempt, rewrite share, reads per attempt and pass rate with and without folding (`sub0squad replay`).
 * **Limits:** fold detection is heuristic. Macros or odd formatting can show the wrong lines, which costs a read, never correctness (edits apply to the real

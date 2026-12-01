@@ -5,6 +5,7 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/harness.hpp"
+#include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <chrono>
@@ -25,6 +26,14 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The attempt's useful output, for the ledger's work ratio (`tokens.work`): the files it handed on (`out`), in the engine's tokens, at most `tokensOut`.
 /// The session agent measures the share of its last reply that was file content; the canvas and the fork have no single reply, so they count what stands.
 [[nodiscard]] double deliverableTokens(const EngineProfile& engine, const std::filesystem::path& out, double tokensOut);
+
+/// A file of the project as any worker may READ it: the starting files (the harness's, the plan's stubs and given tests) with each item's accepted files over
+/// them. `origin` says whose text it is. What a worker may WRITE is unchanged: its item's own files.
+struct ProjectFile { std::string text, origin; };
+[[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const Harness* harness, const Plan& plan, const std::filesystem::path& dir);
+/// The answer to a read of a file that is not the worker's own: the project's text, marked read only (whole when small, else folded), or the list of the
+/// project's files when there is no such file. `found` says which of the two it is.
+[[nodiscard]] std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, bool& found);
 
 /// The fixed-system-block description of a project harness (empty when the plan has none).
 [[nodiscard]] std::string harnessBrief(const Plan& plan);
