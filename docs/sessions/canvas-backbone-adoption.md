@@ -114,6 +114,12 @@ open: Sub0Canvas `docs/MOCK_SQUAD.md` sections 6 and 7.
 | Integration and QA oversight on the graph (concern 20, later) | U5 |
 | Every activity canvas-visible; control, test and bench layers (concern 21) | phase 5 above, with U5 |
 
+## The viewer and the portal (owner, 2026-12-01)
+
+[canvas-front-door.md](canvas-front-door.md) (a design for the owner's review) makes Sub0Canvas's viewer the front door, with Squad as its extension and
+provider. It asks this plan for one change of order (its section 11, 3): the daemon's `orchestration` layer (the third step of the orchestration phase) before
+the plan store, so the work graph has its data. Its activity record is the first slice of the control layer, and its section 9 says what else it supersedes.
+
 ## Done means
 
 - Phase 1: this repository holds no copy of turn control or the reply applier (true today:

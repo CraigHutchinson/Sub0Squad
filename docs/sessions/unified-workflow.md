@@ -525,13 +525,16 @@ naming the holder. Every mistake gets a catalogue row with a detector and a fixt
 
 ### 12.1 One canvas viewer (concern 19)
 
+*Later the same day: [canvas-front-door.md](canvas-front-door.md) (for the owner's review) goes further, with the viewer as the shell; its section 9 lists what
+it supersedes here and elsewhere.*
+
 **Today [V]:** the portal embeds its own canvas viewer (`web/portal.js:423-560`: reads `canvas.json` and `canvas/<path>.rN` from an attempt, polls every second, shows
 one file at one revision and the log); Sub0Canvas has its own viewer (`index.html`, `src/view.js`, `src/model.js`, tests `test/*.test.js` run by `npm test`) that reads
 `layers/turn-N.json` and accepts a bundle by URL (`?bundle=`, `src/view.js:624-626`).
 
 **Design:** the portal serves Sub0Canvas's viewer (its files, from the local checkout the build already uses, embedded at build time as the portal's page is today)
 and points it at the attempt's layered document through a read-only, loopback URL; the portal keeps the workflow overview, the inbox of requests and deficiencies,
-the engines panel and the archive, and links into the viewer for any attempt, part or layer item. (Which of those pages survive is open: the old portal needs no legacy support (owner, 2026-12-01), and how it becomes a view on the canvas is its own design task.) What the Sub0Canvas viewer lacks for this is added there:
+the engines panel and the archive, and links into the viewer for any attempt, part or layer item. (Which of those pages survive is open: the old portal needs no legacy support (owner, 2026-12-01), and how it becomes a view on the canvas is its own design task: [canvas-front-door.md](canvas-front-door.md) 2.1, for review.) What the Sub0Canvas viewer lacks for this is added there:
 **CG8** live follow of an attempt in progress (re-fetch the newest turn; the portal's one-second poll), **CG9** the squad's layers rendered (deficiencies,
 proposals, plan, orchestration) as generic layers with their `layerMeta`, **CG10** a deep-link scheme (MOCK_SQUAD.md 7 item 6 already plans one). Then the
 portal's canvas viewer is **deleted** (`web/portal.js` canvas section, its HTML, `test_portal_page` cases moved to the viewer's own tests). The portal's

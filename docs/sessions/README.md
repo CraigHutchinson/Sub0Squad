@@ -59,6 +59,9 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 
 - [Canvas reasoning workflow](canvas-reasoning-workflow.md) — measure structured thinking and design feedback from scratch checks.
 
+- [The Canvas is the front door](canvas-front-door.md) — Squad as views, pages and controls inside Sub0Canvas's viewer: following a worker, the task graph as
+  a layer view, links between layers. A design for the owner's review.
+
 - [Portal access and a Node.js viewer](portal-access.md) — receive a local summary viewer, then verify private remote access from a second device.
 
 | Brief | Task | Written |

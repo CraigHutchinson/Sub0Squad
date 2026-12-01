@@ -6,6 +6,23 @@ change to how the squad works is an experiment on the local engine, with a hypot
 **Resuming the tier work?** [RESUME.md](RESUME.md) (2026-11-23) is where it stands and what comes next; the brief is
 [sessions/tier-work-resume.md](sessions/tier-work-resume.md).
 
+## The Canvas is the front door: Squad injects its views and controls (owner, 2026-12-01)
+
+> look at the Squad portal and how it could be an extension/layer/view on the Sub0Canvas - this is an opus design task. For instance the current Portal canvas
+> view tracks just the current/latest but ideally the canvas viewer shall allow following a session/user focus etc. For the task graph this is a specialisation of
+> a layer view to allow a extension to the presentation of the data it shows - also considering how the cross-layer linkage/coherency is cross referenced or if it
+> sits in a partition etc.
+
+> An axis to consider is that the Squad portal is not a seperate thing and the Canvas is the active entry point viewer to the workflow. The Squad would inject new
+> views, and workflow pages/panels into the viewer. So for example 'new project' and running project views and controls.
+
+> The old/current Squad portal was based around pre-canvas architecture so legacy suport is not necessary - the plan is forward looking only
+
+Design, for the owner's review, nothing built: [sessions/canvas-front-door.md](sessions/canvas-front-door.md). In short: Sub0Canvas's viewer becomes the shell,
+Squad an extension of it and the provider behind it, and Squad's data are layers; following needs a new activity record; the task graph is the `orchestration`
+layer drawn by a generic graph view, in the run's one store rather than a partition of its own. The first slice follows a forked worker with scripted agents. The
+decisions only the owner can make are its section 11.
+
 ## The canvas gives what is asked for; agents query, delegate and push back (owner, 2026-12-01)
 
 > Lets include this into the Canvas backbone work plan - lets stop the current run and make the planned changes as the agent shall use the unified workflow at
