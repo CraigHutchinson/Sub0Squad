@@ -222,14 +222,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         tracedUpTo = convo.size();
         // The turn streams: what the model has written so far is in live.txt (the portal appends it to the transcript) until the turn ends.
         const fs::path livePath = attemptDir / "live.txt";
-        writeFile(livePath, "(turn " + std::to_string(turn) + " sent; waiting for the first token)\n");
-        bool liveStarted = false, inReasoning = false;
-        const DeltaSink liveSink = [&](std::string_view content, std::string_view reasoning) {
-            std::ofstream o(livePath, std::ios::app | std::ios::binary);   // streamed in pieces as tokens arrive
-            if (!liveStarted) { o.close(); writeFile(livePath, ""); o.open(livePath, std::ios::app | std::ios::binary); liveStarted = true; }
-            if (!reasoning.empty()) { if (!inReasoning) { o << "[thinking]\n"; inReasoning = true; } o << reasoning; }
-            if (!content.empty()) { if (inReasoning) { o << "\n[answer]\n"; inReasoning = false; } o << content; }
-        };
+        const DeltaSink liveSink = agent::liveReplySink(livePath, "(turn " + std::to_string(turn) + " sent; waiting for the first token)");
         // Early abort (row 34): the reply is judged while it streams and cancelled when it is going wrong in a known way (twice at most per attempt).
         Runaway runaway;
         const StreamGuard guard = [&](const std::string& soFar) { runaway = detectRunaway(partialEdit + soFar, currentFiles); return static_cast<bool>(runaway); };

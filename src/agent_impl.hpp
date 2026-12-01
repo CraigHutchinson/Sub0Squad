@@ -52,6 +52,9 @@ struct Parsed { std::map<std::string, std::string> files; std::size_t rejectedCh
 [[nodiscard]] std::set<std::string> closure(const Plan& plan, const std::string& id);
 /// How an edit-style reply is written (the text the repair prompts end with).
 extern const char* const kEditSyntax;
+/// The reply as it streams, for a watcher: `path` holds `waiting` until the first token, then the thinking and the answer, each marked, as they arrive. The
+/// caller removes the file when the call ends. One writer for every role that is watched, so that none is left showing only half of what it writes.
+[[nodiscard]] DeltaSink liveReplySink(std::filesystem::path path, const std::string& waiting);
 /// The work card as the worker reads it. Counts the tests it showed.
 [[nodiscard]] std::string buildCard(const std::filesystem::path& dir, const Plan& plan, const WorkItem& item, const std::string& itemId, const std::string& treatment, long& testCount);
 

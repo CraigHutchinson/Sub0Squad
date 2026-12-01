@@ -10,8 +10,11 @@
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/planner.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -322,6 +325,32 @@ int main()
             CHECK(again.find("cut off") != std::string::npos);
             for (const char* squeeze : {"make the plan smaller", "fewer or shorter"}) CHECK(again.find(squeeze) == std::string::npos);
         }
+    }
+    {   // A planner's reply is visible while it is written, its thinking included, and so is the transcript the portal shows it under (a reasoning model
+        // thought for minutes and "watch live" opened an empty file).
+        const fs::path d = makeTempDir("planner-live");
+        fake::Reply slow{good};
+        slow.reasoning = "THINKING-ABOUT-THE-SPLIT " + std::string(600, 'x');
+        slow.pauseMs = 25;
+        fake::Engine engine({slow});
+        std::atomic<bool> done{false};
+        bool sawThinking = false, sawTranscript = false;
+        std::thread watcher([&] {
+            while (!done) {
+                const std::string live = slurp(d / "planner" / "live.txt");
+                if (live.find("[thinking]") != std::string::npos && live.find("THINKING-ABOUT-THE-SPLIT") != std::string::npos) {
+                    sawThinking = true;
+                    sawTranscript = sawTranscript || slurp(d / "planner" / "conversation.md").find("## System") != std::string::npos;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        });
+        CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
+        done = true;
+        watcher.join();
+        CHECK(sawThinking);
+        CHECK(sawTranscript);
+        CHECK(!fs::exists(d / "planner" / "live.txt"));
     }
     {   // A supplied plan is not re-planned (the engine is never called) but goes through the same mends and checks.
         const fs::path d = makeTempDir("planner-supplied");

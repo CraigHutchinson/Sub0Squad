@@ -396,9 +396,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const fs::path live = dir / "planner" / "live.txt";
         std::error_code ec;
         fs::create_directories(live.parent_path(), ec);
-        std::ofstream liveOut(live, std::ios::binary | std::ios::trunc);
-        auto reply = chatCompleteMessages(*engine, messages, budgetFor(turn, messages), std::min(timeoutSec, left), [&](std::string_view content, std::string_view) { liveOut << content << std::flush; });
-        liveOut.close();
+        writeFile(dir / "planner" / "conversation.md", conversation);   // as it stands before the call: a watcher reads the reply under it
+        auto reply = chatCompleteMessages(*engine, messages, budgetFor(turn, messages), std::min(timeoutSec, left), agent::liveReplySink(live, "(turn " + std::to_string(turn) + " sent; waiting for the first token)"));
         fs::remove(live, ec);
         if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
         promptTokens += reply->promptTokens; completionTokens += reply->completionTokens;
