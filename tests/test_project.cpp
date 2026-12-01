@@ -94,6 +94,12 @@ int main(int, char** argv)
         CHECK(field(wfStatus(sq, wf), "state") == "awaiting-plan");
         CHECK(sq.cli({"project", "cancel", wf}).exitCode == 0);
         CHECK(field(wfStatus(sq, wf), "state") == "cancelled");
+        // GW7a: waiting on a workflow the daemon does not know fails at once and names the ones it does (it used to wait the whole timeout).
+        const auto began = std::chrono::steady_clock::now();
+        const Result unknown = sq.cli({"project", "wait", "w-999999", "--timeout", "60"}, true);
+        CHECK(unknown.exitCode == 2);
+        CHECK(unknown.out.find("w-999999") != std::string::npos && unknown.out.find("unknown workflow") != std::string::npos && unknown.out.find(wf) != std::string::npos);
+        CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(20));
     }
 
     { // Cancel mid-flight: every job is cancelled, the workflow is cancelled, nothing is left running.

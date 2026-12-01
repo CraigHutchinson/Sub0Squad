@@ -80,6 +80,13 @@ T0_PROCESS_PROFILE=legacy SUB0SQUAD_ISSUE_LAYER=1 T0_EXE="<build>/sub0squad.exe"
   bash validation/tiers/run_t0.sh . "${engine%,slots=2},slots=1" 1 compile-typo fix-two-bugs undeclared-member half-written
 ```
 
+## Running one request
+
+`scripts/run-request.sh NAME REQUEST-FILE [TIMEOUT] [PROCESS]` runs a request verbatim from a file through the squad on the local engine and waits for it. The state is
+`out/runs/NAME` (a name is never reused), the engine is queried only, nothing is pushed, and a run still going when the wait ends keeps running: the script says how
+to cancel it. The engine, its URL, the portal port and the reply limit come from `SUB0SQUAD_ENGINE`, `SUB0SQUAD_ENGINE_URL`, `SUB0SQUAD_PORTAL_PORT` and
+`SUB0SQUAD_MAX_TOKENS`; the defaults are the local engine of [RESUME.md](RESUME.md) section 5. A long run is the owner's decision (docs/PROJECT.md); a small sandbox request is not.
+
 ## Tests and benchmarks
 
 ```sh

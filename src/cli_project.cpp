@@ -183,6 +183,20 @@ bool workflowTerminal(const std::string& statusText, const std::string& id, std:
 }
 
 
+/// The workflow ids a status text names (`"id":"w-000001"`; an item's id never starts `w-` followed by digits), in order, once each.
+std::vector<std::string> knownWorkflowIds(const std::string& statusText)
+{
+    std::vector<std::string> ids;
+    const std::string key = "\"id\":\"w-";
+    for (auto at = statusText.find(key); at != std::string::npos; at = statusText.find(key, at + key.size())) {
+        const auto start = at + 6, end = statusText.find('"', start);
+        if (end == std::string::npos) break;
+        const std::string id = statusText.substr(start, end - start);
+        if (id.size() > 2 && id.find_first_not_of("0123456789", 2) == std::string::npos && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+    }
+    return ids;
+}
+
 int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
 {
     for (int i = from; i < argc; ++i) {
@@ -404,6 +418,13 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
             const std::string text = workflowStatusAnyway(paths, id, offline);
             std::string state;
             if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text); return state == "succeeded" ? 0 : 1; }
+            if (!text.empty() && text.find("\"id\":\"" + id + "\"") == std::string::npos) {   // GW7a: never wait the whole timeout for a workflow nobody has
+                std::string known;
+                bool allOffline = false;
+                for (const auto& k : knownWorkflowIds(workflowStatusAnyway(paths, "", allOffline))) known += (known.empty() ? "" : ", ") + k;
+                std::fprintf(stderr, "unknown workflow '%s': the known ones are %s\n", id.c_str(), known.empty() ? "none" : known.c_str());
+                return 2;
+            }
             if (std::chrono::steady_clock::now() >= deadline) { std::fprintf(stderr, "timed out waiting for the workflow (it keeps running)\n"); return 124; }
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
