@@ -7,6 +7,12 @@ work](../BACKLOG.md#planning-adds-detail-by-dividing-the-work-owner-2026-12-01).
 
 ## Owner's clarification after this design was written (2026-12-01): read this first
 
+**Possible major rework, to settle before anything here is built** (the full entry is in [../BACKLOG.md](../BACKLOG.md), "the plan as a prose layer on the
+canvas"). It questions this design's JSON `plan-2` and `plan-3` forms:
+
+> The gap in the planning could be the json plan notation - this was prior to the Sub0Canvas backbone and ideally the planning is a prose/plan layer on the
+> canvas instead of a fixed json. Ensure this is included on the follow up as its a potential major reworking that is needed.
+
 **And, the same day, wider than planning** (the full entry is in [../BACKLOG.md](../BACKLOG.md), "One way of working for every discipline"):
 
 > The sample delegation/split workflows should apply for all disciplines - so a coherant strategy should be found that works across

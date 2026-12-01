@@ -80,6 +80,25 @@ delegation-grain lever, ownership, recorded deficiencies, the arbitrator and esc
 [sessions/plan-decomposition.md](sessions/plan-decomposition.md) and [sessions/living-delivery.md](sessions/living-delivery.md), which need one design above
 them; not yet written.
 
+## Follow-up, potentially a major rework: the plan as a prose layer on the canvas, not fixed JSON (owner, 2026-12-01)
+
+> The gap in the planning could be the json plan notation - this was prior to the Sub0Canvas backbone and ideally the planning is a prose/plan layer on the
+> canvas instead of a fixed json. Ensure this is included on the follow up as its a potential major reworking that is needed.
+
+**Part of the same follow-up** as the two entries on one way of working and on dividing the plan: settle this first in that design, because how a plan is
+folded, split and kept coherent depends on what a plan is.
+* **Today:** the plan is one `plan-2` JSON object (`include/sub0squad/plan.hpp`), included by 19 files under `src/` and `include/`; the planner, checks,
+  executors, harnesses, replay and daemon read it. It was designed before Sub0Canvas became the backbone.
+* **Seen in the first local run:** in the failed first attempt, replies were refused as incomplete JSON or an unclosed string, and edits were against line
+  numbers of one laid-out JSON document. The stubs already had to leave the JSON as plain file blocks. That the JSON notation CAUSES the planning gap is the
+  owner's hypothesis, not yet tested; the same attempt also hit the planner's own reply limits.
+* **To settle (proposed questions):** which facts the machine still needs typed (items, owners, dependencies, gates, files) and whether they are read from
+  the canvas layer's blocks, anchors and links rather than written by the model as JSON; how the layer folds and splits; how the architect keeps it
+  coherent; what Sub0Canvas must provide (changes are made there first); and an A/B against the JSON plan on the same seeds. No legacy: once the layer wins,
+  the JSON form is removed.
+* **Related:** [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md); [sessions/living-delivery.md](sessions/living-delivery.md)
+  section 6 (canvas layers); plan-decomposition's optional model-written `plan-3` JSON facts are superseded if this is taken.
+
 ## Planning adds detail by dividing the work (owner, 2026-12-01)
 
 With the parallelism theme. A planner turn of the 2026-12-01 browser OS run was sent back with "the plan is 16437 bytes; keep it under 16000 (short cards,
