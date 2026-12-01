@@ -28,7 +28,7 @@ coverage` reports is found by file name, not by a record. None blocks the next s
 
 ## 4. Redundancy
 
-* Three canvas-events-1 header writers become one in the library (D1): done for the file log and Squad; the mock squad consumer still builds its own.
+* Three canvas-events-1 header writers become one in the library (D1): done for the file log and Squad; the mock squad uses it too.
 * Two readers of the work graph (status JSON, layer) become one (D2), after the agreement test.
 
 ## 5. Ordered plan
@@ -48,6 +48,6 @@ None open: each point above is settled by the existing backbone plan or by the e
 | Wave | State |
 |---|---|
 | Section 3 fixes | done |
-| 1 | done for the library, the file log and Squad (`eventsHeaderLine`, Sub0Canvas 9d9bbd0, pin moved); the mock squad's own copy is left |
+| 1 | done for the library, the file log and Squad (`eventsHeaderLine`, Sub0Canvas 9d9bbd0, pin moved); the mock squad uses it too |
 | 2 | half: `readOrchestrationLayer` (the consumer half, through a Store) and its agreement check in `test_workflow` are done; the portal reading the layer is not |
 | 3 | not started |
