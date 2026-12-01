@@ -241,9 +241,7 @@ void persistCanvas(const Canvas& canvas, const fs::path& attemptDir)
 {
     (void)writeFile(attemptDir / "canvas.json", canvas.logJson() + "\n");
     for (const auto& path : canvas.paths()) {   // every revision is kept, so any of them can be restored or compared afterwards
-        std::string flat = path;
-        for (char& c : flat) if (c == '/') c = '_';
-        (void)writeFile(attemptDir / "canvas" / (flat + ".r" + std::to_string(canvas.revision(path))), canvas.text(path));
+        (void)writeFile(attemptDir / "canvas" / revisionFileName(path, canvas.revision(path)), canvas.text(path));
     }
 }
 
@@ -415,6 +413,11 @@ int runCanvasAttempt(const AttemptContext& a)
     const bool issueLayer = issueMode != 0;
     const auto inlineIssues = static_cast<std::size_t>(envInt("SUB0SQUAD_ISSUE_INLINE", 3));
     BlockIndex blockIndex;
+    // What the attempt's earlier `layers/turn-N.json` files already hold: each file carries only the events since the one before and each text once
+    // (docs/LAYERED_DOCUMENT.md). `...Before` is that state as the newest file found it: a second verdict in one turn rewrites that file and starts from there.
+    std::size_t eventsCarried = 0, eventsBefore = 0;
+    std::set<std::string> textsCarried, textsBefore;
+    int layerTurn = -1;
     std::vector<LayerItem> issues;
     int issueReads = 0;
     int layerShown = 0, layerPassed = 0;   // failing verdicts shown through the layer, and those adaptive mode left as the gate's text
@@ -431,7 +434,24 @@ int runCanvasAttempt(const AttemptContext& a)
         issues = parseIssues(all.empty() ? text : all, blockIndex, testSources);
         std::map<std::string, int> revisions;
         for (const auto& path : canvas.paths()) revisions[path] = canvas.revision(path);
-        (void)writeFile(attemptDir / "layers" / ("turn-" + std::to_string(calls) + ".json"), layeredJson(calls, canvas.files(), revisions, blockIndex, {{"issues", issues}}) + "\n");
+        if (calls == layerTurn) {
+            eventsCarried = eventsBefore;
+            textsCarried = textsBefore;
+        } else {
+            layerTurn = calls;
+            eventsBefore = eventsCarried;
+            textsBefore = textsCarried;
+        }
+        SnapshotSpec snapshot;
+        snapshot.turn = calls;
+        snapshot.files = canvas.files();
+        snapshot.revisions = revisions;
+        snapshot.layers = {{"issues", issues}};
+        snapshot.layerMeta = {{"issues", issuesLayerMeta()}};
+        snapshot.eventsFrom = eventsCarried;
+        snapshot.textsCarried = &textsCarried;
+        (void)writeFile(attemptDir / "layers" / ("turn-" + std::to_string(calls) + ".json"), layeredJson(snapshot, blockIndex) + "\n");
+        eventsCarried = blockIndex.events().size();
         if (issues.empty()) return clip(text, clipAt);
         if (issueMode == 2 && text.size() <= clipAt && issues.size() <= kAdaptiveIssues) { ++layerPassed; return text; }   // it fits: sent unchanged
         ++layerShown;

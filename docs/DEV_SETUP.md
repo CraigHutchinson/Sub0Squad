@@ -47,20 +47,21 @@ project; update with `git -C <dir> pull`.
 for desktop-launched apps after a re-login), and on Windows `CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm` is a user-level variable, so every
 build directory, worktree and CPM project shares one download. It lives outside any repository on purpose: a cache under `out/` is lost to a
 clean build and has to be filled again in every worktree. CPM downloads what is missing into it. It matters most when Boost's CMake tarball (about 102 MiB) is added in M3/M5; today it
-holds simdjson and the pinned Sub0 libraries from a pinned-only build.
-
-## Pinned-only build check (no local overrides)
-
-```sh
-env $(env | grep -o '^CPM_Sub0[A-Za-z]*_SOURCE' | sed 's/^/-u /') cmake -S . -B out/build/pinned -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
-```
-(then build and `ctest` with the same `env -u ...` prefix). Verified 2026-11-09: configures, builds and passes with the pins.
+holds simdjson and any Sub0 library a build fetched without an override.
 
 ## Pin policy
 
-Use the **latest release or default-branch head** of every dependency, recorded as an exact commit with its date. Checked
-2026-11-09: Sub0Pipeline `3d11ffe`, Sub0Pub `504d772`, Sub0Math `1d20313` are the heads of `main`; simdjson v5.1.1; CPM.cmake 0.43.2;
-Boost 1.92.0 to be pinned when first used. Bump deliberately, one dependency per commit.
+During development (owner, 2026-12-01) the Sub0 libraries follow `main` and Version.cmake `master`, so a fresh build verifies against the latest; a release
+pins tags. Third-party code (simdjson, CPM.cmake, Boost) stays on an exact revision, bumped deliberately. Two traps:
+
+* `CPM_SOURCE_CACHE` keeps the first download of a branch for good. For the latest `main`, configure a **new** build directory with `CPM_SOURCE_CACHE` and
+  every `CPM_<Name>_SOURCE` cleared (the command below).
+* A result built from `main` is reproducible only with the revisions it used: record them with any measurement
+  (`git -C <build>/_deps/<name>-src rev-parse --short HEAD`).
+
+```sh
+env $(env | grep -oE '^CPM_[A-Za-z0-9._]+' | sed 's/^/-u /') cmake -S . -B out/build/latest -G Ninja -DCMAKE_BUILD_TYPE=Release
+```
 
 ## Tests and benchmarks
 

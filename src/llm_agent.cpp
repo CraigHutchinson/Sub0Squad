@@ -321,8 +321,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             for (const auto& [path, text] : parsed.files)
                 if (text.find("<<<<<<< SEARCH") != std::string::npos) asEdits += "=== EDIT: " + path + " ===\n" + text + "\n=== END EDIT ===\n";
             if (!asEdits.empty()) {
-                std::string conflictError;
-                if (auto merged = applyEdits(asEdits, currentFiles, allowed, conflictError)) {
+                if (auto merged = applyEdits(asEdits, currentFiles, allowed)) {
                     for (auto it = parsed.files.begin(); it != parsed.files.end();) { if (it->second.find("<<<<<<< SEARCH") != std::string::npos) it = parsed.files.erase(it); else ++it; }
                     for (const auto& [path, text] : *merged) if (!parsed.files.count(path)) parsed.files[path] = text;
                     std::printf("turn %d: edit markers inside a file block were read as edits\n", turn);

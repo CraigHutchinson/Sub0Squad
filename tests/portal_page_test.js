@@ -141,10 +141,10 @@ const shown = () => all.map((e) => e.innerHTML + '\n' + e.textContent).join('\n'
   // The canvas view: the newest attempt of the running item, its file at the latest revision, the lines that revision changed marked, the log newest
   // first, the turn in flight, and text from the document escaped.
   const dir = 'items/dev-app/attempt-2';
-  answers['/api/files'] = JSON.stringify({ sandbox: '/x', deliverables: null, files: ['items/dev-app/attempt-1/canvas.json', dir + '/canvas.json', dir + '/canvas/src_main.cpp.r1', dir + '/canvas/src_main.cpp.r2', dir + '/conversation.md'].map((p) => ({ p, s: 10 })) });
+  answers['/api/files'] = JSON.stringify({ sandbox: '/x', deliverables: null, files: ['items/dev-app/attempt-1/canvas.json', dir + '/canvas.json', dir + '/canvas/src%2Fmain.cpp.r1', dir + '/canvas/src%2Fmain.cpp.r2', dir + '/conversation.md'].map((p) => ({ p, s: 10 })) });
   fileAnswers[dir + '/canvas.json'] = JSON.stringify({ files: { 'src/main.cpp': 2 }, log: [{ path: 'src/main.cpp', by: 'harness', revision: 2, base: 1, from: 1, to: 3, delta: 1 }] });   // a whole-file replacement
-  fileAnswers[dir + '/canvas/src_main.cpp.r1'] = ['int main()', '{', '}', ''].join('\n');
-  fileAnswers[dir + '/canvas/src_main.cpp.r2'] = ['int main()', '{', '    return 0; // <b>not markup</b>', '}', ''].join('\n');
+  fileAnswers[dir + '/canvas/src%2Fmain.cpp.r1'] = ['int main()', '{', '}', ''].join('\n');
+  fileAnswers[dir + '/canvas/src%2Fmain.cpp.r2'] = ['int main()', '{', '    return 0; // <b>not markup</b>', '}', ''].join('\n');
   fileAnswers[dir + '/live.txt'] = 'streaming the next edit';
   const running = JSON.parse(stateText);
   running.workflows.workflows[running.workflows.workflows.length - 1].items.find((i) => i.id === 'dev-app').status = 'running';

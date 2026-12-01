@@ -34,6 +34,14 @@ Next here: measure the layer where it acts (off against adaptive on bugs-10 and 
 summary alone), in [BACKLOG.md](BACKLOG.md). The sections below are as written at the time; paths such as `src/doc_layers.cpp` in "Slice 1 as built"
 are now `lib/src/doc_layers.cpp` in Sub0Canvas.
 
+## What `layers/` holds (Sub0Canvas v0.5.0 on)
+
+`layers/turn-N.json` is one `layered-doc-1` snapshot. It carries only the block events since the file before it, and each file text once per attempt, in a
+`texts` table by content id: **read an attempt's turn files in order**. A second verdict in one turn rewrites that turn's file with the same starting point.
+Revision files are `canvas/<path, % as %25 and / as %2F>.rN`. Attempts written before 2026-12-01 (pin `v0.3.0`) have the older shape and `_` names: the
+current viewer does not open them, and a fork does not restore sections from them. Issue item keys are derived differently: do not compare a stored key
+across the two pins.
+
 ## Slice 1 as built
 
 * `BlockIndex` (ids, reconciliation, history, JSON) and the issues layer (`parseIssues`, `layerSummary`, `layerDetail`, `layerFocus`, `parseIssueReads`,

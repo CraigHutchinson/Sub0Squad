@@ -65,8 +65,8 @@ int main()
         }
         const std::string log = slurp(attemptDir(d, 2) / "canvas.json");
         CHECK(log.find("\"calc/engine.py\":2") != std::string::npos && log.find("\"by\":\"dev-engine\"") != std::string::npos);
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc_engine.py.r1"), bad);    // every revision is kept
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc_engine.py.r2"), ref);
+        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r1"), bad);    // every revision is kept
+        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r2"), ref);
         const std::string stats = slurp(attemptDir(d, 2) / "agent.json");
         CHECK(stats.find("\"selfcheck\":true") != std::string::npos && stats.find("\"commits\":1") != std::string::npos && stats.find("\"refused\":0") != std::string::npos);
     }
@@ -231,7 +231,7 @@ int main()
             CHECK(rq[1].last().find("(revision 3,") != std::string::npos);          // 1 draft, 2 the worse edit, 3 the revert
             CHECK(rq[1].last().find("return 0.0") == std::string::npos);
         }
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc_engine.py.r3"), bad);
+        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r3"), bad);
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reverted\":1") != std::string::npos);
         CHECK(slurp(attemptDir(d, 2) / "canvas.json").find("\"by\":\"harness\"") != std::string::npos);   // the log says who changed what
     }

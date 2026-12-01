@@ -18,6 +18,7 @@
 #include "json_util.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/contract.hpp"
+#include "sub0squad/doc_layers.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/mends.hpp"
@@ -497,12 +498,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
         // Sections an earlier assembly removed because nobody called them: with a new caller they may be needed, so their last committed text comes back
         // (from the canvas history the attempt kept); assembly removes them again if they are still uncalled.
         std::vector<std::string> restored;
-        std::string flat = path;
-        for (char& c : flat) if (c == '/') c = '_';
         for (auto& s : res.sections) {
             if (!s.removed || s.file != path) continue;
             for (int rev = 400; rev >= 1; --rev) {
-                const std::string old = slurp(before / "canvas" / (flat + ".r" + std::to_string(rev)));
+                const std::string old = slurp(before / "canvas" / revisionFileName(path, rev));
                 if (old.empty()) continue;
                 const std::string fn = functionText(old, path, s.symbol);
                 if (fn.empty() || fn.find("not implemented: " + s.name) != std::string::npos) continue;

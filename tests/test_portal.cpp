@@ -28,6 +28,8 @@ int main()
         CHECK_EQ(urlDecode("a%20b+c%2Fd%zz"), std::string("a b c/d%zz"));
         CHECK_EQ(queryParam("/api/file?wf=w-000001&p=items%2Fa%2Fgate.txt", "p"), std::string("items/a/gate.txt"));
         CHECK_EQ(queryParam("/api/file?wf=w-000001&p=x", "wf"), std::string("w-000001"));
+        // A canvas revision's file name holds a literal %2F: the page encodes it again and the server decodes once.
+        CHECK_EQ(queryParam("/api/file?wf=w-000001&p=items%2Fa%2Fcanvas%2Fsrc%252Fcalc.cpp.r1", "p"), std::string("items/a/canvas/src%2Fcalc.cpp.r1"));
         CHECK(queryParam("/api/file?wf=w-000001", "p").empty() && queryParam("/api/file", "p").empty());
         CHECK_EQ(std::string(mimeOf("a/b.mjs")), std::string("text/javascript; charset=utf-8"));
         CHECK_EQ(std::string(mimeOf("gate.txt")), std::string("text/plain; charset=utf-8"));

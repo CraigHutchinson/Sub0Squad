@@ -422,7 +422,7 @@ function drawDrawer(){
 }
 // ================= canvas viewer =================
 // The shared document an item's worker edits (the canvas and fork executors). Each attempt keeps `canvas.json` (each file's revision count and the
-// log of who changed which lines) and `canvas/<path, / as _>.rN` (the text of every revision) in its directory, rewritten at every commit. The view
+// log of who changed which lines) and `canvas/<path, % as %25 and / as %2F>.rN` (the text of every revision) in its directory, rewritten at every commit. The view
 // re-reads the log every second, shows one file at one revision with the lines that revision changed marked, the log newest first, and the turn in
 // flight: `live.txt` (the canvas worker's streaming turn) and links to the transcripts (one per section for the fork).
 let view='overview';
@@ -492,7 +492,7 @@ function autoPick(list){
 async function sandboxText(wf,p,tail){
   const r=await fetch(portalUrl('/api/file?wf='+encodeURIComponent(wf)+'&p='+encodeURIComponent(p)+(tail?'&tail='+tail:'')),{cache:'no-store'});
   return r.ok?await r.text():null}
-const revPath=(dir,file,rev)=>dir+'/canvas/'+file.replace(/\//g,'_')+'.r'+rev;
+const revPath=(dir,file,rev)=>dir+'/canvas/'+file.replace(/%/g,'%25').replace(/\//g,'%2F')+'.r'+rev;   // sub0canvas::revisionFileName
 async function tickCanvas(){
   if(view!=='canvas'||document.hidden||busy.canvas)return;const wf=currentWf();if(!wf)return;busy.canvas=true;
   try{

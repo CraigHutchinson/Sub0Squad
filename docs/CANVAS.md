@@ -110,7 +110,7 @@ Three **executors** run an item (`WorkflowSpec.executor`, `--executor session|ca
    overlap, an unknown function, a file the item does not own, a block that names no form) refuses the WHOLE reply with the reason; the document is untouched.
 4. **Commit gate:** the harness precheck (`Harness::precheck`: `-fsyntax-only` for C++, `ast.parse` for Python, `node --check` for JavaScript) runs over the
    scratch copy. A failure refuses the transaction and returns the located error in the same turn. The first three refusals of an attempt cost no repair turn.
-5. A commit is a new revision (kept on disk: `attempt-N/canvas/<file>.rK`, log in `canvas.json` with who changed which lines), then the item's tests run.
+5. A commit is a new revision (kept on disk: `attempt-N/canvas/<file>.rK`, the file's path written flat by the library's `revisionFileName`: `%` as `%25`, `/` as `%2F`; log in `canvas.json` with who changed which lines), then the item's tests run.
 6. **A commit that makes more tests fail than the best revision is reverted** (as a new revision by `harness`) and the worker is told what its change broke.
    "Never discard progress" ([WORK_GRAPH.md](https://github.com/CraigHutchinson/Sub0Squad/blob/96a17c925fb82feff086fc5106bc0a79915be3e8/docs/WORK_GRAPH.md) (archived) section 22) is now a property of the document, not of the prompt.
 7. **Reads are bounded:** two read-only replies are answered free; from the third each costs a turn; the answer to the second says the next reply must be an
