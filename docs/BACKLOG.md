@@ -36,11 +36,12 @@ harness asks for already returns the right starting values, so no test that keep
 rules, and fail the same way on a different, allowed implementation; two attempts were lost to reads that were never answered; and the card rewriter was
 given no failure evidence. Groundwork GW18 to GW20.
 
-**What exists today** (read from the source):
-* The `CONCERN` block exists only under `--stance specialist`, which is off by default; this run used the baseline, so no worker was told of it.
-* Even then it is one-way. It is appended to the attempt's `concerns.md`, and the only other reader found is `sub0squad replay`, which counts and points at
-  it. The workflow, the daemon, the planner and the portal do not read it. The acknowledgement tells the worker it is "recorded for the owner of what you
-  questioned"; nothing delivers it to that owner.
+**What existed then** (read from the source):
+* The `CONCERN` block was told only under `--stance specialist`, which is off by default; this run used the baseline, so no worker was told of it. **Changed since
+  (GW17a):** every stance but `closed` now tells every worker how to push back.
+* It is still one-way. It is appended to the attempt's `concerns.md`, and the only other reader found is `sub0squad replay`, which counts and points at
+  it. The workflow, the daemon, the planner and the portal do not read it. The acknowledgement told the worker it was "recorded for the owner of what you
+  questioned", which nothing did; it now says only that the concern is recorded with the attempt.
 * The workflow has request records (`raiseRequest`, answered by a person) that a worker's request could travel on.
 
 ## The one plan for the 2026-12-01 concerns: the unified workflow

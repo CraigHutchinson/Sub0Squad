@@ -111,7 +111,7 @@ int main()
         CHECK(rq.size() == 3 && rq[2].last().find("MUST be an edit") != std::string::npos);
     }
     // ---- the stance and the CONCERN channel (stance.hpp, docs/EXPERIMENTS.md E1) ----
-    {   // Baseline: the system block is the wording of every earlier run, and says nothing of concerns.
+    {   // Baseline: the earlier wording, and the worker is told openly how to push back (the reply format allows the block first).
         const fs::path d = workflow("agent-stance-baseline");
         fake::Engine engine({{fileBlock(ref)}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1)), 0);
@@ -119,8 +119,17 @@ int main()
         const std::string system = rq.empty() || rq[0].messages.empty() ? std::string{} : rq[0].messages[0].second;
         CHECK(system.find("You are the developer on a small software squad: you own one small, focused piece of a whole solution.") != std::string::npos);
         CHECK(system.find("Implement the contract so that the provided tests pass.") != std::string::npos);
-        CHECK(system.find("CONCERN") == std::string::npos);
+        CHECK(system.find("=== CONCERN: <kind> ===") != std::string::npos);
+        CHECK(system.find("a CONCERN block, described below, may come first") != std::string::npos);
         CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"stance\":\"baseline\",\"concerns\":0") != std::string::npos);
+    }
+    {   // `closed`: the system block of every run up to 2026-12-01, which says nothing of concerns.
+        const fs::path d = workflow("agent-stance-closed");
+        fake::Engine engine({{fileBlock(ref)}});
+        CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 2, {"--stance", "closed"})), 0);
+        const auto rq = engine.requests();
+        const std::string system = rq.empty() || rq[0].messages.empty() ? std::string{} : rq[0].messages[0].second;
+        CHECK(!system.empty() && system.find("CONCERN") == std::string::npos);
     }
     {   // Specialist: the assignment and standing are stated; a concern before the file is recorded and the file still counts.
         const fs::path d = workflow("agent-stance-concern");
@@ -144,7 +153,7 @@ int main()
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 0, {"--stance", "specialist"})), 0);
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(2));
         const auto rq = engine.requests();
-        CHECK(rq.size() == 2 && rq[1].last().find("recorded for the owner of what you questioned") != std::string::npos);
+        CHECK(rq.size() == 2 && rq[1].last().find("recorded with this attempt") != std::string::npos);
         CHECK(rq.size() == 2 && rq[1].last().find("(underspecified)") != std::string::npos);
     }
     {   // An unknown stance is a usage error, before any engine call.

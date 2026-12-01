@@ -29,6 +29,9 @@ static std::vector<std::string> canvasArgsCtx(const fs::path& d, const fake::Eng
     for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--engine") a[i + 1] = e.profile(ctx);
     return a;
 }
+// A window sized so that a test's point is about what is shown and what is folded: 8,192 tokens, and the room the system block's push-back text takes
+// (it comes out of the view, character for character).
+static constexpr int kSmallWindow = 8192 + 300;
 static std::string between(const std::string& s, const std::string& from, const std::string& to)
 {
     const auto a = s.find(from);
@@ -184,7 +187,7 @@ int main()
         failedAttempt(d, 1, bad);
         const std::string wrong = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n                v = v * d  # still wrong\n=== END EDIT ===\n";
         fake::Engine engine({{wrong}, {fixByLine}});
-        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+        CHECK_EQ(runLlmAgent(canvasArgsCtx(d, engine, 2, 1, kSmallWindow)), 0);
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
@@ -305,7 +308,7 @@ int main()
         failedAttempt(d, 1, big);
         const std::string line150 = lines(big)[149];   // a read returns at most 160 lines per region (its header says which): 150 fit
         fake::Engine engine({{std::string{"=== READ: "} + kFile + " LINES 1-150 ===\n"}, {fixByLine}});
-        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 0)), 0);
+        CHECK_EQ(runLlmAgent(canvasArgsCtx(d, engine, 2, 0, kSmallWindow)), 0);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
         if (rq.size() == 2) {
@@ -602,7 +605,7 @@ int main()
         failedAttempt(d, 1, bad);
         const std::string stillWrong = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n                v = v * d  # still wrong\n=== END EDIT ===\n";
         fake::Engine engine({{stillWrong + "=== FILE: calc/other.py ===\nx = 1\n=== END FILE ===\n"}, {fixByLine}});
-        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+        CHECK_EQ(runLlmAgent(canvasArgsCtx(d, engine, 2, 1, kSmallWindow)), 0);
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));

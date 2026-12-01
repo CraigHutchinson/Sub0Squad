@@ -103,7 +103,7 @@ std::string forkSystemBlock(const std::string& persona, const std::string& brief
 {
     std::string s = "You write ONE function of a file that several workers are writing at the same time. You are shown the file with line numbers (`N| text`; the numbers are not "
                     "part of the file): every function is declared, and a function that is not written yet has a body that only raises `not implemented: <name>`. ";
-    s += stance == "specialist" ? "Reply with exactly one edit block (a CONCERN block, described below, may come before it) and nothing else (no explanations, no markdown fences):\n"
+    s += stance != "closed" ? "Reply with exactly one edit block (a CONCERN block, described below, may come before it) and nothing else (no explanations, no markdown fences):\n"
                                 : "Reply with exactly one block and nothing else (no explanations, no markdown fences):\n";
     s += "=== EDIT: <path> SYMBOL <function name> ===\n<your function: its declaration, then its body>\n=== END EDIT ===\n"
          "Rules. The declaration is fixed: the harness keeps the one in the file whatever you write, so do not change the name, the parameters or the return type. "

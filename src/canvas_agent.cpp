@@ -120,7 +120,7 @@ void useVisibleRangePrompt(std::string& system)
 std::string canvasSystemBlock(const std::string& persona, const std::string& brief, const std::string& stance)
 {
     std::string s = kCanvasSyntax;
-    if (stance == "specialist") s += "(A CONCERN block, described below, may come before the transaction.)\n";
+    if (stance != "closed") s += "(A CONCERN block, described below, may come before the transaction.)\n";
     if (!brief.empty()) s += brief + "\n";
     if (persona == "tester") s += "Derive each assertion from the stated contract. Use documented invalid inputs when testing exceptions. "
                                   "For behavior the contract leaves open, inspect the relevant implementation before choosing an expectation.\n";

@@ -13,7 +13,7 @@ experiment ([EXPERIMENTS.md](EXPERIMENTS.md)): it ships behind a switch, off, an
 | **card** | the assignment as the worker reads it: task, files, context, contract, acceptance, worked examples, provided files, notes |
 | **contract** | the exact interface and behaviour the piece must have; other pieces depend on it |
 | **worked example** | `input = exact result`: a fact both the tests and the code are checked against |
-| **concern** | a worker's objection or question, raised in a `=== CONCERN: kind ===` block, recorded for the owner of what it questions |
+| **concern** | a worker's objection or question, raised in a `=== CONCERN: kind ===` block, recorded with the attempt |
 | **delegate** | to propose that part of an assignment belongs to another piece or should be split off (a `too-big` or `missing` concern naming the part) |
 | **harness** | the code that checks every result (compile, tests); a claim in a reply counts only once the harness has checked it |
 
@@ -31,16 +31,29 @@ The card, the earlier draft and the gate's verdict go in the user message, rebui
 
 ## 3. Stances
 
-`--stance baseline|specialist` on `do`, `project submit`, `replay`, `scenario run`, `llm-agent`, `llm-fork` and `llm-planner`. The workflow spec records it.
+`--stance baseline|specialist|closed` on `do`, `project submit`, `replay`, `scenario run`, `llm-agent`, `llm-fork` and `llm-planner`. The workflow spec records it.
 
-**`baseline`** (the default; every real run so far):
+**`baseline`** (the default). The opening is the wording of every real run so far:
 
 > You are the developer on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done,
 > keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. Implement the
 > contract so that the provided tests pass.
 
-It calls the worker an expert but gives it no standing: the last sentence makes the tests the goal, and the reply format ("exactly this format and nothing
-else") leaves nowhere to object. The worker probe showed the cost: a worker that knew four test literals were wrong could only discard its objection
+Since 2026-12-01 it also says how to push back (owner: every flow is two-way), after "write only the files you are asked to write" and before the persona
+sentence; the reply format says the block may come first. The added text, for a tester (a developer's has no "As the tester" line):
+
+> You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card and the
+> contract) before your work, or alone if you cannot go on; never invent what is missing.
+> As the tester, you owe each fact of the contract a test or a CONCERN (missing: say what a test would need to see it).
+> (the CONCERN form and kinds, section 4)
+
+**`closed`** is the baseline of every run up to 2026-12-01: the same opening and persona sentence, nothing about objecting. It is the other arm for measuring
+what the added text does; **that has not been measured yet**, so nothing is claimed for it. What led to it: a tester that could not observe a promised behaviour
+reasoned its way to inventing a rule, with no stated way to ask ([sessions/unified-workflow.md](sessions/unified-workflow.md) 2.1). It costs about 250 tokens
+of system block, which on a small window comes out of the file view.
+
+The opening alone calls the worker an expert but gives it no standing: the last sentence makes the tests the goal, and the reply format ("exactly this format and nothing
+else") left nowhere to object. The worker probe showed the cost: a worker that knew four test literals were wrong could only discard its objection
 ([EXPERIMENTS.md](EXPERIMENTS.md) section 7).
 
 **`specialist`** (built 2026-11-16, off by default, experiment E1). For a piece (session and canvas executors):
@@ -80,7 +93,7 @@ What the wording does, item by item:
 
 ```
 === CONCERN: <kind> ===
-<what, where (the file and line, or the example), why, and what you propose>
+<what, where, why, your proposal>
 === END CONCERN ===
 ```
 
@@ -89,10 +102,10 @@ nobody owns), `too-big` (more than one piece: name the part to split off and del
 
 What the harness does with it (`takeConcerns`, `recordConcerns`): under every stance, concern blocks are taken out of a reply before it is parsed (they never
 break an edit or count as prose), appended to the attempt's `concerns.md`, noted in the conversation trace, counted in `agent.json` (`"concerns"`), the
-`agent.concerns` metric and `fork.json`, and shown by `replay`. A reply that holds only concerns is acknowledged ("recorded for the owner of what you questioned;
-nobody can answer during this attempt ... keep code that is right") and the first such reply costs no turn.
+`agent.concerns` metric and `fork.json`, and shown by `replay`. A reply that holds only concerns is acknowledged ("recorded with this attempt; no one can answer during the attempt ... keep code that is right")
+and the first such reply costs no turn.
 
-Not built yet (each waits on E1 showing that workers raise the right concerns): routing a concern to the owner of what it questions, a keeper that answers it
+**Nothing sends a concern to anyone yet**, and the texts say no more than that. Not built: routing a concern to the owner of what it questions, a keeper that answers it
 (accept, modify, reject with a reason), and the answer delivered back to the worker ([CONTEXT_AND_PLANNING.md](CONTEXT_AND_PLANNING.md) section 5); concern
 counts in the campaign report.
 
@@ -111,7 +124,8 @@ counts in the campaign report.
 1. Put the shared text before the varying text (cache), and the instruction that matters most last.
 2. One term per idea, as in section 1; the same words in every role's prompt.
 3. Every format a worker may reply in is parsed tolerantly, and every refusal names what was wrong and what to send instead.
-4. A new wording is a new value of a switch (a stance, a treatment), off by default; the old wording stays reproducible exactly (`test_stance` pins `baseline`).
+4. A new wording is a new value of a switch (a stance, a treatment), off by default; the old wording stays reproducible exactly (`test_stance` pins `closed`). The
+   push-back text is the exception to "off by default": the owner asked for every worker to be told, and the old wording is `closed`.
 5. Measure it: a fixture first (recorded replies, `test_agent`), then `replay` or `scenario run` on the same seeds, then a campaign; record the result in
    [EXPERIMENTS.md](EXPERIMENTS.md).
 

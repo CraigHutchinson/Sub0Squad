@@ -73,7 +73,7 @@ std::string draftView(const std::string& path, const std::string& text, const st
 std::string systemBlock(const std::string& persona, const std::string& brief, const std::string& stance)
 {
     // Persona-neutral text first (the same for every item, so the server's prompt cache shares it), the stance and persona last (stance.hpp).
-    std::string s = stance == "specialist"
+    std::string s = stance != "closed"
                         ? "Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other "
                           "explanations, no markdown fences):\n"
                         : "Reply with the complete content of every file you are asked for, in exactly this format and nothing else (no explanations, no markdown fences):\n";

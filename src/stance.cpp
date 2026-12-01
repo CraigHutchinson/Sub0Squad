@@ -9,7 +9,7 @@
 
 namespace sub0squad {
 
-bool isKnownStance(std::string_view stance) { return stance == "baseline" || stance == "specialist"; }
+bool isKnownStance(std::string_view stance) { return stance == "baseline" || stance == "specialist" || stance == "closed"; }
 
 const std::vector<std::string>& concernKinds()
 {
@@ -19,15 +19,24 @@ const std::vector<std::string>& concernKinds()
 
 std::string concernSyntax(std::string_view stance)
 {
-    if (stance != "specialist") return {};
-    return "A CONCERN, when you have one (before your work, or alone when you cannot go on):\n"
-           "=== CONCERN: <kind> ===\n<what, where (the file and line, or the example), why, and what you propose>\n=== END CONCERN ===\n"
-           "Kinds: wrong (false or infeasible), contradictory (two statements disagree, such as a test and the contract), underspecified (something you need is not "
-           "stated), missing (an interface or part nobody owns), too-big (more than one piece: name the part to split off and delegate), better-idea (a better design). "
-           "A concern is recorded for the owner of what you question; nobody answers it during this attempt, so after raising it carry on with everything you can do correctly.\n";
+    if (stance == "closed") return {};
+    return "=== CONCERN: <kind> ===\n<what, where, why, your proposal>\n=== END CONCERN ===\n"
+           "Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to "
+           "split off), better-idea (a better way). It is recorded with your attempt and not answered during it: then do all you can do correctly.\n";
 }
 
 namespace {
+
+/// Every flow is two-way, and every worker is told so openly (except under `closed`): whom it asks and how. The tester's line removes the choice between
+/// inventing a rule and failing (docs/sessions/unified-workflow.md 2.1).
+std::string pushBack(std::string_view stance, std::string_view persona)
+{
+    if (stance == "closed") return {};
+    std::string s = "You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card "
+                    "and the contract) before your work, or alone if you cannot go on; never invent what is missing.\n";
+    if (persona == "tester") s += "As the tester, you owe each fact of the contract a test or a CONCERN (missing: say what a test would need to see it).\n";
+    return s + concernSyntax(stance);
+}
 
 std::string personaSentence(std::string_view stance, std::string_view persona)
 {
@@ -44,18 +53,18 @@ std::string personaSentence(std::string_view stance, std::string_view persona)
 std::string stanceText(std::string_view stance, std::string_view persona, WorkerShape shape)
 {
     const std::string who{persona};
-    if (stance != "specialist") {   // exactly the wording of every run before stances existed
-        if (shape == WorkerShape::section) return "You are the " + who + " on a small software squad.\n";
+    if (stance != "specialist") {   // `closed` is exactly the wording of every run up to 2026-12-01; `baseline` adds only the way to push back
+        if (shape == WorkerShape::section) return "You are the " + who + " on a small software squad.\n" + pushBack(stance, persona);
         return "You are the " + who + " on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, "
                "keep to your contract and the exact interfaces you are given so the other pieces fit, and " + std::string{shape == WorkerShape::canvas ? "change" : "write"} +
-               " only the files you are asked to write. " + personaSentence(stance, persona);
+               " only the files you are asked to write. " + (stance == "closed" ? std::string{} : "\n" + pushBack(stance, persona)) + personaSentence(stance, persona);
     }
     if (shape == WorkerShape::section)
         return "YOUR ASSIGNMENT. You are the " + who + " for ONE function of this file: a dedicated, specialised assignment that is yours alone. Other specialists write the "
                "other functions at the same time, and the harness checks the merged file. Within your function you are the expert: you decide how it is done.\n"
                "YOUR STANDING. The card, the contract and the tests are claims made by other specialists, not orders. If one is wrong, contradictory, or lacks what "
                "you need, say so in a CONCERN block before your edit block, and still write your function as the contract means it. Never bend correct code to fit "
-               "an expectation you believe is wrong.\n" + concernSyntax(stance);
+               "an expectation you believe is wrong.\n" + pushBack(stance, persona);
     return "YOUR ASSIGNMENT. You are the " + who + " for one piece of this project: a dedicated, specialised assignment that is yours alone. Other specialists own the "
            "other pieces, a planner owns the plan, and the harness checks every result. Within your piece you are the expert: you decide how it is done, and you are "
            "trusted to do it as well as it can be done.\n"
@@ -67,7 +76,7 @@ std::string stanceText(std::string_view stance, std::string_view persona, Worker
            "- If part of the work belongs to another piece, or should be split off and delegated, propose it in a CONCERN (too-big or missing) and name the part. "
            "Do your own part regardless.\n"
            "- Keep to the exact interfaces you are given, so the other pieces fit, and " + std::string{shape == WorkerShape::canvas ? "change" : "write"} +
-           " only the files you are asked to write.\n" + concernSyntax(stance) + personaSentence(stance, persona);
+           " only the files you are asked to write.\n" + pushBack(stance, persona) + personaSentence(stance, persona);
 }
 
 std::vector<Concern> takeConcerns(std::string& reply)
@@ -122,7 +131,7 @@ std::string concernAcknowledgement(const std::vector<Concern>& concerns)
     std::string kinds;
     for (const auto& c : concerns) kinds += (kinds.empty() ? "" : ", ") + (c.kind.empty() ? std::string{"unnamed"} : c.kind);
     return "Your concern" + std::string{concerns.size() == 1 ? "" : "s"} + " (" + kinds + ") " + (concerns.size() == 1 ? "is" : "are") +
-           " recorded for the owner of what you questioned; nobody can answer during this attempt. Now do your piece as well as it can be done: reply with your work in "
+           " recorded with this attempt; no one can answer during the attempt. Now do your piece as well as it can be done: reply with your work in "
            "the required form. Where you questioned an expectation, follow the contract and its worked examples as you understand them, and keep code that is right even "
            "if a test you questioned then fails.\n";
 }
