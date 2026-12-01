@@ -38,6 +38,11 @@ struct EngineProfile
     int slot = kLeaseSlot;
     bool cachePrompt = true;                   ///< false in deterministic runs: a cached prefix and a fresh computation can differ in the last digits
     std::string reasoningEffort;               ///< Qwen3.8 only (xhigh | medium | low): the Qwen3.6 template has no such control; empty = not sent
+    // What a call's budget is derived from beside `contextTokens` (docs/sessions/unified-workflow.md 7.1, 11.2). Each is optional and written back only when set.
+    int replyTokens = 0;              ///< `reply=`: the server's or provider's limit on one reply, in tokens; 0: not stated
+    std::string reasoningBudget;      ///< `reasoning=`: the server's reasoning budget, in tokens or "auto"; empty: not stated
+    bool offMachine = false;          ///< `offmachine=1`: prompts leave this machine (a hosted model or a bridge to one), whatever the endpoint's address says
+    std::string telemetry;            ///< `telemetry=`: the name of the adapter that reports the server's state; empty: the default
     /// Qwen's published recommendation: non-thinking 0.7 / top_p 0.8 / top_k 20, thinking 0.6 / 0.95 / 20. Greedy-like settings (0.2) make a retry
     /// reproduce the same mistake, which wastes the attempt.
     [[nodiscard]] double effectiveTemperature() const { return temperature >= 0 ? temperature : thinking ? 0.6 : 0.7; }

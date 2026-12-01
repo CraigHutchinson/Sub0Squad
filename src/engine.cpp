@@ -10,6 +10,10 @@
 
 namespace sub0squad {
 
+namespace {
+bool wholeNumber(const std::string& v) { return !v.empty() && v.size() <= 9 && v.find_first_not_of("0123456789") == std::string::npos; }
+}  // namespace
+
 std::string EngineProfile::toJson() const
 {
     json::Writer w;
@@ -19,7 +23,8 @@ std::string EngineProfile::toJson() const
 
 std::string EngineProfile::toArg() const
 {
-    return name + "=" + endpoint + ",model=" + model + ",kind=" + kind + ",ctx=" + std::to_string(contextTokens) + ",slots=" + std::to_string(maxConcurrent) + (thinking ? ",thinking=1" : "") + (temperature >= 0 ? ",temp=" + std::to_string(temperature) : "") + (topP >= 0 ? ",top_p=" + std::to_string(topP) : "") + (topK >= 0 ? ",top_k=" + std::to_string(topK) : "") + (presencePenalty != 0 ? ",presence=" + std::to_string(presencePenalty) : "") + (reasoningEffort.empty() ? "" : ",effort=" + reasoningEffort) + (seed >= 0 ? ",seed=" + std::to_string(seed) : "") + (cachePrompt ? "" : ",cache=0");
+    return name + "=" + endpoint + ",model=" + model + ",kind=" + kind + ",ctx=" + std::to_string(contextTokens) + ",slots=" + std::to_string(maxConcurrent) + (thinking ? ",thinking=1" : "") + (temperature >= 0 ? ",temp=" + std::to_string(temperature) : "") + (topP >= 0 ? ",top_p=" + std::to_string(topP) : "") + (topK >= 0 ? ",top_k=" + std::to_string(topK) : "") + (presencePenalty != 0 ? ",presence=" + std::to_string(presencePenalty) : "") + (minP != 0 ? ",min_p=" + std::to_string(minP) : "") + (reasoningEffort.empty() ? "" : ",effort=" + reasoningEffort) + (seed >= 0 ? ",seed=" + std::to_string(seed) : "") + (cachePrompt ? "" : ",cache=0") +
+           (replyTokens > 0 ? ",reply=" + std::to_string(replyTokens) : "") + (reasoningBudget.empty() ? "" : ",reasoning=" + reasoningBudget) + (offMachine ? ",offmachine=1" : "") + (telemetry.empty() ? "" : ",telemetry=" + telemetry);
 }
 
 std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string& text)
@@ -43,6 +48,16 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
             else if (k == "temp") p.temperature = std::atof(v.c_str()); else if (k == "top_p") p.topP = std::atof(v.c_str()); else if (k == "top_k") p.topK = std::atoi(v.c_str());
             else if (k == "presence") p.presencePenalty = std::atof(v.c_str()); else if (k == "min_p") p.minP = std::atof(v.c_str()); else if (k == "effort") p.reasoningEffort = v;
             else if (k == "seed") p.seed = std::atoll(v.c_str()); else if (k == "cache") p.cachePrompt = !(v == "0" || v == "false");
+            else if (k == "reply") {
+                if (!wholeNumber(v) || std::atoi(v.c_str()) < 1) return std::unexpected("reply must be a number of tokens above 0");
+                p.replyTokens = std::atoi(v.c_str());
+            } else if (k == "reasoning") {
+                if (v != "auto" && !wholeNumber(v)) return std::unexpected("reasoning must be a number of tokens or auto");
+                p.reasoningBudget = v;
+            } else if (k == "offmachine") {
+                if (v != "0" && v != "1" && v != "true" && v != "false") return std::unexpected("offmachine must be 0 or 1");
+                p.offMachine = v == "1" || v == "true";
+            } else if (k == "telemetry") p.telemetry = v;
             else return std::unexpected("unknown engine option '" + k + "'");
         }
         first = false;

@@ -104,6 +104,19 @@ int main()
         CHECK(seeded && seeded->seed == 42 && !seeded->cachePrompt && e->seed == -1 && e->cachePrompt);
         auto again = seeded ? EngineProfile::parse(seeded->toArg()) : std::unexpected(std::string{"x"});
         CHECK(again && again->seed == 42 && !again->cachePrompt);
+        // The keys a budget is derived from (docs/sessions/unified-workflow.md 7.1, 11.2), and every key written back.
+        auto budget = EngineProfile::parse("x=http://127.0.0.1:1/v1,reply=4000,offmachine=1");
+        CHECK(budget.has_value());
+        CHECK(budget && budget->toArg().find(",reply=4000") != std::string::npos && budget->toArg().find(",offmachine=1") != std::string::npos);
+        const std::string every = "x=http://127.0.0.1:1/v1,model=m,kind=k,ctx=9000,slots=3,thinking=1,temp=0.500000,top_p=0.900000,top_k=7,presence=1.500000,min_p=0.100000,effort=low,seed=5,cache=0,reply=4000,reasoning=1200,offmachine=1,telemetry=llama";
+        auto all = EngineProfile::parse(every);
+        CHECK(all.has_value());
+        if (all) CHECK_EQ(all->toArg(), every);
+        auto plain = EngineProfile::parse("x=http://127.0.0.1:1/v1");
+        CHECK(plain && plain->toArg().find("reply=") == std::string::npos && plain->toArg().find("reasoning=") == std::string::npos && plain->toArg().find("offmachine=") == std::string::npos && plain->toArg().find("telemetry=") == std::string::npos);
+        CHECK(EngineProfile::parse("x=http://127.0.0.1:1/v1,reasoning=auto").has_value());
+        for (const char* bad : {"reply=0", "reply=many", "reasoning=lots", "offmachine=maybe", "replies=4"})
+            CHECK(!EngineProfile::parse(std::string("x=http://127.0.0.1:1/v1,") + bad).has_value());
     }
     { // A division on a web project keeps the parent as a coordinator, and refuses parts graded by the parent's own tests.
         Plan base; base.task = "x"; base.harness = "web-static";
