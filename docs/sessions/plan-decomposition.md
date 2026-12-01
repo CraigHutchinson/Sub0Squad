@@ -5,6 +5,23 @@ work](../BACKLOG.md#planning-adds-detail-by-dividing-the-work-owner-2026-12-01).
 (`out/` is not committed): `out/runs/web-os/second/state/workflows/w-000001/` (`planner.json`, `planner/conversation.md`, `planner/doc/turn-N/`,
 `plan.json`, `items/`).
 
+## Owner's clarification after this design was written (2026-12-01): read this first
+
+> Clarification - The output was limited to 7000 and then 3500 tokens. Is the harness trying to plan the entire project as a single document? The idea is to
+> employ a delegation - for example via skeleton/fold/split workflows so that the entire plan can be much larger than each part. But the overseer/architect is
+> responsible for ensuring the plan remains coherent throughout the project
+
+**Today (verified in `src/planner.cpp`):** yes. One planner conversation writes one `plan.json` (every item, card and gate) plus the stubs, in one reply. A
+repair turn sends the whole numbered `plan.json` back and takes edits to it. Nothing folds or splits the plan; skeleton, fold and split are used on code at
+build time, and a division of an item happens only after failures. So the whole plan must fit one reply, here 7,000 tokens, then 3,500 for edits.
+
+**What the clarification changes in this design:** it recommended division as a separate `blocks` process, off by default
+(its owner decision 1). Division through skeleton, fold and split is instead how planning is meant to work; the monolith stays only as an A/B arm until the
+comparison is made. And coherence is a standing duty of the overseer or architect for the whole project, not a consolidation at the end of planning: it owns
+the skeleton, judges proposed interface changes, and re-checks the plan as work lands ([living-delivery.md](living-delivery.md) section 7, and 3.6 for
+escalation). The designs need revising to say so; not yet done.
+
+
 ## Goal
 
 The planner should add detail by dividing the work, never by abbreviating it. An architecture is divided into blocks, each owned by a focused expert who

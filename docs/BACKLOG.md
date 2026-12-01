@@ -52,6 +52,22 @@ machine. Wanted: named engine profiles chosen with one word (a hosted-model brid
 whether prompts leave the machine; a preflight that checks the engine answers and says which one a run will use. With "Engine telemetry for any inference
 option" below, and brief [sessions/generic-harness.md](sessions/generic-harness.md) part C.
 
+## The plan is larger than any one reply: division by skeleton, fold and split, held together by the architect (owner, 2026-12-01)
+
+> Clarification - The output was limited to 7000 and then 3500 tokens. Is the harness trying to plan the entire project as a single document? The idea is to
+> employ a delegation - for example via skeleton/fold/split workflows so that the entire plan can be much larger than each part. But the overseer/architect is
+> responsible for ensuring the plan remains coherent throughout the project
+
+**Today (verified in `src/planner.cpp`):** yes. One planner conversation writes one `plan.json` (every item, card and gate) plus the stubs, in one reply. A
+repair turn sends the whole numbered `plan.json` back and takes edits to it. Nothing folds or splits the plan; skeleton, fold and split are used on code at
+build time, and a division of an item happens only after failures. So the whole plan must fit one reply, here 7,000 tokens, then 3,500 for edits.
+
+**What the clarification changes in [plan-decomposition.md](plan-decomposition.md):** it recommended division as a separate `blocks` process, off by default
+(its owner decision 1). Division through skeleton, fold and split is instead how planning is meant to work; the monolith stays only as an A/B arm until the
+comparison is made. And coherence is a standing duty of the overseer or architect for the whole project, not a consolidation at the end of planning: it owns
+the skeleton, judges proposed interface changes, and re-checks the plan as work lands ([living-delivery.md](living-delivery.md) section 7, and 3.6 for
+escalation). The designs need revising to say so; not yet done.
+
 ## Planning adds detail by dividing the work (owner, 2026-12-01)
 
 With the parallelism theme. A planner turn of the 2026-12-01 browser OS run was sent back with "the plan is 16437 bytes; keep it under 16000 (short cards,
