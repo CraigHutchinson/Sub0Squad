@@ -20,4 +20,8 @@ namespace sub0squad {
 /// The store is rebuilt each call: the file is the state as of now, and an item that changed between calls reads as one `put` in a new file.
 [[nodiscard]] long writeOrchestrationLayer(const std::filesystem::path& file, const WorkflowRecord& wf, const JobStore& jobs);
 
+/// The consumer half (what the portal and the viewer will use): reads an orchestration file back through a Sub0Canvas `Store` and returns the layer's items (key, kind,
+/// title, detail) in first-put order. Empty when the file is missing or is not a canvas-events-1 file. An item the producer no longer offers reads as done, as the store says.
+[[nodiscard]] std::vector<sub0canvas::LayerItem> readOrchestrationLayer(const std::filesystem::path& file);
+
 }  // namespace sub0squad

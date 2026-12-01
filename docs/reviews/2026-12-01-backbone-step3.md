@@ -49,5 +49,5 @@ None open: each point above is settled by the existing backbone plan or by the e
 |---|---|
 | Section 3 fixes | done |
 | 1 | done for the library, the file log and Squad (`eventsHeaderLine`, Sub0Canvas 9d9bbd0, pin moved); the mock squad's own copy is left |
-| 2 | not started |
+| 2 | half: `readOrchestrationLayer` (the consumer half, through a Store) and its agreement check in `test_workflow` are done; the portal reading the layer is not |
 | 3 | not started |

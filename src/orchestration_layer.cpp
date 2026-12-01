@@ -53,4 +53,23 @@ long writeOrchestrationLayer(const std::filesystem::path& file, const WorkflowRe
     return static_cast<long>(log.size());
 }
 
+std::vector<sub0canvas::LayerItem> readOrchestrationLayer(const std::filesystem::path& file)
+{
+    std::ifstream in(file, std::ios::binary);
+    std::string line;
+    if (!std::getline(in, line) || line.find("canvas-events-1") == std::string::npos) return {};
+    std::vector<sub0canvas::Event> events;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        if (auto e = sub0canvas::parseEvent(line)) events.push_back(std::move(*e));
+    }
+    sub0canvas::Store store;
+    store.merge(std::move(events));
+    sub0canvas::Query query;
+    query.layers.insert("orchestration");
+    std::vector<sub0canvas::LayerItem> out;
+    for (const auto* held : store.items(query)) out.push_back(held->item);
+    return out;
+}
+
 }  // namespace sub0squad

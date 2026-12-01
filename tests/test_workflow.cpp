@@ -109,6 +109,11 @@ int main()
         std::filesystem::last_write_time(file, stamp);
         CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs), 1L);
         CHECK(std::filesystem::last_write_time(file) < std::filesystem::file_time_type::clock::now() - std::chrono::minutes(30));   // still the hour-old stamp
+        // The consumer half agrees with the producer: what is read back through a Store is what was derived.
+        const auto readBack = sub0squad::readOrchestrationLayer(file);
+        CHECK_EQ(readBack.size(), layer.size());
+        CHECK(readBack.size() == 1 && readBack[0].key == layer[0].key && readBack[0].kind == layer[0].kind && readBack[0].title == layer[0].title && readBack[0].detail == layer[0].detail);
+        CHECK(sub0squad::readOrchestrationLayer(file.parent_path() / "missing.ndjson").empty());
         {
             std::ifstream in(file);
             std::string header, put, more;
