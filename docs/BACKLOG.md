@@ -23,6 +23,11 @@ Designed in [sessions/unified-workflow.md](sessions/unified-workflow.md) section
 * The gate requires 7 in 10 tests to fail against the stub (`src/harness_common.cpp`). It refused the tester at 0 of 8, 2 of 10 and 6 of 15, so the tester
   went looking for tests that fail, not for what was wrong. The share is also a fixed number of the kind [PROJECT.md](PROJECT.md) "Limits" argues against.
 
+**The item then failed**, after five attempts. The full trace is [sessions/unified-workflow.md](sessions/unified-workflow.md) section 2.1: the stub the
+harness asks for already returns the right starting values, so no test that keeps to the contract could fail on it; the 8 tests that did fail assert invented
+rules, and fail the same way on a different, allowed implementation; two attempts were lost to reads that were never answered; and the card rewriter was
+given no failure evidence. Groundwork GW18 to GW20.
+
 **What exists today** (read from the source):
 * The `CONCERN` block exists only under `--stance specialist`, which is off by default; this run used the baseline, so no worker was told of it.
 * Even then it is one-way. It is appended to the attempt's `concerns.md`, and the only other reader found is `sub0squad replay`, which counts and points at

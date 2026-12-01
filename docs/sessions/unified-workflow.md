@@ -71,6 +71,48 @@ What it says: the hosted runs' main faults recur on a local model (the whole pla
 a reading affordance that one role offers and another does not). What it cannot say: whether a divided plan would do better on this model (never tried), or any
 rate. The run was still building when read.
 
+### 2.1 The games tester, traced after it failed
+
+`test-games` failed after five attempts, with frontier off. All [V] from `items/test-games/` and the sources unless marked.
+
+| Attempt | What happened | Cost |
+|---|---|---|
+| 1 | Three plan turns, three turns that only asked to READ `src/games.js` (and once the DOM helper). Nothing written | 316 s; 10,701 in, 9,864 out |
+| 2 (retry) | The same | 237 s; 10,995 in, 7,217 out |
+| 3 (rearchitect) | Rewrote the work card. Its whole input was the old card: **no failure reason, no reply, no gate output, no worked example** | about 50 s |
+| 4 | Wrote tests; refused at 0 of 8, 2 of 10 and 6 of 15 failing on the stub. Its READs were answered "not one of the files of this item" and logged as "2 region(s) shown" | 666 s; 24,459 in, 21,398 out |
+| 5 (think, thinking on) | Refused at 8 of 17. The ladder was then spent | 2,037 s; 18,252 in, 36,516 out |
+
+Without attempt 3 that is about 54 minutes of the one slot and 74,995 output tokens, about a third of the engine's output when the item failed (206,060).
+
+**The check could not be passed honestly.** Four things that are each reasonable alone:
+1. **The contract hides what it promises.** Pong exposes a score only, yet the paddle "shifts". Nothing states what ends a snake game or scores a point.
+2. **The harness demands a quiet placeholder.** The planner is told every stub returns "a neutral value" and never throws, "so the tester's tests fail against it instead
+   of crashing" (`src/planner.cpp`, `src/plan_checks.cpp`; the web check: "bodies that do nothing and never throw", `src/harness_web.cpp`). The planner's stub
+   returns score 0 and status `'playing'`, **which are the correct starting values**.
+3. **The gate wants 7 in 10 tests to fail on that stub** (`src/harness_common.cpp`). No behaviour the contract fully states differs from the stub, so [I] no test
+   that keeps to the contract can fail on it.
+4. **The rewritten card forbade the only way through** ("Do not invent unspecified rules (food, collision, scoring increments ...)") while keeping "tests fail
+   against the stub".
+
+**What the 8 failing tests were:** rules nobody stated (the snake dies within 5,000 steps one way; the pong score changes within 500 steps). Rerun by hand on
+copies: on the stub, 9 pass and 8 fail, the gate's count; on a different, allowed implementation whose snake wraps at the walls, **the same 9 and 8**. Had the
+tester reached 7 in 10 with more of these, the developer would have been held to invented rules. On a stub that throws, all 17 fail, so the file would pass
+the gate, invented rules and all: **failing on a stub shows only that a test calls the module, whichever stub it is.** It does not show that the test is right.
+
+**Also in the harness:**
+* **A READ before the first file exists is not answered at all** (`src/canvas_agent.cpp`: reads need a file on the canvas). The worker is told "no transaction
+  in the reply", with no reason, and asks again. This alone lost attempts 1 and 2.
+* **The worker can never read the stub or the DOM helper**, while its task text says to "inspect the relevant implementation" for open behaviour.
+* **The refusal gives a count only.** It does not say which tests passed on the stub or why that matters.
+* **Failure reasons stop at the ladder.** Attempts 1 and 2 failed on reads; the response was a new card from a rewriter that could not know it.
+* **Consequence:** `dev-games` can never start. The workflow carries other branches on, then ends `failed` (`src/workflow.cpp`), and `integrate` needs every item
+  accepted, so [I] the accepted parts will not be composed into any deliverable.
+
+**What it teaches the design:** a worker needs a way to say "this cannot be done as specified" (3.9); a check must be shown satisfiable, or yield to that
+answer; whoever repairs a card must be given the evidence; every request gets a reply that says why; and one failed part must not leave nothing to use
+(8.2). The 3.2 placeholder that raises `not implemented` would let this check pass and is no measure of a test either.
+
 ## 3. The one cycle
 
 ### 3.1 The unit of work: a part
@@ -652,8 +694,8 @@ result is not another's.
 None needs an open owner decision, and each is needed whichever way the decisions go. In order; small is for a Haiku-class worker, medium for a Sonnet-class one.
 Builds follow STATUS section 7 (one at a time, `-j2`). Each ends with the quick tier passing and is its own commit.
 
-**Start here (owner, 2026-12-01: "Pushback first"):** GW17a, GW17b, then GW17c, ahead of everything else in the table. The planner's reply limits (GW1a, GW1b)
-and READ in the planner (GW4) follow.
+**Start here (owner, 2026-12-01: "Pushback first"):** GW17a, GW17b, then GW17c, ahead of everything else in the table. The trace in 2.1 adds GW18 to GW20 as the same stream's other
+faults, next after them; then the planner's reply limits (GW1a, GW1b) and READ in the planner (GW4).
 
 | # | Package | Size | Files (main) | Test seen failing first | Done when |
 |---|---|---|---|---|---|
@@ -679,8 +721,11 @@ and READ in the planner (GW4) follow.
 | GW14 | Projection design spike: a deterministic projector over canvas containers to one `index.html` with a line map, in the web harness, on recorded files only (no planner change) | medium | `src/harness_web.cpp`, `tests/test_platforms.cpp` | a two-module recorded project has no single-file projection | one page whose gate passes; each line maps to its container (moves to CG5 once it exists) |
 | GW16 | `sub0squad run coverage <state dir>`: list every model call, journal record and job of a saved run that no canvas node reaches (today: all of them outside canvas attempts); report only, no behaviour change | medium | `src/cli_tools.cpp`, tests with a copy of a small saved run | on a copy of local1's planner and one attempt it reports the planner's calls and the turns as unaccounted (the test asserts today's count) | the count is the baseline B5 drives to zero |
 | GW17a | Say it openly: every role's message names whom it can ask and how; the tester's says it owes each fact a test or a request. The `CONCERN` syntax in the baseline stance; the acknowledgement says only what happens today | medium | `src/stance.cpp`, `src/llm_agent.cpp`, `src/canvas_agent.cpp`, `src/fork.cpp`, `docs/PROMPTS.md`, `tests/test_stance.cpp` | a baseline tester's rendered system message has no way to push back | every persona and shape renders it; the baseline wording's test is changed on purpose and the prompts diffed; the effect is measured A/B before any claim |
-| GW17b | A fixture of the pong case: a contract fact with no observable, and a scripted tester that raises `missing` | small | `tests/test_canvas_agent.cpp` or `tests/test_workflow.cpp`, `tests/data/` | the concern lands in `concerns.md`, nothing else changes and the gate fails the attempt | the fixture asserts today's behaviour, marked as what the first slice (3.9) changes |
+| GW17b | A fixture of the games case (2.1): local1's card and stub, a contract fact with no observable, and a scripted tester that raises `missing`. Copy what it needs from `out/runs/web-os/local1` before that run data is cleaned up | small | `tests/test_canvas_agent.cpp` or `tests/test_workflow.cpp`, `tests/data/` | the concern lands in `concerns.md`, nothing else changes and the gate fails the attempt | the fixture asserts today's behaviour, marked as what the first slice (3.9) changes |
 | GW17c | The first two-way slice (3.9): a tester's request travels on the workflow's request records, one planner call amends the item's contract or declines with a reason, and the tester's next attempt carries the answer; a part that cannot go on waits without spending attempts; behind a switch until measured | medium | `src/stance.cpp`, `src/workflow.cpp`, `src/planner.cpp`, `src/briefing.cpp`, `tests/test_workflow.cpp` | GW17b's fixture with the switch on: the request is never answered | the fixture's contract gains the observable (or a recorded refusal), the next attempt's prompt holds the answer, and an unanswered request keeps the run from a clean pass |
+| GW18 | Every READ gets an answer: before the first file exists too, and a refused one says why and what is visible; the log counts only what was shown. The harness's own helpers are readable | medium | `src/canvas_agent.cpp`, `src/fork.cpp`, `tests/test_canvas_agent.cpp` | attempt 2's replies get "no transaction in the reply" | each read is answered or refused with its reason, and no turn is lost to an unexplained refusal. Showing a tester the module's stub waits for decision 4 |
+| GW19 | The card rewriter is given the evidence: each failed attempt's reason, the refusal text and the original worked examples; a new card that drops an example or forbids what an acceptance line needs is reported | medium | `src/architect.cpp`, `tests/test_workflow.cpp` or the architect's test | the `rearchitect` prompt holds no failure reason | the prompt carries it; local1's card is the fixture |
+| GW20 | The stub refusal names the tests that passed on the stub and says the other result a tester may return (3.9: a request). The 7 in 10 share itself goes with GW17c | small | `src/harness_common.cpp`, `tests/test_platforms.cpp` | the refusal is a count | names listed; the tester's next prompt holds them |
 | GW15 | Viewer migration groundwork: serve Sub0Canvas's viewer files from the portal at a loopback path and open one finished attempt's bundle, beside the old viewer | medium | `src/portal_files.cpp`, `src/portal_page.cpp`, `CMakeLists.txt`, `tests/test_portal.cpp` | the portal has no route to the viewer | a finished attempt opens; the old viewer still there until U5 |
 
 ## 16. What must not start before
