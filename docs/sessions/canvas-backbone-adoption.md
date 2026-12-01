@@ -91,6 +91,9 @@ In this order, each its own PR, each behind an option that is off by default (Su
 
 1. The canvas loop builds its verdict through a `Store` with a `MemoryLog` per attempt. Check: `test_canvas_agent` and `test_blocks` unchanged and the
    verdict text byte-identical over the recorded replies (0 changed bytes, option on).
+   **Built (2026-12-01, off by default: `SUB0SQUAD_STORE=1`).** The verdict's issues are put into a Sub0Canvas `Store` whose sink is a `MemoryLog` (one store per attempt) and the
+   verdict is built from the items read back; `agent.json` says `store` and `storeEvents`. `test_canvas_agent` runs the failing-then-fixed scenario with the option off
+   and on and requires every request the worker saw to be identical (0 changed bytes); the suite is unchanged otherwise.
 2. The store's log is written to the attempt directory beside `layers/`.
 3. The daemon writes the orchestration layer (one item per workflow node); the portal and the viewer read it. The journal stays the truth for job state.
 4. Only then may a scheduler subscription replace a direct call.

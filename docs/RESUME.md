@@ -70,6 +70,14 @@ called at load); its gate passed on word checks. What it showed, as rows: GW23 (
 a gate that never parsed the script), GW24 (the outline-then-delegate workflow for a page, parked), GW25 (a developer's concern reaches no one; conflicting
 accepted test suites). A record (the squad's state, the merged project, the checks, screenshots) is kept locally, outside the repository.
 
+**Later on 2026-12-01 (pushed; the suite passes):** the page outline and gate faults the local2 run showed were fixed (GW23, rows 99 to 101); the planner's live
+reply shows in the portal (row 98); the single-file smoke rungs S0 to S4 run with scripted workers ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md),
+"Smoke rung results"); S1 as specified failed because Sub0Canvas expanded an `.html` outline as C++, was mended there and pinned (rows 102 to 103); the first small runs on
+the local engine (a counter page) found three page faults, mended and checked (GW27, rows 104 to 106), and a test that cannot pass costing two fork attempts while three
+sections' concerns went unread (GW29, with GW25). Backbone phase 3 step 1 (the verdict through a `Store`) is built, off by default. Design directions recorded, not built:
+what the run does not say (GW26), the layered, iterative planning workflow (GW28), blocks by content and incremental discovery (Sub0Canvas `BLOCK_DISCOVERY.md` 4.8). The
+local records of the two big and two small runs are kept outside the repository. The long validation runs wait until the backlog is nearly done (owner).
+
 **The next milestone is the Canvas backbone (owner, 2026-12-01)** ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md)), **which
 includes the Canvas viewer as the backbone of the portal view**. The viewer part is designed as the front door
 ([sessions/canvas-front-door.md](sessions/canvas-front-door.md); its work by phase is in [BACKLOG.md](BACKLOG.md)). None of the viewer part is built; seven of its eight
