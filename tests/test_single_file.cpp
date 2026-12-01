@@ -501,6 +501,38 @@ void rungS4()
 
 }  // namespace
 
+// ---- GW3: the ledger keeps the planner's tokens -------------------------------------------------------------------------------------------------------
+/// The planner job's row of a ledger text, or "" when there is none yet.
+std::string plannerRow(const std::string& ledgerText)
+{
+    std::istringstream in(ledgerText);
+    for (std::string line; std::getline(in, line);)
+        if (has(line, "\"role\":\"planner\"")) return line;
+    return {};
+}
+
+/// A planned run through the daemon with a scripted planner: the planner job's ledger row holds the tokens it spent (local2 and the counter runs showed 0 for a
+/// 122 s planner job on a real engine, so the ledger's totals left the planner out).
+void plannerLedger(const std::string& exe)
+{
+    Squad sq(exe, "single-ledger");
+    sq.startDaemon(2, {"--frontier", "off"});
+    const std::string plan = slurp(fs::path{SUB0SQUAD_TEST_DATA} / "plans" / "planner-wordcount.json");
+    CHECK(!plan.empty());
+    fake::Engine engine([&](const fake::Request&, int) { return fake::Reply{plan}; });
+    const Result d = sq.cli({"do", "a word counting library", "--agent", "llm", "--engine", engine.profile(8192) + ",slots=2", "--process", "planned", "--max-tokens", "3000", "--repair-turns", "2"}, true);
+    CHECK_EQ(d.exitCode, 0);
+    const fs::path ledger = sq.home() / "state" / "ledger.ndjson";
+    std::string row;
+    for (int i = 0; i < 600 && row.empty(); ++i) {   // up to two minutes for the planner job to end
+        row = plannerRow(slurp(ledger));
+        if (row.empty()) sleepMs(200);
+    }
+    CHECK(!row.empty());
+    CHECK(has(row, "\"tokensIn\":") && !has(row, "\"tokensIn\":0.0,") && !has(row, "\"tokensOut\":0.0,"));
+    (void)sq.cli({"project", "cancel", "w-000001"});
+}
+
 int main(int, char** argv)
 {
     sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
@@ -510,5 +542,6 @@ int main(int, char** argv)
     rungS2();
     rungS3(exe);
     rungS4();
+    plannerLedger(exe);
     return finish();
 }

@@ -324,6 +324,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
     std::vector<std::pair<int, std::string>> mendsMade;        ///< the mechanical mends, by turn: shown by the portal, and the evidence of what the model did not have to fix
     std::string conversation = "# Planner conversation\n\nEngine `" + engine->name + "`, run seed " + std::to_string(engine->seed) + ".\n\n## System\n\n```\n" + messages[0].content + "\n```\n\n## User\n\n" + user + "\n";
     const auto record = [&](bool valid, int turns) {
+        // The ledger reads these when the job ends: without them a planner job that ran for minutes counted 0 tokens (GW3).
+        events::metric("tokens.in", static_cast<double>(promptTokens));
+        events::metric("tokens.out", static_cast<double>(completionTokens));
         json::Writer w;
         w.beginObject().kv("schema", "planner-1").kv("request", request).kvBool("valid", valid).kv("turns", static_cast<std::int64_t>(turns))
             .kv("promptTokens", static_cast<std::int64_t>(promptTokens)).kv("completionTokens", static_cast<std::int64_t>(completionTokens)).key("problems").beginArray();
