@@ -74,7 +74,7 @@ accepted test suites). A record (the squad's state, the merged project, the chec
 reply shows in the portal (row 98); the single-file smoke rungs S0 to S4 run with scripted workers ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md),
 "Smoke rung results"); S1 as specified failed because Sub0Canvas expanded an `.html` outline as C++, was mended there and pinned (rows 102 to 103); the first small runs on
 the local engine (a counter page) found three page faults, mended and checked (GW27, rows 104 to 106), and a test that cannot pass costing two fork attempts while three
-sections' concerns went unread (GW29, with GW25). Backbone phase 3 step 1 (the verdict through a `Store`) is built, off by default. Design directions recorded, not built:
+sections' concerns went unread (GW29, with GW25). Backbone phase 3 steps 1 and 2 (the verdict, then the issues, through a `Store` with a canvas-events-1 file sink; `SUB0SQUAD_STORE=1`) are built, off by default. Small groundwork rows landed: GW3, GW7a (unknown workflow id on `wait`), GW7c (`down` ends every running workflow and job, and says which), GW7e and GW10 (the topic test: the code names no project, an allowlist that can only shrink). Design directions recorded, not built:
 what the run does not say (GW26), the layered, iterative planning workflow (GW28), blocks by content and incremental discovery (Sub0Canvas `BLOCK_DISCOVERY.md` 4.8). The
 local records of the two big and two small runs are kept outside the repository. The long validation runs wait until the backlog is nearly done (owner).
 

@@ -21,6 +21,7 @@
 #include "sub0squad/triage.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/workflow.hpp"
+#include "sub0squad/orchestration_layer.hpp"
 
 static const Stage& itemsStageOfProcess(const Process& p)
 {
@@ -95,6 +96,22 @@ int main()
         s.finishJob(ids[0], JobState::succeeded);
         const auto st = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
         CHECK(st.size() == 1 && st[0].status == "accepted" && st[0].attempts == 5 && st[0].tier == "frontier-stub");
+        // Backbone phase 3, step 3: the same nodes as the `orchestration` layer, one item per work item, derived from the same records.
+        const auto layer = sub0squad::orchestrationItems(*s.wfs.find("w-000001"), s.jobs);
+        CHECK_EQ(layer.size(), st.size());
+        CHECK(layer.size() == 1 && layer[0].key == "a" && layer[0].kind == "accepted" && layer[0].layer == "orchestration");
+        CHECK(layer[0].detail.find("attempts 5") != std::string::npos && layer[0].detail.find("tier frontier-stub") != std::string::npos);
+        const auto file = std::filesystem::temp_directory_path() / "sub0squad-orchestration-test" / "orchestration.ndjson";
+        std::filesystem::remove_all(file.parent_path());
+        CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs), 1L);   // one put for the one item
+        {
+            std::ifstream in(file);
+            std::string header, put, more;
+            CHECK(std::getline(in, header) && header.find("canvas-events-1") != std::string::npos);
+            CHECK(std::getline(in, put) && put.find("\"a\"") != std::string::npos);
+            CHECK(!std::getline(in, more));
+        }
+        std::filesystem::remove_all(file.parent_path());
     }
     { // frontier off: the ladder still runs locally, then fails; no frontier job is ever created
         SCENARIO("frontier-off");

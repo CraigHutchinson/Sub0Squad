@@ -3,6 +3,7 @@
 
 #include "daemon_impl.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0squad/orchestration_layer.hpp"
 
 namespace sub0squad {
 
@@ -130,6 +131,12 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
     } else if (cmd == "workflowSubmit") {
         send(c, doWorkflowSubmit(req->specJson));
     } else if (cmd == "workflowStatus") {
+        // Backbone phase 3, step 3 (off by default, SUB0SQUAD_STORE=1): the work graph as the `orchestration` layer, rewritten from the derived state whenever
+        // it is asked for. A projection only: the reply below is built from the journal as before.
+        if (const char* on = std::getenv("SUB0SQUAD_STORE"); on && std::string{on} == "1")
+            for (const auto& wf : wfStore.workflows())
+                if (!wf.spec.sandboxDir.empty() && (req->id.empty() || wf.id == req->id))
+                    (void)writeOrchestrationLayer(std::filesystem::path{wf.spec.sandboxDir} / "store" / "orchestration.ndjson", wf, store);
         send(c, workflowStatusJson(opts.paths, wfStore, store, req->id, "live"));
     } else if (cmd == "workflowPlan") {
         send(c, doWorkflowPlan(req->id, req->specJson));
