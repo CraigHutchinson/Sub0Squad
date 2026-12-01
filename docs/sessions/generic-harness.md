@@ -50,10 +50,15 @@ A starting inventory from a text search, not an audit: the first step is to make
 | Size | planner prompt | "under about 2500 tokens", cards of about 1500 tokens, prose of about 450 words |
 | Size | `src/agent_card.cpp` | an included file is cut at 7000 characters (it hid 15 of 41 tests in one run) |
 | Size | planner checks, near-pass repair | test counts and thresholds (350 plus 30 per test; 10 tests or 15 %; 70 % failing on stubs) |
+| Size | `src/planner.cpp` reply limit (about line 257) | the planned process passes the planner no `--max-tokens`, so a run's 24,000 is ignored and a reply is capped at 7,000; on a reasoning model the reasoning counts too. First local run (Inkling 2 Mini, 2026-12-01): turn 1 cut off |
+| Size | `src/planner.cpp` edit turns (about line 363) | capped at 3,500 tokens; the same run's later turns were cut short or empty of any plan |
 | Scope | `src/process.cpp`, `registry/processes/planned@1.json` | `--max-turns 8 --min-speedup 2.0` |
 
 [plan-decomposition.md](plan-decomposition.md) has a longer table of hard limits and proposes a token count as a lever that REQUESTS division. Use it; do not
 make a second table that can disagree.
+
+Seen in the same local run and not a size: in four of 8 turns the model asked to read part of the plan (`=== READ: plan.json LINES a-b ===`, the squad's own
+block form). The planner offers no read, so each was 'unreadable' and spent a turn. The planner job failed with no valid plan and was retried.
 
 A limit that only guards cost or the host (turns, wall time, calls) may stay, as a named setting with its reason. A limit on how much detail or division a
 plan may have is what goes.
