@@ -80,6 +80,13 @@ delegation-grain lever, ownership, recorded deficiencies, the arbitrator and esc
 [sessions/plan-decomposition.md](sessions/plan-decomposition.md) and [sessions/living-delivery.md](sessions/living-delivery.md), which need one design above
 them; not yet written.
 
+## Consolidate 2026-12-01's reviews into the canvas backbone plan (owner)
+
+> Todays review tasks likely need to fit wihtin the canvas backbone integration plan - so note on the folow up to ensure the consolidation is made
+
+The follow-up must fold these into [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md) (see its "Consolidation to make"), so there is
+one plan and not several that can disagree. Do this consolidation before building from any of them.
+
 ## Follow-up, potentially a major rework: the plan as a prose layer on the canvas, not fixed JSON (owner, 2026-12-01)
 
 > The gap in the planning could be the json plan notation - this was prior to the Sub0Canvas backbone and ideally the planning is a prose/plan layer on the

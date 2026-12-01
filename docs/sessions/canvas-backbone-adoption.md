@@ -61,6 +61,21 @@ In this order, each its own PR, each behind an option that is off by default (Su
 Fork executor, later: write claims per section, a seeded conflict refused with the holder named (B3). Which loop parts should become library code is
 open: Sub0Canvas `docs/MOCK_SQUAD.md` sections 6 and 7.
 
+## Consolidation to make (owner, 2026-12-01)
+
+> Todays review tasks likely need to fit wihtin the canvas backbone integration plan - so note on the folow up to ensure the consolidation is made
+
+Not yet done. Fit each of these into this plan's phases, or say why it stays outside; then this brief is the one place for their order, and the others link
+here. The owner's entries are quoted in [../BACKLOG.md](../BACKLOG.md), 2026-12-01.
+
+| Work | Where it is now |
+|---|---|
+| The plan as a prose layer on the canvas instead of fixed JSON (potential major rework) | BACKLOG |
+| One delegation and split way of working for every discipline; the plan divided by skeleton, fold and split; the architect keeps it coherent | BACKLOG; [plan-decomposition.md](plan-decomposition.md) (to be revised) |
+| Kept work, recorded deficiencies, a `deficiencies` and a `proposals` layer, the model arbitrator, planning as an ongoing activity | [living-delivery.md](living-delivery.md) |
+| The delegation-grain lever and micro-delegation on hello world | [living-delivery.md](living-delivery.md) section 9 |
+| No project-specific assumptions, the reported parallelism ceiling, the daemon workflow | [generic-harness.md](generic-harness.md) (next priority: say how it orders against these phases) |
+
 ## Done means
 
 - Phase 1: this repository holds no copy of turn control or the reply applier (true today:
