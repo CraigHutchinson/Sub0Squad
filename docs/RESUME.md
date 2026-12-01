@@ -52,6 +52,10 @@ regenerations; every change to how the squad works is an A/B on the same seeds (
 
 ## 4. Priority order for the next session
 
+**The browser OS request, from the next run on (owner, 2026-12-01):** the "Bijan Browser OS v2.7" prompt, kept word for word in
+[requests/browser-os.txt](requests/browser-os.txt). It replaces the earlier request; the runs described below used the earlier one, so their results do not
+compare directly with later ones.
+
 **Where the 2026-12-01 browser OS test stands:** no deliverable yet. Three hosted-bridge runs found harness faults (the last two: a one-line stub made an
 unsatisfiable section declaration; a plan size limit refused all 8 planner turns), each fixed with a test. A first run on the local engine (Inkling 2 Mini,
 one slot; run data under `out/`, not committed) planned on its second planner job and was still building when this was written; what it had shown is in the unified workflow's
