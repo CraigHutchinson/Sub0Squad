@@ -5,6 +5,7 @@
 #include "agent_bench.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/outline.hpp"
+#include "sub0canvas/event.hpp"
 #include "../src/agent_impl.hpp"
 
 using namespace sub0squad;
@@ -806,7 +807,7 @@ int main()
         };
         const std::string wrong = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n                v = v * d  # still wrong\n=== END EDIT ===\n";
         std::vector<std::string> asked[2];
-        std::string stats[2];
+        std::string stats[2], eventsFile[2];
         setEnv("SUB0SQUAD_ISSUE_LAYER", "1");
         for (int on = 0; on < 2; ++on) {
             setEnv("SUB0SQUAD_STORE", on ? "1" : "");
@@ -817,6 +818,8 @@ int main()
             CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
             for (const auto& rq : engine.requests()) asked[on].push_back(rq.last());
             stats[on] = slurp(attemptDir(d, 2) / "agent.json");
+            eventsFile[on] = slurp(attemptDir(d, 2) / "store" / "events.ndjson");
+            CHECK(fs::exists(attemptDir(d, 2) / "layers") && (fs::exists(attemptDir(d, 2) / "store") == (on == 1)));   // the log sits beside layers/, only with the option
         }
         setEnv("SUB0SQUAD_STORE", "");
         setEnv("SUB0SQUAD_ISSUE_LAYER", "2");
@@ -824,6 +827,19 @@ int main()
         CHECK(asked[0] == asked[1]);   // the verdicts, the READ answer and every message: the same bytes
         CHECK(stats[0].find("\"store\":false,\"storeEvents\":0") != std::string::npos);
         CHECK(stats[1].find("\"store\":true") != std::string::npos && stats[1].find("\"storeEvents\":0") == std::string::npos);
+        // Step 2: the log on disk is `canvas-events-1`: a header, then one event per line that parses, as many as the store made.
+        CHECK(eventsFile[0].empty() && !eventsFile[1].empty());
+        {
+            std::istringstream in(eventsFile[1]);
+            std::string line;
+            std::getline(in, line);
+            CHECK(line.find("\"schema\":\"canvas-events-1\"") != std::string::npos);
+            std::size_t events = 0;
+            bool allParse = true;
+            while (std::getline(in, line)) { ++events; if (!sub0canvas::parseEvent(line)) allParse = false; }
+            CHECK(allParse && events > 0);
+            CHECK(stats[1].find("\"storeEvents\":" + std::to_string(events) + ",") != std::string::npos);
+        }
     }
     {   // One reply can commit more than once before the canvas is next written to disk: every revision is still kept (the portal reads each one).
         const fs::path d = workflow("canvas-every-revision");

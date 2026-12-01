@@ -95,6 +95,9 @@ In this order, each its own PR, each behind an option that is off by default (Su
    verdict is built from the items read back; `agent.json` says `store` and `storeEvents`. `test_canvas_agent` runs the failing-then-fixed scenario with the option off
    and on and requires every request the worker saw to be identical (0 changed bytes); the suite is unchanged otherwise.
 2. The store's log is written to the attempt directory beside `layers/`.
+   **Built (2026-12-01, with the same option).** `store/events.ndjson` beside `layers/`: the `canvas-events-1` format (a header, then one event per line), written by a small
+   Squad sink because the library's file log is in Sub0Canvas's `app/` by design (the library does no I/O). `test_canvas_agent` reads it back: the header, every line parses
+   as an event, and the count equals `storeEvents` in `agent.json`; the directory exists only with the option on.
 3. The daemon writes the orchestration layer (one item per workflow node); the portal and the viewer read it. The journal stays the truth for job state.
 4. Only then may a scheduler subscription replace a direct call.
 5. Phase 5: the `control`, `test` and `bench` layers and the coverage test ([unified-workflow.md](unified-workflow.md) section 12.3). Check: `sub0squad run

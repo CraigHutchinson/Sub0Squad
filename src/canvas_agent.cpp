@@ -30,6 +30,36 @@
 #include <set>
 #include <sstream>
 
+namespace {
+
+/// The store's log for one attempt: held in memory (the Store reads it back) and, when given a path, appended to a file as `canvas-events-1` lines (a header,
+/// then one `eventJson` per line), the format Sub0Canvas's own file log reads and the viewer follows. Backbone phase 3, step 2: the log sits beside `layers/`.
+class AttemptEventLog final : public sub0canvas::Log
+{
+public:
+    AttemptEventLog(const std::filesystem::path& path, const std::string& document)
+    {
+        if (path.empty()) return;
+        std::error_code ec;
+        std::filesystem::create_directories(path.parent_path(), ec);
+        out_.open(path, std::ios::binary | std::ios::trunc);   // this run's events only: the store is rebuilt in memory each run
+        if (out_) { out_ << "{\"schema\":\"canvas-events-1\",\"document\":\"" << document << "\",\"producers\":{\"sub0squad\":\"canvas-loop\"}}\n"; out_.flush(); }
+    }
+    void append(const sub0canvas::Event& e) override
+    {
+        memory_.append(e);
+        if (out_) { out_ << sub0canvas::eventJson(e) << '\n'; out_.flush(); }
+    }
+    [[nodiscard]] std::vector<sub0canvas::Event> since(std::uint64_t from) const override { return memory_.since(from); }
+    [[nodiscard]] std::uint64_t size() const override { return memory_.size(); }
+
+private:
+    sub0canvas::MemoryLog memory_;
+    std::ofstream out_;
+};
+
+}  // namespace
+
 namespace sub0squad::agent {
 
 namespace fs = std::filesystem;
@@ -424,7 +454,7 @@ int runCanvasAttempt(const AttemptContext& a)
     // Store whose log is a MemoryLog, one store per attempt, and the verdict is built from the items read back. Check: the verdict is byte-identical to the
     // option off over the recorded replies (tests/test_canvas_agent.cpp).
     const bool storeOn = envInt("SUB0SQUAD_STORE", 0) == 1;
-    sub0canvas::MemoryLog storeLog;
+    AttemptEventLog storeLog(storeOn ? attemptDir / "store" / "events.ndjson" : fs::path{}, a.itemId);
     sub0canvas::StoreOptions storeOptions;
     storeOptions.writer = {"squad", "canvas-loop"};
     storeOptions.sink = &storeLog;
