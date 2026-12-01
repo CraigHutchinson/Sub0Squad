@@ -94,8 +94,11 @@ sub0squad archive --label NAME                         # after the run, daemon s
 * **Prompt experiments:** review the rendered system messages for each arm and make at least three distinct paired iterations on promising approaches. See [EXPERIMENTS.md](EXPERIMENTS.md) for the method.
 * **Report faithfully:** a failing test is reported with its output; what was not verified is said.
 * **Stop and ask:** the final name; enabling any frontier tier; changes to Sub0Pipeline or Sub0Pub; downloads; installing software; credentials.
-* **Nothing leaves the machine:** local models only (frontier off); no uploading of code or data. This repository is public, so it never names or
-  links a private repository (the pre-push gate checks, [DEV_SETUP.md](DEV_SETUP.md)).
+* **Dependencies during development** (2026-12-01): the Sub0 libraries and Version.cmake follow their default branch, so a fresh build verifies against the
+  latest; a release pins tags ([DEV_SETUP.md](DEV_SETUP.md) "Pin policy").
+* **Nothing leaves the machine:** local models only (frontier off); no uploading of code or data. A run through the hosted-model bridge
+  ([DEV_SETUP.md](DEV_SETUP.md)) needs the owner to ask for that run; one such request is not a standing permission. This repository is public, so it
+  never names or links a private repository (the pre-push gate checks, [DEV_SETUP.md](DEV_SETUP.md)).
 * **Commit as you go** to `main` (fetch, rebase, build, run the tests first), as the owner's GitHub identity already set in the clone, with a
   `Co-Authored-By` trailer for the agent. **Confirm with the owner before pushing**; never force-push or skip hooks. In a checkout another session
   shares, commit only your own files and never stash, reset or switch branches (use a worktree). When the owner says "all work", include other
@@ -112,8 +115,8 @@ sub0squad archive --label NAME                         # after the run, daemon s
 * **The shared engine:** `llama-server` on port 8092 is shared by every session; never stop, restart or retune it, and never start a second server on
   its port. Coordinate tier 0 runs with the session running them.
 * **The canvas library** is [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (that spelling in prose and URLs; its code identifiers,
-  `sub0canvas::`, the `sub0canvas/` headers, stay lower-case; its CPM package is `Sub0Canvas`). Changes to it are made there first, tagged, and arrive here as a pull request bumping
-  the pin (its `docs/INTEGRATION.md`).
+  `sub0canvas::`, the `sub0canvas/` headers, stay lower-case; its CPM package is `Sub0Canvas`). Changes to it are made there first and reach a fresh build here
+  from its `main`; a change that needs work here is a pull request here (its `docs/INTEGRATION.md`).
 * **This list is complete.** Everything needed to work here is in this repository; nothing depends on notes kept outside it (an assistant's local
   memory, a chat, a session card). When the owner gives a new standing instruction, add it here in the same change.
 

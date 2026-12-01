@@ -21,6 +21,14 @@ given to target: calc"). Fixed in `src/cpp_templates.cpp` (an INTERFACE library 
 workspace). TO DO: a test that configures an app-only workspace; the hello-world request run end to end and graded; it becomes the first rung of the
 tier runner (a request-level tier below T1).
 
+**Seen on the 2026-12-01 smoke** (Claude Haiku 5.5 through the engine bridge; the request passed, which says nothing about a local model, so the rung above
+stays open):
+* The planner took 8 of the run's 13 calls on the speedup bar and still ended at 1.00x against 2.00x. On the way it split hello world into more items; the
+  accepted plan also asks for a named greeting and a usage error that the request did not.
+* The report and the integrator tell a hello world's reader to run `build/calc_cli '2^3^2'` (`src/harness_cpp.cpp`).
+* The ledger counts any loopback engine as `local` and prints "nothing was sent anywhere". Behind the bridge both are false: an engine needs to say whether it
+  sends prompts off the machine.
+
 **A reasoning or evidence step in each workflow decision, not a hard limit.** Fixed thresholds stand in for judgement in several places: the planned
 process's `--min-speedup 2.0` (`registry/processes/planned@1.json`) sent the 2026-11-20 calculator planner round 8 turns chasing parallelism it never
 reached (1.31x, `barMet: false`), and the same bar would push a hello world into parallel items it is too small for. Each such decision (split or not,

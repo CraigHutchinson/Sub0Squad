@@ -11,7 +11,7 @@ Each rung is run only once the rung below passes; a larger project waits until t
 
 | Rung | What one run is | Where it stands (2026-11-23) |
 |---|---|---|
-| **Hello world** (new lowest bar) | `sub0squad do "Write a hello world app in C++"` through the planned process | First run failed every attempt on a harness defect, now fixed (section 2). Not yet re-run. |
+| **Hello world** (new lowest bar) | `sub0squad do "Write a hello world app in C++"` through the planned process | First run failed every attempt on a harness defect, now fixed (section 2). Passed on 2026-12-01 with a hosted model ([the smoke](sessions/canvas-backbone-adoption.md#outcome-phase-2-2026-12-01)); **not yet re-run on a local model**. |
 | **T0** | One worker, one seeded edit on the reference calculator (`validation/tiers/run_t0.sh`, `gate_t0.py`) | Not passed. Last full cohorts: 73/78 within budget (legacy visible-range arm, `fd4d8eb`) and 69/78 (default think-plan-act, `7ec8209`). The failures are in the whole-engine cases: wrong-approach and skeleton 1/3, write-feature 2/3. |
 | **T1** | One worker builds the whole calculator against the owner's tests (`run_tier.sh <repo> 1`) | Closed: it needs a T0 PASS. Forced runs are diagnostic only ([T0_LAYERS.md](T0_LAYERS.md) 2.4). |
 | **T2** | The same plan with forked sections | Closed behind T1. |

@@ -63,6 +63,22 @@ pins tags. Third-party code (simdjson, CPM.cmake, Boost) stays on an exact revis
 env $(env | grep -oE '^CPM_[A-Za-z0-9._]+' | sed 's/^/-u /') cmake -S . -B out/build/latest -G Ninja -DCMAKE_BUILD_TYPE=Release
 ```
 
+## A smoke run with a hosted model
+
+`validation/engines/claude_bridge.py` is an OpenAI-compatible engine on loopback that answers each request with one headless `claude -p` call (Haiku 5.5, low
+effort, no tools). **Every prompt leaves the machine**: run it only when the owner asks for that run ([STATUS.md](STATUS.md) section 6). Its docstring says how
+it differs from llama-server, so its results say nothing about a local model. `python validation/engines/test_claude_bridge.py` checks it without a model.
+
+```sh
+python validation/engines/claude_bridge.py --send-off-machine --port 8193 --max-calls 60 --log out/runs/haiku-smoke/bridge   # its own shell
+export SUB0SQUAD_HOME="$PWD/out/runs/haiku-smoke/hello"; engine='haiku=http://127.0.0.1:8193/v1,model=claude-haiku-5-5,ctx=100000,slots=2'
+sub0squad up --frontier off && sub0squad do "Write a hello world app in C++" --agent llm --engine "$engine" --executor fork --process planned --max-tokens 3500 --repair-turns 2
+sub0squad project wait w-000001 && sub0squad down
+# seeded failures, so the canvas writes layers/:
+T0_PROCESS_PROFILE=legacy SUB0SQUAD_ISSUE_LAYER=1 T0_EXE="<build>/sub0squad.exe" T0_OUT="$PWD/out/runs/haiku-smoke/t0" T0_DO_ARGS="--max-tokens 3500 --repair-turns 2" \
+  bash validation/tiers/run_t0.sh . "${engine%,slots=2},slots=1" 1 compile-typo fix-two-bugs undeclared-member half-written
+```
+
 ## Tests and benchmarks
 
 ```sh
