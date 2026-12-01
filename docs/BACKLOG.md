@@ -14,7 +14,8 @@ change to how the squad works is an experiment on the local engine, with a hypot
 > The tester should be openly defined with push back to delegate requests back for inclusion - all communication and flows is bi-directional and should be
 > emphasised as such.
 
-Designed in [sessions/unified-workflow.md](sessions/unified-workflow.md) section 3.9; groundwork GW17a and GW17b (section 15).
+Designed in [sessions/unified-workflow.md](sessions/unified-workflow.md) section 3.9; groundwork GW17a to GW17c (section 15). **They go first** (owner,
+2026-12-01: "Pushback first"), before the planner's reply limits.
 
 **Seen in the local run** (`items/test-games`, attempts 4 and 5):
 * The contract gives the pong game one thing to observe, `getScore()`, yet its worked examples promise that `movePaddle('left')` shifts the paddle (and that

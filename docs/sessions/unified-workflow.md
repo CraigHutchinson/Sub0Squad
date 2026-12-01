@@ -47,7 +47,7 @@ Quotes are verbatim in [../BACKLOG.md](../BACKLOG.md) and in the earlier briefs;
 | 19 | A file is less rigid on the canvas: file, view, line, block and folder are abstract; the squad works in one unified way and the layout is a harness detail; Sub0Canvas gaps delegated; temporary canvases with self-cleanup for working documents and notes; use and extend Sub0Canvas's own viewer instead of the portal's old one (**critical**) | 4, 9, 12.1, 13 | U3, U5 | GW11, GW14, GW15 |
 | 20 | (later follow-up) The planned work graph shows work packages but no integrator or QA oversight; unclear whether such an item was planned | 12.2 (answered from source: not planned; what the graph will show) | U5 | |
 | 21 | For the full backbone: test that every activity is canvas-visible (intermediate thinking, problem resolution and so on); a holistic code cleanup; control, test and bench layers | 12.3 (inventory, the three layers, the coverage test, the cleanup, size and retention) | B5 (with U5) | GW16 |
-| 22 | The tester is openly defined with push back, delegating requests back for inclusion; all communication and flows are two-way and emphasised as such | 3.9 | U2 (first slice), U4, U5 | GW17a, GW17b |
+| 22 | The tester is openly defined with push back, delegating requests back for inclusion; all communication and flows are two-way and emphasised as such | 3.9 | U2 (first slice), U4, U5 | GW17a, GW17b, GW17c |
 
 ## 2. What the local run shows (`out/runs/web-os/local1`, read while running)
 
@@ -652,6 +652,9 @@ result is not another's.
 None needs an open owner decision, and each is needed whichever way the decisions go. In order; small is for a Haiku-class worker, medium for a Sonnet-class one.
 Builds follow STATUS section 7 (one at a time, `-j2`). Each ends with the quick tier passing and is its own commit.
 
+**Start here (owner, 2026-12-01: "Pushback first"):** GW17a, GW17b, then GW17c, ahead of everything else in the table. The planner's reply limits (GW1a, GW1b)
+and READ in the planner (GW4) follow.
+
 | # | Package | Size | Files (main) | Test seen failing first | Done when |
 |---|---|---|---|---|---|
 | GW1a | Engine profile keys `reply=`, `reasoning=`, `offmachine=`, `telemetry=` parsed and written back | small | `include/sub0squad/engine.hpp`, `src/engine.cpp`, `tests/test_agent.cpp` (or the engine's test) | `EngineProfile::parse("x=http://h/v1,reply=4000,offmachine=1")` keeps both and `toArg` writes them | round trip for every key; unknown keys still refused as today |
@@ -677,6 +680,7 @@ Builds follow STATUS section 7 (one at a time, `-j2`). Each ends with the quick 
 | GW16 | `sub0squad run coverage <state dir>`: list every model call, journal record and job of a saved run that no canvas node reaches (today: all of them outside canvas attempts); report only, no behaviour change | medium | `src/cli_tools.cpp`, tests with a copy of a small saved run | on a copy of local1's planner and one attempt it reports the planner's calls and the turns as unaccounted (the test asserts today's count) | the count is the baseline B5 drives to zero |
 | GW17a | Say it openly: every role's message names whom it can ask and how; the tester's says it owes each fact a test or a request. The `CONCERN` syntax in the baseline stance; the acknowledgement says only what happens today | medium | `src/stance.cpp`, `src/llm_agent.cpp`, `src/canvas_agent.cpp`, `src/fork.cpp`, `docs/PROMPTS.md`, `tests/test_stance.cpp` | a baseline tester's rendered system message has no way to push back | every persona and shape renders it; the baseline wording's test is changed on purpose and the prompts diffed; the effect is measured A/B before any claim |
 | GW17b | A fixture of the pong case: a contract fact with no observable, and a scripted tester that raises `missing` | small | `tests/test_canvas_agent.cpp` or `tests/test_workflow.cpp`, `tests/data/` | the concern lands in `concerns.md`, nothing else changes and the gate fails the attempt | the fixture asserts today's behaviour, marked as what the first slice (3.9) changes |
+| GW17c | The first two-way slice (3.9): a tester's request travels on the workflow's request records, one planner call amends the item's contract or declines with a reason, and the tester's next attempt carries the answer; a part that cannot go on waits without spending attempts; behind a switch until measured | medium | `src/stance.cpp`, `src/workflow.cpp`, `src/planner.cpp`, `src/briefing.cpp`, `tests/test_workflow.cpp` | GW17b's fixture with the switch on: the request is never answered | the fixture's contract gains the observable (or a recorded refusal), the next attempt's prompt holds the answer, and an unanswered request keeps the run from a clean pass |
 | GW15 | Viewer migration groundwork: serve Sub0Canvas's viewer files from the portal at a loopback path and open one finished attempt's bundle, beside the old viewer | medium | `src/portal_files.cpp`, `src/portal_page.cpp`, `CMakeLists.txt`, `tests/test_portal.cpp` | the portal has no route to the viewer | a finished attempt opens; the old viewer still there until U5 |
 
 ## 16. What must not start before

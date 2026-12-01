@@ -60,7 +60,8 @@ could not read the module they test).
 
 **The one plan (2026-12-01), ahead of the list below:** [sessions/unified-workflow.md](sessions/unified-workflow.md) resolves all of the owner's concerns of the day
 as one package and is merged into the backbone phases ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md), "The consolidated order").
-Start with its section 15, the groundwork that needs no open decision; its first packages are the owner's next priority
+Start with its section 15, the groundwork that needs no open decision, **tester pushback first** (GW17a to GW17c; owner, 2026-12-01), once the local run
+has ended. The other early packages serve the owner's next priority
 ([sessions/generic-harness.md](sessions/generic-harness.md): no project-specific assumptions, a reported ceiling with justified serial, a safer and cheaper daemon
 workflow). The open owner decisions are its section 17. It changes how items 2 and 3 below are reached. Detail it builds on:
 [sessions/living-delivery.md](sessions/living-delivery.md) and [sessions/plan-decomposition.md](sessions/plan-decomposition.md).
