@@ -46,6 +46,16 @@ This is part of the backbone plan, not an extra beside it. An agent in the unifi
 **Started now, ahead of the store** (they work on today's per-attempt canvas, and phases 3 to 5 carry them over): [unified-workflow.md](unified-workflow.md)
 section 15, GW17a to GW20, then GW1 and GW4. The evidence is the traced failure there (2.1).
 
+## Forward only: nothing from before the canvas is kept (owner, 2026-12-01)
+
+> I added a clarifying comment which also applies fo rthe backbone migration works: The old/current Squad portal was based around pre-canvas architecture so
+> legacy suport is not necessary - the plan is forward looking only
+
+This holds for the whole migration, the portal and its old canvas viewer first. No phase has to keep an old view, format or code path working beside its
+replacement, and no compatibility layer or fallback reader is built for data written before the canvas: a phase deletes what it replaces. What still holds:
+each phase is testable, and behaviour must not regress on the squad's tests or on T0. A switch that keeps a new capability off until it is measured is not
+legacy support; it goes once the measurement decides.
+
 ## What is known (checked 2026-12-01)
 
 - The Sub0 libraries follow `main` here (the owner, 2026-12-01: use the latest `main` of all; [DEV_SETUP.md](../DEV_SETUP.md) "Pin policy"), so a change on
