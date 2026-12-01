@@ -40,7 +40,8 @@ wall; what a role may write is its own part. File, folder, view, line and block 
 a deliverable (one HTML file, many modules, a source tree) is a projection the harness makes. The plan lives on the canvas as prose and layers. Every
 activity is visible there, thinking and problem solving included; temporary working documents clean themselves up after anything worth keeping is saved.
 There is one canvas viewer, and it is the **front door**: the squad is not a portal beside it but views, pages and controls within it, looking forward only
-(owner, 2026-12-01; [sessions/canvas-front-door.md](sessions/canvas-front-door.md), the next milestone for the full backbone integration). Links that share
+(owner, 2026-12-01; [sessions/canvas-front-door.md](sessions/canvas-front-door.md)). The next milestone is the Canvas backbone, which includes this viewer as
+the backbone of the portal view ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md)). Links that share
 context stay wanted.
 
 ### Every flow is two-way

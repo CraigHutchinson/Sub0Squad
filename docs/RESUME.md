@@ -58,8 +58,9 @@ one slot; run data under `out/`, not committed) planned on its second planner jo
 section 2 (the run's 24,000 tokens never reached the planner, which capped replies at 7,000 then 3,500; READ requests the planner does not offer; testers that
 could not read the module they test).
 
-**The next milestone for the full backbone integration (owner, 2026-12-01):** the Canvas as the front door
-([sessions/canvas-front-door.md](sessions/canvas-front-door.md); the work by phase is in [BACKLOG.md](BACKLOG.md)). Nothing of it is built; seven of its eight
+**The next milestone is the Canvas backbone (owner, 2026-12-01)** ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md)), **which
+includes the Canvas viewer as the backbone of the portal view**. The viewer part is designed as the front door
+([sessions/canvas-front-door.md](sessions/canvas-front-door.md); its work by phase is in [BACKLOG.md](BACKLOG.md)). None of the viewer part is built; seven of its eight
 owner decisions are open.
 
 **The one plan (2026-12-01), ahead of the list below:** [sessions/unified-workflow.md](sessions/unified-workflow.md) resolves all of the owner's concerns of the day

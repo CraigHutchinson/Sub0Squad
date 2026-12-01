@@ -55,12 +55,12 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 
 - [Resume the tier work](tier-work-resume.md) — hello world end to end, reasoned planner sizing, then T0 to T2 on the 35B. Start here for the tier work.
 
-- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — the migration plan, carrying the consolidated phase order. Phase 1 done bar its T0 check; phase 2 built (2026-12-01), with three pieces of evidence and its pull request open. Start here for the backbone work.
+- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — the migration plan, carrying the consolidated phase order. **The Canvas backbone is the next milestone**, the viewer as the backbone of the portal view included. Phase 1 done bar its T0 check; phase 2 built (2026-12-01), with three pieces of evidence and its pull request open. Start here for the backbone work.
 
 - [Canvas reasoning workflow](canvas-reasoning-workflow.md) — measure structured thinking and design feedback from scratch checks.
 
 - [The Canvas is the front door](canvas-front-door.md) — Squad as views, pages and controls inside Sub0Canvas's viewer: following a worker, the task graph as
-  a layer view, links between layers. **The next milestone for the full backbone integration**; seven owner decisions open.
+  a layer view, links between layers. **The viewer part of the next milestone, the Canvas backbone**; seven owner decisions open.
 
 - [Portal access and a Node.js viewer](portal-access.md) — receive a local summary viewer, then verify private remote access from a second device.
 

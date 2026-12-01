@@ -23,7 +23,11 @@ change to how the squad works is an experiment on the local engine, with a hypot
 > Continue - ensure all related projects have the planned backlog updated respectively as the forward looking design is the next milestone for the full backbone
 > integration .
 
-**This is the next milestone for the full backbone integration.** Nothing is built. Design: [sessions/canvas-front-door.md](sessions/canvas-front-door.md). In short: Sub0Canvas's viewer becomes the shell,
+> Clarify the next milestone is the Canvas backbone which includes the Canvas Viewer as the backbone of the portal view
+
+**The next milestone is the Canvas backbone** ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md)): the whole of the squad's move
+onto the canvas, **including the Canvas viewer as the backbone of the portal view**. This section is that viewer part: part of the milestone, not the whole of
+it. Nothing of the viewer part is built. Design: [sessions/canvas-front-door.md](sessions/canvas-front-door.md). In short: Sub0Canvas's viewer becomes the shell,
 Squad an extension of it and the provider behind it, and Squad's data are layers; following needs a new activity record; the task graph is the `orchestration`
 layer drawn by a generic graph view, in the project's one logical store rather than a partition of its own. The first slice follows scripted workers: a
 canvas item and a forked one. Decisions 1 to 7 of its section 11 are open and the plan is carried on their recommendations; 8 is answered: deep links are kept

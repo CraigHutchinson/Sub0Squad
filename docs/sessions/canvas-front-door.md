@@ -1,6 +1,6 @@
 # Follow-up session: the Canvas is the front door (Squad as views, pages and controls inside Sub0Canvas)
 
-Status: open (2026-12-01). **The next milestone for the full backbone integration** (owner, 2026-12-01). Nothing here is built. The owner has answered
+Status: open (2026-12-01). **Part of the next milestone, the Canvas backbone ([canvas-backbone-adoption.md](canvas-backbone-adoption.md)): the viewer as the backbone of the portal view** (owner, 2026-12-01). Nothing here is built. The owner has answered
 decision 8 of section 11; decisions 1 to 7 are open, and the plan is carried on their recommendations until then. Written by a Claude Sonnet 5.5 session (the task asked for Opus),
 then reviewed by a Claude Opus subagent and revised by the same Sonnet session; the revision has had no second review. Backlog and the owner's words:
 [the Canvas is the front door](../BACKLOG.md#the-canvas-is-the-front-door-squad-injects-its-views-and-controls-owner-2026-12-01). It fits into
