@@ -1,16 +1,22 @@
 # Status
 
-One page for the owner and for whoever works on this next. Updated 2026-11-23. Sub0Squad is a working title.
+One page for the owner and for whoever works on this next. Updated 2026-12-01. Sub0Squad is a working title.
 
 **Where it is.** The machinery is built and proven without a model: the daemon and its durable jobs, workflows as processes of stages, three project
 harnesses (C++ with CMake, Python, a static web page), three executors (session, canvas, forked sections), the escalation ladder with self-mending, the
 planner role, the portal and the wizard. **A model has built a project from the request once** (2026-11-20: the scientific calculator, 16 tests passing after integration; not yet graded,
 and accepted on a CLI test file of 3 tests); the model tiers have not passed. There is no release and no production code: the work now is the
-proving sandbox on a local llama.cpp server, optimising and A/B-verifying each part ([EXPERIMENTS.md](EXPERIMENTS.md)).
+proving sandbox on a local model server, optimising and A/B-verifying each part ([EXPERIMENTS.md](EXPERIMENTS.md)).
 
-**Next.** The proving ladder, paused on 2026-11-23 with the tree clean: hello world end to end first (its harness defect is fixed), then the tier 0
-gate on the simple profile, then tiers 1 and 2. Where each rung stands and the order of work: [RESUME.md](RESUME.md); the brief to start from:
-[sessions/tier-work-resume.md](sessions/tier-work-resume.md). The experiment queue (E1 to E10) is [EXPERIMENTS.md](EXPERIMENTS.md) section 8.
+**2026-12-01.** The test is now a larger request, a browser operating system in one HTML file. It has no finished deliverable yet. It has shown harness faults
+(a web harness that only really fitted a calculator, a speed bar one slot cannot reach, a plan size limit and plan item limits, tests passing on a stale
+binary); those fixed so far each have a test, and the others are in [RESUME.md](RESUME.md) section 4. A first run on the local engine was still going when
+this was written.
+
+**Next.** The owner's direction is in [PROJECT.md](PROJECT.md). The design and order of the work toward it is
+[sessions/unified-workflow.md](sessions/unified-workflow.md): start with its groundwork (section 15), beginning with no project-specific assumptions in the
+shared harness ([sessions/generic-harness.md](sessions/generic-harness.md)). The proving ladder and the tier work remain in [RESUME.md](RESUME.md). The
+experiment queue (E1 to E10) is [EXPERIMENTS.md](EXPERIMENTS.md) section 8.
 
 ## 1. Proven without a model (and the test that proves it)
 
@@ -20,6 +26,7 @@ gate on the simple profile, then tiers 1 and 2. Where each rung stands and the o
 | The workflow engine: a process is a list of stages with entry and exit predicates; the decision ladder; goldens of every scenario | test_workflow, test_workflow_stages, test_workflow_mends, test_process, test_predicate, test_policy |
 | Three project harnesses: scaffold, gate, integrator, blueprints, with real builds and test runs | test_platforms, test_project, test_plan |
 | The mock path end to end, exactly as the README says | test_readme |
+| No test runs on stale programs: after a failed link or an unbuilt edit the suite fails and says so (Ninja builds) | build_current |
 | Executors `session`, `canvas`, `fork` driven by recorded replies, and through a real daemon | test_agent, test_canvas_agent, test_fork, test_executors |
 | Turn control: early abort, continuation, overlap trimming, bounded reads | test_stream, test_agent |
 | Self-healing: the mends table, `add-section`, `silence-unused`, a process's own table | test_mends, test_workflow_mends, test_heal |
@@ -54,7 +61,8 @@ ulimit -u $(( $(ps -u $USER -L --no-headers | wc -l) + 400 )); ctest --test-dir 
 Tests are in two tiers by ctest label ([DEV_SETUP.md](DEV_SETUP.md) "Test tiers", `cmake/TestTiers.cmake`): `ctest -L smoke` is a few fast
 tests from every area (structure, kernel, workflow, harness, agents, portal, e2e) for every change and the smoke CI job; the full
 suite runs at milestones, releases, a `ci:full` pull request and the weekly CI run.
-The full suite is about 50 tests and 6 to 12 minutes sequentially. clang 21 is the reference compiler; GCC 15 builds too (two flow-based GCC
+The full suite is 48 tests, 16 of them smoke, and passed on the native Windows host on 2026-12-01; sequentially on Linux it has taken 6 to 12 minutes.
+clang 21 is the reference compiler; GCC 15 builds too (two flow-based GCC
 diagnostics are warnings, not errors: `CMakeLists.txt`). The program runs on Linux and natively on Windows (MinGW-w64): the platform layer has Windows backends, and the daemon, shims, jobs, workflows and the
 end-to-end tests run natively (the retired PLATFORM.md section 6, in [ARCHIVE.md](ARCHIVE.md)). On a Windows host use WSL with the checkout
 cloned inside WSL, or `.gitattributes` keeping the shell scripts LF. `cmake -DSRC_DIR=$PWD -P cmake/CheckLayers.cmake` is the layer check by hand.
@@ -74,7 +82,8 @@ sub0squad archive --label NAME                         # after the run, daemon s
 ## 5. Open questions for the owner
 
 1. **The project name** (still the working title).
-2. **The frontier tier** stays `off` or `stub`; nothing has ever been sent off the machine. Enabling a real one is the owner's decision.
+2. **The frontier tier** stays `off` or `stub`; it has never sent anything. Prompts have left the machine only through the hosted-model bridge, in runs the
+   owner asked for (section 6). Enabling a real frontier tier is the owner's decision.
 3. **The wizard and the engine:** may the build fetch and build llama.cpp, and may the wizard start a contained engine service and fetch a model?
 4. **Planning questions:** should "the bar for done" and "which engine" become questions? They need the process and the engines to be replaceable after
    submission ([PROCESS_DESIGN.md](PROCESS_DESIGN.md) section 15).
@@ -85,6 +94,7 @@ sub0squad archive --label NAME                         # after the run, daemon s
 8. **Plan format:** may a second, smaller local model serve the format step, and may the engine call pass a grammar or JSON schema
    ([CLEAN_SLATE.md](CLEAN_SLATE.md) section 8)?
 9. The questions of [METRICS.md](METRICS.md) section 10 (the oracle, whether a healed run counts as success, wall time).
+10. The unified workflow's decisions, each with a recommendation ([sessions/unified-workflow.md](sessions/unified-workflow.md) section 17).
 
 ## 6. Standing rules
 
@@ -117,8 +127,8 @@ sub0squad archive --label NAME                         # after the run, daemon s
 * **Follow-up work** that belongs in its own session is written as a brief in [sessions/](sessions/README.md) (write, pick up, close with an
   `## Outcome`, move to *Done*), listed there and pointed at from [BACKLOG.md](BACKLOG.md). Not left in a chat or a session card, which other
   devices cannot open.
-* **The shared engine:** `llama-server` on port 8092 is shared by every session; never stop, restart or retune it, and never start a second server on
-  its port. Coordinate tier 0 runs with the session running them.
+* **The shared engine:** `llama-server` on port 8092 (or whichever server holds that port) is shared by every session; never stop, restart or retune it,
+  and never start a second server on its port. Coordinate tier 0 runs with the session running them.
 * **The canvas library** is [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (that spelling in prose and URLs; its code identifiers,
   `sub0canvas::`, the `sub0canvas/` headers, stay lower-case; its CPM package is `Sub0Canvas`). Changes to it are made there first and reach a fresh build here
   from its `main`; a change that needs work here is a pull request here (its `docs/INTEGRATION.md`).

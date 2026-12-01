@@ -2,12 +2,13 @@
 
 Toolchain checked on the dev machine (2026-11-09): clang 21.1.8, CMake 4.4.5, Ninja 1.13.2, C++23 with `std::expected`.
 
-## Dependencies: CPM, pinned for CI, overridable for local work
+## Dependencies: CPM, following `main`, overridable for local work
 
-`cmake/dependencies.cmake` adds each Sub0 library with `CPMAddPackage` pinned to an exact revision, so a fresh machine or CI
-builds reproducibly. For day-to-day work CPM honours `CPM_<NAME>_SOURCE` (the NAME given to `CPMAddPackage`, case-sensitive,
-verified in CPM.cmake 0.43.2): the package then comes from that directory and **the pin is ignored**, so every project builds
-against the local checkouts under the GitHub folder.
+`cmake/dependencies.cmake` adds each dependency with `CPMAddPackage`. During development the Sub0 libraries follow their default branch ("Pin policy"
+below); third-party code is on an exact revision. For day-to-day work CPM honours `CPM_<NAME>_SOURCE` (the NAME given to `CPMAddPackage`, case-sensitive,
+verified in CPM.cmake 0.43.2): the package then comes from that directory and **the `GIT_TAG` is ignored**, so every project builds against the local
+checkouts under the GitHub folder. **Keep `CPM_Sub0Canvas_SOURCE` set**: Squad is built from the local Sub0Canvas checkout, so a fix there needs no push
+or tag first (owner, 2026-12-01).
 
 **On the Windows dev machine** these are user-level environment variables (set once; every new shell, IDE and agent session sees them):
 `CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm`, and `CPM_<Name>_SOURCE=<GitHub folder>\<Name>` (the folder holding the sibling checkouts) for every Sub0 checkout (the nine libraries below,
@@ -27,18 +28,18 @@ On the Sub0 Linux dev machine this is set for the nine libraries by `~/.config/s
 | `CPM_Sub0MemPage_SOURCE` `CPM_Sub0TieredCache_SOURCE` `CPM_Sub0HexGrid_SOURCE` `CPM_Sub0Physics_SOURCE` `CPM_Sub0Canvas_SOURCE` | `$SUB0_GITHUB_DIR/<Name>` |
 
 `SUB0_GITHUB_DIR` is the directory that holds the sibling checkouts; `. scripts/dev-env.sh` sets it to this repository's parent and exports every `CPM_<Name>_SOURCE`, so no machine-specific path is written anywhere (set `SUB0_GITHUB_DIR_OVERRIDE` to use another directory). A configure with the overrides active logs
-`CPM: 'Sub0Pipeline' version overridden by environment variable`. To build the pinned revisions instead, unset the variables
+`CPM: 'Sub0Pipeline' version overridden by environment variable`. To build what `cmake/dependencies.cmake` names instead, unset the variables
 (`env -u CPM_Sub0Pipeline_SOURCE ...`) or remove the sourcing lines from the shell startup files.
 
-Trade-off to keep in mind: a local override can differ from the pin, so a result built that way is not reproducible by someone
-else; record the library revisions with any measurement, and let CI use the pins.
+Trade-off to keep in mind: a local checkout can differ from the published branch, so a result built that way may not be reproducible by someone
+else; record the library revisions with any measurement. CI has no local checkouts.
 
 Only projects that use CPM see these variables. Sub0Llm currently pulls Sub0MemPage and Sub0TieredCache with `FetchContent`,
 which does not read them; converting those to CPM is a separate change.
 
 ## Checkouts
 
-`Sub0Pipeline Sub0Pub Sub0Log Sub0ECS Sub0Math Sub0Perf Sub0MemPage Sub0TieredCache Sub0HexGrid Sub0Physics Sub0Platform` are cloned next to this
+`Sub0Pipeline Sub0Pub Sub0Log Sub0ECS Sub0Math Sub0Perf Sub0MemPage Sub0TieredCache Sub0HexGrid Sub0Physics Sub0Platform Sub0Canvas` are cloned next to this
 project; update with `git -C <dir> pull`.
 
 ## CPM source cache
@@ -82,7 +83,7 @@ T0_PROCESS_PROFILE=legacy SUB0SQUAD_ISSUE_LAYER=1 T0_EXE="<build>/sub0squad.exe"
 ## Tests and benchmarks
 
 ```sh
-cmake --build out/build/dev && ctest --test-dir out/build/dev --output-on-failure     # about 50 tests, 6 to 12 minutes at -j1 under a process cap (STATUS.md section 3)
+cmake --build out/build/dev && ctest --test-dir out/build/dev --output-on-failure     # the full suite; time at -j1 under a process cap: STATUS.md section 3
 cmake --build out/build/dev --target Sub0Squad_Bench_check                             # sub0perf: judge against perf/baselines/crogbuntu1.json
 cmake --build out/build/dev --target Sub0Squad_Bench_baseline                          # only with a reason, once a baseline exists
 ```
@@ -100,7 +101,7 @@ when each runs; `ctest --preset quick` there means "everything not labelled `ful
 
 | Area | What it covers | Smoke | Full adds |
 |---|---|---|---|
-| `structure` | layering, link proofs, test reporting, the binary's selftest | layering, test_reporting, dependency_selftest, link_presentation | the other link proofs |
+| `structure` | current build, layering, link proofs, test reporting, the binary's selftest | build_current, layering, test_reporting, dependency_selftest, link_presentation | the other link proofs |
 | `kernel` | durable jobs: job spec, journal, job store, shim, idle, guards, archive | test_job_spec, test_journal | job_store, shim, idle, host_guard, archive, adapter, m0_graph_growth (POSIX) |
 | `workflow` | plans, the policy ladder, workflow stages, processes, predicates, stances, clarify | test_policy, test_workflow, test_plan | workflow_stages, workflow_mends, process, predicate, stance, clarify |
 | `harness` | the project harnesses and their gates: diagnostics, edits, real builds | test_diagnostics (test_edits is in Sub0Canvas) | platforms, project |
@@ -109,7 +110,7 @@ when each runs; `ctest --preset quick` there means "everything not labelled `ful
 | `e2e` | a real daemon and CLI: scenarios, the README path, healing, near pass, thrash | test_e2e | readme, scenarios, executors, heal, nearpass, thrash |
 
 ```sh
-ctest --test-dir out/build/dev -L smoke              # smoke tier: 15 tests, about 30 s native (every change, before a push)
+ctest --test-dir out/build/dev -L smoke              # smoke tier: 16 tests, about 30 s native (every change, before a push)
 ctest --test-dir out/build/dev                       # full tier: every test, about 13 min native (milestones, releases, before a PR merges)
 ctest --test-dir out/build/dev -L full               # only the long suites
 ctest --test-dir out/build/dev -L agents             # one area, both tiers (combine: -L smoke -L agents is the smoke tests of one area)
@@ -176,7 +177,7 @@ lists what it took and what is left). Toolchain: MinGW-w64 with the UCRT runtime
 ```powershell
 # CPM_SOURCE_CACHE and the CPM_<Name>_SOURCE overrides come from the user environment ("Dependencies" above); nothing to set here
 cmake -S . -B out/build/mingw -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Release
-cmake --build out/build/mingw -j6
+cmake --build out/build/mingw -j2          # the host rule: one build at a time, at -j2 (STATUS.md section 7)
 ctest --test-dir out/build/mingw --timeout 900 --output-on-failure -L smoke   # the smoke tier; drop -L smoke for the full suite
 ```
 

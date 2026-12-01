@@ -71,10 +71,10 @@ option" below. Design: [sessions/unified-workflow.md](sessions/unified-workflow.
 repair turn sends the whole numbered `plan.json` back and takes edits to it. Nothing folds or splits the plan; skeleton, fold and split are used on code at
 build time, and a division of an item happens only after failures. So the whole plan must fit one reply, here 7,000 tokens, then 3,500 for edits.
 
-**What the clarification changes in [plan-decomposition.md](plan-decomposition.md):** it recommended division as a separate `blocks` process, off by default
+**What the clarification changes in [plan-decomposition.md](sessions/plan-decomposition.md):** it recommended division as a separate `blocks` process, off by default
 (its owner decision 1). Division through skeleton, fold and split is instead how planning is meant to work; the monolith stays only as an A/B arm until the
 comparison is made. And coherence is a standing duty of the overseer or architect for the whole project, not a consolidation at the end of planning: it owns
-the skeleton, judges proposed interface changes, and re-checks the plan as work lands ([living-delivery.md](living-delivery.md) section 7, and 3.6 for
+the skeleton, judges proposed interface changes, and re-checks the plan as work lands ([living-delivery.md](sessions/living-delivery.md) section 7, and 3.6 for
 escalation). **Revised in [sessions/unified-workflow.md](sessions/unified-workflow.md)** (sections 3 and 7; the local run of the same day, its section 2,
 shows the same one-reply plan and the run's 24,000 tokens never reaching the planner).
 

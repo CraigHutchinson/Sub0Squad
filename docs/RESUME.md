@@ -1,9 +1,9 @@
-# Resume here (2026-11-23)
+# Resume here (2026-12-01)
 
-The tier work is **paused** with the tree clean and pushed. This page is where it stands and what comes next; the session brief to start from is
-[sessions/tier-work-resume.md](sessions/tier-work-resume.md). The owner's goal is unchanged: prove the harness builds projects from a bare request
-with local models. The Qwen3.6-35B-A3B is the minimum bar, and nothing leaves the machine (frontier stays OFF). The previous versions of this page
-(2026-11-16 and 2026-11-17: the clean-slate path, the scientific request, the parallelism bar) are in git history ([ARCHIVE.md](ARCHIVE.md)).
+**Start with section 4**: where the current test stands and the order of work. Sections 1 to 3 are the proving ladder and the tier work as they were on
+2026-11-23, when that work was paused (its brief: [sessions/tier-work-resume.md](sessions/tier-work-resume.md)). The owner's goals and ways of working are
+[PROJECT.md](PROJECT.md): prove the harness builds projects from a bare request with local models, and nothing leaves the machine unless the owner asks for
+that run (frontier stays OFF). Earlier versions of this page are in git history ([ARCHIVE.md](ARCHIVE.md)).
 
 ## 1. The proving ladder
 
@@ -42,6 +42,7 @@ and passes on a real hello world. No unit test covers it yet (BACKLOG).
 Recorded in [BACKLOG.md](BACKLOG.md), "Now: the proving ladder and reasoned workflow decisions":
 1. **A reasoning or evidence step in each workflow decision**, not a hard limit. The planned process's `--min-speedup 2.0` bar sent the calculator's
    planner round 8 turns and still ended at 1.31x, and the same bar would split a hello world. A threshold becomes evidence for a recorded decision.
+   (Since 2026-12-01 the bar is the smaller of 2.0 and 0.75 times the slots, and there is none on one slot. The reasoned decision is still to build.)
 2. **A test plan before tests.** In that run the CLI tester was accepted with 3 tests and nothing asked whether more were needed. Plans per area (code,
    tests, interfaces, and others the agents raise) are living documents, revised as work lands and checked before the project is accepted.
 3. **Hello world first, then the calculator, then larger projects.**
@@ -53,7 +54,7 @@ regenerations; every change to how the squad works is an A/B on the same seeds (
 
 **Where the 2026-12-01 browser OS test stands:** no deliverable yet. Three hosted-bridge runs found harness faults (the last two: a one-line stub made an
 unsatisfiable section declaration; a plan size limit refused all 8 planner turns), each fixed with a test. A first run on the local engine (Inkling 2 Mini,
-one slot; run data under `out/`, not committed) planned on its second planner job and was building when read; what it showed is in the unified workflow's
+one slot; run data under `out/`, not committed) planned on its second planner job and was still building when this was written; what it had shown is in the unified workflow's
 section 2 (the run's 24,000 tokens never reached the planner, which capped replies at 7,000 then 3,500; READ requests the planner does not offer; testers that
 could not read the module they test).
 
@@ -75,10 +76,16 @@ workflow). The open owner decisions are its section 17. It changes how items 2 a
 
 ## 5. Engine and host
 
-The 35B (`Qwen3.6-35B-A3B-APEX-I-Compact.gguf`) runs on `llama-server` on port 8092, alias `qwen35`. As run on 2026-11-23: `-c 131072 -np 4`,
+**On 2026-12-01 on the Windows host** port 8092 is a local OpenAI-compatible server (not `llama-server`) running Inkling 2 Mini, started outside these sessions:
+one slot, a 94,208-token context,
+the thinking returned separately from the reply, and about 40 tokens a second in that day's run. It is shared: query it only. The name to pass is
+`--engine inkling=http://127.0.0.1:8092/v1,model=Inkling 2 Mini,ctx=94208,slots=1` (quote the whole value).
+
+**On 2026-11-23** the 35B (`Qwen3.6-35B-A3B-APEX-I-Compact.gguf`) ran on `llama-server` on that port, alias `qwen35`: `-c 131072 -np 4`,
 `--reasoning-budget 2048`, `--jinja`, flash attention, q8_0 KV cache, `--sleep-idle-seconds 900`, and sampling defaults of temperature 0.6, top-p 0.95,
-top-k 20, presence 0. Model-specific guidance (the card's sampling, `enable_thinking`, templates) belongs to Sub0LlmEngine (`docs/MODEL_BEHAVIOR.md`).
-Another session owns tuning the llama configuration. A 9B is downloaded for T0 once the 35B passes.
+top-k 20, presence 0. The owner's goal for the ladder is that the 35B is the minimum bar. Model-specific guidance (the card's sampling,
+`enable_thinking`, templates) belongs to Sub0LlmEngine (`docs/MODEL_BEHAVIOR.md`). Another session owns tuning the llama configuration. A 9B is
+downloaded for T0 once the 35B passes.
 
 ## 6. Rules that still bind
 

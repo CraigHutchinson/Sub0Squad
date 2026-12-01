@@ -17,10 +17,12 @@ job graphs (deferred completion, cancellation, remote sub-graphs) and
 [Sub0Pub](https://github.com/CraigHutchinson/Sub0Pub) carries typed events. The new parts are the resource arbiter, the
 durable journal, planners, and the engine seam.
 
-**Status:** the daemon, the CLI, project workflows over three project harnesses (C++ with CMake, Python, a static web page), three executors, the planner and
-the model-free proving grounds work on Linux and are covered by the test suite. No real local model has finished a project yet: the work now is the proving
-sandbox on a local llama.cpp server, one A/B experiment at a time ([docs/STATUS.md](docs/STATUS.md), [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)). There is no
-release. The name is a placeholder; the final `sub0*` name is pending.
+**Status** (2026-12-01): the daemon, the CLI, project workflows over three project harnesses (C++ with CMake, Python, a static web page), three executors,
+the planner and the model-free proving grounds run on Linux and natively on Windows (MinGW-w64), and are covered by the test suite. It is experimental. A
+local model has built one project from a bare request once (a calculator, 2026-11-20, not graded), the model tiers have not passed, and larger requests do
+not yet finish reliably: the work now is proving the harness on real models, one experiment at a time ([docs/STATUS.md](docs/STATUS.md),
+[docs/RESUME.md](docs/RESUME.md), [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)). There is no release. The name is a placeholder; the final `sub0*` name is
+pending.
 
 Origin: it grew out of Sub0Llm's Qwen optimisation harness (`scripts/optimization/*` there), which becomes the first job kind.
 
@@ -32,7 +34,9 @@ cmake --build out/build/dev
 ctest --test-dir out/build/dev --output-on-failure
 ```
 
-See [docs/DEV_SETUP.md](docs/DEV_SETUP.md) for the local-source override (`CPM_<Name>_SOURCE`) used on the Sub0 dev machine.
+On Windows use MinGW-w64 with `g++` ([docs/DEV_SETUP.md](docs/DEV_SETUP.md) "A native Windows build"). The same page covers the local-source override
+(`CPM_<Name>_SOURCE`) used on the Sub0 dev machine. Build everything before `ctest`: after a failed or partial build the tests report `STALE BUILD` instead
+of running the old programs.
 
 ## First use
 
@@ -101,6 +105,9 @@ sub0squad up --frontier off                   # a pass must mean the model: the 
 sub0squad do "write a scientific calculator in C++" --agent llm --engine qwen=http://127.0.0.1:8092/v1,model=qwen,ctx=8192,slots=4 --executor fork
 ```
 
+Set `ctx` and `slots` to what your server really offers. One current limit: `--max-tokens` sets the workers' reply room but does not reach the planner, which
+caps its own replies; a model that thinks at length can run out while planning ([docs/RESUME.md](docs/RESUME.md) section 4).
+
 `--executor` chooses how an item is written: `session` (one conversation; the baseline), `canvas` (small transactions on a revisioned document, each checked
 before it is kept) or `fork` (a skeleton, then one function per session, side by side on the idle slots). These commands need a model and are not run by the
 test suite; [docs/BLOCK_PROVING_GROUNDS.md](docs/BLOCK_PROVING_GROUNDS.md) lists what has been proven without one (`sub0squad block run`).
@@ -111,11 +118,13 @@ test suite; [docs/BLOCK_PROVING_GROUNDS.md](docs/BLOCK_PROVING_GROUNDS.md) lists
 
 | Document | What it holds |
 |---|---|
+| [PROJECT.md](docs/PROJECT.md) | What the project is for: goals, scope, how the squad works and how it is developed. Direction, not progress |
 | [RESUME.md](docs/RESUME.md) | Where the work stands: the proving ladder, what each rung shows, the priority order, the engine and the rules |
 | [AGENTS.md](AGENTS.md) | Start here to continue the work: where the standing rules, the state, the briefs and the build instructions are |
 | [STATUS.md](docs/STATUS.md) | Where the project is, what is proven and by which test, open questions for the owner, standing rules, host safety |
 | [EXPERIMENTS.md](docs/EXPERIMENTS.md) | The proving sandbox: method, host and engine, tools, campaigns, results on the real model, the experiment queue |
 | [BACKLOG.md](docs/BACKLOG.md) | Work understood but not done: now, next, later |
+| [sessions/](docs/sessions/README.md) | Briefs for follow-up work; [unified-workflow.md](docs/sessions/unified-workflow.md) is the design and order of what is not yet built |
 | [PROMPTS.md](docs/PROMPTS.md) | What every worker is told and why: terms, stances, the CONCERN block, prompt costs, rules for changing a prompt |
 | [PROCESS_DESIGN.md](docs/PROCESS_DESIGN.md) | Workflows as processes of stages, predicates, the escalation ladder, mends, planning questions, the wizard |
 | [CLEAN_SLATE.md](docs/CLEAN_SLATE.md) | Planning from a bare request with no reference in the harness; how a plan should be written |
