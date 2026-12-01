@@ -91,7 +91,7 @@ sub0squad project status                      # the workflow and each item
   (daemon stopped) sets the finished runs aside under `$SUB0SQUAD_HOME/archive/` and leaves a fresh, empty state.
 
 ```sh
-sub0squad down                                # stops the daemon and the portal
+sub0squad down                                # ends every running workflow and job (and says which), then stops the daemon and the portal
 ```
 <!-- first-use:end -->
 

@@ -143,9 +143,69 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
                 "  sub0squad do \"write a calculator in C++\"      start a project (the mock agent: no model needed)\n"
                 "  sub0squad project status                      what is running; `project wait w-000001` blocks until it ends\n"
                 "  results: %s/<workflow>/project and report.md\n"
-                "  sub0squad down                                stop the daemon and the portal\n", paths.workflowsDir().string().c_str());
+                "  sub0squad down                                end every running workflow and job, then stop the daemon and the portal\n", paths.workflowsDir().string().c_str());
     return 0;
 }
+
+namespace {
+
+/// The ids with `prefix` (`j-` or `w-`) that a status reply lists whose state is one of `states`, in order: an object's `"id":"<prefix>NNNNNN"`, then the next
+/// `"state":"..."` before the next such id.
+std::vector<std::string> idsInState(const std::string& text, const std::string& prefix, const std::vector<std::string>& states)
+{
+    std::vector<std::string> out;
+    const std::string key = "\"id\":\"" + prefix;
+    for (auto at = text.find(key); at != std::string::npos; at = text.find(key, at + key.size())) {
+        const auto start = at + 6, end = text.find('"', start);
+        if (end == std::string::npos) break;
+        const std::string id = text.substr(start, end - start);
+        const auto next = text.find(key, end);
+        const auto sp = text.find("\"state\":\"", end);
+        if (sp == std::string::npos || (next != std::string::npos && sp > next)) continue;
+        const auto from = sp + 9;
+        const std::string state = text.substr(from, text.find('"', from) - from);
+        if (std::ranges::find(states, state) != states.end() && std::ranges::find(out, id) == out.end()) out.push_back(id);
+    }
+    return out;
+}
+
+/// Ends every workflow and job that has not ended, before the daemon stops (GW7c): a job used to survive `down`, holding the engine and the build. A workflow is
+/// cancelled first (its engine would otherwise start the next job), then every job still going; the jobs' own teardown ends their process trees. Returns the
+/// ids of the jobs that ended, and those that were still going when the wait ended.
+struct Ended { std::vector<std::string> jobs, workflows, stillRunning; };
+Ended endRunningWork(ControlClient& client)
+{
+    Ended ended;
+    const std::vector<std::string> active{"queued", "running", "cancelling"};
+    if (auto wf = client.request("workflowStatus")) {
+        for (const auto& id : idsInState(*wf, "w-", {"running", "awaiting-plan", "awaiting-owner"}))
+            if (client.request("workflowCancel", "\"id\":\"" + id + "\"")) ended.workflows.push_back(id);
+    }
+    std::vector<std::string> pending;
+    if (auto jobs = client.request("status")) pending = idsInState(*jobs, "j-", active);
+    for (const auto& id : pending) (void)client.request("cancel", "\"id\":\"" + id + "\"");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    std::vector<std::string> left = pending;
+    while (!left.empty() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        left.clear();
+        if (auto jobs = client.request("status")) {
+            const auto now = idsInState(*jobs, "j-", active);
+            for (const auto& id : pending) if (std::ranges::find(now, id) != now.end()) left.push_back(id);
+        }
+    }
+    for (const auto& id : pending) (std::ranges::find(left, id) == left.end() ? ended.jobs : ended.stillRunning).push_back(id);
+    return ended;
+}
+
+std::string joinIds(const std::vector<std::string>& ids)
+{
+    std::string out;
+    for (const auto& id : ids) out += (out.empty() ? "" : ", ") + id;
+    return out.empty() ? std::string{"none"} : out;
+}
+
+}  // namespace
 
 int runDown(const std::vector<std::string>&)
 {
@@ -153,6 +213,9 @@ int runDown(const std::vector<std::string>&)
     int rc = 0;
     if (auto client = ControlClient::connect(paths)) {
         client->setReceiveTimeout(10);
+        const Ended ended = endRunningWork(*client);
+        std::printf("workflows ended: %s\njobs ended: %s\n", joinIds(ended.workflows).c_str(), joinIds(ended.jobs).c_str());
+        if (!ended.stillRunning.empty()) { std::printf("jobs STILL RUNNING after 20 s: %s\n", joinIds(ended.stillRunning).c_str()); rc = 1; }
         if (client->request("shutdown")) std::printf("daemon: stopped\n"); else { std::printf("daemon: did not answer the stop request\n"); rc = 1; }
     } else std::printf("daemon: not running\n");
     const fs::path pidFile = paths.stateDir / "up" / "portal.pid";

@@ -338,5 +338,23 @@ int main(int argc, char** argv)
         }
         sub0platform::setEnvironment("SUB0SQUAD_HOME", sq.home().string());
     }
+    { // GW7c: `down` ends every job it started (worker, its server and any escapee) and says which; a job used to survive it, holding the engine and the build.
+        Squad sq(exe, "down");
+        sq.startDaemon();
+        const std::string id = sq.submitWorker("dn", {"--steps", "10000", "--step-ms", "20", "--server", "--escape"}, {"--grace", "1"});
+        for (int i = 0; i < 500 && pidsByTag("dn").size() < 3; ++i) sleepMs(10);
+        CHECK(pidsByTag("dn").size() >= 3);
+        const Result d = sq.cli({"down"});
+        CHECK_EQ(d.exitCode, 0);
+        CHECK(d.out.find("jobs ended: " + id) != std::string::npos);
+        CHECK(d.out.find("daemon: stopped") != std::string::npos);
+        for (int i = 0; i < 300 && !pidsByTag("dn").empty(); ++i) sleepMs(10);
+        CHECK(pidsByTag("dn").empty());   // none survives
+        // Nothing running: it says so and still stops.
+        sq.startDaemon();
+        const Result none = sq.cli({"down"});
+        CHECK_EQ(none.exitCode, 0);
+        CHECK(none.out.find("jobs ended: none") != std::string::npos);
+    }
     return finish();
 }
