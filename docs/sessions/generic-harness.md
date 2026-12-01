@@ -84,6 +84,7 @@ plan may have is what goes.
 | the running daemon or a `project wait` client held `sub0squad.exe`, the link failed, and `ctest` passed on the OLD binary | a false pass | tests depend on a successful link, or a preflight that refuses while the binary is in use; check what a stale binary reports |
 | stopping a task left its children (waiters, the bridge) running | leftover processes, then cleanup by command line that once hit the wrong shells | `down` ends everything the run started; the bridge exits with its parent |
 | `down` stopped the daemon and left the running planner job (and a waiter) alive | the job could go on spending model calls; the binary stayed locked | `down` ends every job it started and says what it ended; a test with a job running |
+| a commit made while `git push` ran its hook was pushed with it (HTTPS): the hook had checked the commit before it | an unchecked commit reached the public `main` (docs only; scanned afterwards, clean) | commit nothing while a push runs, or push by commit id (`git push origin <sha>:main`) from the runner |
 | a command waited on standard input | hung tool calls | every runner closes standard input |
 | `project status` and `wait` print long output | tokens on every look | a compact summary: state, items, turns, calls, spend, the last problem; details on request |
 | the bridge's call budget was seen only when it ran out | a run stopped at 250 of 250 | show calls used and left in the summary |
