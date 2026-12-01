@@ -298,6 +298,31 @@ int main()
             for (const char* limit : {"At most 8 items", "more than 6 items", "At most 32 items", "Few items"}) CHECK(prompt.find(limit) == std::string::npos);
         }
     }
+    {   // The prompt agrees with itself and with the checks: it asks for full detail, so nothing in it asks for a short reply, and the one size it states is the
+        // one the plan check enforces.
+        std::vector<std::string> prompts = {prosePlannerPrompt(2)};
+        for (const int slots : {0, 4})
+            for (const char* stance : {"baseline", "specialist"}) prompts.push_back(plannerSystemPrompt(slots, stance));
+        for (const auto& prompt : prompts)
+            for (const char* squeeze : {"2500", "SMALL", "under about", "Few items", "and short", "must be exact and short", "about an hour", "briefly"}) {
+                CHECK(prompt.find(squeeze) == std::string::npos);
+                if (prompt.find(squeeze) != std::string::npos) std::fprintf(stderr, "a prompt still says '%s'\n", squeeze);
+            }
+        const std::string system = plannerSystemPrompt(0, "baseline");
+        CHECK(system.find("more small items with full detail are wanted") != std::string::npos);
+        CHECK(system.find("at most about " + std::to_string(Plan::kCardBudgetTokens) + " tokens") != std::string::npos);
+        // A reply cut off at the limit is not answered with a request for less detail.
+        const fs::path d = makeTempDir("planner-cut");
+        fake::Engine engine({{"{\"schema\":\"plan-2\",", "length"}, {good}});
+        CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+        if (rq.size() == 2) {
+            const std::string again = rq[1].last();
+            CHECK(again.find("cut off") != std::string::npos);
+            for (const char* squeeze : {"make the plan smaller", "fewer or shorter"}) CHECK(again.find(squeeze) == std::string::npos);
+        }
+    }
     {   // A supplied plan is not re-planned (the engine is never called) but goes through the same mends and checks.
         const fs::path d = makeTempDir("planner-supplied");
         put(d / "plan.json", good);

@@ -156,9 +156,9 @@ std::string prosePlannerPrompt(int slots)
     std::string s;
     s += "You are the PLANNING LEAD of a small software squad. Think about WHAT to build and how to split it, and write the plan in plain prose. Do NOT write JSON, code or file contents: a formatter turns your prose into the exact plan form afterwards, and a different worker writes each file.\n\n";
     s += "Project kinds the squad can build (name the one that fits, or the one the request names):\n" + harnesses + "\n";
-    s += "Write these parts, with these headings, briefly (under about 450 words in all):\n";
+    s += "Write these parts, with these headings, in as much detail as the work needs (leave out only repetition and filler):\n";
     s += "PROJECT: a short name and the kind.\n";
-    s += "SPLIT: why this split. The work is test-first: for each independent deliverable (a library; a command-line program that uses it) a TESTER item writes tests from the contract, then a DEVELOPER item implements it and is graded by those tests. Few items, each with one purpose.\n";
+    s += "SPLIT: why this split. The work is test-first: for each independent deliverable (a library; a command-line program that uses it) a TESTER item writes tests from the contract, then a DEVELOPER item implements it and is graded by those tests. As many items as the work really divides into, each with one purpose.\n";
     s += "For each item: ITEM <id> (tester or developer): its goal in one sentence; the file it writes (tests/NAME... or src/NAME...); the items it depends on.\n";
     s += "INTERFACE: the project's header in words (the names, parameter and result types, and how an error is reported) and which source files need a stub.\n";
     s += "CONTRACT, per deliverable: exact behaviour in prose, nothing left open (names, types, errors, argument order of anything a test calls).\n";
@@ -180,10 +180,10 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     if (stance == "specialist")
         s += "You are the PLANNER of this project: a dedicated, specialised assignment. You turn a request into a plan the squad can build and verify. Every item you write "
              "becomes a dedicated, specialised assignment for one worker, who owns it, is the expert for it, and may contest your contract, examples or tests with evidence. "
-             "The workers are small local models and each sees ONLY its own work card, so every card must be exact, self-sufficient and short: what the piece is for (one "
+             "The workers are small local models and each sees ONLY its own work card, so every card must be exact and self-sufficient: what the piece is for (one "
              "line of why in the context), its exact interface, and the worked facts it is checked against. ";
     else
-        s += "You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and short. ";
+        s += "You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. ";
     s += "Reply with ONE JSON object in `plan-2` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).\n\n";
     s += "PROJECT HARNESSES (set \"harness\" to the one that fits the request; if the request names a platform, use it):\n" + harnesses + "\n";
     s += "THE FORM (angle brackets are placeholders):\n";
@@ -197,7 +197,7 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     s += "AFTER the JSON object, write each scaffold file as a plain file block (NOT inside the JSON):\n=== FILE: include/<name>/<name>.hpp ===\n<the project's interface: declarations only>\n=== END FILE ===\n=== FILE: src/<file>.cpp ===\n<a STUB: defines every declared function, returns a neutral value, never throws>\n=== END FILE ===\n\n";
     if (slots > 0) {
         s += "THE ENGINE: it runs " + std::to_string(slots) + " requests at once, one per slot, and the goal is to keep every slot busy. Items take different, unknown amounts of time, so some finish early: a slot that frees must find a ready item waiting. ";
-        s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window and about an hour.\n\n";
+        s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window.\n\n";
     }
     s += "RULES\n";
     s += "- Test-first. A tester item (persona \"tester\", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.\n";
@@ -205,8 +205,8 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     s += "- Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.\n";
     s += "- Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.\n";
     s += "- Divide the work: as many items as it really divides into, each with one purpose, so that each is owned by one expert and its card says everything that expert needs. There is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Make ONE tester item and ONE developer item per independent deliverable (a module or library; a command-line program or a page that uses it): a calculator is an engine item pair and a command-line app item pair. NEVER make items of a file's internal parts (a lexer, a parser, a \"misc\" item): the developer divides its own file into sections, and two items may not edit the same file.\n";
-    s += "- Keep the whole reply SMALL: under about 2500 tokens. One-line examples, short contracts, no filler. A reply that is cut off is refused. Test files are named tests/NAME followed by the test suffix of the harness.\n";
-    s += "- Item ids are lowercase letters, digits, - and _, and say the role and area: test-NAME for a tester, dev-NAME for a developer. Each work card at most about 1500 tokens.\n";
+    s += "- Detail over brevity: say everything a worker needs to do its item without guessing, and leave out only repetition and filler. Each worked example is one line. A reply that is cut off is refused. Test files are named tests/NAME followed by the test suffix of the harness.\n";
+    s += "- Item ids are lowercase letters, digits, - and _, and say the role and area: test-NAME for a tester, dev-NAME for a developer. A work card is at most about " + std::to_string(Plan::kCardBudgetTokens) + " tokens; a longer one is refused, so divide its item rather than leave detail out.\n";
     s += "- Every gate is declarative (a gate kind and test files); a plan never contains commands. A tester's gate has mustFailOnStub true and minTests of 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass); a developer's has mustFailOnStub false.\n";
     return s;
 }
@@ -456,7 +456,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             for (const auto& [path, text] : doc) if (path != "plan.json") blocks.push_back({path, text});
             withoutBlocks = json;
         } else if (!haveDocument || problems.empty()) {   // a first reply, or a whole new plan: the old document is replaced
-            if (reply->finishReason == "length") problems.push_back("the reply was cut off at the token limit: make the plan smaller (fewer or shorter items and cards) and reply with the complete JSON object");
+            if (reply->finishReason == "length") problems.push_back("the reply was cut off at the token limit: reply with the complete JSON object again, keeping every item, rule and example, with nothing said twice and no commentary");
             else if (json.empty()) problems.push_back("the reply holds no JSON object: reply with ONE plan-2 JSON object and nothing else");
         }
         if (problems.empty()) {
@@ -493,7 +493,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         char num[400];
                         std::snprintf(num, sizeof num, "the plan is valid but too serial: its expected speedup on %d slots is %.2fx and the bar is %.2fx (at most %d items can be ready at once; no schedule can beat %.2fx)", slots, barLint.expectedSpeedup, bar, barLint.maxWidth, barLint.boundSpeedup);
                         std::string why = num;
-                        why += ". Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card short";
+                        why += ". Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card complete";
                         problems.push_back(why);
                         std::fprintf(stderr, "llm-planner: turn %d: valid, but %.2fx is below the %.2fx bar\n", turn, barLint.expectedSpeedup, bar);
                     }
