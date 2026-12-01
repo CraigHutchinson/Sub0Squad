@@ -563,7 +563,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const fs::path primerTrace = attemptDir / "conversation-skeleton.md";
         // The bound is on the skeleton's TEXT. With thinking on, the reasoning counts against the same max_tokens: the 35B run of 2026-11-17 spent all
         // 1,500 on reasoning twice (finish `length`, no skeleton), so the `think` strategy needed room for the visible declaration.
-        const int skeletonTokens = o.engine.thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : std::min(o.maxTokens, o.skeletonMaxTokens);
+        // No limit of its own: a constant of 1,500 cut the index page's outline off in four attempts of the local2 run (the model spent most of it reasoning).
+        const int skeletonTokens = o.engine.thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens;
         traceBegin(primerTrace, "Skeleton session of " + o.itemId, o.engine, skeletonTokens);
         for (int tryNo = 0; tryNo < 2; ++tryNo) {
             if (remainingSec() <= 0) { res.budgetSpent = true; res.error = "the attempt's wall budget (" + std::to_string(budget.load()) + " s) was spent before a skeleton was accepted"; return finish(2, "budget"); }
@@ -583,8 +584,9 @@ ForkResult runCanvasFork(const ForkOptions& o)
             else {
                 const auto declared = parseSkeletonReply(r->content, allowed);
                 if (declared.empty()) bad = "the reply held no === SKELETON: <path> === block for the files to write";
-                for (const auto& [path, modelText] : declared) {
+                for (const auto& [path, rawText] : declared) {
                     if (!bad.empty()) break;
+                    const std::string modelText = withoutForwardDeclarations(rawText, path);   // a script has no forward declarations (local2's page failed to parse on them)
                     // The contract first (row 59): each contract function is declared with the contract's signature, whether or not the model listed it.
                     const auto fns = o.contractSections && contract.count(path) ? contract.at(path) : std::vector<ContractFunction>{};
                     const std::string withContract = fns.empty() ? modelText : withContractDeclarations(modelText, path, fns);

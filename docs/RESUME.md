@@ -66,8 +66,8 @@ could not read the module they test).
 **The second local run ("local2", the earlier request, code `fa812d0`, owner-cancelled after about 220 minutes)** planned 20 items in 14 minutes; 19 were
 accepted, the file manager was not, and integration never ran. **The page does not work:** its accepted `index.html` still holds the outline's forward
 declarations (`function openApp(appId);`) and a C++ `#include` line, so it fails to parse; with those removed it parses but is blank (an empty style block, nothing
-called at load); its gate passed on word checks. What it showed, as rows: GW23 (the outline's fixed 1,500-token limit, the C++-style expansion of a page's outline,
-a gate that never parses the script), GW24 (the outline-then-delegate workflow for a page, parked), GW25 (a developer's concern reaches no one; conflicting
+called at load); its gate passed on word checks. What it showed, as rows: GW23 (built the same day: the outline's fixed 1,500-token limit, the C++-style expansion of a page's outline,
+a gate that never parsed the script), GW24 (the outline-then-delegate workflow for a page, parked), GW25 (a developer's concern reaches no one; conflicting
 accepted test suites). A record (the squad's state, the merged project, the checks, screenshots) is kept locally, outside the repository.
 
 **The next milestone is the Canvas backbone (owner, 2026-12-01)** ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md)), **which

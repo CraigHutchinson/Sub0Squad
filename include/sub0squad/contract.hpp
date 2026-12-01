@@ -40,6 +40,10 @@ struct ContractFunction
 /// assembly removed because nobody called them yet.
 [[nodiscard]] std::string withStubFunction(const std::string& text, const std::string& path, const std::string& signature, const std::string& scope, const std::vector<std::string>& functions = {});
 
+/// A declared skeleton of a script file (`.js`, `.mjs`, `.cjs`, `.html`, `.htm`) without its bare forward declarations (`function open(appId);`): a script
+/// has none, so one that stayed beside the function it announces made the whole file a syntax error (local2's index page). Any other file is returned unchanged.
+[[nodiscard]] std::string withoutForwardDeclarations(const std::string& skeleton, const std::string& path);
+
 /// The declaration of `name` in `text` as a signature (`static double helper(int x)`): its prototype line without the `;`. "" when there is none.
 [[nodiscard]] std::string prototypeOf(const std::string& text, const std::string& name);
 

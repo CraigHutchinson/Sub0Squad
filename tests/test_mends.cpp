@@ -324,6 +324,14 @@ int main()
         }
         const auto stubbed = withStubFunction("const M = 1;\n", "src/capsule.js", "export function pack()", "");
         CHECK(contains(stubbed, "export function pack() {") && !contains(stubbed, "{ return ''; } {"));
+        CHECK(!contains(stubbed, "#include"));   // local2: the page began with a C++ include line that no script parses
+        {   // local2: the page's outline held a forward declaration for every function, valid in C++ and a syntax error in a script
+            const std::string outline = "const A = 1;\nfunction open(appId);\n  export function close(win);\n@@ function open(appId)\n@@ function close(win)\nfunction keep() { return 1; }\n";
+            const std::string clean = withoutForwardDeclarations(outline, "index.html");
+            CHECK(!contains(clean, "function open(appId);") && !contains(clean, "export function close(win);"));
+            CHECK(contains(clean, "@@ function open(appId)\n") && contains(clean, "@@ function close(win)\n") && contains(clean, "function keep() { return 1; }\n") && contains(clean, "const A = 1;\n"));
+            CHECK_EQ(withoutForwardDeclarations("int f(int);\n", "src/a.cpp"), std::string("int f(int);\n"));   // C++ needs them
+        }
         const auto cpp = contractFunctions("src/a.cpp", "int sides(int) { return 0; }\n", {});
         CHECK(cpp.size() == 1 && cpp[0].signature == "int sides(int)");
         CHECK_EQ(declarationOfLine("  export function pack() { return ''; }"), std::string("export function pack()"));

@@ -110,6 +110,46 @@ const char* kCalculatorWeb = R"JSON({
 
 std::string webFailureExcerpt(const std::string& tapOutput) { return parseTap(tapOutput).excerpt; }
 
+std::string pageScriptSyntax(const fs::path& root, const std::string& rel)
+{
+    const std::string html = slurp(root / rel);
+    if (html.empty()) return {};
+    const auto lower = [](std::string s) { for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+    const std::string low = lower(html);
+    std::error_code ec;
+    const fs::path scratch = fs::temp_directory_path(ec) / ("s0q-page-script-" + std::to_string(sub0platform::currentProcess()));
+    fs::create_directories(scratch, ec);
+    std::string problems;
+    int number = 0;
+    for (std::size_t at = low.find("<script"); at != std::string::npos; at = low.find("<script", at + 1)) {
+        const std::size_t tagEnd = low.find('>', at);
+        if (tagEnd == std::string::npos) break;
+        const std::string tag = low.substr(at, tagEnd - at);
+        const std::size_t close = low.find("</script", tagEnd);
+        if (close == std::string::npos) break;
+        ++number;
+        const bool module = tag.find("module") != std::string::npos;
+        if (tag.find(" src") != std::string::npos) continue;                                   // loaded from a file: that file is checked on its own
+        if (tag.find("type") != std::string::npos && !module && tag.find("javascript") == std::string::npos) continue;   // a template or data block
+        const std::string body = html.substr(tagEnd + 1, close - tagEnd - 1);
+        const int firstLine = 1 + static_cast<int>(std::count(html.begin(), html.begin() + static_cast<std::ptrdiff_t>(tagEnd + 1), '\n'));   // the page's line the script starts on
+        const fs::path file = scratch / ("script-" + std::to_string(number) + (module ? ".mjs" : ".js"));
+        { std::ofstream o(file, std::ios::binary | std::ios::trunc); o << body; }
+        const Cmd c = run({"node", "--check", file.string()}, scratch, 15);
+        if (c.exitCode == 0) continue;
+        std::istringstream in(c.output);
+        std::string first, line, shown;
+        std::getline(in, first);                                                               // "<file>:<line>"
+        const std::size_t colon = first.rfind(':');
+        const int scriptLine = colon == std::string::npos ? 0 : std::atoi(first.c_str() + colon + 1);
+        int n = 0;
+        while (std::getline(in, line) && n < 4) { if (line.find("node:internal") != std::string::npos || line.empty()) continue; shown += "  " + line.substr(0, 200) + "\n"; ++n; }
+        problems += "syntax error in " + rel + ", script " + std::to_string(number) + (scriptLine > 0 ? ", line " + std::to_string(firstLine + scriptLine - 1) : std::string{}) + ":\n" + shown;
+    }
+    fs::remove_all(scratch, ec);
+    return problems;
+}
+
 std::string blueprintJson(const std::string& name) { return name == "calculator-web" ? std::string{kCalculatorWeb} : std::string{}; }
 
 // ---- gate: the shared flow with web hooks ----------------------------------------------------------------------------------------
@@ -122,6 +162,7 @@ std::string webPrecheck(const fs::path& out, const fs::path& ws)
     std::string syntax;
     for (auto& e : fs::recursive_directory_iterator(out)) {
         const std::string ext = e.path().extension().string();
+        if (e.is_regular_file() && (ext == ".html" || ext == ".htm")) syntax += pageScriptSyntax(out, fs::relative(e.path(), out).generic_string());   // a page's inline scripts
         if (!e.is_regular_file() || (ext != ".js" && ext != ".mjs")) continue;
         const std::string rel = fs::relative(e.path(), out).generic_string();
         const Cmd c = run({"node", "--check", (ws / rel).string()}, ws, 15);

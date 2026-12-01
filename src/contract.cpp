@@ -20,6 +20,10 @@ std::vector<std::string> linesOf(const std::string& text)
 std::string joined(const std::vector<std::string>& v) { std::string out; for (const auto& l : v) out += l + "\n"; return out; }
 std::string trimmed(const std::string& l) { const auto a = l.find_first_not_of(" \t"); return a == std::string::npos ? std::string{} : l.substr(a, l.find_last_not_of(" \t") - a + 1); }
 bool isIdent(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
+
+std::string extensionOf(const std::string& path) { const auto dot = path.rfind('.'); return dot == std::string::npos ? std::string{} : path.substr(dot); }
+bool isCppPath(const std::string& path) { const auto e = extensionOf(path); return e == ".cpp" || e == ".cc" || e == ".cxx" || e == ".hpp" || e == ".h" || e == ".c"; }
+bool isScriptPath(const std::string& path) { const auto e = extensionOf(path); return e == ".js" || e == ".mjs" || e == ".cjs" || e == ".html" || e == ".htm"; }
 std::string leaf(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
 
 /// Where `name(` stands in `line` as a whole identifier, or npos.
@@ -190,12 +194,25 @@ std::string withStubFunction(const std::string& text, const std::string& path, c
     for (const auto& l : expanded) { if (!taking && trimmed(l).rfind(sig, 0) == 0 && (trimmed(l).empty() || trimmed(l).back() != ';')) taking = true; if (taking) block.push_back(l); }
     if (inScope) block.push_back("");
     v.insert(v.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
-    if (!python && text.find("<stdexcept>") == std::string::npos) {
+    if (isCppPath(path) && text.find("<stdexcept>") == std::string::npos) {   // the stub throws: a C++ file needs the header, a script has no includes
         std::size_t last = v.size();
         for (std::size_t i = 0; i < v.size(); ++i) if (v[i].rfind("#include", 0) == 0) last = i;
         v.insert(last == v.size() ? v.begin() : v.begin() + static_cast<std::ptrdiff_t>(last) + 1, "#include <stdexcept>");
     }
     return joined(v);
+}
+
+std::string withoutForwardDeclarations(const std::string& skeleton, const std::string& path)
+{
+    if (!isScriptPath(path)) return skeleton;
+    std::vector<std::string> kept;
+    for (const auto& line : linesOf(skeleton)) {
+        std::string t = trimmed(line);
+        for (const char* prefix : {"export ", "default ", "async "}) while (t.rfind(prefix, 0) == 0) t = trimmed(t.substr(std::string_view{prefix}.size()));
+        const bool bare = t.rfind("function ", 0) == 0 && t.size() > 1 && t.back() == ';' && t.find('{') == std::string::npos;   // `function name(params);`
+        if (!bare) kept.push_back(line);
+    }
+    return joined(kept);
 }
 
 std::vector<MemberDeclaration> memberDeclarations(const std::string& text, const std::string& path)

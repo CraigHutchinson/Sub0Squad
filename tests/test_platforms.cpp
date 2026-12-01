@@ -210,6 +210,20 @@ int main()
             modules->scaffold = {{"src/app.js", "export function start() {}\n"}};
             CHECK_EQ(checkWebPlanScaffold(modules->toJson()), std::string{});
         }
+        {   // local2: the page passed its gate with forward declarations in its script, which no browser parses; the gate reads the script, not only the text.
+            const fs::path pages = fs::temp_directory_path() / "s0q-page-syntax";
+            std::error_code ec;
+            fs::remove_all(pages, ec);
+            fs::create_directories(pages);
+            const auto page = [&](const std::string& body) { std::ofstream(pages / "index.html", std::ios::binary | std::ios::trunc) << body; };
+            page("<!doctype html>\n<title>os</title>\n<script>\nconst a = 1;\nfunction open(appId);\n</script>\n");
+            const std::string bad = pageScriptSyntax(pages, "index.html");
+            CHECK(bad.find("index.html") != std::string::npos && bad.find("line 5") != std::string::npos);   // the page's own line, not the script's
+            page("<!doctype html>\n<script src=\"x.js\"></script>\n<script>const a = '<img src=\"x.png\">'; function open(appId) { return a; }</script>\n<script type=\"text/template\">not ( script</script>\n");
+            CHECK_EQ(pageScriptSyntax(pages, "index.html"), std::string{});
+            CHECK_EQ(pageScriptSyntax(pages, "missing.html"), std::string{});
+            fs::remove_all(pages, ec);
+        }
         // One self-contained file; markup written inside a script is not something the page loads.
         CHECK_EQ(integrate("<!doctype html><title>os</title><style>body{}</style><script>const a = '<img src=\"x.png\">';</script>\n"), 0);
         // Local files that exist are fine; other sites, anchors and data: URLs are not this server's to answer.

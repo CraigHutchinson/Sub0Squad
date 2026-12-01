@@ -36,6 +36,9 @@ namespace sub0squad {
 /// The plan-time check of a web plan: every .js module a developer writes has a stub in the plan's scaffold, and each stub parses. "" when sound, else what
 /// the planner must fix.
 [[nodiscard]] std::string checkWebPlanScaffold(const std::string& planJson);
+/// Does each inline script of the page `root/rel` parse? "" when it does (or the file is not a page), else the script, the page's line and the token. A gate that
+/// only reads the page as text passed local2's index page, which no browser could run.
+[[nodiscard]] std::string pageScriptSyntax(const std::filesystem::path& root, const std::string& rel);
 /// `harness-gate --workflow-dir D --item I --attempt N`
 [[nodiscard]] int runHarnessGate(const std::vector<std::string>& args);
 /// The precheck alone over candidate files (`--files-dir DIR`): "" when they pass, else the located diagnostic (the commit gate of a canvas transaction).

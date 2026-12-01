@@ -149,7 +149,7 @@ int main()
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         CHECK(engine.abortedAfter(0) < 0);
         const auto rq = engine.requests();
-        CHECK(rq.size() >= 2 && rq[0].maxTokens == 1500);                                   // bounded at the server, whatever the item's budget
+        CHECK(rq.size() >= 2 && rq[0].maxTokens == 3000);                                   // the run's limit, like every other call: no constant of its own (local2: four outlines cut off at 1,500)
         CHECK(!rq.empty() && rq[0].last().find("40 lines") == std::string::npos && rq[0].last().find("80 lines") == std::string::npos);
         CHECK(rq.size() >= 2 && rq[1].last().find("was cut off at the token limit") != std::string::npos && rq[1].last().find("NO function bodies") != std::string::npos);
         CHECK(slurp(attemptDir(d, 1) / "fork.json").find("\"skeletonTries\":2") != std::string::npos);
