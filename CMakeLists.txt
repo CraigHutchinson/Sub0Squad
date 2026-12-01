@@ -128,6 +128,7 @@ sub0squad_add_test(test_journal kernel)
 sub0squad_add_test(test_job_store kernel)
 sub0squad_add_test(test_predicate domain)
 # The topic test (GW10): the squad's code names no project of its own; the allowlist only shrinks.
+sub0squad_add_test(test_coverage domain)
 sub0squad_add_test(test_topic kernel)
 target_compile_definitions(test_topic PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 sub0squad_add_test(test_mends agents)

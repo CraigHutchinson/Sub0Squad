@@ -16,6 +16,7 @@
 #include "first_use.hpp"
 #include "wizard.hpp"
 #include "sub0squad/blocks.hpp"
+#include "sub0squad/coverage.hpp"
 #include "sub0squad/scenario.hpp"
 #include "sub0squad/harness_py.hpp"
 #include "sub0squad/harness_web.hpp"
@@ -123,6 +124,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "llm-architect") == 0) return sub0squad::runLlmArchitect(rest);
         if (std::strcmp(argv[1], "scenario") == 0) return sub0squad::runScenarioCommand(rest);
         if (std::strcmp(argv[1], "block") == 0) return sub0squad::runBlockCommand(rest, std::string(sub0squad::version::version_full));
+        if (std::strcmp(argv[1], "run") == 0 && argc >= 3 && std::strcmp(argv[2], "coverage") == 0) return sub0squad::runCoverageCommand(std::vector<std::string>(argv + 3, argv + argc));
         if (std::strcmp(argv[1], "optimize-job") == 0) return sub0squad::runOptimizeJob(rest);
         if (std::strcmp(argv[1], "llm-agent") == 0) return sub0squad::runLlmAgent(rest);
         if (std::strcmp(argv[1], "llm-fork") == 0) return sub0squad::runLlmFork(rest);
