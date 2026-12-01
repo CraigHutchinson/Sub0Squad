@@ -100,6 +100,12 @@ int main(int, char** argv)
         CHECK(unknown.exitCode == 2);
         CHECK(unknown.out.find("w-999999") != std::string::npos && unknown.out.find("unknown workflow") != std::string::npos && unknown.out.find(wf) != std::string::npos);
         CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(20));
+        // GW7b: the default `project status` is compact (a header, counts and spend); `--detail` adds the plan, items, decisions and ledger.
+        const std::string compact = sq.cli({"project", "status", wf}).out;
+        const std::string detailed = sq.cli({"project", "status", wf, "--detail"}).out;
+        CHECK(compact.find(wf) != std::string::npos && compact.find("--detail") != std::string::npos);
+        CHECK(std::count(compact.begin(), compact.end(), '\n') <= 6);
+        CHECK(detailed.find("--detail for the items") == std::string::npos);
     }
 
     { // Cancel mid-flight: every job is cancelled, the workflow is cancelled, nothing is left running.

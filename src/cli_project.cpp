@@ -24,6 +24,7 @@
 #include "sub0squad/workflow_status.hpp"
 #include <chrono>
 #include <cstdio>
+#include <map>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -50,7 +51,8 @@ std::string workflowStatusAnyway(const RuntimePaths& paths, const std::string& i
     return workflowStatusJson(paths, wfs, jobs, id, "journal");
 }
 
-void printWorkflows(const std::string& text)
+/// `detail` false (the default): per workflow a header, one line of counts and spend, and the last problem; true: the items, decisions and ledger too.
+void printWorkflows(const std::string& text, bool detail)
 {
     try {
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
@@ -62,6 +64,9 @@ void printWorkflows(const std::string& text)
                     double share = 0, workRatio = 0, acceptedWork = 0, rework = 0, totalTok = 0, overhead = 0, harnessBytes = 0;
                     std::vector<std::string> engines;
                     std::vector<std::string> reasons, items, decisions, tiers;
+                    std::map<std::string, int> itemCounts;
+                    std::string lastProblem;
+                    int stubBuilt = 0, mockBuilt = 0;
                     for (auto wf : wv.get_object()) {
                         const std::string_view k = wf.unescaped_key();
                         auto v = wf.value();
@@ -91,6 +96,9 @@ void printWorkflows(const std::string& text)
                                         }
                                     }
                                 }
+                                ++itemCounts[status];
+                                if (builtBy == "stub") ++stubBuilt; else if (builtBy == "mock") ++mockBuilt;
+                                if (!why.empty()) lastProblem = iid + " attempt " + std::to_string(whyAttempt) + " (" + whyRole + ", " + whyKind + "): " + why.substr(0, why.find('\n')).substr(0, 160);
                                 char buf[256];
                                 std::snprintf(buf, sizeof buf, "  %-11s %-10s attempts %lld  last tier %-13s %s%s", iid.c_str(), status.c_str(), static_cast<long long>(attempts), tier.empty() ? "-" : tier.c_str(), title.c_str(),
                                               builtBy == "stub" ? "  [NOT model-built: frontier stub]" : builtBy == "mock" ? "  [mock agent]" : "");
@@ -153,6 +161,15 @@ void printWorkflows(const std::string& text)
                     std::printf("%s  %s  %s%s%s\n  sandbox %s   jobs %lld (%lld active)\n", id.c_str(), task.c_str(), state.c_str(), note.empty() ? "" : "  - ", note.c_str(), sandbox.c_str(),
                                 static_cast<long long>(jobs), static_cast<long long>(active));
                     for (const auto& r : reasons) std::printf("  plan: %s\n", r.c_str());
+                    if (!detail) {
+                        std::string counts;
+                        for (const auto& [st, n] : itemCounts) counts += (counts.empty() ? "" : ", ") + std::to_string(n) + " " + st;
+                        std::printf("  items: %s   tokens %.0f   (--detail for the items, decisions and ledger)\n", counts.empty() ? "none yet" : counts.c_str(), totalTok);
+                        if (stubBuilt) std::printf("  [NOT model-built: frontier stub] on %d item(s)\n", stubBuilt);
+                        if (mockBuilt) std::printf("  [mock agent] on %d item(s)\n", mockBuilt);
+                        if (!lastProblem.empty()) std::printf("  last problem: %s\n", lastProblem.c_str());
+                        continue;
+                    }
                     if (!items.empty()) std::printf("items:\n");
                     for (const auto& i : items) std::printf("%s\n", i.c_str());
                     if (!decisions.empty()) std::printf("decisions:\n");
@@ -379,13 +396,13 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
     }
     if (sub == "status") {
         std::string id;
-        bool jsonOut = false;
-        for (int i = 1; i < argc; ++i) { if (std::string_view{argv[i]} == "--json") jsonOut = true; else id = argv[i]; }
+        bool jsonOut = false, detail = false;
+        for (int i = 1; i < argc; ++i) { if (std::string_view{argv[i]} == "--json") jsonOut = true; else if (std::string_view{argv[i]} == "--detail") detail = true; else id = argv[i]; }
         bool offline = false;
         const std::string text = workflowStatusAnyway(paths, id, offline);
         if (text.empty()) { std::fprintf(stderr, "cannot read workflow status\n"); return 1; }
         if (jsonOut) std::printf("%s\n", text.c_str());
-        else { if (offline) std::fprintf(stderr, "daemon not running: showing the journal (as of now)\n"); printWorkflows(text); }
+        else { if (offline) std::fprintf(stderr, "daemon not running: showing the journal (as of now)\n"); printWorkflows(text, detail); }
         return 0;
     }
     if (sub == "cancel") {
@@ -417,7 +434,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
             bool offline = false;
             const std::string text = workflowStatusAnyway(paths, id, offline);
             std::string state;
-            if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text); return state == "succeeded" ? 0 : 1; }
+            if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text, false); return state == "succeeded" ? 0 : 1; }
             if (!text.empty() && text.find("\"id\":\"" + id + "\"") == std::string::npos) {   // GW7a: never wait the whole timeout for a workflow nobody has
                 std::string known;
                 bool allOffline = false;

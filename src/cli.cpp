@@ -72,7 +72,7 @@ const char* const kUsage =
     "  guard [--memory-mib N] [--reserve-mib R] [--disk-path P --disk-mib N]   explicit host guards (exit 1 when refused)\n"
     "  fetch-model --url https://huggingface.co/... --out FILE [--sha256 H]   guarded, resumable, verified download (run it as a job)\n"
     "  blueprint NAME                       print a built-in plan-2 (calculator-web, calculator-cpp, calculator-py)\n"
-    "  project status [ID] [--json] | project cancel ID | project wait ID [--timeout SEC]\n"
+    "  project status [ID] [--detail] [--json] | project cancel ID | project wait ID [--timeout SEC]\n"
     "  serve also takes --frontier off|stub (default stub: the escalation path runs, nothing is sent)\n"
     "  serve also takes --exit-with PID: stop when that process ends (a test names itself, so a killed test leaves no daemon behind)\n"
     "  --selftest | --version\n";
