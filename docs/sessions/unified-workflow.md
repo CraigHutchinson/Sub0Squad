@@ -47,6 +47,7 @@ Quotes are verbatim in [../BACKLOG.md](../BACKLOG.md) and in the earlier briefs;
 | 19 | A file is less rigid on the canvas: file, view, line, block and folder are abstract; the squad works in one unified way and the layout is a harness detail; Sub0Canvas gaps delegated; temporary canvases with self-cleanup for working documents and notes; use and extend Sub0Canvas's own viewer instead of the portal's old one (**critical**) | 4, 9, 12.1, 13 | U3, U5 | GW11, GW14, GW15 |
 | 20 | (later follow-up) The planned work graph shows work packages but no integrator or QA oversight; unclear whether such an item was planned | 12.2 (answered from source: not planned; what the graph will show) | U5 | |
 | 21 | For the full backbone: test that every activity is canvas-visible (intermediate thinking, problem resolution and so on); a holistic code cleanup; control, test and bench layers | 12.3 (inventory, the three layers, the coverage test, the cleanup, size and retention) | B5 (with U5) | GW16 |
+| 22 | The tester is openly defined with push back, delegating requests back for inclusion; all communication and flows are two-way and emphasised as such | 3.9 | U2 (first slice), U4, U5 | GW17a, GW17b |
 
 ## 2. What the local run shows (`out/runs/web-os/local1`, read while running)
 
@@ -165,6 +166,30 @@ arbitration and escalation are one mechanism with one implementation; a discipli
    until the composition check runs. The cycle allows it; the report names it.
 3. **QA composes upwards.** Its whole-check is the product, which needs every other discipline's parts; it is the last consumer, not a parallel one.
 4. **The root has no parent agreement:** its agreement is the owner's request, so the arbitrator may never heal it (8.3).
+
+### 3.9 Every flow is two-way (concern 22)
+
+Each edge the cycle draws downward (outline to part, agreement to writer, test plan to test, gate to attempt) has a return edge, and the return is a normal
+result, not an error path.
+
+* **Openly defined.** Every role's system message says what it receives, whom it can ask, how (`CONCERN` to question, `PROPOSE` to ask for something to be
+  added), and what comes back. It is rendered from the same one table as the canvas operations (section 6), in every stance. It is the owner's direction that
+  this is part of the role; its wording is still compared A/B (rendered prompts diffed).
+* **A request has a life:** raised (kind, the thing it is about, evidence, what would settle it) -> **delivered** to the owner of that thing (the agreement's
+  author; the planner or architect for a contract; the gate's owner for a check, which is the harness, so it becomes a catalogue row) -> **answered**:
+  `included` (the agreement is revised, 3.7 versions, and whoever depends on it is marked stale), `declined` with a reason, or `passed-up` (3.4) -> the answer
+  is in the requester's next fold. A request nobody has answered stays open on the graph and in the run report; it never ends as a clean pass.
+* **Blocking or not** is the requester's claim. A requester that cannot go on says so and its part waits without spending attempts (8.2 keeps its work);
+  otherwise it carries on with what it can do, and the answer reopens only what it touches.
+* **No forced invention.** A check must accept "this cannot be done as specified, because ..., and here is what would make it possible" as a result that
+  routes a request. It is not a failed attempt.
+* **The tester, openly:** its piece is the tests AND the question of whether the contract can be tested. For every fact it owes a test or a request. A fact
+  with no way to observe it (local1: the paddle shifts, and no getter shows it) is a `missing` request to the contract's owner for an observable, not a
+  reason to invent an assertion. The stub check counts facts covered by a test that can fail, and facts under an open request are listed apart; the fixed
+  share of tests that must fail goes.
+
+**First slice (U2, before the full cycle):** the same loop with today's parts: the tester raises on the workflow's request records, one planner call answers
+by amending the item's contract (the plan amendment the workflow already makes) or declining, and the tester's next attempt carries the answer.
 
 ## 4. The canvas as the one working surface (concern 19)
 
@@ -650,6 +675,8 @@ Builds follow STATUS section 7 (one at a time, `-j2`). Each ends with the quick 
 | GW13 | The I classifier (S5) and the `paused` state behind a switch (default left to decision 1) | medium | `src/workflow.cpp`, `include/sub0squad/workflow.hpp`, `src/policy.cpp`, `src/overseer.cpp` | GW5's 502 fixture | with the switch on it pauses; off, unchanged |
 | GW14 | Projection design spike: a deterministic projector over canvas containers to one `index.html` with a line map, in the web harness, on recorded files only (no planner change) | medium | `src/harness_web.cpp`, `tests/test_platforms.cpp` | a two-module recorded project has no single-file projection | one page whose gate passes; each line maps to its container (moves to CG5 once it exists) |
 | GW16 | `sub0squad run coverage <state dir>`: list every model call, journal record and job of a saved run that no canvas node reaches (today: all of them outside canvas attempts); report only, no behaviour change | medium | `src/cli_tools.cpp`, tests with a copy of a small saved run | on a copy of local1's planner and one attempt it reports the planner's calls and the turns as unaccounted (the test asserts today's count) | the count is the baseline B5 drives to zero |
+| GW17a | Say it openly: every role's message names whom it can ask and how; the tester's says it owes each fact a test or a request. The `CONCERN` syntax in the baseline stance; the acknowledgement says only what happens today | medium | `src/stance.cpp`, `src/llm_agent.cpp`, `src/canvas_agent.cpp`, `src/fork.cpp`, `docs/PROMPTS.md`, `tests/test_stance.cpp` | a baseline tester's rendered system message has no way to push back | every persona and shape renders it; the baseline wording's test is changed on purpose and the prompts diffed; the effect is measured A/B before any claim |
+| GW17b | A fixture of the pong case: a contract fact with no observable, and a scripted tester that raises `missing` | small | `tests/test_canvas_agent.cpp` or `tests/test_workflow.cpp`, `tests/data/` | the concern lands in `concerns.md`, nothing else changes and the gate fails the attempt | the fixture asserts today's behaviour, marked as what the first slice (3.9) changes |
 | GW15 | Viewer migration groundwork: serve Sub0Canvas's viewer files from the portal at a loopback path and open one finished attempt's bundle, beside the old viewer | medium | `src/portal_files.cpp`, `src/portal_page.cpp`, `CMakeLists.txt`, `tests/test_portal.cpp` | the portal has no route to the viewer | a finished attempt opens; the old viewer still there until U5 |
 
 ## 16. What must not start before

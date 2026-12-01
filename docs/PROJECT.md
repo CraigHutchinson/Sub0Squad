@@ -40,6 +40,14 @@ a deliverable (one HTML file, many modules, a source tree) is a projection the h
 activity is visible there, thinking and problem solving included; temporary working documents clean themselves up after anything worth keeping is saved.
 There is one canvas viewer.
 
+### Every flow is two-way
+
+Work goes down and requests come back up, and each is as normal as the other. **Whoever receives work can push back on it and ask for what is missing to be
+included:** a tester who cannot observe a promised behaviour asks for it to be made observable; a developer questions a test; a planner questions the
+request. Every role is told this openly, as part of what the role is, not as an exception. A request goes to the owner of the thing it is about, and **is
+answered**: included, refused with a reason, or passed up. The answer reaches the one who asked, and an unanswered request is visible. No check may leave a
+worker only the choice between inventing work and failing.
+
 ### Planning never stops
 
 Development is planning: working code is the strongest form of the design. The plan is reconciled with the work as it lands. A part that would help other

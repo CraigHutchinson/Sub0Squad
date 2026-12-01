@@ -6,6 +6,29 @@ change to how the squad works is an experiment on the local engine, with a hypot
 **Resuming the tier work?** [RESUME.md](RESUME.md) (2026-11-23) is where it stands and what comes next; the brief is
 [sessions/tier-work-resume.md](sessions/tier-work-resume.md).
 
+## Every flow is two-way: the tester first (owner, 2026-12-01)
+
+> Its possible the tester is in a hard place wihtout knowing about pushback "Hmm, actually — wait. Let me reconsider the pong contract. "step() advances the
+> ball." So step() changes the ball's position. Observable? No position getter. Score changes when ball passes paddle. So the only non-vacuous pong test is
+> score changes. OK."
+> The tester should be openly defined with push back to delegate requests back for inclusion - all communication and flows is bi-directional and should be
+> emphasised as such.
+
+Designed in [sessions/unified-workflow.md](sessions/unified-workflow.md) section 3.9; groundwork GW17a and GW17b (section 15).
+
+**Seen in the local run** (`items/test-games`, attempts 4 and 5):
+* The contract gives the pong game one thing to observe, `getScore()`, yet its worked examples promise that `movePaddle('left')` shifts the paddle (and that
+  eating food raises the snake's score). The tester worked this out ("there's no public API to observe paddle position") and had nowhere to send it.
+* The gate requires 7 in 10 tests to fail against the stub (`src/harness_common.cpp`). It refused the tester at 0 of 8, 2 of 10 and 6 of 15, so the tester
+  went looking for tests that fail, not for what was wrong. The share is also a fixed number of the kind [PROJECT.md](PROJECT.md) "Limits" argues against.
+
+**What exists today** (read from the source):
+* The `CONCERN` block exists only under `--stance specialist`, which is off by default; this run used the baseline, so no worker was told of it.
+* Even then it is one-way. It is appended to the attempt's `concerns.md`, and the only other reader found is `sub0squad replay`, which counts and points at
+  it. The workflow, the daemon, the planner and the portal do not read it. The acknowledgement tells the worker it is "recorded for the owner of what you
+  questioned"; nothing delivers it to that owner.
+* The workflow has request records (`raiseRequest`, answered by a person) that a worker's request could travel on.
+
 ## The one plan for the 2026-12-01 concerns: the unified workflow
 
 Every 2026-12-01 entry below is resolved in ONE design, [sessions/unified-workflow.md](sessions/unified-workflow.md) (its section 1 traces each owner concern to a
