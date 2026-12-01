@@ -27,19 +27,10 @@ public:
         out_.open(path, std::ios::binary | std::ios::trunc);   // this run's events only: the store is rebuilt in memory each run
         if (out_) { out_ << header(document, producer); out_.flush(); }
     }
-    /// The first line of a canvas-events-1 file (with its newline). The document name is escaped: it is a workflow or item id today, a user's word tomorrow.
+    /// The first line of a canvas-events-1 file, with its newline: the library's one header writer (names escaped there).
     [[nodiscard]] static std::string header(const std::string& document, const std::string& producer)
     {
-        const auto quoted = [](const std::string& text) {
-            std::string out = "\"";
-            for (const unsigned char c : text) {
-                if (c == '"' || c == '\\') { out += '\\'; out += static_cast<char>(c); }
-                else if (c < 0x20) out += ' ';
-                else out += static_cast<char>(c);
-            }
-            return out + "\"";
-        };
-        return "{\"schema\":\"canvas-events-1\",\"document\":" + quoted(document) + ",\"producers\":{\"sub0squad\":" + quoted(producer) + "}}\n";
+        return sub0canvas::eventsHeaderLine(document, {{"sub0squad", producer}}) + '\n';
     }
     void append(const sub0canvas::Event& e) override
     {

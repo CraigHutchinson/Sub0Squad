@@ -28,7 +28,7 @@ coverage` reports is found by file name, not by a record. None blocks the next s
 
 ## 4. Redundancy
 
-* Three canvas-events-1 header writers become one in the library (D1, not yet done: it needs a Sub0Canvas change and a pinned-SHA bump).
+* Three canvas-events-1 header writers become one in the library (D1): done for the file log and Squad; the mock squad consumer still builds its own.
 * Two readers of the work graph (status JSON, layer) become one (D2), after the agreement test.
 
 ## 5. Ordered plan
@@ -48,6 +48,6 @@ None open: each point above is settled by the existing backbone plan or by the e
 | Wave | State |
 |---|---|
 | Section 3 fixes | done |
-| 1 | not started |
+| 1 | done for the library, the file log and Squad (`eventsHeaderLine`, Sub0Canvas 9d9bbd0, pin moved); the mock squad's own copy is left |
 | 2 | not started |
 | 3 | not started |
