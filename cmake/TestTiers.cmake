@@ -38,7 +38,7 @@ sub0squad_label_tests(agents    full  test_canvas_agent test_fork test_planner t
 sub0squad_label_tests(portal    smoke test_portal test_portal_page)
 sub0squad_label_tests(portal    full  test_wizard)
 sub0squad_label_tests(e2e       smoke test_e2e)
-sub0squad_label_tests(e2e       full  test_readme test_scenarios test_executors test_heal test_nearpass test_thrash)
+sub0squad_label_tests(e2e       full  test_readme test_scenarios test_executors test_single_file test_heal test_nearpass test_thrash)
 
 # Every test has exactly one tier and exactly one area.
 get_property(allTests DIRECTORY PROPERTY TESTS)

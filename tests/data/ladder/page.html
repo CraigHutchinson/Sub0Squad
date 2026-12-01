@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Counter</title>
+<style>
+body { font-family: sans-serif; margin: 2rem; }
+#count { font-size: 2rem; }
+button { margin-right: 0.5rem; }
+</style>
+</head>
+<body>
+<h1>Counter</h1>
+<p id="count">0</p>
+<button id="inc">+1</button>
+<button id="reset">Reset</button>
+<script>
+let count = 0;
+
+function render() {
+  const out = document.getElementById('count');
+  out.textContent = String(count);
+  out.style.color = count > 9 ? 'crimson' : 'black';
+}
+
+function increment() {
+  count += 1;
+  render();
+}
+
+function reset() {
+  count = 0;
+  render();
+}
+
+document.getElementById('inc').addEventListener('click', increment);
+document.getElementById('reset').addEventListener('click', reset);
+render();
+</script>
+</body>
+</html>
