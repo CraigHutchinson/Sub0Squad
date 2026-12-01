@@ -2,6 +2,8 @@
 
 #include "sub0squad/event_log.hpp"
 
+#include <fstream>
+#include <sstream>
 #include <string>
 
 namespace sub0squad {
@@ -27,13 +29,27 @@ std::vector<sub0canvas::LayerItem> orchestrationItems(const WorkflowRecord& wf, 
 
 long writeOrchestrationLayer(const std::filesystem::path& file, const WorkflowRecord& wf, const JobStore& jobs)
 {
-    FileEventLog log(file, wf.id, "daemon");
-    if (log.size() == 0 && !std::filesystem::exists(file)) return -1;
+    // Built in memory first: the portal polls status every few seconds, and a file truncated and rewritten on every poll would flicker under a viewer that follows
+    // it. It is written only when its text differs from what is there.
+    FileEventLog log({}, wf.id, "daemon");
     sub0canvas::StoreOptions options;
     options.writer = {"squad", "daemon"};
     options.sink = &log;
     sub0canvas::Store store(std::move(options));
     (void)store.putLayer("orchestration", "squad-daemon", orchestrationItems(wf, jobs));
+    std::string text = FileEventLog::header(wf.id, "daemon");
+    for (const auto& e : log.since(0)) text += sub0canvas::eventJson(e) + '\n';
+    {
+        std::ifstream in(file, std::ios::binary);
+        std::stringstream held;
+        held << in.rdbuf();
+        if (in.is_open() && held.str() == text) return static_cast<long>(log.size());
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out) return -1;
+    out << text;
     return static_cast<long>(log.size());
 }
 

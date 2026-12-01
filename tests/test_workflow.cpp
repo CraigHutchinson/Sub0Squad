@@ -104,6 +104,11 @@ int main()
         const auto file = std::filesystem::temp_directory_path() / "sub0squad-orchestration-test" / "orchestration.ndjson";
         std::filesystem::remove_all(file.parent_path());
         CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs), 1L);   // one put for the one item
+        // Asked again with nothing changed, the file is not rewritten (a viewer following it must not see it truncated on every status poll).
+        const auto stamp = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+        std::filesystem::last_write_time(file, stamp);
+        CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs), 1L);
+        CHECK(std::filesystem::last_write_time(file) < std::filesystem::file_time_type::clock::now() - std::chrono::minutes(30));   // still the hour-old stamp
         {
             std::ifstream in(file);
             std::string header, put, more;
