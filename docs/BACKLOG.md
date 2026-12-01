@@ -20,8 +20,8 @@ change to how the squad works is an experiment on the local engine, with a hypot
 
 Design, for the owner's review, nothing built: [sessions/canvas-front-door.md](sessions/canvas-front-door.md). In short: Sub0Canvas's viewer becomes the shell,
 Squad an extension of it and the provider behind it, and Squad's data are layers; following needs a new activity record; the task graph is the `orchestration`
-layer drawn by a generic graph view, in the run's one store rather than a partition of its own. The first slice follows a forked worker with scripted agents. The
-decisions only the owner can make are its section 11.
+layer drawn by a generic graph view, in the project's one logical store rather than a partition of its own. The first slice follows scripted workers: a
+canvas item and a forked one. The decisions only the owner can make are its section 11.
 
 ## The canvas gives what is asked for; agents query, delegate and push back (owner, 2026-12-01)
 
