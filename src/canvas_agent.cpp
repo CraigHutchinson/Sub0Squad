@@ -241,7 +241,11 @@ void persistCanvas(const Canvas& canvas, const fs::path& attemptDir)
 {
     (void)writeFile(attemptDir / "canvas.json", canvas.logJson() + "\n");
     for (const auto& path : canvas.paths()) {   // every revision is kept, so any of them can be restored or compared afterwards
-        (void)writeFile(attemptDir / "canvas" / revisionFileName(path, canvas.revision(path)), canvas.text(path));
+        const int newest = canvas.revision(path);   // one reply can commit several times between two calls here, so the ones not yet on disk are written too
+        for (int revision = 1; revision <= newest; ++revision) {
+            const fs::path file = attemptDir / "canvas" / revisionFileName(path, revision);
+            if (std::error_code ec; revision == newest || !fs::exists(file, ec)) (void)writeFile(file, canvas.textAt(path, revision));
+        }
     }
 }
 

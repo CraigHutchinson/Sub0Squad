@@ -756,5 +756,16 @@ int main()
         }
         setLayer("2");
     }
+    {   // One reply can commit more than once before the canvas is next written to disk: every revision is still kept (the portal reads each one).
+        const fs::path d = workflow("canvas-every-revision");
+        Canvas canvas;
+        canvas.addFile("src/a.cpp", "one\n");
+        CHECK(canvas.replaceText("src/a.cpp", "two\n", "dev").ok);
+        CHECK(canvas.replaceText("src/a.cpp", "three\n", "dev").ok);
+        sub0squad::agent::persistCanvas(canvas, d);
+        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r1"), std::string("one\n"));
+        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r2"), std::string("two\n"));
+        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r3"), std::string("three\n"));
+    }
     return finish();
 }
