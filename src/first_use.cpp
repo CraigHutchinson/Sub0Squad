@@ -292,4 +292,46 @@ int runDoctor(const std::vector<std::string>& args, const std::string& exe, cons
     return fixes ? 1 : 0;
 }
 
+/// `preflight [--engine NAME=URL] [--wait SEC]` (GW7d): the checks of `doctor`, then whether the machine is FREE for a run: the running daemon is this build, no workflow
+/// or job of this state directory is going, and the engine has an idle slot (waited for, bounded by --wait, else refused naming what holds it). Exit 1 when anything holds.
+int runPreflight(const std::vector<std::string>& args, const std::string& exe, const std::string& version)
+{
+    int fixes = 0;
+    const auto show = [&](const std::string& level, const std::string& text) {
+        std::printf("%-5s %s\n", level == "fix" ? "FIX" : level.c_str(), text.c_str());
+        if (level == "fix") ++fixes;
+    };
+    for (const DoctorCheck& c : doctorChecks(args, exe, version)) show(c.level, c.text);
+    const RuntimePaths paths = RuntimePaths::fromEnvironment();
+    if (auto client = ControlClient::connect(paths)) {
+        client->setReceiveTimeout(3);
+        if (const std::string theirs = daemonBuild(paths); !theirs.empty() && theirs != buildId())
+            show("fix", "the running daemon is ANOTHER BUILD (" + theirs + "; this program is " + buildId() + "): `sub0squad down`, then `sub0squad up`");
+        std::vector<std::string> workflows, jobs;
+        if (const auto wf = client->request("workflowStatus")) workflows = idsInState(*wf, "w-", {"running", "awaiting-plan", "awaiting-owner"});
+        if (const auto js = client->request("status")) jobs = idsInState(*js, "j-", {"queued", "running", "cancelling"});
+        if (!workflows.empty() || !jobs.empty())
+            show("fix", "this state directory is busy: workflows " + joinIds(workflows) + ", jobs " + joinIds(jobs) + " (`sub0squad down` ends them)");
+        else show("ok", "no workflow or job is running in " + paths.stateDir.string());
+    } else show("ok", "no daemon holds " + paths.stateDir.string());
+    if (const std::string engine = option(args, "engine"); !engine.empty()) {
+        auto profile = EngineProfile::parse(engine.find('=') == std::string::npos ? "engine=" + engine : engine);
+        if (profile) {
+            const int waitSec = std::atoi(option(args, "wait", "0").c_str());
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(waitSec);
+            auto slots = engineSlots(*profile);
+            while (slots && slots->idle == 0 && std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::seconds(2));
+                slots = engineSlots(*profile);
+            }
+            if (slots && slots->idle == 0) show("fix", "every slot of the engine at " + profile->endpoint + " is busy (another run holds it)" + (waitSec > 0 ? " after waiting " + std::to_string(waitSec) + " s" : std::string{": pass --wait SEC to wait for one"}));
+            else if (slots) show("ok", std::to_string(slots->idle) + " of " + std::to_string(slots->total) + " engine slot(s) idle");
+            else show("note", "the engine does not report its slots: busy or idle cannot be told");
+        }
+    }
+    if (fixes) std::printf("\n%d thing(s) hold the machine: not free for a run\n", fixes);
+    else std::printf("\nfree: the machine can take a run\n");
+    return fixes ? 1 : 0;
+}
+
 }  // namespace sub0squad

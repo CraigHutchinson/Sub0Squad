@@ -344,6 +344,10 @@ int main(int argc, char** argv)
         const std::string id = sq.submitWorker("dn", {"--steps", "10000", "--step-ms", "20", "--server", "--escape"}, {"--grace", "1"});
         for (int i = 0; i < 500 && pidsByTag("dn").size() < 3; ++i) sleepMs(10);
         CHECK(pidsByTag("dn").size() >= 3);
+        // GW7d: `preflight` refuses while a job runs, naming it; with nothing running it says so.
+        const Result busy = sq.cli({"preflight"}, true);
+        CHECK_EQ(busy.exitCode, 1);
+        CHECK(busy.out.find("this state directory is busy") != std::string::npos && busy.out.find(id) != std::string::npos);
         const Result d = sq.cli({"down"});
         CHECK_EQ(d.exitCode, 0);
         CHECK(d.out.find("jobs ended: " + id) != std::string::npos);
@@ -355,6 +359,9 @@ int main(int argc, char** argv)
         const Result none = sq.cli({"down"});
         CHECK_EQ(none.exitCode, 0);
         CHECK(none.out.find("jobs ended: none") != std::string::npos);
+        sq.startDaemon();
+        const Result idle = sq.cli({"preflight"}, true);
+        CHECK(idle.out.find("no workflow or job is running") != std::string::npos && idle.out.find("this state directory is busy") == std::string::npos);
     }
     return finish();
 }

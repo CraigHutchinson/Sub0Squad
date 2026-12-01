@@ -22,4 +22,7 @@ struct DoctorCheck { std::string id, level, text; };
 /// `doctor [--engine URL]`: the checks of a first run, one line each (`ok`, `note` or `FIX`); exit 1 when something must be fixed.
 [[nodiscard]] int runDoctor(const std::vector<std::string>& args, const std::string& exe, const std::string& version);
 
+/// `preflight [--engine NAME=URL] [--wait SEC]`: `doctor`, then whether the machine is free for a run (this build's daemon, nothing running, an idle engine slot); exit 1 when something holds it.
+[[nodiscard]] int runPreflight(const std::vector<std::string>& args, const std::string& exe, const std::string& version);
+
 }  // namespace sub0squad
