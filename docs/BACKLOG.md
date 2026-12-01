@@ -68,6 +68,18 @@ comparison is made. And coherence is a standing duty of the overseer or architec
 the skeleton, judges proposed interface changes, and re-checks the plan as work lands ([living-delivery.md](living-delivery.md) section 7, and 3.6 for
 escalation). The designs need revising to say so; not yet done.
 
+## One way of working for every discipline (owner, 2026-12-01)
+
+> The sample delegation/split workflows should apply for all disciplines - so a coherant strategy should be found that works across
+> planning,development,test,qa,architecture,design etc - they should share the thematic ways of working, its only the task at hand that differs.
+
+So delegation by skeleton, fold and split is ONE mechanism for planning, architecture, design, development, test and QA; a discipline supplies only what
+differs about its task. **Proposed here (for the owner to correct):** one cycle (skeleton, fold, split and delegate, compose, check, keep coherent), and for
+each discipline four things: its artefact, how that folds into an outline, what its parts must agree on, and how one part and the whole are checked. The
+delegation-grain lever, ownership, recorded deficiencies, the arbitrator and escalation are shared, not rebuilt per discipline. This sits over
+[sessions/plan-decomposition.md](sessions/plan-decomposition.md) and [sessions/living-delivery.md](sessions/living-delivery.md), which need one design above
+them; not yet written.
+
 ## Planning adds detail by dividing the work (owner, 2026-12-01)
 
 With the parallelism theme. A planner turn of the 2026-12-01 browser OS run was sent back with "the plan is 16437 bytes; keep it under 16000 (short cards,

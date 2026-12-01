@@ -7,6 +7,11 @@ work](../BACKLOG.md#planning-adds-detail-by-dividing-the-work-owner-2026-12-01).
 
 ## Owner's clarification after this design was written (2026-12-01): read this first
 
+**And, the same day, wider than planning** (the full entry is in [../BACKLOG.md](../BACKLOG.md), "One way of working for every discipline"):
+
+> The sample delegation/split workflows should apply for all disciplines - so a coherant strategy should be found that works across
+> planning,development,test,qa,architecture,design etc - they should share the thematic ways of working, its only the task at hand that differs.
+
 > Clarification - The output was limited to 7000 and then 3500 tokens. Is the harness trying to plan the entire project as a single document? The idea is to
 > employ a delegation - for example via skeleton/fold/split workflows so that the entire plan can be much larger than each part. But the overseer/architect is
 > responsible for ensuring the plan remains coherent throughout the project
