@@ -115,9 +115,10 @@ sub0squad archive --label NAME                         # after the run, daemon s
   ([DEV_SETUP.md](DEV_SETUP.md)) needs the owner to ask for that run; one such request is not a standing permission. This repository is public, so it
   never names or links a private repository (the pre-push gate checks, [DEV_SETUP.md](DEV_SETUP.md)).
 * **Commit as you go** to `main` (fetch, rebase, build, run the tests first), as the owner's GitHub identity already set in the clone, with a
-  `Co-Authored-By` trailer for the agent. **Confirm with the owner before pushing**; never force-push or skip hooks. In a checkout another session
-  shares, commit only your own files and never stash, reset or switch branches (use a worktree). When the owner says "all work", include other
-  agents' uncommitted files.
+  `Co-Authored-By` trailer for the agent. **Pushing and merging done work is permitted** (owner, 2026-12-01: "Remember standing rule that pushing and
+  merging done work is permitted for all Sub0 projects"): once work is done and its checks pass, push and merge it without asking, then say what went
+  where. It covers done work only. Never force-push or skip hooks. In a checkout another session shares, commit only your own files and never stash,
+  reset or switch branches (use a worktree). When the owner says "all work", include other agents' uncommitted files.
 * **Clean up as you go** (standing permission, 2026-11-17): once work is merged, superseded or obsolete, delete its branches (local and remote),
   worktrees and stale folders (old run data under `out/`) without asking, after checking that it really is merged or superseded. Retire one-off
   handoff notes and legacy documents once integrated. "Never throw work away" protects unique, unmerged work only.

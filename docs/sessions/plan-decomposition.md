@@ -343,4 +343,4 @@ See [unified-workflow.md](unified-workflow.md), "Done means".
 
 The owner's standing rules ([STATUS.md](../STATUS.md) sections 6 and 7): nothing leaves the machine and frontier stays off; a hosted-bridge run only when
 the owner asks for that run; no downloads or installs without asking; agents start no engine, daemon or real-model run; builds at `-j2`, one at a time;
-commit as you go and confirm before pushing; never stop or retune the shared llama-server on port 8092.
+commit as you go; push and merge done work; never stop or retune the shared llama-server on port 8092.

@@ -104,7 +104,7 @@ open: Sub0Canvas `docs/MOCK_SQUAD.md` sections 6 and 7.
 Windows host. Sub0Squad: MinGW dev tree `out/build/mingw-dev`; the pre-push hook builds `out/build/default`, and a running daemon or portal exe
 locks it. Sub0Canvas: `cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++`, `ctest --preset quick|full`,
 `npm test`. Both may share one `CPM_SOURCE_CACHE`. A change to the library is made in Sub0Canvas first and reaches a fresh build here from its `main`. The owner's
-rules: [STATUS.md](../STATUS.md) section 6 and Sub0Canvas `AGENTS.md` ("Rules"). In particular: commit as you go, confirm before pushing or tagging,
+rules: [STATUS.md](../STATUS.md) section 6 and Sub0Canvas `AGENTS.md` ("Rules"). In particular: commit as you go, push and merge done work, tag as needed,
 and never skip hooks.
 
 ## Outcome, phase 1 (2026-11-23)

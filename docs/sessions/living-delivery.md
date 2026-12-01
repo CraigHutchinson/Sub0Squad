@@ -634,5 +634,5 @@ section 14.2.
 
 The owner's standing rules ([STATUS.md](../STATUS.md) sections 6 and 7): nothing leaves the machine and frontier stays off; a hosted-bridge run only when the
 owner asks for that run; no downloads or installs without asking; agents start no engine, daemon, portal or real-model run; builds at `-j2`, one at a time;
-new capability off by default; every manual fix is a catalogue row with a detector, a mend and a fixture; commit as you go and confirm before pushing; changes to
+new capability off by default; every manual fix is a catalogue row with a detector, a mend and a fixture; commit as you go; push and merge done work; changes to
 Sub0Canvas are made there first; this repository is public and never names a private repository.

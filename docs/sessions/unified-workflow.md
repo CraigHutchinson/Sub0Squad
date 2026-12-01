@@ -703,5 +703,5 @@ canvas node on any fixture rung, and the graph shows the architect, every compos
 
 The standing rules of [../STATUS.md](../STATUS.md) sections 6 and 7: nothing leaves the machine and frontier stays off; a hosted run only when the owner asks for
 that run; no downloads or installs without asking; agents start no engine, daemon, portal or real-model run, and never touch port 8092's server; builds at `-j2`,
-one at a time; new capability off by default; every manual fix is a catalogue row; commit as you go and confirm before pushing; Sub0Canvas changes are made there
+one at a time; new capability off by default; every manual fix is a catalogue row; commit as you go; push and merge done work; Sub0Canvas changes are made there
 first and reach this repository through its local checkout (`CPM_Sub0Canvas_SOURCE`); this repository is public and names no private repository.

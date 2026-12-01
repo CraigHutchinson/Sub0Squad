@@ -90,6 +90,6 @@ downloaded for T0 once the 35B passes.
 ## 6. Rules that still bind
 
 The owner's standing rules are in [STATUS.md](STATUS.md) section 6, and that list is complete. In short: STOP AND ASK before downloads or installs,
-credentials, the final project name, enabling frontier, and changes to Sub0Pipeline or Sub0Pub. Commit as you go and confirm before pushing. One
+credentials, the final project name, enabling frontier, and changes to Sub0Pipeline or Sub0Pub. Commit as you go; push and merge done work. One
 CPU-heavy job at a time. Report only what was observed. An experiment switch reaches a job only when `src/shim.cpp` passes it through (a lesson from
 2026-11-18). One `run_t0.sh` loop at a time (it takes a lock).
