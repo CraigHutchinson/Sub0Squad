@@ -31,6 +31,7 @@ std::string WorkflowSpec::toJson() const
     w.endObject();
     if (!mends.empty()) w.kvRaw("mends", mends);
     if (defaults) w.kvBool("defaults", true);   // written only when set, like `mends`
+    if (maxTokensGiven) w.kvBool("maxTokensGiven", true);
     if (stance != "baseline") w.kv("stance", stance);   // the same: a baseline spec reads exactly as before stances existed
     w.endObject();
     return w.take();
@@ -66,6 +67,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 else if (k == "maxTokens") s.maxTokens = static_cast<int>(v.get_int64());
                 else if (k == "ask") s.ask = v.get_bool();
                 else if (k == "defaults") s.defaults = v.get_bool();
+                else if (k == "maxTokensGiven") s.maxTokensGiven = v.get_bool();
                 else if (k == "fallbackEngine") s.fallbackEngine = json::toString(v);
                 else if (k == "engines") { for (auto x : v.get_array()) s.engines.push_back(json::toString(x.value())); }
                 else if (k == "route") { for (auto r : v.get_object()) { std::string persona{std::string_view{r.unescaped_key()}}; s.route[persona] = json::toString(r.value()); } }
@@ -692,7 +694,8 @@ std::string substituted(std::string arg, const WorkflowRecord& wf)
     const auto engine = wf.spec.engineFor("planner");
     const std::string engineArg = engine ? engine->toArg() : std::string{};
     const std::string& request = wf.spec.taskText.empty() ? wf.spec.task : wf.spec.taskText;
-    const std::pair<const char*, const std::string*> names[] = {{"${task}", &wf.spec.task}, {"${sandbox}", &wf.spec.sandboxDir}, {"${workflow}", &wf.id}, {"${engine}", &engineArg}, {"${request}", &request}};
+    const std::string cap = std::to_string(wf.spec.maxTokensGiven ? wf.spec.maxTokens : 0);   // 0: the run set no cap
+    const std::pair<const char*, const std::string*> names[] = {{"${task}", &wf.spec.task}, {"${sandbox}", &wf.spec.sandboxDir}, {"${workflow}", &wf.id}, {"${engine}", &engineArg}, {"${request}", &request}, {"${maxTokens}", &cap}};
     for (const auto& [name, value] : names)
         for (std::size_t at = arg.find(name); at != std::string::npos; at = arg.find(name, at + value->size())) arg.replace(at, std::string_view{name}.size(), *value);
     return arg;

@@ -127,7 +127,7 @@ std::string badPlaceholder(const std::string& arg)
     for (std::size_t at = arg.find("${"); at != std::string::npos; at = arg.find("${", at + 2)) {
         const std::size_t close = arg.find('}', at);
         const std::string name = close == std::string::npos ? arg.substr(at) : arg.substr(at, close - at + 1);
-        if (name != "${task}" && name != "${sandbox}" && name != "${workflow}" && name != "${engine}" && name != "${request}") return "'" + name + "' is not a placeholder (${task}, ${sandbox}, ${workflow}, ${engine} and ${request} are)";
+        if (name != "${task}" && name != "${sandbox}" && name != "${workflow}" && name != "${engine}" && name != "${request}" && name != "${maxTokens}") return "'" + name + "' is not a placeholder (${task}, ${sandbox}, ${workflow}, ${engine}, ${request} and ${maxTokens} are)";
     }
     return {};
 }
@@ -445,7 +445,7 @@ const Process& plannedProcess()
         Process x = standardProcess();
         x.name = "planned";
         x.description = "The standard stages with NO blueprint: a planner (a model, from the request alone) writes the plan, the mechanical plan checks and the harness's scaffold check send a refused plan back to it, then build and integrate. The default of a real-model run (docs/CLEAN_SLATE.md).";
-        x.stages[0] = jobStage("plan", "always", "plan.present", {"planner", "planner", "llm-planner", {"--workflow-dir", "${sandbox}", "--engine", "${engine}", "--request", "${request}", "--max-turns", "8", "--min-speedup", "2.0"}, "local", 7200, 2, "plan"});   // a planner's failure is a stochastic one (about half of the plans on the 35B): a fresh run is the cheapest repair
+        x.stages[0] = jobStage("plan", "always", "plan.present", {"planner", "planner", "llm-planner", {"--workflow-dir", "${sandbox}", "--engine", "${engine}", "--request", "${request}", "--max-turns", "8", "--min-speedup", "2.0", "--max-tokens", "${maxTokens}"}, "local", 7200, 2, "plan"});   // a planner's failure is a stochastic one (about half of the plans on the 35B): a fresh run is the cheapest repair
         return x;
     }();
     return p;

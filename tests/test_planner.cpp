@@ -147,6 +147,40 @@ int main()
         CHECK_EQ(rq.size(), static_cast<std::size_t>(3));
         if (rq.size() == 3) CHECK(rq[2].last().find("your edits were not applied") != std::string::npos && rq[2].last().find("worked examples") != std::string::npos);
     }
+    {   // The reply budget is derived (docs/sessions/unified-workflow.md 7.1): min(the engine's reply limit, the window less the prompt and a margin, the
+        // run's --max-tokens). No constant clamps a first turn or an edit turn (they were 7000 and 3500 whatever the window was).
+        auto draft = Plan::fromJson(good);
+        if (draft) draft->items[0].card.examples.clear();
+        const std::string first = draft ? draft->toJson() : std::string{};
+        const std::string edit = "=== EDIT: plan.json ===\n<<<<<<< SEARCH\n\"examples\": []\n=======\n\"examples\": [\"a b = 2\", \"a = 1\", \"a b c = 3\"]\n>>>>>>> REPLACE\n=== END EDIT ===\n";
+        const auto budgets = [&](const char* tag, int ctx, const std::string& keys, const char* runCap) {
+            const fs::path d = makeTempDir(tag);
+            fake::Engine engine({{first}, {edit}});
+            std::vector<std::string> args = {"--workflow-dir", d.string(), "--engine", engine.profile(ctx) + keys, "--request", "write a word counting library in C++", "--max-turns", "2", "--timeout", "30"};
+            if (runCap) { args.push_back("--max-tokens"); args.push_back(runCap); }
+            CHECK_EQ(runLlmPlanner(args), 0);
+            std::vector<long> sent;
+            for (const auto& q : engine.requests()) {
+                sent.push_back(q.maxTokens);
+                CHECK(q.maxTokens + static_cast<long>(q.all().size() / 4) < ctx);   // the reply and the prompt fit the window
+            }
+            CHECK_EQ(sent.size(), static_cast<std::size_t>(2));
+            sent.resize(2, 0);
+            return std::pair{sent, slurp(d / "planner.json")};
+        };
+        const auto capped = budgets("planner-budget-run", 94208, "", "24000");
+        CHECK_EQ(capped.first[0], 24000L);
+        CHECK_EQ(capped.first[1], 24000L);   // an edit turn's budget is the first turn's
+        CHECK(capped.second.find("\"budgets\":[{\"turn\":1,\"replyTokens\":24000,\"boundBy\":\"run\",\"ctx\":94208") != std::string::npos);
+        const auto limited = budgets("planner-budget-reply", 94208, ",reply=4000", "24000");
+        CHECK_EQ(limited.first[0], 4000L);
+        CHECK(limited.second.find("\"boundBy\":\"reply\"") != std::string::npos);
+        const auto open = budgets("planner-budget-window", 94208, "", nullptr);
+        CHECK(open.first[0] > 80000 && open.first[1] > 80000);
+        CHECK(open.second.find("\"boundBy\":\"window\"") != std::string::npos);
+        const auto small = budgets("planner-budget-small", 16384, "", nullptr);
+        CHECK(small.first[0] > 7000 && small.first[1] > 3500);
+    }
     {   // A real planner's scaffold whose main calls `calc::run`, declared in a header and defined in no stub: it compiles file by file and does not link.
         const std::string bad = cppCheckPlanScaffold(data("planner-unlinked.json"));
         CHECK(bad.find("do not link together") != std::string::npos && bad.find("calc::run") != std::string::npos);

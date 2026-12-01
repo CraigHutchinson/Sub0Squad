@@ -34,7 +34,7 @@ struct JobParams
     std::string label;                     ///< how the step is named in the workflow's closing note ("integration failed: ...")
     /// A registered stage tool (`stageTools()`): a sub-command of this program, or `harness:integrate` (the integration command of the plan's harness).
     std::string tool;
-    /// The tool's arguments. `${task}`, `${sandbox}`, `${workflow}`, `${engine}` (the planner's engine profile in command-line form) and `${request}` (the owner's words) are replaced by the workflow's task name, sandbox directory, id, engine and request; nothing else is.
+    /// The tool's arguments. `${task}`, `${sandbox}`, `${workflow}`, `${engine}` (the planner's engine profile in command-line form), `${maxTokens}` (the run's `--max-tokens`, 0 when it set none) and `${request}` (the owner's words) are replaced by the workflow's task name, sandbox directory, id, engine and request; nothing else is.
     std::vector<std::string> args;
     std::string tier = "stub";             ///< the job's tier label
     int wallSeconds = 120;

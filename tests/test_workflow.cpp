@@ -222,6 +222,23 @@ int main()
         }
         CHECK(sawSections && sawFork && !sawDecompose && sectionsAttempt > 1);
     }
+    { // The planned process passes the run's --max-tokens to its planner, and 0 (no cap) when the run did not set one: the spec's own default is the budget
+      // of a worker's attempt and must not become the planner's.
+        for (const bool given : {true, false}) {
+            Sim s;
+            WorkflowSpec spec;
+            spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; spec.process = plannedProcess();
+            if (given) { spec.maxTokens = 24000; spec.maxTokensGiven = true; }
+            const auto back = WorkflowSpec::fromJson(spec.toJson());
+            CHECK(back && back->maxTokensGiven == given);
+            s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+            std::string cap = "none";
+            for (const auto& a : advance(*s.wfs.find("w-000001"), s.jobs, s.settings, s.policy))
+                if (a.kind == WorkflowAction::Kind::startJob && a.job.role == "planner")
+                    for (std::size_t k = 0; k + 1 < a.job.argv.size(); ++k) if (a.job.argv[k] == "--max-tokens") cap = a.job.argv[k + 1];
+            CHECK_EQ(cap, std::string(given ? "24000" : "0"));
+        }
+    }
     { // The V's ascent: a coordinator integrates its parts, a failed round is sent down to a part, the part is redone, the coordinator integrates again.
         SCENARIO("v-ascent");
         Plan p; p.task = "v"; p.harness = "web-static";

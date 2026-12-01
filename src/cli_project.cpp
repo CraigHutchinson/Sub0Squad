@@ -203,7 +203,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--ask") spec.ask = true;
         else if (a == "--defaults") spec.defaults = true;
         else if (a == "--fallback-engine") spec.fallbackEngine = val();
-        else if (a == "--max-tokens") spec.maxTokens = std::atoi(val().c_str());
+        else if (a == "--max-tokens") { spec.maxTokens = std::atoi(val().c_str()); spec.maxTokensGiven = true; }
         else if (a == "--mends") {
             const std::string file = val();
             std::string text = slurpFile(file);

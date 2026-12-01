@@ -211,6 +211,29 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     return s;
 }
 
+// What one planner call may write, derived from the engine and the run (docs/sessions/unified-workflow.md 7.1): the smallest of what the window has left after
+// the prompt and a margin, the engine's own reply limit and the run's --max-tokens. No constant of the harness limits how detailed a plan may be. The prompt is
+// not counted by the engine before the call, so it is estimated high (3 characters a token).
+struct ReplyBudget
+{
+    int tokens = 0, promptEstimate = 0, margin = 0;
+    const char* boundBy = "window";
+};
+
+ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap)
+{
+    constexpr int kLeastMargin = 256, kLeastReply = 256;   // under this a call is not worth making; the engine says what does not fit
+    std::size_t chars = 0;
+    for (const auto& m : messages) chars += m.content.size();
+    ReplyBudget b;
+    b.promptEstimate = static_cast<int>(chars / 3);
+    b.margin = std::max(kLeastMargin, engine.contextTokens / 32);
+    b.tokens = std::max(kLeastReply, engine.contextTokens - b.promptEstimate - b.margin);
+    if (engine.replyTokens > 0 && engine.replyTokens < b.tokens) { b.tokens = engine.replyTokens; b.boundBy = "reply"; }
+    if (runCap > 0 && runCap < b.tokens) { b.tokens = runCap; b.boundBy = "run"; }
+    return b;
+}
+
 int runLlmPlanner(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -253,8 +276,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
     }
     auto engine = EngineProfile::parse(arg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-planner: %s\n", engine.error().c_str()); return 64; }
-    // A reply may use up to 45 % of a slot's window (3.7k of 8192: what the small window allowed; 7k of 16384), unless `--max-tokens` says otherwise.
-    const int maxTokens = maxTokensArg > 0 ? maxTokensArg : std::clamp(engine->contextTokens * 45 / 100, 2000, 7000);
+    std::vector<std::pair<int, ReplyBudget>> budgets;   ///< by turn (0: the prose step): kept in planner.json, so a cut reply can be traced to its limit
+    const auto budgetFor = [&](int turn, const std::vector<ChatMessage>& asked) {
+        budgets.push_back({turn, replyBudget(*engine, asked, maxTokensArg)});
+        return budgets.back().second.tokens;
+    };
 
     // What the owner settled when the planning stage asked (clarify): the platform and the executor are data in the sandbox.
     std::string answers = slurp(dir / "brief.json");
@@ -269,7 +295,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const int configured = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
         const int available = capacity ? std::min(configured, capacity->total) : configured;
         const std::vector<ChatMessage> proseMessages = {{"system", prosePlannerPrompt(std::max(1, available))}, {"user", user + "\nWrite the plan in prose."}};
-        auto lead = chatCompleteMessages(*engine, proseMessages, 1800, std::min(timeoutSec, wallSec), {});
+        auto lead = chatCompleteMessages(*engine, proseMessages, budgetFor(0, proseMessages), std::min(timeoutSec, wallSec), {});
         if (!lead) { std::fprintf(stderr, "llm-planner: the prose step failed: %s\n", lead.error().c_str()); return 2; }
         prose = lead->content;
         writeFile(dir / "planner" / "prose.md", prose + "\n");
@@ -301,6 +327,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
         for (const auto& k : kindByTurn) w.str(k);
         w.endArray().key("mends").beginArray();
         for (const auto& m : mendsMade) w.beginObject().kv("turn", static_cast<std::int64_t>(m.first)).kv("text", m.second).endObject();
+        w.endArray().key("budgets").beginArray();
+        for (const auto& [turn, b] : budgets)
+            w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).kv("replyTokens", static_cast<std::int64_t>(b.tokens)).kv("boundBy", b.boundBy).kv("ctx", static_cast<std::int64_t>(engine->contextTokens))
+                .kv("promptEstimate", static_cast<std::int64_t>(b.promptEstimate)).kv("margin", static_cast<std::int64_t>(b.margin)).kv("engineReply", static_cast<std::int64_t>(engine->replyTokens))
+                .kv("runMaxTokens", static_cast<std::int64_t>(maxTokensArg)).kv("reasoning", engine->reasoningBudget).endObject();
         w.endArray().kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
         writeFile(dir / "planner.json", w.take() + "\n");
         writeFile(dir / "planner" / "conversation.md", conversation);
@@ -360,7 +391,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         std::error_code ec;
         fs::create_directories(live.parent_path(), ec);
         std::ofstream liveOut(live, std::ios::binary | std::ios::trunc);
-        auto reply = chatCompleteMessages(*engine, messages, haveDocument ? std::min(maxTokens, 3500) : maxTokens, std::min(timeoutSec, left), [&](std::string_view content, std::string_view) { liveOut << content << std::flush; });
+        auto reply = chatCompleteMessages(*engine, messages, budgetFor(turn, messages), std::min(timeoutSec, left), [&](std::string_view content, std::string_view) { liveOut << content << std::flush; });
         liveOut.close();
         fs::remove(live, ec);
         if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
