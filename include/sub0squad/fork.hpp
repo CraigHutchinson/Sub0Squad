@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -123,6 +124,15 @@ struct ForkResult
 /// parameters or lost the indentation, and each such slip breaks the file for everyone). `text` is the function as the model wrote it, or only its
 /// body; the result starts with `indent` + `signature` and keeps the model's body. `path` selects the language (braces or indentation).
 [[nodiscard]] std::string applySectionSignature(const std::string& text, const std::string& signature, const std::string& indent, const std::string& path);
+
+/// What the outline request adds when a file to write is a page (`.html`, `.htm`): the markup and the style are written in full in the outline (real CSS rules,
+/// not a comment), and only the functions of the page's script are `@@` lines. "" when no file is a page. GW27 (a): nothing owned a page's style, so every page
+/// came out unstyled.
+[[nodiscard]] std::string pagePrimerNote(const std::set<std::string>& files);
+
+/// Is the committed function in the merged file's text? Compared line by line without each line's indentation and trailing space, because the canvas
+/// moves a block to the indentation of the place it replaces (GW27 (b): an indented section of a page's script was counted as a lost edit).
+[[nodiscard]] bool committedTextPresent(const std::string& fileText, const std::string& committed);
 
 /// Which sections a failing TEST points at when it names no function (catalogue row 64): a section owns a failure line when one of its own string
 /// literals (8 characters or more) occurs in that line. A test that fails with `unexpected exception: Unknown function: sinh` belongs to the function that

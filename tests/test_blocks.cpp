@@ -86,6 +86,14 @@ int main(int argc, char** argv)
         // A body alone is wrapped; an in-class method keeps the skeleton's indentation on its declaration and brace.
         CHECK_EQ(applySectionSignature("return 1;", "int one()", "    ", "src/a.cpp"), std::string("    int one()\n    {\nreturn 1;\n    }\n"));
         CHECK_EQ(applySectionSignature("    int one()\n    {\n        return 1;\n    }\n", "int one()", "    ", "src/a.cpp"), std::string("    int one()\n    {\n        return 1;\n    }\n"));
+        // A committed function is found in the merged file whatever indentation the canvas gave it (GW27 (b): a section in a page's script landed indented and was
+        // counted lost), and a function that really is missing is not found.
+        CHECK(committedTextPresent("<script>\n    function g() {\n        return 2;\n    }\n</script>\n", "function g() {\n    return 2;\n}"));
+        CHECK(committedTextPresent("a\r\n  b  \r\nc\n", "b\nc\n"));
+        CHECK(!committedTextPresent("<script>\n    function g() {\n        return 1;\n    }\n</script>\n", "function g() {\n    return 2;\n}"));
+        // A page's outline is asked for with its markup and style written in full: the style was an empty comment nobody owned (GW27 (a)). Other files get no such note.
+        CHECK(pagePrimerNote({"index.html"}).find("real CSS rules") != std::string::npos && pagePrimerNote({"src/a.js", "page.htm"}).find("<style>") != std::string::npos);
+        CHECK(pagePrimerNote({"src/a.js", "src/b.cpp"}).empty());
         // JavaScript keeps its brace on the declaration line.
         CHECK_EQ(applySectionSignature("function f(a) {\n    return a;\n}", "export function f(x)", "", "src/a.js"), std::string("export function f(x) {\n    return a;\n}\n"));
         // Python: a method written at the wrong indentation, with a changed parameter and a decorator repeated, is moved under the skeleton's declaration.

@@ -15,6 +15,8 @@
 #include "sub0squad/outline.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/trace.hpp"
+#include "sub0canvas/event.hpp"
+#include "sub0canvas/store.hpp"
 #include "sub0canvas/turn_control.hpp"
 
 #include <algorithm>
@@ -418,6 +420,15 @@ int runCanvasAttempt(const AttemptContext& a)
     };
     const int issueMode = std::min(envInt("SUB0SQUAD_ISSUE_LAYER", 2), 2);
     const bool issueLayer = issueMode != 0;
+    // Backbone phase 3, step 1 (docs/sessions/canvas-backbone-adoption.md; off by default, SUB0SQUAD_STORE=1): the verdict's issues are put into a Sub0Canvas
+    // Store whose log is a MemoryLog, one store per attempt, and the verdict is built from the items read back. Check: the verdict is byte-identical to the
+    // option off over the recorded replies (tests/test_canvas_agent.cpp).
+    const bool storeOn = envInt("SUB0SQUAD_STORE", 0) == 1;
+    sub0canvas::MemoryLog storeLog;
+    sub0canvas::StoreOptions storeOptions;
+    storeOptions.writer = {"squad", "canvas-loop"};
+    storeOptions.sink = &storeLog;
+    sub0canvas::Store store(std::move(storeOptions));
     const auto inlineIssues = static_cast<std::size_t>(envInt("SUB0SQUAD_ISSUE_INLINE", 3));
     BlockIndex blockIndex;
     // What the attempt's earlier `layers/turn-N.json` files already hold: each file carries only the events since the one before and each text once
@@ -439,6 +450,11 @@ int runCanvasAttempt(const AttemptContext& a)
         std::map<std::string, std::string> testSources;   // the item's tests as the gate ran them: a test is localised from its own function's expressions
         for (const auto& t : a.item->gate.tests) if (const std::string src = slurp(attemptDir / "ws" / t); !src.empty()) testSources[t] = src;
         issues = parseIssues(all.empty() ? text : all, blockIndex, testSources);
+        if (storeOn) {
+            (void)store.putLayer("issues", "squad-gate", issues);
+            for (auto& issue : issues)   // what the store holds is what the verdict is built from; an item it did not take (an empty key) stays as parsed
+                if (const auto* held = store.item(issue.key)) { const int number = issue.number; issue = held->item; issue.number = number; }
+        }
         std::map<std::string, int> revisions;
         for (const auto& path : canvas.paths()) revisions[path] = canvas.revision(path);
         if (calls == layerTurn) {
@@ -1127,7 +1143,7 @@ int runCanvasAttempt(const AttemptContext& a)
         const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - a.began).count();
         std::ostringstream m;
         m << "{\"treatment\":\"" << a.treatment << "\",\"stance\":\"" << a.stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << a.engine.name << "\",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut << ",\"turns\":" << calls << ",\"issueLayer\":" << (issueLayer ? "true" : "false") << ",\"issueMode\":" << issueMode
-          << ",\"issueInline\":" << inlineIssues << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
+          << ",\"issueInline\":" << inlineIssues << ",\"store\":" << (storeOn ? "true" : "false") << ",\"storeEvents\":" << storeLog.size() << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
           << ",\"selfcheck\":" << (verified ? "true" : "false") << ",\"seconds\":" << secs
           << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << readReplies << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
           << ",\"reverted\":" << reverts << ",\"restructuredAt\":" << restructuredAt << ",\"staged\":" << staged << ",\"thinkingStops\":" << thinkingStops << ",\"changedLines\":" << changedLines << ",\"fileLines\":" << fileLines << "}}";

@@ -795,6 +795,36 @@ int main()
         }
         setLayer("2");
     }
+    {   // Backbone phase 3, step 1: with SUB0SQUAD_STORE=1 the verdict's issues go through a Sub0Canvas Store (a MemoryLog per attempt) and the verdict is built from the
+        // items read back. Off by default; with it on, every request the worker sees is byte-identical (0 changed bytes) and the store holds the events.
+        const auto setEnv = [](const char* name, const char* v) {
+#ifdef _WIN32
+            _putenv_s(name, v);
+#else
+            setenv(name, v, 1);
+#endif
+        };
+        const std::string wrong = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n                v = v * d  # still wrong\n=== END EDIT ===\n";
+        std::vector<std::string> asked[2];
+        std::string stats[2];
+        setEnv("SUB0SQUAD_ISSUE_LAYER", "1");
+        for (int on = 0; on < 2; ++on) {
+            setEnv("SUB0SQUAD_STORE", on ? "1" : "");
+            const fs::path d = workflow(on ? "canvas-store-on" : "canvas-store-off");
+            failedAttempt(d, 1, bad);
+            fake::Engine engine(std::vector<fake::Reply>{fake::Reply{wrong}, fake::Reply{"=== READ: ISSUE 1 ===\n"}, fake::Reply{fixByLine}});
+            CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+            CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
+            for (const auto& rq : engine.requests()) asked[on].push_back(rq.last());
+            stats[on] = slurp(attemptDir(d, 2) / "agent.json");
+        }
+        setEnv("SUB0SQUAD_STORE", "");
+        setEnv("SUB0SQUAD_ISSUE_LAYER", "2");
+        CHECK_EQ(asked[0].size(), static_cast<std::size_t>(3));
+        CHECK(asked[0] == asked[1]);   // the verdicts, the READ answer and every message: the same bytes
+        CHECK(stats[0].find("\"store\":false,\"storeEvents\":0") != std::string::npos);
+        CHECK(stats[1].find("\"store\":true") != std::string::npos && stats[1].find("\"storeEvents\":0") == std::string::npos);
+    }
     {   // One reply can commit more than once before the canvas is next written to disk: every revision is still kept (the portal reads each one).
         const fs::path d = workflow("canvas-every-revision");
         Canvas canvas;

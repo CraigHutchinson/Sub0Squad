@@ -215,6 +215,33 @@ std::string applySectionSignature(const std::string& textIn, const std::string& 
     return script ? indent + signature + " " + body + "\n" : indent + signature + "\n" + indent + body + "\n";
 }
 
+std::string pagePrimerNote(const std::set<std::string>& files)
+{
+    const bool page = std::ranges::any_of(files, [](const std::string& f) { return f.ends_with(".html") || f.ends_with(".htm"); });
+    if (!page) return {};
+    return "\nA page (.html, .htm) is written in this skeleton IN FULL except its script's functions: write the whole markup, and the whole `<style>` with real CSS rules "
+           "(layout, spacing, colours, fonts, the look of every control), not a comment or a placeholder; nobody writes them afterwards. Only the functions of the page's "
+           "`<script>` are `@@` lines, indented as the script's other lines.\n"
+           "Example (page):\n=== SKELETON: index.html ===\n<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Counter</title>\n<style>\nbody { font-family: sans-serif; margin: 2rem; }\n#count { font-size: 2rem; }\nbutton { padding: 0.4rem 0.8rem; }\n</style>\n</head>\n<body>\n<p id=\"count\">0</p>\n<button id=\"inc\">+1</button>\n<script>\nlet count = 0;\n@@ function render()\n@@ function increment()\n</script>\n</body>\n</html>\n=== END SKELETON ===\n";
+}
+
+bool committedTextPresent(const std::string& fileText, const std::string& committed)
+{
+    // Lines without their indentation and trailing space, blank edges dropped; the committed block must appear as a run of consecutive lines.
+    const auto normal = [](const std::string& text) {
+        std::vector<std::string> out;
+        for (const auto& l : linesOf(text)) out.push_back(trimmed(l.ends_with('\r') ? l.substr(0, l.size() - 1) : l));
+        while (!out.empty() && out.back().empty()) out.pop_back();
+        std::size_t first = 0;
+        while (first < out.size() && out[first].empty()) ++first;
+        out.erase(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(first));
+        return out;
+    };
+    const auto file = normal(fileText), want = normal(committed);
+    if (want.empty()) return true;
+    return std::search(file.begin(), file.end(), want.begin(), want.end()) != file.end();
+}
+
 std::map<std::string, std::string> sectionsOwningFailure(const std::string& gateText, const std::vector<std::pair<std::string, std::string>>& sections)
 {
     std::map<std::string, std::string> owners;
@@ -562,7 +589,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         if (o.contractSections)
             for (const auto& [path, fns] : contract) for (const auto& f : fns) contractNote += "  " + path + ": " + f.signature + "\n";
         if (!contractNote.empty()) contractNote = "\nThe harness itself declares these contract functions as sections, with exactly these signatures (you may place their `@@` line; you need not):\n" + contractNote + "Declare the HELPER functions they need.\n";
-        std::vector<ChatMessage> primer = {{"system", primerSystem}, {"user", card + kPrimerAsk + contractNote}};
+        std::vector<ChatMessage> primer = {{"system", primerSystem}, {"user", card + kPrimerAsk + pagePrimerNote(allowed) + contractNote}};
         const fs::path primerTrace = attemptDir / "conversation-skeleton.md";
         // The bound is on the skeleton's TEXT. With thinking on, the reasoning counts against the same max_tokens: the 35B run of 2026-11-17 spent all
         // 1,500 on reasoning twice (finish `length`, no skeleton), so the `think` strategy needed room for the visible declaration.
@@ -616,7 +643,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             events::note("skeleton refused: " + bad.substr(0, 120));
             if (tryNo == 1) { res.error = "no usable skeleton: " + bad; return finish(2, "skeleton"); }
             primer.push_back({"assistant", "[your previous reply is not repeated here]"});
-            primer.push_back({"user", "That reply cannot be used: " + clip(bad, 1200) + "\nReply again with the structure only." + kPrimerAsk});
+            primer.push_back({"user", "That reply cannot be used: " + clip(bad, 1200) + "\nReply again with the structure only." + kPrimerAsk + pagePrimerNote(allowed)});
         }
         // The sections: every stub marker inside a named function, with the declaration the skeleton gives it.
         for (const auto& path : canvas.paths()) {
@@ -906,9 +933,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
             // No edit may be lost in the merge: every committed function is in the merged text.
             for (const auto& s : res.sections) {
                 if (!s.committed || s.removed) continue;
-                std::string want = committedText[s.name];
-                while (!want.empty() && (want.back() == '\n' || want.back() == '\r')) want.pop_back();
-                if (canvas.text(s.file).find(want) == std::string::npos) ++res.lostEdits;
+                if (!committedTextPresent(canvas.text(s.file), committedText[s.name])) {
+                    ++res.lostEdits;
+                    std::printf("section %s: LOST: its committed function is not in %s after the merge\n", s.name.c_str(), s.file.c_str());   // named, so it is told from a false alarm
+                }
             }
             for (const auto& s : res.sections) std::printf("section %s: %ld prompt, %ld completion tokens, %d call(s), %s\n", s.name.c_str(), s.promptTokens, s.completionTokens, s.calls, unwritten(s) ? "NOT written" : "committed");
         }

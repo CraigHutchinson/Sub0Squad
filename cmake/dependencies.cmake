@@ -53,7 +53,7 @@ CPMAddPackage(NAME simdjson
 # (test_blocks' recorded replies exercise it, so they run against every new revision). It reuses the simdjson target above.
 CPMAddPackage(NAME Sub0Canvas
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Canvas.git
-  GIT_TAG 46fc8a95e2a8e5f01199fd8530d5718b91523e14
+  GIT_TAG 177df773f136ef17ec16fa0eaf501ab0ccba1192
   OPTIONS "SUB0CANVAS_BUILD_TESTING OFF")
 
 # Version.cmake (BareCpper org, same author): git describe -> version fields and a generated header, refreshed every configure.
