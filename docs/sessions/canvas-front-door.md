@@ -259,6 +259,32 @@ its scope and pin, not where they are looking.
 **Where the reduction runs.** Sub0Canvas's rule is one implementation of the store's rules, in C++, with the viewer a renderer **[V]** (AUTHORING.md). So order,
 the fold and link health are computed there and projected; the viewer's own logic is the follow state machine over the projected touches.
 
+### 4.4 The reply still being written (owner, 2026-12-01)
+
+> The problem is not visible on the portal - the reply only appears after the copleted plan. Only address if a simple fix - this will be reworked int eh canvas
+> backbone - so consider how that integrates with the viewer extension also
+
+**What was seen [V].** While the planner wrote, the old portal's "watch live" opened an empty file. The model was thinking: the engine streams that as
+`reasoning_content`, the workers write both channels to `live.txt`, and the planner wrote the answer only. The planner's transcript is also written only when
+it ends, so there was nothing for the portal to append the stream to. Both are simple to mend in the old portal; the rest belongs here.
+
+**What the viewer needs.** A model call is visible from the moment it is sent, whoever makes it:
+
+* **One writer.** Every model call (planner, architect, tester, developer, fork section, arbitrator) streams through **one sink in the harness**. No role
+  writes its own live file. A new role is visible with no further work, which is what the case above lacked.
+* **It is a live feed, not the document**, and it is presence (4.1: "an agent's turn still streaming"), never in the durable log. Its key is `{run, part,
+  attempt, section, call}`. It carries: the state (sent and waiting, thinking, answering, ended), the two channels kept apart, and the counts and limit.
+* **"Latest value" (3.2) is not enough for it.** A text that grows is read as **appends from an offset**, so a reader that joins late or reconnects gets what it
+  missed without fetching the whole reply each time. A reader that falls too far behind is told what was cut, never shown a gap as if it were whole.
+* **When the call ends** the feed ends and the durable record takes over: the `control` item for the turn (B5) holds the reply and the thinking by content id,
+  and the `activity.touch` records say what it saw and changed. The page moves from the stream to the record by the same key, without losing its place.
+* **It can be followed before any document exists.** Planning is the first and longest call of a run, with no item, snapshot or code document yet. So the
+  planning part is a subject like any other (4.2), "active now" lists it from its first token, and following it opens the stream.
+* **In the extension it is data** (3.1): the Squad manifest declares the feed and where it shows (the Run page, and the "active now" panel); the shell draws it
+  with one generic **text stream** renderer (channels, follow the end, hold when the reader scrolls). The renderer names no squad idea, so it is Sub0Canvas's
+  (FD2 carries the feed; the renderer is part of F1, which cannot show a worker working without it).
+* **Visibility and privacy.** The hidden-tag rules (FD12) and the loopback token apply to the feed as to any read; a remote viewer gets none of it by default.
+
 ### 4.3 The viewer's states
 
 A **follow selector** is data: any of `{run, part, role, conversation or session, actor, verbs}`; empty means anything. "Latest" is the empty selector. A part
