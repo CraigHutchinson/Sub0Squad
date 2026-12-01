@@ -180,7 +180,11 @@ Tap parseTap(const std::string& out)
         if (line.rfind("# pass ", 0) == 0) { t.pass = std::atoi(line.c_str() + 7); continue; }
         if (line.rfind("# fail ", 0) == 0) { t.fail = std::atoi(line.c_str() + 7); continue; }
         const std::string tl = trimmed(line);
-        if (tl.rfind("ok ", 0) == 0 || tl == "...") { inError = false; continue; }  // a passing test, or the end of a diagnostic block, ends the error message
+        if (tl.rfind("ok ", 0) == 0 || tl == "...") {  // a passing test, or the end of a diagnostic block, ends the error message
+            if (const auto dash = tl.find(" - "); tl != "..." && dash != std::string::npos) t.passed.push_back(tl.substr(dash + 3, tl.find(" # ", dash) == std::string::npos ? std::string::npos : tl.find(" # ", dash) - dash - 3));
+            inError = false;
+            continue;
+        }
         if (tl.rfind("not ok ", 0) == 0) { failures.push_back({tl.substr(7), "", "", "", ""}); inError = false; errLines = 0; continue; }
         if (failures.empty()) continue;
         // The runner's own observed values: what the test wanted, what the code gave, and the line of the assertion.
@@ -480,7 +484,16 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
                     (tap.note.empty() ? std::string{} : "The runner reported (a test file that fails while loading counts as one failed test):\n" + tap.note));
     if (item->gate.mustFailOnStub) {
         // A tester's tests must be about something real: against the stubs most of them must fail.
-        if (tap.fail * 10 < tap.tests * 7) return fail("only " + std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests fail against the stub: they do not exercise the contract");
+        if (tap.fail * 10 < tap.tests * 7) {
+            // Name them, and say the other thing a tester may send: a refusal that is only a count leaves a worker to invent a rule or fail again.
+            constexpr std::size_t kNamed = 12;
+            std::string named;
+            for (std::size_t i = 0; i < tap.passed.size() && i < kNamed; ++i) named += (i ? ", " : "") + tap.passed[i];
+            if (tap.passed.size() > kNamed) named += " (and " + std::to_string(tap.passed.size() - kNamed) + " more)";
+            return fail("only " + std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests fail against the stub: they do not exercise the contract" +
+                        (named.empty() ? std::string{} : "\nThese pass against the stub, so they would pass with nothing implemented: " + named) +
+                        "\nWhere the contract gives no way to observe a fact, do not invent a rule so that a test fails: raise a CONCERN (missing) that says what a test would need.");
+        }
         if (hooks.afterTesterJudged) if (const std::string bad = hooks.afterTesterJudged(GateContext{item, dir, attemptDir, out, ws, attempt}, tap); !bad.empty()) return fail(bad);
     } else if (tap.fail != 0) {
         const std::string failedText = std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests failed\n" + tap.excerpt + tap.note;

@@ -84,6 +84,20 @@ int main()
             CHECK(std::sscanf(g.c_str(), "GATE PASS: test-engine attempt 1 (%d tests, %d failing", &tests, &failing) == 2);
             CHECK(tests >= 10 && failing == tests);
         }
+        if (std::string(p.harness) == "py-unittest") {   // a refusal for tests that pass on the stub names them, and the other answer a tester may give
+            const fs::path vacuous = d / "items" / "test-engine" / "attempt-9" / "out" / "tests" / "eval_test.py";
+            std::string file = "import unittest\nfrom calc.engine import evaluate\n\n\nclass Eval(unittest.TestCase):\n";
+            for (int i = 1; i <= 12; ++i)
+                file += "    def test_case_" + std::to_string(i) + "(self):\n        " + (i <= 8 ? "self.assertTrue(True)" : "self.assertEqual(evaluate('1+1'), 2)") + "\n\n";
+            put(vacuous, file);
+            CHECK(gate(p, d, "test-engine", 9) != 0);
+            const std::string g = slurp(d / "items" / "test-engine" / "attempt-9" / "gate.txt");
+            CHECK(g.find("only 4 of 12 tests fail against the stub") != std::string::npos);
+            CHECK(g.find("pass against the stub") != std::string::npos);
+            CHECK(g.find("test_case_1") != std::string::npos && g.find("test_case_8") != std::string::npos);
+            CHECK(g.find("test_case_9") == std::string::npos);                       // it failed, as it should
+            CHECK(g.find("CONCERN (missing)") != std::string::npos);
+        }
         CHECK_EQ(agent(d, "test-app", 1), 0);
         CHECK_EQ(gate(p, d, "test-app", 1), 0);
         CHECK_EQ(agent(d, "dev-engine", 1, {"dev-engine:1"}), 0);

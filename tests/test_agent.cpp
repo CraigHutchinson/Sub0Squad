@@ -3,6 +3,7 @@
 // answered in the same conversation, a file cut off at the token limit and continued), so the forms keep working while the loop is rebuilt.
 #include "agent_bench.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/stance.hpp"
 
@@ -221,6 +222,26 @@ int main()
         CHECK(result.find("\"decision\":\"declined\"") != std::string::npos && result.find("test only getScore()") != std::string::npos);
         CHECK(ask("answer-useless", "I am not sure.", prompt, result, card) != 0);
         CHECK(result.empty() && card.empty());
+    }
+    {   // The card rewriter is given the evidence (the games case: two attempts that wrote nothing left it with none), and the acceptance lines its new
+        // card does not keep are reported.
+        const fs::path d = makeTempDir("rewrite-evidence");
+        put(d / "plan.json", slurp(fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"));
+        recordAttemptFailure(d / "items" / "test-games" / "attempt-1", "agent", "format", "no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop");
+        recordAttemptFailure(d / "items" / "test-games" / "attempt-2", "gate", "gate", "GATE FAIL: only 6 of 15 tests fail against the stub");
+        put(d / "items" / "test-games" / "attempt-2" / "gate.txt", "GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract\n");
+        fake::Engine engine({{"{\"context\":\"games\",\"contract\":\"createSnake(doc) and createPong(doc).\",\"acceptance\":[\"snake and pong behave as specified\"],\"notes\":[\"Do not test food.\"]}"}});
+        CHECK_EQ(runLlmArchitect({"--mode", "rearchitect", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "3", "--engine", engine.profile(), "--timeout", "30"}), 0);
+        const auto rq = engine.requests();
+        const std::string prompt = rq.empty() ? std::string{} : rq[0].all();
+        CHECK(prompt.find("attempt 1: no reply was kept") != std::string::npos);        // an attempt with no gate output is evidence too
+        CHECK(prompt.find("attempt 2: GATE FAIL: only 6 of 15") != std::string::npos);
+        CHECK(prompt.find("pong: movePaddle('left') -> paddle shifted left") != std::string::npos);   // the original worked examples
+        CHECK(prompt.find("the harness keeps them") != std::string::npos);
+        const std::string changes = slurp(d / "items" / "test-games" / "attempt-3" / "card-changes.txt");
+        CHECK(changes.find("tests fail against the stub") != std::string::npos);         // dropped, and said so
+        CHECK(changes.find("snake and pong behave as specified") == std::string::npos);   // kept
+        CHECK(slurp(d / "items" / "test-games" / "attempt-3" / "conversation.md").find("does not keep") != std::string::npos);
     }
     {   // An unknown stance is a usage error, before any engine call.
         const fs::path d = workflow("agent-stance-unknown");

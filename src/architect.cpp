@@ -3,6 +3,7 @@
 // planner answering what a tester asked for: it changes the card or declines with a reason.
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.
 #include "json_util.hpp"
+#include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/event_channel.hpp"
@@ -44,6 +45,28 @@ std::string latestFailure(const fs::path& dir, const std::string& item, int befo
         if (!g.empty() && g.rfind("GATE PASS", 0) != 0) return g.size() > 1500 ? g.substr(0, 1500) : g;
     }
     return {};
+}
+
+// Why each earlier attempt failed, one entry each: the attempt's record (which an attempt that never reached a gate has too), else its gate's first line.
+std::string failureHistory(const fs::path& dir, const std::string& item, int beforeAttempt)
+{
+    std::string out;
+    for (int n = 1; n < beforeAttempt; ++n) {
+        const fs::path attempt = dir / "items" / item / ("attempt-" + std::to_string(n));
+        std::string why;
+        if (const std::string record = attemptFailureJson(attempt); !record.empty()) {
+            try {
+                json::withObject(record, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "reason") why = json::toString(f.value()); });
+            } catch (const simdjson::simdjson_error&) { why.clear(); }
+        }
+        if (why.empty()) {
+            const std::string gate = slurp(attempt / "gate.txt");
+            if (gate.rfind("GATE FAIL", 0) == 0) why = gate.substr(0, gate.find('\n'));
+        }
+        if (why.size() > 300) { std::size_t k = 300; while (k > 0 && (static_cast<unsigned char>(why[k]) & 0xC0) == 0x80) --k; why.resize(k); }
+        if (!why.empty()) out += "attempt " + std::to_string(n) + ": " + why + "\n";
+    }
+    return out;
 }
 
 std::string cardText(const WorkItem& it)
@@ -196,7 +219,10 @@ int runLlmArchitect(const std::vector<std::string>& args)
     } else if (mode == "rearchitect") {
         system = "You rewrite work cards for a small model that keeps failing a task. Make the card shorter, concrete and focused on what failed: exact interface, worked input/output examples, the specific pitfalls. "
                  "Reply with ONE JSON object and nothing else: {\"context\":\"1-2 sentences\",\"contract\":\"exact interface and examples\",\"acceptance\":[\"checks\"],\"notes\":[\"pitfalls\"]}";
-        user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + "\nRewrite the card.";
+        const std::string history = failureHistory(dir, itemId, attempt);
+        user = cardText(it) + examplesText(it.card) + (it.card.examples.empty() ? "" : "(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)\n") +
+               (history.empty() ? "" : "\nWhy each attempt failed:\n" + history) + (failure.empty() ? "" : "\nThe latest failed check:\n" + failure + "\n") +
+               "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
     } else if (mode == "answer") {
         system = "You are the planner of a small software squad: you own every work card. A tester asks for something it needs before it can do its work. Either INCLUDE it (add to the "
                  "contract the smallest exact observable or rule that settles it, keeping everything the contract already says) or DECLINE it with the reason and what the tester "
@@ -296,6 +322,17 @@ int runLlmArchitect(const std::vector<std::string>& args)
             if (!parseCard(json, card)) error = "the rewritten card is not valid";
             else if (card.estimatedTokens() > 1500) error = "the rewritten card is over the token budget";
             else {
+                // What the new card drops is said, not silently lost: the override replaces the acceptance lines.
+                std::string dropped;
+                for (const auto& line : it.card.acceptance)
+                    if (std::find(card.acceptance.begin(), card.acceptance.end(), line) == card.acceptance.end()) dropped += "- " + line + "\n";
+                if (!dropped.empty()) {
+                    const std::string report = "The new card does not keep these acceptance lines as written:\n" + dropped;
+                    if (!writeFile(attemptDir / "card-changes.txt", report)) return 1;
+                    traceVerdict(tracePath, turn, report);
+                    events::note("the rewritten card of " + itemId + " does not keep every acceptance line as written");
+                    std::printf("%s", report.c_str());
+                }
                 traceVerdict(tracePath, turn, "accepted: the card was rewritten");
                 if (!writeFile(dir / "items" / itemId / "card-override.json", cardJson(card))) return 1;
                 events::progress(kTurns, kTurns, "rewritten");
