@@ -104,6 +104,35 @@ Once run state is on the store, the same contract reads a canvas subscription (S
 
 Other unfinished command-line work: `metrics`, `process mends`, `--json` on `project wait`, a workflow resume verb, and agents raising inbox requests.
 
+## Fidelity beyond "tests pass": review each node before work, iterate past green (owner, 2026-12-02)
+
+> From thr image I'm surprised the browser os isn't better and higher fidelity. It's possible the test first was restricting what the developer did to satisfy tests
+> and was less open to flex and evolve? This should be something the milestone/iterarive/backbone should aid in resolving. The goal is iterative chunks but not
+> limiting of work, so delegation and working harder to exceed what a single session should create. So in the case of the game creator it should be the planning,
+> split, breakdown the work into it's parts and responsibilities so that before starting a work the node could be reviewed for if it could be improved by a plan
+> and delegation etc.
+
+**What the 2026-12-02 browser OS run shows** (record kept locally): writing tests first holds the work back only in part. The planner's first reply fixed the
+racer's formulas before any design, and moved the games to pure maths because the fake DOM has no canvas. The developer card said "implement exactly" with
+"rendering is the shell's job" (the module is 37 lines). The page declares that logic again instead of importing it, its tests search the text, and the
+integration only fetches files. Nothing asks for more once the tests pass. The "GTA clone" is a straight striped road.
+
+Builds on GW28, the unified workflow's write-or-divide step (3.2) and grain lever (7.2), GW24, GW25 and GW29. The gap: nothing reviews a card before work
+starts, contracts are written before the design they belong to, nothing measures whether the page is good, and no round follows green. Each step is behind a
+switch and proven by A/B on the local engine:
+
+1. **`web.drive`, report only:** headless Chrome over its debugging protocol (Node's own WebSocket, nothing installed; recorded as "not checked" without
+   Chrome): console errors, open and reopen each application, send keys, compare canvas frames. First test seen failing: a page whose canvas never changes
+   under input is reported static.
+2. **`leaf.review` before work:** for a card of complexity 3 or more, or carrying a requirement a person sees: write it, divide it (outline, then delegate), or
+   design first; frozen formulas may become observable behaviour. Test: a scripted run with a racer pair gets a design part ahead of the tester.
+3. **Rounds after green:** the drive report goes back to the milestone's owner, who revises the design; the tester revises its tests from it; the page imports
+   the tested modules. Provisional: two rounds, stopping early when the drive result stops improving.
+
+**Measure** (same seeds, off against on; five for a look, twenty to decide): the owner's blind rating of paired screenshots against a checklist from the request;
+applications that open without error; canvas change under input; shipped lines a test runs; calls and time. The four choices here (which cards, how many
+rounds, Chrome as a dependency, who judges) are provisional until the owner says otherwise.
+
 ## Next priority: no project-specific assumptions, a reported parallelism ceiling, a safer daemon workflow (owner, 2026-12-01)
 
 Brief: [sessions/generic-harness.md](sessions/generic-harness.md) (it quotes the owner). Ordered as the unified workflow's phases U0 and U1 (first) and the ceiling in
