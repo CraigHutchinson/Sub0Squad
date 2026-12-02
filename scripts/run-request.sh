@@ -35,6 +35,8 @@ X="$REPO/out/build/latest/sub0squad.exe"
 mkdir -p "$HOME_DIR" && cd "$HOME_DIR" || exit 1
 
 REQUEST="$(cat "$REPO/$REQUEST_FILE" 2>/dev/null || cat "$REQUEST_FILE")" || exit 1
+# preflight (GW7d): the machine is free for this run (this state directory empty, the engine with an idle slot) or the script names what holds it and stops
+"$X" preflight --engine "$ENGINE" < /dev/null || { echo "preflight refused: see above; no run was started"; exit 1; }
 "$X" up --frontier off --portal-port "$PORTAL_PORT" < /dev/null > /dev/null || { echo "up failed"; exit 1; }
 if ! "$X" do "$REQUEST" --agent llm --engine "$ENGINE" --executor fork --process "$PROCESS" --max-tokens "$MAX_TOKENS" --repair-turns 2 < /dev/null; then
   echo "do failed: no run was started"
