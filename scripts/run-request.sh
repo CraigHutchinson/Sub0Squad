@@ -16,7 +16,7 @@ NAME="${1:?usage: run-request.sh NAME REQUEST-FILE [TIMEOUT-SECONDS] [PROCESS]}"
 REQUEST_FILE="${2:?usage: run-request.sh NAME REQUEST-FILE [TIMEOUT-SECONDS] [PROCESS]}"
 TIMEOUT="${3:-1800}"
 PROCESS="${4:-planned}"
-ENGINE="${SUB0SQUAD_ENGINE:-inkling=http://127.0.0.1:8092/v1,model=Inkling 2 Mini,ctx=94208,slots=1}"
+ENGINE="${SUB0SQUAD_ENGINE:-inkling=http://127.0.0.1:8092/v1,model=Inkling 2 Mini,ctx=32768,slots=2}"
 ENGINE_URL="${SUB0SQUAD_ENGINE_URL:-http://127.0.0.1:8092/v1}"
 PORTAL_PORT="${SUB0SQUAD_PORTAL_PORT:-8791}"
 MAX_TOKENS="${SUB0SQUAD_MAX_TOKENS:-24000}"   # the model's reasoning counts against a reply's limit
