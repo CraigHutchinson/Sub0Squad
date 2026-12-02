@@ -1,6 +1,6 @@
 # Follow-up session: design first, freedom for experts, rounds after green
 
-Status: open (written 2026-12-02, design for the owner's review; nothing here is built). Backlog: [BACKLOG.md](../BACKLOG.md) "Fidelity beyond tests pass"
+Status: open (written 2026-12-02, design for the owner's review; D1, D2 and L1 are built, the order of the rest is section 8). Backlog: [BACKLOG.md](../BACKLOG.md) "Fidelity beyond tests pass"
 (this brief replaces its steps 2 and 3), GW22, GW24, GW25, GW28, GW29 ([unified-workflow.md](unified-workflow.md) section 15). Evidence: the 2026-12-02 two-slot
 browser OS run ([RESUME.md](../RESUME.md) section 4; the record is kept locally, outside the repository).
 
@@ -36,6 +36,23 @@ owner's blind rating. Not in scope here: vision tooling, dogfooding, a knowledge
 > modules etc.
 
 ("Accept recommendation" is the review of each card before work starts: write it, divide it, or design it first.)
+
+Later the same day, on section 3.4:
+
+> You understood precisely and explanation is on par with the intention. A core goal of the infrastructure is to allow many agents to work on the same file
+> this single file browser os is a stress test for this workflow as it allows for clear modularity within the file but also strong reuse and also coherant
+> decision and delegation needs.  It should be a part of the initial architect plan to recognise the core project architecture. From the development
+> perspective on the canvas each section could be a tagged area/root-block of a file instead of a file in its own right as the agents never directly access
+> files it makes no real difference as it shall be abstracted. And yes, the project prompt should go into a scoping phase where we should consider the axis
+> on the prompt, within the canvas layering it should still be possible to connect back to the orignal prompt or an area prompt and that tooling is always
+> accessible so if an agent is unclear they can link back to the original but also see that their prompt was modified with a justification tag for the
+> scoping etc.
+> It shouod be the squad that owns the orchestration of the work. There could be a request for clarification back to the user. But currently we should
+> automate using best judgement as if I am not available to assist if the plan needs it.
+> Continue with recommendations. Make the system as good as possible with agency
+
+And "yes" to section 11 questions 4 and 5: the delivery rule belongs to the root, and modules are regions of one canvas document; the canvas is the
+document, and the squad confirms its own directives by best judgement (sections 3.5 to 3.9).
 
 ## 2. What in today's code constrains a worker
 
@@ -166,6 +183,111 @@ delivery directive; `// #region <id>` / `// #endregion` as the fold marker insid
 later calls and divides a child whose reason not to only restates one (`test_planner`). The `Directive:` lines stay prose to `projectDesign`; nothing else reads
 them yet, and the canvas mapping (L2) is not built.
 
+The pipeline these sections add, in order: **scope** (3.5) -> **core first** (3.7) -> design by division (3.2) -> card review (4) -> many writers on one
+canvas document (3.8), with every prompt traceable to the original (3.6) and every open question settled by a recorded assumption (3.9). The squad owns the
+orchestration end to end; no stage waits for the owner. Line numbers in 3.5 to 3.9 are at commit `8dbec28`.
+
+### 3.5 Scoping before design
+
+One **scoper** call, ahead of the root designer call, reads the request along fixed axes and writes each finding as a canvas item: layer `scope`, key
+`scope/<axis>/<n>`, data `{axis, text, quote, justification}`, in the workflow's Store (one per run, persisted as the per-attempt store already is,
+`src/canvas_agent.cpp:427-432`). The axes (closed list, provisional):
+
+| Axis | What it records | Who reads it |
+|---|---|---|
+| `delivery` | a directive: delivery form, stack, target, licence (L1's sort moves here) | every designer call, as fixed context (3.4) |
+| `architecture` | the shared kernel and services the request implies (an event bus, a window manager, a frame loop, storage) | the root call, which must design them first (3.7) |
+| `area` | a requirement area: clauses that belong together (the shell, the wallpaper, the special features, the games) | the root call: one top child per area |
+| `quality` | the bar the request sets or implies (fidelity, responsiveness, look) | `Observable` lines; the round checklist (7) |
+| `unknown` | a question the request leaves open, with the assumption taken (3.9) | the modules that rely on it, by link |
+| `out` | what the request does not ask for, so rounds do not drift | the round owner (7) |
+
+Checks (deterministic, as L1's quote check, `src/designer.cpp:219-224`): every item but `unknown` and `out` quotes the request's own words; every sentence of
+the request is quoted by some item, or the scoper is asked once more and a sentence still unquoted is a `scope-gap` deficiency. The root designer call is then
+shown the axes in place of the clause-sorting paragraph (`src/designer.cpp:202`).
+
+### 3.6 Prompt lineage: original -> area prompt -> card
+
+Every prompt a worker acts on is an item in layer `prompt`, linked back to the one it was scoped from (Store links are typed and reverse-indexed,
+`lib/include/sub0canvas/store.hpp:31-37`, `:241`, `:249` in Sub0Canvas):
+
+* `prompt/app` is the request, verbatim, source `owner`; never edited (H4: the root request is never healed);
+* `prompt/<module id>` is the area prompt: the node's prose, `Provides` and `Observable` lines as its designer wrote them; link `partOf` to its parent's
+  prompt, links `covers` to the scope items it answers, and a required `justification` (why this is the parent's ask for this area); empty is refused;
+* a modification (the card review's design-first, a round owner's revision, a test change passed up) is a new item `prompt/<id>@<n>` with link `supersedes`
+  to the previous one, its own `justification`, and the tag `scoped`;
+* `card/<item id>` links `implements` to its leaf's prompt. Every card opens with one line: "Your prompt: `<id>` revision n, scoped from `<parent>`:
+  <justification>. `READ PROMPT` shows the chain to the original."
+
+**The read, always available.** It extends the read grammar workers already use, `=== READ: <path> SYMBOL name ===` / `LINES a-b`
+(`src/canvas_agent.cpp:39-41`), the compact `READ B5` (`:166`, `:582`) and `=== READ: ISSUE n ===`, which is answered from a Store
+(`src/canvas_agent.cpp:409`, `:920-971`; `store.hpp:250`):
+
+```
+=== READ: PROMPT ===                 this card's prompt and its chain to prompt/app: ancestors to their first line and justification, the original in full
+=== READ: PROMPT <id> ===            one prompt in full (any module id; `app` is the original)
+=== READ: PROMPT <id> HISTORY ===    its revisions, each with its justification and who made it
+READ PROMPT  /  READ PROMPT <id>     the compact forms
+```
+
+It is answered in the canvas loop and in fork sections, which today refuse any read in a section's reply (`src/fork.cpp:767-768`). It does not spend one
+of the two read replies (`src/canvas_agent.cpp:41`); one prompt-read reply per attempt (provisional), so it cannot loop. A worker that finds its prompt dropped
+something the original asks raises a `CONCERN` of kind `lineage` quoting the clause; it goes to the node's designer, whose answer is a new prompt revision
+with its justification, or a decline in the worker's next prompt.
+
+### 3.7 The architect's first plan names the core
+
+The root call, given the `architecture` axis, writes `## app.core` before any feature child: the shared kernel and services as modules whose `Provides` are
+the interfaces features use (for the browser OS: `app.core.events`, `app.core.windows`, `app.core.loop`, `app.core.input`, `app.core.storage`,
+`app.core.render`). Then it divides by `area`. Rules, each a refusal with its reason sent back (as the slips at `src/designer.cpp:217`):
+
+* no `app.core` section with a `Provides` line, unless it says `Split: write - no shared service` with a reason (the counter page);
+* a name in two modules' `Provides`: the shared one moves to the core of their nearest common ancestor (`app.games.core` for a loop both games use), so reuse
+  is designed at every level, not found later;
+* a core module that `Needs` a feature module.
+
+Core leaves come first in the dependency order the projection already gives, and a feature card shows core's `Provides` as read-only interfaces.
+
+### 3.8 Many agents on one file
+
+**The mapping.** Under a delivery directive the canvas holds one document per directive (`index.html`). Each design node is a tagged region of its script,
+`// #region <id>` ... `// #endregion`, nested by id, core regions first; a leaf's region holds its root blocks (one per `Provides` name, stable ids from the
+block index, `lib/include/sub0canvas/block_index.hpp:124`), tagged with the module id. Agents never see files: they see regions, folded or open.
+
+**The work.** Each leaf item is one job that takes a write claim on its region (a lease with a ttl, renewed per turn; refusals name the holder and expiry,
+`lib/include/sub0canvas/claims.hpp:96-118`) and commits transactions against the revision it was shown; non-intersecting edits rebase, an intersecting one is
+refused naming the edit in the way (`lib/include/sub0canvas/canvas.hpp:4`, `:59-60`, `:73`). An edit outside the writer's region is refused; what it wanted becomes
+a note on the owner's region (`claims.hpp:136`) or a `PROPOSE` (5.1). Other regions are shown folded to their `Provides`; core is shown as its interfaces.
+Inside its region a job may still fork its functions as sections.
+
+**What `src/fork.cpp` already does:** a skeleton of `@@` stubs passes the partial compile check and becomes revision 1 (`:1-4`, `:640`); one session per
+function, side by side up to the idle slots (`:5-6`, `:696`); commits against the revision shown, rebased, conflicts counted (`:784-789`); a commit is refused
+only for errors inside its own function (`:792-795`); no committed function may be lost in the merge (`:229-244`, `:943-948`); compile errors go to the owner
+of the function they are in (`:1013-1029`); uncalled functions are removed without a model call (`:975-981`). **What it cannot do:** its canvas is one item's
+files, built and dropped inside one job (`:427`, `:519`); ownership is a map under one in-process mutex (`:428`), not a claim; its regions are function bodies
+(`:714`), not design folds; so two items cannot share a document.
+
+**What moves into Sub0Canvas** (changed there first, then pinned):
+1. **Nested marker regions**: a provider pass that makes `// #region <id>` blocks outline nodes of kind `region`, children nested
+   (`lib/include/sub0canvas/blocks.hpp:17-26`; R-BLK-3 is flat today, `docs/REQUIREMENTS.md:195`; the design is `docs/BLOCK_DISCOVERY.md:112`, `:214-217`).
+2. **Region claims and the claim-checked commit**: a claim on a region covers its blocks (as a file claim covers its blocks, `claims.hpp:56`), and one call
+   applies a transaction only when every span it touches lies in the writer's live claims (claims know blocks, items and files today, `claims.hpp:39`; the
+   canvas knows nothing of claims). Claims run only in the mock squad so far (`consumer/mock_squad/include/mock_squad/loop.hpp:28-46`).
+3. **The no-lost-commit check** over the transaction log, so every writer of the document has it, not only a fork.
+
+**What stays in Sub0Squad:** the skeleton from the tree, the one process that owns the run's document and Store (as the query layer requires one owner,
+`lib/include/sub0canvas/query.hpp:12-13`), routing findings to region owners, and the gates. The lineage walk (3.6) is written over `Store` links here and
+moves to the library's query when the live views serve it.
+
+### 3.9 Clarifications by best judgement
+
+No stage waits for the owner. A stage that meets an open question (the scoper, a designer, the card review, a worker's `CONCERN`) records an assumption as
+an `unknown` scope item, data `{question, assumed, alternatives, reason, reversible}`, and raises a `clarification` request with `blocking` false naming
+that key (requests carry `blocking`, `src/cli_project.cpp:386-397`); work goes on at once. Modules that rely on it link `assumes` to the item. An answer that
+differs supersedes the assumption, and the items linked to it reopen in the next round (7), never inside an attempt. The clarify step already settles a topic
+without asking when told to take defaults (`src/clarify.cpp:203`, `:216`); unattended is now the default, and the settled source is `assumed` with its
+reason. The report lists every assumption first, so the owner can overrule any of them later.
+
 ## 4. The card review (before work starts)
 
 Before the first attempt of each item, `leaf.review` decides one of:
@@ -273,17 +395,72 @@ A round never removes an accepted test except through H1.
 Each slice: tests written first and seen failing, scripted or mock agents only, off by default, quick tier passing, then pushed. No real-model run is started
 by an agent.
 
-| # | Slice | Switch | Files | First failing test |
-|---|---|---|---|---|
-| D1 | **The design document and stage**: parse `design.md` (ids, fact lines, tree, bounds), project leaves in dependency order with their contracts; a `design` job stage ahead of `plan` in the `planned` process with a `mock-designer` reading a fixture; the planner receives `--design` and the plan check requires an item pair per leaf | `design.first` (process file) | new `src/design.cpp`, `include/sub0squad/design.hpp`, `tests/test_design.cpp`, `tests/data/design/browser-os.design.md`; `src/process.cpp`, `src/planner.cpp`, `src/plan_checks.cpp`, `CMakeLists.txt` | `test_design`, case `racer-tree-projects-leaves`: the fixture (racer divided into world, vehicle, camera, render, input, hud, loop) projects 15 leaves in dependency order; in a variant with one node at depth 5, that node stays a leaf with a `stopped-by-guard` deficiency naming `design.maxDepth`; a leaf without `Check` is refused naming its id |
-| D2 | **The recursive designer**: `llm-designer`, one call per dividing node, folded view, write or divide per child, the restated-parent refusal, `design.maxCalls` | `design.first` | `src/design.cpp`, new `src/designer.cpp`, `tests/test_design.cpp` | `test_design`, case `recorded-replies-divide-twice`: with the fake engine's recorded outlines (root to 5 children with only `os.games` marked divide, `os.games` to 2 with only the racer marked divide, the racer to 7 leaves) exactly 3 designer calls are made, one per dividing node; a reply that restates its parent is refused |
-| L1 | **Directives at the root** (3.4): the root call sorts clauses into `Directive:` lines on `app` (each quoting the request) and requirements; later calls are shown the directives as fixed context; a `Split: write` that only restates a directive is divided with a `directive-cited` note | `design.directives` | `src/designer.cpp`, `src/design.cpp`, `include/sub0squad/design.hpp`, `tests/test_planner.cpp`, `tests/test_design.cpp` | `test_planner`, case `single-script-is-a-directive`: recorded replies where the root gives `Directive: delivery - "contained within a single script"` and a child `app.games` says `Split: write - the result must be one script`; design.md carries the directive on `app` only, the second call's prompt shows it as a directive, `app.games` gets its own designer call and a `directive-cited` note; a `Directive:` quoting no clause is refused |
-| L2 | **Modules as regions of the canvas** (3.4): under a delivery directive, a skeleton of `index.html` derived from the tree (one fold per node, nested by id; `@@` stubs from each leaf's `Provides`); leaf items own their region, not a file; the plan check stops asking one item to write all of `index.html`; fold checks run on a fold's projection; `standalone.html` as today | `design.canvasTarget` (needs `design.directives` and `--fork`) | `src/design.cpp`, `src/planner.cpp`, `src/harness_web.cpp`, `src/fork.cpp`, `tests/test_design.cpp`, `tests/test_fork.cpp` | `test_design`, case `single-script-skeleton-from-tree`: the racer fixture with a one-script directive gives one `index.html` skeleton whose folds parse back as the tree (each leaf's fold inside its parent's, in dependency order) with one `@@` stub per `Provides` name; with the switch off, the projection and the plan check's text equal today's |
-| D3 | **The card review** | `leaf.review` | `src/workflow.cpp`, `src/process.cpp`, new review mode in `src/architect.cpp`, `tests/test_workflow.cpp` | `test_workflow`, scenario `review-divides-racer`: a scripted `divide` verdict on `dev-racer` sends its node to the designer, its two children's items replace it, and the racer's tester has not started; with the switch off the action stream equals today's fixtures |
-| D4 | **The charter and the honest gate**: the rendered charter, a developer's own `.dev.test` file, `EXTEND`, `PROPOSE: module`, H1 to H6 | `freedom.charter` | `src/stance.cpp`, `src/plan.cpp`, `src/harness_common.cpp`, `tests/test_project.cpp`, `tests/test_plan.cpp`, `tests/test_stance.cpp` | `test_project`, case `suite-ratchet-refuses-silent-removal`: a developer attempt whose run lacks an accepted test name fails with "test removed without a decision"; the same attempt with an `included` test-change record naming it passes |
-| D5 | **Push-back on tests**: `TESTCHANGE` from any attempt, the `answer-tests` job, re-gating | `tests.pushback` (needs `leaf.allow.requests`) | `src/stance.cpp`, `src/workflow.cpp`, `src/policy.cpp`, `tests/test_workflow.cpp` | `test_workflow`, scenario `testchange-from-passing-attempt`: a passing developer attempt carrying a `frozen-internal` change raises a request to the tester, one answer job runs, `included` gives a new suite version, the developer item is re-gated with a gate job (no agent job) and stays accepted |
-| D6 | **Rounds after green**, with the drive extensions | `rounds.afterGreen` | `src/workflow.cpp`, `src/harness_web.cpp`, `src/process.cpp`, `tests/test_workflow.cpp` | `test_workflow`, scenario `round-after-green-adds-module`: with 1 round, a scripted round owner adds `os.shell.drag`; only its items run; earlier items keep their attempt counts; integration runs twice; the note ends "round 1 of 1" |
-| M | **The rating kit** (report only, any time before the first A/B): pairs two runs' screenshots and pages under shuffled labels, writes the request's checklist, seals the key | none (a script) | new `validation/rate/` | its self-test: two run folders give one pair sheet whose labels do not reveal the arm, and a key file the sheet does not reference |
+**Built:** D1 (the design document and stage), D2 (the recursive designer), L1 (directives at the root); their notes follow the A/B below.
+
+**To build, in this order.** Each is off by default; the test named is the first one written, and it must be seen failing.
+
+1. **C1, nested marker regions (Sub0Canvas)** (3.8): `// #region <id>` ... `// #endregion` become outline nodes of kind `region`, nested as written, the
+   functions inside them their children. Switch: a marker option in the language policy, off. Files: `lib/include/sub0canvas/blocks.hpp`,
+   `lib/src/blocks.cpp`, `lib/tests/test_outline.cpp`, `docs/REQUIREMENTS.md` (R-BLK-3), `docs/BLOCK_DISCOVERY.md`. Test: `test_outline`, case
+   `region-markers-nest`: a script with `app` holding `app.core` (two functions) and `app.games` holding `app.games.racer` (one function) gives region nodes
+   named by id, nested as written, each function a child of its innermost region, every span inside its parent's; an unclosed region marks the outline
+   `partial` and closes at the end of the text; with the option off the outline is byte-identical to today's.
+2. **L2, modules as regions of the canvas** (3.4, 3.8): the `index.html` skeleton derived from the tree on C1's markers, core regions first, one `@@` stub per
+   `Provides` name; leaf items own a region, not a file; the plan check stops asking one item to write all of `index.html`
+   (`src/harness_web.cpp:220-223`); `standalone.html` as today. Switch: `design.canvasTarget` (needs `design.directives` and `--fork`). Files:
+   `src/design.cpp`, `src/planner.cpp`, `src/harness_web.cpp`, `src/fork.cpp`, `tests/test_design.cpp`, `tests/test_fork.cpp`. Test: `test_design`, case
+   `single-script-skeleton-from-tree`: the racer fixture with a one-script directive gives one `index.html` skeleton whose regions parse back (through C1) as
+   the tree, each leaf's inside its parent's, in dependency order, with one `@@` stub per `Provides` name; with the switch off the projection and the plan
+   check's text equal today's.
+3. **C2, region claims and the claim-checked commit (Sub0Canvas)** (3.8): a region claim covers its blocks; one call applies a transaction only when every span
+   it touches lies in the writer's live claims. Switch: a policy field, off (today's claims unchanged). Files: `lib/include/sub0canvas/claims.hpp`,
+   `lib/src/claims.cpp`, `lib/tests/test_claims.cpp`. Test: `test_claims`, case `commit-outside-claimed-region-refused`: writer A holds `app.core`, B holds
+   `app.games.racer`; B's transaction on a line of `app.core` is refused naming A's claim and its expiry; B's edit inside its own region at a stale base
+   revision rebases and applies; at A's `at + ttl` B may take `app.core`.
+4. **M1, many items writing one document** (3.8): the run owns one canvas document and Store; leaf jobs claim and write their regions side by side; a test
+   failure goes to the region that owns the named function; the no-lost-commit check runs over the log. Switch: `design.sharedCanvas` (needs
+   `design.canvasTarget`). Files: `src/fork.cpp` (sections inside a region, the canvas passed in), `src/workflow.cpp`, `src/canvas_agent.cpp`,
+   `src/harness_web.cpp`, `tests/test_workflow.cpp`. Test: `test_workflow`, scenario `three-leaves-one-page`: scripted agents for `app.core.loop`,
+   `app.games.racer.vehicle` and `app.games.racer.hud` write one `index.html` at once; each commit lands inside its writer's region; a scripted edit into
+   another region is refused naming the holder and becomes a note on that region; a stale-base commit rebases; `standalone.html` derives and integration
+   passes; with the switch off the action stream equals today's fixtures. **This is the earliest end-to-end proof of many agents writing one file.**
+5. **S1, scoping and recorded assumptions** (3.5, 3.9): the scoper call, the `scope` layer, the quote checks, an `unknown` raising a non-blocking request,
+   clarify's `assumed` source. Switch: `design.scope`. Files: `src/designer.cpp`, `src/clarify.cpp`, `include/sub0squad/design.hpp`,
+   `tests/test_planner.cpp`. Test: `test_planner`, case `browser-os-scope-axes`: a recorded scoper reply gives the one-script `delivery` item, an
+   `architecture` item, four `area` items, a `quality` item and an `unknown` ("which two games") with its assumption; the Store holds them in layer `scope`;
+   each but the unknown quotes the request; one `clarification` request is raised with `blocking` false naming the assumption's key; an item quoting words
+   not in the request is refused; the root designer call shows the axes, not the clause-sorting paragraph.
+6. **A1, the core first** (3.7): `app.core` required in the root reply, a shared `Provides` name refused and moved to the common ancestor's core, core
+   never needing a feature. Switch: `design.core`. Files: `src/designer.cpp`, `src/design.cpp`, `tests/test_planner.cpp`, `tests/test_design.cpp`. Test:
+   `test_planner`, case `core-before-features`: a root reply without `app.core` is refused once with the reason; a reply where `app.games.racer` and
+   `app.games.second` both provide `startLoop` is refused naming both; the accepted design projects the `app.core` leaves first.
+7. **P1, prompt lineage and `READ PROMPT`** (3.6): prompt items with `partOf`, `supersedes` and `justification`, the card's opening line, the read answered in
+   the canvas loop and in fork sections. Switch: `prompt.lineage`. Files: `src/designer.cpp`, `src/planner.cpp`, `src/agent_card.cpp`,
+   `src/canvas_agent.cpp`, `src/fork.cpp`, `tests/test_canvas_agent.cpp`. Test: `test_canvas_agent`, case `read-prompt-walks-to-original`: on the card of
+   `app.games.racer.vehicle` a recorded reply `=== READ: PROMPT ===` is answered with its prompt, the racer's and the games' (each with its justification) and
+   the request verbatim; a revised prompt shows revision 2 and its justification; the read spends neither of the two read replies; a second prompt read in
+   the attempt is refused.
+8. **D3, the card review** (4): switch `leaf.review`; files `src/workflow.cpp`, `src/process.cpp`, a review mode in `src/architect.cpp`,
+   `tests/test_workflow.cpp`. Test: `test_workflow`, scenario `review-divides-racer`: a scripted `divide` verdict on `dev-racer` sends its node to the
+   designer, its two children's items replace it, and the racer's tester has not started; with the switch off the action stream equals today's fixtures.
+   Under P1 a design-first verdict writes a prompt revision with its justification.
+9. **D4, the charter and the honest gate** (5.1, 5.2): switch `freedom.charter`; files `src/stance.cpp`, `src/plan.cpp`, `src/harness_common.cpp`,
+   `tests/test_project.cpp`, `tests/test_plan.cpp`, `tests/test_stance.cpp`. Test: `test_project`, case `suite-ratchet-refuses-silent-removal`: a developer
+   attempt whose run lacks an accepted test name fails with "test removed without a decision"; the same attempt with an `included` test-change record naming
+   it passes.
+10. **D5, push-back on tests** (5.3): switch `tests.pushback` (needs `leaf.allow.requests`); files `src/stance.cpp`, `src/workflow.cpp`, `src/policy.cpp`,
+    `tests/test_workflow.cpp`. Test: `test_workflow`, scenario `testchange-from-passing-attempt`: a passing developer attempt carrying a `frozen-internal`
+    change raises a request to the tester, one answer job runs, `included` gives a new suite version, the developer item is re-gated with a gate job (no agent
+    job) and stays accepted.
+11. **D6, rounds after green** (7), with the drive extensions; an answered assumption (3.9) reopens its linked items here. Switch `rounds.afterGreen`; files
+    `src/workflow.cpp`, `src/harness_web.cpp`, `src/process.cpp`, `tests/test_workflow.cpp`. Test: `test_workflow`, scenario `round-after-green-adds-module`:
+    with 1 round, a scripted round owner adds `os.shell.drag`; only its items run; earlier items keep their attempt counts; integration runs twice; the note
+    ends "round 1 of 1".
+12. **M, the rating kit** (report only, any time before the first A/B): no switch (a script); new `validation/rate/`. Test: its self-test: two run folders give
+    one pair sheet whose labels do not reveal the arm, and a key file the sheet does not reference.
+
+Why this order: the many-writers path (1 to 4) is the infrastructure's core goal and its largest risk, and it can be proven on the D1 fixture with scripted
+agents before any model scopes; 5 to 7 are prompt and record work tested with recorded replies, and each improves what 4 is given rather than whether it works.
 
 **The A/B** (same seeds and engine profile, off against on, per slice; five seeds for a look, twenty to decide; small projects first: the counter page, then
 the calculator, then the browser OS, which waits for the long validation late in the backlog):
@@ -326,7 +503,8 @@ games divided; the shell still cites the single-file rule (3.4), and the racer h
 The design document as one Markdown file with dotted ids; the bounds 4 / 8 / 24 and that crossing one is a deficiency, not a refusal; the leaf rule
 (`divideAt` about 3,500 tokens, own `Check`, card-sized contract); the review triggers; the developer's own `.dev.test` file as the way to add tests; three test
 changes per item per round; the test owner as a model call with the arbitrator above it; two rounds when on, and the stop rule; the budget figures of
-section 6 until capture calibrates them; the order D1, D2, L1, L2, D3 to D6; the choices marked provisional in 3.4.
+section 6 until capture calibrates them; the order of section 8; the choices marked provisional in 3.4; the scope axes (3.5), the one prompt read per
+attempt (3.6), and `app.core` as the core's id (3.7).
 
 ## 11. Questions for the owner
 
@@ -336,15 +514,15 @@ section 6 until capture calibrates them; the order D1, D2, L1, L2, D3 to D6; the
    should rounds only close unmet clauses?
 3. **Depth: a configurable lever or never capped?** Unified-workflow 3.3 says depth is reported, never capped. This brief proposes `design.maxDepth` 4 as a
    lever whose crossing is a recorded deficiency. Which do you want?
-4. **Is the one script the canvas itself, or derived from it?** Proposed (3.4, L2): one canvas document whose folds are the design tree, written by region.
+4. *(Answered 2026-12-02, section 1: the canvas is the document.)* **Is the one script the canvas itself, or derived from it?** Proposed (3.4, L2): one canvas document whose folds are the design tree, written by region.
    The alternative keeps module files on the canvas and derives the one script by the assembly that exists (`src/harness_web.cpp:346-411`), which needs no
    nested regions in the library. Which do you want?
-5. **Who confirms the directives?** Proposed: the root designer sorts them, held to quoting the request, and the report lists them. Or should they be
+5. *(Answered 2026-12-02, section 1: the squad, by best judgement, 3.9.)* **Who confirms the directives?** Proposed: the root designer sorts them, held to quoting the request, and the report lists them. Or should they be
    confirmed in the clarify step before any design?
 
 ## Done means
 
-D1 to D6, L1 and L2 land with their tests, each off by default; the A/B on the counter page and the calculator reports the owner's blind rating and the measures of
+The twelve slices of section 8 land with their tests, each off by default; the A/B on the counter page and the calculator reports the owner's blind rating and the measures of
 section 8 with zero tests removed without a decision; the browser OS A/B follows in the late validation.
 
 ## Environment and constraints
