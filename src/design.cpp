@@ -1,0 +1,135 @@
+#include "sub0squad/design.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <format>
+#include <map>
+#include <set>
+
+namespace sub0squad {
+
+namespace {
+
+std::string_view trimmed(std::string_view s)
+{
+    const auto first = s.find_first_not_of(" \t\r");
+    if (first == std::string_view::npos) return {};
+    return s.substr(first, s.find_last_not_of(" \t\r") - first + 1);
+}
+
+/// One line of a section: a fact of the closed list, or prose.
+void readLine(DesignModule& m, std::string_view line)
+{
+    const auto colon = line.find(':');
+    const std::string_view key = colon == std::string_view::npos ? std::string_view{} : line.substr(0, colon);
+    const std::string_view value = colon == std::string_view::npos ? std::string_view{} : trimmed(line.substr(colon + 1));
+    if (key == "Provides") m.provides = value;
+    else if (key == "Check") m.check = value;
+    else if (key == "Split") m.split = value;
+    else if (key == "Covers") m.covers = value;
+    else if (key == "Observable") m.observable.emplace_back(value);
+    else if (key == "Size") m.size = std::atoi(std::string{value}.c_str());
+    else if (key == "Needs") {
+        for (std::string_view rest = value; !rest.empty();) {
+            const auto comma = rest.find(',');
+            if (const auto need = trimmed(rest.substr(0, comma)); !need.empty()) m.needs.emplace_back(need);
+            rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+        }
+    } else if (!trimmed(line).empty()) {
+        if (!m.prose.empty()) m.prose += '\n';
+        m.prose += trimmed(line);
+    }
+}
+
+std::vector<DesignModule> parseModules(std::string_view text)
+{
+    std::vector<DesignModule> modules;
+    for (std::size_t start = 0; start < text.size();) {
+        const auto end = std::min(text.find('\n', start), text.size());
+        const std::string_view line = text.substr(start, end - start);
+        start = end + 1;
+        if (line.starts_with("## ")) modules.emplace_back().id = trimmed(line.substr(3));
+        else if (!modules.empty()) readLine(modules.back(), line);
+    }
+    return modules;
+}
+
+std::string parentOf(const std::string& id)
+{
+    const auto dot = id.rfind('.');
+    return dot == std::string::npos ? std::string{} : id.substr(0, dot);
+}
+
+}  // namespace
+
+std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits)
+{
+    const std::vector<DesignModule> modules = parseModules(markdown);
+    if (modules.empty()) return std::unexpected("no module: a design has one `## <id>` section per module");
+
+    std::map<std::string, std::size_t> byId;
+    for (std::size_t i = 0; i < modules.size(); ++i)
+        if (!byId.emplace(modules[i].id, i).second) return std::unexpected(modules[i].id + ": twice");
+    std::map<std::string, std::vector<std::string>> children;
+    for (const auto& m : modules) {
+        const std::string parent = parentOf(m.id);
+        if (parent.empty()) continue;
+        if (!byId.contains(parent)) return std::unexpected(std::format("{}: no module '{}'", m.id, parent));
+        children[parent].push_back(m.id);
+    }
+
+    DesignProjection out;
+    // A module a lever stops from being divided is a leaf; what was written under it is left out. Parents may come after children in the document.
+    std::set<std::string> stopped;
+    for (const auto& m : modules) {
+        const auto found = children.find(m.id);
+        if (found == children.end()) continue;
+        const auto depth = std::ranges::count(m.id, '.');
+        if (depth >= limits.maxDepth) {
+            out.deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", m.id, limits.maxDepth));
+            stopped.insert(m.id);
+        } else if (std::ssize(found->second) > limits.maxChildren) {
+            out.deficiencies.push_back(std::format("{}: stopped-by-guard design.maxChildren {}", m.id, limits.maxChildren));
+            stopped.insert(m.id);
+        }
+    }
+    const auto under = [](const std::string& id, const std::string& ancestor) { return id.size() > ancestor.size() && id.starts_with(ancestor) && id[ancestor.size()] == '.'; };
+    const auto hidden = [&](const std::string& id) { return std::ranges::any_of(stopped, [&](const std::string& s) { return under(id, s); }); };
+    std::erase_if(out.deficiencies, [&](const std::string& d) { return hidden(d.substr(0, d.find(':'))); });
+
+    std::vector<const DesignModule*> leaves;
+    for (const auto& m : modules)
+        if (!hidden(m.id) && (!children.contains(m.id) || stopped.contains(m.id))) leaves.push_back(&m);
+
+    // A leaf's needs are its own and its ancestors'; a need that names a divided module stands for all its leaves.
+    std::vector<std::set<std::size_t>> waits(leaves.size());
+    for (std::size_t i = 0; i < leaves.size(); ++i) {
+        const DesignModule& leaf = *leaves[i];
+        if (leaf.check.empty()) return std::unexpected(leaf.id + ": a leaf has no Check");
+        if (leaf.size > limits.divideAt) out.deficiencies.push_back(std::format("{}: {} tokens is over design.divideAt {} and was not divided", leaf.id, leaf.size, limits.divideAt));
+        for (std::string at = leaf.id; !at.empty(); at = parentOf(at)) {
+            for (const std::string& need : modules[byId.at(at)].needs) {
+                if (!byId.contains(need)) return std::unexpected(std::format("{}: needs '{}', which no module is", at, need));
+                for (std::size_t j = 0; j < leaves.size(); ++j)
+                    if (j != i && (leaves[j]->id == need || under(leaves[j]->id, need) || under(need, leaves[j]->id))) waits[i].insert(j);
+            }
+        }
+    }
+
+    std::vector<bool> placed(leaves.size(), false);
+    while (out.leaves.size() < leaves.size()) {
+        std::size_t next = 0;
+        while (next < leaves.size() && (placed[next] || std::ranges::any_of(waits[next], [&](std::size_t j) { return !placed[j]; }))) ++next;
+        if (next == leaves.size()) {
+            std::string left;
+            for (std::size_t i = 0; i < leaves.size(); ++i)
+                if (!placed[i]) left += (left.empty() ? "" : ", ") + leaves[i]->id;
+            return std::unexpected("a cycle of needs among: " + left);
+        }
+        placed[next] = true;
+        out.leaves.push_back(*leaves[next]);
+    }
+    return out;
+}
+
+}  // namespace sub0squad

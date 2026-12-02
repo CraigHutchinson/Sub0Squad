@@ -1,0 +1,78 @@
+// A module design (docs/sessions/design-first.md, D1): parsed from design.md, projected to its leaf modules in dependency order.
+#include "check.hpp"
+#include "sub0squad/design.hpp"
+
+#include <fstream>
+#include <sstream>
+
+using namespace sub0squad;
+
+namespace {
+
+bool contains(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+
+std::string module(const std::string& id, const std::string& extra = {}) { return "## " + id + "\n" + extra + "Check: unit tests\n\n"; }
+
+std::string errorOf(const std::string& markdown)
+{
+    const auto p = projectDesign(markdown);
+    return p ? std::string{"(projected)"} : p.error();
+}
+
+}  // namespace
+
+int main()
+{
+    {   // racer-tree-projects-leaves
+        std::ifstream in(SUB0SQUAD_TEST_DATA "/design/browser-os.design.md", std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        const auto p = projectDesign(text.str());
+        CHECK(p.has_value());
+        if (!p) { std::fprintf(stderr, "%s\n", p.error().c_str()); return 1; }
+        CHECK_EQ(p->leaves.size(), static_cast<std::size_t>(15));
+        CHECK(p->deficiencies.empty());
+        const auto at = [&](const std::string& id) {
+            for (std::size_t i = 0; i < p->leaves.size(); ++i)
+                if (p->leaves[i].id == id) return static_cast<int>(i);
+            return -1;
+        };
+        const int world = at("os.games.racer.world"), vehicle = at("os.games.racer.vehicle"), loop = at("os.games.racer.loop"), page = at("os.page");
+        CHECK(world >= 0 && vehicle > world && loop > vehicle);
+        CHECK_EQ(page, 14);   // it needs every other part, a divided module standing for its leaves
+        CHECK_EQ(at("os.games.racer"), -1);
+        if (vehicle >= 0) {
+            const DesignModule& m = p->leaves[static_cast<std::size_t>(vehicle)];
+            CHECK(contains(m.provides, "createCar(spec)"));
+            CHECK_EQ(m.observable.size(), static_cast<std::size_t>(2));
+            CHECK_EQ(m.size, 1800);
+            CHECK(contains(m.prose, "plain object"));
+        }
+    }
+    {   // a module at the depth lever stays a leaf, and says so
+        const std::string text = module("a") + module("a.b") + module("a.b.c") + module("a.b.c.d") + module("a.b.c.d.e") + module("a.b.c.d.e.f");
+        const auto p = projectDesign(text);
+        CHECK(p.has_value());
+        if (p) {
+            CHECK_EQ(p->leaves.size(), static_cast<std::size_t>(1));
+            CHECK_EQ(p->leaves.front().id, std::string{"a.b.c.d.e"});
+            CHECK(!p->deficiencies.empty() && contains(p->deficiencies.front(), "a.b.c.d.e") && contains(p->deficiencies.front(), "design.maxDepth"));
+        }
+        DesignLimits narrow;
+        narrow.maxChildren = 1;
+        const auto q = projectDesign(module("a") + module("a.b") + module("a.c"), narrow);
+        CHECK(q && q->leaves.size() == 1 && !q->deficiencies.empty() && contains(q->deficiencies.front(), "design.maxChildren"));
+        const auto big = projectDesign(module("a", "Size: 9000\n"));
+        CHECK(big && !big->deficiencies.empty() && contains(big->deficiencies.front(), "design.divideAt"));
+    }
+    {   // what is refused, naming the module
+        CHECK(contains(errorOf("## a\nProvides: x\n"), "a: a leaf has no Check"));
+        CHECK(contains(errorOf("no modules here\n"), "no module"));
+        CHECK(contains(errorOf(module("a") + module("a")), "a: twice"));
+        CHECK(contains(errorOf(module("a") + module("a.b.c")), "a.b.c: no module 'a.b'"));
+        CHECK(contains(errorOf(module("a") + module("a.b", "Needs: a.z\n")), "a.z"));
+        const std::string cycle = errorOf(module("a") + module("a.b", "Needs: a.c\n") + module("a.c", "Needs: a.b\n"));
+        CHECK(contains(cycle, "cycle") && contains(cycle, "a.b") && contains(cycle, "a.c"));
+    }
+    return finish();
+}

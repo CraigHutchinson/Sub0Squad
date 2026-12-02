@@ -136,6 +136,8 @@ target_compile_definitions(test_mends PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURR
 sub0squad_add_test(test_process domain)
 sub0squad_add_test(test_clarify domain)
 sub0squad_add_test(test_stance domain)
+sub0squad_add_test(test_design domain)
+target_compile_definitions(test_design PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 set_tests_properties(test_clarify PROPERTIES TIMEOUT 600)
 target_compile_definitions(test_process PRIVATE SUB0SQUAD_REGISTRY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/registry")
 # The domain layer's tests, one program per unit; the three engine programs share tests/workflow_sim.hpp and the golden action logs in tests/data/actions.

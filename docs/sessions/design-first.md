@@ -241,6 +241,10 @@ the calculator, then the browser OS, which waits for the long validation late in
 * shipped lines a test runs; modules and depth reached; tests added, changed and removed, each with a decision (**tests removed without a decision must be 0**);
 * calls, tokens and wall time, so "more" is weighed against its cost.
 
+**As built (2026-12-02), D1 in part:** `design.hpp` / `design.cpp` parse `design.md` and project its leaves in dependency order with the three levers
+(`test_design`). A module at depth 4 is the one that is not divided. **Not yet:** the `design` stage, `mock-designer`, the planner's `--design`, the plan check
+and the `design.first` switch, so nothing in a run reads a design.
+
 ## 9. Later (recorded, not designed)
 
 * **Vision tooling.** The engine already loads with vision. A `LOOK` read that returns a drive screenshot to a call that asks for it (the round owner, the
