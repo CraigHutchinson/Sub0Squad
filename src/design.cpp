@@ -1,6 +1,7 @@
 #include "sub0squad/design.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <format>
 #include <map>
@@ -61,6 +62,70 @@ std::string parentOf(const std::string& id)
 }
 
 }  // namespace
+
+namespace {
+
+/// The `name(args)` entries of a Provides line, split at `;` or at a `,` outside brackets; a dotted name is written with `_`.
+std::vector<std::string> providedFunctions(std::string_view provides)
+{
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < provides.size(); ++i) {
+        if (provides[i] != '(') continue;
+        std::size_t from = i;
+        while (from > 0 && (std::isalnum(static_cast<unsigned char>(provides[from - 1])) || provides[from - 1] == '_' || provides[from - 1] == '.')) --from;
+        int depth = 0;
+        std::size_t to = i;
+        while (to < provides.size()) {
+            if (provides[to] == '(') ++depth;
+            else if (provides[to] == ')' && --depth == 0) break;
+            ++to;
+        }
+        if (from == i || to >= provides.size()) continue;
+        std::string name{provides.substr(from, i - from)};
+        std::ranges::replace(name, '.', '_');
+        out.push_back(name + std::string{provides.substr(i, to - i + 1)});
+        i = to;
+    }
+    return out;
+}
+
+void writeRegion(std::string& out, const std::string& id, const std::vector<const DesignModule*>& leaves)
+{
+    out += "// #region " + id + "\n";
+    std::vector<std::string> done;
+    for (const DesignModule* leaf : leaves) {
+        if (leaf->id == id) {
+            for (const std::string& f : providedFunctions(leaf->provides)) out += "@@ function " + f + "\n";
+            continue;
+        }
+        const std::string child = leaf->id.substr(0, leaf->id.find('.', id.size() + 1));
+        if (std::ranges::find(done, child) != done.end()) continue;
+        done.push_back(child);
+        std::vector<const DesignModule*> under;
+        for (const DesignModule* other : leaves)
+            if (other->id == child || other->id.starts_with(child + ".")) under.push_back(other);
+        writeRegion(out, child, under);
+    }
+    out += "// #endregion " + id + "\n";
+}
+
+}  // namespace
+
+std::string scriptSkeleton(const DesignProjection& design)
+{
+    std::string out = "<!doctype html>\n<meta charset=\"utf-8\">\n<body>\n<script>\n";
+    std::vector<std::string> roots;
+    for (const DesignModule& leaf : design.leaves) {
+        const std::string root = leaf.id.substr(0, leaf.id.find('.'));
+        if (std::ranges::find(roots, root) != roots.end()) continue;
+        roots.push_back(root);
+        std::vector<const DesignModule*> under;
+        for (const DesignModule& other : design.leaves)
+            if (other.id == root || other.id.starts_with(root + ".")) under.push_back(&other);
+        writeRegion(out, root, under);
+    }
+    return out + "</script>\n</body>\n";
+}
 
 std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits)
 {

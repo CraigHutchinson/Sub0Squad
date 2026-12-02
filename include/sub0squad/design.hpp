@@ -34,4 +34,8 @@ struct DesignProjection
 /// Errors, naming the module: no module, an id twice, a missing parent, a need nothing answers, needs that form a cycle, a leaf without a `Check`.
 [[nodiscard]] std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits = {});
 
+/// The one-document skeleton of a design (design-first.md 3.4, 3.8): an HTML page whose script holds one `// #region <id>` per module, nested as the tree,
+/// in the leaves' dependency order (a module's leaves kept together), and one `@@ function name(args)` stub per name a leaf `Provides`.
+[[nodiscard]] std::string scriptSkeleton(const DesignProjection& design);
+
 }  // namespace sub0squad

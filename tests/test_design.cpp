@@ -1,6 +1,7 @@
 // A module design (docs/sessions/design-first.md, D1): parsed from design.md, projected to its leaf modules in dependency order.
 #include "check.hpp"
 #include "sub0squad/design.hpp"
+#include <sub0canvas/blocks.hpp>
 #include "sub0squad/plan_checks.hpp"
 
 #include <fstream>
@@ -48,6 +49,32 @@ int main()
             CHECK_EQ(m.observable.size(), static_cast<std::size_t>(2));
             CHECK_EQ(m.size, 1800);
             CHECK(contains(m.prose, "plain object"));
+        }
+    }
+    {   // single-script-skeleton-from-tree: one document, a region per module nested as the tree, one `@@` stub per provided function
+        std::ifstream in(SUB0SQUAD_TEST_DATA "/design/browser-os.design.md", std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        const auto p = projectDesign(text.str());
+        CHECK(p.has_value());
+        if (p) {
+            const std::string page = scriptSkeleton(*p);
+            const auto outline = sub0canvas::nestInMarkerRegions({}, page);
+            CHECK(!outline.partial);
+            CHECK_EQ(outline.nodes.size(), static_cast<std::size_t>(1));
+            std::size_t leaves = 0;
+            const auto walk = [&](const auto& self, const sub0canvas::OutlineNode& node) -> void {
+                if (node.children.empty()) ++leaves;
+                for (const auto& c : node.children) {
+                    CHECK(c.name.starts_with(node.name + "."));
+                    self(self, c);
+                }
+            };
+            if (!outline.nodes.empty()) walk(walk, outline.nodes.front());
+            CHECK_EQ(leaves, static_cast<std::size_t>(15));
+            CHECK(contains(page, "@@ function createCar(spec)") && contains(page, "@@ function step(car, input, dtSeconds, world)"));
+            CHECK(page.find("// #region os.games.racer.world") < page.find("// #region os.games.racer.vehicle"));
+            CHECK(contains(page, "<script>") && contains(page, "</script>"));
         }
     }
     {   // a module at the depth lever stays a leaf, and says so

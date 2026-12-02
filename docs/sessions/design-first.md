@@ -288,6 +288,9 @@ differs supersedes the assumption, and the items linked to it reopen in the next
 without asking when told to take defaults (`src/clarify.cpp:203`, `:216`); unattended is now the default, and the settled source is `assumed` with its
 reason. The report lists every assumption first, so the owner can overrule any of them later.
 
+**L2 as built (2026-12-02), the skeleton only:** `scriptSkeleton` (design.hpp) writes the one-page skeleton on Canvas's `nestInMarkerRegions` markers
+(`test_design`). Not yet: the `design.canvasTarget` switch, the planner's region items, the plan check's wording, fold checks and core-first order.
+
 ## 4. The card review (before work starts)
 
 Before the first attempt of each item, `leaf.review` decides one of:
