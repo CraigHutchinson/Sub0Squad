@@ -1,6 +1,8 @@
 #include "sub0squad/coverage.hpp"
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <set>
@@ -28,6 +30,13 @@ int linesIn(const fs::path& p)
     int n = 0;
     for (std::string line; std::getline(in, line);) if (!line.empty()) ++n;
     return n;
+}
+
+/// The turn a `reply-N...` or `turn-N...` file name gives, so `reply-2` comes before `reply-10`.
+int turnOf(const fs::path& p)
+{
+    const std::string name = p.filename().string();
+    return std::atoi(name.c_str() + name.find('-') + 1);
 }
 
 }  // namespace
@@ -61,7 +70,9 @@ CoverageReport coverageOf(const fs::path& dir)
     };
     for (const auto& [at, n] : recorded)
         for (int i = 1; i <= n; ++i) countCall(at, fs::relative(at, dir, ec).generic_string() + "/calls.ndjson:" + std::to_string(i));
-    for (const auto& [at, files] : replyFiles) {
+    for (auto& [at, files] : replyFiles) {
+        // A directory is listed in no promised order, and which files are "past the recorded calls" depends on it.
+        std::sort(files.begin(), files.end(), [](const fs::path& a, const fs::path& b) { return std::pair{turnOf(a), a.filename()} < std::pair{turnOf(b), b.filename()}; });
         const int have = recorded.count(at) ? recorded[at] : 0;
         if (!recorded.count(at)) { for (const auto& f : files) countCall(at, fs::relative(f, dir, ec).generic_string()); continue; }
         // records exist: only the reply files past the recorded calls are calls without a record (each is unaccounted whatever the control layer says)

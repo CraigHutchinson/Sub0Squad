@@ -51,6 +51,10 @@ int main()
         CHECK_EQ(extra.calls, after.calls + 3);
         CHECK(sub0squad::coverageText(extra).find("reply-3.txt (no call record)") != std::string::npos);
         CHECK(sub0squad::coverageText(extra).find("calls.ndjson:2") != std::string::npos);
+        put(rec / "reply-10.txt", "d");                                 // the unrecorded ones are the last by turn number, not by name or listing order
+        const std::string ten = sub0squad::coverageText(sub0squad::coverageOf(root));
+        CHECK(ten.find("reply-10.txt (no call record)") != std::string::npos && ten.find("reply-3.txt (no call record)") != std::string::npos);
+        CHECK(ten.find("reply-2.txt (no call record)") == std::string::npos);
     }
     CHECK_EQ(sub0squad::coverageOf(root / "missing").calls, 0);
     fs::remove_all(root);
