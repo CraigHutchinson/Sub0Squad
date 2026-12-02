@@ -40,6 +40,10 @@ int main(int, char** argv)
         CHECK(r.exitCode != 0);
         CHECK(contains(r.out, "build mismatch") && contains(r.out, "'newer-build'") && contains(r.out, "'" + build + "'") && contains(r.out, "sub0squad down") && contains(r.out, "--allow-build-mismatch"));
     }
+    {   // a resume is refused the same way (it would run on the daemon's program)
+        const Result r = cliAll(sq, {"resume", "j-000001"});
+        CHECK(r.exitCode != 0 && contains(r.out, "build mismatch"));
+    }
     CHECK(!contains(sq.cli({"project", "status", "--json"}).out, "\"id\":\"w-"));    // nothing was started by the refused submits
     // `up` on a home whose daemon is another build says so and how to fix it (it starts nothing: a daemon is already there); same build: no warning
     {

@@ -91,10 +91,10 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
         json::Writer w;
         w.beginObject().kvBool("ok", true).kv("activeBefore", before).kv("active", activeCount()).endObject();
         send(c, w.take());
-    } else if ((cmd == "submit" || cmd == "workflowSubmit") && !req->build.empty() && req->build != buildId() && !req->allowBuildMismatch) {
+    } else if ((cmd == "submit" || cmd == "workflowSubmit" || cmd == "resume") && !req->build.empty() && req->build != buildId() && !req->allowBuildMismatch) {
         // Row 20: the daemon is still the binary it was started from. Work submitted by a newer (or older) command line would run on this one and be read as that one's.
         send(c, errorReply("build mismatch: this command is build '" + req->build + "' and the running daemon is build '" + buildId() +
-                           "'. Restart the daemon so both are the same program (`sub0squad down`, then `sub0squad up`), or pass --allow-build-mismatch to submit anyway."));
+                           "'. Restart the daemon so both are the same program (`sub0squad down`, then `sub0squad up`), or pass --allow-build-mismatch to submit anyway (a resume has no override)."));
     } else if (cmd == "submit") {
         if (!journalOk) { send(c, errorReply("journal is failing: not accepting new work")); return; }
         auto spec = JobSpec::fromJson(req->specJson);
