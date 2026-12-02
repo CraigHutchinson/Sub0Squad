@@ -431,7 +431,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     {
         const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
         std::ostringstream m;
-        m << "{\"treatment\":\"" << treatment << "\",\"stance\":\"" << stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << engine->name << "\",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut
+        m << "{\"treatment\":\"" << treatment << "\",\"stance\":\"" << stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << engine->name << "\",\"offMachine\":" << (engine->leavesMachine() ? "true" : "false") << ",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut
           << ",\"tokensWork\":" << static_cast<long>(lastWork) << ",\"turns\":" << turns << ",\"selfcheck\":" << (verified ? "true" : "false") << ",\"seconds\":" << secs << "}";
         writeFile(attemptDir / "agent.json", m.str());
     }

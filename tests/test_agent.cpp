@@ -2,6 +2,7 @@
 // judges what the agent wrote. This pins the reply forms the agent has always accepted (a whole file, a LINES edit against a numbered draft, a read request
 // answered in the same conversation, a file cut off at the token limit and continued), so the forms keep working while the loop is rebuilt.
 #include "agent_bench.hpp"
+#include "sub0squad/harness_common.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/plan.hpp"
@@ -38,6 +39,19 @@ int main()
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"selfcheck\":true") != std::string::npos);
+        CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"offMachine\":false") != std::string::npos);   // GW8: a loopback engine sends nothing off this machine
+        {   // the report names what left the machine: it reads agent.json of the accepted attempt
+            const std::filesystem::path wfDir = d / "report-offmachine";
+            std::filesystem::create_directories(wfDir / "items" / "x" / "attempt-1");
+            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "accepted.json", "{\"item\":\"x\",\"attempt\":1}");
+            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":true}");
+            Plan pl; pl.task = "t"; pl.harness = "web-static";
+            WorkItem w; w.id = "x"; w.title = "x"; w.goal = "g"; w.files = {"a.js"};
+            pl.items = {w};
+            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);
+            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":false}");
+            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("No prompt left this machine") != std::string::npos);
+        }
         const auto rq = engine.requests();
         CHECK(!rq.empty() && rq[0].stream);                                        // the turn streams (live.txt)
         CHECK(!rq.empty() && rq[0].last().find("Files to write: calc/engine.py") != std::string::npos);
