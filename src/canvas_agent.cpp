@@ -799,6 +799,7 @@ int runCanvasAttempt(const AttemptContext& a)
         traceReply(tracePath, call, *reply);
         (void)writeFile(attemptDir / ("reply-" + std::to_string(call) + ".txt"), reply->content);
         (void)writeFile(attemptDir / "reply.txt", reply->content);
+        recordCall(attemptDir, call, a.engine.name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         totIn += static_cast<double>(reply->promptTokens);
         totOut += static_cast<double>(reply->completionTokens);
         if (reply->predictedMs > 0) decodeTps = static_cast<double>(reply->completionTokens) / (reply->predictedMs / 1000.0);

@@ -64,6 +64,12 @@ void traceReply(const std::filesystem::path& file, int turn, const ChatResult& r
     append(file, s);
 }
 
+void recordCall(const std::filesystem::path& attemptDir, int turn, const std::string& engine, const ChatResult& r)
+{
+    append(attemptDir / "calls.ndjson", R"({"schema":"call-1","turn":)" + std::to_string(turn) + R"(,"engine":")" + engine + R"(","finish":")" + r.finishReason + R"(","tokensIn":)" +
+                                            std::to_string(r.promptTokens) + R"(,"tokensOut":)" + std::to_string(r.completionTokens) + "}\n");
+}
+
 void traceVerdict(const std::filesystem::path& file, int turn, const std::string& text)
 {
     append(file, "### Verdict, turn " + std::to_string(turn) + " (" + now() + ")\n\n" + fence(text) + "\n");

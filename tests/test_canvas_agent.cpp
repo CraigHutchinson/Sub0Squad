@@ -71,6 +71,7 @@ int main()
         CHECK(log.find("\"calc/engine.py\":2") != std::string::npos && log.find("\"by\":\"dev-engine\"") != std::string::npos);
         CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r1"), bad);    // every revision is kept
         CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r2"), ref);
+        CHECK(slurp(attemptDir(d, 2) / "calls.ndjson").find("\"schema\":\"call-1\"") != std::string::npos);   // D3: the canvas agent records each engine call
         const std::string stats = slurp(attemptDir(d, 2) / "agent.json");
         CHECK(stats.find("\"selfcheck\":true") != std::string::npos && stats.find("\"commits\":1") != std::string::npos && stats.find("\"refused\":0") != std::string::npos);
     }

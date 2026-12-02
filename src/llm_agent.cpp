@@ -10,7 +10,6 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
 #include "sub0squad/trace.hpp"
-#include "sub0platform/file.hpp"
 #include "sub0canvas/turn_control.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
@@ -238,12 +237,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         ++turns;
         traceReply(tracePath, turn, *reply);
         writeFile(attemptDir / ("reply-" + std::to_string(turn) + ".txt"), reply->content);
-        {   // one record per engine call (call-1): `run coverage` counts these, not the reply files (backbone review D3)
-            std::ostringstream call;
-            call << R"({"schema":"call-1","turn":)" << turn << R"(,"engine":")" << engine->name << R"(","finish":")" << reply->finishReason
-                 << R"(","tokensIn":)" << reply->promptTokens << R"(,"tokensOut":)" << reply->completionTokens << "}\n";
-            (void)sub0platform::appendToFile(attemptDir / "calls.ndjson", call.str());
-        }
+        recordCall(attemptDir, turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         writeFile(attemptDir / "reply.txt", reply->content);
         if (reply->finishReason == "aborted") {
             ++aborts;
