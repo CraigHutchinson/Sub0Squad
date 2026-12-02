@@ -66,7 +66,7 @@ void printWorkflows(const std::string& text, bool detail)
                     std::vector<std::string> reasons, items, decisions, tiers;
                     std::map<std::string, int> itemCounts;
                     std::string lastProblem;
-                    int stubBuilt = 0, mockBuilt = 0;
+                    int stubBuilt = 0, mockBuilt = 0, acceptedWithRecord = 0, uncheckedAccepted = 0;
                     for (auto wf : wv.get_object()) {
                         const std::string_view k = wf.unescaped_key();
                         auto v = wf.value();
@@ -98,6 +98,11 @@ void printWorkflows(const std::string& text, bool detail)
                                             else if (fk == "skeletonFinishes") finishes = json::toString(f.value());
                                         }
                                         forkLine = "              fork: " + std::to_string(fs) + " section(s), " + std::to_string(fc) + " committed, " + std::to_string(fr) + " refused turn(s), " + std::to_string(fn) + " concern(s)" + (finishes.empty() ? std::string{} : "; outline attempt(s) ended: " + finishes);
+                                    }
+                                    else if (gk == "checkedBy") {   // what checked an accepted item (GW26 item 8)
+                                        std::int64_t t = 0;
+                                        for (auto f : gv.get_object()) { const std::string_view fk = f.unescaped_key(); if (fk == "tests") t = f.value().get_int64(); }
+                                        ++acceptedWithRecord; if (t == 0) ++uncheckedAccepted;
                                     }
                                     else if (gk == "lastFailureAttempt") whyAttempt = gv.get_int64();
                                     else if (gk == "lastFailure") {   // why the latest failed attempt failed (its agent, its gate or the daemon recorded it)
@@ -178,6 +183,7 @@ void printWorkflows(const std::string& text, bool detail)
                         for (const auto& [st, n] : itemCounts) counts += (counts.empty() ? "" : ", ") + std::to_string(n) + " " + st;
                         std::printf("  items: %s   tokens %.0f   (--detail for the items, decisions and ledger)\n", counts.empty() ? "none yet" : counts.c_str(), totalTok);
                         if (stubBuilt) std::printf("  [NOT model-built: frontier stub] on %d item(s)\n", stubBuilt);
+                        if (uncheckedAccepted) std::printf("  %d of %d accepted item(s) had no test run behind their acceptance\n", uncheckedAccepted, acceptedWithRecord);
                         if (mockBuilt) std::printf("  [mock agent] on %d item(s)\n", mockBuilt);
                         if (!lastProblem.empty()) std::printf("  last problem: %s\n", lastProblem.c_str());
                         continue;

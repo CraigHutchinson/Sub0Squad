@@ -51,6 +51,31 @@ std::string forkSummaryJson(const std::filesystem::path& attemptDir)
     return w.take();
 }
 
+/// What an accepted item's `accepted.json` says about what checked it (GW26 item 8: no one could tell how much accepted work had no test behind it): the gate
+/// kind and how many tests ran. "" when the item has no such record.
+std::string checkedByJson(const std::filesystem::path& itemDir)
+{
+    std::ifstream in(itemDir / "accepted.json", std::ios::binary);
+    if (!in) return {};
+    std::stringstream text;
+    text << in.rdbuf();
+    std::string gate;
+    std::int64_t tests = 0;
+    try {
+        json::withObject(text.str(), [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view k = f.unescaped_key();
+                auto v = f.value();
+                if (k == "gate") gate = json::toString(v);
+                else if (k == "tests") tests = v.get_int64();
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    json::Writer w;
+    w.beginObject().kv("gate", gate).kv("tests", tests).endObject();
+    return w.take();
+}
+
 }  // namespace
 
 std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs, const std::string& onlyId, const char* source)
@@ -114,6 +139,8 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             w.endArray();
             if (it.attempts >= 1)
                 if (const std::string fork = forkSummaryJson(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id / ("attempt-" + std::to_string(it.attempts))); !fork.empty()) w.key("fork").raw(fork);
+            if (it.status == "accepted")
+                if (const std::string by = checkedByJson(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id); !by.empty()) w.key("checkedBy").raw(by);
             w.key("deps").beginArray();
             if (pi) for (const auto& d : pi->deps) w.str(d);
             w.endArray().endObject();
