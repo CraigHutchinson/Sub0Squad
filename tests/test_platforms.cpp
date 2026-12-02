@@ -2,6 +2,7 @@
 // have the same shape), then runs the real toolchains without a model: correct files pass every gate and integrate, each injected defect fails its
 // own gate with feedback that names the failing test and the values, and a file that does not compile or parse is reported with its location.
 #include "check.hpp"
+#include "sub0squad/harness_common.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_cpp.hpp"
@@ -294,6 +295,17 @@ int main()
         CHECK_EQ(integrate("<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><a href=\"https://example.com/\">x</a><a href=\"#top\">t</a><img src=\"data:,\">\n"), 0);
         CHECK(integrate("<!doctype html><title>os</title><script type=\"module\" src=\"src/missing.js\"></script>\n") != 0);   // loads a file nobody wrote
         CHECK(integrate("<!doctype html><title>stub</title>\n") != 0);                                                          // the harness's stub is not a page
+    }
+    {   // An app-only project (hello world: src/main.cpp alone) configures and builds on the harness's scaffold (docs/BACKLOG.md, the proving ladder).
+        const std::filesystem::path ws = makeTempDir("app-only");
+        writeScaffold(Plan{}, cppScaffold(), ws);
+        put(ws / "src" / "main.cpp", "#include <cstdio>\nint main() { std::puts(\"hello\"); return 0; }\n");
+        const auto configured = harnessutil::run({"cmake", "-S", ws.string(), "-B", (ws / "build").string(), "-G", "Ninja"}, ws, 180);
+        if (configured.exitCode != 0) std::fprintf(stderr, "%s\n", configured.output.c_str());
+        CHECK_EQ(configured.exitCode, 0);
+        const auto built = harnessutil::run({"cmake", "--build", (ws / "build").string(), "-j", "2"}, ws, 180);
+        if (built.exitCode != 0) std::fprintf(stderr, "%s\n", built.output.c_str());
+        CHECK_EQ(built.exitCode, 0);
     }
     return finish();
 }

@@ -357,7 +357,7 @@ before the calculator. The calculator (T0 then T1) must be achievable before any
 is designed but not run until then. The first hello-world run (2026-11-23, `D:\tmp\.local\state\sub0squad`) failed every attempt of its one tester
 item: the C++ harness's CMakeLists declared a `calc` library from every `src/*.cpp` except `main.cpp`, and an app-only project has none ("No SOURCES
 given to target: calc"). Fixed in `src/cpp_templates.cpp` (an INTERFACE library when there are no library sources; checked by hand on that run's
-workspace). TO DO: a test that configures an app-only workspace; the hello-world request run end to end and graded; it becomes the first rung of the
+workspace). An app-only workspace is now configured and built by `test_platforms` (2026-12-02). TO DO: the hello-world request run end to end and graded; it becomes the first rung of the
 tier runner (a request-level tier below T1).
 
 **Seen on the 2026-12-01 smoke** (Claude Haiku 5.5 through the engine bridge; the request passed, which says nothing about a local model, so the rung above
