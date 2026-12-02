@@ -230,6 +230,7 @@ Stage jobStage(const char* name, const char* entry, const char* exit, JobParams 
 const std::vector<StageTool>& stageTools()
 {
     static const std::vector<StageTool> tools = {
+        {"mock-designer", "check the module design in --design-file and write it to <sandbox>/design.md (a machinery-test fixture: no model designs yet)", false},
         {"mock-planner", "write the blueprint plan of a known task to the path after --out (a machinery-test fixture: a real-model run plans with llm-planner)", false},
         {"llm-planner", "a model plans from the request alone: plan-2 JSON written to <sandbox>/plan.json, refused plans repaired from the validator's messages", false},
         {"harness:integrate", "the integration command of the plan's harness: merge the accepted items into <sandbox>/project and run the whole suite", true},

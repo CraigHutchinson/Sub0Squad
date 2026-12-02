@@ -1,3 +1,4 @@
+#include "sub0squad/design.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/trace.hpp"
 
@@ -311,6 +312,18 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (prose.size() < 200) { std::fprintf(stderr, "llm-planner: the prose plan is too short (%zu characters)\n", prose.size()); return 1; }
         user += "\nThe planning lead has decided the split, the contracts and the examples, in prose, below. Turn them into the plan form: keep every decision, example and name, and invent nothing.\n\n--- the lead's plan ---\n" + prose + "\n--- end ---\n";
     }
+    // A module design (--design, written by an earlier stage): the planner is told its leaves and the plan is held to them.
+    std::optional<DesignProjection> design;
+    if (std::find(args.begin(), args.end(), "--design") != args.end()) {
+        auto projected = projectDesign(slurp(dir / "design.md"));
+        if (!projected) { std::fprintf(stderr, "llm-planner: design.md: %s\n", projected.error().c_str()); return 1; }
+        design = std::move(*projected);
+        user += "\nThe module design is settled. Write a tester item and a developer item for EVERY module below, in this order, with ids test-<id> and dev-<id> where <id> is the module's name with each dot written as '-':\n";
+        for (const auto& m : design->leaves) {
+            user += "- " + m.id + (m.provides.empty() ? std::string{} : ": provides " + m.provides) + "\n";
+            for (const auto& o : m.observable) user += "    observable: " + o + "\n";
+        }
+    }
     user += "\nWrite the plan.";
 
     const int configuredSlots = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
@@ -488,6 +501,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 // given tests are the owner's (Plan::given): a planner that wrote them would be grading its own plan
                 if (!plan->given.empty()) problems.push_back("the plan is refused: 'given' is for the owner's acceptance tests; the squad's tests come from tester items (leave 'given' out)");
                 if (problems.empty()) problems = checkPlan(*plan);
+                if (problems.empty() && design) problems = checkPlanCoversDesign(*plan, *design);
                 if (problems.empty())
                     if (const Harness* h = findHarness(plan->harness); h && h->checkPlanScaffold)
                         if (const std::string bad = h->checkPlanScaffold(plan->toJson()); !bad.empty()) problems.push_back(bad);

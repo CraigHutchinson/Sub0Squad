@@ -110,6 +110,16 @@ int main()
         CHECK(warned && lw.warnings.empty());
         CHECK(lintPlan(chain, 5.0).slots == 0);                       // off unless asked
     }
+    {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
+        const fs::path d = makeTempDir("planner-design");
+        put(d / "design.md", "## wc\n\n## wc.count\nProvides: countWords(text)\nObservable: two words count as 2\nCheck: unit tests\n");
+        fake::Engine engine({{good}, {good}});
+        auto args = plannerArgs(d, engine, 2);
+        args.push_back("--design");
+        CHECK(runLlmPlanner(args) != 0);
+        const auto rq = engine.requests();
+        CHECK(rq.size() == 2 && rq[0].last().find("wc.count: provides countWords(text)") != std::string::npos && rq[1].last().find("test-wc-count") != std::string::npos);
+    }
     {   // The planner repairs: the first reply (fenced, with chatter) has no worked examples; the problem list reaches the model; the second is accepted.
         const fs::path d = makeTempDir("planner-repair");
         auto draft = Plan::fromJson(good);

@@ -1,6 +1,7 @@
 // A module design (docs/sessions/design-first.md, D1): parsed from design.md, projected to its leaf modules in dependency order.
 #include "check.hpp"
 #include "sub0squad/design.hpp"
+#include "sub0squad/plan_checks.hpp"
 
 #include <fstream>
 #include <sstream>
@@ -73,6 +74,26 @@ int main()
         CHECK(contains(errorOf(module("a") + module("a.b", "Needs: a.z\n")), "a.z"));
         const std::string cycle = errorOf(module("a") + module("a.b", "Needs: a.c\n") + module("a.c", "Needs: a.b\n"));
         CHECK(contains(cycle, "cycle") && contains(cycle, "a.b") && contains(cycle, "a.c"));
+    }
+    {   // a plan made from a design has a tester and a developer item for every leaf
+        const auto p = projectDesign(module("a") + module("a.b") + module("a.c"));
+        CHECK(p.has_value());
+        if (p) {
+            Plan plan;
+            const auto item = [&](const char* id) {
+                WorkItem w;
+                w.id = id;
+                plan.items.push_back(w);
+            };
+            item("test-a-b");
+            item("dev-a-b");
+            item("test-a-c");
+            const auto problems = checkPlanCoversDesign(plan, *p);
+            CHECK_EQ(problems.size(), static_cast<std::size_t>(1));
+            CHECK(!problems.empty() && contains(problems.front(), "a.c") && contains(problems.front(), "dev-a-c"));
+            item("dev-a-c");
+            CHECK(checkPlanCoversDesign(plan, *p).empty());
+        }
     }
     return finish();
 }

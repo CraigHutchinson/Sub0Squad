@@ -2,6 +2,7 @@
 // retried, escalated to the stub frontier tier, integrated, and accounted in the ledger. Real compiler runs decide every outcome.
 #include <fstream>
 #include "e2e.hpp"
+#include "sub0squad/process.hpp"
 
 using namespace e2e;
 
@@ -200,6 +201,34 @@ int main(int, char** argv)
         const Result down = sq.cli({"project", "watch", waiting, "--since", seen, "--grace", "1", "--timeout", "60"}, true);
         CHECK_EQ(down.exitCode, 3);
         CHECK(down.out.find("daemon is not running") != std::string::npos);
+    }
+
+    { // design.first (docs/sessions/design-first.md, D1): a process with a `design` stage writes and checks design.md before anything is planned.
+        Squad sq(exe, "projdesign");
+        const auto fixture = sq.home() / "fixture.design.md";
+        { std::ofstream f(fixture, std::ios::binary); f << "## app\n\n## app.core\nCheck: unit tests\n"; }
+        sub0squad::Process p = sub0squad::standardProcess();
+        p.name = "designed";
+        sub0squad::Stage design = p.stages.front();
+        design.name = "design";
+        design.exit = "job(designer).succeeded";
+        design.job = {"designer", "design", "mock-designer", {"--workflow-dir", "${sandbox}", "--design-file", fixture.generic_string()}, "stub", 60, 0, ""};
+        p.stages.front().entry = "stage.design.done";
+        p.stages.insert(p.stages.begin(), design);
+        std::filesystem::create_directories(sq.home() / "state" / "processes");
+        { std::ofstream f(sq.home() / "state" / "processes" / "designed.json", std::ios::binary); f << p.toJson(); }
+        sq.startDaemon(4);
+        const Result sent = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "designed"}, true);
+        CHECK_EQ(sent.exitCode, 0);
+        const std::string wf = sent.out.substr(0, 8);
+        CHECK(waitWorkflow(sq, wf, "succeeded", 120000));
+        const std::string written = slurp(sq.home() / "state" / "workflows" / wf / "design.md");
+        CHECK(written.find("## app.core") != std::string::npos);
+        // A design that does not project fails the stage, and nothing is planned.
+        { std::ofstream f(fixture, std::ios::binary); f << "## app\n"; }
+        const std::string bad = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "designed"}).out.substr(0, 8);
+        CHECK(waitWorkflow(sq, bad, "failed", 60000));
+        CHECK(!std::filesystem::exists(sq.home() / "state" / "workflows" / bad / "plan.json"));
     }
 
     { // The web project with personas, test-first handoff, retry, escalation, and the work-versus-harness metrics.

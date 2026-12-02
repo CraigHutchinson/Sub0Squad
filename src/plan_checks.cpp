@@ -252,4 +252,18 @@ std::vector<std::string> checkPlan(const Plan& plan)
     return problems;
 }
 
+std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design)
+{
+    std::vector<std::string> problems;
+    for (const auto& leaf : design.leaves) {
+        std::string slug = leaf.id;
+        std::ranges::replace(slug, '.', '-');
+        std::string missing;
+        for (const std::string& id : {"test-" + slug, "dev-" + slug})
+            if (!plan.find(id)) missing += (missing.empty() ? "" : " and ") + id;
+        if (!missing.empty()) problems.push_back("the design's module " + leaf.id + " has no item " + missing + ": write a tester item and a developer item for it");
+    }
+    return problems;
+}
+
 }  // namespace sub0squad

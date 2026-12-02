@@ -5,6 +5,7 @@
 /// acceptance, a developer who is not held to any tests, a scaffold that does not carry the project's own stubs. Each problem is one plain sentence that the
 /// planner is shown on its repair turn, so it says what to change.
 
+#include "sub0squad/design.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <cstddef>
@@ -23,5 +24,9 @@ inline constexpr int kMinWorkedExamples = 3;
 
 /// Problems with `plan`, empty when it passes. Pure: no files, no engine.
 [[nodiscard]] std::vector<std::string> checkPlan(const Plan& plan);
+
+/// A plan made from a module design (design.hpp) has, for every leaf, the items `test-<leaf>` and `dev-<leaf>`, the leaf's dots written as `-` (a dot in an
+/// item id means a division). One sentence per leaf that lacks one.
+[[nodiscard]] std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design);
 
 }  // namespace sub0squad

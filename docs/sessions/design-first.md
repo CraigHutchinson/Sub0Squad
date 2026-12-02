@@ -242,8 +242,11 @@ the calculator, then the browser OS, which waits for the long validation late in
 * calls, tokens and wall time, so "more" is weighed against its cost.
 
 **As built (2026-12-02), D1 in part:** `design.hpp` / `design.cpp` parse `design.md` and project its leaves in dependency order with the three levers
-(`test_design`). A module at depth 4 is the one that is not divided. **Not yet:** the `design` stage, `mock-designer`, the planner's `--design`, the plan check
+(`test_design`). A module at depth 4 is the one that is not divided. **Not yet at that point:** the `design` stage, `mock-designer`, the planner's `--design`, the plan check
 and the `design.first` switch, so nothing in a run reads a design.
+Later the same day: the `mock-designer` tool, `llm-planner --design` and its check (`test-<leaf>` and `dev-<leaf>` items, dots written as `-`) were built.
+The switch is a process file: a `design` job stage ahead of `plan` and `--design` among the planner's arguments; no built-in process has them, and no model designs
+yet (D2), so a real run does not change.
 
 ## 9. Later (recorded, not designed)
 

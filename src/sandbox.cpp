@@ -1,3 +1,4 @@
+#include "sub0squad/design.hpp"
 #include "sub0squad/sandbox.hpp"
 
 #include "json_util.hpp"
@@ -68,6 +69,21 @@ int runMockPlanner(const std::vector<std::string>& args)
     for (const auto& name : harnessNames()) known += (known.empty() ? "" : ", ") + name;
     std::println(stderr, "mock-planner: no blueprint for task '{}' (a blueprint belongs to a registered harness: {})", task, known);
     return 3;
+}
+
+// ---- designer -------------------------------------------------------------------------------------------------------
+int runMockDesigner(const std::vector<std::string>& args)
+{
+    const auto a = parseArgs(args);
+    const fs::path dir = one(a, "workflow-dir"), file = one(a, "design-file");
+    if (dir.empty() || file.empty()) { std::println(stderr, "mock-designer: --workflow-dir and --design-file are required"); return 64; }
+    const std::string text = sub0platform::readFileText(file);
+    const auto design = projectDesign(text);
+    if (!design) { std::println(stderr, "mock-designer: {}", design.error()); return 1; }
+    if (!sub0platform::writeFileAtomic(dir / "design.md", text)) { std::println(stderr, "mock-designer: cannot write the design"); return 1; }
+    for (const auto& d : design->deficiencies) std::println("deficiency: {}", d);
+    std::println("designed {} leaf module(s)", design->leaves.size());
+    return 0;
 }
 
 // ---- agent ----------------------------------------------------------------------------------------------------------

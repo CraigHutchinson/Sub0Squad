@@ -14,6 +14,7 @@ namespace sub0squad {
 
 /// `mock-planner --task NAME --out FILE`: write the blueprint plan a registered harness has for NAME (exit 3 when none does).
 [[nodiscard]] int runMockPlanner(const std::vector<std::string>& args);
+[[nodiscard]] int runMockDesigner(const std::vector<std::string>& args);
 /// `mock-agent --workflow-dir D --item I --tier T --attempt N [--inject ITEM[:N]]... [--delay-ms MS]`
 [[nodiscard]] int runMockAgent(const std::vector<std::string>& args);
 /// `llm-agent --workflow-dir D --item I --tier T --attempt N --engine NAME=URL[,model=..]`: one real engine call per attempt (tier `frontier-stub` stands in

@@ -114,6 +114,7 @@ int main(int argc, char** argv)
     if (argc > 1 && std::strcmp(argv[1], "mock-worker") == 0) return sub0squad::runMockWorker(argc - 2, argv + 2);
     if (argc > 1) {
         const std::vector<std::string> rest(argv + 2, argv + argc);
+        if (std::strcmp(argv[1], "mock-designer") == 0) return sub0squad::runMockDesigner(rest);
         if (std::strcmp(argv[1], "mock-planner") == 0) return sub0squad::runMockPlanner(rest);
         if (std::strcmp(argv[1], "llm-planner") == 0) return sub0squad::runLlmPlanner(rest);
         if (std::strcmp(argv[1], "plan-questions") == 0) return sub0squad::runPlanQuestions(rest);
