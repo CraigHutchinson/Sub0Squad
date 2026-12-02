@@ -164,7 +164,8 @@ std::string prosePlannerPrompt(int slots)
     s += "CONTRACT, per deliverable: exact behaviour in prose, nothing left open (names, types, errors, argument order of anything a test calls).\n";
     s += "EXAMPLES, per deliverable: at least 4 lines of the form `input = exact result`, worked out CAREFULLY (both the tests and the code are checked against them).\n";
     s += "ACCEPTANCE, per item: the observable checks that say it is done.\n";
-    if (slots > 0) s += "\nTHE ENGINE runs " + std::to_string(slots) + " requests at once. Items take unknown, different times, so plan for more independent items than slots when the work really is independent (never pad with invented parts), so a slot that frees finds work waiting.\n";
+    if (slots == 1) s += "\nTHE ENGINE runs one request at a time, so items run one after another: do not split work only to create parallelism, and never pad with invented parts.\n";
+    else if (slots > 0) s += "\nTHE ENGINE runs " + std::to_string(slots) + " requests at once. Items take unknown, different times, so plan for more independent items than slots when the work really is independent (never pad with invented parts), so a slot that frees finds work waiting.\n";
     return s;
 }
 
@@ -197,7 +198,8 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     s += "AFTER the JSON object, write each scaffold file as a plain file block (NOT inside the JSON):\n=== FILE: include/<name>/<name>.hpp ===\n<the project's interface: declarations only>\n=== END FILE ===\n=== FILE: src/<file>.cpp ===\n<a STUB: defines every declared function, returns a neutral value, never throws>\n=== END FILE ===\n\n";
     if (slots > 0) {
         s += "THE ENGINE: it runs " + std::to_string(slots) + " requests at once, one per slot, and the goal is to keep every slot busy. Items take different, unknown amounts of time, so some finish early: a slot that frees must find a ready item waiting. ";
-        s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window.\n\n";
+        if (slots == 1) s += "With one slot the items run one after another, so do not split work only to create parallelism, and never pad with invented parts. Each item must fit the context window.\n\n";
+        else s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window.\n\n";
     }
     s += "RULES\n";
     s += "- Test-first. A tester item (persona \"tester\", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.\n";

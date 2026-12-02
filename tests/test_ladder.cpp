@@ -46,6 +46,13 @@ int main()
         const std::string json = written->toJson();
         CHECK(json.find("\"grain\"") == std::string::npos && json.find("\"ceiling\"") == std::string::npos);
     }
+    {   // GW26 (9): on one slot the planner is not told to plan "about 1 items" of over-allocated work.
+        for (const std::string& prompt : {plannerSystemPrompt(1), prosePlannerPrompt(1)}) {
+            CHECK(prompt.find("about 1 items") == std::string::npos);
+            CHECK(prompt.find("one after another") != std::string::npos);
+        }
+        CHECK(plannerSystemPrompt(4).find("about 4 items") != std::string::npos);   // several slots: unchanged
+    }
     {   // F5, an engine 502 (GW5): today the planner gives up at once (exit 2, one request, no plan); U2's I class (pause, then resume) changes it.
         const fs::path d502 = makeTempDir("ladder-l0-502");
         fake::Reply bad;
