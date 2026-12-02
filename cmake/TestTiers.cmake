@@ -35,7 +35,7 @@ sub0squad_label_tests(workflow  full  test_workflow_stages test_workflow_mends t
 sub0squad_label_tests(harness   smoke test_diagnostics)
 sub0squad_label_tests(harness   full  test_platforms test_project)
 sub0squad_label_tests(agents    smoke test_agent test_mends)
-sub0squad_label_tests(agents    full  test_canvas_agent test_fork test_planner test_blocks test_stream)
+sub0squad_label_tests(agents    full  test_canvas_agent test_fork test_planner test_ladder test_blocks test_stream)
 sub0squad_label_tests(portal    smoke test_portal test_portal_page)
 sub0squad_label_tests(portal    full  test_wizard)
 sub0squad_label_tests(e2e       smoke test_e2e)

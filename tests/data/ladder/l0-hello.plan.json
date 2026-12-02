@@ -1,0 +1,91 @@
+{
+ "schema": "plan-2",
+ "task": "write a hello world program in C++",
+ "harness": "cpp-cmake",
+ "project": "hello",
+ "reasons": [
+  "a one-function library: one tester item, one developer item (L0 of the fixture ladder: grain whole, ceiling 1)"
+ ],
+ "scaffold": [
+  {
+   "path": "include/hello/hello.hpp",
+   "content": "#pragma once\n#include <string>\n\nnamespace hello {\n\n/// The greeting: exactly \"Hello, world!\".\nstd::string greeting();\n\n}  // namespace hello\n"
+  },
+  {
+   "path": "src/hello.cpp",
+   "content": "#include \"hello/hello.hpp\"\n\nnamespace hello {\n\nstd::string greeting()\n{\n    return {};\n}\n\n}  // namespace hello\n"
+  }
+ ],
+ "items": [
+  {
+   "id": "test-hello",
+   "title": "Tests for greeting",
+   "persona": "tester",
+   "goal": "Tests for greeting",
+   "files": [
+    "tests/hello.test.cpp"
+   ],
+   "deps": [],
+   "complexity": 1,
+   "card": {
+    "context": "A hello world library.",
+    "contract": "std::string hello::greeting(), declared in include/hello/hello.hpp and defined in src/hello.cpp. It returns exactly the text Hello, world! (no newline).",
+    "acceptance": [
+     "at least 3 tests, each checking one behaviour"
+    ],
+    "include": [],
+    "notes": [],
+    "examples": [
+     "greeting() = \"Hello, world!\"",
+     "greeting().size() = 13",
+     "greeting() starts with \"Hello\""
+    ]
+   },
+   "gate": {
+    "kind": "ctest",
+    "tests": [
+     "tests/hello.test.cpp"
+    ],
+    "minTests": 3,
+    "mustFailOnStub": true
+   }
+  },
+  {
+   "id": "dev-hello",
+   "title": "Implement greeting",
+   "persona": "developer",
+   "goal": "Implement greeting",
+   "files": [
+    "src/hello.cpp"
+   ],
+   "deps": [
+    "test-hello"
+   ],
+   "complexity": 1,
+   "card": {
+    "context": "A hello world library.",
+    "contract": "std::string hello::greeting(), declared in include/hello/hello.hpp and defined in src/hello.cpp. It returns exactly the text Hello, world! (no newline).",
+    "acceptance": [
+     "every test in tests/hello.test.cpp passes"
+    ],
+    "include": [
+     "tests/hello.test.cpp"
+    ],
+    "notes": [],
+    "examples": [
+     "greeting() = \"Hello, world!\"",
+     "greeting().size() = 13",
+     "greeting() starts with \"Hello\""
+    ]
+   },
+   "gate": {
+    "kind": "ctest",
+    "tests": [
+     "tests/hello.test.cpp"
+    ],
+    "minTests": 3,
+    "mustFailOnStub": false
+   }
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+// The fixture ladder, rung L0 (docs/sessions/unified-workflow.md 14.2, GW12): hello world, planned through today's planner with a scripted engine. The recorded
+// reply is `tests/data/ladder/l0-hello.plan.json`: one tester item and one developer item. Rungs L1 to L3 (function, statement and expression grain) are data not
+// yet written: the grain lever does not exist (U2), so there is nothing to drive.
+//   * What passes today: the recorded plan is a valid plan whose stub compiles, and the planner takes it in ONE planning call.
+//   * What U2 changes (asserted as today's behaviour, to be flipped): the plan records no grain and no justification; hello world is split into a tester item and a
+//     developer item (two items) where L0 asks for `whole`, ceiling 1.
+#include "check.hpp"
+#include "fake_engine.hpp"
+#include "sub0squad/harness_cpp.hpp"
+#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/plan_checks.hpp"
+#include "sub0squad/planner.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+using namespace sub0squad;
+namespace fs = std::filesystem;
+
+static std::string slurp(const fs::path& p) { std::ifstream in(p, std::ios::binary); std::stringstream ss; ss << in.rdbuf(); return ss.str(); }
+
+int main()
+{
+    registerBuiltinHarnesses();
+    const std::string recorded = slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "ladder" / "l0-hello.plan.json");
+    CHECK(!recorded.empty());
+    const auto plan = Plan::fromJson(recorded);
+    CHECK(plan.has_value());
+    if (!plan) return finish();
+    CHECK(checkPlan(*plan).empty());
+    CHECK(cppCheckPlanScaffold(plan->toJson()).empty());
+
+    const fs::path d = makeTempDir("ladder-l0");
+    fake::Engine engine({{recorded}});
+    CHECK_EQ(runLlmPlanner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "write a hello world program in C++", "--max-turns", "4", "--timeout", "30"}), 0);
+    CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));   // L0: one planning call
+
+    const auto written = Plan::fromJson(slurp(d / "plan.json"));
+    CHECK(written.has_value());
+    if (written) {
+        CHECK_EQ(written->project, std::string("hello"));
+        // Today (U2 flips these): two items, no recorded grain or justification.
+        CHECK_EQ(written->items.size(), static_cast<std::size_t>(2));
+        const std::string json = written->toJson();
+        CHECK(json.find("\"grain\"") == std::string::npos && json.find("\"ceiling\"") == std::string::npos);
+    }
+    return finish();
+}
