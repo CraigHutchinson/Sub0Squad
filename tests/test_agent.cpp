@@ -49,8 +49,12 @@ int main()
             WorkItem w; w.id = "x"; w.title = "x"; w.goal = "g"; w.files = {"a.js"};
             pl.items = {w};
             CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);
+            std::filesystem::remove(wfDir / "items" / "x" / "attempt-1" / "agent.json");
+            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "fork.json", "{\"passed\":true,\"offMachine\":true}");
+            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);   // a fork says so in fork.json
+            std::filesystem::remove(wfDir / "items" / "x" / "attempt-1" / "fork.json");
             (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":false}");
-            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("No prompt left this machine") != std::string::npos);
+            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("No prompt left this machine.") != std::string::npos);
         }
         const auto rq = engine.requests();
         CHECK(!rq.empty() && rq[0].stream);                                        // the turn streams (live.txt)

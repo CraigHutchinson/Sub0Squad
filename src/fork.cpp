@@ -339,7 +339,7 @@ std::string ForkResult::toJson() const
     int progressTurns = 0, thrashTurns = 0, concerns = 0;
     for (const auto& s : sections) { progressTurns += s.progress; thrashTurns += s.thrash; concerns += s.concerns; }
     json::Writer w;
-    w.beginObject().kvBool("passed", passed).kv("exitCode", exitCode).kv("failure", failure).kv("resumedFrom", resumedFrom).kv("width", width).kv("widthReason", widthReason).kvBool("shed", shed)
+    w.beginObject().kvBool("passed", passed).kvBool("offMachine", offMachine).kv("exitCode", exitCode).kv("failure", failure).kv("resumedFrom", resumedFrom).kv("width", width).kv("widthReason", widthReason).kvBool("shed", shed)
         .kvBool("budgetSpent", budgetSpent).kv("budgetSec", budgetSec).kv("skeletonTries", skeletonTries).kv("skeletonFinishes", joined(skeletonFinishes)).kv("rounds", rounds).kv("targeted", targeted).kv("mechanicalMends", mechanicalMends).kv("contractSections", contractSections).kv("memberSections", memberSections).kv("routedByMessage", routedByMessage)
         .kv("testsTotal", testsTotal).kv("testsFailed", testsFailed).kvBool("nearPass", nearPass).kv("reverted", reverted)
         .kv("conflicts", conflicts).kv("lostEdits", lostEdits).kv("refused", refused).kv("progressTurns", progressTurns).kv("thrashTurns", thrashTurns).kv("concerns", concerns)
@@ -399,6 +399,7 @@ Earlier readEarlier(const fs::path& forkJson)
 ForkResult runCanvasFork(const ForkOptions& o)
 {
     ForkResult res;
+    res.offMachine = o.engine.leavesMachine();
     const auto t0 = Clock::now();
     auto plan = Plan::fromJson(slurp(o.dir / "plan.json"));
     if (!plan || !plan->find(o.itemId)) { res.exitCode = 2; res.failure = "skeleton"; res.error = "cannot load the plan or the item"; return res; }

@@ -244,14 +244,14 @@ std::string builtBy(const fs::path& dir, const std::string& itemId)
     return "mock";
 }
 
-/// True when the accepted attempt's agent sent its prompts off this machine (agent.json `offMachine`, GW8). Fork attempts write no agent.json and are not counted.
+/// True when the accepted attempt's agent sent its prompts off this machine (agent.json `offMachine`, GW8). A fork attempt says so in fork.json.
 bool builtOffMachine(const fs::path& dir, const std::string& itemId)
 {
     const std::string accepted = slurp(dir / "items" / itemId / "accepted.json");
     const auto at = accepted.find("\"attempt\":");
     if (at == std::string::npos) return false;
-    const std::string agent = slurp(dir / "items" / itemId / ("attempt-" + std::to_string(std::atoi(accepted.c_str() + at + 10))) / "agent.json");
-    return agent.find("\"offMachine\":true") != std::string::npos;
+    const fs::path attempt = dir / "items" / itemId / ("attempt-" + std::to_string(std::atoi(accepted.c_str() + at + 10)));
+    return slurp(attempt / "agent.json").find("\"offMachine\":true") != std::string::npos || slurp(attempt / "fork.json").find("\"offMachine\":true") != std::string::npos;
 }
 
 std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
@@ -274,7 +274,7 @@ std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
     else if (model == leaves) md += "\nEvery item was built by a model.\n";
     else md += "\n**" + std::to_string(model) + " of " + std::to_string(leaves) + " items were built by a model.** " + (stub ? std::to_string(stub) + " were written by the frontier STUB tier, which supplies the reference implementation: those passes say nothing about the model. " : std::string{}) +
                (mock ? std::to_string(mock) + " were written by the MOCK agent (reference templates, no model at all). " : std::string{}) + "\n";
-    md += offMachine == 0 ? "\nNo prompt left this machine (fork attempts are not recorded here).\n"
+    md += offMachine == 0 ? "\nNo prompt left this machine.\n"
                           : "\n**" + std::to_string(offMachine) + " item(s) were built by an engine whose prompts leave this machine.**\n";
     return md;
 }
