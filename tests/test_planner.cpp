@@ -191,6 +191,15 @@ Split: write
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", invented.profile(), "--request", request, "--timeout", "30", "--directives"}), 0);
         CHECK(invented.requestCount() == 2 && invented.requests()[1].last().find("quotes no clause") != std::string::npos);
     }
+    {   // The third trial's slips: a note where there is no need ("(omitted - standalone)", "(none)") is no module, and a kind copied as the whole list is refused.
+        const fs::path d = makeTempDir("designer-notes");
+        const std::string reply = "## app.a\nNeeds: (omitted - standalone, app embeds it)\nCheck: x\nSplit: write\n\n## app.b\nNeeds: app.a, (none)\nCheck: x\nSplit: write\n";
+        fake::Engine engine({{"Directive: delivery|stack - \"a single script\"\n\n" + reply}, {"Directive: delivery - \"a single script\"\n\n" + reply}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "make a single script", "--timeout", "30", "--directives"}), 0);
+        CHECK(engine.requestCount() == 2 && engine.requests()[1].last().find("one kind") != std::string::npos);
+        const auto projected = projectDesign(slurp(d / "design.md"));
+        CHECK(projected && projected->leaves.size() == 2 && projected->leaves[0].needs.empty() && projected->leaves[1].needs.size() == 1);
+    }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
         const fs::path d = makeTempDir("planner-design");
         put(d / "design.md", "## wc\n\n## wc.count\nProvides: countWords(text)\nObservable: two words count as 2\nCheck: unit tests\n");

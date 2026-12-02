@@ -84,8 +84,8 @@ std::string slipsIn(const std::string& reply, const std::string& parent, const s
 
 constexpr const char* kSortClauses = R"(
 First sort the request's clauses. A clause that binds the whole deliverable (how it is delivered, the stack, the target browser, the licence) is not a module:
-write it before the first section as one line each, quoting the request's own words:
-Directive: delivery|stack|target|licence - "the clause"
+write it before the first section as one line each, with ONE kind (delivery, stack, target or licence) and the request's own words, for example:
+Directive: delivery - "the words of the request"
 Everything a person can check as behaviour goes down into the modules.)";
 
 std::string lowered(std::string_view text)
@@ -152,18 +152,28 @@ std::vector<Section> childrenIn(const std::string& reply, const std::string& par
         }
         if (!inside || line.starts_with("```") || line.starts_with("Directive:")) continue;   // a directive is the root's alone
         Section& s = out.back();
-        s.text += line + "\n";
         const auto value = [&](std::string_view key) { return line.substr(std::min(line.size(), line.find_first_not_of(' ', key.size()))); };
+        // A Needs line keeps only module ids: a model writes "(none)" or a note there. The section's text is what design.md holds, so it is cleaned too.
+        if (line.starts_with("Needs:")) {
+            std::string list = value("Needs:");
+            std::ranges::replace(list, ',', ' ');
+            std::istringstream words(list);
+            std::string kept;
+            for (std::string w; words >> w;) {
+                while (!w.empty() && (w.back() == '.' || w.back() == ';' || w.back() == '`')) w.pop_back();
+                if (!w.empty() && w.front() == '`') w.erase(0, 1);
+                if (!w.starts_with("app.")) continue;
+                s.needs.push_back(w);
+                kept += (kept.empty() ? "" : ", ") + w;
+            }
+            if (!kept.empty()) s.text += "Needs: " + kept + "\n";
+            continue;
+        }
+        s.text += line + "\n";
         if (line.starts_with("Provides:")) s.provides = value("Provides:");
         else if (line.starts_with("Observable:")) s.observable.push_back(value("Observable:"));
         else if (line.starts_with("Split:")) s.split = value("Split:");
         else if (line.starts_with("Size:")) s.size = std::atoi(value("Size:").c_str());
-        else if (line.starts_with("Needs:")) {
-            std::string list = value("Needs:");
-            std::ranges::replace(list, ',', ' ');
-            std::istringstream words(list);
-            for (std::string w; words >> w;) s.needs.push_back(w);
-        }
     }
     return out;
 }
@@ -218,9 +228,13 @@ int runLlmDesigner(const std::vector<std::string>& args)
             std::vector<std::string> said;
             if (problem.empty() && sortClauses && parent.id == "app") {
                 said = directivesIn(reply->content);
-                for (const auto& d : said)
-                    if (quoteOf(d).empty() || lowered(request).find(lowered(quoteOf(d))) == std::string::npos)
+                for (const auto& d : said) {
+                    const std::string kind = d.substr(0, d.find(' '));
+                    if (kind != "delivery" && kind != "stack" && kind != "target" && kind != "licence")
+                        problem = "the directive `" + d + "` needs one kind: delivery, stack, target or licence, then ` - ` and the quoted words";
+                    else if (quoteOf(d).empty() || lowered(request).find(lowered(quoteOf(d))) == std::string::npos)
                         problem = "the directive `" + d + "` quotes no clause of the request: quote the request's own words, or leave the line out";
+                }
             }
             if (!problem.empty()) children.clear();
             else if (!said.empty()) {
