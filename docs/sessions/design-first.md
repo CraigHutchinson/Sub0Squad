@@ -162,6 +162,10 @@ lands (the change is made in Sub0Canvas first, per this brief's constraints).
 **Provisional:** `Directive` as a root-only fact key; directive kinds (delivery, stack, target, licence); the `directive-cited` override; one document per
 delivery directive; `// #region <id>` / `// #endregion` as the fold marker inside the page's script; fold checks as gate steps (no model call).
 
+**L1 as built (2026-12-02):** `llm-designer --directives` (off by default) sorts at the root, refuses a directive that quotes no clause, shows the directives to
+later calls and divides a child whose reason not to only restates one (`test_planner`). The `Directive:` lines stay prose to `projectDesign`; nothing else reads
+them yet, and the canvas mapping (L2) is not built.
+
 ## 4. The card review (before work starts)
 
 Before the first attempt of each item, `leaf.review` decides one of:

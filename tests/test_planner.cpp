@@ -166,6 +166,31 @@ Split: write
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", unknown.profile(), "--request", "x", "--timeout", "30"}), 0);
         CHECK_EQ(unknown.requestCount(), static_cast<std::size_t>(2));
     }
+    {   // single-script-is-a-directive: a delivery clause is adopted by the root, shown to later calls as decided, and is never a reason not to divide.
+        const std::string root = "Directive: delivery - \"contained within a single script\"\n\n## app.games\nCheck: both play\nSplit: write - the result must be one script\n\n"
+                                 "## app.clock\nCheck: it ticks\nSplit: write - one file is enough; a single widget\n";
+        const std::string games = "## app.games.racer\nCheck: unit tests\nSplit: write\n";
+        const fs::path d = makeTempDir("designer-directive");
+        fake::Engine engine({{root}, {games}});
+        const std::string request = "A browser desktop with games and a clock. The result must be contained within a single script.";
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", request, "--timeout", "30", "--directives"}), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+        if (rq.size() == 2) {
+            CHECK(rq[0].last().find("Directive:") != std::string::npos);
+            CHECK(rq[1].last().find("whole deliverable") != std::string::npos && rq[1].last().find("- delivery") != std::string::npos);
+        }
+        const std::string written = slurp(d / "design.md");
+        const auto first = written.find("Directive: delivery");
+        CHECK(first != std::string::npos && first < written.find("## app.games") && written.find("Directive:", first + 1) == std::string::npos);
+        CHECK(slurp(d / "design-deficiencies.txt").find("app.games: directive-cited") != std::string::npos);
+        CHECK(slurp(d / "design-deficiencies.txt").find("app.clock") == std::string::npos);
+        // A directive that quotes no clause of the request is invented: sent back.
+        const fs::path d2 = makeTempDir("designer-invented");
+        fake::Engine invented({{"Directive: stack - \"must use WebGL\"\n\n## app.one\nCheck: x\nSplit: write\n"}, {"## app.one\nCheck: x\nSplit: write\n"}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", invented.profile(), "--request", request, "--timeout", "30", "--directives"}), 0);
+        CHECK(invented.requestCount() == 2 && invented.requests()[1].last().find("quotes no clause") != std::string::npos);
+    }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
         const fs::path d = makeTempDir("planner-design");
         put(d / "design.md", "## wc\n\n## wc.count\nProvides: countWords(text)\nObservable: two words count as 2\nCheck: unit tests\n");

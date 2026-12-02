@@ -6,6 +6,7 @@
 #include "sub0squad/harness_common.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
@@ -81,6 +82,58 @@ std::string slipsIn(const std::string& reply, const std::string& parent, const s
     return {};
 }
 
+constexpr const char* kSortClauses = R"(
+First sort the request's clauses. A clause that binds the whole deliverable (how it is delivered, the stack, the target browser, the licence) is not a module:
+write it before the first section as one line each, quoting the request's own words:
+Directive: delivery|stack|target|licence - "the clause"
+Everything a person can check as behaviour goes down into the modules.)";
+
+std::string lowered(std::string_view text)
+{
+    std::string out;
+    for (const char c : text) {
+        const char l = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (l != ' ' && l != '\n' && l != '\r' && l != '\t') out += l;
+        else if (!out.empty() && out.back() != ' ') out += ' ';
+    }
+    return out;
+}
+
+/// The `Directive:` lines of a reply, without the key.
+std::vector<std::string> directivesIn(const std::string& reply)
+{
+    std::vector<std::string> out;
+    for (std::size_t start = 0; start < reply.size();) {
+        const auto end = std::min(reply.find('\n', start), reply.size());
+        std::string line = reply.substr(start, end - start);
+        start = end + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.starts_with("Directive:")) out.push_back(line.substr(std::min(line.size(), line.find_first_not_of(' ', 10))));
+    }
+    return out;
+}
+
+std::string quoteOf(const std::string& directive)
+{
+    const auto open = directive.find('"'), close = directive.rfind('"');
+    return open == std::string::npos || close <= open ? std::string{} : directive.substr(open + 1, close - open - 1);
+}
+
+/// Whether a reason for not dividing only restates a directive: it holds two meaningful words of the quoted clause in a row, or names the one-file delivery.
+bool citesDirective(const std::string& reason, const std::vector<std::string>& directives)
+{
+    const std::string r = lowered(reason);
+    for (const auto& d : directives) {
+        std::istringstream words(lowered(quoteOf(d)));
+        for (std::string before, w; words >> w; before = w)
+            if (before.size() >= 4 && w.size() >= 4 && r.find(before + " " + w) != std::string::npos) return true;   // "a single" says nothing
+        if (d.starts_with("delivery"))
+            for (const char* said : {"single file", "single-file", "single script", "single-script", "one script", "single page", "single html"})
+                if (r.find(said) != std::string::npos) return true;
+    }
+    return false;
+}
+
 /// The `## id` sections of a reply that are direct children of `parent`; anything else is chatter.
 std::vector<Section> childrenIn(const std::string& reply, const std::string& parent)
 {
@@ -97,7 +150,7 @@ std::vector<Section> childrenIn(const std::string& reply, const std::string& par
             if (inside) out.push_back({.id = id, .text = line + "\n", .provides = {}, .split = {}, .observable = {}, .needs = {}, .size = 0});
             continue;
         }
-        if (!inside || line.starts_with("```")) continue;
+        if (!inside || line.starts_with("```") || line.starts_with("Directive:")) continue;   // a directive is the root's alone
         Section& s = out.back();
         s.text += line + "\n";
         const auto value = [&](std::string_view key) { return line.substr(std::min(line.size(), line.find_first_not_of(' ', key.size()))); };
@@ -126,6 +179,8 @@ int runLlmDesigner(const std::vector<std::string>& args)
     auto engine = EngineProfile::parse(arg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-designer: %s\n", engine.error().c_str()); return 64; }
     const DesignLimits limits;
+    const bool sortClauses = std::ranges::find(args, "--directives") != args.end();
+    std::vector<std::string> directives;
     const int maxCalls = std::atoi(arg(args, "max-calls", "24").c_str());
     const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
     const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
@@ -144,6 +199,11 @@ int runLlmDesigner(const std::vector<std::string>& args)
         for (int attempt = 0; attempt < 2 && children.empty() && calls < maxCalls; ++attempt) {
             events::progress(calls, maxCalls, "designing " + parent.id);
             std::string user = "Request: " + request + "\n\nDivide this module into its children:\n" + parent.text;
+            if (sortClauses && parent.id == "app") user += kSortClauses;
+            if (!directives.empty()) {
+                user += "\nDecided for the whole deliverable; never a reason to divide or not to divide:\n";
+                for (const auto& d : directives) user += "- " + d + "\n";
+            }
             if (!problem.empty()) user += "\nYour last reply was refused: " + problem + "\n";
             ++calls;
             const auto reply = chatCompleteMessages(*engine, {{"system", kSystem}, {"user", user}}, maxTokens, timeoutSec, {});
@@ -155,7 +215,20 @@ int runLlmDesigner(const std::vector<std::string>& args)
                 if (!parent.provides.empty() && c.provides == parent.provides && c.observable == parent.observable)
                     problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
             if (problem.empty()) problem = slipsIn(reply->content, parent.id, children, known);
+            std::vector<std::string> said;
+            if (problem.empty() && sortClauses && parent.id == "app") {
+                said = directivesIn(reply->content);
+                for (const auto& d : said)
+                    if (quoteOf(d).empty() || lowered(request).find(lowered(quoteOf(d))) == std::string::npos)
+                        problem = "the directive `" + d + "` quotes no clause of the request: quote the request's own words, or leave the line out";
+            }
             if (!problem.empty()) children.clear();
+            else if (!said.empty()) {
+                directives = std::move(said);
+                std::string lines;
+                for (const auto& d : directives) lines += "Directive: " + d + "\n";
+                design.insert(design.size() - 1, lines);   // inside the root's section: nothing follows it yet
+            }
         }
         if (children.empty()) {
             if (calls >= maxCalls && parent.id != "app") {
@@ -168,7 +241,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
         for (const auto& c : children) {
             design += c.text + "\n";
             known.insert(c.id);
-            const bool divides = c.split.starts_with("divide") || c.size > limits.divideAt;
+            const bool cited = c.split.starts_with("write") && citesDirective(c.split, directives);
+            if (cited) deficiencies.push_back(c.id + ": directive-cited: its reason not to divide only restated a directive");
+            const bool divides = cited || c.split.starts_with("divide") || c.size > limits.divideAt;
             if (!divides) continue;
             if (std::ranges::count(c.id, '.') >= limits.maxDepth) deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", c.id, limits.maxDepth));
             else toDivide.push_back(c);
