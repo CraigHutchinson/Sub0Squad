@@ -1,5 +1,6 @@
 #include "sub0squad/orchestration_layer.hpp"
 
+#include "json_util.hpp"
 #include "sub0squad/event_log.hpp"
 
 #include <fstream>
@@ -70,6 +71,17 @@ std::vector<sub0canvas::LayerItem> readOrchestrationLayer(const std::filesystem:
     std::vector<sub0canvas::LayerItem> out;
     for (const auto* held : store.items(query)) out.push_back(held->item);
     return out;
+}
+
+std::string orchestrationJson(const std::filesystem::path& file)
+{
+    std::error_code ec;
+    json::Writer w;
+    w.beginObject().kvBool("present", std::filesystem::exists(file, ec)).key("items").beginArray();
+    for (const auto& item : readOrchestrationLayer(file))
+        w.beginObject().kv("key", item.key).kv("kind", item.kind).kv("title", item.title).kv("detail", item.detail).endObject();
+    w.endArray().endObject();
+    return w.take();
 }
 
 }  // namespace sub0squad

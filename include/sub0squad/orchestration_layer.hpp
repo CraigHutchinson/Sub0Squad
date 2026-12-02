@@ -24,4 +24,8 @@ namespace sub0squad {
 /// title, detail) in first-put order. Empty when the file is missing or is not a canvas-events-1 file. An item the producer no longer offers reads as done, as the store says.
 [[nodiscard]] std::vector<sub0canvas::LayerItem> readOrchestrationLayer(const std::filesystem::path& file);
 
+/// The layer as the portal serves it (`/api/orchestration`): `{"present":true|false,"items":[{"key","kind","title","detail"}]}`. `present` is false when the file does
+/// not exist (the daemon was not run with `SUB0SQUAD_STORE=1`, or has not been asked for status yet): the page then falls back to the status record.
+[[nodiscard]] std::string orchestrationJson(const std::filesystem::path& file);
+
 }  // namespace sub0squad

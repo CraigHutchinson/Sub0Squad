@@ -3,6 +3,7 @@
 #include "check.hpp"
 #include "portal_impl.hpp"
 #include "portal_work.hpp"
+#include "sub0squad/orchestration_layer.hpp"
 #include "sub0platform/proc.hpp"
 
 #include <fstream>
@@ -77,6 +78,11 @@ int main()
         CHECK(readWorkReport(config, "gate").find("t0-gate-1") != std::string::npos);
         std::error_code ec;
         fs::remove_all(home, ec);
+    }
+    {   // /api/orchestration: absent file -> present:false and no items; a written layer -> its items
+        const std::filesystem::path none = std::filesystem::temp_directory_path() / "sub0squad-portal-orch-none.ndjson";
+        std::filesystem::remove(none);
+        CHECK_EQ(sub0squad::orchestrationJson(none), std::string("{\"present\":false,\"items\":[]}"));
     }
     CHECK_EQ(engineProbeStatus(true, 200), std::string("ok"));
     CHECK_EQ(engineProbeStatus(true, 404), std::string("not-reported"));   // GW9: an engine answering 404 on /slots is up, not unreachable
