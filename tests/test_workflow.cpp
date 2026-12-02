@@ -223,6 +223,23 @@ int main()
         acts = s.step();
         CHECK(acts.size() == 1 && acts[0].finalState == WorkflowState::cancelled);
     }
+    { // GW26 (10): cancelled while the integrator runs, the status says integration HAD started (a stage whose job exists is active, not waiting).
+        SCENARIO("cancel-during-integration");
+        Sim s = startSim(2, FrontierMode::off, false);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        for (int guard = 0; guard < 20; ++guard) {
+            const auto acts = s.step();
+            bool integrating = false;
+            for (const auto& a : acts) integrating = integrating || (a.kind == WorkflowAction::Kind::startJob && a.job.role == "integrator");
+            const auto ids = s.run(acts);
+            if (integrating) break;   // the integrator job now exists and is running
+            for (const auto& id : ids) s.finishJob(id, JobState::succeeded);
+        }
+        s.feed("workflowCancelRequested", wfbody::cancelRequested("w-000001"));
+        std::string stages;
+        for (const auto& st : stageStatuses(*s.wfs.find("w-000001"), s.jobs)) stages += (stages.empty() ? "" : " ") + st.name + "=" + st.state;
+        CHECK_EQ(stages, std::string("plan=done build=done integrate=active"));   // the status says integration had started when the cancel came
+    }
     { // Row 45 through the engine: on the C++ platform a spent developer item gets a `sections` decision and its next attempt IS the fork executor.
         SCENARIO("sections-on-cpp");
         Sim s;
