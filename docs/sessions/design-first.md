@@ -260,6 +260,15 @@ refused naming the edit in the way (`lib/include/sub0canvas/canvas.hpp:4`, `:59-
 a note on the owner's region (`claims.hpp:136`) or a `PROPOSE` (5.1). Other regions are shown folded to their `Provides`; core is shown as its interfaces.
 Inside its region a job may still fork its functions as sections.
 
+**One file, folded (owner, 2026-12-02).** A job does not get a narrow window: it sees the **whole file** with what is out of its scope folded, and it may
+unfold anything it needs, such as common code held by another region or block. Reading is never limited by ownership; only writing is. This is why an item names
+its part in a separate `region` field and keeps the real path in `files`: every view, and the viewer, still see one coherent file. Today `sectionView`
+(Sub0Canvas `outline.hpp`) gives the whole file with function bodies folded and named ones open; folding a whole marker region to its `Provides` is **not built**.
+
+**Volatile regions (owner, 2026-12-02; recorded, not needed yet).** A temporary region that is not written into the text, anchored to a line range, including
+one inside a function, would let work be split over existing code more freely than markers or functions allow. Sub0Canvas has no such thing: a claim names an
+item, a block, a file or a marker region. It is recorded in Sub0Canvas `docs/BACKLOG.md`.
+
 **What `src/fork.cpp` already does:** a skeleton of `@@` stubs passes the partial compile check and becomes revision 1 (`:1-4`, `:640`); one session per
 function, side by side up to the idle slots (`:5-6`, `:696`); commits against the revision shown, rebased, conflicts counted (`:784-789`); a commit is refused
 only for errors inside its own function (`:792-795`); no committed function may be lost in the merge (`:229-244`, `:943-948`); compile errors go to the owner
@@ -300,6 +309,10 @@ the region and holder a failing function belongs to (`test_design`); nothing cal
 **A1 as built (2026-12-02):** `llm-designer --core` (off by default) asks for `app.core` first and sends back a root without it, a function offered by two
 sibling modules, and a core that needs a feature (`test_planner`). Two modules in different subtrees offering one name are not seen, and a feature card does
 not yet show the core's interfaces.
+
+**Plan items and regions (2026-12-02):** a plan item may name a `region`; with `SUB0SQUAD_CANVAS_TARGET=1` two items may list one file when their regions do
+not nest (`test_plan`). Chosen over region names inside `files`, which every reader of paths would have had to learn. Nothing merges the items' outputs yet, so
+the switch is not for a real run.
 
 ## 4. The card review (before work starts)
 

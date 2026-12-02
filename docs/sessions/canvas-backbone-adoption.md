@@ -184,6 +184,10 @@ Only after these pass is assembly considered again, then L5 of the fixture ladde
 | S4, a section that parses but throws when run | **finding** | with the tester's tests reading the page as text, the page passes its gate and holds `throw new Error('the counter exploded')` before any person opens it: the web gate never runs the script | Sub0Squad web harness (gate) and the tester's guidance: a test that runs the inline script on the fake DOM (`tests/data/ladder/page-run.test.mjs`) finds it |
 | S4, the same fault where a test runs the script | passes | the failing tests carry the message; the fork routes by message (`routedByMessage`) to the section whose text produces it, and tells that section so; one assembly round; the page is then right. `reset` is asked as well, only because the failing test's title says "reset" (the by-name rule of round 0), not because of the fault | none |
 
+**Next for several writers (2026-12-02):** [many-writers-after-backbone.md](many-writers-after-backbone.md). Rung S3 and design-first's M1 wait for steps
+K0 to K4: region folds in a full-file view (Sub0Canvas), one run store, the run document held by the daemon, acceptance as a revision of it, and faults routed
+to regions. Each step has its test and switch there.
+
 **Push-back from the planner** (GW22) is separate from the file question and part of "every flow is two-way": a planner that cannot meet a requirement says which,
 why and what it proposes; the owner answers; nothing is dropped without a record.
 

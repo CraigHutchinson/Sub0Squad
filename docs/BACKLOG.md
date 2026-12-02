@@ -495,6 +495,16 @@ The queue, with hypotheses, arms, measures and commands, is [EXPERIMENTS.md](EXP
 - Blocks 7 to 10: section integration seams, division, golden decision logs, process as data as a block.
 - The fork executor inside a workflow through the daemon (`llm-fork --agent-exit 1` as the agent job) has no test.
 
+**Tier 0 proving for the design-first parts** (owner, 2026-12-02: "mark follow up for T0 gate proving tests for the new aspects"). All of these are proven only
+by model-free tests, and none has a T0 case. Each needs a seeded case with an independently checkable outcome, run beside the current gate, which stays frozen
+until a case is calibrated and promoted:
+- [ ] a worker edits its own region in the whole file, folded elsewhere, and reads common code it needs from another region;
+- [ ] a write outside the region is refused and the worker recovers (a note or a proposal, not a retry loop);
+- [ ] two workers write one file side by side with nothing lost (needs M1);
+- [ ] a test failure reaches the region that owns the function (needs M1);
+- [ ] the designer divides a request: core first, no name offered twice, both games divided (`--core`, `--directives`);
+- [ ] a developer cannot drop an accepted test without a decision (`--ratchet`).
+
 **Tier 0 layers** ([T0_LAYERS.md](T0_LAYERS.md), design 2026-11-18: the T0 cases as a tree, quick / release / dig-down modes)
 - The tree report, shadow tier sets and scoped runner are implemented. The three new composites passed model-free seed and positive controls. Run their live calibration before deciding whether to promote them or change `GATE`. [Migration](T0_LAYERS.md#5-migration-with-no-behaviour-change-until-switched).
 - A failing composite reported as blocked by its failing requirements, not as a failure of its own (2026-11-18: wrong-approach fails while write-engine

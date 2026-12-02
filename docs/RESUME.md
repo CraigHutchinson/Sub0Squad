@@ -67,6 +67,10 @@ so a real run is unchanged.**
 the web harness's plan check, fork sections inside a region, and `test_workflow` scenario `three-leaves-one-page`. After it: S1 scoping, P1 prompt lineage,
 D3 card review, the rest of D4, D5 push-back on tests, D6 rounds after green, and the rating kit.
 
+**Resequenced (owner, 2026-12-02: many writers may wait for the backbone):** [sessions/many-writers-after-backbone.md](sessions/many-writers-after-backbone.md).
+M1 is not built on the file harness; backbone steps K0 to K4 (region folds, one run store, the run document held by the daemon, acceptance as a revision, faults
+to regions) land first. R1, S1, P1, A1's rest, D3 to D6 and the rating kit go ahead. Six owner choices are open there, each with a default.
+
 ## 4. Priority order for the next session
 
 **The browser OS request, from the next run on (owner, 2026-12-01):** the "Bijan Browser OS v2.7" prompt, kept word for word in
