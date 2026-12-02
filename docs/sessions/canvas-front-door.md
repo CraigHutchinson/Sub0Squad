@@ -553,7 +553,7 @@ is changing: start after it lands and rebase.
 | 3 | Yes: start F1 now |
 | 4 | One identity space per run is the target; per attempt until then |
 | 5 | On by default, local (not the recommendation); still never logged or sent to a remote viewer |
-| 6 | Squad's own extension may run script in the shell (not the recommendation); other extensions stay data. How the command token is protected from it is to be designed before the first such script |
+| 6 | Squad's own extension may run script in the shell (not the recommendation); other extensions stay data. Accepted for development convenience (owner, later the same day). Later: isolation and security so third-party and user extensions can run script, and ideally the harness workflow extending itself with agent-written tools (Sub0Canvas backlog item 21) |
 | 7 | No |
 
 ## 12. Technical choices to settle early
