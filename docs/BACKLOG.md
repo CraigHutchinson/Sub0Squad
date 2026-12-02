@@ -100,6 +100,7 @@ opens or the run ends; starts and retries are not reported. It prints the milest
 Exit 0 progress, 1 run ended, 2 usage or unknown workflow, 3 daemon down (after `--grace`, default 300 s), 124 nothing new. **First slice**, test seen failing
 first: a scripted run with two items gives two watch calls, each reporting one acceptance, and a stopped daemon gives exit 3. In the same change `project wait`
 exits 3 when the daemon is down: today it ignores that and polls the journal until its timeout. It can land beside the canvas store work, which stays first.
+(Done 2026-12-02: `project wait` exits 3 after about 3 s without a daemon. The watch itself is not built.)
 Once run state is on the store, the same contract reads a canvas subscription (Sub0Canvas backlog item 23).
 
 Other unfinished command-line work: `metrics`, `process mends`, `--json` on `project wait`, a workflow resume verb, and agents raising inbox requests.

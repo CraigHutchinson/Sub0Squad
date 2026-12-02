@@ -480,6 +480,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         int timeout = 0;
         for (int i = 2; i + 1 < argc; ++i) if (std::string_view{argv[i]} == "--timeout") timeout = std::atoi(argv[i + 1]);
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout > 0 ? timeout : 1 << 20);
+        int offlinePolls = 0;
         for (;;) {
             bool offline = false;
             const std::string text = workflowStatusAnyway(paths, id, offline);
@@ -491,6 +492,12 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
                 for (const auto& k : knownWorkflowIds(workflowStatusAnyway(paths, "", allOffline))) known += (known.empty() ? "" : ", ") + k;
                 std::fprintf(stderr, "unknown workflow '%s': the known ones are %s\n", id.c_str(), known.empty() ? "none" : known.c_str());
                 return 2;
+            }
+            // Without a daemon nothing moves it. A few polls first, so a daemon being restarted is not reported as gone.
+            offlinePolls = offline ? offlinePolls + 1 : 0;
+            if (offlinePolls >= 10) {
+                std::fprintf(stderr, "the daemon is not running: workflow %s cannot move until `sub0squad up` (its last state is in `project status %s`)\n", id.c_str(), id.c_str());
+                return 3;
             }
             if (std::chrono::steady_clock::now() >= deadline) { std::fprintf(stderr, "timed out waiting for the workflow (it keeps running)\n"); return 124; }
             std::this_thread::sleep_for(std::chrono::milliseconds(300));

@@ -146,6 +146,13 @@ int main(int, char** argv)
         sleepMs(1500);
         sq.killDaemon();
         sleepMs(400);
+        {   // With the daemon gone a running workflow cannot move: `project wait` says so (exit 3), where it used to poll the journal until its timeout.
+            const auto began = std::chrono::steady_clock::now();
+            const Result down = sq.cli({"project", "wait", wf, "--timeout", "60"}, true);
+            CHECK_EQ(down.exitCode, 3);
+            CHECK(down.out.find("daemon is not running") != std::string::npos && down.out.find(wf) != std::string::npos);
+            CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(20));
+        }
         sq.startDaemon(4);
         CHECK(waitWorkflow(sq, wf, "succeeded"));
         const std::string s = wfStatus(sq, wf);
