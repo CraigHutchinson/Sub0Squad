@@ -209,6 +209,14 @@ int main()
             CHECK(checkWebPlanScaffold(modules->toJson()).find("does not parse") != std::string::npos);
             modules->scaffold = {{"src/app.js", "export function start() {}\n"}};
             CHECK_EQ(checkWebPlanScaffold(modules->toJson()), std::string{});
+            auto blind = *modules;   // the page and its module in two items, the page not depending on the module's
+            blind.items[1].files = {"index.html"};
+            blind.items.push_back(blind.items[1]);
+            blind.items[2].id = "dev-app";
+            blind.items[2].files = {"src/app.js"};
+            CHECK(checkWebPlanScaffold(blind.toJson()).find("does not depend on item 'dev-app'") != std::string::npos);
+            blind.items[1].deps.push_back("dev-app");
+            CHECK_EQ(checkWebPlanScaffold(blind.toJson()), std::string{});
         }
         {   // local2: the page passed its gate with forward declarations in its script, which no browser parses; the gate reads the script, not only the text.
             const fs::path pages = fs::temp_directory_path() / "s0q-page-syntax";
@@ -239,8 +247,18 @@ int main()
             CHECK(one.find("importmap") != std::string::npos && one.find("s0q/src/b.js") != std::string::npos && one.find("color: red") != std::string::npos);
             CHECK(one.find("./src/a.js") == std::string::npos && one.find("href=\"style.css\"") == std::string::npos);
         }
-        // A script that reads a local file cannot work from disk: the integration says so.
-        CHECK(integrate("<!doctype html><title>os</title><script>fetch('style.css');</script>\n") != 0);
+        // A script that reads a local file cannot work from disk: the page is delivered as a served site instead.
+        CHECK_EQ(integrate("<!doctype html><title>os</title><script>fetch('style.css');</script>\n"), 0);
+        {   // defer keeps its meaning only on a script with a src.
+            const fs::path d = makeTempDir("platform-web-defer");
+            put(d / "plan.json", planJson);
+            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><script defer src=\"late.js\"></script>\n");
+            put(d / "items" / "dev-page" / "accepted" / "late.js", "document.title = 'late';\n");
+            CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+            CHECK(slurp(d / "project" / "standalone.html").find("<script defer src=\"data:text/javascript;base64,") != std::string::npos);
+        }
+        CHECK(integrate("<!doctype html><title>os</title><script type=\"module\">\nimport { x } from './gone.js';\n</script>\n") != 0);   // nothing provides it
         // Local files that exist are fine; other sites, anchors and data: URLs are not this server's to answer.
         CHECK_EQ(integrate("<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><a href=\"https://example.com/\">x</a><a href=\"#top\">t</a><img src=\"data:,\">\n"), 0);
         CHECK(integrate("<!doctype html><title>os</title><script type=\"module\" src=\"src/missing.js\"></script>\n") != 0);   // loads a file nobody wrote

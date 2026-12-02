@@ -221,6 +221,34 @@ std::string checkWebPlanScaffold(const std::string& planJson)
         missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
                    "tester item; the tests read index.html as text) that depends on the modules it loads; when the request asks for a single file, one item writes "
                    "all of index.html with its CSS and script embedded, and it loads no module\n";
+    // A developer item is written with sight of what it depends on only: one that wires modules without depending on their items writes them blind.
+    // The page depends on every module's item; any other item on those its card says it imports from.
+    const auto reaches = [&](const WorkItem& from, const std::string& id) {
+        std::vector<std::string> todo = from.deps;
+        for (std::size_t n = 0; n < todo.size(); ++n) {
+            if (todo[n] == id) return true;
+            for (const auto& i : plan->items) {
+                if (i.id != todo[n]) continue;
+                for (const auto& d : i.deps)
+                    if (std::find(todo.begin(), todo.end(), d) == todo.end()) todo.push_back(d);
+            }
+        }
+        return false;
+    };
+    for (const auto& item : plan->items) {
+        if (item.persona != "developer") continue;
+        const bool wiresAll = std::find(item.files.begin(), item.files.end(), "index.html") != item.files.end();
+        const std::string card = item.card.context + "\n" + item.card.contract;
+        for (const auto& other : plan->items) {
+            if (other.id == item.id || other.persona != "developer") continue;
+            for (const auto& file : other.files) {
+                if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
+                const bool named = card.find("from " + file) != std::string::npos || card.find("from '" + file) != std::string::npos || card.find("from './" + file) != std::string::npos;
+                if ((wiresAll || named) && !reaches(item, other.id))
+                    missing += "item '" + item.id + "' loads '" + file + "' but does not depend on item '" + other.id + "': add it to deps\n";
+            }
+        }
+    }
     if (!missing.empty() || plan->scaffold.empty()) return missing;
     std::error_code ec;
     const fs::path ws = fs::temp_directory_path(ec) / ("s0q-web-scaffold-" + std::to_string(sub0platform::currentProcess()) + "-" + std::to_string(reinterpret_cast<std::uintptr_t>(&planJson)));
@@ -325,9 +353,11 @@ const resolve = (ref, from) => { const p = ref.split(/[?#]/)[0]; return posix.no
 const exists = (f) => !f.startsWith('..') && existsSync(f) && statSync(f).isFile();
 const map = {};
 const bad = [];
-// What no assembly can carry: a page opened from disk may not read a local file from script.
-const reads = (code, from) => { for (const m of code.matchAll(/\b(fetch|new\s+(?:Shared)?Worker)\s*\(\s*(['"])([^'"\n]+)\2/g)) if (isLocal(m[3])) bad.push(from + ' reads the local file ' + m[3] + ' from script'); };
-const rewrite = (code, from) => (reads(code, from), code).replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\2/g, (all, lead, q, ref) => {
+// What no assembly can carry: a page opened from disk may not read a local file from script. Such a page is still a good served page.
+const served = [];
+const reads = (code, from) => { for (const m of code.matchAll(/\b(fetch|new\s+(?:Shared)?Worker)\s*\(\s*(['"])([^'"\n]+)\2/g)) if (isLocal(m[3])) served.push(from + ' reads the local file ' + m[3] + ' from script'); };
+const missing = (code, from) => { for (const m of code.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"](\.{0,2}\/[^'"]+)['"]/gm)) if (!exists(resolve(m[1], from))) bad.push(from + ' imports ' + m[1] + ', which no file provides'); };
+const rewrite = (code, from) => (reads(code, from), missing(code, from), code).replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\2/g, (all, lead, q, ref) => {
   const f = resolve(ref, from);
   if (!exists(f)) return all;
   load(f);
@@ -357,6 +387,8 @@ html = html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (all, open, 
     if (!exists(f)) return all;
     if (module) { load(f); return '<script type="module">import "s0q/' + f + '";' + close; }
     reads(readFileSync(f, 'utf8'), f);
+    // An inline script ignores defer and async, so one that has either keeps its src, as a data: URL.
+    if (/\s(defer|async)(\s|=|>|\/)/i.test(open)) return open.replace(/(\ssrc\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/i, (a, lead) => lead + '"data:text/javascript;base64,' + readFileSync(f).toString('base64') + '"') + close;
     return '<script>\n' + readFileSync(f, 'utf8').replace(/<\/script/gi, '<\\/script') + '\n' + close;
   }
   if (module) return open + rewrite(body, 'index.html') + close;
@@ -369,11 +401,14 @@ if (Object.keys(map).length) {
   html = html.slice(0, at) + tag + html.slice(at);
 }
 if (bad.length) { console.log(bad.join('; ')); process.exit(1); }
+if (served.length) { console.log(served.join('; ')); process.exit(2); }
 writeFileSync('standalone.html', html);
 console.log('assembled ' + Object.keys(map).length + ' module(s)');
 )JS";
     const Cmd oneFile = run({"node", "--input-type=module", "-e", assemble}, project, 30);
-    if (oneFile.exitCode != 0) { std::printf("INTEGRATION FAIL: the page cannot open from disk as one file: %s\n", oneFile.output.substr(0, 500).c_str()); return 1; }
+    const bool servedOnly = oneFile.exitCode == 2;   // it reads local files from script: delivered as a served site, with a warning
+    if (servedOnly) std::printf("WARNING: no single file, the page must be served: %s\n", oneFile.output.substr(0, 500).c_str());
+    else if (oneFile.exitCode != 0) { std::printf("INTEGRATION FAIL: the page cannot open from disk as one file: %s\n", oneFile.output.substr(0, 500).c_str()); return 1; }
     events::progress(3, 3, "integrated");
     // The deliverables manifest and the final report: what the run produced and how to open it. The web harness decides by rule (the page,
     // the source tree, the report); other harnesses will have a reporter step decide (WORK_GRAPH.md section 12 (archived: docs/ARCHIVE.md)).
@@ -387,7 +422,9 @@ console.log('assembled ' + Object.keys(map).length + ' module(s)');
             for (std::size_t i = 0; i < it.files.size(); ++i) md += (i ? ", " : "") + it.files[i];
             md += " |\n";
         }
-        md += "\n## Verification\n\n" + std::to_string(tap.pass) + " tests passed over the merged project; the page and its modules were fetched from the static server.\n\n## Run it\n\nOpen `project/standalone.html` in a browser (one file, no server), or serve the sources:\n\n```sh\ncd project\nnode --test tests/*.test.mjs\nnode serve.mjs 8080   # then open http://127.0.0.1:8080\n```\n";
+        md += "\n## Verification\n\n" + std::to_string(tap.pass) + " tests passed over the merged project; the page and its modules were fetched from the static server.\n\n## Run it\n\n";
+        md += servedOnly ? "This page reads local files from script, so it cannot open from disk as one file. Serve it:" : "Open `project/standalone.html` in a browser (one file, no server), or serve the sources:";
+        md += "\n\n```sh\ncd project\nnode --test tests/*.test.mjs\nnode serve.mjs 8080   # then open http://127.0.0.1:8080\n```\n";
         {   // Quality (advisory): duplicated blocks, helpers declared twice, long functions. Never a gate; findings go into the report and qa.txt for the next iteration.
             const std::string q = qaText(qaScan(project / "src"));
             writeFile(dir / "qa.txt", q);
@@ -398,7 +435,7 @@ console.log('assembled ' + Object.keys(map).length + ' module(s)');
         writeFile(dir / "report.md", md);
         json::Writer w;
         w.beginObject().kv("schema", "deliverables-1").kv("summary", "all " + std::to_string(plan->items.size()) + " items accepted; " + std::to_string(tap.pass) + " tests pass").key("items").beginArray();
-        w.beginObject().kv("id", "page").kv("kind", "web-page").kv("title", "The page").kv("path", "project/standalone.html").kv("open", "file").kv("run", "cd project && node serve.mjs 8080").endObject();
+        w.beginObject().kv("id", "page").kv("kind", "web-page").kv("title", "The page").kv("path", servedOnly ? "project/index.html" : "project/standalone.html").kv("open", servedOnly ? "site" : "file").kv("run", "cd project && node serve.mjs 8080").endObject();
         w.beginObject().kv("id", "report").kv("kind", "report").kv("title", "Final report").kv("path", "report.md").kv("open", "file").endObject();
         w.beginObject().kv("id", "source").kv("kind", "source-tree").kv("title", "Project sources (" + std::to_string(files.size()) + " files)").kv("path", "project/").kv("open", "tree").endObject();
         w.endArray().endObject();
