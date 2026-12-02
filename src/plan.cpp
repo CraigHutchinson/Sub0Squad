@@ -4,6 +4,7 @@
 #include "json_util.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <set>
 
@@ -39,6 +40,7 @@ std::string Plan::toJson() const
         w.key("gate").beginObject().kv("kind", it.gate.kind).kv("minTests", it.gate.minTests).kvBool("mustFailOnStub", it.gate.mustFailOnStub);
         w.key("tests").beginArray(); for (const auto& x : it.gate.tests) w.str(x); w.endArray();
         w.endObject();
+        if (!it.region.empty()) w.kv("region", it.region);   // written only when present: other plans keep their bytes
         w.key("files").beginArray();
         for (const auto& f : it.files) w.str(f);
         w.endArray().key("deps").beginArray();
@@ -167,6 +169,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                                 }
                             }
                             else if (gk == "files") readStrings(gv.value(), it.files);
+                            else if (gk == "region") it.region = json::toString(gv);
                             else if (gk == "deps") readStrings(gv.value(), it.deps);
                         }
                         plan.items.push_back(std::move(it));
@@ -201,7 +204,10 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
         }
     }
     std::set<std::string> ids;
-    std::map<std::string, std::string> fileOwner;
+    std::map<std::string, std::vector<const WorkItem*>> fileOwner;
+    const char* canvasTarget = std::getenv("SUB0SQUAD_CANVAS_TARGET");
+    const bool regionsShare = canvasTarget && std::string_view{canvasTarget} == "1";
+    const auto holds = [](const std::string& outer, const std::string& inner) { return inner == outer || inner.starts_with(outer + "."); };
     for (const auto& it : plan.items) {
         if (!validId(it.id)) return std::unexpected("invalid item id '" + it.id + "'");
         if (!ids.insert(it.id).second) return std::unexpected("duplicate item id '" + it.id + "'");
@@ -224,8 +230,14 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
                 if (it.persona == "tester" && !isTest) return std::unexpected("item '" + it.id + "': a tester may only write under tests/, not '" + f + "'");
                 if (it.persona == "developer" && isTest) return std::unexpected("item '" + it.id + "': a developer may not write tests ('" + f + "')");
             }
-            auto [pos, fresh] = fileOwner.emplace(f, it.id);
-            if (!fresh) return std::unexpected("items '" + pos->second + "' and '" + it.id + "' both edit '" + f + "' (editable sets must be disjoint)");
+            auto& owners = fileOwner[f];
+            for (const WorkItem* other : owners) {
+                const std::string both = "items '" + other->id + "' and '" + it.id + "' both edit '" + f + "'";
+                if (!regionsShare || it.region.empty() || other->region.empty()) return std::unexpected(both + " (editable sets must be disjoint)");
+                if (holds(other->region, it.region) || holds(it.region, other->region))
+                    return std::unexpected(both + " and region '" + it.region + "' overlaps region '" + other->region + "'");
+            }
+            owners.push_back(&it);
         }
     }
     {   // the author's acceptance tests: under tests/ (never the harness's helpers), and no item may edit what grades it
@@ -238,7 +250,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
             if (f.content.empty() || f.content.size() > 16384) return std::unexpected("given: '" + f.path + "' must be 1 to 16384 bytes");
             if (!seen.insert(f.path).second) return std::unexpected("given: '" + f.path + "' is listed twice");
             if (const auto owner = fileOwner.find(f.path); owner != fileOwner.end())
-                return std::unexpected("given: '" + f.path + "' is the plan author's test, but item '" + owner->second + "' would edit it");
+                return std::unexpected("given: '" + f.path + "' is the plan author's test, but item '" + owner->second.front()->id + "' would edit it");
         }
     }
     for (const auto& it : plan.items)

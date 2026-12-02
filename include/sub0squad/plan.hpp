@@ -44,6 +44,9 @@ struct WorkItem
     std::string persona = "developer";  ///< developer | tester (reviewer is reserved)
     WorkCard card{};
     GateSpec gate{};
+    /// The part of its files this item owns, a dotted region name (docs/sessions/design-first.md 3.8); empty: the whole files. Two items may list one file only
+    /// when both name regions and neither region holds the other, and only with SUB0SQUAD_CANVAS_TARGET=1: nothing merges their outputs yet.
+    std::string region{};
 };
 
 /// A file the PLAN supplies to every workspace: the project's own interface (a header, the stubs of what developers will write). The harness keeps the

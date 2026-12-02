@@ -32,6 +32,31 @@ int main()
         CHECK(!Plan::fromJson(odd.toJson()).has_value());
         CHECK(Plan::fromJson(makePlan().toJson()).has_value());
     }
+    {   // Items may own regions of one file, only under the canvas-target switch and only when the regions do not nest.
+        const auto setSwitch = [](const char* v) {
+#ifdef _WIN32
+            _putenv_s("SUB0SQUAD_CANVAS_TARGET", v);
+#else
+            setenv("SUB0SQUAD_CANVAS_TARGET", v, 1);
+#endif
+        };
+        Plan p = makePlan();
+        p.items[1].files = {"index.html"};
+        p.items[2].files = {"index.html"};
+        p.items[1].persona = p.items[2].persona = "developer";
+        p.items[1].region = "app.core";
+        p.items[2].region = "app.games";
+        CHECK(!Plan::fromJson(p.toJson()).has_value());   // off by default: a run would overwrite one item's page with the other's
+        setSwitch("1");
+        const auto shared = Plan::fromJson(p.toJson());
+        CHECK(shared && shared->items[1].region == "app.core" && shared->items[2].region == "app.games");
+        p.items[2].region = "app.core.loop";
+        const auto nested = Plan::fromJson(p.toJson());
+        CHECK(!nested && nested.error().find("app.core.loop") != std::string::npos);
+        p.items[2].region.clear();
+        CHECK(!Plan::fromJson(p.toJson()).has_value());   // an item without a region owns the whole file
+        setSwitch("");
+    }
     { // plan validation
         CHECK(Plan::fromJson(makePlan().toJson()).has_value());
         Plan dup = makePlan(); dup.items[2].files = {"src/calc.js"};
