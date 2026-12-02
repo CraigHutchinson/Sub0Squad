@@ -13,19 +13,26 @@ namespace sub0squad {
 
 namespace {
 
+/// A file's text, "" when it is missing or empty (the status readers below treat both as "no record").
+std::string fileText(const std::filesystem::path& file)
+{
+    std::ifstream in(file, std::ios::binary);
+    std::stringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
 /// What a fork attempt's `fork.json` says in numbers (GW26 item 2: the run reported no counts of sections): how many sections there were and how many were
 /// committed, refused turns, concerns, why it stopped. "" when the attempt has no fork record (it was not a fork attempt, or has not written it yet).
 std::string forkSummaryJson(const std::filesystem::path& attemptDir)
 {
-    std::ifstream in(attemptDir / "fork.json", std::ios::binary);
-    if (!in) return {};
-    std::stringstream text;
-    text << in.rdbuf();
+    const std::string text = fileText(attemptDir / "fork.json");
+    if (text.empty()) return {};
     std::int64_t sections = 0, committed = 0, refused = 0, concerns = 0;
     std::string failure, finishes;
     bool passed = false;
     try {
-        json::withObject(text.str(), [&](simdjson::ondemand::object& obj) {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
                 const std::string_view k = f.unescaped_key();
                 auto v = f.value();
@@ -55,14 +62,12 @@ std::string forkSummaryJson(const std::filesystem::path& attemptDir)
 /// kind and how many tests ran. "" when the item has no such record.
 std::string checkedByJson(const std::filesystem::path& itemDir)
 {
-    std::ifstream in(itemDir / "accepted.json", std::ios::binary);
-    if (!in) return {};
-    std::stringstream text;
-    text << in.rdbuf();
+    const std::string text = fileText(itemDir / "accepted.json");
+    if (text.empty()) return {};
     std::string gate;
     std::int64_t tests = 0;
     try {
-        json::withObject(text.str(), [&](simdjson::ondemand::object& obj) {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
                 const std::string_view k = f.unescaped_key();
                 auto v = f.value();
@@ -81,13 +86,11 @@ std::string checkedByJson(const std::filesystem::path& itemDir)
 std::int64_t concernsOf(const std::filesystem::path& attemptDir)
 {
     for (const char* name : {"agent.json", "fork.json"}) {
-        std::ifstream in(attemptDir / name, std::ios::binary);
-        if (!in) continue;
-        std::stringstream text;
-        text << in.rdbuf();
+        const std::string text = fileText(attemptDir / name);
+        if (text.empty()) continue;
         std::int64_t n = 0;
         try {
-            json::withObject(text.str(), [&](simdjson::ondemand::object& obj) {
+            json::withObject(text, [&](simdjson::ondemand::object& obj) {
                 for (auto f : obj) {
                     const std::string_view k = f.unescaped_key();
                     auto v = f.value();
