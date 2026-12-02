@@ -1,6 +1,6 @@
 // The fixture ladder, rung L0 (docs/sessions/unified-workflow.md 14.2, GW12): hello world, planned through today's planner with a scripted engine. The recorded
-// reply is `tests/data/ladder/l0-hello.plan.json`: one tester item and one developer item. Rungs L1 to L3 (function, statement and expression grain) are data not
-// yet written: the grain lever does not exist (U2), so there is nothing to drive.
+// reply is `tests/data/ladder/l0-hello.plan.json`: one tester item and one developer item. Rung L1 (function grain) is written as pending data (nothing drives it: the grain
+// lever does not exist, U2); L2 and L3 (statement and expression grain) need the slot model and are not written.
 //   * What passes today: the recorded plan is a valid plan whose stub compiles, and the planner takes it in ONE planning call.
 //   * What U2 changes (asserted as today's behaviour, to be flipped): the plan records no grain and no justification; hello world is split into a tester item and a
 //     developer item (two items) where L0 asks for `whole`, ceiling 1.
@@ -52,6 +52,16 @@ int main()
             CHECK(prompt.find("one after another") != std::string::npos);
         }
         CHECK(plannerSystemPrompt(4).find("about 4 items") != std::string::npos);   // several slots: unchanged
+    }
+    {   // L1 (function grain): the data is written and valid, marked pending: nothing drives it until the grain lever exists (U2). It splits the same program finer than L0.
+        const auto l1 = Plan::fromJson(slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "ladder" / "l1-hello.pending.plan.json"));
+        CHECK(l1.has_value());
+        if (l1) {
+            for (const auto& pr : checkPlan(*l1)) std::fprintf(stderr, "L1 problem: %s\n", pr.c_str());
+            CHECK(checkPlan(*l1).empty());
+            CHECK(cppCheckPlanScaffold(l1->toJson()).empty());
+            CHECK(l1->items.size() > plan->items.size());
+        }
     }
     {   // F5, an engine 502 (GW5): today the planner gives up at once (exit 2, one request, no plan); U2's I class (pause, then resume) changes it.
         const fs::path d502 = makeTempDir("ladder-l0-502");
