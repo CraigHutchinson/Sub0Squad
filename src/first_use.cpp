@@ -60,6 +60,30 @@ std::string daemonBuild(const RuntimePaths& paths)
     return at == std::string::npos ? std::string{} : reply->substr(at + key.size(), reply->find('"', at + key.size()) - at - key.size());
 }
 
+/// Other state directories next to this one that have a live daemon (GW7d): when SUB0SQUAD_HOME names a home, its sibling homes (the layout `out/runs/NAME` uses) are
+/// looked at for a `state/run-info.json` whose process is still running. Nothing is scanned for the default home, whose parent is the user's own directory.
+std::vector<std::string> otherLiveDaemons()
+{
+    std::vector<std::string> out;
+    const char* home = std::getenv("SUB0SQUAD_HOME");
+    if (!home || !*home) return out;
+    std::error_code ec;
+    const fs::path mine = fs::weakly_canonical(fs::path{home}, ec);
+    for (const auto& entry : fs::directory_iterator(mine.parent_path(), ec)) {
+        if (!entry.is_directory(ec) || fs::weakly_canonical(entry.path(), ec) == mine) continue;
+        std::ifstream in(entry.path() / "state" / "run-info.json", std::ios::binary);
+        if (!in) continue;
+        std::stringstream text;
+        text << in.rdbuf();
+        const std::string body = text.str();
+        const auto at = body.find("\"pid\":");
+        if (at == std::string::npos) continue;
+        const auto pid = static_cast<sub0platform::ProcessId>(std::strtoull(body.c_str() + at + 6, nullptr, 10));
+        if (pid != 0 && sub0platform::processStart(pid)) out.push_back(entry.path().string() + " (pid " + std::to_string(pid) + ")");
+    }
+    return out;
+}
+
 /// Whether something accepts connections on 127.0.0.1:port.
 bool portInUse(int port) { return sub0platform::loopbackPortInUse(static_cast<std::uint16_t>(port)); }
 
@@ -332,6 +356,8 @@ int runPreflight(const std::vector<std::string>& args, const std::string& exe, c
         // Nothing answers, yet a process holds the daemon's lock: a daemon that hangs (a dead process's lock is released by the system, so this is never stale).
         show("fix", "a process holds " + paths.instanceLock().string() + " but the daemon does not answer: it is hung. End that process, then `sub0squad up`");
     } else show("ok", "no daemon holds " + paths.stateDir.string());
+    for (const std::string& other : otherLiveDaemons())
+        show("note", "another state directory has a live daemon: " + other + " (it may hold the engine or the machine)");
     if (const std::string engine = option(args, "engine"); !engine.empty()) {
         auto profile = EngineProfile::parse(engine.find('=') == std::string::npos ? "engine=" + engine : engine);
         if (profile) {

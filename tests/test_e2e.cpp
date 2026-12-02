@@ -2,6 +2,7 @@
 // jobs running and the next daemon adopts them; status reports progress without parsing logs. Then the daemon's edges: a hung daemon is a clear
 // error within the reply timeout, --exit-with ends a daemon with the process it serves, and a deep home's moved socket name is removed or cleared.
 #include "e2e.hpp"
+#include <fstream>
 #include "fake_engine.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/ipc.hpp"
@@ -374,6 +375,16 @@ int main(int argc, char** argv)
         CHECK(r.out.find("does not answer: it is hung") != std::string::npos);
         held->reset();   // released: the same state directory is free again
         CHECK(sq.cli({"preflight"}, true).out.find("no daemon holds") != std::string::npos);
+    }
+    {   // GW7d: another state directory next to this one with a live daemon is named by preflight (a note); a record of a dead process is not
+        Squad sq(exe, "siblings");
+        const auto sibling = sq.home().parent_path() / "s0q-sibling-live";
+        std::filesystem::create_directories(sibling / "state");
+        { std::ofstream f(sibling / "state" / "run-info.json"); f << "{\"schema\":\"run-info-1\",\"pid\":" << sub0platform::currentProcess() << "}"; }
+        CHECK(sq.cli({"preflight"}, true).out.find("another state directory has a live daemon") != std::string::npos);
+        { std::ofstream f(sibling / "state" / "run-info.json"); f << "{\"schema\":\"run-info-1\",\"pid\":999999999}"; }
+        CHECK(sq.cli({"preflight"}, true).out.find("another state directory has a live daemon") == std::string::npos);
+        std::filesystem::remove_all(sibling);
     }
     return finish();
 }
