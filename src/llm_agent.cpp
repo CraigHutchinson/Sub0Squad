@@ -419,6 +419,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     events::metric("agent.stagnated", stagnated ? 1.0 : 0.0);
     events::metric("agent.concerns", static_cast<double>(concernCount));
     if (decodeTps > 0) events::metric("engine.decode_tps", decodeTps);
+    if (engine->leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (prefillTps > 0) events::metric("engine.prefill_tps", prefillTps);
     if (const Harness* hs = findHarness(plan->harness); hs && hs->scaffoldBytes) events::metric("harness.bytes", static_cast<double>(hs->scaffoldBytes()));
     std::printf("done after %d turn(s): %sself-check %s, finish=%s, %zu file(s), %zu rejected chars\n", turns, stagnated ? "stagnated, " : "", verified ? "passed" : "not passed", lastFinish.c_str(), lastFiles, lastRejected);

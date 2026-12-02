@@ -127,6 +127,7 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
                 if (row.find("\"item\":\"dev-engine\"") != std::string::npos && row.find("\"decodeTps\":") != std::string::npos)
                     forkDecode = std::max(forkDecode, std::atof(row.c_str() + row.find("\"decodeTps\":") + 12));
             CHECK(forkDecode > 0);
+            CHECK(slurp(sq.home() / "state" / "ledger.ndjson").find("\"offMachine\":false") != std::string::npos);   // GW8: a loopback engine is recorded as staying on the machine
         }
         CHECK(slurp(dev / "canvas" / "calc%2Fengine.py.r1").find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
         CHECK(fs::exists(dir / "items" / "test-engine" / "attempt-1" / "canvas.json"));                  // a tester's item runs on the canvas, not as a fork

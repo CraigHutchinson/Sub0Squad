@@ -9,6 +9,7 @@
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_web.hpp"
 #include "sub0squad/briefing.hpp"
+#include "sub0squad/ledger.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/edits.hpp"
@@ -523,6 +524,17 @@ int main()
         CHECK(wf.note.find("item 'a' failed after the policy ran out of options (it failed first; later failures: 'c')") != std::string::npos);
         CHECK(firstCause(WorkflowRecord{}).empty());
         CHECK(wf.note.find("integration cannot return to planning") == std::string::npos);  // only an integrator's failure says it
+    }
+    {   // GW8: a ledger row remembers that its engine sent prompts off the machine, and the engine's totals say so
+        const std::filesystem::path file = std::filesystem::temp_directory_path() / "sub0squad-ledger-offmachine.ndjson";
+        std::filesystem::remove(file);
+        LedgerRecord near_, far_;
+        near_.workflow = far_.workflow = "w-000001"; near_.role = far_.role = "agent"; near_.engine = "local"; far_.engine = "hosted"; far_.offMachine = true;
+        CHECK(appendLedger(file, near_) && appendLedger(file, far_));
+        const LedgerSummary sum = summarise(readLedger(file), "w-000001");
+        CHECK(sum.byEngine.count("local") && !sum.byEngine.at("local").offMachine);
+        CHECK(sum.byEngine.count("hosted") && sum.byEngine.at("hosted").offMachine);
+        std::filesystem::remove(file);
     }
     {   // GW26 item 6: when the integrator is what failed, the note says integration cannot go back to planning in this process
         SCENARIO("integration-fails-for-good");

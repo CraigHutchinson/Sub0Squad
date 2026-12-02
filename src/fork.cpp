@@ -1137,6 +1137,7 @@ int runLlmFork(const std::vector<std::string>& args)
             return reply;
         };
     const ForkResult r = runCanvasFork(o);
+    if (o.engine.leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (decode->micros.load() > 0) events::metric("engine.decode_tps", static_cast<double>(decode->tokens.load()) / (static_cast<double>(decode->micros.load()) / 1e6));
     if (!r.error.empty()) std::fprintf(stderr, "llm-fork: %s (%s)\n", r.error.c_str(), r.failure.c_str());
     // What the attempt cost and what it handed on, for the ledger (the daemon reads these metrics when the job ends; without them a fork counted 0 tokens).

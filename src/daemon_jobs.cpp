@@ -265,7 +265,7 @@ void Daemon::Impl::ledgerFor(const std::string& id)
     r.costUnits = notionalCost(r.tier, r.tokensIn, r.tokensOut);
     auto metric = [&](const char* name) { auto it = pr.metrics.find(name); return it == pr.metrics.end() ? 0.0 : it->second; };
     r.tokensSystem = metric("tokens.system"); r.tokensCard = metric("tokens.card"); r.tokensFeedback = metric("tokens.feedback");
-    r.tokensWork = metric("tokens.work"); r.harnessBytes = metric("harness.bytes"); r.decodeTps = metric("engine.decode_tps");
+    r.tokensWork = metric("tokens.work"); r.harnessBytes = metric("harness.bytes"); r.decodeTps = metric("engine.decode_tps"); r.offMachine = metric("engine.off_machine") > 0;
     for (std::size_t i = 0; i + 1 < job->spec.argv.size(); ++i)
         if (job->spec.argv[i] == "--engine") r.engine = job->spec.argv[i + 1].substr(0, job->spec.argv[i + 1].find('='));
     if (!appendLedger(opts.paths.ledgerFile(), r)) logf("cannot append to the ledger %s", opts.paths.ledgerFile().string().c_str());

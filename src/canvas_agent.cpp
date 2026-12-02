@@ -1136,6 +1136,7 @@ int runCanvasAttempt(const AttemptContext& a)
     events::metric("agent.concerns", static_cast<double>(concernCount));
     events::metric("canvas.issue_reads", static_cast<double>(issueReads));
     if (decodeTps > 0) events::metric("engine.decode_tps", decodeTps);
+    if (a.engine.leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (prefillTps > 0) events::metric("engine.prefill_tps", prefillTps);
     std::printf("done after %d call(s): canvas, %d commit(s), %d refused, %d read(s), %d cancelled, %d reverted, self-check %s, finish=%s\n", calls, commits, rejects, readReplies, aborts, reverts, verified ? "passed" : "not passed", lastFinish.c_str());
     if (!haveFiles && !a.baselineFiles.empty()) haveFiles = writeOut();   // nothing was committed: the earlier draft stands, the best there is to hand on
