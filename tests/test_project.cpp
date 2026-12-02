@@ -158,6 +158,50 @@ int main(int, char** argv)
         const std::string s = wfStatus(sq, wf);
         CHECK(s.find("\"status\":\"accepted\"") != std::string::npos && s.find("\"status\":\"failed\"") == std::string::npos);
     }
+    { // `project watch`: returns at each milestone with a cursor, reports each once across calls, and says how the run stands in its exit code.
+        Squad sq(exe, "projwatch");
+        sq.startDaemon(4);
+        const std::string wf = sq.cli({"project", "submit", "--task", "calculator-py"}).out.substr(0, 8);
+        std::string cursor, all;
+        int code = 0, calls = 0;
+        while (code == 0 && calls < 40) {
+            const Result r = sq.cli({"project", "watch", wf, "--since", cursor, "--timeout", "60"}, true);
+            code = r.exitCode;
+            ++calls;
+            all += r.out;
+            const auto at = r.out.find("cursor: ");
+            CHECK(at != std::string::npos);
+            if (at == std::string::npos) break;
+            cursor = r.out.substr(at + 8, r.out.find_first_of("\r\n", at) - at - 8);
+        }
+        CHECK_EQ(code, 1);   // the run ended
+        CHECK(calls >= 2);
+        for (const char* item : {"test-engine", "dev-engine", "test-app", "dev-app"}) {
+            const std::string line = std::string{"item "} + item + " accepted";
+            const auto first = all.find(line);
+            CHECK(first != std::string::npos && all.find(line, first + 1) == std::string::npos);
+        }
+        CHECK(all.find("run succeeded") != std::string::npos);
+        const Result again = sq.cli({"project", "watch", wf, "--since", cursor, "--json"}, true);
+        CHECK_EQ(again.exitCode, 1);
+        CHECK(again.out.find("\"milestones\":[]") != std::string::npos && again.out.find("\"state\":\"succeeded\"") != std::string::npos);
+        CHECK_EQ(sq.cli({"project", "watch", "w-999999"}, true).exitCode, 2);
+        // A workflow waiting for a plan is reported once; after that there is nothing new (124).
+        const std::string waiting = sq.cli({"project", "submit", "--task", "world-domination"}).out.substr(0, 8);
+        const Result first = sq.cli({"project", "watch", waiting, "--timeout", "30"}, true);
+        CHECK_EQ(first.exitCode, 0);
+        CHECK(first.out.find("run awaiting-plan") != std::string::npos);
+        const auto at = first.out.find("cursor: ");
+        const std::string seen = at == std::string::npos ? std::string{} : first.out.substr(at + 8, first.out.find_first_of("\r\n", at) - at - 8);
+        CHECK_EQ(sq.cli({"project", "watch", waiting, "--since", seen, "--timeout", "1"}, true).exitCode, 124);
+        // Without a daemon it waits the grace, then says so.
+        sq.killDaemon();
+        sleepMs(400);
+        const Result down = sq.cli({"project", "watch", waiting, "--since", seen, "--grace", "1", "--timeout", "60"}, true);
+        CHECK_EQ(down.exitCode, 3);
+        CHECK(down.out.find("daemon is not running") != std::string::npos);
+    }
+
     { // The web project with personas, test-first handoff, retry, escalation, and the work-versus-harness metrics.
         Squad sq(exe, "projweb");
         sq.startDaemon(4);

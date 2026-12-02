@@ -75,6 +75,7 @@ const char* const kUsage =
     "  fetch-model --url https://huggingface.co/... --out FILE [--sha256 H]   guarded, resumable, verified download (run it as a job)\n"
     "  blueprint NAME                       print a built-in plan-2 (calculator-web, calculator-cpp, calculator-py)\n"
     "  project status [ID] [--detail] [--json] | project cancel ID | project wait ID [--timeout SEC]\n"
+    "  project watch ID [--since CURSOR] [--timeout SEC] [--grace SEC] [--json]   returns at the next milestone\n"
     "  serve also takes --frontier off|stub (default stub: the escalation path runs, nothing is sent)\n"
     "  serve also takes --exit-with PID: stop when that process ends (a test names itself, so a killed test leaves no daemon behind)\n"
     "  --selftest | --version\n";

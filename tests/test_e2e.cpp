@@ -381,9 +381,9 @@ int main(int argc, char** argv)
         const auto sibling = sq.home().parent_path() / "s0q-sibling-live";
         std::filesystem::create_directories(sibling / "state");
         { std::ofstream f(sibling / "state" / "run-info.json"); f << "{\"schema\":\"run-info-1\",\"pid\":" << sub0platform::currentProcess() << "}"; }
-        CHECK(sq.cli({"preflight"}, true).out.find("another state directory has a live daemon") != std::string::npos);
+        CHECK(sq.cli({"preflight"}, true).out.find("s0q-sibling-live") != std::string::npos);
         { std::ofstream f(sibling / "state" / "run-info.json"); f << "{\"schema\":\"run-info-1\",\"pid\":999999999}"; }
-        CHECK(sq.cli({"preflight"}, true).out.find("another state directory has a live daemon") == std::string::npos);
+        CHECK(sq.cli({"preflight"}, true).out.find("s0q-sibling-live") == std::string::npos);   // by name: tests running alongside have live daemons of their own
         std::filesystem::remove_all(sibling);
     }
     return finish();
