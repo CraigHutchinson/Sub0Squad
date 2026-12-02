@@ -6,8 +6,51 @@
 #include <filesystem>
 
 #include <chrono>
+#include <fstream>
+#include <sstream>
 
 namespace sub0squad {
+
+namespace {
+
+/// What a fork attempt's `fork.json` says in numbers (GW26 item 2: the run reported no counts of sections): how many sections there were and how many were
+/// committed, refused turns, concerns, why it stopped. "" when the attempt has no fork record (it was not a fork attempt, or has not written it yet).
+std::string forkSummaryJson(const std::filesystem::path& attemptDir)
+{
+    std::ifstream in(attemptDir / "fork.json", std::ios::binary);
+    if (!in) return {};
+    std::stringstream text;
+    text << in.rdbuf();
+    std::int64_t sections = 0, committed = 0, refused = 0, concerns = 0;
+    std::string failure;
+    bool passed = false;
+    try {
+        json::withObject(text.str(), [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view k = f.unescaped_key();
+                auto v = f.value();
+                if (k == "passed") passed = v.get_bool();
+                else if (k == "failure") failure = json::toString(v);
+                else if (k == "refused") refused = v.get_int64();
+                else if (k == "concerns") concerns = v.get_int64();
+                else if (k == "sections") {
+                    for (auto s : v.get_array()) {
+                        ++sections;
+                        for (auto sf : s.get_object()) {
+                            const std::string_view sk = sf.unescaped_key();
+                            if (sk == "committed" && sf.value().get_bool().value()) ++committed;
+                        }
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    json::Writer w;
+    w.beginObject().kv("sections", sections).kv("committed", committed).kv("refused", refused).kv("concerns", concerns).kv("failure", failure).kvBool("passed", passed).endObject();
+    return w.take();
+}
+
+}  // namespace
 
 std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs, const std::string& onlyId, const char* source)
 {
@@ -68,6 +111,8 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             else w.endArray().key("healed").beginArray();
             if (it.status == "accepted") for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "mend") w.str(d.tier);
             w.endArray();
+            if (it.attempts >= 1)
+                if (const std::string fork = forkSummaryJson(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id / ("attempt-" + std::to_string(it.attempts))); !fork.empty()) w.key("fork").raw(fork);
             w.key("deps").beginArray();
             if (pi) for (const auto& d : pi->deps) w.str(d);
             w.endArray().endObject();

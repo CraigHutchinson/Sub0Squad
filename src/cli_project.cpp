@@ -80,7 +80,7 @@ void printWorkflows(const std::string& text, bool detail)
                         else if (k == "reasons") { for (auto r : v.get_array()) reasons.push_back(json::toString(r.value())); }
                         else if (k == "items") {
                             for (auto iv : v.get_array()) {
-                                std::string iid, title, status, tier, builtBy, whyKind, whyRole, why; std::int64_t attempts = 0, whyAttempt = 0;
+                                std::string iid, title, status, tier, builtBy, whyKind, whyRole, why, forkLine; std::int64_t attempts = 0, whyAttempt = 0;
                                 for (auto g : iv.get_object()) {
                                     const std::string_view gk = g.unescaped_key();
                                     auto gv = g.value();
@@ -88,6 +88,15 @@ void printWorkflows(const std::string& text, bool detail)
                                     else if (gk == "status") status = json::toString(gv); else if (gk == "tier") tier = json::toString(gv);
                                     else if (gk == "attempts") attempts = gv.get_int64();
                                     else if (gk == "builtBy") builtBy = json::toString(gv);
+                                    else if (gk == "fork") {   // a fork attempt's counts (GW26 item 2)
+                                        std::int64_t fs = 0, fc = 0, fr = 0, fn = 0;
+                                        for (auto f : gv.get_object()) {
+                                            const std::string_view fk = f.unescaped_key();
+                                            if (fk == "sections") fs = f.value().get_int64(); else if (fk == "committed") fc = f.value().get_int64();
+                                            else if (fk == "refused") fr = f.value().get_int64(); else if (fk == "concerns") fn = f.value().get_int64();
+                                        }
+                                        forkLine = "              fork: " + std::to_string(fs) + " section(s), " + std::to_string(fc) + " committed, " + std::to_string(fr) + " refused turn(s), " + std::to_string(fn) + " concern(s)";
+                                    }
                                     else if (gk == "lastFailureAttempt") whyAttempt = gv.get_int64();
                                     else if (gk == "lastFailure") {   // why the latest failed attempt failed (its agent, its gate or the daemon recorded it)
                                         for (auto f : gv.get_object()) {
@@ -103,6 +112,7 @@ void printWorkflows(const std::string& text, bool detail)
                                 std::snprintf(buf, sizeof buf, "  %-11s %-10s attempts %lld  last tier %-13s %s%s", iid.c_str(), status.c_str(), static_cast<long long>(attempts), tier.empty() ? "-" : tier.c_str(), title.c_str(),
                                               builtBy == "stub" ? "  [NOT model-built: frontier stub]" : builtBy == "mock" ? "  [mock agent]" : "");
                                 items.push_back(buf);
+                                if (!forkLine.empty()) items.push_back(forkLine);
                                 if (!why.empty()) items.push_back("              attempt " + std::to_string(whyAttempt) + " failed in its " + whyRole + " (" + whyKind + "): " + why.substr(0, why.find('\n')).substr(0, 180));
                             }
                         } else if (k == "decisions") {
