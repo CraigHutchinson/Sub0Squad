@@ -79,6 +79,15 @@ int main()
         const auto planCut = Plan::fromJson(slurp(dCut / "plan.json"));
         CHECK(planCut.has_value() && planCut->items.size() == 2u);
     }
+    {   // GW5: a plan that keeps failing the checks (the fourth run's soft-check loop, with an invalid plan as the stand-in): today the planner repeats the same call until its turns run out, then
+        // gives up with no plan. A check the plan cannot meet is the harness's to relax (H, U2); until then the loop is as long as --max-turns.
+        const fs::path dLoop = makeTempDir("ladder-l0-loop");
+        const std::string never = R"({"schema":"plan-2","task":"t","harness":"cpp-cmake","items":[]})";
+        fake::Engine loop({{never}, {never}, {never}});
+        CHECK(runLlmPlanner({"--workflow-dir", dLoop.string(), "--engine", loop.profile(), "--request", "write a hello world program in C++", "--max-turns", "3", "--timeout", "30"}) != 0);
+        CHECK_EQ(loop.requestCount(), static_cast<std::size_t>(3));
+        CHECK(!fs::exists(dLoop / "plan.json"));
+    }
     {   // F5, an engine 502 (GW5): today the planner gives up at once (exit 2, one request, no plan); U2's I class (pause, then resume) changes it.
         const fs::path d502 = makeTempDir("ladder-l0-502");
         fake::Reply bad;
