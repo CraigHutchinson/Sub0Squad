@@ -39,6 +39,19 @@ int main()
     CHECK_EQ(after.reached, 2);
     CHECK_EQ(after.unaccounted.size(), 2u);
     CHECK(sub0squad::coverageText(after).find("unaccounted: workflows/w-1/planner/turn-1.txt") != std::string::npos);
+    {   // D3: an attempt with call records counts its records, and a reply file beyond them is a call with no record
+        const fs::path rec = root / "workflows/w-2/items/b/attempt-1";
+        put(rec / "calls.ndjson", R"({"schema":"call-1","turn":1})" "\n" R"({"schema":"call-1","turn":2})" "\n");
+        put(rec / "reply-1.txt", "a");
+        put(rec / "reply-2.txt", "b");
+        const auto same = sub0squad::coverageOf(root);
+        CHECK_EQ(same.calls, after.calls + 2);                         // two records, two reply files: two calls, not four
+        put(rec / "reply-3.txt", "c");
+        const auto extra = sub0squad::coverageOf(root);
+        CHECK_EQ(extra.calls, after.calls + 3);
+        CHECK(sub0squad::coverageText(extra).find("reply-3.txt (no call record)") != std::string::npos);
+        CHECK(sub0squad::coverageText(extra).find("calls.ndjson:2") != std::string::npos);
+    }
     CHECK_EQ(sub0squad::coverageOf(root / "missing").calls, 0);
     fs::remove_all(root);
     return finish();

@@ -39,7 +39,8 @@ int main()
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"selfcheck\":true") != std::string::npos);
-        CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"offMachine\":false") != std::string::npos);   // GW8: a loopback engine sends nothing off this machine
+        CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"offMachine\":false") != std::string::npos);
+        CHECK(slurp(attemptDir(d, 1) / "calls.ndjson").find("\"schema\":\"call-1\",\"turn\":0") != std::string::npos);   // D3: one call record per engine call   // GW8: a loopback engine sends nothing off this machine
         {   // the report names what left the machine: it reads agent.json of the accepted attempt
             const std::filesystem::path wfDir = d / "report-offmachine";
             std::filesystem::create_directories(wfDir / "items" / "x" / "attempt-1");

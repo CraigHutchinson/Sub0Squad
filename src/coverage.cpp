@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -37,6 +38,10 @@ CoverageReport coverageOf(const fs::path& dir)
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return r;
     std::set<fs::path> jobDirs;
+    // A directory with a `calls.ndjson` has one record per engine call (D3 of the backbone review): the records are the calls, and a `reply-N.txt` beyond them is a
+    // call nobody recorded. A directory without one is counted by its reply files, as saved runs before the records are.
+    std::map<fs::path, int> recorded;
+    std::map<fs::path, std::vector<fs::path>> replyFiles;
     for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
         const fs::path p = it->path();
         const std::string name = p.filename().string();
@@ -45,11 +50,26 @@ CoverageReport coverageOf(const fs::path& dir)
         const std::string parent = p.parent_path().filename().string();
         const bool agentReply = startsWith(name, "reply-") && p.extension() == ".txt";
         const bool plannerTurn = parent == "planner" && startsWith(name, "turn-") && p.extension() == ".txt";
-        if (agentReply || plannerTurn) {
+        if (name == "calls.ndjson") recorded[p.parent_path()] = linesIn(p);
+        else if (agentReply) replyFiles[p.parent_path()].push_back(p);
+        else if (plannerTurn) {
             ++r.calls;
             if (hasControlLayer(p.parent_path())) ++r.reached;
             else r.unaccounted.push_back(fs::relative(p, dir, ec).generic_string());
         } else if (parent == "journal") r.journalRecords += linesIn(p);
+    }
+    const auto countCall = [&](const fs::path& at, const std::string& label) {
+        ++r.calls;
+        if (hasControlLayer(at)) ++r.reached;
+        else r.unaccounted.push_back(label);
+    };
+    for (const auto& [at, n] : recorded)
+        for (int i = 1; i <= n; ++i) countCall(at, fs::relative(at, dir, ec).generic_string() + "/calls.ndjson:" + std::to_string(i));
+    for (const auto& [at, files] : replyFiles) {
+        const int have = recorded.count(at) ? recorded[at] : 0;
+        if (!recorded.count(at)) { for (const auto& f : files) countCall(at, fs::relative(f, dir, ec).generic_string()); continue; }
+        // records exist: only the reply files past the recorded calls are calls without a record (each is unaccounted whatever the control layer says)
+        for (std::size_t i = static_cast<std::size_t>(have); i < files.size(); ++i) { ++r.calls; r.unaccounted.push_back(fs::relative(files[i], dir, ec).generic_string() + " (no call record)"); }
     }
     for (const auto& j : jobDirs)
         for (const auto& e : fs::directory_iterator(j, ec)) if (e.is_regular_file(ec) || e.is_directory(ec)) ++r.jobs;
