@@ -413,7 +413,14 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const std::set<std::string> allowed(item.files.begin(), item.files.end());
     long testCount = 0;
     const std::string card = buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount);
-    const ChatFn chat = o.chat ? o.chat : ChatFn{[](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) { return chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard); }};
+    // Every engine call of the attempt, whichever section makes it, leaves one record in calls.ndjson (backbone review D3). Sections run at once, so the number is atomic.
+    const ChatFn rawChat = o.chat ? o.chat : ChatFn{[](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) { return chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard); }};
+    const auto callNumber = std::make_shared<std::atomic<int>>(0);
+    const ChatFn chat = [rawChat, callNumber, attemptDir](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
+        auto reply = rawChat(e, m, maxTokens, timeoutSec, guard);
+        if (reply) recordCall(attemptDir, ++*callNumber, e.name, *reply);
+        return reply;
+    };
     // Several requests run at once, so none is pinned to the job's one lease slot: pinned, they queue behind each other (docs/INTERVENTIONS.md row 47).
     const auto seeded = [&](const std::string& label) { EngineProfile e = o.engine; e.slot = EngineProfile::kAnySlot; e.seed = turnSeed(o.engine.seed, o.itemId + "#" + std::to_string(o.attempt) + "#" + label); return e; };
 
