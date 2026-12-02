@@ -10,6 +10,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/sandbox.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -17,6 +18,15 @@ using namespace sub0squad;
 namespace fs = std::filesystem;
 
 static std::string slurp(const fs::path& p) { std::ifstream in(p); std::stringstream ss; ss << in.rdbuf(); return ss.str(); }
+static void setDrive(const char* value)
+{
+#ifdef _WIN32
+    _putenv_s("SUB0SQUAD_WEB_DRIVE", value);
+#else
+    setenv("SUB0SQUAD_WEB_DRIVE", value, 1);
+#endif
+}
+
 static void put(const fs::path& p, const std::string& t) { fs::create_directories(p.parent_path()); std::ofstream(p) << t; }
 
 struct Platform { const char* task; const char* harness; const char* gateCmd; const char* integrateCmd; };
@@ -257,6 +267,27 @@ int main()
             put(d / "items" / "dev-page" / "accepted" / "late.js", "document.title = 'late';\n");
             CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
             CHECK(slurp(d / "project" / "standalone.html").find("<script defer src=\"data:text/javascript;base64,") != std::string::npos);
+        }
+        {   // web.drive, report only (BACKLOG, fidelity): with SUB0SQUAD_WEB_DRIVE=1 the built page is driven in headless Chrome. A canvas that never changes
+            // under input is said to be static; one that answers a key is not. It never changes the exit code. Without Chrome it says "not checked".
+            const auto driven = [&](const std::string& script) {
+                const fs::path d = makeTempDir("platform-web-drive");
+                put(d / "plan.json", planJson);
+                put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+                put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><canvas width=50 height=50></canvas><script>const c = document.querySelector('canvas').getContext('2d'); c.fillRect(0, 0, 10, 10); " + script + "</script>\n");
+                CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+                return slurp(d / "drive.txt");
+            };
+            CHECK_EQ(driven(""), std::string{});   // off by default
+            setDrive("1");
+            const std::string still = driven(""), answers = driven("addEventListener('keydown', () => c.fillRect(20, 20, 10, 10)); "), broken = driven("addEventListener('keydown', () => nothing()); ");
+            setDrive("");
+            std::printf("%s%s%s", still.c_str(), answers.c_str(), broken.c_str());
+            if (still.find("not checked") == std::string::npos) {
+                CHECK(still.find("canvas 1: never changed") != std::string::npos && still.find("errors: 0") != std::string::npos);
+                CHECK(answers.find("canvas 1: changed") != std::string::npos);
+                CHECK(broken.find("nothing is not defined") != std::string::npos);
+            } else CHECK(answers.find("not checked") != std::string::npos);
         }
         CHECK(integrate("<!doctype html><title>os</title><script type=\"module\">\nimport { x } from './gone.js';\n</script>\n") != 0);   // nothing provides it
         // Local files that exist are fine; other sites, anchors and data: URLs are not this server's to answer.

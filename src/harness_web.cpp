@@ -409,6 +409,80 @@ console.log('assembled ' + Object.keys(map).length + ' module(s)');
     const bool servedOnly = oneFile.exitCode == 2;   // it reads local files from script: delivered as a served site, with a warning
     if (servedOnly) std::printf("WARNING: no single file, the page must be served: %s\n", oneFile.output.substr(0, 500).c_str());
     else if (oneFile.exitCode != 0) { std::printf("INTEGRATION FAIL: the page cannot open from disk as one file: %s\n", oneFile.output.substr(0, 500).c_str()); return 1; }
+    // web.drive (SUB0SQUAD_WEB_DRIVE=1, off by default): drive the built page in headless Chrome over its debugging protocol and write what was seen to
+    // drive.txt. Report only: it never fails the integration. It judges generically (errors, buttons, whether a 2d canvas ever changes), not what the request asked.
+    if (const char* on = std::getenv("SUB0SQUAD_WEB_DRIVE"); on && std::string_view{on} == "1") {
+        const char* drive = R"JS(import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const notChecked = (why) => { console.log('drive: not checked: ' + why); process.exit(0); };
+if (!existsSync('standalone.html')) notChecked('there is no one-file page');
+if (typeof WebSocket !== 'function') notChecked('this node has no WebSocket');
+const found = [process.env.SUB0SQUAD_CHROME, process.env.ProgramFiles && join(process.env.ProgramFiles, 'Google/Chrome/Application/chrome.exe'),
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
+if (!found) notChecked('no Chrome was found (SUB0SQUAD_CHROME names one)');
+const profile = mkdtempSync(join(tmpdir(), 's0q-drive-'));
+const chrome = spawn(found, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const done = async (lines) => {
+  console.log(lines.join('\n'));
+  chrome.kill();
+  await wait(500);
+  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  process.exit(0);
+};
+chrome.on('error', () => notChecked('Chrome did not start'));
+setTimeout(() => done(['drive: not checked: it did not finish in 30 s']), 30000).unref();
+let target;
+for (let i = 0; i < 100 && !target; i++) {
+  await wait(100);
+  try {
+    const port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+    target = (await (await fetch('http://127.0.0.1:' + port + '/json')).json()).find((t) => t.type === 'page');
+  } catch {}
+}
+if (!target) await done(['drive: not checked: Chrome gave no page to drive']);
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+let id = 0;
+const pending = new Map();
+const errors = [];
+ws.onmessage = (m) => {
+  const d = JSON.parse(m.data);
+  if (d.method === 'Runtime.exceptionThrown') errors.push((d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text).split('\n')[0]);
+  if (d.method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: false });
+  pending.get(d.id)?.(d.result);
+};
+const send = (method, params) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+const read = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true }))?.result?.value;
+await send('Runtime.enable', {});
+await send('Page.enable', {});
+await send('Page.navigate', { url: pathToFileURL(resolve('standalone.html')).href });
+await wait(1500);
+const canvases = () => read("[...document.querySelectorAll('canvas')].map((c) => c.getContext('2d') ? c.toDataURL() : null)");
+const before = (await canvases()) ?? [];
+const changed = before.map(() => false);
+const look = async () => { const now = (await canvases()) ?? []; before.forEach((b, i) => { if (b !== null && now[i] !== undefined && now[i] !== b) changed[i] = true; }); };
+for (const [key, code, vk] of [['ArrowUp', 'ArrowUp', 38], ['ArrowRight', 'ArrowRight', 39], [' ', 'Space', 32], ['w', 'KeyW', 87], ['d', 'KeyD', 68]]) {
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk });
+  await wait(150);
+  await look();
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
+}
+const buttons = (await read("document.querySelectorAll('button').length")) ?? 0;
+for (let i = 0; i < Math.min(buttons, 20); i++) { await read("document.querySelectorAll('button')[" + i + "]?.click()"); await wait(50); }
+const lines = ['drive: errors: ' + errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + Math.min(buttons, 20)];
+before.forEach((b, i) => lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not a 2d canvas)' : changed[i] ? 'changed' : 'never changed')));
+for (const e of [...new Set(errors)].slice(0, 10)) lines.push('error: ' + e);
+await done(lines);
+)JS";
+        const Cmd driven = run({"node", "--input-type=module", "-e", drive}, project, 45);
+        const std::string seen = driven.exitCode == 0 ? driven.output : "drive: not checked: the check itself failed\n" + driven.output.substr(0, 500);
+        std::ofstream(dir / "drive.txt", std::ios::binary) << seen;
+        std::printf("%s", seen.c_str());
+    }
     events::progress(3, 3, "integrated");
     // The deliverables manifest and the final report: what the run produced and how to open it. The web harness decides by rule (the page,
     // the source tree, the report); other harnesses will have a reporter step decide (WORK_GRAPH.md section 12 (archived: docs/ARCHIVE.md)).

@@ -130,6 +130,12 @@ switch and proven by A/B on the local engine:
 3. **Rounds after green:** the drive report goes back to the milestone's owner, who revises the design; the tester revises its tests from it; the page imports
    the tested modules. Provisional: two rounds, stopping early when the drive result stops improving.
 
+**Step 1 as built (2026-12-02), part of it:** `SUB0SQUAD_WEB_DRIVE=1` (off by default) makes a web integration drive `standalone.html` and write `drive.txt`
+in the workflow directory: script errors, five keys and up to 20 buttons, whether each 2d canvas ever changed; `SUB0SQUAD_CHROME` names a Chrome elsewhere.
+It never fails the run. **Not yet:** reopening applications, dragging, mouse input on canvases, WebGL canvases, a verdict that anything reads. A canvas that
+animates by itself reads as "changed" whether or not it answers input. The 2026-12-02 browser OS page drives with no errors and both canvases "changed", so
+this step does not see that run's gaps.
+
 **Measure** (same seeds, off against on; five for a look, twenty to decide): the owner's blind rating of paired screenshots against a checklist from the request;
 applications that open without error; canvas change under input; shipped lines a test runs; calls and time. The four choices here (which cards, how many
 rounds, Chrome as a dependency, who judges) are provisional until the owner says otherwise.
