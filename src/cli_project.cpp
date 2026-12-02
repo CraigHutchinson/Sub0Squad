@@ -228,6 +228,26 @@ std::vector<std::string> knownWorkflowIds(const std::string& statusText)
     return ids;
 }
 
+/// `--engine NAME` (no `=`) names a profile: the file `<state>/engines/NAME.profile` holds the usual `--engine` text (`NAME=http://127.0.0.1:PORT/v1,model=..`) on one
+/// line (GW8). Anything with an `=` is that text itself. Empty and `error` set when the name has no file; the error lists the profiles there are.
+std::string resolveEngineArg(const std::string& text, const std::filesystem::path& stateDir, std::string& error)
+{
+    if (text.find('=') != std::string::npos) return text;
+    const std::filesystem::path dir = stateDir / "engines";
+    std::ifstream in(dir / (text + ".profile"));
+    std::string line;
+    if (!text.empty() && text.find_first_of("/\\.") == std::string::npos && in && std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (!line.empty()) return line;
+    }
+    std::string known;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(dir, ec))
+        if (e.path().extension() == ".profile") known += (known.empty() ? "" : ", ") + e.path().stem().string();
+    error = "unknown engine profile '" + text + "' (profiles are files " + (dir / "NAME.profile").string() + "; there are: " + (known.empty() ? std::string{"none"} : known) + "). Or give the whole form NAME=http://127.0.0.1:PORT/v1";
+    return {};
+}
+
 int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
 {
     std::vector<std::string> offMachine;   // engines whose prompts would leave this machine (GW8): refused unless --allow-off-machine
@@ -243,7 +263,10 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--agent") spec.agent = val();
         else if (a == "--blueprint") spec.useBlueprint = true;
         else if (a == "--engine") {
-            auto p = EngineProfile::parse(val());
+            std::string why;
+            const std::string text = resolveEngineArg(val(), RuntimePaths::fromEnvironment().stateDir, why);
+            if (text.empty()) { std::fprintf(stderr, "--engine: %s\n", why.c_str()); return 2; }
+            auto p = EngineProfile::parse(text);
             if (!p) { std::fprintf(stderr, "--engine: %s\n", p.error().c_str()); return 2; }
             if (p->leavesMachine()) offMachine.push_back(p->name);
             spec.engines.push_back(p->toArg());

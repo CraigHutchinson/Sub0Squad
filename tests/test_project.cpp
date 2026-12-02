@@ -1,5 +1,6 @@
 // End-to-end: a project-scope task is delegated by an internal decision into work items, run in parallel through the squad, gated,
 // retried, escalated to the stub frontier tier, integrated, and accounted in the ledger. Real compiler runs decide every outcome.
+#include <fstream>
 #include "e2e.hpp"
 
 using namespace e2e;
@@ -100,6 +101,17 @@ int main(int, char** argv)
         const Result hostedRefused = sq.cli({"do", "write a counter page", "--agent", "llm", "--engine", "h=http://127.0.0.1:9/v1,model=m,offmachine=1"}, true);
         CHECK_EQ(hostedRefused.exitCode, 2);
         CHECK(hostedRefused.out.find("--allow-off-machine") != std::string::npos && hostedRefused.out.find("leave this machine") != std::string::npos);
+        {   // GW8: `--engine NAME` is a named profile: a file <state>/engines/NAME.profile holds the usual --engine text; an unknown name is refused and the known ones listed
+            const auto enginesDir = sq.home() / "state" / "engines";
+            std::filesystem::create_directories(enginesDir);
+            { std::ofstream f(enginesDir / "cloud.profile"); f << "cloud=http://127.0.0.1:9/v1,model=m,offmachine=1" << std::endl; }
+            const Result named = sq.cli({"do", "write a counter page", "--agent", "llm", "--engine", "cloud"}, true);
+            CHECK_EQ(named.exitCode, 2);   // the profile resolved to an off-machine engine: refused for that reason, not as an unknown name
+            CHECK(named.out.find("--allow-off-machine") != std::string::npos && named.out.find("cloud") != std::string::npos);
+            const Result unknownProfile = sq.cli({"do", "write a counter page", "--agent", "llm", "--engine", "haiku"}, true);
+            CHECK_EQ(unknownProfile.exitCode, 2);
+            CHECK(unknownProfile.out.find("unknown engine profile 'haiku'") != std::string::npos && unknownProfile.out.find("there are: cloud") != std::string::npos);
+        }
         // GW7a: waiting on a workflow the daemon does not know fails at once and names the ones it does (it used to wait the whole timeout).
         const auto began = std::chrono::steady_clock::now();
         const Result unknown = sq.cli({"project", "wait", "w-999999", "--timeout", "60"}, true);
