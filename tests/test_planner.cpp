@@ -200,6 +200,32 @@ Split: write
         const auto projected = projectDesign(slurp(d / "design.md"));
         CHECK(projected && projected->leaves.size() == 2 && projected->leaves[0].needs.empty() && projected->leaves[1].needs.size() == 1);
     }
+    {   // core-before-features: with --core the root names its shared core, no function is offered twice, the core needs no feature, and it comes first
+        const auto child = [](const std::string& id, const std::string& more) { return "## " + id + "\n" + more + "Check: unit tests\nSplit: write\n\n"; };
+        const std::string without = child("app.racer", "Provides: drive()\n") + child("app.second", "Provides: play()\n");
+        const std::string twice = child("app.core", "Provides: events()\n") + child("app.racer", "Provides: startLoop(f)\n") + child("app.second", "Provides: startLoop(g), play()\n");
+        const std::string upward = child("app.core", "Provides: events()\nNeeds: app.racer\n") + child("app.racer", "Provides: drive()\n");
+        const std::string good = child("app.racer", "Provides: drive()\n") + child("app.core", "Provides: startLoop(f)\n");
+        const auto run = [&](const fs::path& d, fake::Engine& e) { return runLlmDesigner({"--workflow-dir", d.string(), "--engine", e.profile(), "--request", "x", "--timeout", "30", "--core"}); };
+        const fs::path d = makeTempDir("designer-core");
+        fake::Engine first({{without}, {twice}});
+        CHECK_EQ(run(d, first), 1);
+        CHECK(first.requestCount() == 2 && first.requests()[1].last().find("app.core") != std::string::npos);
+        const fs::path d2 = makeTempDir("designer-core-twice");
+        fake::Engine second({{twice}, {upward}});
+        CHECK_EQ(run(d2, second), 1);
+        CHECK(second.requestCount() == 2 && second.requests()[1].last().find("startLoop") != std::string::npos && second.requests()[1].last().find("app.second") != std::string::npos);
+        const fs::path d3 = makeTempDir("designer-core-good");
+        fake::Engine third({{upward}, {good}});
+        CHECK_EQ(run(d3, third), 0);
+        CHECK(third.requestCount() == 2 && third.requests()[1].last().find("never needs a feature") != std::string::npos);
+        const auto projected = projectDesign(slurp(d3 / "design.md"));
+        CHECK(projected && projected->leaves.size() == 2 && projected->leaves.front().id == "app.core");
+        // A project with nothing shared may say so.
+        const fs::path d4 = makeTempDir("designer-core-none");
+        fake::Engine none({{"## app.core\nCheck: none\nSplit: write - no shared service, one counter\n\n" + child("app.count", "Provides: count()\n")}});
+        CHECK_EQ(run(d4, none), 0);
+    }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
         const fs::path d = makeTempDir("planner-design");
         put(d / "design.md", "## wc\n\n## wc.count\nProvides: countWords(text)\nObservable: two words count as 2\nCheck: unit tests\n");

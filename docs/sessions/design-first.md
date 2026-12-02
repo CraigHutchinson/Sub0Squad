@@ -295,6 +295,10 @@ reason. The report lists every assumption first, so the owner can overrule any o
 Canvas's region claims (`test_design`: three threads, five commits each, nothing lost). **Not yet:** no job or agent uses it (`design.sharedCanvas`, the leaf
 jobs, routing a failure to the region's owner), claims are not renewed, and the commit takes a whole region body, not a rebased line edit.
 
+**A1 as built (2026-12-02):** `llm-designer --core` (off by default) asks for `app.core` first and sends back a root without it, a function offered by two
+sibling modules, and a core that needs a feature (`test_planner`). Two modules in different subtrees offering one name are not seen, and a feature card does
+not yet show the core's interfaces.
+
 ## 4. The card review (before work starts)
 
 Before the first attempt of each item, `leaf.review` decides one of:

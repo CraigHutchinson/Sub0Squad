@@ -134,6 +134,41 @@ bool citesDirective(const std::string& reason, const std::vector<std::string>& d
     return false;
 }
 
+constexpr const char* kCore = R"(
+Name the shared core first: a section `## app.core` whose Provides are the interfaces the features use (events, windows, loop, input, storage, drawing).
+A function is offered by one module only: what two modules need belongs in their parent's core. The core never needs a feature.
+If nothing at all is shared, write `## app.core` with `Split: write - no shared service` and why.)";
+
+/// What the core rules refuse in the children of `parent`; empty: nothing.
+std::string coreSlips(const std::string& parent, const std::vector<Section>& children)
+{
+    const std::string core = parent + ".core";
+    const Section* kernel = nullptr;
+    for (const auto& c : children)
+        if (c.id == core) kernel = &c;
+    if (parent == "app" && (!kernel || (kernel->provides.empty() && kernel->split.find("no shared service") == std::string::npos)))
+        return "there is no `## app.core` section with a Provides line: name the shared interfaces first, or say `Split: write - no shared service`";
+    std::map<std::string, std::string> offered;
+    for (const auto& c : children) {
+        const std::string& p = c.provides;
+        for (std::size_t i = 1; i < p.size(); ++i) {
+            if (p[i] != '(') continue;
+            std::size_t from = i;
+            while (from > 0 && (std::isalnum(static_cast<unsigned char>(p[from - 1])) || p[from - 1] == '_' || p[from - 1] == '.')) --from;
+            if (from == i) continue;
+            const std::string name = p.substr(from, i - from);
+            const auto [at, fresh] = offered.emplace(name, c.id);
+            if (!fresh && at->second != c.id)
+                return name + " is provided by both " + at->second + " and " + c.id + ": offer it once, from " + core;
+        }
+    }
+    if (kernel)
+        for (const auto& need : kernel->needs)
+            for (const auto& c : children)
+                if (c.id == need && c.id != core) return core + " needs " + need + ": the core never needs a feature";
+    return {};
+}
+
 /// The `## id` sections of a reply that are direct children of `parent`; anything else is chatter.
 std::vector<Section> childrenIn(const std::string& reply, const std::string& parent)
 {
@@ -191,6 +226,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
     const DesignLimits limits;
     const bool sortClauses = std::ranges::find(args, "--directives") != args.end();
     std::vector<std::string> directives;
+    const bool coreFirst = std::ranges::find(args, "--core") != args.end();
     const int maxCalls = std::atoi(arg(args, "max-calls", "24").c_str());
     const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
     const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
@@ -210,6 +246,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             events::progress(calls, maxCalls, "designing " + parent.id);
             std::string user = "Request: " + request + "\n\nDivide this module into its children:\n" + parent.text;
             if (sortClauses && parent.id == "app") user += kSortClauses;
+            if (coreFirst && parent.id == "app") user += kCore;
             if (!directives.empty()) {
                 user += "\nDecided for the whole deliverable; never a reason to divide or not to divide:\n";
                 for (const auto& d : directives) user += "- " + d + "\n";
@@ -224,6 +261,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             for (const auto& c : children)
                 if (!parent.provides.empty() && c.provides == parent.provides && c.observable == parent.observable)
                     problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
+            if (problem.empty() && coreFirst) problem = coreSlips(parent.id, children);
             if (problem.empty()) problem = slipsIn(reply->content, parent.id, children, known);
             std::vector<std::string> said;
             if (problem.empty() && sortClauses && parent.id == "app") {
@@ -252,6 +290,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             std::fprintf(stderr, "llm-designer: %s: no usable division: %s\n", parent.id.c_str(), problem.c_str());
             return 1;
         }
+        if (coreFirst) std::ranges::stable_partition(children, [&](const Section& c) { return c.id == parent.id + ".core"; });
         for (const auto& c : children) {
             design += c.text + "\n";
             known.insert(c.id);

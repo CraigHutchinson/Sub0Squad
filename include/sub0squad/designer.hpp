@@ -6,7 +6,7 @@
 
 namespace sub0squad {
 
-/// `llm-designer --workflow-dir DIR --engine PROFILE --request TEXT [--max-calls N] [--max-tokens N] [--timeout SEC] [--directives]`
+/// `llm-designer --workflow-dir DIR --engine PROFILE --request TEXT [--max-calls N] [--max-tokens N] [--timeout SEC] [--directives] [--core]`
 /// (`--directives`, off by default: the root sorts the request's clauses into `Directive:` lines and requirements): writes `<dir>/design.md` and, when a
 /// lever acted, `<dir>/design-deficiencies.txt`. Exit 0 written, 1 no usable division of a module in two tries, 2 the engine failed, 64 usage.
 [[nodiscard]] int runLlmDesigner(const std::vector<std::string>& args);
