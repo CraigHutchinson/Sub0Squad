@@ -1,4 +1,4 @@
-# Resume here (2026-12-01)
+# Resume here (2026-12-02)
 
 **Start with section 4**: where the current test stands and the order of work. Sections 1 to 3 are the proving ladder and the tier work as they were on
 2026-11-23, when that work was paused (its brief: [sessions/tier-work-resume.md](sessions/tier-work-resume.md)). The owner's goals and ways of working are
@@ -49,6 +49,23 @@ Recorded in [BACKLOG.md](BACKLOG.md), "Now: the proving ladder and reasoned work
 
 Earlier direction still in force: no pre-built plan or reference in the harness ([CLEAN_SLATE.md](CLEAN_SLATE.md)); repairs are edits, not
 regenerations; every change to how the squad works is an A/B on the same seeds ([EXPERIMENTS.md](EXPERIMENTS.md)).
+
+## Design-first work: where it stands (2026-12-02)
+
+The design and its slice order: [sessions/design-first.md](sessions/design-first.md), with "as built" notes under each part. **No built-in process uses any of it,
+so a real run is unchanged.**
+
+| Piece | State |
+|---|---|
+| `design.md` projection, `mock-designer`, planner `--design` and its check | Built and tested. |
+| `llm-designer`, with `--directives` and `--core` | Built and tested on recorded replies. Two real trials without those flags; none since. |
+| Nested marker regions, region claims, claim-checked commit (Sub0Canvas) | Built and tested. |
+| One-page skeleton; the shared page (claims, renewal, release, region line edits, failure owner) | Built as library calls. Nothing in a run calls them. |
+| Test-name ratchet (`--ratchet 1` on a gate) | Built; no process passes it. |
+
+**Next, as one piece of work:** many jobs writing one page, end to end. It is the canvas-target switch (the rest of L2) and then M1: the planner's region items,
+the web harness's plan check, fork sections inside a region, and `test_workflow` scenario `three-leaves-one-page`. After it: S1 scoping, P1 prompt lineage,
+D3 card review, the rest of D4, D5 push-back on tests, D6 rounds after green, and the rating kit.
 
 ## 4. Priority order for the next session
 
