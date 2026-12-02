@@ -776,6 +776,8 @@ faults passing as deficiencies; a model arbitrator, self-healing by default; the
 the plan on the canvas; one canvas viewer; file, folder, view, line and block as abstractions with the layout a harness detail.
 [../STATUS.md](../STATUS.md) question 8 (a grammar for the JSON plan) becomes moot once the JSON form is deleted.
 
+**Answered (owner, 2026-12-02):** decision 1, on infrastructure faults: **retry a few times with backoff, then pause** (GW13). GW22 (the planner pushes back to the owner): **build it now**, behind a switch, off by default. Single-file assembly: **assemble one file** at web integration (built: `standalone.html`).
+
 ## 18. Risks
 
 * **More calls on a slow engine**: the outline-writes-leaves rule keeps small work at today's cost; the lever is derived so a small request stays one call; shared

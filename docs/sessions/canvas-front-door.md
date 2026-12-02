@@ -544,6 +544,18 @@ is changing: start after it lands and rebase.
 | 7 | May where a person **looked** be recorded, so that it can be replayed? | No. Their answers and commands are recorded; their reading is not |
 | 8 | Sub0Canvas's recorded portal order (D8) puts deep links first | **Decided (owner, 2026-12-01):** "keep this open as deep links for sharing context is of value for other work, so its not dropped, just reprioritised" (FD13). The store-per-project decision is kept |
 
+**Answered (owner, 2026-12-02); where an answer differs from the recommendation, the answer is the plan:**
+
+| # | Answer |
+|---|---|
+| 1 | Yes, on loopback. Also: a panel for setting up a new project, iterating on the prompt with a scoping agent session worker (new work, not yet in the phases) |
+| 2 | The old portal is replaced in F1 (not the recommendation): Run, Home, Evidence and Engines are missing until F2 |
+| 3 | Yes: start F1 now |
+| 4 | One identity space per run is the target; per attempt until then |
+| 5 | On by default, local (not the recommendation); still never logged or sent to a remote viewer |
+| 6 | Squad's own extension may run script in the shell (not the recommendation); other extensions stay data. How the command token is protected from it is to be designed before the first such script |
+| 7 | No |
+
 ## 12. Technical choices to settle early
 
 Not the owner's to make unless they want them. Under Sub0Canvas's rule not to stop at an open question, each is taken provisionally and recorded in its
