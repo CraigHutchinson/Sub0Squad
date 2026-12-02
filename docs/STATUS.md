@@ -1,22 +1,7 @@
 # Status
 
-One page for the owner and for whoever works on this next. Updated 2026-12-01. Sub0Squad is a working title.
-
-**Where it is.** The machinery is built and proven without a model: the daemon and its durable jobs, workflows as processes of stages, three project
-harnesses (C++ with CMake, Python, a static web page), three executors (session, canvas, forked sections), the escalation ladder with self-mending, the
-planner role, the portal and the wizard. **A model has built a project from the request once** (2026-11-20: the scientific calculator, 16 tests passing after integration; not yet graded,
-and accepted on a CLI test file of 3 tests); the model tiers have not passed. There is no release and no production code: the work now is the
-proving sandbox on a local model server, optimising and A/B-verifying each part ([EXPERIMENTS.md](EXPERIMENTS.md)).
-
-**2026-12-01.** The test is now a larger request, a browser operating system in one HTML file. It has no finished deliverable yet. It has shown harness faults
-(a web harness that only really fitted a calculator, a speed bar one slot cannot reach, a plan size limit and plan item limits, tests passing on a stale
-binary); those fixed so far each have a test, and the others are in [RESUME.md](RESUME.md) section 4. A first run on the local engine was still going when
-this was written.
-
-**Next.** The owner's direction is in [PROJECT.md](PROJECT.md). The design and order of the work toward it is
-[sessions/unified-workflow.md](sessions/unified-workflow.md): start with its groundwork (section 15), beginning with no project-specific assumptions in the
-shared harness ([sessions/generic-harness.md](sessions/generic-harness.md)). The proving ladder and the tier work remain in [RESUME.md](RESUME.md). The
-experiment queue (E1 to E10) is [EXPERIMENTS.md](EXPERIMENTS.md) section 8.
+One page for the owner and for whoever works on this next: what is proven, how to build and run, what is open for the owner, and the standing rules.
+**What has been done is in `git log`; where the work stands is [RESUME.md](RESUME.md).** Sub0Squad is a working title. There is no release and no production code.
 
 ## 1. Proven without a model (and the test that proves it)
 
@@ -46,10 +31,9 @@ experiment queue (E1 to E10) is [EXPERIMENTS.md](EXPERIMENTS.md) section 8.
 
 ## 2. On the real model
 
-Five whole-project runs (v8 to v12) and three baseline-campaign seeds, all from a hand-written plan, none finished; eight planner probes from a bare request.
-Results and causes: [EXPERIMENTS.md](EXPERIMENTS.md) section 6. Built and proven without a model but **not yet seen on the model**: the mends for
-undefined contract symbols, undefined members, unused entities; contract and member sections; the near-pass keep; `think` for a stuck section; the diagnostics
-table; thrash detection; the first-cause gate rule; the planning stage with an llm agent; the stances.
+Not yet seen on a model: the mends for undefined contract symbols, undefined members and unused entities; contract and member sections; the near-pass keep;
+`think` for a stuck section; the diagnostics table; thrash detection; the first-cause gate rule; the planning stage with an llm agent; the stances. Measurements
+and their causes: [EXPERIMENTS.md](EXPERIMENTS.md) section 6.
 
 ## 3. Build and test
 
@@ -62,11 +46,9 @@ ulimit -u $(( $(ps -u $USER -L --no-headers | wc -l) + 400 )); ctest --test-dir 
 Tests are in two tiers by ctest label ([DEV_SETUP.md](DEV_SETUP.md) "Test tiers", `cmake/TestTiers.cmake`): `ctest -L smoke` is a few fast
 tests from every area (structure, kernel, workflow, harness, agents, portal, e2e) for every change and the smoke CI job; the full
 suite runs at milestones, releases, a `ci:full` pull request and the weekly CI run.
-The full suite is 48 tests, 16 of them smoke, and passed on the native Windows host on 2026-12-01; sequentially on Linux it has taken 6 to 12 minutes.
-clang 21 is the reference compiler; GCC 15 builds too (two flow-based GCC
-diagnostics are warnings, not errors: `CMakeLists.txt`). The program runs on Linux and natively on Windows (MinGW-w64): the platform layer has Windows backends, and the daemon, shims, jobs, workflows and the
-end-to-end tests run natively (the retired PLATFORM.md section 6, in [ARCHIVE.md](ARCHIVE.md)). On a Windows host use WSL with the checkout
-cloned inside WSL, or `.gitattributes` keeping the shell scripts LF. `cmake -DSRC_DIR=$PWD -P cmake/CheckLayers.cmake` is the layer check by hand.
+clang 21 is the reference compiler; GCC 15 builds too (two flow-based GCC diagnostics are warnings, not errors: `CMakeLists.txt`). The program runs on Linux
+and natively on Windows (MinGW-w64). On a Windows host use WSL with the checkout cloned inside WSL, or `.gitattributes` keeping the shell scripts LF.
+`cmake -DSRC_DIR=$PWD -P cmake/CheckLayers.cmake` is the layer check by hand.
 
 ## 4. Running on the model
 
@@ -127,13 +109,16 @@ sub0squad archive --label NAME                         # after the run, daemon s
   only the smoke run. Full runs are for releases, version bumps and milestones; the one exception is a change only another platform can prove
   (a Windows Server runner's behaviour): batch such changes and dispatch once ([DEV_SETUP.md](DEV_SETUP.md)).
 * **Follow-up work** that belongs in its own session is written as a brief in [sessions/](sessions/README.md) (write, pick up, close with an
-  `## Outcome`, move to *Done*), listed there and pointed at from [BACKLOG.md](BACKLOG.md). Not left in a chat or a session card, which other
+  `## Outcome`, then delete the brief once its open points are in the backlog), listed there and pointed at from [BACKLOG.md](BACKLOG.md). Not left in a chat or a session card, which other
   devices cannot open.
-* **The shared engine:** `llama-server` on port 8092 (or whichever server holds that port) is shared by every session; never stop, restart or retune it,
-  and never start a second server on its port. Coordinate tier 0 runs with the session running them.
+* **The shared engine:** the server on port 8092 is shared by every session. The owner permits the main session to start the local engine when a test needs
+  it (2026-12-02), after checking none is running; never stop, restart or retune one in use, and never start a second server on its port. Use it for small
+  sandbox tests; long validation runs wait until the backlog is nearly done. Coordinate tier 0 runs with the session running them.
+* **Git is the record of work done** (owner, 2026-12-02): status pages and briefs hold what is current and open. When work lands, remove its entry; do not add a
+  log of what was built.
 * **The canvas library** is [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (that spelling in prose and URLs; its code identifiers,
   `sub0canvas::`, the `sub0canvas/` headers, stay lower-case; its CPM package is `Sub0Canvas`). Changes to it are made there first and reach a fresh build here
-  from its `main`; a change that needs work here is a pull request here (its `docs/INTEGRATION.md`).
+  from its `main`; push the library first, then the change here that needs it (its `docs/INTEGRATION.md`).
 * **This list is complete.** Everything needed to work here is in this repository; nothing depends on notes kept outside it (an assistant's local
   memory, a chat, a session card). When the owner gives a new standing instruction, add it here in the same change.
 
@@ -142,6 +127,7 @@ sub0squad archive --label NAME                         # after the run, daemon s
 * Builds at `-j2`, one at a time; never while a real run needs the machine unless told it is idle. The 35B needs about 23 GB of the host's 30.
 * Every test or command that starts processes runs under a process cap and a timeout (the `ulimit` line above). Nothing re-executes `/proc/self/exe`
   (catalogue row 32: a fork bomb); a program path is passed in and verified.
-* An agent never starts, stops or restarts an engine, a daemon, a portal or a service that is not its own test's; no real-model runs by agents.
+* A delegated agent never starts, stops or restarts an engine, a daemon, a portal or a service that is not its own test's, and makes no real-model run.
+  The main session's one exception is the local engine (section 6).
 * Do not edit a source file while the compiler is reading it (the compile dies with SIGBUS).
 * In an agent's shell tool a dollar-brace reference in a heredoc may be expanded to nothing: write such files with the file tool.

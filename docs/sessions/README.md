@@ -11,9 +11,8 @@ state stays in [../RESUME.md](../RESUME.md) and [../BACKLOG.md](../BACKLOG.md); 
    *Open* below, and point the backlog item at it.
 2. **Pick up**: the session reads the brief, sets `Status: in progress (<date>, <who or session name>)`, and works from
    it. It asks the owner where the brief is unclear rather than guessing.
-3. **Close**: the result goes where it belongs (code, the backlog, RESUME, EXPERIMENTS). The brief gets an
-   `## Outcome` section (what was found or done, the commit, what is left), moves from *Open* to *Done* below, and is
-   then retired to git in a later tidy-up (as [../ARCHIVE.md](../ARCHIVE.md) does for retired documents).
+3. **Close**: the result goes where it belongs (code, the backlog, RESUME, EXPERIMENTS). What is left open moves to the backlog and the brief is deleted: git
+   keeps it, and `git log` is the record of the work done.
 
 A brief never holds the evidence itself: it links to the doc that does, so the evidence has one home.
 
@@ -55,7 +54,8 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 
 - [Resume the tier work](tier-work-resume.md) — hello world end to end, reasoned planner sizing, then T0 to T2 on the 35B. Start here for the tier work.
 
-- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — the migration plan, carrying the consolidated phase order. **The Canvas backbone is the next milestone**, the viewer as the backbone of the portal view included. Phase 1 done bar its T0 check; phase 2 built (2026-12-01), with three pieces of evidence and its pull request open. Start here for the backbone work.
+- [Adopt Sub0Canvas as the backbone](canvas-backbone-adoption.md) — what is open of the migration, in order. **The Canvas backbone is the next milestone**, the
+  viewer as the backbone of the portal view included. Start here for the backbone work.
 
 - [Canvas reasoning workflow](canvas-reasoning-workflow.md) — measure structured thinking and design feedback from scratch checks.
 
@@ -67,11 +67,15 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 | Brief | Task | Written |
 |---|---|---|
 | [engine-registry-integration.md](engine-registry-integration.md) | Run the squad on Sub0LlmEngine and Sub0LlmModelRegistry instead of its own `llama-server` line | 2026-11-16 |
-| [platform-unification.md](platform-unification.md) | Sub0Platform (github.com/CraigHutchinson/Sub0Platform): Python package live; Sub0Squad's C++ move done 2026-11-19; the other repositories and the owner's decisions open | 2026-11-17 |
+| [platform-unification.md](platform-unification.md) | Sub0Platform: the other repositories' move and the owner's decisions | 2026-11-17 |
+| [design-first.md](design-first.md) | Module design first, card review, push-back on tests, rounds after green | 2026-12-02 |
+| [many-writers-after-backbone.md](many-writers-after-backbone.md) | Many writers on one file, after the backbone steps | 2026-12-02 |
+| [traceability-f1.md](traceability-f1.md) | Capture of every step, before the front door's F1 | 2026-12-02 |
+| [section-write-claims.md](section-write-claims.md), [slot-model.md](slot-model.md), [contradicting-suites.md](contradicting-suites.md) | Designs with nothing built | 2026-12-02 |
 
 Elsewhere: Sub0LlmEngine's `docs/sessions/` has the brief for isolating the Qwen3.8-27B UD-IQ3_XXS CUDA fault.
-Sub0Canvas's `docs/sessions/` has the canvas briefs; work that reaches this repository arrives as a pull request bumping its pin.
+Sub0Canvas's `docs/sessions/` has the canvas briefs; its changes reach this repository from its `main`.
 
-## Done
+## Closed
 
-Closed briefs are retired to git; each has a row in [../ARCHIVE.md](../ARCHIVE.md).
+Closed briefs are in git history; [../ARCHIVE.md](../ARCHIVE.md) links the older retired documents that code comments still cite.
