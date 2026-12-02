@@ -226,6 +226,21 @@ int main()
         }
         // One self-contained file; markup written inside a script is not something the page loads.
         CHECK_EQ(integrate("<!doctype html><title>os</title><style>body{}</style><script>const a = '<img src=\"x.png\">';</script>\n"), 0);
+        {   // A page and its modules open from disk as ONE file: the integrator inlines them (a browser refuses a module loaded from file://).
+            const fs::path d = makeTempDir("platform-web-one-file");
+            put(d / "plan.json", planJson);
+            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><script type=\"module\">import { a } from './src/a.js'; a();</script>\n");
+            put(d / "items" / "dev-page" / "accepted" / "style.css", "body { color: red }\n");
+            put(d / "items" / "dev-page" / "accepted" / "src" / "a.js", "import { b } from './b.js';\nexport function a() { b(); }\n");
+            put(d / "items" / "dev-page" / "accepted" / "src" / "b.js", "export function b() {}\n");
+            CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+            const std::string one = slurp(d / "project" / "standalone.html");
+            CHECK(one.find("importmap") != std::string::npos && one.find("s0q/src/b.js") != std::string::npos && one.find("color: red") != std::string::npos);
+            CHECK(one.find("./src/a.js") == std::string::npos && one.find("href=\"style.css\"") == std::string::npos);
+        }
+        // A script that reads a local file cannot work from disk: the integration says so.
+        CHECK(integrate("<!doctype html><title>os</title><script>fetch('style.css');</script>\n") != 0);
         // Local files that exist are fine; other sites, anchors and data: URLs are not this server's to answer.
         CHECK_EQ(integrate("<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><a href=\"https://example.com/\">x</a><a href=\"#top\">t</a><img src=\"data:,\">\n"), 0);
         CHECK(integrate("<!doctype html><title>os</title><script type=\"module\" src=\"src/missing.js\"></script>\n") != 0);   // loads a file nobody wrote

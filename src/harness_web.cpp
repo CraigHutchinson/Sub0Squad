@@ -315,6 +315,65 @@ console.log('served ok');
     serve.insert(serve.end(), testFiles.begin(), testFiles.end());
     const Cmd s = run(serve, project, 30);
     if (s.exitCode != 0) { std::printf("INTEGRATION FAIL: serve check: %s\n", s.output.substr(0, 500).c_str()); return 1; }
+    // One file that opens from disk: a browser refuses a module loaded from file://, so the page and what it loads are assembled into standalone.html.
+    // Modules become data: URLs behind an import map (only their relative specifiers are rewritten, so their meaning is unchanged), classic scripts and
+    // style sheets are inlined. A local reference that cannot be carried along fails the integration.
+    const char* assemble = R"JS(import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { posix } from 'node:path';
+const isLocal = (r) => !!r && !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(r);
+const resolve = (ref, from) => { const p = ref.split(/[?#]/)[0]; return posix.normalize(p.startsWith('/') ? p.slice(1) : posix.join(posix.dirname(from), p)); };
+const exists = (f) => !f.startsWith('..') && existsSync(f) && statSync(f).isFile();
+const map = {};
+const bad = [];
+// What no assembly can carry: a page opened from disk may not read a local file from script.
+const reads = (code, from) => { for (const m of code.matchAll(/\b(fetch|new\s+(?:Shared)?Worker)\s*\(\s*(['"])([^'"\n]+)\2/g)) if (isLocal(m[3])) bad.push(from + ' reads the local file ' + m[3] + ' from script'); };
+const rewrite = (code, from) => (reads(code, from), code).replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\2/g, (all, lead, q, ref) => {
+  const f = resolve(ref, from);
+  if (!exists(f)) return all;
+  load(f);
+  return lead + q + 's0q/' + f + q;
+});
+function load(f) {
+  const name = 's0q/' + f;
+  if (name in map) return;
+  map[name] = '';
+  map[name] = 'data:text/javascript;base64,' + Buffer.from(rewrite(readFileSync(f, 'utf8'), f)).toString('base64');
+}
+const attr = (tag, name) => { const m = tag.match(new RegExp('\\s' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i')); return m ? (m[1] ?? m[2] ?? m[3]) : null; };
+let html = readFileSync('index.html', 'utf8');
+html = html.replace(/<link\b[^>]*>/gi, (tag) => {
+  const href = attr(tag, 'href');
+  if (!/stylesheet/i.test(attr(tag, 'rel') ?? '') || !isLocal(href)) return tag;
+  const f = resolve(href, 'index.html');
+  if (!exists(f)) return tag;
+  return '<style>\n' + readFileSync(f, 'utf8').replace(/<\/style/gi, '<\\/style') + '\n</style>';
+});
+html = html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (all, open, body, close) => {
+  const module = /^module$/i.test(attr(open, 'type') ?? '');
+  const src = attr(open, 'src');
+  if (src !== null) {
+    if (!isLocal(src)) return all;
+    const f = resolve(src, 'index.html');
+    if (!exists(f)) return all;
+    if (module) { load(f); return '<script type="module">import "s0q/' + f + '";' + close; }
+    reads(readFileSync(f, 'utf8'), f);
+    return '<script>\n' + readFileSync(f, 'utf8').replace(/<\/script/gi, '<\\/script') + '\n' + close;
+  }
+  if (module) return open + rewrite(body, 'index.html') + close;
+  reads(body, 'index.html');
+  return all;
+});
+if (Object.keys(map).length) {
+  const tag = '<script type="importmap">' + JSON.stringify({ imports: map }) + '</script>\n';
+  const at = html.search(/<script\b/i);
+  html = html.slice(0, at) + tag + html.slice(at);
+}
+if (bad.length) { console.log(bad.join('; ')); process.exit(1); }
+writeFileSync('standalone.html', html);
+console.log('assembled ' + Object.keys(map).length + ' module(s)');
+)JS";
+    const Cmd oneFile = run({"node", "--input-type=module", "-e", assemble}, project, 30);
+    if (oneFile.exitCode != 0) { std::printf("INTEGRATION FAIL: the page cannot open from disk as one file: %s\n", oneFile.output.substr(0, 500).c_str()); return 1; }
     events::progress(3, 3, "integrated");
     // The deliverables manifest and the final report: what the run produced and how to open it. The web harness decides by rule (the page,
     // the source tree, the report); other harnesses will have a reporter step decide (WORK_GRAPH.md section 12 (archived: docs/ARCHIVE.md)).
@@ -328,7 +387,7 @@ console.log('served ok');
             for (std::size_t i = 0; i < it.files.size(); ++i) md += (i ? ", " : "") + it.files[i];
             md += " |\n";
         }
-        md += "\n## Verification\n\n" + std::to_string(tap.pass) + " tests passed over the merged project; the page and its modules were fetched from the static server.\n\n## Run it\n\n```sh\ncd project\nnode --test tests/*.test.mjs\nnode serve.mjs 8080   # then open http://127.0.0.1:8080\n```\n";
+        md += "\n## Verification\n\n" + std::to_string(tap.pass) + " tests passed over the merged project; the page and its modules were fetched from the static server.\n\n## Run it\n\nOpen `project/standalone.html` in a browser (one file, no server), or serve the sources:\n\n```sh\ncd project\nnode --test tests/*.test.mjs\nnode serve.mjs 8080   # then open http://127.0.0.1:8080\n```\n";
         {   // Quality (advisory): duplicated blocks, helpers declared twice, long functions. Never a gate; findings go into the report and qa.txt for the next iteration.
             const std::string q = qaText(qaScan(project / "src"));
             writeFile(dir / "qa.txt", q);
@@ -339,7 +398,7 @@ console.log('served ok');
         writeFile(dir / "report.md", md);
         json::Writer w;
         w.beginObject().kv("schema", "deliverables-1").kv("summary", "all " + std::to_string(plan->items.size()) + " items accepted; " + std::to_string(tap.pass) + " tests pass").key("items").beginArray();
-        w.beginObject().kv("id", "page").kv("kind", "web-page").kv("title", "The page").kv("path", "project/index.html").kv("open", "site").kv("run", "cd project && node serve.mjs 8080").endObject();
+        w.beginObject().kv("id", "page").kv("kind", "web-page").kv("title", "The page").kv("path", "project/standalone.html").kv("open", "file").kv("run", "cd project && node serve.mjs 8080").endObject();
         w.beginObject().kv("id", "report").kv("kind", "report").kv("title", "Final report").kv("path", "report.md").kv("open", "file").endObject();
         w.beginObject().kv("id", "source").kv("kind", "source-tree").kv("title", "Project sources (" + std::to_string(files.size()) + " files)").kv("path", "project/").kv("open", "tree").endObject();
         w.endArray().endObject();
