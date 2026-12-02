@@ -1018,6 +1018,9 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             std::string note = "item '" + cause + "' failed after the policy ran out of options";
             const auto later = laterFailures(wf);
             if (!later.empty()) { note += " (it failed first; later failures:"; for (const auto& l : later) note += " '" + l + "'"; note += ")"; }
+            // GW26 (6): integration cannot send the work back to planning; say so, since the owner otherwise looks for a re-plan that does not exist.
+            if (const WorkItem* c = wf.plan ? wf.plan->find(cause) : nullptr; c && c->persona == "integrator")
+                note += "; integration cannot return to planning in this process: the plan is not revised once it is accepted";
             out.push_back(finish(WorkflowState::failed, note));
         }
         return true;

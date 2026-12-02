@@ -522,6 +522,30 @@ int main()
         CHECK(laterFailures(wf) == std::vector<std::string>{"c"});
         CHECK(wf.note.find("item 'a' failed after the policy ran out of options (it failed first; later failures: 'c')") != std::string::npos);
         CHECK(firstCause(WorkflowRecord{}).empty());
+        CHECK(wf.note.find("integration cannot return to planning") == std::string::npos);  // only an integrator's failure says it
+    }
+    {   // GW26 item 6: when the integrator is what failed, the note says integration cannot go back to planning in this process
+        SCENARIO("integration-fails-for-good");
+        Plan p; p.task = "v"; p.harness = "web-static";
+        auto gate = [](const char* t, bool stub) { GateSpec g; g.kind = "node-test"; g.tests = {t}; g.minTests = 1; g.mustFailOnStub = stub; return g; };
+        WorkItem t; t.id = "t"; t.persona = "tester"; t.files = {"tests/t.test.mjs"}; t.gate = gate("tests/t.test.mjs", true);
+        WorkItem d1; d1.id = "d1"; d1.persona = "developer"; d1.files = {"src/a.js"}; d1.deps = {"t"}; d1.gate = gate("tests/t.test.mjs", false);
+        WorkItem co; co.id = "co"; co.persona = "integrator"; co.deps = {"d1"}; co.gate = gate("tests/t.test.mjs", false);
+        p.items = {t, d1, co};
+        Sim s = startSim();
+        s.run(s.step());
+        s.finishJob("j-000001", JobState::succeeded);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+        for (int guard = 0; guard < 80 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
+            const auto acts = s.step();
+            for (const auto& id : s.run(acts)) {
+                const auto* j = s.job(id);
+                s.finishJob(id, j->spec.role == "gate" && j->spec.item == "co" ? JobState::failed : JobState::succeeded);
+            }
+        }
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        CHECK(wf.state == WorkflowState::failed);
+        CHECK(wf.note.find("integration cannot return to planning in this process") != std::string::npos);
     }
     { // The manager solves before anyone is asked: a spent ladder applies strategies in order (think, then a stronger engine when configured), each once;
         SCENARIO("manager-strategies");
