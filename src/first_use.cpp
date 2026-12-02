@@ -1,5 +1,6 @@
 #include "first_use.hpp"
 
+#include "json_util.hpp"
 #include "sub0squad/build_id.hpp"
 
 #include "sub0squad/client.hpp"
@@ -147,25 +148,39 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
     return 0;
 }
 
+std::vector<std::pair<std::string, std::string>> statusEntries(const std::string& statusReply)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    try {
+        json::withObject(statusReply, [&](simdjson::ondemand::object& obj) {
+            for (auto field : obj) {
+                auto value = field.value();
+                if (value.type().value() != simdjson::ondemand::json_type::array) continue;
+                for (auto element : value.get_array()) {
+                    std::string id, state;
+                    auto o = element.get_object();
+                    if (o.error()) continue;
+                    for (auto f : o.value()) {
+                        const std::string_view key = f.unescaped_key();
+                        if (key == "id") id = json::toString(f.value());
+                        else if (key == "state") state = json::toString(f.value());
+                    }
+                    if (!id.empty()) out.emplace_back(std::move(id), std::move(state));
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { out.clear(); }
+    return out;
+}
+
 namespace {
 
-/// The ids with `prefix` (`j-` or `w-`) that a status reply lists whose state is one of `states`, in order: an object's `"id":"<prefix>NNNNNN"`, then the next
-/// `"state":"..."` before the next such id.
+/// The ids with `prefix` (`j-` or `w-`) that a status reply lists whose state is one of `states`, in order, once each.
 std::vector<std::string> idsInState(const std::string& text, const std::string& prefix, const std::vector<std::string>& states)
 {
     std::vector<std::string> out;
-    const std::string key = "\"id\":\"" + prefix;
-    for (auto at = text.find(key); at != std::string::npos; at = text.find(key, at + key.size())) {
-        const auto start = at + 6, end = text.find('"', start);
-        if (end == std::string::npos) break;
-        const std::string id = text.substr(start, end - start);
-        const auto next = text.find(key, end);
-        const auto sp = text.find("\"state\":\"", end);
-        if (sp == std::string::npos || (next != std::string::npos && sp > next)) continue;
-        const auto from = sp + 9;
-        const std::string state = text.substr(from, text.find('"', from) - from);
-        if (std::ranges::find(states, state) != states.end() && std::ranges::find(out, id) == out.end()) out.push_back(id);
-    }
+    for (const auto& [id, state] : statusEntries(text))
+        if (id.starts_with(prefix) && std::ranges::find(states, state) != states.end() && std::ranges::find(out, id) == out.end()) out.push_back(id);
     return out;
 }
 

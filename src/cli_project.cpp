@@ -1,5 +1,6 @@
 // The workflow commands of the command line: do, project (submit, plan, status, cancel, wait) and request (the inbox).
 #include "cli_impl.hpp"
+#include "first_use.hpp"
 
 #include "sub0squad/client.hpp"
 #include "cmd_archive.hpp"
@@ -207,14 +208,9 @@ void printWorkflows(const std::string& text, bool detail)
 bool workflowTerminal(const std::string& statusText, const std::string& id, std::string& state)
 {
     state.clear();
-    const std::string key = "\"id\":\"" + id + "\"";
-    const auto at = statusText.find(key);
-    if (at == std::string::npos) return false;
-    const auto sp = statusText.find("\"state\":\"", at);
-    if (sp == std::string::npos) return false;
-    const auto start = sp + 9;
-    state = statusText.substr(start, statusText.find('"', start) - start);
-    return state != "running";
+    for (const auto& [entry, st] : statusEntries(statusText))
+        if (entry == id) { state = st; return !state.empty() && state != "running"; }
+    return false;
 }
 
 
