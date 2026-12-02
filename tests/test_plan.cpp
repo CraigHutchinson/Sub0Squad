@@ -100,6 +100,17 @@ int main()
         auto e = EngineProfile::parse("q=http://127.0.0.1:8342/v1,model=m,ctx=8192,slots=2");
         CHECK(e && e->model == "m" && e->contextTokens == 8192 && e->maxConcurrent == 2);
         CHECK(e && EngineProfile::parse(e->toArg()).has_value());
+        // GW8: an engine whose prompts leave the machine (offmachine=1, or a host that is not loopback) is told apart; the submit refuses it without --allow-off-machine.
+        CHECK(e && !e->leavesMachine());
+        const auto hosted = EngineProfile::parse("h=http://127.0.0.1:9/v1,model=m,offmachine=1");
+        CHECK(hosted && hosted->leavesMachine());
+        EngineProfile remote;
+        remote.endpoint = "http://203.0.113.5:8080/v1";
+        CHECK(remote.leavesMachine());
+        remote.endpoint = "http://localhost:8092/v1";
+        CHECK(!remote.leavesMachine());
+        remote.endpoint = "http://[::1]:8092/v1";
+        CHECK(!remote.leavesMachine());
         auto seeded = EngineProfile::parse("q=http://127.0.0.1:8342/v1,model=m,slots=1,seed=42,cache=0");  // a deterministic profile
         CHECK(seeded && seeded->seed == 42 && !seeded->cachePrompt && e->seed == -1 && e->cachePrompt);
         auto again = seeded ? EngineProfile::parse(seeded->toArg()) : std::unexpected(std::string{"x"});

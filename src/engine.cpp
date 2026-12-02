@@ -21,6 +21,15 @@ std::string EngineProfile::toJson() const
     return w.take();
 }
 
+bool EngineProfile::leavesMachine() const
+{
+    if (offMachine) return true;
+    const auto scheme = endpoint.find("://");
+    const std::string rest = endpoint.substr(scheme == std::string::npos ? 0 : scheme + 3);
+    const std::string host = rest.rfind('[', 0) == 0 ? rest.substr(0, rest.find(']') + 1) : rest.substr(0, rest.find_first_of(":/"));
+    return !(host == "127.0.0.1" || host == "localhost" || host == "[::1]");
+}
+
 std::string EngineProfile::toArg() const
 {
     return name + "=" + endpoint + ",model=" + model + ",kind=" + kind + ",ctx=" + std::to_string(contextTokens) + ",slots=" + std::to_string(maxConcurrent) + (thinking ? ",thinking=1" : "") + (temperature >= 0 ? ",temp=" + std::to_string(temperature) : "") + (topP >= 0 ? ",top_p=" + std::to_string(topP) : "") + (topK >= 0 ? ",top_k=" + std::to_string(topK) : "") + (presencePenalty != 0 ? ",presence=" + std::to_string(presencePenalty) : "") + (minP != 0 ? ",min_p=" + std::to_string(minP) : "") + (reasoningEffort.empty() ? "" : ",effort=" + reasoningEffort) + (seed >= 0 ? ",seed=" + std::to_string(seed) : "") + (cachePrompt ? "" : ",cache=0") +

@@ -49,6 +49,10 @@ struct EngineProfile
     [[nodiscard]] double effectiveTopP() const { return topP >= 0 ? topP : thinking ? 0.95 : 0.8; }
     [[nodiscard]] int effectiveTopK() const { return topK >= 0 ? topK : 20; }
 
+    /// Whether prompts sent to this engine leave the machine: `offmachine=1`, or an endpoint whose host is not loopback (127.0.0.1, localhost, ::1). A submit that
+    /// names such an engine is refused unless the owner passes `--allow-off-machine` (docs/STATUS.md 6: nothing leaves the machine by default).
+    [[nodiscard]] bool leavesMachine() const;
+
     [[nodiscard]] std::string toJson() const;
     /// The command-line form `name=endpoint,model=..,kind=..,ctx=N,slots=N` (inverse of parse).
     [[nodiscard]] std::string toArg() const;

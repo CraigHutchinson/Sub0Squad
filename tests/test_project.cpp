@@ -94,6 +94,10 @@ int main(int, char** argv)
         CHECK(field(wfStatus(sq, wf), "state") == "awaiting-plan");
         CHECK(sq.cli({"project", "cancel", wf}).exitCode == 0);
         CHECK(field(wfStatus(sq, wf), "state") == "cancelled");
+        // GW8: an engine whose prompts leave the machine is refused at submit, naming it and the flag; nothing is started.
+        const Result hostedRefused = sq.cli({"do", "write a counter page", "--agent", "llm", "--engine", "h=http://127.0.0.1:9/v1,model=m,offmachine=1"}, true);
+        CHECK_EQ(hostedRefused.exitCode, 2);
+        CHECK(hostedRefused.out.find("--allow-off-machine") != std::string::npos && hostedRefused.out.find("leave this machine") != std::string::npos);
         // GW7a: waiting on a workflow the daemon does not know fails at once and names the ones it does (it used to wait the whole timeout).
         const auto began = std::chrono::steady_clock::now();
         const Result unknown = sq.cli({"project", "wait", "w-999999", "--timeout", "60"}, true);

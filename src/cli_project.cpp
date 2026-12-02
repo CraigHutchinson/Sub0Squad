@@ -216,6 +216,9 @@ std::vector<std::string> knownWorkflowIds(const std::string& statusText)
 
 int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
 {
+    std::vector<std::string> offMachine;   // engines whose prompts would leave this machine (GW8): refused unless --allow-off-machine
+    bool allowOffMachine = false;
+    for (int i = from; i < argc; ++i) if (std::string_view{argv[i]} == "--allow-off-machine") allowOffMachine = true;
     for (int i = from; i < argc; ++i) {
         const std::string a = argv[i];
         auto val = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -228,6 +231,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--engine") {
             auto p = EngineProfile::parse(val());
             if (!p) { std::fprintf(stderr, "--engine: %s\n", p.error().c_str()); return 2; }
+            if (p->leavesMachine()) offMachine.push_back(p->name);
             spec.engines.push_back(p->toArg());
         } else if (a == "--engine-for") { std::string kv = val(); const auto eq = kv.find('='); if (eq == std::string::npos) { std::fprintf(stderr, "--engine-for takes PERSONA=ENGINE\n"); return 2; } spec.route[kv.substr(0, eq)] = kv.substr(eq + 1); }
         else if (a == "--size-budget") spec.sizeBudget = std::atoi(val().c_str());
@@ -251,7 +255,14 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             spec.process = std::move(*p);
         }
         else if (a == "--repair-turns") spec.repairTurns = std::atoi(val().c_str());
+        else if (a == "--allow-off-machine") {}   // read above, before the engines
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
+    }
+    if (!offMachine.empty() && !allowOffMachine) {
+        std::string names;
+        for (const auto& n : offMachine) names += (names.empty() ? "" : ", ") + n;
+        std::fprintf(stderr, "--engine %s: its prompts would leave this machine (a hosted model, or an address that is not loopback). Nothing leaves the machine unless you say so: add --allow-off-machine\n", names.c_str());
+        return 2;
     }
     return 0;
 }
