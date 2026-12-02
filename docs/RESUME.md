@@ -71,6 +71,10 @@ D3 card review, the rest of D4, D5 push-back on tests, D6 rounds after green, an
 M1 is not built on the file harness; backbone steps K0 to K4 (region folds, one run store, the run document held by the daemon, acceptance as a revision, faults
 to regions) land first. R1, S1, P1, A1's rest, D3 to D6 and the rating kit go ahead. Six owner choices are open there, each with a default.
 
+**Folding, which the many-writers work rests on:** Sub0Canvas [FOLDING.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/FOLDING.md) (detail levels,
+one view for one file or many, pluggable sources, errors shown inline). It names what this repository will have to change: its fold-line parsing, the
+`path:line` text round trip for issue focus, and calls to the older view functions.
+
 ## 4. Priority order for the next session
 
 **The browser OS request, from the next run on (owner, 2026-12-01):** the "Bijan Browser OS v2.7" prompt, kept word for word in
