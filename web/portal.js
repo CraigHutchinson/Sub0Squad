@@ -97,7 +97,7 @@ function renderLive(){
   const entries=engines.map(e=>({k:e.base,cls:'eng',apply:c=>{
     if(!c.__sk){c.innerHTML='<div class="enghead" style="margin-top:8px;cursor:pointer"></div><div class="tiles et"></div><table style="margin-top:6px"><thead><tr><th>slot</th><th>node</th><th>activity</th><th>decode t/s (60 s)</th></tr></thead><tbody class="er"></tbody></table>';c.__sk=1}
     const eb=badgeOf(e.model&&(e.model.file||e.model.alias)?e.model:null,null);
-    setInner(c.querySelector('.enghead'),`<b>${esc(e.base)}</b> ${eb?`${badgeHtml(eb,modelTitle(e.model,null))} <span class="mute">${esc(e.model.file||e.model.alias)}</span>`:''} <span class="pill ${e.ok?'':'bad'}">${e.ok?'up':'unreachable'}</span> ${e.ok?'':`<span class="mute">${esc(e.error)}</span>`}`);
+    setInner(c.querySelector('.enghead'),`<b>${esc(e.base)}</b> ${eb?`${badgeHtml(eb,modelTitle(e.model,null))} <span class="mute">${esc(e.model.file||e.model.alias)}</span>`:''} <span class="pill ${e.ok?'':'bad'}">${e.ok?'up':e.status==='not-reported'?'not reported':'unreachable'}</span> ${e.ok?'':`<span class="mute">${esc(e.error)}</span>`}`);
     reconcile(c.querySelector('.et'),[['decode','Decode now',f1(last(e.decodeTps))+' tok/s',e.decodeTps,''],['prefill','Prefill now',f1(last(e.prefillTps))+' tok/s',e.prefillTps,'b'],['active','Slots busy',(last(e.active)||0)+' of '+e.slots.length,e.active,'c']]
       .map(x=>({k:x[0],cls:'tile',html:`<div class="l">${x[1]}</div><div class="v">${x[2]}</div>${spark(x[3],150,28,x[4])}`})));
     reconcile(c.querySelector('.er'),e.slots.map(s=>{const o=owners[e.base+'#'+s.id];

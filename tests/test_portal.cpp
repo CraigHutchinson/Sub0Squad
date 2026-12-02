@@ -78,5 +78,8 @@ int main()
         std::error_code ec;
         fs::remove_all(home, ec);
     }
+    CHECK_EQ(engineProbeStatus(true, 200), std::string("ok"));
+    CHECK_EQ(engineProbeStatus(true, 404), std::string("not-reported"));   // GW9: an engine answering 404 on /slots is up, not unreachable
+    CHECK_EQ(engineProbeStatus(false, 0), std::string("unreachable"));
     return finish();
 }

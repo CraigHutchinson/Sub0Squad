@@ -43,6 +43,12 @@ void sampleSystem(Live& L, double& prevBusy, double& prevTotal)
     if (L.hasGpu) { L.gpu.push(card->busyPercent); L.vram.push(card->vramUsedMiB); L.gtt.push(card->gttUsedMiB); L.vramTotalMiB = card->vramTotalMiB; L.gttTotalMiB = card->gttTotalMiB; }
 }
 
+std::string engineProbeStatus(bool answered, int httpStatus)
+{
+    if (!answered) return "unreachable";
+    return httpStatus == 200 ? "ok" : "not-reported";
+}
+
 // llama-server `/slots`: per slot processing flag, prompt tokens and how many were processed (prefill progress), tokens decoded so far.
 void sampleEngine(Live& L, const std::string& base)
 {
@@ -50,6 +56,7 @@ void sampleEngine(Live& L, const std::string& base)
     const double t = nowSec();
     std::lock_guard lock(L.m);
     EngineLive& e = L.engines[base];
+    e.status = engineProbeStatus(resp.has_value(), resp ? resp->status : 0);
     if (!resp || resp->status != 200) { e.ok = false; e.error = resp ? "HTTP " + std::to_string(resp->status) : resp.error(); return; }
     e.ok = true;
     e.error.clear();
@@ -188,7 +195,7 @@ std::string liveJson(Live& L, std::size_t n)
     w.endObject();
     w.key("engines").beginArray();
     for (const auto& [base, e] : L.engines) {
-        w.beginObject().kv("base", base).kvBool("ok", e.ok).kv("error", e.error);
+        w.beginObject().kv("base", base).kvBool("ok", e.ok).kv("status", e.status).kv("error", e.error);
         w.key("model").beginObject().kv("alias", e.model.alias).kv("file", e.model.file).kv("path", e.model.path).kv("ftype", e.model.ftype).kv("build", e.model.build)
             .kv("nParams", static_cast<std::int64_t>(e.model.nParams)).kv("sizeBytes", static_cast<std::int64_t>(e.model.sizeBytes))
             .kv("nCtxTrain", static_cast<std::int64_t>(e.model.nCtxTrain)).kv("totalSlots", e.model.totalSlots).endObject();

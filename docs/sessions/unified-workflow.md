@@ -26,7 +26,7 @@ Quotes are verbatim in [../BACKLOG.md](../BACKLOG.md) and in the earlier briefs;
 
 | # | Concern (short) | Resolved in | Phase | Groundwork |
 |---|---|---|---|---|
-| 1 | The Engines panel must be extensible: many inference options, not only llama-server | 11.3 (neutral snapshot, client floor, adapters) | U1 | GW9 |
+| 1 | The Engines panel must be extensible: many inference options, not only llama-server | 11.3 (neutral snapshot, client floor, adapters) | U1 | GW9 | **Built in part (2026-12-02):** the portal's engine sample says `status` (`ok` | `not-reported` | `unreachable`) and its page shows "not reported" for a server that is up but answers `/slots` with another status; `engineProbeStatus` is pinned in `test_portal`. Not built: the neutral snapshot, the client floor and the adapter seam.
 | 2 | Plan size refusal compresses instead of dividing; more detail through division; token lever; no hard numbers; A/B monolith, parallel, architectural blocks; a consolidation harness that removes duplication and infers new detail | 3 (the cycle), 7 (the lever), 14.3 (shootout arms A to D), plan-decomposition section 5 (the consolidation harness) | U0, U4, U8 | GW1b, GW2, GW6b |
 | 3 | "at most 8 items" is the wrong sort of limit: more division is wanted | 7.1 (no detail caps; cost guards only); the prompt line that still contradicts it [V `src/planner.cpp:208`] | U0 | GW2 |
 | 4 | Next priority: no project-specific assumptions (sizing, scope, topic); a parallelism ceiling the model reports, hard limit, justified serial for hello world, its own T0 exercise; a safer, token-efficient daemon workflow | 11.1, 7.3, 11.4 | U0, U1, U8 (T0 exercise) | GW1, GW7, GW10 |
