@@ -51,12 +51,8 @@ CoverageReport coverageOf(const fs::path& dir)
         const bool agentReply = startsWith(name, "reply-") && p.extension() == ".txt";
         const bool plannerTurn = parent == "planner" && startsWith(name, "turn-") && p.extension() == ".txt";
         if (name == "calls.ndjson") recorded[p.parent_path()] = linesIn(p);
-        else if (agentReply) replyFiles[p.parent_path()].push_back(p);
-        else if (plannerTurn) {
-            ++r.calls;
-            if (hasControlLayer(p.parent_path())) ++r.reached;
-            else r.unaccounted.push_back(fs::relative(p, dir, ec).generic_string());
-        } else if (parent == "journal") r.journalRecords += linesIn(p);
+        else if (agentReply || plannerTurn) replyFiles[p.parent_path()].push_back(p);
+        else if (parent == "journal") r.journalRecords += linesIn(p);
     }
     const auto countCall = [&](const fs::path& at, const std::string& label) {
         ++r.calls;

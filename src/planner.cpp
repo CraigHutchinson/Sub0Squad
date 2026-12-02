@@ -1,4 +1,5 @@
 #include "sub0squad/planner.hpp"
+#include "sub0squad/trace.hpp"
 
 #include "agent_impl.hpp"
 #include "json_util.hpp"
@@ -411,6 +412,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const bool freeRead = onlyReads && freeReads < maxTurns;
         const std::string replyName = "turn-" + std::to_string(turn) + (freeRead ? "-read-" + std::to_string(++readsThisTurn) : std::string{});
         writeFile(dir / "planner" / (replyName + ".txt"), reply->content);
+        recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         conversation += "\n## Turn " + std::to_string(turn) + " (the planner" + (freeRead ? ", reading" : "") + ")\n\n```\n" + reply->content + "\n```\n";
         // What is read: from the document, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
         const auto answerReads = [&](const std::map<std::string, std::string>& from) {

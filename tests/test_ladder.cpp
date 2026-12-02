@@ -36,6 +36,7 @@ int main()
     fake::Engine engine({{recorded}});
     CHECK_EQ(runLlmPlanner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "write a hello world program in C++", "--max-turns", "4", "--timeout", "30"}), 0);
     CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));   // L0: one planning call
+    CHECK(slurp(d / "planner" / "calls.ndjson").find("\"schema\":\"call-1\"") != std::string::npos);   // D3: the planning call is recorded
 
     const auto written = Plan::fromJson(slurp(d / "plan.json"));
     CHECK(written.has_value());
