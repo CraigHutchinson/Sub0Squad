@@ -29,6 +29,7 @@ struct Reply
     int pauseMs = 0;       ///< pause between events (an abort test needs the stream to be slow enough to cancel)
     int delayMs = 0;       ///< wait this long before answering at all (streamed or not): a slow engine
     int status = 200;      ///< another status is sent as an error body
+    int predictedMs = 0;   ///< > 0: the reply carries `timings.predicted_ms` (the server's own decode time), as llama-server does
 };
 
 /// One request as the agent sent it.
@@ -183,7 +184,7 @@ private:
             return;
         }
         const long completion = static_cast<long>(reply.content.size() / 4 + 1), prompt = static_cast<long>(r.all().size() / 4 + 1);
-        const std::string usage = "\"usage\":{\"prompt_tokens\":" + std::to_string(prompt) + ",\"completion_tokens\":" + std::to_string(completion) + "}";
+        const std::string usage = "\"usage\":{\"prompt_tokens\":" + std::to_string(prompt) + ",\"completion_tokens\":" + std::to_string(completion) + "}" + (reply.predictedMs > 0 ? ",\"timings\":{\"predicted_ms\":" + std::to_string(reply.predictedMs) + "}" : std::string{});
         if (!r.stream) {
             const std::string body = "{\"choices\":[{\"finish_reason\":\"" + reply.finish + "\",\"message\":{\"role\":\"assistant\",\"content\":\"" + jsonEscape(reply.content) + "\"}}]," + usage + "}";
             sendAll(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);

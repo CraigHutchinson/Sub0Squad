@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -1125,7 +1126,18 @@ int runLlmFork(const std::vector<std::string>& args)
         o.timeoutSec = std::max(o.timeoutSec, 3600);
         std::printf("manager strategy: thinking on, %d token budget\n", o.maxTokens);
     }
+    // The decode speed of the attempt, for the ledger (GW26 item 8: a fork attempt's decode speed read 0 while a plain attempt's was read): the completion tokens of
+    // every call that reported its decode time, over that time.
+    struct Decode { std::atomic<long> tokens{0}, micros{0}; };
+    const auto decode = std::make_shared<Decode>();
+    if (!o.chat)
+        o.chat = [decode](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
+            auto reply = chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard);
+            if (reply && reply->predictedMs > 0) { decode->tokens += reply->completionTokens; decode->micros += static_cast<long>(reply->predictedMs * 1000.0); }
+            return reply;
+        };
     const ForkResult r = runCanvasFork(o);
+    if (decode->micros.load() > 0) events::metric("engine.decode_tps", static_cast<double>(decode->tokens.load()) / (static_cast<double>(decode->micros.load()) / 1e6));
     if (!r.error.empty()) std::fprintf(stderr, "llm-fork: %s (%s)\n", r.error.c_str(), r.failure.c_str());
     // What the attempt cost and what it handed on, for the ledger (the daemon reads these metrics when the job ends; without them a fork counted 0 tokens).
     const double tokensOut = static_cast<double>(r.completionTokens);

@@ -7,6 +7,7 @@
 #include "sub0squad/process.hpp"
 #include "e2e.hpp"
 
+#include <sstream>
 #include <thread>
 
 using namespace e2e;
@@ -87,7 +88,7 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
     sq.startDaemon(4, {"--frontier", "off"});
     Calculator calc;
     std::mutex mu;
-    fake::Engine engine([&](const fake::Request& rq, int) { std::lock_guard<std::mutex> l(mu); return calc.answer(rq); });
+    fake::Engine engine([&](const fake::Request& rq, int) { std::lock_guard<std::mutex> l(mu); fake::Reply reply = calc.answer(rq); reply.predictedMs = 200; return reply; });
     const std::string profile = engine.profile(8192) + ",slots=4";
     const Result sub = sq.cli({"project", "submit", "--task", "calculator-py", "--agent", "llm", "--engine", profile, "--executor", executor, "--max-tokens", "3000", "--repair-turns", "2", "--size-budget", "0"});
     CHECK_EQ(sub.exitCode, 0);
@@ -117,7 +118,16 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
         // GW26 (2): the status carries the fork's counts (sections, committed, refused turns, concerns), so a run says how many sections it had.
         const std::string forkStatus = between(status, "\"id\":\"dev-engine\"", "\"deps\"");
         CHECK(forkStatus.find("\"fork\":{\"sections\":") != std::string::npos && forkStatus.find("\"passed\":true") != std::string::npos);
-        CHECK(forkStatus.find("\"skeletonFinishes\":\"stop\"") != std::string::npos);   // GW26 (3): how the outline attempt ended is in the run, not only in saved sessions
+        CHECK(forkStatus.find("\"skeletonFinishes\":\"stop\"") != std::string::npos);
+        // GW26 (8): the fork attempt's decode speed reaches the ledger (it read 0 while a plain attempt's was read).
+        {
+            double forkDecode = 0;
+            std::istringstream rows(slurp(sq.home() / "state" / "ledger.ndjson"));
+            for (std::string row; std::getline(rows, row);)
+                if (row.find("\"item\":\"dev-engine\"") != std::string::npos && row.find("\"decodeTps\":") != std::string::npos)
+                    forkDecode = std::max(forkDecode, std::atof(row.c_str() + row.find("\"decodeTps\":") + 12));
+            CHECK(forkDecode > 0);
+        }
         CHECK(slurp(dev / "canvas" / "calc%2Fengine.py.r1").find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
         CHECK(fs::exists(dir / "items" / "test-engine" / "attempt-1" / "canvas.json"));                  // a tester's item runs on the canvas, not as a fork
         CHECK(!fs::exists(dir / "items" / "test-engine" / "attempt-1" / "fork.json"));
