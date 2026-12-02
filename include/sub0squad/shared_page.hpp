@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace sub0squad {
@@ -15,7 +16,19 @@ namespace sub0squad {
 [[nodiscard]] std::expected<void, std::string> claimRegion(const std::filesystem::path& dir, const std::string& writer, const std::string& region, std::int64_t now,
                                                           std::int64_t ttl = 3600);
 
-/// Replaces the lines between the region's markers with `body`, when `writer` holds it. Refused, changing nothing: no such region, not held, or markers broken.
+/// Ends `writer`'s claim on `region`.
+[[nodiscard]] std::expected<void, std::string> releaseRegion(const std::filesystem::path& dir, const std::string& writer, const std::string& region, std::int64_t now);
+
+struct RegionOwner
+{
+    std::string region;   // the innermost region declaring the function
+    std::string writer;   // its holder at `now`, or that of the nearest region around it; empty: nobody
+};
+
+/// Where a failure naming `function` goes; nothing when no region declares it (as `function name(` or an `@@` stub).
+[[nodiscard]] std::optional<RegionOwner> ownerOfFunction(const std::filesystem::path& dir, const std::string& function, std::int64_t now);
+
+/// Replaces the lines between the region's markers with `body`, when `writer` holds it, and renews that claim. Refused, changing nothing: no such region, not held, or markers broken.
 [[nodiscard]] std::expected<void, std::string> commitRegion(const std::filesystem::path& dir, const std::string& writer, const std::string& region,
                                                            const std::string& body, std::int64_t now);
 

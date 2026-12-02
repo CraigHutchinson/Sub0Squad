@@ -5,6 +5,7 @@
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/claims.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <thread>
@@ -65,7 +66,65 @@ const OutlineNode* find(const std::vector<OutlineNode>& nodes, const std::string
     return nullptr;
 }
 
+/// Appends the claim events `held` made to the file.
+std::expected<void, std::string> record(const Held& held, const fs::path& dir)
+{
+    std::ofstream out(dir / kClaims, std::ios::binary | std::ios::app);
+    for (const Event& e : held.made.since(0)) out << eventJson(e) << '\n';
+    out.flush();
+    if (!out) return std::unexpected("cannot record the claim in " + dir.string());
+    return {};
+}
+
+std::string regionTarget(const std::string& region) { return std::string{kPage} + "#" + region; }
+
+/// The id of `writer`'s live claim on exactly `region`; empty: none.
+std::string claimOf(const Store& store, const std::string& writer, const std::string& region, std::int64_t now)
+{
+    for (const Claim& c : claimsOn(store, TargetKind::region, regionTarget(region), now))
+        if (c.holder == WriterId{"squad", writer}) return c.id;
+    return {};
+}
+
 }  // namespace
+
+std::expected<void, std::string> releaseRegion(const fs::path& dir, const std::string& writer, const std::string& region, std::int64_t now)
+{
+    auto held = open(dir, writer);
+    if (!held) return std::unexpected(held.error());
+    const std::string id = claimOf((*held)->store, writer, region, now);
+    if (id.empty()) return std::unexpected(writer + " holds no claim on " + region);
+    if (auto done = releaseClaim((*held)->store, WriterId{"squad", writer}, id, now); !done) return std::unexpected(done.error());
+    return record(**held, dir);
+}
+
+std::optional<RegionOwner> ownerOfFunction(const fs::path& dir, const std::string& function, std::int64_t now)
+{
+    auto held = open(dir, "reader");
+    if (!held) return std::nullopt;
+    const std::string text = sharedPageText(dir);
+    const std::string declared = "function " + function + "(";
+    const auto at = text.find(declared);
+    if (at == std::string::npos) return std::nullopt;
+    const int line = 1 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'));
+    std::vector<std::string> around;
+    const Outline outline = nestInMarkerRegions({}, text);
+    for (const std::vector<OutlineNode>* nodes = &outline.nodes; nodes;) {
+        const std::vector<OutlineNode>* inner = nullptr;
+        for (const OutlineNode& n : *nodes)
+            if (line > n.first && line < n.last) {
+                around.push_back(n.name);
+                inner = &n.children;
+                break;
+            }
+        nodes = inner;
+    }
+    if (around.empty()) return std::nullopt;
+    RegionOwner owner{around.back(), {}};
+    for (auto name = around.rbegin(); name != around.rend() && owner.writer.empty(); ++name)
+        for (const Claim& c : claimsOn((*held)->store, TargetKind::region, regionTarget(*name), now)) owner.writer = c.holder.writer;
+    return owner;
+}
 
 std::expected<void, std::string> createSharedPage(const fs::path& dir, const std::string& text)
 {
@@ -86,11 +145,7 @@ std::expected<void, std::string> claimRegion(const fs::path& dir, const std::str
     request.ttl = ttl;
     const auto claim = takeClaim((*held)->store, ClaimPolicy::standard(), WriterId{"squad", writer}, request, now);
     if (!claim) return std::unexpected(claim.error().message);
-    std::ofstream out(dir / kClaims, std::ios::binary | std::ios::app);
-    for (const Event& e : (*held)->made.since(0)) out << eventJson(e) << '\n';
-    out.flush();
-    if (!out) return std::unexpected("cannot record the claim in " + dir.string());
-    return {};
+    return record(**held, dir);
 }
 
 std::expected<void, std::string> commitRegion(const fs::path& dir, const std::string& writer, const std::string& region, const std::string& body, std::int64_t now)
@@ -120,7 +175,11 @@ std::expected<void, std::string> commitRegion(const fs::path& dir, const std::st
     const TxResult done = applyWithinClaims(canvas, tx, (*held)->store, WriterId{"squad", writer}, now);
     if (!done.ok) return std::unexpected(done.error);
     if (!sub0platform::writeFileAtomic(dir / kPage, canvas.text(kPage))) return std::unexpected("cannot write the page in " + dir.string());
-    return {};
+    // The commit may have been allowed by a claim on a region around this one: only the writer's claim on the region itself is renewed.
+    if (const std::string id = claimOf((*held)->store, writer, region, now); !id.empty())
+        if (auto renewed = renewClaim((*held)->store, WriterId{"squad", writer}, id, std::nullopt, now, ClaimPolicy::standard()); !renewed)
+            return std::unexpected(renewed.error());
+    return record(**held, dir);
 }
 
 std::string sharedPageText(const fs::path& dir) { return sub0platform::readFileText(dir / kPage); }

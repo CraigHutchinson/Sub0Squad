@@ -107,6 +107,24 @@ int main()
         CHECK(!commitRegion(dir, "dev-core", "app.nothing", "x", 120).has_value());
         CHECK(!commitRegion(dir, "dev-core", "app.core", "// #endregion", 120).has_value());
     }
+    {   // a claim lives as long as its writer commits, ends when released, and a failing function is routed to the region that holds it
+        const auto dir = makeTempDir("shared-page-lease");
+        CHECK(createSharedPage(dir, "// #region app.games\n// #region app.games.racer\n@@ function drive(car)\n// #endregion\n// #endregion\n"
+                                    "// #region app.clock\nfunction tick() {}\n// #endregion\n").has_value());
+        CHECK(claimRegion(dir, "dev-a", "app.clock", 100, 100).has_value());
+        CHECK(commitRegion(dir, "dev-a", "app.clock", "function tick() { return 1; }", 190).has_value());
+        CHECK(!claimRegion(dir, "dev-b", "app.clock", 250).has_value());   // the commit renewed it
+        const auto wrong = releaseRegion(dir, "dev-b", "app.clock", 250);
+        CHECK(!wrong && contains(wrong.error(), "app.clock"));
+        CHECK(releaseRegion(dir, "dev-a", "app.clock", 250).has_value());
+        CHECK(claimRegion(dir, "dev-b", "app.clock", 251).has_value());
+        CHECK(claimRegion(dir, "dev-c", "app.games.racer", 251).has_value());
+        const auto drive = ownerOfFunction(dir, "drive", 260);
+        CHECK(drive && drive->region == "app.games.racer" && drive->writer == "dev-c");
+        const auto tick = ownerOfFunction(dir, "tick", 260);
+        CHECK(tick && tick->region == "app.clock" && tick->writer == "dev-b");
+        CHECK(!ownerOfFunction(dir, "driv", 260).has_value());
+    }
     {   // a module at the depth lever stays a leaf, and says so
         const std::string text = module("a") + module("a.b") + module("a.b.c") + module("a.b.c.d") + module("a.b.c.d.e") + module("a.b.c.d.e.f");
         const auto p = projectDesign(text);
