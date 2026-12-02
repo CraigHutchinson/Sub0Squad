@@ -577,3 +577,12 @@ is moved into the documents that own each part, with this brief given its Outcom
 The standing rules of [../STATUS.md](../STATUS.md) sections 6 and 7 and Sub0Canvas's `AGENTS.md`. Ask before downloads, installs or credentials; agents start no
 engine or real-model run and never touch the shared engine; new capability off by default in Squad; deterministic output; Sub0Canvas changes are made there first;
 both repositories are public.
+
+## 13. What the answers change, not yet carried into the sections above (Opus review, 2026-12-02)
+Where sections 1 to 12 disagree with this list, the list holds.
+* **Squad script runs in the shell** (answer 6), so "extensions are data only", "serves the token to nobody" (check 7) and the controls risk row no longer hold as
+  written. F1 adds: run artefacts and generated pages are served from a **separate origin with no token**; the shell's content security policy allows only the
+  build's own extension files; the extension loader says how first-party script is named.
+* **The old portal goes in F1** (answer 2), not F2. Until F2 the inbox is answered from the command line (and an infrastructure pause makes that matter); `up`
+  must start the new provider; the engine and host sampler and `/api/orchestration` need a new home before the deletion.
+* **A new-project panel** (answer 1) has no phase yet; it spends model calls from the viewer.

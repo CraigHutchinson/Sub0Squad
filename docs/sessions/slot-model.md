@@ -22,3 +22,7 @@ U2 grain lever first (L1 becomes runnable), then the slot record and check 1 to 
 
 ## Not decided
 Whether holes are marked in source (comment markers the harness parses) or kept in a side file. Recommendation: side file, so the skeleton stays valid source.
+
+## Corrections (Opus review, 2026-12-02)
+A typed placeholder does not exist in JavaScript or Python. Compiling after each fill in plan order serialises the fillers. A slot should be a canvas anchor,
+so that slots and claims name one target.

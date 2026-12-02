@@ -17,3 +17,9 @@ The fork executor runs one conversation per section against one shared file and 
 
 ## Not decided
 Whether a claim should expire (a crashed holder blocks the section until the run ends). Recommendation: no expiry inside a run; a resumed run releases claims whose attempt directory has no live job.
+
+## Corrections (Opus review, 2026-12-02)
+The text above is wrong that sections do not run in parallel: they already do, up to the idle slots; only commits are serialised. So claims need not wait for
+the slot model. A claim's holder is the writer of the take event and a holder may retake, so each section needs its own writer and segment or the seeded
+conflict cannot fail. The fork has no store or block index, so a claim targets an item or file. "No expiry" conflicts with the library's maximum time to live.
+The store is to be on by default.

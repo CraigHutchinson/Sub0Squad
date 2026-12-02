@@ -18,3 +18,7 @@ Three levels, cheapest first. Only the first is proposed now.
 
 ## Not decided
 Whether a skeleton signature is enough to say "same subject" across items, or the plan must carry an explicit `subject` per tester item. Recommendation: use the signature first and record how often it misses.
+
+## Corrections (Opus review, 2026-12-02)
+A plan-time check is not possible, as no suite exists then: compare the examples on the cards instead. When a conflict is found, which suite is revised has to
+be said. Reading literals needs a reader per harness.
