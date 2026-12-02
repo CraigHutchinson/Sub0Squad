@@ -493,6 +493,16 @@ int main()
             CHECK_EQ(count(s, "decompose"), 1);
             CHECK(s.wfs.find("w-000001")->plan->find("a.x") != nullptr);
         }
+        {   // GW5: an engine failure mid-ladder (the agent exits 2: "engine call failed", a 502 or a dropped connection). Today it is an ordinary failed attempt: the ladder retries
+            // and spends an attempt on it. A pause-and-resume for engine trouble (the I class, GW13) would change this: then the attempt count must not grow. Pinned as it is.
+            SCENARIO("engine-failure-mid-ladder");
+            Sim s = startSim(2, FrontierMode::off);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+            drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":2}"} : ok; });
+            CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
+            CHECK_EQ(count(s, "retry"), 1);
+            CHECK_EQ(count(s, "rearchitect"), 0);
+        }
         {   // gate exit 6 (an interface gap): the next scope up at once, the card is rewritten, then the attempt passes
             SCENARIO("interface-gap-rearchitects");
             Sim s = startSim(2, FrontierMode::off);
