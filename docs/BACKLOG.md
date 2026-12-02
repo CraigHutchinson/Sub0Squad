@@ -90,6 +90,20 @@ Every 2026-12-01 entry below is resolved in ONE design, [sessions/unified-workfl
 design section and a phase), and its phases are merged into the backbone plan ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md), "The
 consolidated order"). Work that can start now, with no open owner decision: its section 15. Open owner decisions: its section 17.
 
+## Agent tooling: a milestone watch on the command line (owner, 2026-12-02)
+
+> We should add agentic tooling like this to the projects. The cli work is not complete and it's possible something on that is relevant to document on the plan.
+
+An agent supervising a run polled `project status` text with its own script to get a few reports as the run moved. Make it a command:
+`project watch ID [--since CURSOR] [--timeout SEC] [--json]` returns when an item settles (accepted, failed, dropped), a stage finishes, a blocking request
+opens or the run ends; starts and retries are not reported. It prints the milestones and an opaque cursor for the next call, so nothing is lost between calls.
+Exit 0 progress, 1 run ended, 2 usage or unknown workflow, 3 daemon down (after `--grace`, default 300 s), 124 nothing new. **First slice**, test seen failing
+first: a scripted run with two items gives two watch calls, each reporting one acceptance, and a stopped daemon gives exit 3. In the same change `project wait`
+exits 3 when the daemon is down: today it ignores that and polls the journal until its timeout. It can land beside the canvas store work, which stays first.
+Once run state is on the store, the same contract reads a canvas subscription (Sub0Canvas backlog item 23).
+
+Other unfinished command-line work: `metrics`, `process mends`, `--json` on `project wait`, a workflow resume verb, and agents raising inbox requests.
+
 ## Next priority: no project-specific assumptions, a reported parallelism ceiling, a safer daemon workflow (owner, 2026-12-01)
 
 Brief: [sessions/generic-harness.md](sessions/generic-harness.md) (it quotes the owner). Ordered as the unified workflow's phases U0 and U1 (first) and the ceiling in
