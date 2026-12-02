@@ -84,7 +84,8 @@ The car is a plain object {x, y, heading, speed}. Friction is proportional to sp
 Fact keys added by this brief (closed list): `Provides` (the module's contract: exported names and signatures), `Observable` (what a person or a test can
 see; this is what tests check, never an internal formula), `Check` (how this node alone is judged; at an interior node, the composition check of its
 children, so integration is planned at every level, as GW28 asks), `Size` (estimated tokens of its implementation), `Split` (`write` or `divide`, with the
-reason). `Needs`, `Covers` and the prose body are as in 5.2. A node's prose is its design: data shapes, risks, the reasoning; it is what the card later quotes.
+reason), and `Directive` (on the root `app` only; section 3.4). `Needs`, `Covers` and the prose body are as in 5.2. A node's prose is its design: data shapes,
+risks, the reasoning; it is what the card later quotes.
 
 ### 3.2 Recursive subdivision
 
@@ -105,16 +106,61 @@ owner's direction that no numeric bound hides detail (BACKLOG "Planning adds det
 
 **What the GTA clone would become** (illustrative, depth 3 under the request):
 `os` -> `os.shell` (`windows`, `drag`, `taskbar`, `reopen`), `os.wallpaper`, `os.special`, `os.games.racer` (`world` procedural city grid, `vehicle`, `camera`,
-`render` canvas or WebGL, `input`, `hud`, `loop`), `os.games.second`, `os.page` (assembly into one file). Rendering is a module with its own check (C7), and
+`render` canvas or WebGL, `input`, `hud`, `loop`), `os.games.second`. There is no assembly module: one file is a directive on the whole deliverable, and the
+page is derived from the canvas (3.4). Rendering is a module with its own check (C7), and
 the shell's close-and-reopen is a module with an `Observable` line, which is exactly what the run's gates missed.
 
 ### 3.3 From design to plan
 
 The planner then writes one tester and one developer item per **leaf** (not per deliverable: C2 is lifted only when `design.first` is on), each card quoting its
 node's `Provides`, `Observable` lines and design prose. Interior nodes with a `Check` become integrator items (the existing coordinator, `src/workflow.cpp:803-828`),
-so each subtree is integrated where it is designed. A plan check (on) refuses a plan that leaves a leaf without an item pair, or an item whose files are
-not its node's. Tests are derived from `Observable` lines, so a test fixes behaviour, not a formula (C1, C3); `minTests` follows the count of `Observable`
+so each subtree is integrated where it is designed (under `design.canvasTarget`, an interior node's `Check` is its fold's check, 3.4). A plan check (on) refuses a
+plan that leaves a leaf without an item pair, or an item whose part is not its node's: its files, or under `design.canvasTarget` its region of the canvas
+document (3.4), never "all of index.html". Tests are derived from `Observable` lines, so a test fixes behaviour, not a formula (C1, C3); `minTests` follows the count of `Observable`
 and `Example` lines of the node, not the planner's example count.
+
+### 3.4 Levels: directives on the whole canvas, requirements down the tree
+
+**The owner (2026-12-02):** "We should consider if the prompt is catered for somewhat towards a different level. The one file is a canvas directive in some
+respect that the root plan adopts and the breakdown to sub regions/blocks/folds". **The evidence:** the browser OS request ends "The result must be contained
+within a single script, and be able to be opened in Chrome browser"; a designer trial on the local model gave that as its reason to keep a whole GTA game
+as one module ("one file").
+
+**The rule.** A request's clauses are sorted by level once, at the root, and never again:
+* a **directive** binds the whole deliverable, not a part: the delivery form (one script, one page), the stack, the target browser, the licence. The root
+  adopts it as a `Directive:` line on `app`, each quoting its clause (a directive that quotes no clause of the request is refused, so none is invented);
+* a **requirement** is behaviour someone can check; it goes down the tree as `Covers` and `Observable` lines and is what divides.
+
+Every later designer call is shown the directives as fixed context ("decided for the whole deliverable; never a reason to divide or not to divide"), and a
+`Split: write` whose reason only restates a directive is no reason: the node is divided, with a `directive-cited` note (deterministic: its reason matched
+against the directive lines). **Modules map to the canvas, not to files.** Under the one-script directive the canvas holds one document (`index.html`);
+each interior node is a **fold** (a named region, nested by id), each leaf a **region of blocks** (the functions of its `Provides`). Workers claim and write
+their leaf's blocks; nobody writes "all of index.html". The single script is then **derived** from the canvas, not written by an item: checked per block
+(the partial compile at commit), per fold (the interior node's `Check` on the fold's text with the folds it `Needs`), and whole (the existing integration).
+
+**What exists today:**
+* The root is the request as prose (`src/designer.cpp:133`), and every call is shown the whole request (`:146`): nothing tells a delivery clause from a
+  requirement. A prompt sentence was added after D2 saying delivery is never a reason not to divide (`src/designer.cpp:37-38`, uncommitted when this was
+  written): a request to the model, not a rule the harness keeps.
+* The web plan check **forces the collapse**: with no item writing `index.html` it says "when the request asks for a single file, one item writes all of
+  index.html with its CSS and script embedded" (`src/harness_web.cpp:220-223`).
+* Deriving one file already exists, from module files: the integration assembles `standalone.html` (modules as `data:` URLs behind an import map, scripts and
+  styles inlined) and fails when it cannot (`src/harness_web.cpp:346-411`). So "one script" never needed one writer.
+* The fork executor already writes one document by sections: a skeleton of `@@` stubs becomes revision 1, one session owns one function, the coordinator
+  commits against the revision shown after a partial compile check, findings are routed to the owning section, and no committed function may be lost in the
+  merge (`src/fork.cpp:1-14`, `:784-821`, `:943-948`). But its canvas is one item's files (`:519`), and its sections are owned in process, not by claims.
+* Sub0Canvas carries a multi-file revisioned canvas with transactions (`lib/include/sub0canvas/canvas.hpp:63-83`), path-chosen fold regions
+  (`lib/include/sub0canvas/outline.hpp:25-30`), stable block ids (`lib/include/sub0canvas/block_index.hpp:124`, used per turn at `src/canvas_agent.cpp:434-449`) and leases on a
+  block, file or item (`lib/include/sub0canvas/claims.hpp:38-39`); claims run only in its mock squad (`consumer/mock_squad/include/mock_squad/loop.hpp:28-46`).
+
+**What is missing (said plainly):** no `Directive` level anywhere; the planner gives each leaf its own items and files (`src/planner.cpp:321-325`) with no
+notion of a region of a shared document; Canvas outlines are **flat** (R-BLK-3, `docs/REQUIREMENTS.md:195`), so nested folds by design id do not exist;
+explicit region markers (`docs/BLOCK_DISCOVERY.md:214-217`) and an HTML page's script regions found by content (`:226-235`) are design only; Sub0Squad
+takes no Canvas claim. Until the library carries nested regions, slice L2 parses its own markers in Sub0Squad and moves to the library's provider when one
+lands (the change is made in Sub0Canvas first, per this brief's constraints).
+
+**Provisional:** `Directive` as a root-only fact key; directive kinds (delivery, stack, target, licence); the `directive-cited` override; one document per
+delivery directive; `// #region <id>` / `// #endregion` as the fold marker inside the page's script; fold checks as gate steps (no model call).
 
 ## 4. The card review (before work starts)
 
@@ -227,6 +273,8 @@ by an agent.
 |---|---|---|---|---|
 | D1 | **The design document and stage**: parse `design.md` (ids, fact lines, tree, bounds), project leaves in dependency order with their contracts; a `design` job stage ahead of `plan` in the `planned` process with a `mock-designer` reading a fixture; the planner receives `--design` and the plan check requires an item pair per leaf | `design.first` (process file) | new `src/design.cpp`, `include/sub0squad/design.hpp`, `tests/test_design.cpp`, `tests/data/design/browser-os.design.md`; `src/process.cpp`, `src/planner.cpp`, `src/plan_checks.cpp`, `CMakeLists.txt` | `test_design`, case `racer-tree-projects-leaves`: the fixture (racer divided into world, vehicle, camera, render, input, hud, loop) projects 15 leaves in dependency order; in a variant with one node at depth 5, that node stays a leaf with a `stopped-by-guard` deficiency naming `design.maxDepth`; a leaf without `Check` is refused naming its id |
 | D2 | **The recursive designer**: `llm-designer`, one call per dividing node, folded view, write or divide per child, the restated-parent refusal, `design.maxCalls` | `design.first` | `src/design.cpp`, new `src/designer.cpp`, `tests/test_design.cpp` | `test_design`, case `recorded-replies-divide-twice`: with the fake engine's recorded outlines (root to 5 children with only `os.games` marked divide, `os.games` to 2 with only the racer marked divide, the racer to 7 leaves) exactly 3 designer calls are made, one per dividing node; a reply that restates its parent is refused |
+| L1 | **Directives at the root** (3.4): the root call sorts clauses into `Directive:` lines on `app` (each quoting the request) and requirements; later calls are shown the directives as fixed context; a `Split: write` that only restates a directive is divided with a `directive-cited` note | `design.directives` | `src/designer.cpp`, `src/design.cpp`, `include/sub0squad/design.hpp`, `tests/test_planner.cpp`, `tests/test_design.cpp` | `test_planner`, case `single-script-is-a-directive`: recorded replies where the root gives `Directive: delivery - "contained within a single script"` and a child `app.games` says `Split: write - the result must be one script`; design.md carries the directive on `app` only, the second call's prompt shows it as a directive, `app.games` gets its own designer call and a `directive-cited` note; a `Directive:` quoting no clause is refused |
+| L2 | **Modules as regions of the canvas** (3.4): under a delivery directive, a skeleton of `index.html` derived from the tree (one fold per node, nested by id; `@@` stubs from each leaf's `Provides`); leaf items own their region, not a file; the plan check stops asking one item to write all of `index.html`; fold checks run on a fold's projection; `standalone.html` as today | `design.canvasTarget` (needs `design.directives` and `--fork`) | `src/design.cpp`, `src/planner.cpp`, `src/harness_web.cpp`, `src/fork.cpp`, `tests/test_design.cpp`, `tests/test_fork.cpp` | `test_design`, case `single-script-skeleton-from-tree`: the racer fixture with a one-script directive gives one `index.html` skeleton whose folds parse back as the tree (each leaf's fold inside its parent's, in dependency order) with one `@@` stub per `Provides` name; with the switch off, the projection and the plan check's text equal today's |
 | D3 | **The card review** | `leaf.review` | `src/workflow.cpp`, `src/process.cpp`, new review mode in `src/architect.cpp`, `tests/test_workflow.cpp` | `test_workflow`, scenario `review-divides-racer`: a scripted `divide` verdict on `dev-racer` sends its node to the designer, its two children's items replace it, and the racer's tester has not started; with the switch off the action stream equals today's fixtures |
 | D4 | **The charter and the honest gate**: the rendered charter, a developer's own `.dev.test` file, `EXTEND`, `PROPOSE: module`, H1 to H6 | `freedom.charter` | `src/stance.cpp`, `src/plan.cpp`, `src/harness_common.cpp`, `tests/test_project.cpp`, `tests/test_plan.cpp`, `tests/test_stance.cpp` | `test_project`, case `suite-ratchet-refuses-silent-removal`: a developer attempt whose run lacks an accepted test name fails with "test removed without a decision"; the same attempt with an `included` test-change record naming it passes |
 | D5 | **Push-back on tests**: `TESTCHANGE` from any attempt, the `answer-tests` job, re-gating | `tests.pushback` (needs `leaf.allow.requests`) | `src/stance.cpp`, `src/workflow.cpp`, `src/policy.cpp`, `tests/test_workflow.cpp` | `test_workflow`, scenario `testchange-from-passing-attempt`: a passing developer attempt carrying a `frozen-internal` change raises a request to the tester, one answer job runs, `included` gives a new suite version, the developer item is re-gated with a gate job (no agent job) and stays accepted |
@@ -270,7 +318,7 @@ model has run it.
 The design document as one Markdown file with dotted ids; the bounds 4 / 8 / 24 and that crossing one is a deficiency, not a refusal; the leaf rule
 (`divideAt` about 3,500 tokens, own `Check`, card-sized contract); the review triggers; the developer's own `.dev.test` file as the way to add tests; three test
 changes per item per round; the test owner as a model call with the arbitrator above it; two rounds when on, and the stop rule; the budget figures of
-section 6 until capture calibrates them; the order D1 to D6.
+section 6 until capture calibrates them; the order D1, D2, L1, L2, D3 to D6; the choices marked provisional in 3.4.
 
 ## 11. Questions for the owner
 
@@ -280,10 +328,15 @@ section 6 until capture calibrates them; the order D1 to D6.
    should rounds only close unmet clauses?
 3. **Depth: a configurable lever or never capped?** Unified-workflow 3.3 says depth is reported, never capped. This brief proposes `design.maxDepth` 4 as a
    lever whose crossing is a recorded deficiency. Which do you want?
+4. **Is the one script the canvas itself, or derived from it?** Proposed (3.4, L2): one canvas document whose folds are the design tree, written by region.
+   The alternative keeps module files on the canvas and derives the one script by the assembly that exists (`src/harness_web.cpp:346-411`), which needs no
+   nested regions in the library. Which do you want?
+5. **Who confirms the directives?** Proposed: the root designer sorts them, held to quoting the request, and the report lists them. Or should they be
+   confirmed in the clarify step before any design?
 
 ## Done means
 
-D1 to D6 land with their tests, each off by default; the A/B on the counter page and the calculator reports the owner's blind rating and the measures of
+D1 to D6, L1 and L2 land with their tests, each off by default; the A/B on the counter page and the calculator reports the owner's blind rating and the measures of
 section 8 with zero tests removed without a decision; the browser OS A/B follows in the late validation.
 
 ## Environment and constraints
