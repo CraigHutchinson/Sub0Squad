@@ -90,12 +90,14 @@ void printWorkflows(const std::string& text, bool detail)
                                     else if (gk == "builtBy") builtBy = json::toString(gv);
                                     else if (gk == "fork") {   // a fork attempt's counts (GW26 item 2)
                                         std::int64_t fs = 0, fc = 0, fr = 0, fn = 0;
+                                        std::string finishes;
                                         for (auto f : gv.get_object()) {
                                             const std::string_view fk = f.unescaped_key();
                                             if (fk == "sections") fs = f.value().get_int64(); else if (fk == "committed") fc = f.value().get_int64();
                                             else if (fk == "refused") fr = f.value().get_int64(); else if (fk == "concerns") fn = f.value().get_int64();
+                                            else if (fk == "skeletonFinishes") finishes = json::toString(f.value());
                                         }
-                                        forkLine = "              fork: " + std::to_string(fs) + " section(s), " + std::to_string(fc) + " committed, " + std::to_string(fr) + " refused turn(s), " + std::to_string(fn) + " concern(s)";
+                                        forkLine = "              fork: " + std::to_string(fs) + " section(s), " + std::to_string(fc) + " committed, " + std::to_string(fr) + " refused turn(s), " + std::to_string(fn) + " concern(s)" + (finishes.empty() ? std::string{} : "; outline attempt(s) ended: " + finishes);
                                     }
                                     else if (gk == "lastFailureAttempt") whyAttempt = gv.get_int64();
                                     else if (gk == "lastFailure") {   // why the latest failed attempt failed (its agent, its gate or the daemon recorded it)

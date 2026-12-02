@@ -117,6 +117,7 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
         // GW26 (2): the status carries the fork's counts (sections, committed, refused turns, concerns), so a run says how many sections it had.
         const std::string forkStatus = between(status, "\"id\":\"dev-engine\"", "\"deps\"");
         CHECK(forkStatus.find("\"fork\":{\"sections\":") != std::string::npos && forkStatus.find("\"passed\":true") != std::string::npos);
+        CHECK(forkStatus.find("\"skeletonFinishes\":\"stop\"") != std::string::npos);   // GW26 (3): how the outline attempt ended is in the run, not only in saved sessions
         CHECK(slurp(dev / "canvas" / "calc%2Fengine.py.r1").find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
         CHECK(fs::exists(dir / "items" / "test-engine" / "attempt-1" / "canvas.json"));                  // a tester's item runs on the canvas, not as a fork
         CHECK(!fs::exists(dir / "items" / "test-engine" / "attempt-1" / "fork.json"));

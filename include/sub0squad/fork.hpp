@@ -97,6 +97,7 @@ struct ForkResult
     bool budgetSpent = false;
     int budgetSec = 0;                  ///< the wall budget this attempt had (base plus per section)
     int skeletonTries = 0;
+    std::vector<std::string> skeletonFinishes;   ///< how each skeleton attempt ended (the server's finish reason: stop, length, aborted), in order (GW26 item 3)
     int rounds = 0;                     ///< assembly rounds used
     int targeted = 0;                   ///< targeted sessions in assembly (a finding routed to one section)
     int mechanicalMends = 0;            ///< functions nobody called that the harness removed, and unused names it marked `[[maybe_unused]]`

@@ -22,7 +22,7 @@ std::string forkSummaryJson(const std::filesystem::path& attemptDir)
     std::stringstream text;
     text << in.rdbuf();
     std::int64_t sections = 0, committed = 0, refused = 0, concerns = 0;
-    std::string failure;
+    std::string failure, finishes;
     bool passed = false;
     try {
         json::withObject(text.str(), [&](simdjson::ondemand::object& obj) {
@@ -31,6 +31,7 @@ std::string forkSummaryJson(const std::filesystem::path& attemptDir)
                 auto v = f.value();
                 if (k == "passed") passed = v.get_bool();
                 else if (k == "failure") failure = json::toString(v);
+                else if (k == "skeletonFinishes") finishes = json::toString(v);
                 else if (k == "refused") refused = v.get_int64();
                 else if (k == "concerns") concerns = v.get_int64();
                 else if (k == "sections") {
@@ -46,7 +47,7 @@ std::string forkSummaryJson(const std::filesystem::path& attemptDir)
         });
     } catch (const simdjson::simdjson_error&) { return {}; }
     json::Writer w;
-    w.beginObject().kv("sections", sections).kv("committed", committed).kv("refused", refused).kv("concerns", concerns).kv("failure", failure).kvBool("passed", passed).endObject();
+    w.beginObject().kv("sections", sections).kv("committed", committed).kv("refused", refused).kv("concerns", concerns).kv("failure", failure).kv("skeletonFinishes", finishes).kvBool("passed", passed).endObject();
     return w.take();
 }
 
