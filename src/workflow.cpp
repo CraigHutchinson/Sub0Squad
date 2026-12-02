@@ -895,7 +895,11 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
         // Two-way (docs/sessions/unified-workflow.md 3.9): a tester's failed attempt that asked for something is answered before any rung is spent. The
         // request is recorded, the planner's job answers it, and the part waits for that. Bounded: after kMaxRequests the ladder decides as ever.
         constexpr int kMaxRequests = 2;
-        if (!d && failed && !disputed && role == "agent" && v.item->persona == "tester" && itemsStageOf(wf).leaf.allowRequests) {
+        // A developer's concern is answered too (GW25), unless it says the tests are wrong and names the test file: that goes to the tests (GW29), not to the planner.
+        bool testsDisputed = false;
+        if (role == "agent" && v.item->persona == "developer")
+            for (const auto& depId : v.item->deps) if (const WorkItem* dep = plan.find(depId); dep && dep->persona == "tester") testsDisputed = concernDisputesTests(latest->exitJson, dep->files);
+        if (!d && failed && !disputed && role == "agent" && (v.item->persona == "tester" || (v.item->persona == "developer" && !testsDisputed)) && itemsStageOf(wf).leaf.allowRequests) {
             const std::string asked = requestIn(latest->exitJson);
             const auto before = std::count_if(wf.decisions.begin(), wf.decisions.end(), [&](const DecisionRecord& x) { return x.item == v.item->id && x.action == "request"; });
             if (!asked.empty() && before < kMaxRequests) {
