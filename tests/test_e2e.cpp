@@ -363,5 +363,17 @@ int main(int argc, char** argv)
         const Result idle = sq.cli({"preflight"}, true);
         CHECK(idle.out.find("no workflow or job is running") != std::string::npos && idle.out.find("this state directory is busy") == std::string::npos);
     }
+    {   // GW7d: a process holds the daemon's lock but nothing answers (a hung daemon): preflight says so and refuses
+        Squad sq(exe, "hunglock");
+        const auto lockFile = sq.home() / "run" / "daemon.lock";
+        std::filesystem::create_directories(lockFile.parent_path());
+        auto held = sub0platform::FileLock::tryExclusive(lockFile);
+        CHECK(held.has_value() && held->has_value());
+        const Result r = sq.cli({"preflight"}, true);
+        CHECK_EQ(r.exitCode, 1);
+        CHECK(r.out.find("does not answer: it is hung") != std::string::npos);
+        held->reset();   // released: the same state directory is free again
+        CHECK(sq.cli({"preflight"}, true).out.find("no daemon holds") != std::string::npos);
+    }
     return finish();
 }

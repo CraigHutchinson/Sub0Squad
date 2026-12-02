@@ -328,6 +328,9 @@ int runPreflight(const std::vector<std::string>& args, const std::string& exe, c
         if (!workflows.empty() || !jobs.empty())
             show("fix", "this state directory is busy: workflows " + joinIds(workflows) + ", jobs " + joinIds(jobs) + " (`sub0squad down` ends them)");
         else show("ok", "no workflow or job is running in " + paths.stateDir.string());
+    } else if (auto lock = sub0platform::FileLock::tryExclusive(paths.instanceLock()); lock && !*lock) {
+        // Nothing answers, yet a process holds the daemon's lock: a daemon that hangs (a dead process's lock is released by the system, so this is never stale).
+        show("fix", "a process holds " + paths.instanceLock().string() + " but the daemon does not answer: it is hung. End that process, then `sub0squad up`");
     } else show("ok", "no daemon holds " + paths.stateDir.string());
     if (const std::string engine = option(args, "engine"); !engine.empty()) {
         auto profile = EngineProfile::parse(engine.find('=') == std::string::npos ? "engine=" + engine : engine);
