@@ -140,6 +140,10 @@ this step does not see that run's gaps.
 applications that open without error; canvas change under input; shipped lines a test runs; calls and time. The four choices here (which cards, how many
 rounds, Chrome as a dependency, who judges) are provisional until the owner says otherwise.
 
+**Accepted (2026-12-02): module design is the first stage, and freedom for experts is a core pillar.** The design, which replaces steps 2 and 3 above, is
+[sessions/design-first.md](sessions/design-first.md): recursive module design, a card review, push-back on tests behind an honest gate, and rounds after green,
+in slices D1 to D6, with vision tooling, a knowledge store for larger projects and sandboxed dogfooding recorded for later.
+
 ## Next priority: no project-specific assumptions, a reported parallelism ceiling, a safer daemon workflow (owner, 2026-12-01)
 
 Brief: [sessions/generic-harness.md](sessions/generic-harness.md) (it quotes the owner). Ordered as the unified workflow's phases U0 and U1 (first) and the ceiling in
