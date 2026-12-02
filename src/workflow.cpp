@@ -501,6 +501,35 @@ std::string requestIn(const std::string& exitJson)
     return asked;
 }
 
+/// GW29: a concern a worker's job reported (`result.concerns`) that says the tests are wrong (kind `wrong` or `contradictory`) and names one of `testFiles`. One such concern is
+/// reason enough to send the tests back before a second attempt is spent on a test that cannot pass.
+bool concernDisputesTests(const std::string& exitJson, const std::vector<std::string>& testFiles)
+{
+    if (exitJson.find("\"concerns\"") == std::string::npos) return false;
+    bool found = false;
+    try {
+        json::withObject(exitJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "result") continue;
+                for (auto g : f.value().get_object()) {
+                    if (json::keyOf(g) != "concerns") continue;
+                    for (auto x : g.value().get_array()) {
+                        std::string kind, text;
+                        for (auto h : x.get_object()) {
+                            const std::string_view k = json::keyOf(h);
+                            if (k == "kind") kind = json::toString(h.value());
+                            else if (k == "text") text = json::toString(h.value());
+                        }
+                        if (kind != "wrong" && kind != "contradictory") continue;
+                        for (const auto& file : testFiles) if (!file.empty() && text.find(file) != std::string::npos) found = true;
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return false; }
+    return found;
+}
+
 /// The planner's answer, as its job reported it (`{.., "result":{"decision":"included"|"declined","answer":".."}}`). Empty when there is none.
 std::string answerIn(const std::string& exitJson)
 {
@@ -950,6 +979,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             }
             const WorkItem* tester = nullptr;
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && dep->persona == "tester") { tester = dep; ctx.hasTesterDep = true; break; } }
+            if (tester && role == "agent" && itemsStageOf(wf).leaf.allowRequests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
             Decision dec = policy.decide(ctx);
             const bool restore = dec.action == Action::fail && v.restorable;  // fall back to the accepted version from before the dispute
             const auto order = strategyOrder(wf);

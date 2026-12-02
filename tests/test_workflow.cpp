@@ -472,6 +472,24 @@ int main()
             CHECK_EQ(count(s, "reviseTests"), 1);
             CHECK_EQ(count(s, "disputed"), 1);
         }
+        {   // GW29: with requests on, one concern that says the tests are wrong and names the test file sends the tests back after the FIRST failed attempt (without it: after two)
+            SCENARIO("concern-disputes-tests");
+            Plan p;
+            p.task = "t"; p.harness = "web-static";
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs", true);
+            WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs", false);
+            p.items = {t, a};
+            Process withRequests = standardProcess();
+            for (Stage& st : withRequests.stages) if (st.kind == StageKind::items) st.leaf.allowRequests = true;
+            Sim s = startSim(2, FrontierMode::off, false, withRequests);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+            const std::string concern = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":{\"concerns\":[{\"kind\":\"wrong\",\"text\":\"tests/e.test.mjs builds a RegExp that throws\"}]}}";
+            drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.item == "a" && j.spec.attempt == 1 ? Outcome{JobState::failed, concern} : ok; });
+            CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
+            CHECK_EQ(count(s, "reviseTests"), 1);
+            CHECK_EQ(count(s, "disputed"), 1);
+            CHECK_EQ(count(s, "retry"), 0);   // the first failure went to the tests, not to a retry
+        }
         {   // agent exit 4 (the item is too big for one attempt): divided at once, and the whole division runs to the integration
             SCENARIO("oversize-divides");
             Plan base;

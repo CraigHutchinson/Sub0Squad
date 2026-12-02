@@ -32,6 +32,7 @@ struct DecisionContext
     int maxTotalAttempts = 10;   // 8 plus the near-pass repair allowance, so repairs never starve the final escalation
     bool splittable = false;       ///< more than one file, or complexity of at least 2
     bool hasTesterDep = false;     ///< the item is graded by tests another item produced
+    bool concernDisputesTests = false;  ///< a worker's concern says the tests are wrong and names a test file (GW29; only with requests on)
     bool repeatedFailure = false;  ///< the same tests failed with the same messages as the previous attempt (gate exit code 5)
     bool oversize = false;         ///< the attempt did not run: the agent measured the item as too big for one attempt (agent exit code 4)
     bool frontierHasReference = true;  ///< the frontier stub can produce this item (a reference exists); false = escalation would only repeat a failure

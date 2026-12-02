@@ -94,6 +94,12 @@ Decision RulePolicy::decide(const DecisionContext& c) const
         d.reasons.push_back("first cause: the same section was left unaccepted by two attempts running; the manager applies strategy 'think' (reasoning on) to it before any whole-file rung");
         return d;
     }
+    if (c.concernDisputesTests && c.hasTesterDep && !c.reviseTried && c.allowReviseTests) {
+        d.action = Action::reviseTests;
+        d.tier = "local";
+        d.reasons.push_back("a worker of this item reported that the tests are wrong and named a test file: the tests are suspect before another attempt is spent; send them back to the tester");
+        return d;
+    }
     if (c.repeatedFailure && c.hasTesterDep && !c.reviseTried && c.allowReviseTests) {
         d.action = Action::reviseTests;
         d.tier = "local";
