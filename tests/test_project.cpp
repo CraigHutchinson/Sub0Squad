@@ -64,6 +64,7 @@ int main(int, char** argv)
         CHECK(sq.cli({"project", "status", wf}).out.find("[NOT model-built: frontier stub]") != std::string::npos);
         const std::string reportText = slurp(sq.home() / "state" / "workflows" / wf / "report.md");
         CHECK(reportText.find("## How each item was built") != std::string::npos && reportText.find("| dev-engine | stub |") != std::string::npos && reportText.find("| dev-app | mock |") != std::string::npos);
+        CHECK(reportText.find("checked by its gate") != std::string::npos && reportText.find(" test(s), ") != std::string::npos);   // GW26 (1): the report says what each acceptance checked
         CHECK(reportText.find("0 of 4 items were built by a model") != std::string::npos);
         // The calculator the squad built works.
         const auto project = sq.home() / "state" / "workflows" / wf / "project";

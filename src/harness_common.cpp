@@ -246,13 +246,16 @@ std::string builtBy(const fs::path& dir, const std::string& itemId)
 
 std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
 {
-    std::string md = "\n## How each item was built\n\n| item | built by | attempt |\n|---|---|---|\n";
+    std::string md = "\n## How each item was built\n\n| item | built by | attempt | checked by its gate |\n|---|---|---|---|\n";
     int model = 0, stub = 0, mock = 0, leaves = 0;
     for (const auto& it : plan.items) {
         const std::string by = builtBy(dir, it.id);
         const std::string accepted = slurp(dir / "items" / it.id / "accepted.json");
         const auto at = accepted.find("\"attempt\":");
-        md += "| " + it.id + " | " + (by.empty() ? std::string{"(not accepted)"} : by) + " | " + (at == std::string::npos ? std::string{"-"} : std::to_string(std::atoi(accepted.c_str() + at + 10))) + " |\n";
+        const auto ranAt = accepted.find("\"tests\":"), failAt = accepted.find("\"failing\":");
+        const std::string checked = ranAt == std::string::npos ? std::string{"-"} :
+            std::to_string(std::atoi(accepted.c_str() + ranAt + 8)) + " test(s), " + (failAt == std::string::npos ? std::string{"?"} : std::to_string(std::atoi(accepted.c_str() + failAt + 10))) + " failing";
+        md += "| " + it.id + " | " + (by.empty() ? std::string{"(not accepted)"} : by) + " | " + (at == std::string::npos ? std::string{"-"} : std::to_string(std::atoi(accepted.c_str() + at + 10))) + " | " + checked + " |\n";
         if (by == "model") ++model; else if (by == "stub") ++stub; else if (by == "mock") ++mock;
         if (by == "model" || by == "stub" || by == "mock") ++leaves;
     }
@@ -518,7 +521,13 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
     if (publish) {
         fs::remove_all(dir / "items" / itemId / "accepted", ec);
         if (coordinator) fs::create_directories(dir / "items" / itemId / "accepted", ec); else copyTree(out, dir / "items" / itemId / "accepted");
-        writeFile(dir / "items" / itemId / "accepted.json", "{\"item\":\"" + itemId + "\",\"attempt\":" + std::to_string(attempt) + "}");
+        // What the acceptance says about itself (GW26 item 1): which gate, how many tests ran and failed, and what it did NOT check. A page nobody could run was
+        // accepted once because the record only said "accepted".
+        std::string gateTests;
+        for (const auto& t : item->gate.tests) gateTests += (gateTests.empty() ? "" : ",") + std::string{"\""} + t + "\"";
+        writeFile(dir / "items" / itemId / "accepted.json", "{\"item\":\"" + itemId + "\",\"attempt\":" + std::to_string(attempt) + ",\"gate\":\"" + item->gate.kind + "\",\"tests\":" + std::to_string(tap.tests) +
+                  ",\"failing\":" + std::to_string(tap.fail) + ",\"minTests\":" + std::to_string(item->gate.minTests) + ",\"testFiles\":[" + gateTests + "],\"notChecked\":\"" +
+                  (item->gate.mustFailOnStub ? "that the implementation passes these tests (this is a tester's item)" : "the integrated whole: this item's own tests only, in a workspace of its accepted dependencies") + "\"}");
     }
     char passLine[200];
     std::snprintf(passLine, sizeof passLine, "GATE PASS: %s attempt %d (%d tests, %d failing against stubs where expected)\n", itemId.c_str(), attempt, tap.tests, tap.fail);
