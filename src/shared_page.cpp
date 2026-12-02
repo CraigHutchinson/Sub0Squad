@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <sstream>
 #include <thread>
 #include <vector>
 
@@ -180,6 +181,41 @@ std::expected<void, std::string> commitRegion(const fs::path& dir, const std::st
         if (auto renewed = renewClaim((*held)->store, WriterId{"squad", writer}, id, std::nullopt, now, ClaimPolicy::standard()); !renewed)
             return std::unexpected(renewed.error());
     return record(**held, dir);
+}
+
+std::optional<std::string> regionText(const fs::path& dir, const std::string& region)
+{
+    const std::string page = sharedPageText(dir);
+    const Outline outline = nestInMarkerRegions({}, page);
+    const OutlineNode* node = find(outline.nodes, region);
+    if (!node) return std::nullopt;
+    std::string body;
+    std::istringstream in(page);
+    int line = 0;
+    for (std::string text; std::getline(in, text);) {
+        if (++line <= node->first || line >= node->last) continue;
+        if (!text.empty() && text.back() == '\r') text.pop_back();
+        body += (line == node->first + 1 ? "" : "\n") + text;
+    }
+    return body;
+}
+
+std::expected<void, std::string> commitRegionLines(const fs::path& dir, const std::string& writer, const std::string& region, int from, int to,
+                                                   const std::string& text, std::int64_t now)
+{
+    // Only the region's holder may change it, so what is read here is still what the commit replaces.
+    const auto body = regionText(dir, region);
+    if (!body) return std::unexpected("the page has no region " + region);
+    std::vector<std::string> lines;
+    std::istringstream in(*body);
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    if (from < 1 || to < from || to > static_cast<int>(lines.size()))
+        return std::unexpected(region + " has " + std::to_string(lines.size()) + " lines: " + std::to_string(from) + "-" + std::to_string(to) + " is not among them");
+    lines.erase(lines.begin() + from - 1, lines.begin() + to);
+    if (!text.empty()) lines.insert(lines.begin() + from - 1, text);
+    std::string next;
+    for (std::size_t i = 0; i < lines.size(); ++i) next += (i ? "\n" : "") + lines[i];
+    return commitRegion(dir, writer, region, next, now);
 }
 
 std::string sharedPageText(const fs::path& dir) { return sub0platform::readFileText(dir / kPage); }

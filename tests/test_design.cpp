@@ -125,6 +125,19 @@ int main()
         CHECK(tick && tick->region == "app.clock" && tick->writer == "dev-b");
         CHECK(!ownerOfFunction(dir, "driv", 260).has_value());
     }
+    {   // lines are counted inside the region, so what others add above it never moves a writer's edit
+        const auto dir = makeTempDir("shared-page-lines");
+        CHECK(createSharedPage(dir, "// #region app.a\none\n// #endregion\n// #region app.b\nfirst\nsecond\nthird\n// #endregion\n").has_value());
+        CHECK(claimRegion(dir, "dev-a", "app.a", 100).has_value() && claimRegion(dir, "dev-b", "app.b", 100).has_value());
+        CHECK_EQ(regionText(dir, "app.b").value_or(""), std::string{"first\nsecond\nthird"});
+        CHECK(commitRegion(dir, "dev-a", "app.a", "one\nmore\nand more", 110).has_value());
+        CHECK(commitRegionLines(dir, "dev-b", "app.b", 2, 2, "SECOND", 120).has_value());
+        CHECK_EQ(regionText(dir, "app.b").value_or(""), std::string{"first\nSECOND\nthird"});
+        const auto past = commitRegionLines(dir, "dev-b", "app.b", 3, 4, "x", 130);
+        CHECK(!past && contains(past.error(), "3 lines"));
+        CHECK(!commitRegionLines(dir, "dev-a", "app.b", 1, 1, "x", 130).has_value());
+        CHECK(!regionText(dir, "app.nothing").has_value());
+    }
     {   // a module at the depth lever stays a leaf, and says so
         const std::string text = module("a") + module("a.b") + module("a.b.c") + module("a.b.c.d") + module("a.b.c.d.e") + module("a.b.c.d.e.f");
         const auto p = projectDesign(text);

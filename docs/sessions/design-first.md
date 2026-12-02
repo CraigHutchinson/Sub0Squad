@@ -294,7 +294,7 @@ reason. The report lists every assumption first, so the owner can overrule any o
 **M1 in part (2026-12-02):** `shared_page.hpp` keeps one page, its claim events and a lock in a directory; writers claim a region and replace its body under
 Canvas's region claims (`test_design`: three threads, five commits each, nothing lost). **Not yet:** no job or agent uses it (`design.sharedCanvas`, the leaf
 jobs, routing a failure to the region's owner), the
-commit takes a whole region body, not a rebased line edit. A commit now renews its writer's claim, `releaseRegion` ends one, and `ownerOfFunction` names
+commit takes a region body, or lines counted inside the region (`commitRegionLines`), which edits elsewhere cannot move. A commit now renews its writer's claim, `releaseRegion` ends one, and `ownerOfFunction` names
 the region and holder a failing function belongs to (`test_design`); nothing calls it from a test failure yet.
 
 **A1 as built (2026-12-02):** `llm-designer --core` (off by default) asks for `app.core` first and sends back a root without it, a function offered by two

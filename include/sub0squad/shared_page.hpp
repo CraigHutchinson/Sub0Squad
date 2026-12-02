@@ -32,6 +32,13 @@ struct RegionOwner
 [[nodiscard]] std::expected<void, std::string> commitRegion(const std::filesystem::path& dir, const std::string& writer, const std::string& region,
                                                            const std::string& body, std::int64_t now);
 
+/// The lines between the region's markers, without the last line end; nothing when there is no such region.
+[[nodiscard]] std::optional<std::string> regionText(const std::filesystem::path& dir, const std::string& region);
+
+/// Replaces lines `from..to` of the region, 1-based inside it, so edits elsewhere on the page never move them; as `commitRegion` otherwise.
+[[nodiscard]] std::expected<void, std::string> commitRegionLines(const std::filesystem::path& dir, const std::string& writer, const std::string& region,
+                                                                int from, int to, const std::string& text, std::int64_t now);
+
 /// The page as it stands ("" when there is none).
 [[nodiscard]] std::string sharedPageText(const std::filesystem::path& dir);
 
