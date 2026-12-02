@@ -12,7 +12,7 @@ or tag first (owner, 2026-12-01).
 
 **On the Windows dev machine** these are user-level environment variables (set once; every new shell, IDE and agent session sees them):
 `CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm`, and `CPM_<Name>_SOURCE=<GitHub folder>\<Name>` (the folder holding the sibling checkouts) for every Sub0 checkout (the nine libraries below,
-`Sub0Canvas`, `Sub0Squad`, `Sub0h264`) and `Version.cmake`. Local sources are the default for all the owner's projects; build a pin only on purpose
+`Sub0Canvas`, `Sub0Squad`, `Sub0h264`) and `Version.cmake`. Local sources are the default for all the owner's projects; build the fetched ref only on purpose
 (clear the variable for that shell: `$env:CPM_Sub0Canvas_SOURCE = $null`). To add one:
 
 ```powershell
@@ -55,8 +55,8 @@ holds simdjson and any Sub0 library a build fetched without an override.
 During development (owner, 2026-12-01) the Sub0 libraries follow `main` and Version.cmake `master`, so a fresh build verifies against the latest; a release
 pins tags. Third-party code (simdjson, CPM.cmake, Boost) stays on an exact revision, bumped deliberately. Two traps:
 
-* `CPM_SOURCE_CACHE` keeps the first download of a branch for good. For the latest `main`, configure a **new** build directory with `CPM_SOURCE_CACHE` and
-  every `CPM_<Name>_SOURCE` cleared (the command below).
+* `CPM_SOURCE_CACHE` keeps the first download of a branch for good, so the `main` dependencies are `NO_CACHE`: each **new** build directory fetches the latest.
+  An existing one keeps what it has until it is reconfigured. To check what CI would fetch, clear every `CPM_<Name>_SOURCE` (the command below).
 * A result built from `main` is reproducible only with the revisions it used: record them with any measurement
   (`git -C <build>/_deps/<name>-src rev-parse --short HEAD`).
 

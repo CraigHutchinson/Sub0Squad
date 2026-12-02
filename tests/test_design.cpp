@@ -3,6 +3,7 @@
 #include "sub0squad/design.hpp"
 #include "sub0squad/shared_page.hpp"
 #include <sub0canvas/blocks.hpp>
+#include <sub0canvas/markers.hpp>
 #include "sub0squad/plan_checks.hpp"
 
 #include <atomic>

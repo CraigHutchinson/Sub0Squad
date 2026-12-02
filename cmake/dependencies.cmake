@@ -1,6 +1,6 @@
-# Dependencies via CPM. During development the Sub0 libraries and Version.cmake follow their default branch (owner, 2026-12-01), so every fresh build
-# verifies against the latest; a release pins tags. CPM_SOURCE_CACHE keeps the first download of a branch for good: for the latest, configure a new build
-# directory with CPM_SOURCE_CACHE cleared (docs/DEV_SETUP.md). Third-party code stays on an exact revision.
+# Dependencies via CPM. During development the Sub0 libraries and Version.cmake follow their default branch (owner, 2026-12-01, and for Sub0Canvas too from
+# 2026-12-02), so every fresh build verifies against the latest; a release pins tags. The Sub0 entries are NO_CACHE: CPM_SOURCE_CACHE would keep the first
+# download of a branch for good (CI restores that cache between runs). Third-party code stays on an exact revision.
 # For local development CPM honours CPM_<NAME>_SOURCE: when set, the package is taken from that directory and the pin is
 # ignored (the Sub0 dev machine sets these for every checkout under the GitHub folder; see docs/DEV_SETUP.md).
 # CPM prints "Using local source" when an override is in effect.
@@ -11,6 +11,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/get_cpm.cmake)
 CPMAddPackage(NAME Sub0Pipeline
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Pipeline.git
   GIT_TAG main
+  NO_CACHE TRUE
   OPTIONS "SUB0PIPELINE_BUILD_TESTING OFF" "SUB0PIPELINE_BUILD_EXAMPLES OFF" "SUB0PIPELINE_BUILD_BENCHMARKS OFF"
           "SUB0PIPELINE_BUILD_REMOTE OFF")
 
@@ -18,6 +19,7 @@ CPMAddPackage(NAME Sub0Pipeline
 CPMAddPackage(NAME Sub0Pub
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Pub.git
   GIT_TAG main
+  NO_CACHE TRUE
   OPTIONS "SUB0PUB_BUILD_TESTING OFF" "SUB0PUB_BUILD_EXAMPLES OFF")
 
 # Sub0Perf: the family's performance tooling (sub0perf: calibrated interleaved benchmark rounds, per-host baselines, the measuring
@@ -25,6 +27,7 @@ CPMAddPackage(NAME Sub0Pub
 CPMAddPackage(NAME Sub0Perf
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Perf.git
   GIT_TAG main
+  NO_CACHE TRUE
   DOWNLOAD_ONLY YES)
 # Off by default in this project: no git hooks installed and no benchmark run after every build; run the targets deliberately
 # (cmake --build <dir> --target Sub0Squad_Bench_check) and enable the hooks only when ready (docs/DEV_SETUP.md).
@@ -37,6 +40,7 @@ include("${Sub0Perf_SOURCE_DIR}/cmake/Sub0Perf.cmake")
 CPMAddPackage(NAME Sub0Platform
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Platform.git
   GIT_TAG main
+  NO_CACHE TRUE
   SOURCE_SUBDIR cpp
   OPTIONS "SUB0PLATFORM_BUILD_TESTS OFF" "SUB0PLATFORM_INSTALL OFF")
 
@@ -53,7 +57,8 @@ CPMAddPackage(NAME simdjson
 # (test_blocks' recorded replies exercise it, so they run against every new revision). It reuses the simdjson target above.
 CPMAddPackage(NAME Sub0Canvas
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Canvas.git
-  GIT_TAG 9d9bbd0b4bced78163c7c51de4a8bf961c0e5279
+  GIT_TAG main
+  NO_CACHE TRUE
   OPTIONS "SUB0CANVAS_BUILD_TESTING OFF")
 
 # Version.cmake (BareCpper org, same author): git describe -> version fields and a generated header, refreshed every configure.

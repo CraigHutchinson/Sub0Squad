@@ -4,6 +4,7 @@
 #include "sub0canvas/blocks.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/claims.hpp"
+#include "sub0canvas/markers.hpp"
 
 #include <algorithm>
 #include <chrono>

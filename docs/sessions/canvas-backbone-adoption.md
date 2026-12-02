@@ -62,7 +62,7 @@ legacy support; it goes once the measurement decides.
 ## What is known (checked 2026-12-01)
 
 - The Sub0 libraries follow `main` here (the owner, 2026-12-01: use the latest `main` of all; [DEV_SETUP.md](../DEV_SETUP.md) "Pin policy"), so a change on
-  Sub0Canvas `main` reaches the next fresh build without a pin bump. The phases below are still one pull request each.
+  Sub0Canvas `main` reaches the next fresh build with no change here (every Sub0Squad build follows `main` from 2026-12-02). The phases below are still one change each.
 - Verified against Sub0Canvas `7ec88b3` (past `v0.5.0`: the module split and agent review needed no change here). This repository uses none of the other new
   surfaces yet. Its macOS build fails (not a platform this repository uses).
 - On a machine where `CPM_Sub0Canvas_SOURCE` points at a sibling checkout, a build takes that checkout, not `main` on GitHub.
