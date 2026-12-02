@@ -46,5 +46,15 @@ int main()
         const std::string json = written->toJson();
         CHECK(json.find("\"grain\"") == std::string::npos && json.find("\"ceiling\"") == std::string::npos);
     }
+    {   // F5, an engine 502 (GW5): today the planner gives up at once (exit 2, one request, no plan); U2's I class (pause, then resume) changes it.
+        const fs::path d502 = makeTempDir("ladder-l0-502");
+        fake::Reply bad;
+        bad.status = 502;
+        fake::Engine flaky({bad, {recorded}});
+        const int rc = runLlmPlanner({"--workflow-dir", d502.string(), "--engine", flaky.profile(), "--request", "write a hello world program in C++", "--max-turns", "4", "--timeout", "30"});
+        CHECK_EQ(rc, 2);                                   // measured 2026-12-02: the planner gives up at the first 502, with no retry and no plan
+        CHECK_EQ(flaky.requestCount(), static_cast<std::size_t>(1));
+        CHECK(!fs::exists(d502 / "plan.json"));
+    }
     return finish();
 }
