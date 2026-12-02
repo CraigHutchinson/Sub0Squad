@@ -141,6 +141,31 @@ int main()
         CHECK_EQ(one.requestCount(), static_cast<std::size_t>(1));
         CHECK(slurp(d2 / "design-deficiencies.txt").find("app.games: stopped-by-guard design.maxCalls") != std::string::npos);
     }
+    {   // What the first real trial did: an id a level too deep (dropped silently, then needed by others) and two modules needing each other. Both go back.
+        const auto child = [](const std::string& id, const std::string& needs) {
+            return "## " + id + R"(
+Provides: )" + id + "()" + (needs.empty() ? std::string{} : R"(
+Needs: )" + needs) + R"(
+Check: unit tests
+Split: write
+
+)";
+        };
+        const fs::path d = makeTempDir("designer-slips");
+        fake::Engine engine({{child("app.shell", "") + child("app.games.core", "")}, {child("app.shell", "app.core") + child("app.core", "app.shell")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "x", "--timeout", "30"}), 1);
+        const auto rq = engine.requests();
+        CHECK(rq.size() == 2 && rq[1].last().find("app.games.core") != std::string::npos && rq[1].last().find("one level") != std::string::npos);
+        const fs::path d2 = makeTempDir("designer-loop");
+        fake::Engine loop({{child("app.shell", "app.core") + child("app.core", "app.shell")}, {child("app.shell", "app.core") + child("app.core", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", loop.profile(), "--request", "x", "--timeout", "30"}), 0);
+        const auto again = loop.requests();
+        CHECK(again.size() == 2 && again[1].last().find("each other") != std::string::npos);
+        const fs::path d3 = makeTempDir("designer-need");
+        fake::Engine unknown({{child("app.shell", "app.nothing")}, {child("app.shell", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", unknown.profile(), "--request", "x", "--timeout", "30"}), 0);
+        CHECK_EQ(unknown.requestCount(), static_cast<std::size_t>(2));
+    }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
         const fs::path d = makeTempDir("planner-design");
         put(d / "design.md", "## wc\n\n## wc.count\nProvides: countWords(text)\nObservable: two words count as 2\nCheck: unit tests\n");

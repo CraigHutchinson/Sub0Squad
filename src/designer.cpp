@@ -11,6 +11,9 @@
 #include <deque>
 #include <filesystem>
 #include <format>
+#include <map>
+#include <set>
+#include <sstream>
 #include <utility>
 
 namespace sub0squad {
@@ -28,8 +31,13 @@ Needs: ids of other modules it calls, comma separated (only when it calls one)
 Observable: something a person or a test can see (one line each; never an internal formula)
 Check: how this module alone is judged
 Size: estimated tokens of its code
-Split: write - why one file is enough  |  divide - why it needs parts of its own
-Give every part that has a responsibility of its own its own module. At most 8 children. A child never repeats its parent's Provides and Observable.)";
+Split: write - why one worker can finish it in one go  |  divide - why it needs parts of its own
+Give every part that has a responsibility of its own its own module. At most 8 children. A child never repeats its parent's Provides and Observable.
+Every id is the parent's id, a dot, and ONE short name without dots. Needs names only ids you have written here or were shown, and two modules never need each other.
+A module is a unit of WORK and of testing, not a file. How the result is delivered (one script, one page) is done by assembling the modules at the end,
+and is never a reason not to divide.
+A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world,
+a vehicle, a camera, rendering, input, a head-up display and a loop, each its own module.)";
 
 std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
 {
@@ -41,9 +49,37 @@ std::string arg(const std::vector<std::string>& a, const std::string& key, const
 struct Section
 {
     std::string id, text, provides, split;
-    std::vector<std::string> observable;
+    std::vector<std::string> observable, needs;
     int size = 0;
 };
+
+/// What is wrong with the children as a set: a heading a level too deep, a need nothing answers, a loop of needs. Empty: nothing.
+std::string slipsIn(const std::string& reply, const std::string& parent, const std::vector<Section>& children, const std::set<std::string>& known)
+{
+    for (std::size_t at = 0; (at = reply.find("## " + parent + ".", at)) != std::string::npos; ++at) {
+        const std::string id = reply.substr(at + 3, reply.find_first_of(" \r\n", at + 3) - at - 3);
+        if (id.find('.', parent.size() + 1) != std::string::npos)
+            return id + " is not a child of " + parent + ": every id is exactly one level below it (" + parent + ".<name>, no further dots)";
+    }
+    std::map<std::string, const Section*> siblings;
+    for (const auto& c : children) siblings[c.id] = &c;
+    for (const auto& c : children)
+        for (const auto& n : c.needs)
+            if (!siblings.contains(n) && !known.contains(n)) return c.id + " needs " + n + ", which is no module: name an id written here, or leave the line out";
+    std::set<std::string> clear;
+    while (clear.size() < siblings.size()) {
+        const std::size_t before = clear.size();
+        for (const auto& [id, c] : siblings)
+            if (std::ranges::all_of(c->needs, [&](const std::string& n) { return !siblings.contains(n) || clear.contains(n); })) clear.insert(id);
+        if (clear.size() == before) {
+            std::string stuck;
+            for (const auto& [id, c] : siblings)
+                if (!clear.contains(id)) stuck += (stuck.empty() ? "" : ", ") + id;
+            return "these modules need each other in a loop: " + stuck + ". Needs names only what a module calls";
+        }
+    }
+    return {};
+}
 
 /// The `## id` sections of a reply that are direct children of `parent`; anything else is chatter.
 std::vector<Section> childrenIn(const std::string& reply, const std::string& parent)
@@ -58,7 +94,7 @@ std::vector<Section> childrenIn(const std::string& reply, const std::string& par
         if (line.starts_with("## ")) {
             const std::string id = line.substr(3);
             inside = id.starts_with(parent + ".") && id.find('.', parent.size() + 1) == std::string::npos && id.find(' ') == std::string::npos;
-            if (inside) out.push_back({.id = id, .text = line + "\n", .provides = {}, .split = {}, .observable = {}, .size = 0});
+            if (inside) out.push_back({.id = id, .text = line + "\n", .provides = {}, .split = {}, .observable = {}, .needs = {}, .size = 0});
             continue;
         }
         if (!inside || line.starts_with("```")) continue;
@@ -69,6 +105,12 @@ std::vector<Section> childrenIn(const std::string& reply, const std::string& par
         else if (line.starts_with("Observable:")) s.observable.push_back(value("Observable:"));
         else if (line.starts_with("Split:")) s.split = value("Split:");
         else if (line.starts_with("Size:")) s.size = std::atoi(value("Size:").c_str());
+        else if (line.starts_with("Needs:")) {
+            std::string list = value("Needs:");
+            std::ranges::replace(list, ',', ' ');
+            std::istringstream words(list);
+            for (std::string w; words >> w;) s.needs.push_back(w);
+        }
     }
     return out;
 }
@@ -88,10 +130,11 @@ int runLlmDesigner(const std::vector<std::string>& args)
     const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
     const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
 
-    Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .observable = {}, .size = 0};
+    Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .observable = {}, .needs = {}, .size = 0};
     std::string design = root.text + "\n";
     std::deque<Section> toDivide{root};
     std::vector<std::string> deficiencies;
+    std::set<std::string> known{root.id};
     int calls = 0;
     while (!toDivide.empty()) {
         const Section parent = std::move(toDivide.front());
@@ -111,6 +154,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             for (const auto& c : children)
                 if (!parent.provides.empty() && c.provides == parent.provides && c.observable == parent.observable)
                     problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
+            if (problem.empty()) problem = slipsIn(reply->content, parent.id, children, known);
             if (!problem.empty()) children.clear();
         }
         if (children.empty()) {
@@ -123,6 +167,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
         }
         for (const auto& c : children) {
             design += c.text + "\n";
+            known.insert(c.id);
             const bool divides = c.split.starts_with("divide") || c.size > limits.divideAt;
             if (!divides) continue;
             if (std::ranges::count(c.id, '.') >= limits.maxDepth) deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", c.id, limits.maxDepth));

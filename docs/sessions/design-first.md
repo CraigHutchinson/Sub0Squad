@@ -301,6 +301,10 @@ refuses once a child that restates its parent, and stops at `design.maxCalls` wi
 a call shows only the request and the open module (no folded neighbours or ancestor chain), the levers are the defaults (`--max-calls` aside), and no real
 model has run it.
 
+**First trials on the local engine (2026-12-02, designer only, the browser OS request).** Trial 1: one call, refused (module ids a level too deep were dropped;
+two modules needed each other; the racer was kept whole). The designer now sends those slips back. Trial 2: 3 calls, about 4.5 minutes, 18 leaf modules, both
+games divided; the shell still cites the single-file rule (3.4), and the racer has no render or loop module. Two single samples: not evidence of a rate.
+
 ## 9. Later (recorded, not designed)
 
 * **Vision tooling.** The engine already loads with vision. A `LOOK` read that returns a drive screenshot to a call that asks for it (the round owner, the
