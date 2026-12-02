@@ -291,6 +291,10 @@ reason. The report lists every assumption first, so the owner can overrule any o
 **L2 as built (2026-12-02), the skeleton only:** `scriptSkeleton` (design.hpp) writes the one-page skeleton on Canvas's `nestInMarkerRegions` markers
 (`test_design`). Not yet: the `design.canvasTarget` switch, the planner's region items, the plan check's wording, fold checks and core-first order.
 
+**M1 in part (2026-12-02):** `shared_page.hpp` keeps one page, its claim events and a lock in a directory; writers claim a region and replace its body under
+Canvas's region claims (`test_design`: three threads, five commits each, nothing lost). **Not yet:** no job or agent uses it (`design.sharedCanvas`, the leaf
+jobs, routing a failure to the region's owner), claims are not renewed, and the commit takes a whole region body, not a rebased line edit.
+
 ## 4. The card review (before work starts)
 
 Before the first attempt of each item, `leaf.review` decides one of:

@@ -1,10 +1,14 @@
 // A module design (docs/sessions/design-first.md, D1): parsed from design.md, projected to its leaf modules in dependency order.
 #include "check.hpp"
 #include "sub0squad/design.hpp"
+#include "sub0squad/shared_page.hpp"
 #include <sub0canvas/blocks.hpp>
 #include "sub0squad/plan_checks.hpp"
 
+#include <atomic>
 #include <fstream>
+#include <thread>
+#include <vector>
 #include <sstream>
 
 using namespace sub0squad;
@@ -76,6 +80,32 @@ int main()
             CHECK(page.find("// #region os.games.racer.world") < page.find("// #region os.games.racer.vehicle"));
             CHECK(contains(page, "<script>") && contains(page, "</script>"));
         }
+    }
+    {   // one page, several writers at once: each claims its region and commits to it; nothing is lost, and a region is its holder's alone
+        const auto dir = makeTempDir("shared-page");
+        std::string page;
+        for (const char* r : {"core", "games", "clock"}) page += std::string{"// #region app."} + r + "\n// " + r + " is empty\n// #endregion\n";
+        CHECK(createSharedPage(dir, page).has_value());
+        std::vector<std::thread> writers;
+        std::atomic<int> failed{0};
+        for (const char* r : {"core", "games", "clock"})
+            writers.emplace_back([&, name = std::string{r}] {
+                const std::string region = "app." + name, writer = "dev-" + name;
+                if (!claimRegion(dir, writer, region, 100)) ++failed;
+                for (int i = 1; i <= 5; ++i)
+                    if (!commitRegion(dir, writer, region, "function " + name + "() {\n  return " + std::to_string(i) + ";\n}", 110)) ++failed;
+            });
+        for (auto& w : writers) w.join();
+        CHECK_EQ(failed.load(), 0);
+        const std::string done = sharedPageText(dir);
+        for (const char* r : {"core", "games", "clock"}) CHECK(contains(done, std::string{"function "} + r + "() {\n  return 5;\n}"));
+        const auto taken = claimRegion(dir, "dev-other", "app.core", 120);
+        CHECK(!taken && contains(taken.error(), "dev-core"));
+        const auto trespass = commitRegion(dir, "dev-games", "app.core", "oops", 120);
+        CHECK(!trespass && contains(trespass.error(), "dev-core"));
+        CHECK(sharedPageText(dir) == done);
+        CHECK(!commitRegion(dir, "dev-core", "app.nothing", "x", 120).has_value());
+        CHECK(!commitRegion(dir, "dev-core", "app.core", "// #endregion", 120).has_value());
     }
     {   // a module at the depth lever stays a leaf, and says so
         const std::string text = module("a") + module("a.b") + module("a.b.c") + module("a.b.c.d") + module("a.b.c.d.e") + module("a.b.c.d.e.f");
