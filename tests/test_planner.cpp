@@ -568,6 +568,19 @@ Split: write
         CHECK(runCppGate({"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "2", "--no-publish", "1"}) != 0);
         const std::string said = slurp(d / "items" / "dev-wc" / "attempt-2" / "gate.txt");
         CHECK(said.find("wc::countWords(\"hello world\") is 1 but") != std::string::npos && said.find("expected:") == std::string::npos);
+        // suite-ratchet-refuses-silent-removal: with --ratchet the accepted test names are kept, and a later run lacking one fails unless a decision names it.
+        const fs::path dev = d / "items" / "dev-wc";
+        put(dev / "attempt-3" / "out" / "src" / "wc.cpp", data("planner-wordcount.impl.cpp"));
+        const std::vector<std::string> again = {"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "3", "--ratchet", "1"};
+        CHECK_EQ(runCppGate(again), 0);
+        const std::string kept = slurp(dev / "suite.txt");
+        CHECK(!kept.empty());
+        put(dev / "suite.txt", kept + "counts a hyphenated word\n");
+        CHECK(runCppGate(again) != 0);
+        CHECK(slurp(dev / "attempt-3" / "gate.txt").find("test removed without a decision: counts a hyphenated word") != std::string::npos);
+        put(dev / "suite-removals.txt", "counts a hyphenated word\n");
+        CHECK_EQ(runCppGate(again), 0);
+        CHECK(slurp(dev / "suite.txt") == kept);
     }
     {   // Mechanical mends: a weak gate, a developer not tied to its tester, a missing main stub cost no repair turn.
         auto plan = Plan::fromJson(good);

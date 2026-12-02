@@ -531,6 +531,34 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
         return tap.tests >= 10 && tap.fail * 100 <= tap.tests * 15 ? 3 : code;  // 3: a near pass, repaired rather than divided
     }
     const bool publish = one(a, "no-publish", "").empty();  // the optimiser judges attempts without touching the accepted outputs
+    // The suite is a ratchet (docs/sessions/design-first.md 5.2 H1): a test name once accepted must pass again, unless `suite-removals.txt` records a decision.
+    if (one(a, "ratchet", "") == "1" && !item->gate.mustFailOnStub) {
+        const fs::path suite = dir / "items" / itemId / "suite.txt";
+        const auto names = [](const std::string& text) {
+            std::set<std::string> out;
+            std::istringstream in(text);
+            for (std::string line; std::getline(in, line);) {
+                while (!line.empty() && line.back() == '\r') line.pop_back();
+                if (!line.empty()) out.insert(line);
+            }
+            return out;
+        };
+        std::set<std::string> ran;
+        for (std::string name : tap.passed) {   // a runner's own line ends are not part of a name
+            while (!name.empty() && name.back() == '\r') name.pop_back();
+            ran.insert(std::move(name));
+        }
+        const std::set<std::string> removed = names(slurp(dir / "items" / itemId / "suite-removals.txt"));
+        std::string missing;
+        for (const std::string& name : names(slurp(suite)))
+            if (!ran.count(name) && !removed.count(name)) missing += (missing.empty() ? "" : "; ") + name;
+        if (!missing.empty()) return fail("test removed without a decision: " + missing);
+        if (publish) {
+            std::string kept;
+            for (const std::string& name : ran) kept += name + "\n";
+            writeFile(suite, kept);
+        }
+    }
     if (publish) {
         fs::remove_all(dir / "items" / itemId / "accepted", ec);
         if (coordinator) fs::create_directories(dir / "items" / itemId / "accepted", ec); else copyTree(out, dir / "items" / itemId / "accepted");

@@ -372,6 +372,10 @@ by it are re-gated by a gate job, no model call, and redone only if they now fai
 to the node's designer when the test is right for its contract and the contract is what is wrong. Blocking is the requester's claim; a non-blocking change
 never holds an accepted item. Cost guard: three test changes per item per round (provisional), recorded when it acts.
 
+**H1 as built (2026-12-02):** a gate given `--ratchet 1` keeps an accepted item's passed test names in `items/<id>/suite.txt` and refuses a later pass that
+lacks one, unless `suite-removals.txt` names it (`test_planner`). No process passes the argument (the `freedom.charter` switch is not built), the removals file
+is written by hand until push-back on tests exists, and H2 to H6 are not built.
+
 ## 6. The small-model context budget (one 32,768-token slot)
 
 Two slots run at once and each has its own 32,768 tokens; nothing borrows across slots. Estimates (tokens; calibrate from capture's per-call usage before
