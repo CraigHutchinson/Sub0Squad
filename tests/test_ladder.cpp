@@ -64,6 +64,21 @@ int main()
             CHECK(l1->items.size() > plan->items.size());
         }
     }
+    {   // GW5: a planner reply cut off at the reply limit (local1): today the planner says so in its next message and asks for the whole plan again; one extra call, no plan from the partial text.
+        const fs::path dCut = makeTempDir("ladder-l0-cut");
+        fake::Reply cut;
+        cut.content = recorded.substr(0, recorded.size() / 2);
+        cut.finish = "length";
+        fake::Engine engineCut({cut, {recorded}});
+        CHECK_EQ(runLlmPlanner({"--workflow-dir", dCut.string(), "--engine", engineCut.profile(), "--request", "write a hello world program in C++", "--max-turns", "4", "--timeout", "30"}), 0);
+        CHECK_EQ(engineCut.requestCount(), static_cast<std::size_t>(2));
+        const auto sent = engineCut.requests();
+        bool told = false;
+        if (sent.size() == 2) for (const auto& m : sent[1].messages) if (m.second.find("cut off at the token limit") != std::string::npos) told = true;
+        CHECK(told);
+        const auto planCut = Plan::fromJson(slurp(dCut / "plan.json"));
+        CHECK(planCut.has_value() && planCut->items.size() == 2u);
+    }
     {   // F5, an engine 502 (GW5): today the planner gives up at once (exit 2, one request, no plan); U2's I class (pause, then resume) changes it.
         const fs::path d502 = makeTempDir("ladder-l0-502");
         fake::Reply bad;
