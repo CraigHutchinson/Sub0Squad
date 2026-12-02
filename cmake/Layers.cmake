@@ -6,6 +6,6 @@ set(LAYER0 build_id paths frame journal job_spec job_store progress event_channe
 set(LAYER1 shim supervisor status mock_worker)
 set(LAYER2 attempt_failure clarify stance engine plan design division policy predicate mends contract scenario_compare process plan_lint plan_checks ledger workflow workflow_status orchestration_layer event_log coverage overseer briefing recall trace triage edits outline canvas doc_layers throughput qa)
 set(LAYER3 harness_registry harness_common harness_web harness_cpp cpp_templates harness_py py_templates calculator_spec web_templates sandbox)
-set(LAYER4 llm_agent agent_card canvas_agent fork architect planner optimizer replay scenario blocks)
+set(LAYER4 llm_agent agent_card canvas_agent fork architect planner designer optimizer replay scenario blocks)
 set(LAYER5 daemon daemon_impl daemon_jobs daemon_workflow daemon_governance)
 set(LAYER6 portal portal_impl portal_sampler portal_files portal_page portal_work client cli cli_impl cli_jobs cli_project cli_tools cmd_process cmd_archive first_use wizard sub0squad)

@@ -3,6 +3,8 @@
 // harness has never heard of (a word counter): the plan carries its own interface and stubs, so nothing calculator-shaped is in the workspace.
 #include "check.hpp"
 #include "fake_engine.hpp"
+#include "sub0squad/design.hpp"
+#include "sub0squad/designer.hpp"
 #include "sub0squad/harness_cpp.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/plan.hpp"
@@ -109,6 +111,35 @@ int main()
         for (const auto& w : lc.warnings) warned = warned || w.find("keep them") != std::string::npos;
         CHECK(warned && lw.warnings.empty());
         CHECK(lintPlan(chain, 5.0).slots == 0);                       // off unless asked
+    }
+    {   // llm-designer: one call for each module that divides, a child's Split deciding; a division that restates its parent goes back once.
+        const auto child = [](const std::string& id, const std::string& split) {
+            return "## " + id + "\nProvides: " + id + "()\nObservable: " + id + " works\nCheck: unit tests\nSize: 900\nSplit: " + split + "\n\n";
+        };
+        std::string racer;
+        for (const char* part : {"world", "vehicle", "camera", "render", "input", "hud", "loop"}) racer += child(std::string{"app.games.racer."} + part, "write");
+        const std::string root = child("app.shell", "write") + child("app.games", "divide - two games") + child("app.page", "write");
+        const std::string games = "Here are the parts.\n" + child("app.games.racer", "divide") + child("app.games.second", "write");
+        const std::string restated = "## app.games.racer.all\nProvides: app.games.racer()\nObservable: app.games.racer works\nCheck: unit tests\nSplit: write\n";
+        const fs::path d = makeTempDir("designer");
+        fake::Engine engine({{root}, {games}, {restated}, {racer}});
+        const std::vector<std::string> args = {"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "write a browser desktop with a racing game", "--timeout", "30"};
+        CHECK_EQ(runLlmDesigner(args), 0);
+        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(4));
+        const auto rq = engine.requests();
+        if (rq.size() == 4) {
+            CHECK(rq[0].last().find("racing game") != std::string::npos && rq[0].last().find("app") != std::string::npos);
+            CHECK(rq[2].last().find("app.games.racer") != std::string::npos);
+            CHECK(rq[3].last().find("restates") != std::string::npos);
+        }
+        const auto projected = projectDesign(slurp(d / "design.md"));
+        CHECK(projected && projected->leaves.size() == 10);   // shell, page, second and seven racer parts
+        // The call lever stops dividing and says so; the design is still written.
+        const fs::path d2 = makeTempDir("designer-calls");
+        fake::Engine one({{root}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", one.profile(), "--request", "x", "--max-calls", "1", "--timeout", "30"}), 0);
+        CHECK_EQ(one.requestCount(), static_cast<std::size_t>(1));
+        CHECK(slurp(d2 / "design-deficiencies.txt").find("app.games: stopped-by-guard design.maxCalls") != std::string::npos);
     }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
         const fs::path d = makeTempDir("planner-design");

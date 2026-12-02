@@ -248,6 +248,11 @@ Later the same day: the `mock-designer` tool, `llm-planner --design` and its che
 The switch is a process file: a `design` job stage ahead of `plan` and `--design` among the planner's arguments; no built-in process has them, and no model designs
 yet (D2), so a real run does not change.
 
+**D2 as built (2026-12-02):** `llm-designer` divides the root module `app` and each child whose `Split` says divide (or whose `Size` is over `divideAt`),
+refuses once a child that restates its parent, and stops at `design.maxCalls` with a deficiency (`test_planner`, recorded replies). **Short of section 3 and 6:**
+a call shows only the request and the open module (no folded neighbours or ancestor chain), the levers are the defaults (`--max-calls` aside), and no real
+model has run it.
+
 ## 9. Later (recorded, not designed)
 
 * **Vision tooling.** The engine already loads with vision. A `LOOK` read that returns a drive screenshot to a call that asks for it (the round owner, the
