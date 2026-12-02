@@ -305,7 +305,18 @@ std::expected<std::unique_ptr<Daemon>, std::string> Daemon::create(DaemonOptions
         json::Writer w;
         w.beginObject().kv("schema", "run-info-1").kv("build", buildId()).kv("pid", sub0platform::currentProcess()).kv("exe", impl->opts.exe.string())
             .kv("startedAt", duration<double>(system_clock::now().time_since_epoch()).count()).kv("maxJobs", impl->opts.maxJobs).kv("memShedMiB", impl->opts.memShedMiB)
-            .kv("frontier", impl->opts.frontier == FrontierMode::off ? "off" : "stub").endObject();
+            .kv("frontier", impl->opts.frontier == FrontierMode::off ? "off" : "stub").key("switches").beginObject();
+        // The run's switches, so two runs can be compared (traceability T8). Only the squad's own names: the rest of the environment is not recorded.
+#ifdef _WIN32
+        for (char** v = _environ; v && *v; ++v) {
+#else
+        for (char** v = environ; v && *v; ++v) {
+#endif
+            const std::string_view entry{*v};
+            const auto eq = entry.find('=');
+            if (eq != std::string_view::npos && entry.starts_with("SUB0SQUAD_")) w.kv(entry.substr(0, eq), entry.substr(eq + 1));
+        }
+        w.endObject().endObject();
         (void)sub0platform::writeFileAtomic(impl->opts.paths.stateDir / "run-info.json", w.take() + "\n");
     }
     return std::unique_ptr<Daemon>(new Daemon(std::move(impl)));

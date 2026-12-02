@@ -1,11 +1,20 @@
 # Traceability for F1: what a run keeps, what it loses, and the layout
 
-Status: audit and design, 2026-12-02; nothing here is built. Owner (2026-12-02): for development every step and model capture is needed, to trace issues,
+Status: audit and design, 2026-12-02; built so far: the first section below. Owner (2026-12-02): for development every step and model capture is needed, to trace issues,
 replay behaviour and mine scripts for patterns; **capture is on by default**; iterate a concise storage and cleanup layout now; the canvas, as the backbone,
 captures all of it and has a lifetime concept so an area, task or project's logs and layers can be cleaned up.
 
 Evidence: the state directory of a small real run (one tester item, one forked developer item, build `72d8d4a`) and the source at `a199d9c`. The audit
 covers that path (planner, canvas agent, fork, gate, daemon). Ladder rescue paths, the architect, the overseer and requests were not exercised.
+
+## Built (2026-12-02)
+* **T0:** `SUB0SQUAD_STORE` reaches jobs.
+* **T1, T3, T9 and the missing call sites:** every engine request made by a job appends one `model-call-1` line to `jobs/<id>/run-<n>/model-calls.ndjson`: the
+  request body as sent, the reply, reasoning, tokens and timings or the error, and UTC start and end. On unless `SUB0SQUAD_CAPTURE=0`.
+* **T2:** a request with no profile seed gets a drawn one. **T4:** fork records carry their label (section and try).
+* **T8, in part:** `run-info.json` lists the `SUB0SQUAD_*` switches. The engine server's identity and defaults are not recorded.
+* **Not yet:** blobs (each record repeats its whole request, so size grows with turns), the wizard's call (not a job), raw stream (T10), T5 to T7, the layout
+  below and any cleanup.
 
 ## What is kept today
 Per attempt: `conversation*.md` (messages sent, reply, returned reasoning), `calls.ndjson` (turn, engine, finish, tokens), `canvas.json` and every file

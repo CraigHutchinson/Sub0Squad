@@ -5,6 +5,10 @@
 #include "sub0platform/net.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
 #include <chrono>
 #include <cstring>
 
@@ -277,6 +281,8 @@ std::optional<SlotCounts> engineSlots(const EngineProfile& e)
 
 namespace {
 
+std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const std::string& body, int timeoutSec);
+
 /// One server-sent event of a streaming completion (the JSON after `data: `), folded into `r`; the new answer and reasoning text goes to `sink`.
 void applyStreamEvent(const std::string& json, ChatResult& r, const DeltaSink& sink)
 {
@@ -370,6 +376,41 @@ std::expected<ChatResult, std::string> streamChat(const EngineProfile& e, const 
     return r;
 }
 
+std::int64_t utcMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+/// A seed for a request whose profile states none, so that every captured request names the one it ran with.
+long long drawSeed()
+{
+    static std::atomic<std::uint64_t> drawn{0};
+    const auto mixed = static_cast<std::uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count()) + 0x9E3779B97F4A7C15ULL * ++drawn;
+    return static_cast<long long>((mixed ^ (mixed >> 29)) & 0x7fffffffULL);
+}
+
+/// Capture, on unless SUB0SQUAD_CAPTURE=0: one `model-call-1` line per engine request in `<job run dir>/model-calls.ndjson`, holding the request body as sent
+/// and what came back, a failure included (docs/sessions/traceability-f1.md T1 to T4, T9). Written here so no caller can leave a request unrecorded. A process
+/// that is not a job (no SUB0SQUAD_RUN_DIR) has nowhere to write. A capture that cannot be written never fails the call.
+void captureCall(const EngineProfile& e, const std::string& body, std::int64_t startMs, const std::expected<ChatResult, std::string>& reply)
+{
+    const char* dir = std::getenv("SUB0SQUAD_RUN_DIR");
+    const char* on = std::getenv("SUB0SQUAD_CAPTURE");
+    if (!dir || !*dir || (on && std::string_view{on} == "0")) return;
+    json::Writer w;
+    w.beginObject().kv("schema", "model-call-1").kv("engine", e.name).kv("endpoint", e.endpoint).kv("label", e.label).kv("startMs", startMs).kv("endMs", utcMs()).kvRaw("request", body);
+    if (reply)
+        w.kv("finish", reply->finishReason).kv("content", reply->content).kv("reasoning", reply->reasoning).kv("tokensIn", static_cast<std::int64_t>(reply->promptTokens))
+            .kv("tokensOut", static_cast<std::int64_t>(reply->completionTokens)).kv("cachedTokens", static_cast<std::int64_t>(reply->cachedTokens)).kv("promptMs", reply->promptMs).kv("predictedMs", reply->predictedMs);
+    else w.kv("error", reply.error());
+    w.endObject();
+    const std::string line = w.take() + "\n";
+    static std::mutex writing;   // a fork's sections call at once
+    const std::lock_guard lock{writing};
+    std::ofstream out(std::filesystem::path{dir} / "model-calls.ndjson", std::ios::binary | std::ios::app);
+    out << line;
+}
+
 }  // namespace
 
 std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile& e, const std::vector<ChatMessage>& messages, int maxTokens, int timeoutSec, const DeltaSink& sink, const StreamGuard& guard)
@@ -381,13 +422,23 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
         .key("chat_template_kwargs").beginObject().kvBool("enable_thinking", e.thinking);
     if (!e.reasoningEffort.empty()) w.kv("reasoning_effort", e.reasoningEffort);
     w.endObject();
-    if (e.seed >= 0) w.kv("seed", static_cast<std::int64_t>(e.seed));
+    w.kv("seed", static_cast<std::int64_t>(e.seed >= 0 ? e.seed : drawSeed()));
     if (e.slot >= 0) w.kv("id_slot", e.slot);
     else if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); e.slot == EngineProfile::kLeaseSlot && slot && *slot && std::atoi(slot) < e.maxConcurrent) w.kv("id_slot", std::atoi(slot));
     if (sink || guard) w.key("stream_options").beginObject().kvBool("include_usage", true).endObject();   // a stream reports its token counts only when asked (run-v9: a streamed skeleton counted 0 tokens)  // pin the request to the lease's slot so the portal can attribute live slot activity to this job
     w.endObject();
-    if (sink || guard) return streamChat(e, w.take(), timeoutSec, sink, guard);
-    auto resp = httpRequest("POST", e.endpoint + "/chat/completions", w.take(), timeoutSec);
+    const std::string body = w.take();
+    const std::int64_t startMs = utcMs();
+    auto reply = sink || guard ? streamChat(e, body, timeoutSec, sink, guard) : wholeChat(e, body, timeoutSec);
+    captureCall(e, body, startMs, reply);
+    return reply;
+}
+
+namespace {
+
+std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const std::string& body, int timeoutSec)
+{
+    auto resp = httpRequest("POST", e.endpoint + "/chat/completions", body, timeoutSec);
     if (!resp) return std::unexpected(resp.error());
     if (resp->status != 200) return std::unexpected("engine returned HTTP " + std::to_string(resp->status) + ": " + resp->body.substr(0, 300));
     ChatResult r;
@@ -424,6 +475,8 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
     } catch (const simdjson::simdjson_error& ex) { return std::unexpected(std::string{"unreadable engine reply: "} + ex.what()); }
     return r;
 }
+
+}  // namespace
 
 long countTokens(const EngineProfile& e, const std::string& text, bool& estimated)
 {

@@ -36,6 +36,8 @@ struct EngineProfile
     /// forked sections of one job all ran on one slot; docs/INTERVENTIONS.md row 47). A value >= 0 pins to that slot.
     static constexpr int kLeaseSlot = -1, kAnySlot = -2;
     int slot = kLeaseSlot;
+    /// What this request is for (a fork's section and try), written into its capture record only: not sent, not part of the profile's text form.
+    std::string label;
     bool cachePrompt = true;                   ///< false in deterministic runs: a cached prefix and a fresh computation can differ in the last digits
     std::string reasoningEffort;               ///< Qwen3.8 only (xhigh | medium | low): the Qwen3.6 template has no such control; empty = not sent
     // What a call's budget is derived from beside `contextTokens` (docs/sessions/unified-workflow.md 7.1, 11.2). Each is optional and written back only when set.
