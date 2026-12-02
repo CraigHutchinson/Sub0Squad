@@ -891,6 +891,22 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
                 continue;
             }
         }
+        // GW25: a developer's concern reaches the owner of the test or card it is about. A failed attempt whose job reported concerns raises one non-blocking proposal in the inbox
+        // (scope: the item and what it depends on, the test's owner among them), once per attempt. It changes nothing in the ladder: it is a signal, not a rung.
+        if (failed && role == "agent" && v.item->persona != "tester" && itemsStageOf(wf).leaf.allowRequests) {
+            const std::string raised = requestIn(latest->exitJson);
+            const bool already = std::any_of(wf.requests.begin(), wf.requests.end(), [&](const RequestRecord& r) { return r.kind == "proposal" && r.from == v.item->id && r.attempt == n; });
+            if (!raised.empty() && !already) {
+                WorkflowAction rq;
+                rq.kind = WorkflowAction::Kind::raiseRequest;
+                rq.request.kind = "proposal"; rq.request.from = v.item->id; rq.request.attempt = n; rq.request.blocking = false;
+                rq.request.scope = {v.item->id};
+                for (const auto& dep : v.item->deps) rq.request.scope.push_back(dep);
+                rq.request.title = "'" + v.item->id + "' attempt " + std::to_string(n) + " raised a concern";
+                rq.request.detail = raised.substr(0, 4000);
+                out.push_back(std::move(rq));
+            }
+        }
         if (!d && (failed || disputed)) {
             DecisionContext ctx;
             ctx.workflow = wf.id; ctx.item = v.item->id; ctx.attempt = n;

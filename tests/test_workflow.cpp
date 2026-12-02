@@ -635,6 +635,21 @@ int main()
                 CHECK(acts.size() == 2 && acts[0].decisionAction == "retry" && acts[1].job.role == "agent");
                 CHECK(s.wfs.find("w-000001")->requests.empty());
             }
+            {   // GW25: a developer's concern is put in the inbox as a non-blocking proposal, once per attempt; the ladder goes on as it would have (a signal, not a rung).
+                SCENARIO("developer-concern-raised");
+                Sim s = startSim(2, FrontierMode::stub, false, twoWay);
+                s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+                auto ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed, asked);
+                const auto acts = s.step();
+                const auto proposal = std::find_if(acts.begin(), acts.end(), [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::raiseRequest; });
+                CHECK(proposal != acts.end() && proposal->request.kind == "proposal" && !proposal->request.blocking && proposal->request.title.find("raised a concern") != std::string::npos);
+                CHECK(proposal != acts.end() && proposal->request.detail.find("getBall()") != std::string::npos);
+                CHECK(std::any_of(acts.begin(), acts.end(), [](const WorkflowAction& a) { return a.decisionAction == "retry"; }));   // the ladder is unchanged
+                s.run(acts);
+                const auto again = s.step();
+                CHECK(std::none_of(again.begin(), again.end(), [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::raiseRequest; }));   // once per attempt
+            }
             {   // On: the tester's request goes to the planner; its answer reaches the tester's next attempt; neither spends a rung.
                 SCENARIO("two-way-answered");
                 Sim s = begin(twoWay);
