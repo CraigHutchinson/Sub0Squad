@@ -83,7 +83,7 @@ sandbox.getSelection = () => ({ isCollapsed: true, toString: () => '' });
 vm.createContext(sandbox);
 
 // The script, plus one line that hands its own functions to this test (its top-level `const`s are not properties of the global object).
-const source = fs.readFileSync(scriptPath, 'utf8') + '\n;globalThis.__page = { render, openDrawer, tickState, tickLive, loadPkg, loadPlan, setView, tickCanvas, openFile, loadFile, setFollow };\n';
+const source = fs.readFileSync(scriptPath, 'utf8') + '\n;globalThis.__page = { render, openDrawer, tickState, tickLive, loadPkg, loadPlan, loadOrch, setView, tickCanvas, openFile, loadFile, setFollow };\n';
 try {
   vm.runInContext(source, sandbox, { filename: 'portal.js' });
 } catch (err) {
@@ -118,6 +118,14 @@ const shown = () => all.map((e) => e.innerHTML + '\n' + e.textContent).join('\n'
   try { sandbox.__page.openDrawer({ type: 'node', key: 'dev-engine' }); } catch (err) { check(false, 'opening the healed node panel threw: ' + (err && err.stack ? err.stack : err)); }
   page = shown();
   check(page.includes('repaired by the harness, outside the ladder'), 'the healed panel names the mend');
+
+  // The orchestration layer (backbone phase 3): when the daemon wrote one, a node's panel shows its entry; with none, the panel says nothing of it.
+  check(!byId.get('dC').innerHTML.includes('Orchestration layer'), 'no orchestration layer, no line about it');
+  answers['/api/orchestration'] = JSON.stringify({ present: true, items: [{ key: 'dev-engine', kind: 'status', title: 'dev-engine: engine', detail: 'status accepted; attempts 2; tier local' }] });
+  try { await sandbox.__page.loadOrch(true); } catch (err) { check(false, 'loading the orchestration layer threw: ' + err); }
+  for (let i = 0; i < 20; ++i) await new Promise((resolve) => setImmediate(resolve));
+  try { sandbox.__page.openDrawer({ type: 'node', key: 'dev-engine' }); } catch (err) { check(false, 'reopening the node panel threw: ' + err); }
+  check(byId.get('dC').innerHTML.includes('Orchestration layer') && byId.get('dC').innerHTML.includes('status accepted; attempts 2; tier local'), 'the node panel shows its orchestration entry');
 
   // The planning card: the layers before any item, from planner.json and the files the planner leaves (a repaired plan, a mend, a refused turn, the lint).
   answers['/api/files'] = JSON.stringify({ sandbox: '/x', deliverables: null, files: ['plan.json', 'planner.json', 'planner/prose.md', 'planner/conversation.md', 'planner/turn-1.txt', 'planner/turn-2.txt', 'planner/doc/turn-1/plan.json'].map((p) => ({ p, s: 10 })) });

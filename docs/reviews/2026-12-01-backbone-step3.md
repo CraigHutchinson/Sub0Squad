@@ -49,5 +49,5 @@ None open: each point above is settled by the existing backbone plan or by the e
 |---|---|
 | Section 3 fixes | done |
 | 1 | done for the library, the file log and Squad (`eventsHeaderLine`, Sub0Canvas 9d9bbd0, pin moved); the mock squad uses it too |
-| 2 | half: `readOrchestrationLayer` (the consumer half, through a Store) and its agreement check in `test_workflow` are done; the portal serves the layer at `/api/orchestration` (2026-12-02); the page still draws from the status record, so D2's switch is not made |
+| 2 | half: `readOrchestrationLayer` (the consumer half, through a Store) and its agreement check in `test_workflow` are done; the portal serves the layer at `/api/orchestration` (2026-12-02); the page reads it too (2026-12-02): a node's panel shows its orchestration entry when the layer is present, pinned in `portal_page_test.js`. The graph itself still draws from the status record, so D2's full switch is not made |
 | 3 | not started |

@@ -208,6 +208,12 @@ function drawGraph(items,wfId){
 }
 // ================= workflow package =================
 let pkg=null,pkgWf=null,pkgAt=0,fileView=null;
+// The daemon's `orchestration` layer (backbone phase 3): one entry per work item, as the shared canvas store holds it. present:false when the daemon did not
+// write one (SUB0SQUAD_STORE is off), and then the drawer says nothing about it.
+let orch=null,orchWf=null,orchAt=0;
+async function loadOrch(force){const wf=currentWf();if(!wf||document.hidden)return;if(!force&&orchWf===wf.id&&Date.now()-orchAt<5000)return;orchAt=Date.now();orchWf=wf.id;
+  try{const r=await fetch(portalUrl('/api/orchestration?wf='+encodeURIComponent(wf.id)),{cache:'no-store'});orch=r.ok?await r.json():null;if(sel&&sel.type=='node')drawDrawer()}catch(e){}}
+function orchLine(id){const e=orch&&orch.present&&orchWf===(currentWf()||{}).id?orch.items.find(x=>x.key==id):null;return e?`<b>Orchestration layer</b><div class="mute">${esc(e.detail)}</div>`:''}
 // generated sites are served from the next port: a different origin from this page, with no network access of their own
 const siteBase=()=>location.protocol+'//'+location.hostname+':'+(+location.port+1);
 async function loadPkg(force){const wf=currentWf();if(!wf||document.hidden)return;if(!force&&pkgWf===wf.id&&Date.now()-pkgAt<5000)return;pkgAt=Date.now();pkgWf=wf.id;
@@ -412,7 +418,7 @@ function drawDrawer(){
       if(run)b=`<b>Running now</b><div class="kv"><span>job</span><span>${esc(run.id)} (${esc(run.role)}, attempt ${run.attempt})</span><span>elapsed</span><span>${Math.round(run.elapsedSec||0)} s</span><span>progress</span><span>${run.progress?esc(run.progress.done+'/'+run.progress.total+' '+(run.progress.phase||'')):'–'}</span>${s?`<span>engine slot</span><span>${sl} · ${esc(slotText(s))}</span>`:''}</div>${s?'<b>Decode t/s</b>'+chart(s.decodeSeries,'tok/s','',null)+'<b>Prefill t/s</b>'+chart(s.prefillSeries,'tok/s','b',null):'<p class="mute">No live slot figures for this job (the daemon predates slot pinning, or the engine is not a llama-server).</p>'}`;
       const mine=((pkg&&pkg.files)||[]).filter(f=>f.p.startsWith('items/'+i.id+'/')).sort((x,y)=>x.p<y.p?-1:1);
       c=`<b>Artifacts</b> <span class="mute">${mine.length} files</span><div class="fl" style="padding-left:0">${mine.map(f=>`<div>${fl(f.p,f.p.replace('items/'+i.id+'/',''))} <span class="mute">${fmt(f.s)} B</span></div>`).join('')||'<span class="mute">none yet</span>'}</div>`
-        +`<b>Jobs</b><table><tbody>${j.map(x=>`<tr><td>${esc(x.id)}<br><span class="mute">${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/stdout.log','out')} ${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/stderr.log','err')} ${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/exit.json','exit')}</span></td><td>${esc(x.role)} #${x.attempt}</td><td>${esc(x.state)}${x.note&&!['succeeded','running'].includes(x.state)?`<br><span class="mute">${esc(x.note)}</span>`:''}</td><td>${Math.round(x.elapsedSec||0)} s</td></tr>`).join('')||'<tr><td class="mute">none</td></tr>'}</tbody></table>`
+        +orchLine(i.id)+`<b>Jobs</b><table><tbody>${j.map(x=>`<tr><td>${esc(x.id)}<br><span class="mute">${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/stdout.log','out')} ${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/stderr.log','err')} ${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/exit.json','exit')}</span></td><td>${esc(x.role)} #${x.attempt}</td><td>${esc(x.state)}${x.note&&!['succeeded','running'].includes(x.state)?`<br><span class="mute">${esc(x.note)}</span>`:''}</td><td>${Math.round(x.elapsedSec||0)} s</td></tr>`).join('')||'<tr><td class="mute">none</td></tr>'}</tbody></table>`
         +`<b>Decisions</b><table><tbody>${decs.map(x=>`<tr><td><b>${esc(x.action)}</b> #${esc(x.inputs.attempt)}<br><span class="mute">${esc((x.reasons||[]).slice(-1)[0]||'')}</span></td></tr>`).join('')||'<tr><td class="mute">none</td></tr>'}</tbody></table>`;}}
   // the file text goes into its viewer in place: the viewer is rebuilt only when the header above it changes, so a refresh keeps the reader's place;
   // a followed view that was at the end moves with the stream, any other view keeps its scrollTop
@@ -569,7 +575,7 @@ async function poll(name,url,apply){
   finally{clearTimeout(to);busy[name]=false}}
 // the long series (900 s) behind the drawer's charts, refreshed every 5 s while a chart is open
 function pollBig(force){if(!sel||sel.type=='file'||sel.type=='node')return;if(!force&&Date.now()-bigAt<5000)return;bigAt=Date.now();poll('big','/api/live?n=900',j=>{big=j;drawDrawer()})}
-const tickState=()=>poll('state',portalUrl('/api/state'),j=>{state=j;render();renderWork();loadPkg();loadPlan()});
+const tickState=()=>poll('state',portalUrl('/api/state'),j=>{state=j;render();renderWork();loadPkg();loadPlan();loadOrch()});
 const tickLive=()=>poll('live','/api/live?n=120',j=>{live=j;renderLive();if(state)render();if($('drawer').classList.contains('open'))pollBig(false)});
 // one delegated handler per region instead of handlers re-attached on every refresh
 $('sys').addEventListener('click',ev=>{const t=ev.target.closest('.tile');if(t)openDrawer({type:'tile',key:t.getAttribute('data-k')})});
