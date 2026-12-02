@@ -76,6 +76,30 @@ std::string checkedByJson(const std::filesystem::path& itemDir)
     return w.take();
 }
 
+/// How many concerns the workers of an attempt raised (GW26 item 4: where a developer's concern goes was not visible): `concerns` in the attempt's `agent.json`
+/// (session and canvas agents) or its `fork.json`. 0 when neither says.
+std::int64_t concernsOf(const std::filesystem::path& attemptDir)
+{
+    for (const char* name : {"agent.json", "fork.json"}) {
+        std::ifstream in(attemptDir / name, std::ios::binary);
+        if (!in) continue;
+        std::stringstream text;
+        text << in.rdbuf();
+        std::int64_t n = 0;
+        try {
+            json::withObject(text.str(), [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) {
+                    const std::string_view k = f.unescaped_key();
+                    auto v = f.value();
+                    if (k == "concerns") n = v.get_int64();
+                }
+            });
+        } catch (const simdjson::simdjson_error&) { continue; }
+        return n;
+    }
+    return 0;
+}
+
 }  // namespace
 
 std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs, const std::string& onlyId, const char* source)
@@ -139,6 +163,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             w.endArray();
             if (it.attempts >= 1)
                 if (const std::string fork = forkSummaryJson(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id / ("attempt-" + std::to_string(it.attempts))); !fork.empty()) w.key("fork").raw(fork);
+            if (it.attempts >= 1) w.kv("concerns", concernsOf(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id / ("attempt-" + std::to_string(it.attempts))));
             if (it.status == "accepted")
                 if (const std::string by = checkedByJson(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id); !by.empty()) w.key("checkedBy").raw(by);
             w.key("deps").beginArray();
