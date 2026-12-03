@@ -23,6 +23,10 @@ had all 14 items accepted and a page that opens from disk but falls short: windo
 straight road, and the delivered page carries its own `boot` while the tested module never builds the taskbar. **The gates check too little:** nothing exercises
 close and reopen, and nothing ties the page to the module tested as it. Run records are kept outside the repository.
 
+A repeat on 2026-12-03 with four slots of the same context, the canvas store and the built-page check on, **failed**: 13 items accepted, 3 failed and 8 not
+started, so no page was built. The three that failed were test items refused by the tester gate (too few tests failing against the stub, or too few run), the
+fixed share [BACKLOG.md](BACKLOG.md) already questions. One run each way: it does not show that four slots or the newer build is worse.
+
 ## The proving ladder
 
 Each rung is run only once the rung below passes.
