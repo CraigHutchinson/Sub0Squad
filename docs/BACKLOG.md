@@ -350,6 +350,10 @@ The queue, with hypotheses, arms, measures and commands, is [EXPERIMENTS.md](EXP
 - Gates that drive the built page (not designed): nothing exercises close and reopen, or ties the page to the module tested as it.
 - `test_planner` and `test_e2e` each failed once under load and passed on every rerun: capture the output if either returns.
 
+## The tester gate (2026-12-03)
+
+Its fixed share and minimum count ended a Browser OS run: [sessions/tester-gate.md](sessions/tester-gate.md).
+
 ## Next: what the experiments need
 
 **Layered document** ([LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md))

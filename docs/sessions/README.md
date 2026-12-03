@@ -69,6 +69,7 @@ machine (frontier off), no commits without the owner's go-ahead, ask before chan
 | [engine-registry-integration.md](engine-registry-integration.md) | Run the squad on Sub0LlmEngine and Sub0LlmModelRegistry instead of its own `llama-server` line | 2026-11-16 |
 | [platform-unification.md](platform-unification.md) | Sub0Platform: the other repositories' move and the owner's decisions | 2026-11-17 |
 | [design-first.md](design-first.md) | Module design first, card review, push-back on tests, rounds after green | 2026-12-02 |
+| [tester-gate.md](tester-gate.md) | What a tester's tests must show to be accepted; the fixed share ended a run | 2026-12-03 |
 | [many-writers-after-backbone.md](many-writers-after-backbone.md) | Many writers on one file, after the backbone steps | 2026-12-02 |
 | [traceability-f1.md](traceability-f1.md) | Capture of every step, before the front door's F1 | 2026-12-02 |
 | [section-write-claims.md](section-write-claims.md), [slot-model.md](slot-model.md), [contradicting-suites.md](contradicting-suites.md) | Designs with nothing built | 2026-12-02 |
