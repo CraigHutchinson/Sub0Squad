@@ -85,6 +85,8 @@ sub0squad archive --label NAME                         # after the run, daemon s
   it there in the same change.
 * **No legacy.** There is no production version: remove dead code, compatibility shims and retired documents (git keeps them: [ARCHIVE.md](ARCHIVE.md)).
   A slice that brings a better mechanism removes what it replaces (owner, 2026-12-02: "keep a clean ship"); single-file and many-file canvas views stay very similar.
+* **Leave it better than you found it** (owner, 2026-12-03: "boy scout rules shall always apply"). A stale statement, a wrong status or an obsolete file,
+  branch or path met in passing is fixed or removed in the same session. Ask the owner a direct question with options only when the resolution is not clear.
 * **Automate with best judgement** (owner, 2026-12-02: "It shouod be the squad that owns the orchestration of the work... currently we should automate using best
   judgement as if I am not available"). Take the recommended option and record it as provisional rather than stopping on a question; in the squad's own design a
   clarification is settled the same way with its justification recorded. What this list says to stop and ask about still waits.

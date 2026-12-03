@@ -186,7 +186,7 @@ workflow's admission and planning paths are reconciled with server-reported capa
 1. **Knowledge probe** (running, 2026-11-25): does the model name the forms with and without them in its system prompt, and what does its own system
    prompt for this task contain? Its answers test whether the wording or the model is the limit. Result to be recorded here.
 
-   **Result (2026-11-25, Inkling 2 Mini, 3 samples, [summary](D:/Craig/GitHub/Sub0Squad/out/runs/t0-tools-know/20261125T223755Z/summary.json), [replies](D:/Craig/GitHub/Sub0Squad/out/runs/t0-tools-know/20261125T223755Z/replies)):
+   **Result (2026-11-25, Inkling 2 Mini, 3 samples, run `out/runs/t0-tools-know/20261125T223755Z/`, not in git: `summary.json`, `replies/`):
 
    * **With the forms in the system prompt**, the model names the expected form in 16 of 21 answers, and its answers use the framed header in most
      of them. Its misses name a neighbouring form (a FIND TOOL for a read, a READ LINES for an edit), not an invented one.
