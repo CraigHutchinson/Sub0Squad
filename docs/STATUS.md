@@ -84,6 +84,13 @@ sub0squad archive --label NAME                         # after the run, daemon s
 * **Work to [PROJECT.md](PROJECT.md)** (owner, 2026-12-01): it holds the goals, scope, method and workflows. When the owner changes the direction, change
   it there in the same change.
 * **No legacy.** There is no production version: remove dead code, compatibility shims and retired documents (git keeps them: [ARCHIVE.md](ARCHIVE.md)).
+  A slice that brings a better mechanism removes what it replaces (owner, 2026-12-02: "keep a clean ship"); single-file and many-file canvas views stay very similar.
+* **Automate with best judgement** (owner, 2026-12-02: "It shouod be the squad that owns the orchestration of the work... currently we should automate using best
+  judgement as if I am not available"). Take the recommended option and record it as provisional rather than stopping on a question; in the squad's own design a
+  clarification is settled the same way with its justification recorded. What this list says to stop and ask about still waits.
+* **Plans and reviews get a strong model** (owner, 2026-12-02): a new decision or an aspect outside the plan is planned or reviewed by an Opus agent before it is
+  treated as settled. This is standing permission to start that agent.
+* **Version tags have standing permission** (2026-11-30) on the Sub0 projects, once the release checks pass; this does not cover moving a pushed tag.
 * **Style:** C++23, camelCase, Doxygen on every interface, `#pragma once`, `[[nodiscard]]`, `-Wall -Wextra -Werror` clean; `std::format`/`std::print`, not `printf` ([DECISIONS.md](DECISIONS.md) 25). New capability off by default.
 * **Self-mending:** every manual fix is a missing rule: catalogue it in [INTERVENTIONS.md](INTERVENTIONS.md) with a detector, a mend and a regression fixture.
 * **Prompt experiments:** review the rendered system messages for each arm and make at least three distinct paired iterations on promising approaches. See [EXPERIMENTS.md](EXPERIMENTS.md) for the method.
@@ -94,6 +101,7 @@ sub0squad archive --label NAME                         # after the run, daemon s
 * **Sub0Canvas is built from its local checkout** (owner, 2026-12-01, "to avoid retag churn"): configure with `CPM_Sub0Canvas_SOURCE` set to the sibling
   checkout (the dev machine sets it for the user; do not clear it with the other `CPM_*` variables unless a fresh-`main` build is the point). CI has no checkout and fetches `main`, so push Sub0Canvas first and read CI after. A fix
   made there is used by the next build here, with no tag or push in between. Record the revision it was at with any measurement.
+  After pushing, read the CI run: a local pass uses the local checkouts and does not show what CI fetches.
 * **Nothing leaves the machine:** local models only (frontier off); no uploading of code or data. A run through the hosted-model bridge
   ([DEV_SETUP.md](DEV_SETUP.md)) needs the owner to ask for that run; one such request is not a standing permission. This repository is public, so it
   never names or links a private repository (the pre-push gate checks, [DEV_SETUP.md](DEV_SETUP.md)).

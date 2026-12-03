@@ -87,6 +87,20 @@ T0_PROCESS_PROFILE=legacy SUB0SQUAD_ISSUE_LAYER=1 T0_EXE="<build>/sub0squad.exe"
 to cancel it. The engine, its URL, the portal port and the reply limit come from `SUB0SQUAD_ENGINE`, `SUB0SQUAD_ENGINE_URL`, `SUB0SQUAD_PORTAL_PORT` and
 `SUB0SQUAD_MAX_TOKENS`; the defaults are the local engine of [RESUME.md](RESUME.md) section 5. A long run is the owner's decision (docs/PROJECT.md); a small sandbox request is not.
 
+## The local Basalt engine
+
+The owner's start command (2026-12-02), with `<basalt>` the folder of the Basalt 0.6.2 runtime and `<model>` the Inkling 2 Mini `.basalt` file in the model registry.
+Who may start it: [STATUS.md](STATUS.md) section 6.
+
+```powershell
+<basalt>inasalt.exe serve --model <model> --alias "Inkling 2 Mini" --host 127.0.0.1 --port 8092 --kv fp8 --vision dynamic --spec 1 --max-context 32768 --parallel 4
+```
+
+Other settings the owner gave, as `--max-context` / `--parallel`: 24576 / 6, 49152 / 2, 98304 / 1. `--max-context` is per slot. Measured 2026-12-02 on the 8 GB
+development GPU at 32768 / 4: 6.9 GB of video memory; 600-token replies at 37 tokens/s alone and 49 tokens/s across four at once. The server log reported `spec=0`
+despite `--spec 1` (not explained). 24576 / 6 has not been benchmarked. Run a request with `scripts/run-request.sh` and
+`SUB0SQUAD_ENGINE="inkling=http://127.0.0.1:8092/v1,model=Inkling 2 Mini,ctx=32768,slots=4"`.
+
 ## Tests and benchmarks
 
 ```sh
