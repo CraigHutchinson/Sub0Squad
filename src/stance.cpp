@@ -84,13 +84,18 @@ std::string stanceText(std::string_view stance, std::string_view persona, Worker
 std::vector<Concern> takeConcerns(std::string& reply)
 {
     static constexpr std::string_view head = "=== CONCERN:", tail = "=== END CONCERN ===";
+    // A FILE payload can contain complete concern examples. Stop before the first file header,
+    // leaving the frame and everything after it byte-for-byte for the Canvas parser.
+    std::size_t fileAt = 0;
+    while ((fileAt = reply.find("=== FILE:", fileAt)) != std::string::npos &&
+           fileAt != 0 && reply[fileAt - 1] != '\n') ++fileAt;
     std::vector<Concern> found;
     std::string kept;
     std::size_t pos = 0;
     while (pos < reply.size()) {
         std::size_t at = reply.find(head, pos);
         while (at != std::string::npos && at > 0 && reply[at - 1] != '\n') at = reply.find(head, at + 1);   // only at the start of a line
-        if (at == std::string::npos) { kept += reply.substr(pos); break; }
+        if (at == std::string::npos || at >= fileAt) { kept += reply.substr(pos); break; }
         kept += reply.substr(pos, at - pos);
         const std::size_t lineEnd = std::min(reply.find('\n', at), reply.size());
         std::string kind = reply.substr(at + head.size(), lineEnd - at - head.size());

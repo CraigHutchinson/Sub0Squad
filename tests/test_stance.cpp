@@ -79,6 +79,13 @@ int main()
         CHECK(takeConcerns(reply).empty());
         CHECK_EQ(reply, before);
     }
+    {   // A literal FILE body can carry a complete example concern.
+        std::string reply = "=== FILE: markdown.txt UNTIL doc ===\n=== CONCERN: example ===\nliteral\n"
+                            "=== END CONCERN ===\n=== END FILE doc ===\n";
+        const std::string original = reply;
+        CHECK(takeConcerns(reply).empty());
+        CHECK_EQ(reply, original);
+    }
     {   // A reply with only a concern leaves nothing behind; the acknowledgement names the kinds and says what to do now.
         std::string reply = "=== CONCERN: too-big ===\nThe CLI and the engine are two pieces.\n=== END CONCERN ===\n";
         const auto c = takeConcerns(reply);

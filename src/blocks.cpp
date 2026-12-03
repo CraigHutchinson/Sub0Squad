@@ -389,7 +389,7 @@ namespace {
 struct BlockDef { int id; const char* name; const char* how; const char* command; };
 const BlockDef kBlocks[] = {
     {0, "engine transport", "by ctest", "ctest -R test_stream"},
-    {1, "reply formats", "here", "sub0squad block run --block 1 --fixtures tests/data/replies"},
+    {1, "reply formats", "here", "sub0squad block run --block 1"},
     {2, "gates and judges", "gates", "sub0squad block run --block 2 --exe PATH-OF-SUB0SQUAD   (or: sub0squad scenario selftest)"},
     {3, "single-section capability", "needs model", "sub0squad scenario run --engine ENGINE --trials 10 --out out/scenarios/NAME"},
     {4, "folded views and reads", "by ctest", "ctest -R 'test_workflow|test_canvas_agent'   (the read-then-edit scenario needs a model: sub0squad scenario run --only read-then-edit, not built)"},
@@ -461,7 +461,7 @@ int runBlockCommand(const std::vector<std::string>& args, const std::string& bui
     }
     BlockOptions o;
     o.only = std::atoi(arg(args, "block", "-1").c_str());
-    o.fixtures = arg(args, "fixtures", "tests/data/replies");
+    o.fixtures = arg(args, "fixtures", SUB0SQUAD_REPLY_FIXTURES);
     o.modelCases = std::max(1, std::atoi(arg(args, "cases", "1000").c_str()));
     const fs::path outDir = arg(args, "out", "out/scenarios");
     o.workDir = outDir / "block-work";

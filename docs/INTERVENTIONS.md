@@ -150,3 +150,10 @@ already receives the harness facts; it should also receive the ledger, so an esc
 - Validate every division at acceptance (rows 10 and 12 as one validator: every developer part has a tester that writes its gate file; every file of the parent is
   delivered; no part graded by the parent's whole-suite test file).
 - `registry/mends.json` exists with its first three mends (rows 59 to 63) and the gate and the engine read it (`docs/PROCESS_DESIGN.md` section 14). Still to do: go through rows 1 to 58 and write a mend for each one whose cause is mechanical (candidates: 10 and 12, a gate test file no item writes; 25, a name a test imports that the contract does not declare; 64a, an exception message that names its own function).
+
+### Protocol examples copied into output files
+
+A top-level concern parser used to strip a complete CONCERN example from inside a FILE payload, and the classic
+worker inferred edits from SEARCH text inside a FILE. The worker now sends complete replies through Sub0Canvas's
+framing and transaction APIs. The concern parser stops at the first file header. The framing and concern regression
+cases are in Sub0Canvas's reply suite and Sub0Squad's `test_stance`.

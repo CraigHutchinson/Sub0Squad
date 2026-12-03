@@ -1,5 +1,5 @@
 // The model-free proving grounds of docs/BLOCK_PROVING_GROUNDS.md, as tests.
-//   block 1 (reply formats): every recorded-reply case under tests/data/replies gives its intended result (turn control is tested in Sub0Canvas);
+//   block 1 (reply formats): every recorded-reply case from the Sub0Canvas fixture set gives its intended result (turn control is tested in Sub0Canvas);
 //   block 4 (folded views): the outline of one function, the section view, the path-only read;
 //   block 5 (canvas transactions): 1,000 random operation sequences equal an independent model after every step;
 //   block 6 (parallel sections): the width rule, the slot-model arithmetic, and the fork harness on a slot-model engine (parity, conflicts, lost edits).

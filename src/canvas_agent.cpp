@@ -45,15 +45,15 @@ const std::string kCanvasSyntax =
     std::string{"You edit a shared document. Each turn you are shown the files as they now stand, with line numbers (`N| text`; the numbers are not part of the file) and long function bodies "} +
     std::string{kFoldDescription} + " Reply with one TRANSACTION and nothing else (no explanations, no markdown fences). The forms:\n"
     "=== EDIT: <path> SYMBOL <function name> ===\n<the whole function, from its signature to its last line>\n=== END EDIT ===\n"
-    "=== EDIT: <path> ===\n<<<<<<< SEARCH\n<a few lines copied exactly from the file, without the line numbers>\n=======\n<what replaces them>\n>>>>>>> REPLACE\n=== END EDIT ===\n"
-    "=== FILE: <path> ===\n<the complete new file>\n=== END FILE ===\n"
+    "=== EDIT: <path> ===\n<<<<<<< SEARCH\n<a few lines copied exactly from the file, without the line numbers>\n=======\n<what replaces them>\n>>>>>>> REPLACE\n=== END EDIT ===\n" +
+    kFileSyntax + std::string{
     "Pick the form ONCE, by the first rule that fits, and do not reconsider it:\n"
     "1. The file does not exist yet, or is only a stub: FILE, the complete new file. It replaces everything, folded parts included, so do not read them "
     "first. A long file may be written in steps: FILE with its first part, then one SYMBOL edit for each function still to add.\n"
     "2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved "
     "this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.\n"
     "3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is at most about 15 lines and must occur once in the file (indentation need not match exactly); "
-    "the REPLACE part may be empty to delete them.\n" +
+    "the REPLACE part may be empty to delete them.\n"} +
     std::string{kReadInstruction} + "\nWhen several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of "
     "several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. "
     "The view shows\n"
@@ -340,8 +340,11 @@ int runCanvasAttempt(const AttemptContext& a)
         path.erase(path.find_last_not_of(" \t\r") + 1);
         std::size_t b = eol + 1;
         if (kept.compare(b, 3, "```") == 0) b = kept.find('\n', b) == std::string::npos ? kept.size() : kept.find('\n', b) + 1;
+        if (path.contains(" UNTIL ") || path.contains(" BYTES ")) return {};
         const std::string body = kept.substr(b), previous = canvas.has(path) ? canvas.text(path) : std::string{};
-        return kept.substr(0, h) + header + "\n" + completeCutFile(body, previous, isPythonPath(path)) + "=== END FILE ===\n" + next;
+        const std::string completed = completeCutFile(body, previous, isPythonPath(path));
+        return kept.substr(0, h) + "=== FILE: " + path + " BYTES " + std::to_string(completed.size()) + " ===\n" +
+               completed + (completed.empty() || completed.ends_with('\n') ? "" : "\n") + "=== END FILE ===\n" + next;
     };
     // After a tested revision: a revision with fewer failing tests than the best so far is progress; anything else counts towards the escalation.
     const auto scopeRefusalFor = [&](const std::string& path) -> std::string {   // why a FILE over `path` is refused now ("" when it is allowed)
@@ -948,11 +951,9 @@ int runCanvasAttempt(const AttemptContext& a)
                         continue;
                     }
                     const std::string& textNow = canvas.text(rq.path);
-                    answer += answerRead(rq, textNow, isPythonPath(rq.path));
-                    int from = rq.from, to = rq.to;
-                    if (!rq.symbol.empty())
-                        for (const auto& r : foldRegions(textNow, isPythonPath(rq.path), true))
-                            if (r.name == rq.symbol || (rq.symbol.size() > r.name.size() && rq.symbol.ends_with("::" + r.name))) { from = r.first; to = r.bodyTo; break; }
+                    const auto shown = readAnswer(rq, textNow, isPythonPath(rq.path));
+                    answer += shown.text;
+                    const int from = shown.from, to = shown.to;
                     if (from <= 0) { readEarlier = -2; continue; }   // an outline: nothing to keep open
                     readKept.push_back(rq);
                     for (int l = from; l <= std::max(from, to); l += 8) readFocus += rq.path + ":" + std::to_string(l) + "\n";

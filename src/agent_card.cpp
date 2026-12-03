@@ -71,6 +71,12 @@ std::string draftView(const std::string& path, const std::string& text, const st
 }
 
 
+const char* const kFileSyntax =
+    "For a single final file: === FILE: <path> ===\n<file content>\n=== END FILE ===\n"
+    "For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===\n"
+    "<file content>\n=== END FILE token ===\n"
+    "Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.\n";
+
 std::string systemBlock(const std::string& persona, const std::string& brief, const std::string& stance)
 {
     // Persona-neutral text first (the same for every item, so the server's prompt cache shares it), the stance and persona last (stance.hpp).
@@ -78,7 +84,7 @@ std::string systemBlock(const std::string& persona, const std::string& brief, co
                         ? "Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other "
                           "explanations, no markdown fences):\n"
                         : "Reply with the complete content of every file you are asked for, in exactly this format and nothing else (no explanations, no markdown fences):\n";
-    s += "=== FILE: <path> ===\n<file content>\n=== END FILE ===\n";
+    s += kFileSyntax;
     if (!brief.empty()) s += brief + "\n";
     return s + stanceText(stance, persona, WorkerShape::files);
 }
@@ -101,43 +107,6 @@ std::string testNames(const std::string& source)
         pos = e + 1;
     }
     return n ? out : std::string{};
-}
-
-// Parse "=== FILE: path ===" blocks; tolerate a missing END and markdown fences around the content.
-Parsed parseReply(const std::string& reply, const std::set<std::string>& allowed)
-{
-    Parsed p;
-    std::size_t pos = 0;
-    std::size_t consumed = 0;
-    for (;;) {
-        const auto start = reply.find("=== FILE:", pos);
-        if (start == std::string::npos) break;
-        const auto nameEnd = reply.find("===", start + 9);
-        if (nameEnd == std::string::npos) break;
-        std::string path = reply.substr(start + 9, nameEnd - start - 9);
-        path.erase(0, path.find_first_not_of(" \t"));
-        path.erase(path.find_last_not_of(" \t\r\n") + 1);
-        std::size_t bodyStart = reply.find('\n', nameEnd);
-        if (bodyStart == std::string::npos) break;
-        ++bodyStart;
-        std::size_t end = reply.find("=== END FILE ===", bodyStart);
-        const std::size_t nextFile = reply.find("=== FILE:", bodyStart);
-        std::size_t after;
-        if (end == std::string::npos || (nextFile != std::string::npos && nextFile < end)) { end = nextFile == std::string::npos ? reply.size() : nextFile; after = end; }
-        else after = end + std::string{"=== END FILE ==="}.size();
-        std::string body = reply.substr(bodyStart, end - bodyStart);
-        if (body.rfind("```", 0) == 0) { const auto nl = body.find('\n'); body = nl == std::string::npos ? "" : body.substr(nl + 1); }  // opening fence
-        for (const std::string tail : {"\n```\n", "\n```", "```\n", "```"}) {
-            if (body.size() >= tail.size() && body.compare(body.size() - tail.size(), tail.size(), tail) == 0) { body.erase(body.size() - tail.size()); body.push_back('\n'); break; }
-        }
-        if (!body.empty() && body.back() != '\n') body.push_back('\n');
-        consumed += after - start;
-        if (allowed.count(path) && !body.empty()) { p.files[path] = body; p.fileChars += body.size(); }
-        else p.rejectedChars += body.size();
-        pos = after;
-    }
-    p.proseChars = reply.size() > consumed ? reply.size() - consumed : 0;
-    return p;
 }
 
 std::set<std::string> closure(const Plan& plan, const std::string& id)

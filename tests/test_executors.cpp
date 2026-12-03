@@ -77,7 +77,7 @@ struct Calculator
             return {"=== EDIT: " + file + " SYMBOL " + name + " ===\n" + it->second + "=== END EDIT ===\n"};
         }
         std::string reply;
-        for (const auto& p : list) reply += "=== FILE: " + p + " ===\n" + of(p).text + "=== END FILE ===\n";
+        for (const auto& p : list) reply += "=== FILE: " + p + " UNTIL result ===\n" + of(p).text + "=== END FILE result ===\n";
         return {reply};
     }
 };

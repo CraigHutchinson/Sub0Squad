@@ -5,6 +5,7 @@
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/claims.hpp"
 #include "sub0canvas/markers.hpp"
+#include "sub0canvas/skeleton.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -62,7 +63,7 @@ std::expected<std::unique_ptr<Held>, std::string> open(const fs::path& dir, cons
 const OutlineNode* find(const std::vector<OutlineNode>& nodes, const std::string& name)
 {
     for (const OutlineNode& n : nodes) {
-        if (n.name == name) return &n;
+        if (n.kind == "region" && n.name == name) return &n;
         if (const OutlineNode* inner = find(n.children, name)) return inner;
     }
     return nullptr;
@@ -105,22 +106,25 @@ std::optional<RegionOwner> ownerOfFunction(const fs::path& dir, const std::strin
     auto held = open(dir, "reader");
     if (!held) return std::nullopt;
     const std::string text = sharedPageText(dir);
-    const std::string declared = "function " + function + "(";
-    const auto at = text.find(declared);
-    if (at == std::string::npos) return std::nullopt;
-    const int line = 1 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'));
-    std::vector<std::string> around;
-    const Outline outline = nestInMarkerRegions({}, text);
-    for (const std::vector<OutlineNode>* nodes = &outline.nodes; nodes;) {
-        const std::vector<OutlineNode>* inner = nullptr;
-        for (const OutlineNode& n : *nodes)
-            if (line > n.first && line < n.last) {
-                around.push_back(n.name);
-                inner = &n.children;
-                break;
+    const auto declared = text.contains("@@ ") ? expandSkeleton(text, "page.js") : Skeleton{};
+    const Outline outline = markerOutline(kPage, declared.text.empty() ? text : declared.text);
+    std::vector<std::string> parents, around;
+    std::size_t matches = 0;
+    const auto locate = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+        for (const auto& node : nodes) {
+            if ((node.kind == "function" || node.kind == "method") &&
+                (node.name == function || node.qualifiedName == function)) {
+                around = parents;
+                ++matches;
             }
-        nodes = inner;
-    }
+            const bool region = node.kind == "region";
+            if (region) parents.push_back(node.name);
+            self(self, node.children);
+            if (region) parents.pop_back();
+        }
+    };
+    locate(locate, outline.nodes);
+    if (matches != 1) return std::nullopt;
     if (around.empty()) return std::nullopt;
     RegionOwner owner{around.back(), {}};
     for (auto name = around.rbegin(); name != around.rend() && owner.writer.empty(); ++name)
@@ -145,7 +149,11 @@ std::expected<void, std::string> claimRegion(const fs::path& dir, const std::str
     request.kind = TargetKind::region;
     request.target = std::string{kPage} + "#" + region;
     request.ttl = ttl;
-    const auto claim = takeClaim((*held)->store, ClaimPolicy::standard(), WriterId{"squad", writer}, request, now);
+    Canvas canvas;
+    canvas.addFile(kPage, sharedPageText(dir));
+    const auto bound = bindClaimRegions(canvas, std::move(request));
+    if (!bound) return std::unexpected(bound.error());
+    const auto claim = takeClaim((*held)->store, ClaimPolicy::standard(), WriterId{"squad", writer}, *bound, now);
     if (!claim) return std::unexpected(claim.error().message);
     return record(**held, dir);
 }
@@ -155,7 +163,7 @@ std::expected<void, std::string> commitRegion(const fs::path& dir, const std::st
     auto held = open(dir, writer);
     if (!held) return std::unexpected(held.error());
     const std::string text = sharedPageText(dir);
-    const Outline outline = nestInMarkerRegions({}, text);
+    const Outline outline = markerOutline(kPage, text);
     const OutlineNode* node = find(outline.nodes, region);
     if (!node) return std::unexpected("the page has no region " + region);
     Canvas canvas;
@@ -187,7 +195,7 @@ std::expected<void, std::string> commitRegion(const fs::path& dir, const std::st
 std::optional<std::string> regionText(const fs::path& dir, const std::string& region)
 {
     const std::string page = sharedPageText(dir);
-    const Outline outline = nestInMarkerRegions({}, page);
+    const Outline outline = markerOutline(kPage, page);
     const OutlineNode* node = find(outline.nodes, region);
     if (!node) return std::nullopt;
     std::string body;

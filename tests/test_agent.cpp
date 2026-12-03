@@ -88,17 +88,17 @@ int main()
     {   // A file cut off at the token limit is continued, not started over: the two replies make one file.
         const fs::path d = workflow("agent-cut");
         const auto cut = ref.rfind('\n', ref.size() / 2) + 1;   // at a line boundary
-        fake::Engine engine({{std::string{"=== FILE: "} + kFile + " ===\n" + ref.substr(0, cut), "length"}, {ref.substr(cut)}});
+        fake::Engine engine({{std::string{"=== FILE: "} + kFile + " ===\n" + ref.substr(0, cut), "length"}, {ref.substr(cut) + "=== END FILE ===\n"}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 0)), 0);
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
-        CHECK(rq.size() == 2 && rq[1].last().find("Continue that file from exactly that point") != std::string::npos);
+        CHECK(rq.size() == 2 && rq[1].last().find("finish it with the original closing marker") != std::string::npos);
     }
     // ---- turn control in the session loop (docs/INTERVENTIONS.md rows 34 to 36) ----
     {   // Row 35, as it happened: a file cut in the middle of a string, and a continuation that starts a few characters early. The splice must not duplicate.
         const fs::path d = workflow("agent-overlap");
-        const std::string whole = std::string{"=== FILE: "} + kFile + " ===\n" + ref;
+        const std::string whole = fileBlock(ref);
         const auto cut = whole.find("modulo by zero") + 6;
         fake::Engine engine({{whole.substr(0, cut), "length"}, {whole.substr(cut - 17)}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 0)), 0);
@@ -113,7 +113,7 @@ int main()
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 2, 0)), 0);
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
         const auto rq = engine.requests();
-        CHECK(rq.size() == 2 && rq[1].last().find("cut off at the token limit in the middle of an edit") != std::string::npos);
+        CHECK(rq.size() == 2 && rq[1].last().find("finish it with the original closing marker") != std::string::npos);
     }
     {   // Row 34: a SEARCH block that copies the file is cancelled while it streams; the re-prompt asks for LINES. A function is replaced by name (SYMBOL).
         const fs::path d = workflow("agent-abort");

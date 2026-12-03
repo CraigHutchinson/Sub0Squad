@@ -250,9 +250,9 @@ section and whether a section's second reply differs from its first.
 
 ### Decisions taken while building, and why
 
-* **Reply forms were kept, not replaced.** The canvas reads the forms workers already use (`=== EDIT: path LINES a-b ===`, `AFTER n`, SEARCH blocks, `=== FILE ===`) and
-  adds one (`=== EDIT: path SYMBOL name ===`). A transaction-only syntax would have been a second language for a small model to learn; the recorded-reply cases
-  (`tests/data/replies/`) show every form maps onto a transaction. The session executor now applies edits through the same applier.
+* **File replies use the Canvas framing rules.** A plain FILE terminates the reply and closes with `=== END FILE ===`. For multiple files or a file
+  that contains literal protocol lines, use `=== FILE: path UNTIL token ===` with the closing line `=== END FILE token ===`. The token is chosen so its closing
+  line is absent from the body. The classic and canvas agents use the same parser and transaction applier. A malformed frame is refused before any write.
 * **A transaction's base revision is the revision shown, set by the harness, not written by the model.** A worker cannot be trusted to copy a number; the harness knows
   which revision it rendered.
 * **Addressing a function by name needs every function, not only the foldable ones.** `foldRegions(..., all = true)` returns one-line and two-line functions too;

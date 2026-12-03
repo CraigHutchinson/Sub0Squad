@@ -44,10 +44,8 @@ struct ProjectFile { std::string text, origin; };
 /// Names of the tests a test file defines, one `- name` line each.
 [[nodiscard]] std::string testNames(const std::string& source);
 
-/// The files of a whole-file reply.
-struct Parsed { std::map<std::string, std::string> files; std::size_t rejectedChars = 0, proseChars = 0, fileChars = 0; };
-/// Parse `=== FILE: path ===` blocks; tolerate a missing END and markdown fences around the content.
-[[nodiscard]] Parsed parseReply(const std::string& reply, const std::set<std::string>& allowed);
+/// Prompt text for the common whole-file reply framing.
+extern const char* const kFileSyntax;
 /// Ids of every item `id` depends on, directly or not.
 [[nodiscard]] std::set<std::string> closure(const Plan& plan, const std::string& id);
 /// How an edit-style reply is written (the text the repair prompts end with).

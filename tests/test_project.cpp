@@ -144,12 +144,22 @@ int main(int, char** argv)
         Squad sq(exe, "projcrash");
         sq.startDaemon(4);
         const std::string wf = sq.cli({"project", "submit", "--task", "calculator-py", "--inject", "test-engine:1"}).out.substr(0, 8);
-        sleepMs(1500);
+        bool started = false;
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            const auto status = wfStatus(sq, wf);
+            const auto active = field(status, "jobsActive");
+            if (field(status, "state") == "running" && !active.empty() && active != "0") {
+                started = true;
+                break;
+            }
+            sleepMs(20);
+        }
+        CHECK(started);
         sq.killDaemon();
-        sleepMs(400);
         {   // With the daemon gone a running workflow cannot move: `project wait` says so (exit 3), where it used to poll the journal until its timeout.
             const auto began = std::chrono::steady_clock::now();
             const Result down = sq.cli({"project", "wait", wf, "--timeout", "60"}, true);
+            if (down.exitCode != 3) std::fprintf(stderr, "wait after daemon crash returned %d: %s\n", down.exitCode, down.out.c_str());
             CHECK_EQ(down.exitCode, 3);
             CHECK(down.out.find("daemon is not running") != std::string::npos && down.out.find(wf) != std::string::npos);
             CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(20));

@@ -78,14 +78,11 @@ bool namesWord(const std::string& text, const std::string& word)
 std::string leaf(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
 std::string trimmed(const std::string& l) { const auto a = l.find_first_not_of(" \t"); return a == std::string::npos ? std::string{} : l.substr(a, l.find_last_not_of(" \t") - a + 1); }
 
-/// The function-like region `symbol` names: the one of exactly that name; else one whose qualified name ends with it (`Parser::parse` in
-/// `calc::Parser::parse`); else, for an unqualified symbol, the first whose last name is it. A member and a free function may share a last name (row 71).
+/// The uniquely named region, with exact names taking precedence over qualified suffixes.
 const FoldRegion* regionOf(const std::vector<FoldRegion>& regions, const std::string& symbol)
 {
-    for (const auto& r : regions) if (r.name == symbol) return &r;
-    for (const auto& r : regions) if (r.name.size() > symbol.size() + 2 && r.name.compare(r.name.size() - symbol.size() - 2, 2, "::") == 0 && r.name.compare(r.name.size() - symbol.size(), symbol.size(), symbol) == 0) return &r;
-    if (symbol.find(':') == std::string::npos) for (const auto& r : regions) if (leaf(r.name) == symbol) return &r;
-    return nullptr;
+    const auto matches = matchingFoldRegions(regions, symbol);
+    return matches.size() == 1 ? matches.front() : nullptr;
 }
 
 /// The lines of the region `symbol` names in `text` ("" when there is none).

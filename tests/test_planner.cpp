@@ -315,7 +315,7 @@ Split: write
         const std::string theirPlan = slurp(fixture / "plan.json"), theirRead = slurp(fixture / "turn-4.txt");
         CHECK(!theirPlan.empty() && theirRead.rfind("=== READ: plan.json LINES 418-520 ===", 0) == 0);
         const fs::path d = makeTempDir("planner-read");
-        fake::Engine engine({{theirPlan}, {theirRead}, {"=== READ: plan.json LINES 2-3 === === READ: plan.json LINES 5-5 ===\n=== READ: nowhere.js LINES 1-2 ==="}, {good}});
+        fake::Engine engine({{theirPlan}, {theirRead}, {"=== READ: plan.json LINES 2-3 ===\n=== READ: plan.json LINES 5-5 ===\n=== READ: nowhere.js LINES 1-2 ==="}, {good}});
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine, 2)), 0);   // two turns: the first plan and the whole new one; the two reads cost none
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(4));
