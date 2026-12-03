@@ -458,9 +458,15 @@ int main()
     const auto refLines = lines(ref);
     std::string head = std::string{"=== FILE: "} + kFile + " ===\n", tail;
     for (std::size_t i = 0; i < refLines.size(); ++i) (i + 10 < refLines.size() ? head : tail) += refLines[i] + "\n";
+    // Send each complete cycle fixture in a single event. An earlier streamed prefix can form a different cycle.
+    const auto cycleReply = [](std::string content) {
+        fake::Reply reply{std::move(content)};
+        reply.pieceChars = static_cast<int>(reply.content.size());
+        return reply;
+    };
     {
         const fs::path d = workflow("canvas-loop-rollback");
-        fake::Engine engine({{head + tail + tail + tail}, {"=== END FILE ===\n"}});
+        fake::Engine engine({cycleReply(head + tail + tail + tail), {"=== END FILE ===\n"}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 1, 1)), 0);
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         const auto rq = engine.requests();
@@ -474,7 +480,7 @@ int main()
     }
     {
         const fs::path d = workflow("canvas-loop-twice");
-        fake::Engine engine({{head + tail + tail + tail}, {tail + tail + tail}, {fileBlock(ref)}});
+        fake::Engine engine({cycleReply(head + tail + tail + tail), cycleReply(tail + tail + tail), {fileBlock(ref)}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 1, 1)), 0);
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         const auto rq = engine.requests();
