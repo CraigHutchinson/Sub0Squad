@@ -121,7 +121,7 @@ std::vector<ContractFunction> contractFunctions(const std::string& path, const s
     std::vector<ContractFunction> out;
     const bool python = isPythonPath(path);
     const auto v = linesOf(stubText);
-    for (const auto& r : foldRegions(stubText, python, true)) {
+    for (const auto& r : foldRegionsFor(path, stubText, true)) {
         if (r.name.empty() || r.first < 1 || static_cast<std::size_t>(r.first) > v.size()) continue;
         const std::string& decl = v[static_cast<std::size_t>(r.first) - 1];
         const std::string line = trimmed(decl);
@@ -148,7 +148,7 @@ std::string withContractDeclarations(const std::string& declared, const std::str
     auto v = linesOf(declared);
     const bool python = isPythonPath(path);
     std::vector<std::string> written;   // functions the skeleton writes out itself, body and all: they are defined, and stay as written
-    for (const auto& r : foldRegions(declared, python, true)) if (!r.name.empty()) written.push_back(leaf(r.name));
+    for (const auto& r : foldRegionsFor(path, declared, true)) if (!r.name.empty()) written.push_back(leaf(r.name));
     for (const auto& f : contract) {
         bool found = std::find(written.begin(), written.end(), f.name) != written.end();
         if (found) continue;
@@ -170,7 +170,7 @@ std::string withContractDeclarations(const std::string& declared, const std::str
 std::vector<ContractFunction> undefinedContract(const std::string& text, const std::string& path, const std::vector<ContractFunction>& contract)
 {
     std::vector<std::string> defined;
-    for (const auto& r : foldRegions(text, isPythonPath(path), true)) if (!r.name.empty()) defined.push_back(leaf(r.name));
+    for (const auto& r : foldRegionsFor(path, text, true)) if (!r.name.empty()) defined.push_back(leaf(r.name));
     std::vector<ContractFunction> missing;
     for (const auto& f : contract) if (std::find(defined.begin(), defined.end(), f.name) == defined.end()) missing.push_back(f);
     return missing;
@@ -282,7 +282,7 @@ std::vector<MemberDeclaration> memberDeclarations(const std::string& text, const
 std::vector<MemberDeclaration> undefinedMembers(const std::string& text, const std::string& path)
 {
     std::vector<std::string> defined;
-    for (const auto& r : foldRegions(text, false, true)) if (!r.name.empty()) defined.push_back(r.name);
+    for (const auto& r : foldRegionsFor("contract.cpp", text, true)) if (!r.name.empty()) defined.push_back(r.name);
     for (const auto& l : linesOf(text)) {
         const std::string t = trimmed(l);
         if (t.rfind("@@", 0) != 0) continue;

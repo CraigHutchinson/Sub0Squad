@@ -282,7 +282,7 @@ int runLlmAgent(const std::vector<std::string>& args)
                 std::size_t notFound = 0;
                 const auto project = projectFiles(findHarness(plan->harness), *plan, dir);
                 for (const auto& rq : requests) {
-                    if (const auto f = currentFiles.find(rq.path); f != currentFiles.end()) { answer += answerRead(rq, f->second, isPythonPath(rq.path)); continue; }
+                    if (const auto f = currentFiles.find(rq.path); f != currentFiles.end()) { answer += answerRead(rq, f->second); continue; }
                     bool found = false;
                     answer += answerProjectRead(rq, project, found);
                     if (!found) ++notFound;

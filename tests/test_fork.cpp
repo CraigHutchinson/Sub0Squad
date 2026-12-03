@@ -47,6 +47,22 @@ int main()
         return section(ownerOf(rq));
     };
 
+    {   // A malformed plain FILE must never be accepted by the fork primer's FILE fallback.
+        const fs::path d = workflow("fork-file-framing");
+        int primers = 0;
+        fake::Engine engine([&](const fake::Request& rq, int) -> fake::Reply {
+            if (rq.last().find("Declare the STRUCTURE") != std::string::npos) {
+                if (++primers == 1)
+                    return {fileBlock(ref) + "=== EDIT: other.py LINE 1 ===\ntruncated\n=== END EDIT ===\n"};
+                return {"=== FILE: " + std::string(kFile) + " UNTIL primer_end ===\n" + skeleton + "=== END FILE primer_end ===\n"};
+            }
+            return {edit(ownerOf(rq), fn.at(ownerOf(rq)))};
+        });
+        CHECK_EQ(runLlmFork(forkArgs(d, engine)), 0);
+        CHECK_EQ(primers, 2);
+        CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
+    }
+
     {   // Throughput by default: five sections, four slots, so four at once; every function lands, nothing is lost, the merged file is the reference.
         const fs::path d = workflow("fork-parallel");
         fake::Engine engine([&](const fake::Request& rq, int) { return primerOr(rq, [&](const std::string& name) { fake::Reply r{edit(name, fn[name])}; r.pauseMs = 5; return r; }); });
@@ -313,7 +329,7 @@ int main()
         {
             const auto v = lines(ref);
             int from = 0, to = 0;
-            for (const auto& r : foldRegions(ref, true, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
+            for (const auto& r : foldRegionsFor("case.py", ref, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
             CHECK(from > 0);
             for (int k = 1; k <= static_cast<int>(v.size()); ++k) (k >= from && k <= to ? evaluateText : broken) += v[static_cast<std::size_t>(k) - 1] + "\n";
         }
@@ -349,7 +365,7 @@ int main()
         {
             const auto v = lines(cref);
             int from = 0, to = 0;
-            for (const auto& r : foldRegions(cref, false, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
+            for (const auto& r : foldRegionsFor("case.cpp", cref, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
             CHECK(from > 0);
             for (int k = 1; k <= static_cast<int>(v.size()); ++k) (k >= from && k <= to ? evaluateText : withoutEvaluate) += v[static_cast<std::size_t>(k) - 1] + "\n";
         }

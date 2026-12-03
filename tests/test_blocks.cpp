@@ -38,16 +38,16 @@ int main(int argc, char** argv)
     // ---- block 4: outline, section view, path-only read ----
     {
         const std::string py = "import math\n\n\ndef area(w, h):\n    a = w * h\n    return a\n\n\ndef one(x):\n    return x\n\n\nclass P:\n    def long(self):\n        a = 1\n        b = 2\n        return a + b\n";
-        CHECK_EQ(foldRegions(py, true).size(), static_cast<std::size_t>(2));          // worth folding: area and long
-        CHECK_EQ(foldRegions(py, true, true).size(), static_cast<std::size_t>(3));    // by name: the one-line function too
-        const std::string view = sectionView(py, true, {"area"});
+        CHECK_EQ(foldRegionsFor("m.py", py).size(), static_cast<std::size_t>(2));          // worth folding: area and long
+        CHECK_EQ(foldRegionsFor("m.py", py, true).size(), static_cast<std::size_t>(3));    // by name: the one-line function too
+        const std::string view = sectionViewFor("m.py", py, {"area"});
         CHECK(view.find("a = w * h") != std::string::npos);                            // the owner's function is open
         CHECK(view.find("b = 2") == std::string::npos && view.find("lines folded: 15-17; long") != std::string::npos);
-        const std::string outline = answerRead(ReadRequest{"m.py", 0, 0, {}}, py, true);
+        const std::string outline = answerRead(ReadRequest{"m.py", 0, 0, {}}, py);
         CHECK(outline.find("outline (17 lines") != std::string::npos && outline.find("a = w * h") == std::string::npos && outline.find("def area(w, h):") != std::string::npos);
         const auto reads = parseReadRequests("=== READ: m.py ===\n=== READ: m.py SYMBOL one ===\n=== READ: m.py WHATEVER ===\n");
         CHECK_EQ(reads.size(), static_cast<std::size_t>(2));
-        CHECK(answerRead(reads[1], py, true).find("return x") != std::string::npos);   // a one-line function can be read by name
+        CHECK(answerRead(reads[1], py).find("return x") != std::string::npos);   // a one-line function can be read by name
         const std::string cpp = "int tiny() { return 1; }\n\nint two()\n{\n    return 2;\n}\n";
         Canvas cv;
         cv.addFile("a.cpp", cpp);
@@ -62,7 +62,7 @@ int main(int argc, char** argv)
         CHECK(py.error.empty() && py.sections.size() == 2 && py.sections[0].name == "term" && py.sections[1].name == "evaluate");
         CHECK(py.text.find("    def term(self, x):\n        raise NotImplementedError(\"not implemented: term\")\n") != std::string::npos);
         CHECK(py.text.find("def evaluate(expr):\n    raise NotImplementedError(\"not implemented: evaluate\")\n") != std::string::npos && py.text.find("@@") == std::string::npos);
-        CHECK_EQ(foldRegions(py.text, true, true).size(), static_cast<std::size_t>(3));                // every stub is a function that can be replaced by name
+        CHECK_EQ(foldRegionsFor("m.py", py.text, true).size(), static_cast<std::size_t>(3));                // every stub is a function that can be replaced by name
         const Skeleton cpp = expandSkeleton("#include <cmath>\n\nnamespace n {\n\nclass P\n{\n    @@ double term();\n};\n\n@@ static double sq(double x)\n@@ double area(double r) {\n\n}\n", "src/a.cpp");
         CHECK(cpp.error.empty() && cpp.sections.size() == 3);
         CHECK(cpp.text.find("#include <cmath>\n#include <stdexcept>\n") != std::string::npos);     // what the placeholders need

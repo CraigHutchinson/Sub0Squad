@@ -308,7 +308,7 @@ std::string pythonSkeleton(const std::string& ref, std::map<std::string, std::st
     const auto lines = splitLines(ref);
     std::vector<bool> drop(lines.size(), false);
     std::map<std::size_t, std::string> declAt;
-    for (const auto& r : foldRegions(ref, true, true)) {
+    for (const auto& r : foldRegionsFor("reference.py", ref, true)) {
         if (r.name.empty() || r.name.rfind("__", 0) == 0 || r.bodyTo - r.first < 3 || functions.count(r.name)) continue;
         std::string text;
         for (int k = r.first; k <= r.bodyTo; ++k) { text += lines[static_cast<std::size_t>(k) - 1] + "\n"; drop[static_cast<std::size_t>(k) - 1] = true; }

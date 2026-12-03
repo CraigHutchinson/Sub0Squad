@@ -67,7 +67,7 @@ std::string draftView(const std::string& path, const std::string& text, const st
             if (at != std::string::npos) { focus.push_back(2 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'))); break; }
         }
     }
-    return foldedView(text, isPythonPath(path), focus, budget);
+    return foldedViewFor(path, text, focus, budget);
 }
 
 
@@ -201,10 +201,10 @@ std::string answerProjectRead(const ReadRequest& request, const std::map<std::st
         return "=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n";
     }
     std::string answer = "=== " + path + ": read only, " + file->second.origin + " ===\n";
-    if (request.from == 0 && request.symbol.empty()) return answer + foldedView(file->second.text, isPythonPath(path), {}, kWholeFile) + "\n";
+    if (request.from == 0 && request.symbol.empty()) return answer + foldedViewFor(path, file->second.text, {}, kWholeFile) + "\n";
     ReadRequest asked = request;
     asked.path = path;
-    return answer + answerRead(asked, file->second.text, isPythonPath(path));
+    return answer + answerRead(asked, file->second.text);
 }
 
 }  // namespace sub0squad::agent

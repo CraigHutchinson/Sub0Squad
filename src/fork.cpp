@@ -88,7 +88,7 @@ const FoldRegion* regionOf(const std::vector<FoldRegion>& regions, const std::st
 /// The lines of the region `symbol` names in `text` ("" when there is none).
 std::string functionText(const std::string& text, const std::string& path, const std::string& symbol)
 {
-    const auto regions = foldRegions(text, isPythonPath(path), true);
+    const auto regions = foldRegionsFor(path, text, true);
     const FoldRegion* r = regionOf(regions, symbol);
     if (!r) return {};
     const auto v = linesOf(text);
@@ -124,29 +124,41 @@ const char* const kPrimerAsk =
     "Example (C++):\n=== SKELETON: src/shapes.cpp ===\n#include \"shapes.hpp\"\n#include <cmath>\n\nnamespace shapes {\n\n@@ static double square(double x)\n@@ double circleArea(double radius)\n@@ double hypotenuse(double a, double b)\n\n}  // namespace shapes\n=== END SKELETON ===\n"
     "Example (Python):\n=== SKELETON: shapes/core.py ===\nimport math\n\n\nclass Circle:\n    def __init__(self, radius):\n        self.radius = radius\n\n    @@ def area(self)\n    @@ def scaled(self, factor)\n\n\n@@ def hypotenuse(a, b)\n=== END SKELETON ===\n";
 
-/// The files of a skeleton reply: `=== SKELETON: path ===` blocks (a `=== FILE: path ===` block is read the same way), each up to its END line or the next block.
+/// Parse skeleton declarations. FILE alternatives use the same framing as all other workers.
 std::map<std::string, std::string> parseSkeletonReply(const std::string& reply, const std::set<std::string>& allowed)
 {
     std::map<std::string, std::string> files;
     std::istringstream in(reply);
     std::string path, body;
-    const auto close = [&] { if (!path.empty() && allowed.count(path) && !body.empty()) files[path] = body; path.clear(); body.clear(); };
+    bool began = false;
     for (std::string line; std::getline(in, line);) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        const bool head = line.rfind("=== SKELETON:", 0) == 0 || line.rfind("=== FILE:", 0) == 0;
-        if (head) {
-            close();
-            path = line.substr(line.find(':') + 1);
-            if (const auto e = path.rfind("==="); e != std::string::npos) path.erase(e);
-            path = trimmed(path);
-            continue;
+        if (line.ends_with('\r')) line.pop_back();
+        if (line.starts_with("=== FILE:") && !began) {
+            auto parsed = parseCanvasReply(reply);
+            if (!parsed.error.empty() || !parsed.transactions.empty() || !parsed.searchEdits.empty() || !parsed.reads.empty())
+                return {};
+            if (std::ranges::any_of(parsed.wholeFiles, [&](const auto& file) { return !allowed.contains(file.first); }))
+                return {};
+            return std::move(parsed.wholeFiles);
         }
-        if (line.rfind("=== END", 0) == 0) { close(); continue; }
-        if (path.empty() || line.rfind("```", 0) == 0) continue;
-        body += line + "\n";
+        if (line.starts_with("=== SKELETON:")) {
+            if (!path.empty() || line.size() < 16 || !line.ends_with("===")) return {};
+            path = trimmed(line.substr(13, line.size() - 16));
+            if (path.empty() || !allowed.contains(path) || files.contains(path)) return {};
+            began = true;
+        } else if (line == "=== END SKELETON ===") {
+            if (path.empty() || body.empty()) return {};
+            files.emplace(std::move(path), std::move(body));
+            path.clear();
+            body.clear();
+        } else if (line.starts_with("=== FILE:") || line.starts_with("=== EDIT:") ||
+                   line.starts_with("=== READ:") || line.starts_with("=== END ")) {
+            return {};
+        } else if (!path.empty() && !line.starts_with("```")) {
+            body += line + "\n";
+        }
     }
-    close();
-    return files;
+    return path.empty() ? std::move(files) : std::map<std::string, std::string>{};
 }
 
 /// The lines `from..to` (1-based, inclusive) of `text`, numbered as the views are.
@@ -485,7 +497,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         ForkSection s;
         s.name = name; s.file = path; s.symbol = name; s.brief = brief;
         const auto v = linesOf(canvas.text(path));
-        const auto regions = foldRegions(canvas.text(path), isPythonPath(path), true);
+        const auto regions = foldRegionsFor(path, canvas.text(path), true);
         if (const FoldRegion* r = regionOf(regions, name)) { const std::string& decl = v[static_cast<std::size_t>(r->first) - 1]; s.indent = decl.substr(0, decl.find_first_not_of(" \t")); s.signature = declarationOfLine(decl); s.symbol = r->name; }
         while (!s.signature.empty() && (s.signature.back() == '{' || s.signature.back() == ':' || s.signature.back() == ' ')) s.signature.pop_back();
         res.sections.erase(std::remove_if(res.sections.begin(), res.sections.end(), [&](const ForkSection& e) { return e.file == path && (e.symbol == s.symbol || e.name == name); }), res.sections.end());
@@ -656,7 +668,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         for (const auto& path : canvas.paths()) {
             const std::string& text = canvas.text(path);
             const auto v = linesOf(text);
-            const auto regions = foldRegions(text, isPythonPath(path), true);
+            const auto regions = foldRegionsFor(path, text, true);
             for (std::size_t i = 0; i < v.size(); ++i) {
                 const auto m = v[i].find("not implemented:");
                 if (m == std::string::npos) continue;
@@ -708,7 +720,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         return false;
     };
     const auto sectionAt = [&](const std::string& file, int line) -> ForkSection* {
-        const auto regions = foldRegions(canvas.text(file), isPythonPath(file), true);
+        const auto regions = foldRegionsFor(file, canvas.text(file), true);
         for (const auto& r : regions) {
             if (line < r.first || line > r.bodyTo) continue;
             for (auto& s : res.sections) if (s.file == file && !s.removed && regionOf(regions, s.symbol) == &r) return &s;
@@ -761,7 +773,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 written = r->content;
                 if (written.rfind("```", 0) == 0) { const auto nl = written.find('\n'); written = nl == std::string::npos ? "" : written.substr(nl + 1); }
                 if (const auto fence = written.rfind("```"); fence != std::string::npos && written.find_first_not_of(" \t\r\n", fence + 3) == std::string::npos) written.erase(fence);
-                if (trimmed(written).empty() || written.find("=== READ:") != std::string::npos)
+                if (trimmed(written).empty() || !cr.reads.empty())
                     refusal = (concerns.empty() || !trimmed(written).empty() ? std::string{} : concernAcknowledgement(concerns)) + "the reply held no === EDIT: " + s.file + " SYMBOL " + s.symbol + " === block";
             } else if (refusal.empty()) {
                 if (!cr.wholeFiles.empty() || !cr.searchEdits.empty()) refusal = "you own only `" + s.symbol + "`: reply with one === EDIT: " + s.file + " SYMBOL " + s.symbol + " === block, not a file or a search edit";
@@ -794,7 +806,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     const auto found = compileFindings(bad, s.file);
                     std::string mine;
                     int from = 0, to = 0;
-                    const auto scratchRegions = foldRegions(scratch.text(s.file), isPythonPath(s.file), true);
+                    const auto scratchRegions = foldRegionsFor(s.file, scratch.text(s.file), true);
                     if (const FoldRegion* reg = regionOf(scratchRegions, s.symbol)) { from = reg->first; to = reg->bodyTo; }
                     for (const auto& f : found) if (f.line >= from && f.line <= to) mine += f.text;
                     const bool blocked = !bad.empty() && (found.empty() || !mine.empty() || from == 0);
@@ -903,7 +915,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         std::string list;
         for (const auto& x : res.sections) if (!x.removed) list += "- " + x.name + " (" + x.file + ")\n";
         std::string view = card + "\nThe file as it stands:\n";
-        for (const auto& path : canvas.paths()) view += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ") ===\n" + foldedView(canvas.text(path), isPythonPath(path), {}, 1u << 30) + "=== END CANVAS ===\n";
+        for (const auto& path : canvas.paths()) view += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ") ===\n" + foldedViewFor(path, canvas.text(path), {}, 1u << 30) + "=== END CANVAS ===\n";
         return view + "The functions being written, each by one worker:\n" + list;
     };
 
@@ -965,7 +977,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     if (!f.unusedFunction) continue;
                     const std::string& text = canvas.text(path);
                     const FoldRegion* reg = nullptr;
-                    const auto regions = foldRegions(text, isPythonPath(path), true);
+                    const auto regions = foldRegionsFor(path, text, true);
                     for (const auto& r : regions) if (f.line >= r.first && f.line <= r.bodyTo) reg = &r;
                     if (!reg) continue;
                     Transaction tx{path, canvas.revision(path), "harness", {{CanvasOp::Kind::replaceLines, reg->first, reg->bodyTo, {}, {}}}};
@@ -1024,7 +1036,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             res.targeted += static_cast<int>(owners.size());
             std::printf("assembly round %d: %zu function(s) hold compile errors; each goes to its owner\n", round + 1, owners.size());
             runPool(owners, [&](ForkSection& s) -> std::vector<ChatMessage> {
-                const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(canvas.text(s.file), isPythonPath(s.file), {s.symbol}) + "=== END CANVAS ===\n";
+                const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionViewFor(s.file, canvas.text(s.file), {s.symbol}) + "=== END CANVAS ===\n";
                 return {{"system", system}, {"user", "The file was assembled from functions written separately. It does not compile yet, and these errors are inside YOUR function `" + s.symbol + "`:\n" + clip(findings[&s], 1500) + "\n" + view +
                                                          "Your function is shown open; the others are folded to their declarations. Fix exactly these errors. Reply with:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};
             }, "compile" + std::to_string(round), res.integrationTokens, false);
@@ -1066,7 +1078,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const std::string quotedTests = failingTestSources(gateText, testFiles);
         std::printf("assembly round %d: the tests failed; %zu section(s) go back\n", round + 1, implicated.size());
         runPool(implicated, [&](ForkSection& s) -> std::vector<ChatMessage> {
-            const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(canvas.text(s.file), isPythonPath(s.file), {s.symbol}) + "=== END CANVAS ===\n";
+            const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionViewFor(s.file, canvas.text(s.file), {s.symbol}) + "=== END CANVAS ===\n";
             return {{"system", system}, {"user", card + "\nThe functions were written separately and merged. The merged file was checked by running the tests and failed:\n" + clip(gateText, 1500) + "\n" + quotedTests + view +
                                                      (byMessage.count(s.name) ? "These failures carry a message that YOUR function produces, so the path that fails runs through it:\n" + clip(byMessage.at(s.name), 600) : std::string{}) +
                                                      "You own `" + s.symbol + "` in " + s.file + " (shown open; the others are folded). It may be at fault. Reply with the corrected function:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};

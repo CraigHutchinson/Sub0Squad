@@ -20,8 +20,9 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_
 
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
-builddir=out/build/default
-configure=(cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++)
+builddir="$(git config --get sub0.buildDir || true)"
+builddir="${builddir:-out/build/default}"
+configure=(cmake --preset default -B "$builddir" -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++)
 build=(cmake --build "$builddir")
 tests=(ctest --preset quick --test-dir "$builddir")
 docs_re='\.md$|^docs/|^LICENSE|^LICENCE|^NOTICE|^\.github/|^\.ci/'

@@ -433,7 +433,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             const std::size_t room = static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 4;
             for (const auto& r : asked) {
                 const auto file = from.find(r.path);
-                const std::string answer = file == from.end() ? "=== " + r.path + ": the plan document has no such file ===\n" : answerRead(r, file->second, isPythonPath(r.path));
+                const std::string answer = file == from.end() ? "=== " + r.path + ": the plan document has no such file ===\n" : answerRead(r, file->second);
                 if (readAnswers.size() + answer.size() > room) { readAnswers += "=== " + r.path + ": not shown, there is no more room for reads: reply with your edits ===\n"; break; }
                 readAnswers += answer;
             }

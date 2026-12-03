@@ -14,7 +14,7 @@ using namespace bench;
 /// The text of the function `name` in `text` (signature to last body line).
 static std::string functionText(const std::string& text, const std::string& name)
 {
-    for (const auto& r : foldRegions(text, true, true)) {
+    for (const auto& r : foldRegionsFor("case.py", text, true)) {
         if (r.name != name) continue;
         const auto v = lines(text);
         std::string out;

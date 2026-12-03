@@ -50,7 +50,7 @@ int lineOf(const std::string& text, const std::string& needle) { return bench::l
 /// The name of the function-like region of `text` that holds `line` (the library's own block finder, as the fork uses it), or "".
 std::string blockAt(const std::string& text, int line)
 {
-    for (const auto& r : sub0canvas::foldRegions(text, false, true)) if (line >= r.first && line <= r.bodyTo) return r.name;
+    for (const auto& r : sub0canvas::foldRegionsFor("case.cpp", text, true)) if (line >= r.first && line <= r.bodyTo) return r.name;
     return {};
 }
 
@@ -465,7 +465,7 @@ void rungS4()
     // something to attach to in a page.
     std::vector<std::string> byPath, byBraces;
     for (const auto& r : sub0canvas::foldRegionsFor("index.html", broken, true)) byPath.push_back(r.name);
-    for (const auto& r : sub0canvas::foldRegions(broken, false, true)) byBraces.push_back(r.name);
+    for (const auto& r : sub0canvas::foldRegionsFor("case.cpp", broken, true)) byBraces.push_back(r.name);
     CHECK_EQ(byPath, byBraces);
     CHECK_EQ(byPath, (std::vector<std::string>{"render", "increment", "reset"}));
 

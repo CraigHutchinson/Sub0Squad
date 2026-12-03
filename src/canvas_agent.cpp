@@ -342,7 +342,7 @@ int runCanvasAttempt(const AttemptContext& a)
         if (kept.compare(b, 3, "```") == 0) b = kept.find('\n', b) == std::string::npos ? kept.size() : kept.find('\n', b) + 1;
         if (path.contains(" UNTIL ") || path.contains(" BYTES ")) return {};
         const std::string body = kept.substr(b), previous = canvas.has(path) ? canvas.text(path) : std::string{};
-        const std::string completed = completeCutFile(body, previous, isPythonPath(path));
+        const std::string completed = completeCutFileFor(path, body, previous);
         return kept.substr(0, h) + "=== FILE: " + path + " BYTES " + std::to_string(completed.size()) + " ===\n" +
                completed + (completed.empty() || completed.ends_with('\n') ? "" : "\n") + "=== END FILE ===\n" + next;
     };
@@ -632,7 +632,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 for (const auto& rq : readKept) {
                     const std::string key = rq.path + " " + rq.symbol + " " + std::to_string(rq.from) + "-" + std::to_string(rq.to);
                     if (!canvas.has(rq.path) || !done.insert(key).second) continue;
-                    const std::string ans = answerRead(rq, canvas.text(rq.path), isPythonPath(rq.path));
+                    const std::string ans = answerRead(rq, canvas.text(rq.path));
                     std::string last;   // the answer's last numbered line: in the view when the region is open there
                     std::istringstream in(ans);
                     for (std::string l; std::getline(in, l);) if (l.find("| ") != std::string::npos && l.find("| ") < 8) last = l;
@@ -659,7 +659,7 @@ int runCanvasAttempt(const AttemptContext& a)
             const std::string shownAnswers = clip(verdict, verdictCap) + "\n" + readCarried;
             for (const auto& read : readKept) {
                 if (!allowed.contains(read.path) || !canvas.has(read.path)) continue;
-                const std::string answer = answerRead(read, canvas.text(read.path), isPythonPath(read.path));
+                const std::string answer = answerRead(read, canvas.text(read.path));
                 if (shownAnswers.find(answer) != std::string::npos) rememberVisibleLines(shownLines, read.path, answer);
             }
             issuedLines = std::move(shownLines);
@@ -951,7 +951,7 @@ int runCanvasAttempt(const AttemptContext& a)
                         continue;
                     }
                     const std::string& textNow = canvas.text(rq.path);
-                    const auto shown = readAnswer(rq, textNow, isPythonPath(rq.path));
+                    const auto shown = readAnswer(rq, textNow);
                     answer += shown.text;
                     const int from = shown.from, to = shown.to;
                     if (from <= 0) { readEarlier = -2; continue; }   // an outline: nothing to keep open
