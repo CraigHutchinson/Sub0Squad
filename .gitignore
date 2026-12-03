@@ -7,3 +7,5 @@ test-tmp/
 .claude/worktrees/
 __pycache__/
 build-local-*/
+# Basalt writes these beside its config
+Basalt-*.totals.*.json

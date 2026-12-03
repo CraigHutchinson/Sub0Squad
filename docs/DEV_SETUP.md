@@ -120,17 +120,15 @@ reply limit to 24000 tokens, or three quarters of a smaller context. So a server
 
 ## The local Basalt engine
 
-The owner's start command (2026-12-02), with `<basalt>` the folder of the Basalt 0.6.2 runtime and `<model>` the Inkling 2 Mini `.basalt` file in the model registry.
+Start the Basalt 0.6.2 runtime from the repository root with its `Basalt-Inkling2.config`, which provides the model and serving options. Replace `<basalt>` with the folder containing `Basalt.exe`.
 Who may start it: [STATUS.md](STATUS.md) section 6.
 
 ```powershell
-<basalt>inasalt.exe serve --model <model> --alias "Inkling 2 Mini" --host 127.0.0.1 --port 8092 --kv fp8 --vision dynamic --spec 1 --max-context 32768 --parallel 4
+<basalt>/Basalt.exe serve --config "D:\Craig\GitHub\Sub0Squad\Basalt-Inkling2.config"
 ```
 
-Other settings the owner gave, as `--max-context` / `--parallel`: 24576 / 6, 49152 / 2, 98304 / 1. `--max-context` is per slot. Measured 2026-12-02 on the 8 GB
-development GPU at 32768 / 4: 6.9 GB of video memory; 600-token replies at 37 tokens/s alone and 49 tokens/s across four at once. The server log reported `spec=0`
-despite `--spec 1` (not explained). 24576 / 6 has not been benchmarked. Run a request with the scripts above, which read
-the setting from the server.
+Other settings the owner gave, as `--max-context` / `--parallel`: 24576 / 6, 49152 / 2, 98304 / 1. Inkling uses a shared KV pool, so `--parallel` is the maximum concurrent requests, not a fixed slot count; the server can use 1 through that cap. `--max-context` is the per-conversation limit. Both values are set when the model loads. Measured 2026-12-02 on the 8 GB
+development GPU at 32768 / 4: 6.9 GB of video memory; 600-token replies at 37 tokens/s alone and 49 tokens/s across four at once. 24576 / 6 has not been benchmarked. Changing either setting requires restarting the server. Run a request with the scripts above, which read the active context and concurrency cap from the server.
 
 ## Tests and benchmarks
 
