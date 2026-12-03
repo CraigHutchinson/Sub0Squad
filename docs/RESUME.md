@@ -12,7 +12,8 @@ standing rules are [STATUS.md](STATUS.md) section 6; the open work is [BACKLOG.m
 3. **Design first** ([sessions/design-first.md](sessions/design-first.md)). The `design.md` projection, `mock-designer`, `llm-designer`, nested region claims, the
    one-page skeleton, the shared-page calls and the test-name ratchet exist as libraries and flags; **no built-in process uses them**, so a real run is unchanged.
 4. **Folding**, which the many-writers work rests on: Sub0Canvas
-   [FOLDING.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/FOLDING.md). It names what this repository will have to change: its fold-line parsing,
+   [FOLDING.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/FOLDING.md). Canvas's wrong-writes fixes are in and used here (strict reply framing,
+   claims that nest); its next package makes tree-sitter the Python outliner, which this build will then compile. It names what this repository will have to change: its fold-line parsing,
    the `path:line` round trip for issue focus, and calls to the older view functions.
 5. **Traceability before the front door's F1** ([sessions/traceability-f1.md](sessions/traceability-f1.md)).
 

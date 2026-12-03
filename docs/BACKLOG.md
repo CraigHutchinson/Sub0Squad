@@ -592,6 +592,15 @@ until a case is calibrated and promoted:
   Sub0LlmEngine's reconfiguration spike) once the engine offers it as a request-level switch. Known model faults to avoid meanwhile: Qwen3.8-27B UD-IQ3_XXS is wrong with
   CUDA offload (use `qwen38-27b-q4_0`), and Qwen3.8-Flash-Next differs on the first long prefill after load (Sub0LlmEngine `docs/issues/`).
 
+## Sibling repositories (seen 2026-12-03)
+
+Found by looking at their `main` branches; the causes are not investigated.
+
+* **Sub0LlmEngine** CI has failed since at least 2026-11-24, on every leg, at "C++ fixtures match the reference". Fix or record it there before the squad takes
+  its engine control from that repository.
+* **Sub0Pub** CI on `main` fails (2026-11-23 merge): instruction budgets and the collapse-evidence jobs. The squad builds on it.
+* Waiting: draft pull request 15 here (machine lease, 2026-11-27); Sub0Platform's `docs/platform-agent-summary` branch, one commit not merged.
+
 ## Later
 
 **Many experts, one result: injected faults.** Once the setup works end to end: a seeded-fault campaign, one defect per role and fault class (a wrong test literal,
