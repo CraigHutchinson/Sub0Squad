@@ -21,9 +21,11 @@ static std::string ownerOf(const fake::Request& rq)
 {
     const std::string& ask = rq.last();
     const auto own = ask.rfind("You own `");
-    if (own != std::string::npos) return ask.substr(own + 9, ask.find('`', own + 9) - own - 9);
     const auto sym = ask.rfind(" SYMBOL ");   // a retry names the function in the block it asks for
-    return sym == std::string::npos ? std::string{} : ask.substr(sym + 8, ask.find(' ', sym + 8) - sym - 8);
+    std::string owner = own != std::string::npos ? ask.substr(own + 9, ask.find('`', own + 9) - own - 9)
+        : sym == std::string::npos ? std::string{} : ask.substr(sym + 8, ask.find(' ', sym + 8) - sym - 8);
+    if (const auto dot = owner.rfind('.'); dot != owner.npos) owner.erase(0, dot + 1);
+    return owner;
 }
 static std::string edit(const std::string& name, const std::string& text) { return std::string{"=== EDIT: "} + kFile + " SYMBOL " + name + " ===\n" + text + "=== END EDIT ===\n"; }
 static std::vector<std::string> forkArgs(const fs::path& d, const fake::Engine& e, std::vector<std::string> extra = {})
@@ -146,7 +148,7 @@ int main()
         CHECK(slurp(attemptDir(d, 1) / "fork.json").find("\"rounds\":0") == std::string::npos);   // it took an integration round
         bool sawRound = false;
         for (const auto& r : engine.requests())
-            if (r.last().find("The merged file was checked by running the tests and failed") != std::string::npos && r.last().find("You own `term`") != std::string::npos) {
+            if (r.last().find("The merged file was checked by running the tests and failed") != std::string::npos && ownerOf(r) == "term") {
                 sawRound = true;
                 CHECK(r.last().find("v = v / d") != std::string::npos);            // its own function is open
                 CHECK(r.last().find("lines folded") != std::string::npos);          // a neighbour is folded
@@ -292,7 +294,7 @@ int main()
         for (const auto& r : engine.requests()) {
             // a refusal shows the section its own text with the located error
             if (r.last().find("nothing_declared_anywhere") != std::string::npos && r.last().find("Your function as you wrote it, with the line numbers the errors use:") != std::string::npos && r.last().find("|         return nothing_declared_anywhere;") != std::string::npos) sawOwnText = true;
-            if (r.last().find("You own `term`") != std::string::npos && r.last().find("Your earlier reply was refused") != std::string::npos) sawRewrite = true;
+            if (ownerOf(r) == "term" && r.last().find("Your earlier reply was refused") != std::string::npos) sawRewrite = true;
             // the late finding goes to its owner, and only to its owner, with only its own error
             if (r.last().find("these errors are inside YOUR function `unary`") != std::string::npos) {
                 sawRouted = true;

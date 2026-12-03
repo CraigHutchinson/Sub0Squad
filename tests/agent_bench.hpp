@@ -42,11 +42,17 @@ inline std::string skeletonOf(const std::string& ref, const std::vector<std::str
 {
     auto v = lines(ref);
     const auto regions = sub0squad::foldRegionsFor(python ? "case.py" : "case.cpp", ref, true);
+    std::map<int, std::string> selected;
+    for (const auto& name : names) {
+        const auto matches = sub0squad::matchingFoldRegions(regions, name);
+        if (matches.size() == 1) selected.try_emplace(matches.front()->first, name);
+    }
     for (auto r = regions.rbegin(); r != regions.rend(); ++r) {   // bottom up, so earlier line numbers stay valid
-        if (std::find(names.begin(), names.end(), r->name) == names.end() || functions.count(r->name)) continue;
+        const auto name = selected.find(r->first);
+        if (name == selected.end()) continue;
         std::string text;
         for (int k = r->first; k <= r->bodyTo; ++k) text += v[static_cast<std::size_t>(k) - 1] + "\n";
-        functions[r->name] = text;
+        functions[name->second] = text;
         const std::string sig = v[static_cast<std::size_t>(r->first) - 1];
         const auto ind = sig.find_first_not_of(" \t");
         std::string decl = sig.substr(ind);

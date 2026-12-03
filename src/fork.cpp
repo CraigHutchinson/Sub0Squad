@@ -1068,7 +1068,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         }
         const std::map<std::string, std::string> byMessage = sectionsOwningFailure(gateText, texts);
         std::vector<ForkSection*> implicated;
-        for (auto& s : res.sections) if (!s.removed && (byMessage.count(s.name) || (round == 0 && namesWord(gateText, s.symbol)))) implicated.push_back(&s);
+        for (auto& s : res.sections) if (!s.removed && (byMessage.count(s.name) || (round == 0 && namesWord(gateText, leaf(s.symbol))))) implicated.push_back(&s);
         res.routedByMessage += static_cast<int>(byMessage.size());
         if (implicated.empty()) for (auto& s : res.sections) if (!s.removed) implicated.push_back(&s);
         res.targeted += static_cast<int>(implicated.size());
