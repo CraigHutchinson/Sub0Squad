@@ -629,3 +629,8 @@ every role. Needs expectation QA, the routed CONCERN channel and the habit score
 - Split the largest files (`test_workflow.cpp`, `client.cpp`, `portal.cpp`).
 - A larger sandbox project, the knowledge store (design only:
   [KNOWLEDGE_STORE_SCOPE.md](https://github.com/CraigHutchinson/Sub0Squad/blob/96a17c925fb82feff086fc5106bc0a79915be3e8/docs/KNOWLEDGE_STORE_SCOPE.md), archived).
+
+## Auto-scaling in the harness itself
+
+`scripts/new-request.*` reads slots and context from the engine's `/props`. `sub0squad do --engine` does not: an engine spec without `ctx` and `slots` means 4096
+and 1. Move the detection into the harness (fill what the spec leaves out, from `/props`, with the same reply-limit rule), then delete the scripts' copy.

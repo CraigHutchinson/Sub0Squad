@@ -82,10 +82,41 @@ T0_PROCESS_PROFILE=legacy SUB0SQUAD_ISSUE_LAYER=1 T0_EXE="<build>/sub0squad.exe"
 
 ## Running one request
 
-`scripts/run-request.sh NAME REQUEST-FILE [TIMEOUT] [PROCESS]` runs a request verbatim from a file through the squad on the local engine and waits for it. The state is
-`out/runs/NAME` (a name is never reused), the engine is queried only, nothing is pushed, and a run still going when the wait ends keeps running: the script says how
-to cancel it. The engine, its URL, the portal port and the reply limit come from `SUB0SQUAD_ENGINE`, `SUB0SQUAD_ENGINE_URL`, `SUB0SQUAD_PORTAL_PORT` and
-`SUB0SQUAD_MAX_TOKENS`; the defaults are the local engine of [RESUME.md](RESUME.md) section 5. A long run is the owner's decision (docs/PROJECT.md); a small sandbox request is not.
+Start the engine first ("The local Basalt engine", below); these scripts query it and never start it. Build `out/build/latest` first.
+
+PowerShell 7.3 or later:
+
+```powershell
+./scripts/new-request.ps1 browser-os-1 docs/requests/browser-os.txt
+```
+
+bash (Git Bash on Windows, or Linux):
+
+```sh
+scripts/new-request.sh browser-os-1 docs/requests/browser-os.txt
+```
+
+That takes the prompt verbatim from the file ([the browser OS request](requests/browser-os.txt) is the example; write your own beside it), starts the daemon of
+`out/runs/browser-os-1` with its portal, and submits the request. A name is used once. The run is left going; the script prints how to follow it, cancel it and
+stop the daemon. Add `-DryRun` / `--dry-run` to see the engine and limits without starting anything, and `-Wait 7200` / `--wait 7200` to wait.
+
+The daemon alone, and stopping it:
+
+```powershell
+./scripts/start-daemon.ps1 browser-os-1
+```
+
+```powershell
+./scripts/start-daemon.ps1 browser-os-1 -Stop
+```
+
+(`scripts/start-daemon.sh NAME [stop]` in bash.)
+
+**The squad follows what the engine serves.** The scripts read the slot count, the context per slot and the model name from the server's `/props`, and set the
+reply limit to 24000 tokens, or three quarters of a smaller context. So a server restarted as 6 x 24576 or 2 x 49152 needs no change here. Overrides:
+`SUB0SQUAD_ENGINE_URL` (default `http://127.0.0.1:8092/v1`), `SUB0SQUAD_ENGINE` (a whole engine spec, no detection), `SUB0SQUAD_MAX_TOKENS`,
+`SUB0SQUAD_PORTAL_PORT`. This is done by the scripts: `sub0squad do --engine` itself still takes `ctx` and `slots` as written. A long run is the owner's decision
+(docs/PROJECT.md); a small sandbox request is not.
 
 ## The local Basalt engine
 
@@ -98,8 +129,8 @@ Who may start it: [STATUS.md](STATUS.md) section 6.
 
 Other settings the owner gave, as `--max-context` / `--parallel`: 24576 / 6, 49152 / 2, 98304 / 1. `--max-context` is per slot. Measured 2026-12-02 on the 8 GB
 development GPU at 32768 / 4: 6.9 GB of video memory; 600-token replies at 37 tokens/s alone and 49 tokens/s across four at once. The server log reported `spec=0`
-despite `--spec 1` (not explained). 24576 / 6 has not been benchmarked. Run a request with `scripts/run-request.sh` and
-`SUB0SQUAD_ENGINE="inkling=http://127.0.0.1:8092/v1,model=Inkling 2 Mini,ctx=32768,slots=4"`.
+despite `--spec 1` (not explained). 24576 / 6 has not been benchmarked. Run a request with the scripts above, which read
+the setting from the server.
 
 ## Tests and benchmarks
 
