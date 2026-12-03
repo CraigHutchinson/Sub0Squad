@@ -332,7 +332,10 @@ int main()
         std::string padding;
         for (int i = 0; i < 230; ++i) padding += "# Enough padding to fold the first body.\n";
         failedAttempt(d, 1, helper + bad + padding);
-        fake::Engine engine({{"READ B99999"}, {"READ B1"}, {fixBySymbol}});
+        const std::string marker = mode == "compact" ? "... B1 ..." : "...(B1@3lines)...";
+        std::string edit = fixBySymbol;
+        edit.insert(edit.find('\n') + 1, "    " + marker + "\n");   // the fold row from an earlier issued view
+        fake::Engine engine({{"READ B99999"}, {"READ B1"}, {edit}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 0)), 0);
 #ifdef _WIN32
         _putenv_s("SUB0SQUAD_FOLDS", "");
@@ -342,7 +345,6 @@ int main()
         const auto requests = engine.requests();
         CHECK_EQ(requests.size(), 3u);
         if (requests.size() == 3) {
-            const std::string marker = mode == "compact" ? "... B1 ..." : "...(B1@3lines)...";
             CHECK(requests[0].last().find("def hidden_helper():\n      " + marker) != std::string::npos);
             CHECK(requests[0].last().find("fold_marker_target") == std::string::npos);
             CHECK(requests[1].last().find("read marker B99999 is absent from the current canvas view") != std::string::npos);

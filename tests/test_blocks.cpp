@@ -37,14 +37,14 @@ int main(int argc, char** argv)
     }
     // ---- block 4: outline, section view, path-only read ----
     {
-        const std::string py = "import math\n\n\ndef area(w, h):\n    a = w * h\n    return a\n\n\ndef one(x):\n    return x\n\n\nclass P:\n    def long(self):\n        a = 1\n        b = 2\n        return a + b\n";
+        const std::string py = "import math\n\n\ndef area(w, h):\n    a = w * h\n    a *= 1\n    return a\n\n\ndef one(x):\n    return x\n\n\nclass P:\n    def long(self):\n        a = 1\n        b = 2\n        return a + b\n";
         CHECK_EQ(foldRegionsFor("m.py", py).size(), static_cast<std::size_t>(2));          // worth folding: area and long
         CHECK_EQ(foldRegionsFor("m.py", py, true).size(), static_cast<std::size_t>(3));    // by name: the one-line function too
         const std::string view = sectionViewFor("m.py", py, {"area"});
         CHECK(view.find("a = w * h") != std::string::npos);                            // the owner's function is open
-        CHECK(view.find("b = 2") == std::string::npos && view.find("lines folded: 15-17; long") != std::string::npos);
+        CHECK(view.find("b = 2") == std::string::npos && view.find("lines folded: 16-18; long") != std::string::npos);
         const std::string outline = answerRead(ReadRequest{"m.py", 0, 0, {}}, py);
-        CHECK(outline.find("outline (17 lines") != std::string::npos && outline.find("a = w * h") == std::string::npos && outline.find("def area(w, h):") != std::string::npos);
+        CHECK(outline.find("outline (18 lines") != std::string::npos && outline.find("a = w * h") == std::string::npos && outline.find("def area(w, h):") != std::string::npos);
         const auto reads = parseReadRequests("=== READ: m.py ===\n=== READ: m.py SYMBOL one ===\n=== READ: m.py WHATEVER ===\n");
         CHECK_EQ(reads.size(), static_cast<std::size_t>(2));
         CHECK(answerRead(reads[1], py).find("return x") != std::string::npos);   // a one-line function can be read by name

@@ -40,7 +40,7 @@ struct ProjectFile { std::string text, origin; };
 /// The system block: persona-neutral text first (shared by the server's prompt cache), the stance and persona last (`stance`: baseline | specialist | closed).
 [[nodiscard]] std::string systemBlock(const std::string& persona, const std::string& brief, const std::string& stance = "baseline");
 /// An earlier draft as the worker sees it: numbered, whole when it fits `budget`, else folded with the regions the gate named left open.
-[[nodiscard]] std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget);
+[[nodiscard]] std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget, sub0canvas::FoldEchoes* echoes = nullptr);
 /// Names of the tests a test file defines, one `- name` line each.
 [[nodiscard]] std::string testNames(const std::string& source);
 
