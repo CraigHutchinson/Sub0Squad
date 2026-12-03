@@ -51,7 +51,7 @@ double deliverableTokens(const EngineProfile& engine, const fs::path& out, doubl
 // An earlier draft as the worker sees it: every line numbered (so an edit can name lines), whole when it fits, else FOLDED: signatures and structure visible,
 // long function bodies collapsed to one line that names the folded range, the regions around the lines the gate named left open (src/outline.cpp). The worker
 // asks for folded lines with a READ request. Never cut off in the middle of code: a worker cannot edit what it cannot see.
-std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget)
+std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget, FoldEchoes* echoes)
 {
     std::vector<int> focus;
     static const std::regex ref(R"([\w./+-]+\.[a-z]+:(\d+))");
@@ -67,7 +67,7 @@ std::string draftView(const std::string& path, const std::string& text, const st
             if (at != std::string::npos) { focus.push_back(2 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'))); break; }
         }
     }
-    return foldedViewFor(path, text, focus, budget);
+    return foldedViewFor(path, text, focus, budget, echoes);
 }
 
 

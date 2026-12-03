@@ -140,7 +140,7 @@ long long turnSeed(long long base, const std::string& label)
 
 namespace {
 // Each marker resolves to the exact hidden lines in the view sent on this turn.
-std::string compactFolds(const std::string& view, const std::string& path, bool showCount, std::vector<ReadRequest>& folds)
+std::string compactFolds(const std::string& view, const std::string& path, bool showCount, std::vector<ReadRequest>& folds, FoldEchoes& echoes)
 {
     static const std::regex marker(R"(^      \.\.\. \(([0-9]+) lines folded: ([0-9]+)-([0-9]+)(; .*)?\)$)");
     std::istringstream lines(view);
@@ -149,7 +149,10 @@ std::string compactFolds(const std::string& view, const std::string& path, bool 
         if (std::smatch match; std::regex_match(line, match, marker)) {
             folds.push_back({path, std::stoi(match[2]), std::stoi(match[3]), {}});
             const std::string id = "B" + std::to_string(folds.size());
-            result += showCount ? "      ...(" + id + "@" + match[1].str() + "lines)...\n" : "      ... " + id + " ...\n";
+            echoes.erase(line);
+            const auto shown = showCount ? "      ...(" + id + "@" + match[1].str() + "lines)..." : "      ... " + id + " ...";
+            echoes.insert(shown);
+            result += shown + "\n";
         } else {
             result += line + "\n";
         }
@@ -319,33 +322,6 @@ int runCanvasAttempt(const AttemptContext& a)
         const auto stub = starting.find(path);
         return !text.empty() && stub != starting.end() && text == stub->second;
     };
-    // After a loop's rollback the worker may move on to other blocks instead of continuing the kept one (35B, 2026-11-18: an EDIT of the file's enum, the
-    // step its looping comments had been circling). The kept FILE is not thrown away: it is closed, made whole from the file's current revision (its
-    // unreached functions appended), and the new blocks follow it. Empty when the kept text is not an open FILE or the reply continues it.
-    const auto keptFileMadeWhole = [&](const std::string& kept, const std::string& next) -> std::string {
-        std::size_t h = kept.rfind("\n=== FILE:");
-        h = h == std::string::npos ? (kept.rfind("=== FILE:", 0) == 0 ? 0 : std::string::npos) : h + 1;
-        if (h == std::string::npos || kept.find("=== END FILE", h) != std::string::npos) return {};
-        const auto eol = kept.find('\n', h);
-        if (eol == std::string::npos) return {};
-        const std::string header = kept.substr(h, eol - h);
-        std::istringstream in(next);
-        std::string first;
-        while (std::getline(in, first) && (first.find_first_not_of(" \t\r") == std::string::npos || first.rfind("```", 0) == 0)) {}
-        // a continuation (its close included), or the file begun again
-        if (first.rfind("=== ", 0) != 0 || first.rfind("=== END", 0) == 0 || first.substr(0, first.find_last_not_of(" \t\r") + 1) == header) return {};
-        std::string path = header.substr(9);
-        if (const auto close = path.rfind("==="); close != std::string::npos) path.erase(close);
-        path.erase(0, path.find_first_not_of(" \t"));
-        path.erase(path.find_last_not_of(" \t\r") + 1);
-        std::size_t b = eol + 1;
-        if (kept.compare(b, 3, "```") == 0) b = kept.find('\n', b) == std::string::npos ? kept.size() : kept.find('\n', b) + 1;
-        if (path.contains(" UNTIL ") || path.contains(" BYTES ")) return {};
-        const std::string body = kept.substr(b), previous = canvas.has(path) ? canvas.text(path) : std::string{};
-        const std::string completed = completeCutFileFor(path, body, previous);
-        return kept.substr(0, h) + "=== FILE: " + path + " BYTES " + std::to_string(completed.size()) + " ===\n" +
-               completed + (completed.empty() || completed.ends_with('\n') ? "" : "\n") + "=== END FILE ===\n" + next;
-    };
     // After a tested revision: a revision with fewer failing tests than the best so far is progress; anything else counts towards the escalation.
     const auto scopeRefusalFor = [&](const std::string& path) -> std::string {   // why a FILE over `path` is refused now ("" when it is allowed)
         if (restructure || !canvas.has(path) || isStub(path, canvas.text(path))) return {};
@@ -500,6 +476,7 @@ int runCanvasAttempt(const AttemptContext& a)
     }();
     const bool compareOptions = thinkPlanMode == "options";
     const bool handoffRead = thinkPlanMode == "read-handoff";
+    FoldEchoWindow foldEchoes;
     const char* const foldValue = std::getenv("SUB0SQUAD_FOLDS");
     const std::string_view foldMode = foldValue ? foldValue : "";
     const bool countedFoldMarkers = foldMode == "compact-count";
@@ -602,20 +579,27 @@ int runCanvasAttempt(const AttemptContext& a)
             repairEvidence = "\nThe current tested revision still has this failing assertion:\n" + clip(lastGate, 1100) + "\n";
         if (verdict.size() + repairEvidence.size() > verdictCap) repairEvidence.clear();
         std::vector<ReadRequest> visibleFolds;
+        std::map<std::string, FoldEchoes> issuedEchoes;
         std::string state;
         if (canvas.paths().empty()) state = "No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===\n";
         else {
             const auto viewWith = [&](long availChars) {
                 const std::size_t perFile = static_cast<std::size_t>(std::clamp(availChars / std::max<long>(1, static_cast<long>(canvas.paths().size())), 800L, 9000L));
                 visibleFolds.clear();
+                issuedEchoes.clear();
                 shownLines.clear();
                 std::string s;
                 for (const auto& path : canvas.paths()) {
                     const std::string& text = canvas.text(path);
-                    std::string view = draftView(path, text, focus + "\n" + readFocus, perFile);
+                    auto& echoes = issuedEchoes[path];
+                    std::string view = draftView(path, text, focus + "\n" + readFocus, perFile, &echoes);
                     if (!readsAvailable || compactFoldMarkers)
-                        if (const auto footer = view.find("\n" + std::string{kFoldFooter}); footer != std::string::npos) view.erase(footer + 1);
-                    if (compactFoldMarkers) view = compactFolds(view, path, countedFoldMarkers, visibleFolds);
+                        if (const auto footer = view.find("\n" + std::string{kFoldFooter}); footer != std::string::npos) {
+                            const auto end = view.find('\n', footer + 1);
+                            echoes.erase(view.substr(footer + 1, end == view.npos ? view.npos : end - footer - 1));
+                            view.erase(footer + 1);
+                        }
+                    if (compactFoldMarkers) view = compactFolds(view, path, countedFoldMarkers, visibleFolds, echoes);
                     if (visibleRanges && partial.empty() && allowed.contains(path)) rememberVisibleLines(shownLines, path, view);
                     s += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ", " + std::to_string(std::count(text.begin(), text.end(), '\n')) + " lines) ===\n" + view + "=== END CANVAS ===\n";
                 }
@@ -737,6 +721,7 @@ int runCanvasAttempt(const AttemptContext& a)
         } else if (turnEngine.thinking && thinkPlanMode == "1") {
             convo.back().content += "\n" + std::string{kThinkPlanNote};
         }
+        for (auto& [path, echoes] : issuedEchoes) foldEchoes.remember(path, std::move(echoes));
         events::progress(spent, a.repairTurns + 1, calls == 0 ? "generating" : "editing");
         traceSent(tracePath, calls, convo, 0, turnEngine.seed);
         const fs::path livePath = attemptDir / "live.txt";
@@ -860,7 +845,9 @@ int runCanvasAttempt(const AttemptContext& a)
             const std::string& c = reply->content;
             text = prefill + (c.rfind(prefill, 0) == 0 ? c.substr(prefill.size()) : c);
             ++prefilled;
-        } else if (const std::string whole = rolledBack ? keptFileMadeWhole(partial, reply->content) : std::string{}; !whole.empty()) {
+        } else if (const std::string whole = rolledBack ? finishRolledBackFile(partial, reply->content, [&](const std::string& path) -> const std::string& {
+                return canvas.text(path);
+            }) : std::string{}; !whole.empty()) {
             text = whole;
         } else {
             text = partial.empty() ? reply->content : joinContinuation(partial, reply->content);
@@ -918,7 +905,7 @@ int runCanvasAttempt(const AttemptContext& a)
             }
         }
 
-        CanvasReply parsed = parseCanvasReply(text);
+        CanvasReply parsed = parseCanvasReply(text, {}, canvas.files(), &foldEchoes);
         if (compactFoldMarkers) addFoldReads(text, visibleFolds, parsed);
         const std::vector<int> issueAsks = issueLayer ? parseIssueReads(text) : std::vector<int>{};
         if (parsed.error.empty() && !parsed.hasEdits()) {

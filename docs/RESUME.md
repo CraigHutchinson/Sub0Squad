@@ -13,8 +13,8 @@ standing rules are [STATUS.md](STATUS.md) section 6; the open work is [BACKLOG.m
    one-page skeleton, the shared-page calls and the test-name ratchet exist as libraries and flags; **no built-in process uses them**, so a real run is unchanged.
 4. **Folding**, which the many-writers work rests on: Sub0Canvas
    [FOLDING.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/FOLDING.md). Canvas's wrong-writes fixes are in and used here (strict reply framing,
-   claims that nest); tree-sitter is its Python outliner, compiled by this build. It names what this repository will have to change: its fold-line parsing,
-   the `path:line` round trip for issue focus, and calls to the older view functions.
+   claims that nest), and this build compiles its private tree-sitter Python outliner. The authoring loop feeds issued fold rows back to the Canvas echo window.
+   Moving compact fold-line parsing and the `path:line` issue-focus round trip onto structured rows remains part of the shared-budget migration.
 5. **Traceability before the front door's F1** ([sessions/traceability-f1.md](sessions/traceability-f1.md)).
 
 ## The test request and what runs have shown
