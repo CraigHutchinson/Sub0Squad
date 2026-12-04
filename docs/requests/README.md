@@ -1,11 +1,11 @@
 # Project Requests
 
 Central registry of project prompts used for `sub0squad` runs and experiments.
-Both `scripts/new-request.sh` and `scripts/new-request.ps1` resolve prompt names or paths from this directory.
+Both request launchers accept a name from this directory or an explicit path. A file at the supplied path takes precedence over the registry.
 
 | Name | File | Description |
 |---|---|---|
-| `browser-os` | [browser-os.txt](browser-os.txt) | Browser OS with 5+ apps, 2 functional 3D games (including a GTA clone), animated procedural wallpapers, and a documented special feature in a single script |
+| `browser-os` | [browser-os.txt](browser-os.txt) | Browser OS with 5+ apps, two 3D game experiments, animated procedural wallpapers, and a documented special feature in a single script |
 | `calculator-cpp` | [calculator-cpp.txt](calculator-cpp.txt) | Scientific calculator in C++ with CMake and ctest |
 | `calculator-py` | [calculator-py.txt](calculator-py.txt) | Scientific calculator in Python with unittest |
 | `calculator-web` | [calculator-web.txt](calculator-web.txt) | Scientific calculator as a static web page (HTML, CSS, JS) with node tests |

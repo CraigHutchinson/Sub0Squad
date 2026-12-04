@@ -26,8 +26,10 @@ elif [ -f "$REPO/docs/requests/$PROMPT_FILE" ]; then
 elif [ -f "$REPO/docs/requests/$PROMPT_FILE.txt" ]; then
   PROMPT_FILE="$REPO/docs/requests/$PROMPT_FILE.txt"
 fi
-[ -s "$PROMPT_FILE" ] || { echo "no prompt in $PROMPT_FILE"; exit 1; }
-REQUEST="$(cat "$PROMPT_FILE")"
+[ -f "$PROMPT_FILE" ] || { echo "prompt '$PROMPT_FILE' was not found. Give a file path or a request name from docs/requests." >&2; exit 1; }
+REQUEST="$(cat -- "$PROMPT_FILE")" || exit 1
+while [[ "$REQUEST" == *$'\r' || "$REQUEST" == *$'\n' ]]; do REQUEST="${REQUEST%?}"; done
+[ -n "$REQUEST" ] || { echo "no prompt in $PROMPT_FILE" >&2; exit 1; }
 detect_engine
 echo "engine: $ENGINE"
 echo "reply limit: $MAX_TOKENS  process: $PROCESS  state: $HOME_DIR"

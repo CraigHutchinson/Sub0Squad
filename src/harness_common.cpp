@@ -579,22 +579,4 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
     return 0;
 }
 
-std::string loadRequestPrompt(const std::string& name)
-{
-    std::error_code ec;
-    auto dir = std::filesystem::current_path(ec);
-    while (!ec && !dir.empty()) {
-        const auto candidate = dir / "docs" / "requests" / (name + ".txt");
-        if (std::filesystem::is_regular_file(candidate, ec)) {
-            auto text = slurp(candidate);
-            while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
-            return text;
-        }
-        const auto parent = dir.parent_path();
-        if (parent == dir) break;
-        dir = parent;
-    }
-    return {};
-}
-
 }  // namespace sub0squad::harnessutil
