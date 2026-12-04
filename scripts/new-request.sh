@@ -17,7 +17,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 . "$(dirname "$0")/squad-env.sh"
-[ -f "$PROMPT_FILE" ] || PROMPT_FILE="$REPO/$PROMPT_FILE"
+if [ -f "$PROMPT_FILE" ]; then
+  :
+elif [ -f "$REPO/$PROMPT_FILE" ]; then
+  PROMPT_FILE="$REPO/$PROMPT_FILE"
+elif [ -f "$REPO/docs/requests/$PROMPT_FILE" ]; then
+  PROMPT_FILE="$REPO/docs/requests/$PROMPT_FILE"
+elif [ -f "$REPO/docs/requests/$PROMPT_FILE.txt" ]; then
+  PROMPT_FILE="$REPO/docs/requests/$PROMPT_FILE.txt"
+fi
 [ -s "$PROMPT_FILE" ] || { echo "no prompt in $PROMPT_FILE"; exit 1; }
 REQUEST="$(cat "$PROMPT_FILE")"
 detect_engine

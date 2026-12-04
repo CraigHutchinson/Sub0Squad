@@ -6,7 +6,11 @@
 param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$PromptFile, [int]$Wait, [string]$Process = 'planned', [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/squad-env.ps1"
-if (-not (Test-Path $PromptFile -PathType Leaf)) { $PromptFile = Join-Path $Repo $PromptFile }
+if (-not (Test-Path $PromptFile -PathType Leaf)) {
+    if (Test-Path (Join-Path $Repo $PromptFile) -PathType Leaf) { $PromptFile = Join-Path $Repo $PromptFile }
+    elseif (Test-Path (Join-Path $Repo "docs/requests/$PromptFile") -PathType Leaf) { $PromptFile = Join-Path $Repo "docs/requests/$PromptFile" }
+    elseif (Test-Path (Join-Path $Repo "docs/requests/$PromptFile.txt") -PathType Leaf) { $PromptFile = Join-Path $Repo "docs/requests/$PromptFile.txt" }
+}
 $request = (Get-Content -Raw $PromptFile).TrimEnd()
 if (-not $request) { throw "no prompt in $PromptFile" }
 $engine = Get-SquadEngine

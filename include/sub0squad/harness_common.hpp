@@ -40,6 +40,8 @@ using Args = std::map<std::string, std::vector<std::string>>;
 /// The last value of `k`, or `d`.
 [[nodiscard]] std::string one(const Args& m, const std::string& k, const std::string& d = {});
 [[nodiscard]] std::string slurp(const std::filesystem::path& p);
+/// Load a project request prompt from `docs/requests/<name>.txt` (walking up from cwd), or empty if not found.
+[[nodiscard]] std::string loadRequestPrompt(const std::string& name);
 /// Write `text` to `p`, creating parent directories; false on failure.
 bool writeFile(const std::filesystem::path& p, const std::string& text);
 

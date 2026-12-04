@@ -1,0 +1,1 @@
+Write a scientific calculator as a static web page (HTML, CSS, and plain browser JavaScript) with node tests.
