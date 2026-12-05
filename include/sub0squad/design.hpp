@@ -1,0 +1,41 @@
+#pragma once
+// A module design (docs/sessions/design-first.md section 3): `design.md`, one `## <dotted.id>` section per module with fact lines and prose. The dots are the
+// tree. Projecting it gives the leaf modules, in the order their needs allow, which is what the planner writes a card pair for.
+#include <expected>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sub0squad {
+
+struct DesignModule
+{
+    std::string id;
+    std::string provides, check, split, covers, prose;
+    std::vector<std::string> needs;        // module ids; a divided module stands for all its leaves
+    std::vector<std::string> observable;   // what a test or a person can see
+    int size = 0;                          // estimated tokens of its implementation; 0: not stated
+};
+
+/// The levers. Crossing one never refuses the design: the module stays a leaf, or the leaf stays as it is, and a deficiency says which lever.
+struct DesignLimits
+{
+    int maxDepth = 4;      // the root is depth 0; a module at this depth is not divided
+    int maxChildren = 8;
+    int divideAt = 3500;   // a leaf estimated larger than this should have been divided
+};
+
+struct DesignProjection
+{
+    std::vector<DesignModule> leaves;        // dependency order; otherwise the document's order
+    std::vector<std::string> deficiencies;   // "<id>: ..." naming the lever
+};
+
+/// Errors, naming the module: no module, an id twice, a missing parent, a need nothing answers, needs that form a cycle, a leaf without a `Check`.
+[[nodiscard]] std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits = {});
+
+/// The one-document skeleton of a design (design-first.md 3.4, 3.8): an HTML page whose script holds one `// #region <id>` per module, nested as the tree,
+/// in the leaves' dependency order (a module's leaves kept together), and one `@@ function name(args)` stub per name a leaf `Provides`.
+[[nodiscard]] std::string scriptSkeleton(const DesignProjection& design);
+
+}  // namespace sub0squad

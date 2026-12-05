@@ -165,12 +165,6 @@ std::vector<std::string> checkPlan(const Plan& plan)
 {
     std::vector<std::string> problems;
     const Harness* harness = findHarness(plan.harness);
-    // Small models write what they are asked and no more: a plan that is large is a plan whose reply is cut off, and whose pieces nobody can hold together
-    // (the first real planner wrote 20 KB and a lexer, a parser and a "misc" item for one calculator).
-    if (plan.items.size() > kMaxPlanItems)
-        problems.push_back("the plan has " + std::to_string(plan.items.size()) + " items; use at most " + std::to_string(kMaxPlanItems) + ": one tester item and one developer item per independent deliverable (a library, a command-line program). Do NOT make items of a file's internal parts (a lexer, a parser): the developer divides its own file into sections");
-    if (plan.toJson().size() > kMaxPlanBytes)
-        problems.push_back("the plan is " + std::to_string(plan.toJson().size()) + " bytes; keep it under " + std::to_string(kMaxPlanBytes) + " (short cards, one-line examples, no filler)");
     for (const auto& it : plan.items) {
         const std::string suffix = harness ? harness->testSuffix : "";
         if (it.persona == "tester" && !suffix.empty())
@@ -254,6 +248,20 @@ std::vector<std::string> checkPlan(const Plan& plan)
                 if (endsWith(f, ".cpp") && f.rfind("src/", 0) == 0 && !has(f))
                     problems.push_back("developer file '" + f + "' has no stub in the scaffold: add {\"path\": \"" + f + "\", \"content\": \"...\"} defining every declared function with a body that returns a neutral value and never throws, so the tester's tests fail against it instead of crashing");
         }
+    }
+    return problems;
+}
+
+std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design)
+{
+    std::vector<std::string> problems;
+    for (const auto& leaf : design.leaves) {
+        std::string slug = leaf.id;
+        std::ranges::replace(slug, '.', '-');
+        std::string missing;
+        for (const std::string& id : {"test-" + slug, "dev-" + slug})
+            if (!plan.find(id)) missing += (missing.empty() ? "" : " and ") + id;
+        if (!missing.empty()) problems.push_back("the design's module " + leaf.id + " has no item " + missing + ": write a tester item and a developer item for it");
     }
     return problems;
 }

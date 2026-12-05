@@ -1,0 +1,133 @@
+{
+ "schema": "plan-2",
+ "task": "write a hello world program in C++",
+ "harness": "cpp-cmake",
+ "project": "hello",
+ "reasons": [
+  "hello world at function grain (L1 of the fixture ladder): the greeting, the line, each its own developer item, and the tester's one item (PENDING: no grain lever yet, so nothing drives this rung)"
+ ],
+ "scaffold": [
+  {
+   "path": "include/hello/hello.hpp",
+   "content": "#pragma once\n#include <string>\n\nnamespace hello {\n\n/// The greeting: exactly \"Hello, world!\".\nstd::string greeting();\n\n/// The greeting followed by one newline.\nstd::string line();\n\n}  // namespace hello\n"
+  },
+  {
+   "path": "src/greeting.cpp",
+   "content": "#include \"hello/hello.hpp\"\n\nnamespace hello {\n\nstd::string greeting()\n{\n    return {};\n}\n\n}  // namespace hello\n"
+  },
+  {
+   "path": "src/line.cpp",
+   "content": "#include \"hello/hello.hpp\"\n\nnamespace hello {\n\nstd::string line()\n{\n    return {};\n}\n\n}  // namespace hello\n"
+  }
+ ],
+ "items": [
+  {
+   "id": "test-hello",
+   "title": "Tests for greeting",
+   "persona": "tester",
+   "goal": "Tests for greeting",
+   "files": [
+    "tests/hello.test.cpp"
+   ],
+   "deps": [],
+   "complexity": 1,
+   "card": {
+    "context": "A hello world program.",
+    "contract": "std::string hello::greeting() returns exactly Hello, world! (no newline); std::string hello::line() returns greeting() followed by one newline.",
+    "acceptance": [
+     "at least 3 tests, each checking one behaviour"
+    ],
+    "include": [],
+    "notes": [],
+    "examples": [
+     "greeting() = \"Hello, world!\"",
+     "line() = \"Hello, world!\n\"",
+     "line().size() = 14"
+    ]
+   },
+   "gate": {
+    "kind": "ctest",
+    "tests": [
+     "tests/hello.test.cpp"
+    ],
+    "minTests": 3,
+    "mustFailOnStub": true
+   }
+  },
+  {
+   "id": "dev-greeting",
+   "title": "Implement greeting",
+   "persona": "developer",
+   "goal": "Implement greeting",
+   "files": [
+    "src/greeting.cpp"
+   ],
+   "deps": [
+    "test-hello"
+   ],
+   "complexity": 1,
+   "card": {
+    "context": "A hello world program.",
+    "contract": "std::string hello::greeting() returns exactly Hello, world! (no newline).",
+    "acceptance": [
+     "every test in tests/hello.test.cpp that checks greeting passes"
+    ],
+    "include": [
+     "tests/hello.test.cpp"
+    ],
+    "notes": [],
+    "examples": [
+     "greeting() = \"Hello, world!\"",
+     "line() = \"Hello, world!\n\"",
+     "line().size() = 14"
+    ]
+   },
+   "gate": {
+    "kind": "ctest",
+    "tests": [
+     "tests/hello.test.cpp"
+    ],
+    "minTests": 3,
+    "mustFailOnStub": false
+   }
+  },
+  {
+   "id": "dev-line",
+   "title": "Implement line",
+   "persona": "developer",
+   "goal": "Implement line",
+   "files": [
+    "src/line.cpp"
+   ],
+   "deps": [
+    "test-hello",
+    "dev-greeting"
+   ],
+   "complexity": 1,
+   "card": {
+    "context": "A hello world program.",
+    "contract": "std::string hello::line() returns greeting() followed by exactly one newline.",
+    "acceptance": [
+     "every test in tests/hello.test.cpp passes"
+    ],
+    "include": [
+     "tests/hello.test.cpp"
+    ],
+    "notes": [],
+    "examples": [
+     "greeting() = \"Hello, world!\"",
+     "line() = \"Hello, world!\n\"",
+     "line().size() = 14"
+    ]
+   },
+   "gate": {
+    "kind": "ctest",
+    "tests": [
+     "tests/hello.test.cpp"
+    ],
+    "minTests": 3,
+    "mustFailOnStub": false
+   }
+  }
+ ]
+}

@@ -3,7 +3,7 @@
 Status: slice 0 (a single-worker canvas per attempt) and forked sections are BUILT and tested without a model (2026-11-12, `src/canvas.cpp`, `src/canvas_agent.cpp`, `src/fork.cpp`; `test_canvas_agent`, `test_fork`, `test_blocks`); neither has run on a real model yet. Claims, notes and presence (slices 1 to 4) are design only. Section "As built" below records what was decided while building and why.
 
 Where the code is now: `src/canvas.cpp`, `src/outline.cpp` and `src/edits.cpp` moved to [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas)
-(`lib/src/`) on 2026-11-17, and are consumed here at a pinned tag through forwarding headers; `src/canvas_agent.cpp` and `src/fork.cpp` stay here. The
+(`lib/src/`) on 2026-11-17, and are consumed here from its `main` through forwarding headers; `src/canvas_agent.cpp` and `src/fork.cpp` stay here. The
 library half of this design (the model, the safety rules, reply forms, transactions, folded views and reads) is kept current in Sub0Canvas
 `docs/CANVAS.md`; this document keeps the squad's side (forks, the V model, the runs and their catalogue rows) as written at the time.
 
@@ -110,7 +110,7 @@ Three **executors** run an item (`WorkflowSpec.executor`, `--executor session|ca
    overlap, an unknown function, a file the item does not own, a block that names no form) refuses the WHOLE reply with the reason; the document is untouched.
 4. **Commit gate:** the harness precheck (`Harness::precheck`: `-fsyntax-only` for C++, `ast.parse` for Python, `node --check` for JavaScript) runs over the
    scratch copy. A failure refuses the transaction and returns the located error in the same turn. The first three refusals of an attempt cost no repair turn.
-5. A commit is a new revision (kept on disk: `attempt-N/canvas/<file>.rK`, log in `canvas.json` with who changed which lines), then the item's tests run.
+5. A commit is a new revision (kept on disk: `attempt-N/canvas/<file>.rK`, the file's path written flat by the library's `revisionFileName`: `%` as `%25`, `/` as `%2F`; log in `canvas.json` with who changed which lines), then the item's tests run.
 6. **A commit that makes more tests fail than the best revision is reverted** (as a new revision by `harness`) and the worker is told what its change broke.
    "Never discard progress" ([WORK_GRAPH.md](https://github.com/CraigHutchinson/Sub0Squad/blob/96a17c925fb82feff086fc5106bc0a79915be3e8/docs/WORK_GRAPH.md) (archived) section 22) is now a property of the document, not of the prompt.
 7. **Reads are bounded:** two read-only replies are answered free; from the third each costs a turn; the answer to the second says the next reply must be an
@@ -250,9 +250,9 @@ section and whether a section's second reply differs from its first.
 
 ### Decisions taken while building, and why
 
-* **Reply forms were kept, not replaced.** The canvas reads the forms workers already use (`=== EDIT: path LINES a-b ===`, `AFTER n`, SEARCH blocks, `=== FILE ===`) and
-  adds one (`=== EDIT: path SYMBOL name ===`). A transaction-only syntax would have been a second language for a small model to learn; the recorded-reply cases
-  (`tests/data/replies/`) show every form maps onto a transaction. The session executor now applies edits through the same applier.
+* **File replies use the Canvas framing rules.** A plain FILE terminates the reply and closes with `=== END FILE ===`. For multiple files or a file
+  that contains literal protocol lines, use `=== FILE: path UNTIL token ===` with the closing line `=== END FILE token ===`. The token is chosen so its closing
+  line is absent from the body. The classic and canvas agents use the same parser and transaction applier. A malformed frame is refused before any write.
 * **A transaction's base revision is the revision shown, set by the harness, not written by the model.** A worker cannot be trusted to copy a number; the harness knows
   which revision it rendered.
 * **Addressing a function by name needs every function, not only the foldable ones.** `foldRegions(..., all = true)` returns one-line and two-line functions too;
@@ -297,6 +297,9 @@ structure and let the worker ask for the lines it needs, like an editor that fol
 * **READ requests:** `=== READ: path LINES a-b ===` or `=== READ: path SYMBOL name ===`, at most 160 lines each. Bounded since catalogue row 36: the first two
   read-only replies of an attempt are free, from the third each costs a turn, and the answer to the second says the next reply must be an edit. A read naming
   only the path returns the outline, never the whole file.
+* **Any project file can be read** (owner, 2026-12-01), in the canvas and session executors: the starting files (stubs, helpers, given tests) and every
+  item's accepted files, also before the item has a file of its own. One that is not the worker's own is marked read only and shown whole when small; a name
+  that is not there is answered with the list of files. What a worker may write is unchanged. Forked sections cannot read yet.
 * **Next:** a cross-file outline (the signatures of the files a card includes, for interface mismatches like rows 25 and 28); a `=== SEARCH: text ===` request;
   measure tokens per attempt, rewrite share, reads per attempt and pass rate with and without folding (`sub0squad replay`).
 * **Limits:** fold detection is heuristic. Macros or odd formatting can show the wrong lines, which costs a read, never correctness (edits apply to the real

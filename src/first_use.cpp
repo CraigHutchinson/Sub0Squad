@@ -1,5 +1,6 @@
 #include "first_use.hpp"
 
+#include "json_util.hpp"
 #include "sub0squad/build_id.hpp"
 
 #include "sub0squad/client.hpp"
@@ -57,6 +58,30 @@ std::string daemonBuild(const RuntimePaths& paths)
     const std::string key = "\"build\":\"";
     const auto at = reply->find(key);
     return at == std::string::npos ? std::string{} : reply->substr(at + key.size(), reply->find('"', at + key.size()) - at - key.size());
+}
+
+/// Other state directories next to this one that have a live daemon (GW7d): when SUB0SQUAD_HOME names a home, its sibling homes (the layout `out/runs/NAME` uses) are
+/// looked at for a `state/run-info.json` whose process is still running. Nothing is scanned for the default home, whose parent is the user's own directory.
+std::vector<std::string> otherLiveDaemons()
+{
+    std::vector<std::string> out;
+    const char* home = std::getenv("SUB0SQUAD_HOME");
+    if (!home || !*home) return out;
+    std::error_code ec;
+    const fs::path mine = fs::weakly_canonical(fs::path{home}, ec);
+    for (const auto& entry : fs::directory_iterator(mine.parent_path(), ec)) {
+        if (!entry.is_directory(ec) || fs::weakly_canonical(entry.path(), ec) == mine) continue;
+        std::ifstream in(entry.path() / "state" / "run-info.json", std::ios::binary);
+        if (!in) continue;
+        std::stringstream text;
+        text << in.rdbuf();
+        const std::string body = text.str();
+        const auto at = body.find("\"pid\":");
+        if (at == std::string::npos) continue;
+        const auto pid = static_cast<sub0platform::ProcessId>(std::strtoull(body.c_str() + at + 6, nullptr, 10));
+        if (pid != 0 && sub0platform::processStart(pid)) out.push_back(entry.path().string() + " (pid " + std::to_string(pid) + ")");
+    }
+    return out;
 }
 
 /// Whether something accepts connections on 127.0.0.1:port.
@@ -143,9 +168,83 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
                 "  sub0squad do \"write a calculator in C++\"      start a project (the mock agent: no model needed)\n"
                 "  sub0squad project status                      what is running; `project wait w-000001` blocks until it ends\n"
                 "  results: %s/<workflow>/project and report.md\n"
-                "  sub0squad down                                stop the daemon and the portal\n", paths.workflowsDir().string().c_str());
+                "  sub0squad down                                end every running workflow and job, then stop the daemon and the portal\n", paths.workflowsDir().string().c_str());
     return 0;
 }
+
+std::vector<std::pair<std::string, std::string>> statusEntries(const std::string& statusReply)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    try {
+        json::withObject(statusReply, [&](simdjson::ondemand::object& obj) {
+            for (auto field : obj) {
+                auto value = field.value();
+                if (value.type().value() != simdjson::ondemand::json_type::array) continue;
+                for (auto element : value.get_array()) {
+                    std::string id, state;
+                    auto o = element.get_object();
+                    if (o.error()) continue;
+                    for (auto f : o.value()) {
+                        const std::string_view key = f.unescaped_key();
+                        if (key == "id") id = json::toString(f.value());
+                        else if (key == "state") state = json::toString(f.value());
+                    }
+                    if (!id.empty()) out.emplace_back(std::move(id), std::move(state));
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { out.clear(); }
+    return out;
+}
+
+namespace {
+
+/// The ids with `prefix` (`j-` or `w-`) that a status reply lists whose state is one of `states`, in order, once each.
+std::vector<std::string> idsInState(const std::string& text, const std::string& prefix, const std::vector<std::string>& states)
+{
+    std::vector<std::string> out;
+    for (const auto& [id, state] : statusEntries(text))
+        if (id.starts_with(prefix) && std::ranges::find(states, state) != states.end() && std::ranges::find(out, id) == out.end()) out.push_back(id);
+    return out;
+}
+
+/// Ends every workflow and job that has not ended, before the daemon stops (GW7c): a job used to survive `down`, holding the engine and the build. A workflow is
+/// cancelled first (its engine would otherwise start the next job), then every job still going; the jobs' own teardown ends their process trees. Returns the
+/// ids of the jobs that ended, and those that were still going when the wait ended.
+struct Ended { std::vector<std::string> jobs, workflows, stillRunning; };
+Ended endRunningWork(ControlClient& client)
+{
+    Ended ended;
+    const std::vector<std::string> active{"queued", "running", "cancelling"};
+    if (auto wf = client.request("workflowStatus")) {
+        for (const auto& id : idsInState(*wf, "w-", {"running", "awaiting-plan", "awaiting-owner"}))
+            if (client.request("workflowCancel", "\"id\":\"" + id + "\"")) ended.workflows.push_back(id);
+    }
+    std::vector<std::string> pending;
+    if (auto jobs = client.request("status")) pending = idsInState(*jobs, "j-", active);
+    for (const auto& id : pending) (void)client.request("cancel", "\"id\":\"" + id + "\"");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    std::vector<std::string> left = pending;
+    while (!left.empty() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        left.clear();
+        if (auto jobs = client.request("status")) {
+            const auto now = idsInState(*jobs, "j-", active);
+            for (const auto& id : pending) if (std::ranges::find(now, id) != now.end()) left.push_back(id);
+        }
+    }
+    for (const auto& id : pending) (std::ranges::find(left, id) == left.end() ? ended.jobs : ended.stillRunning).push_back(id);
+    return ended;
+}
+
+std::string joinIds(const std::vector<std::string>& ids)
+{
+    std::string out;
+    for (const auto& id : ids) out += (out.empty() ? "" : ", ") + id;
+    return out.empty() ? std::string{"none"} : out;
+}
+
+}  // namespace
 
 int runDown(const std::vector<std::string>&)
 {
@@ -153,6 +252,9 @@ int runDown(const std::vector<std::string>&)
     int rc = 0;
     if (auto client = ControlClient::connect(paths)) {
         client->setReceiveTimeout(10);
+        const Ended ended = endRunningWork(*client);
+        std::printf("workflows ended: %s\njobs ended: %s\n", joinIds(ended.workflows).c_str(), joinIds(ended.jobs).c_str());
+        if (!ended.stillRunning.empty()) { std::printf("jobs STILL RUNNING after 20 s: %s\n", joinIds(ended.stillRunning).c_str()); rc = 1; }
         if (client->request("shutdown")) std::printf("daemon: stopped\n"); else { std::printf("daemon: did not answer the stop request\n"); rc = 1; }
     } else std::printf("daemon: not running\n");
     const fs::path pidFile = paths.stateDir / "up" / "portal.pid";
@@ -226,6 +328,53 @@ int runDoctor(const std::vector<std::string>& args, const std::string& exe, cons
     }
     if (fixes) std::printf("\n%d thing(s) to fix before a first run\n", fixes);
     else std::printf("\nready: `sub0squad up`, then `sub0squad do \"write a calculator in C++\"`\n");
+    return fixes ? 1 : 0;
+}
+
+/// `preflight [--engine NAME=URL] [--wait SEC]` (GW7d): the checks of `doctor`, then whether the machine is FREE for a run: the running daemon is this build, no workflow
+/// or job of this state directory is going, and the engine has an idle slot (waited for, bounded by --wait, else refused naming what holds it). Exit 1 when anything holds.
+int runPreflight(const std::vector<std::string>& args, const std::string& exe, const std::string& version)
+{
+    int fixes = 0;
+    const auto show = [&](const std::string& level, const std::string& text) {
+        std::printf("%-5s %s\n", level == "fix" ? "FIX" : level.c_str(), text.c_str());
+        if (level == "fix") ++fixes;
+    };
+    for (const DoctorCheck& c : doctorChecks(args, exe, version)) show(c.level, c.text);
+    const RuntimePaths paths = RuntimePaths::fromEnvironment();
+    if (auto client = ControlClient::connect(paths)) {
+        client->setReceiveTimeout(3);
+        if (const std::string theirs = daemonBuild(paths); !theirs.empty() && theirs != buildId())
+            show("fix", "the running daemon is ANOTHER BUILD (" + theirs + "; this program is " + buildId() + "): `sub0squad down`, then `sub0squad up`");
+        std::vector<std::string> workflows, jobs;
+        if (const auto wf = client->request("workflowStatus")) workflows = idsInState(*wf, "w-", {"running", "awaiting-plan", "awaiting-owner"});
+        if (const auto js = client->request("status")) jobs = idsInState(*js, "j-", {"queued", "running", "cancelling"});
+        if (!workflows.empty() || !jobs.empty())
+            show("fix", "this state directory is busy: workflows " + joinIds(workflows) + ", jobs " + joinIds(jobs) + " (`sub0squad down` ends them)");
+        else show("ok", "no workflow or job is running in " + paths.stateDir.string());
+    } else if (auto lock = sub0platform::FileLock::tryExclusive(paths.instanceLock()); lock && !*lock) {
+        // Nothing answers, yet a process holds the daemon's lock: a daemon that hangs (a dead process's lock is released by the system, so this is never stale).
+        show("fix", "a process holds " + paths.instanceLock().string() + " but the daemon does not answer: it is hung. End that process, then `sub0squad up`");
+    } else show("ok", "no daemon holds " + paths.stateDir.string());
+    for (const std::string& other : otherLiveDaemons())
+        show("note", "another state directory has a live daemon: " + other + " (it may hold the engine or the machine)");
+    if (const std::string engine = option(args, "engine"); !engine.empty()) {
+        auto profile = EngineProfile::parse(engine.find('=') == std::string::npos ? "engine=" + engine : engine);
+        if (profile) {
+            const int waitSec = std::atoi(option(args, "wait", "0").c_str());
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(waitSec);
+            auto slots = engineSlots(*profile);
+            while (slots && slots->idle == 0 && std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::seconds(2));
+                slots = engineSlots(*profile);
+            }
+            if (slots && slots->idle == 0) show("fix", "every slot of the engine at " + profile->endpoint + " is busy (another run holds it)" + (waitSec > 0 ? " after waiting " + std::to_string(waitSec) + " s" : std::string{": pass --wait SEC to wait for one"}));
+            else if (slots) show("ok", std::to_string(slots->idle) + " of " + std::to_string(slots->total) + " engine slot(s) idle");
+            else show("note", "the engine does not report its slots: busy or idle cannot be told");
+        }
+    }
+    if (fixes) std::printf("\n%d thing(s) hold the machine: not free for a run\n", fixes);
+    else std::printf("\nfree: the machine can take a run\n");
     return fixes ? 1 : 0;
 }
 

@@ -97,7 +97,7 @@ function renderLive(){
   const entries=engines.map(e=>({k:e.base,cls:'eng',apply:c=>{
     if(!c.__sk){c.innerHTML='<div class="enghead" style="margin-top:8px;cursor:pointer"></div><div class="tiles et"></div><table style="margin-top:6px"><thead><tr><th>slot</th><th>node</th><th>activity</th><th>decode t/s (60 s)</th></tr></thead><tbody class="er"></tbody></table>';c.__sk=1}
     const eb=badgeOf(e.model&&(e.model.file||e.model.alias)?e.model:null,null);
-    setInner(c.querySelector('.enghead'),`<b>${esc(e.base)}</b> ${eb?`${badgeHtml(eb,modelTitle(e.model,null))} <span class="mute">${esc(e.model.file||e.model.alias)}</span>`:''} <span class="pill ${e.ok?'':'bad'}">${e.ok?'up':'unreachable'}</span> ${e.ok?'':`<span class="mute">${esc(e.error)}</span>`}`);
+    setInner(c.querySelector('.enghead'),`<b>${esc(e.base)}</b> ${eb?`${badgeHtml(eb,modelTitle(e.model,null))} <span class="mute">${esc(e.model.file||e.model.alias)}</span>`:''} <span class="pill ${e.ok?'':'bad'}">${e.ok?'up':e.status==='not-reported'?'not reported':'unreachable'}</span> ${e.ok?'':`<span class="mute">${esc(e.error)}</span>`}`);
     reconcile(c.querySelector('.et'),[['decode','Decode now',f1(last(e.decodeTps))+' tok/s',e.decodeTps,''],['prefill','Prefill now',f1(last(e.prefillTps))+' tok/s',e.prefillTps,'b'],['active','Slots busy',(last(e.active)||0)+' of '+e.slots.length,e.active,'c']]
       .map(x=>({k:x[0],cls:'tile',html:`<div class="l">${x[1]}</div><div class="v">${x[2]}</div>${spark(x[3],150,28,x[4])}`})));
     reconcile(c.querySelector('.er'),e.slots.map(s=>{const o=owners[e.base+'#'+s.id];
@@ -208,6 +208,12 @@ function drawGraph(items,wfId){
 }
 // ================= workflow package =================
 let pkg=null,pkgWf=null,pkgAt=0,fileView=null;
+// The daemon's `orchestration` layer (backbone phase 3): one entry per work item, as the shared canvas store holds it. present:false when the daemon did not
+// write one (SUB0SQUAD_STORE is off), and then the drawer says nothing about it.
+let orch=null,orchWf=null,orchAt=0;
+async function loadOrch(force){const wf=currentWf();if(!wf||document.hidden)return;if(!force&&orchWf===wf.id&&Date.now()-orchAt<5000)return;orchAt=Date.now();orchWf=wf.id;
+  try{const r=await fetch(portalUrl('/api/orchestration?wf='+encodeURIComponent(wf.id)),{cache:'no-store'});orch=r.ok?await r.json():null;if(sel&&sel.type=='node')drawDrawer()}catch(e){}}
+function orchLine(id){const e=orch&&orch.present&&orchWf===(currentWf()||{}).id?orch.items.find(x=>x.key==id):null;return e?`<b>Orchestration layer</b><div class="mute">${esc(e.detail)}</div>`:''}
 // generated sites are served from the next port: a different origin from this page, with no network access of their own
 const siteBase=()=>location.protocol+'//'+location.hostname+':'+(+location.port+1);
 async function loadPkg(force){const wf=currentWf();if(!wf||document.hidden)return;if(!force&&pkgWf===wf.id&&Date.now()-pkgAt<5000)return;pkgAt=Date.now();pkgWf=wf.id;
@@ -412,7 +418,7 @@ function drawDrawer(){
       if(run)b=`<b>Running now</b><div class="kv"><span>job</span><span>${esc(run.id)} (${esc(run.role)}, attempt ${run.attempt})</span><span>elapsed</span><span>${Math.round(run.elapsedSec||0)} s</span><span>progress</span><span>${run.progress?esc(run.progress.done+'/'+run.progress.total+' '+(run.progress.phase||'')):'–'}</span>${s?`<span>engine slot</span><span>${sl} · ${esc(slotText(s))}</span>`:''}</div>${s?'<b>Decode t/s</b>'+chart(s.decodeSeries,'tok/s','',null)+'<b>Prefill t/s</b>'+chart(s.prefillSeries,'tok/s','b',null):'<p class="mute">No live slot figures for this job (the daemon predates slot pinning, or the engine is not a llama-server).</p>'}`;
       const mine=((pkg&&pkg.files)||[]).filter(f=>f.p.startsWith('items/'+i.id+'/')).sort((x,y)=>x.p<y.p?-1:1);
       c=`<b>Artifacts</b> <span class="mute">${mine.length} files</span><div class="fl" style="padding-left:0">${mine.map(f=>`<div>${fl(f.p,f.p.replace('items/'+i.id+'/',''))} <span class="mute">${fmt(f.s)} B</span></div>`).join('')||'<span class="mute">none yet</span>'}</div>`
-        +`<b>Jobs</b><table><tbody>${j.map(x=>`<tr><td>${esc(x.id)}<br><span class="mute">${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/stdout.log','out')} ${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/stderr.log','err')} ${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/exit.json','exit')}</span></td><td>${esc(x.role)} #${x.attempt}</td><td>${esc(x.state)}${x.note&&!['succeeded','running'].includes(x.state)?`<br><span class="mute">${esc(x.note)}</span>`:''}</td><td>${Math.round(x.elapsedSec||0)} s</td></tr>`).join('')||'<tr><td class="mute">none</td></tr>'}</tbody></table>`
+        +orchLine(i.id)+`<b>Jobs</b><table><tbody>${j.map(x=>`<tr><td>${esc(x.id)}<br><span class="mute">${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/stdout.log','out')} ${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/stderr.log','err')} ${fl('@jobs/'+x.id+'/run-'+(x.run||1)+'/exit.json','exit')}</span></td><td>${esc(x.role)} #${x.attempt}</td><td>${esc(x.state)}${x.note&&!['succeeded','running'].includes(x.state)?`<br><span class="mute">${esc(x.note)}</span>`:''}</td><td>${Math.round(x.elapsedSec||0)} s</td></tr>`).join('')||'<tr><td class="mute">none</td></tr>'}</tbody></table>`
         +`<b>Decisions</b><table><tbody>${decs.map(x=>`<tr><td><b>${esc(x.action)}</b> #${esc(x.inputs.attempt)}<br><span class="mute">${esc((x.reasons||[]).slice(-1)[0]||'')}</span></td></tr>`).join('')||'<tr><td class="mute">none</td></tr>'}</tbody></table>`;}}
   // the file text goes into its viewer in place: the viewer is rebuilt only when the header above it changes, so a refresh keeps the reader's place;
   // a followed view that was at the end moves with the stream, any other view keeps its scrollTop
@@ -422,7 +428,7 @@ function drawDrawer(){
 }
 // ================= canvas viewer =================
 // The shared document an item's worker edits (the canvas and fork executors). Each attempt keeps `canvas.json` (each file's revision count and the
-// log of who changed which lines) and `canvas/<path, / as _>.rN` (the text of every revision) in its directory, rewritten at every commit. The view
+// log of who changed which lines) and `canvas/<path, % as %25 and / as %2F>.rN` (the text of every revision) in its directory, rewritten at every commit. The view
 // re-reads the log every second, shows one file at one revision with the lines that revision changed marked, the log newest first, and the turn in
 // flight: `live.txt` (the canvas worker's streaming turn) and links to the transcripts (one per section for the fork).
 let view='overview';
@@ -492,7 +498,7 @@ function autoPick(list){
 async function sandboxText(wf,p,tail){
   const r=await fetch(portalUrl('/api/file?wf='+encodeURIComponent(wf)+'&p='+encodeURIComponent(p)+(tail?'&tail='+tail:'')),{cache:'no-store'});
   return r.ok?await r.text():null}
-const revPath=(dir,file,rev)=>dir+'/canvas/'+file.replace(/\//g,'_')+'.r'+rev;
+const revPath=(dir,file,rev)=>dir+'/canvas/'+file.replace(/%/g,'%25').replace(/\//g,'%2F')+'.r'+rev;   // sub0canvas::revisionFileName
 async function tickCanvas(){
   if(view!=='canvas'||document.hidden||busy.canvas)return;const wf=currentWf();if(!wf)return;busy.canvas=true;
   try{
@@ -569,7 +575,7 @@ async function poll(name,url,apply){
   finally{clearTimeout(to);busy[name]=false}}
 // the long series (900 s) behind the drawer's charts, refreshed every 5 s while a chart is open
 function pollBig(force){if(!sel||sel.type=='file'||sel.type=='node')return;if(!force&&Date.now()-bigAt<5000)return;bigAt=Date.now();poll('big','/api/live?n=900',j=>{big=j;drawDrawer()})}
-const tickState=()=>poll('state',portalUrl('/api/state'),j=>{state=j;render();renderWork();loadPkg();loadPlan()});
+const tickState=()=>poll('state',portalUrl('/api/state'),j=>{state=j;render();renderWork();loadPkg();loadPlan();loadOrch()});
 const tickLive=()=>poll('live','/api/live?n=120',j=>{live=j;renderLive();if(state)render();if($('drawer').classList.contains('open'))pollBig(false)});
 // one delegated handler per region instead of handlers re-attached on every refresh
 $('sys').addEventListener('click',ev=>{const t=ev.target.closest('.tile');if(t)openDrawer({type:'tile',key:t.getAttribute('data-k')})});

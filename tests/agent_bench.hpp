@@ -41,12 +41,18 @@ inline std::string defective() { return sub0squad::findHarness("py-unittest")->m
 inline std::string skeletonOf(const std::string& ref, const std::vector<std::string>& names, std::map<std::string, std::string>& functions, bool python = true)
 {
     auto v = lines(ref);
-    const auto regions = sub0squad::foldRegions(ref, python, true);
+    const auto regions = sub0squad::foldRegionsFor(python ? "case.py" : "case.cpp", ref, true);
+    std::map<int, std::string> selected;
+    for (const auto& name : names) {
+        const auto matches = sub0squad::matchingFoldRegions(regions, name);
+        if (matches.size() == 1) selected.try_emplace(matches.front()->first, name);
+    }
     for (auto r = regions.rbegin(); r != regions.rend(); ++r) {   // bottom up, so earlier line numbers stay valid
-        if (std::find(names.begin(), names.end(), r->name) == names.end() || functions.count(r->name)) continue;
+        const auto name = selected.find(r->first);
+        if (name == selected.end()) continue;
         std::string text;
         for (int k = r->first; k <= r->bodyTo; ++k) text += v[static_cast<std::size_t>(k) - 1] + "\n";
-        functions[r->name] = text;
+        functions[name->second] = text;
         const std::string sig = v[static_cast<std::size_t>(r->first) - 1];
         const auto ind = sig.find_first_not_of(" \t");
         std::string decl = sig.substr(ind);
@@ -63,7 +69,7 @@ inline std::string skeletonBlock(const std::string& path, const std::string& dec
 inline std::vector<std::string> sectionNames(const std::string& ref, bool python = true)
 {
     std::vector<std::string> names;
-    for (const auto& r : sub0squad::foldRegions(ref, python, true)) if (!r.name.empty() && r.name.rfind("__", 0) != 0 && r.bodyTo - r.first >= 3) names.push_back(r.name);
+    for (const auto& r : sub0squad::foldRegionsFor(python ? "case.py" : "case.cpp", ref, true)) if (!r.name.empty() && r.name.rfind("__", 0) != 0 && r.bodyTo - r.first >= 3) names.push_back(r.name);
     return names;
 }
 

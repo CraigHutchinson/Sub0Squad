@@ -18,6 +18,10 @@ struct ContractFunction
     std::string signature;   ///< as a definition has it, with parameter NAMES and no default arguments: the header's declaration when one exists, else the stub's line
 };
 
+/// The declaration a line of code starts: without the body it opens or holds whole (`export function f() { return 0; }` gives `export function f()`), and
+/// without a trailing `{`, `:` or `;`.
+[[nodiscard]] std::string declarationOfLine(std::string line);
+
 /// The contract of the file at `path`: every non-static, non-private function its scaffold stub `stubText` defines (C++: not `static`, not `main`;
 /// Python: module-level, not starting with `_`). `headers` are the scaffold's header texts: a declaration of the same name there supplies the signature
 /// (the stub's own may leave parameters unnamed).
@@ -35,6 +39,10 @@ struct ContractFunction
 /// when the file opens it, else at the end. `functions` (complete function texts, may be empty) are put back just before it: sections an earlier
 /// assembly removed because nobody called them yet.
 [[nodiscard]] std::string withStubFunction(const std::string& text, const std::string& path, const std::string& signature, const std::string& scope, const std::vector<std::string>& functions = {});
+
+/// A declared skeleton of a script file (`.js`, `.mjs`, `.cjs`, `.html`, `.htm`) without its bare forward declarations (`function open(appId);`): a script
+/// has none, so one that stayed beside the function it announces made the whole file a syntax error (local2's index page). Any other file is returned unchanged.
+[[nodiscard]] std::string withoutForwardDeclarations(const std::string& skeleton, const std::string& path);
 
 /// The declaration of `name` in `text` as a signature (`static double helper(int x)`): its prototype line without the `;`. "" when there is none.
 [[nodiscard]] std::string prototypeOf(const std::string& text, const std::string& name);

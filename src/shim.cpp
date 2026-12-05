@@ -119,7 +119,7 @@ bool Shim::start()
         if (const char* v = std::getenv(key)) env.push_back(std::string{key} + "=" + v);
     // Measurement switches, set on the squad's environment to compare one build both ways (docs/LAYERED_DOCUMENT.md): passed through, or the A/B
     // silently measures the default twice.
-    for (const char* key : {"SUB0SQUAD_ISSUE_LAYER", "SUB0SQUAD_ISSUE_INLINE", "SUB0SQUAD_FIXSITE", "SUB0SQUAD_THINKPLAN", "SUB0SQUAD_FOLDS", "SUB0SQUAD_EDIT_ADDRESS", "SUB0SQUAD_T0_SIMPLE"})
+    for (const char* key : {"SUB0SQUAD_ISSUE_LAYER", "SUB0SQUAD_ISSUE_INLINE", "SUB0SQUAD_FIXSITE", "SUB0SQUAD_THINKPLAN", "SUB0SQUAD_FOLDS", "SUB0SQUAD_EDIT_ADDRESS", "SUB0SQUAD_T0_SIMPLE", "SUB0SQUAD_STORE", "SUB0SQUAD_CAPTURE", "SUB0SQUAD_WEB_DRIVE", "SUB0SQUAD_CHROME"})
         if (const char* v = std::getenv(key)) env.push_back(std::string{key} + "=" + v);
     env.push_back("SUB0SQUAD_RUN_DIR=" + dir_.string());
     for (const auto& [k, v] : spec_.env) env.push_back(k + "=" + v);
@@ -284,6 +284,7 @@ int Shim::run()
 {
     const bool started = start();
     if (started) loop();
+    else teardown_ = "verified";
     machineLease_.reset();
     writeExit();
     return started ? 0 : 1;

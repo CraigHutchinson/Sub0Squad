@@ -1,20 +1,289 @@
 # Backlog
 
-Work that is understood but not done, in three horizons. Updated 2026-11-23. Each item names where its design lives. The focus is the proving sandbox: every
-change to how the squad works is an experiment on the local engine, with a hypothesis, a fixture and an A/B on the same seeds
-([EXPERIMENTS.md](EXPERIMENTS.md)). What is done is in [STATUS.md](STATUS.md); the older backlog is in git ([ARCHIVE.md](ARCHIVE.md)).
-**Resuming the tier work?** [RESUME.md](RESUME.md) (2026-11-23) is where it stands and what comes next; the brief is
-[sessions/tier-work-resume.md](sessions/tier-work-resume.md).
+Work that is understood but not done. **What has been done is in `git log`**; an entry is removed when its work lands. Each item names where its design lives.
+Every change to how the squad works is an experiment on the local engine, with a hypothesis, a fixture and an A/B on the same seeds
+([EXPERIMENTS.md](EXPERIMENTS.md)). Where the work stands: [RESUME.md](RESUME.md).
+
+## The Canvas is the front door: Squad injects its views and controls (owner, 2026-12-01)
+
+> look at the Squad portal and how it could be an extension/layer/view on the Sub0Canvas - this is an opus design task. For instance the current Portal canvas
+> view tracks just the current/latest but ideally the canvas viewer shall allow following a session/user focus etc. For the task graph this is a specialisation of
+> a layer view to allow a extension to the presentation of the data it shows - also considering how the cross-layer linkage/coherency is cross referenced or if it
+> sits in a partition etc.
+
+> An axis to consider is that the Squad portal is not a seperate thing and the Canvas is the active entry point viewer to the workflow. The Squad would inject new
+> views, and workflow pages/panels into the viewer. So for example 'new project' and running project views and controls.
+
+> The old/current Squad portal was based around pre-canvas architecture so legacy suport is not necessary - the plan is forward looking only
+
+> For item 8 - keep this open as deep links for sharing context is of value for other work, so its not dropped, just reprioritised.
+
+> Continue - ensure all related projects have the planned backlog updated respectively as the forward looking design is the next milestone for the full backbone
+> integration .
+
+> Clarify the next milestone is the Canvas backbone which includes the Canvas Viewer as the backbone of the portal view
+
+**The next milestone is the Canvas backbone** ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md)): the whole of the squad's move
+onto the canvas, **including the Canvas viewer as the backbone of the portal view**. This section is that viewer part: part of the milestone, not the whole of
+it. Nothing of the viewer part is built. Design: [sessions/canvas-front-door.md](sessions/canvas-front-door.md). In short: Sub0Canvas's viewer becomes the shell,
+Squad an extension of it and the provider behind it, and Squad's data are layers; following needs a new activity record; the task graph is the `orchestration`
+layer drawn by a generic graph view, in the project's one logical store rather than a partition of its own. The first slice follows scripted workers: a
+canvas item and a forked one. Decisions 1 to 7 of its section 11 are open and the plan is carried on their recommendations; 8 is answered: deep links are kept
+open and reprioritised.
+
+| Phase | This repository's work (design section 8) | The other repositories |
+|---|---|---|
+| **F1** follow a worker | SQ0 the provider's server and its security rules; SQ1 a snapshot at every commit; SQ2 activity records (pulls the per-attempt log part of the store phase forward); SQ3 the served shell and the Squad extension, with a Runs page; delete the old Canvas tab | Sub0Canvas FD1a to FD5, E7, FD12 |
+| **F2** the run lives in the Canvas | SQ4 Run, Home, Evidence and Engines pages; then SQ7, delete the old portal | Sub0Canvas FD6 (answering), FD7, FD8a |
+| **F3** graph and links | SQ5 the daemon's `orchestration` layer | Sub0Canvas FD8b, FD9, FD11 |
+| **F4** controls | SQ6 spend and steer commands, after a security review | Sub0Canvas FD6, the rest |
+| **F5** the whole record | the control, test and bench layers (backbone phase 5) | Sub0Canvas FD10 |
+| no phase gate | | Sub0Canvas FD13, deep links for sharing context (provisionally after F1) |
+
+The Sub0Canvas side: its [front door brief](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/sessions/canvas-front-door.md). Sub0Fabric (the
+transports, W4; the shared viewer contracts, W7) and Sub0LlmEngine (what the Engines page can show) note their parts in their own backlogs.
+
+## The canvas gives what is asked for; agents query, delegate and push back (owner, 2026-12-01)
+
+> Lets include this into the Canvas backbone work plan - lets stop the current run and make the planned changes as the agent shall use the unified workflow at
+> which the canvas allows access to any/all the necessary requested information - the model will be able to query, delegate, push-back etc.
+
+In the backbone plan ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md), "The squad works through the canvas"). The local run was
+stopped for it. This settles unified-workflow decision 4, and goes further than its recommendation: bodies are readable too.
+
+## Every flow is two-way: the tester first (owner, 2026-12-01)
+
+> Its possible the tester is in a hard place wihtout knowing about pushback "Hmm, actually — wait. Let me reconsider the pong contract. "step() advances the
+> ball." So step() changes the ball's position. Observable? No position getter. Score changes when ball passes paddle. So the only non-vacuous pong test is
+> score changes. OK."
+> The tester should be openly defined with push back to delegate requests back for inclusion - all communication and flows is bi-directional and should be
+> emphasised as such.
+
+Designed in [sessions/unified-workflow.md](sessions/unified-workflow.md) section 3.9; groundwork GW17a to GW17c (section 15). **They go first** (owner,
+2026-12-01: "Pushback first"), before the planner's reply limits.
+
+**Open:** a request or concern reaching a person or the owner of what it questions (GW25, GW29), and the tester gate's fixed 7-in-10 share of tests that must fail
+against the stub (`src/harness_common.cpp`), a fixed number of the kind [PROJECT.md](PROJECT.md) "Limits" argues against.
+
+## The one plan for the 2026-12-01 concerns: the unified workflow
+
+Every 2026-12-01 entry below is resolved in ONE design, [sessions/unified-workflow.md](sessions/unified-workflow.md) (its section 1 traces each owner concern to a
+design section and a phase), and its phases are merged into the backbone plan ([sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md), "Order
+of work"). Work that can start now, with no open owner decision: its section 15. Open owner decisions: its section 17.
+
+## Agent tooling on the command line (owner, 2026-12-02)
+
+> We should add agentic tooling like this to the projects. The cli work is not complete and it's possible something on that is relevant to document on the plan.
+
+Open: `metrics`, `process mends`, `--json` on `project wait`, a workflow resume verb, agents raising inbox requests, and `project watch` reading a canvas
+subscription once run state is on the store (Sub0Canvas backlog item 23).
+
+## Fidelity beyond "tests pass": review each node before work, iterate past green (owner, 2026-12-02)
+
+> From thr image I'm surprised the browser os isn't better and higher fidelity. It's possible the test first was restricting what the developer did to satisfy tests
+> and was less open to flex and evolve? This should be something the milestone/iterarive/backbone should aid in resolving. The goal is iterative chunks but not
+> limiting of work, so delegation and working harder to exceed what a single session should create. So in the case of the game creator it should be the planning,
+> split, breakdown the work into it's parts and responsibilities so that before starting a work the node could be reviewed for if it could be improved by a plan
+> and delegation etc.
+
+**What the 2026-12-02 browser OS run shows** (record kept locally): writing tests first holds the work back only in part. The planner's first reply fixed the
+racer's formulas before any design, and moved the games to pure maths because the fake DOM has no canvas. The developer card said "implement exactly" with
+"rendering is the shell's job" (the module is 37 lines). The page declares that logic again instead of importing it, its tests search the text, and the
+integration only fetches files. Nothing asks for more once the tests pass. The "GTA clone" is a straight striped road.
+
+Builds on GW28, the unified workflow's write-or-divide step (3.2) and grain lever (7.2), GW24, GW25 and GW29. The gap: nothing reviews a card before work
+starts, contracts are written before the design they belong to, nothing measures whether the page is good, and no round follows green. Each step is behind a
+switch and proven by A/B on the local engine:
+
+1. **`web.drive`, report only:** headless Chrome over its debugging protocol (Node's own WebSocket, nothing installed; recorded as "not checked" without
+   Chrome): console errors, open and reopen each application, send keys, compare canvas frames. First test seen failing: a page whose canvas never changes
+   under input is reported static.
+2. **`leaf.review` before work:** for a card of complexity 3 or more, or carrying a requirement a person sees: write it, divide it (outline, then delegate), or
+   design first; frozen formulas may become observable behaviour. Test: a scripted run with a racer pair gets a design part ahead of the tester.
+3. **Rounds after green:** the drive report goes back to the milestone's owner, who revises the design; the tester revises its tests from it; the page imports
+   the tested modules. Provisional: two rounds, stopping early when the drive result stops improving.
+
+**Open in step 1** (`SUB0SQUAD_WEB_DRIVE=1`): reopening applications, dragging, mouse input on canvases, WebGL canvases, and a verdict that something reads. A
+canvas that animates by itself reads as changed whether or not it answers input.
+
+**Measure** (same seeds, off against on; five for a look, twenty to decide): the owner's blind rating of paired screenshots against a checklist from the request;
+applications that open without error; canvas change under input; shipped lines a test runs; calls and time. The four choices here (which cards, how many
+rounds, Chrome as a dependency, who judges) are provisional until the owner says otherwise.
+
+**Accepted (2026-12-02): module design is the first stage, and freedom for experts is a core pillar.** The design, which replaces steps 2 and 3 above, is
+[sessions/design-first.md](sessions/design-first.md): recursive module design, a card review, push-back on tests behind an honest gate, and rounds after green,
+in slices D1 to D6, with vision tooling, a knowledge store for larger projects and sandboxed dogfooding recorded for later.
+
+## Next priority: no project-specific assumptions, a reported parallelism ceiling, a safer daemon workflow (owner, 2026-12-01)
+
+Brief: [sessions/generic-harness.md](sessions/generic-harness.md) (it quotes the owner). Ordered as the unified workflow's phases U0 and U1 (first) and the ceiling in
+U4, proved in U8; its groundwork packages GW1 to GW10.
+
+## Soft faults, kept work and ongoing planning (owner, 2026-12-01)
+
+> Lets also allow for repeated failures to allow soft-faults to pass through so they can be addressed in a follow up so for example the pack() issue could be
+> explicitly ignored - and potentially resolve at the next step or kept as a deficiency for follow up manager/architecture/planner update. The effectiveness of
+> work is a critical lever - discarding done work is a failure of the harness, especially when its over small matters such as this. Make a detailed opus review
+> and consolidation plan as to how to support this. Consider if a new canvas layer could accommodate recording these issues etc. Also note the intent was that
+> planning is an iterative thing that should be ongoing, evolved, the development itself is a form of planning also, so planning via actual code is the strong
+> form of the architectural design. The system should encourage modularisation, and shared components and dependency ordering - so for example if a test
+> feature could be utilised to make other/all later work better the common blocks should be passed back upto a planning/manager to consider a reshape etc. The
+> Squad shall be a SCRUM like team of experts etc.
+
+The pack() issue: the harness made a wrong section declaration from a one-line stub, then refused every reply against it until the run's call budget was gone
+(fixed the same day; the point is that the work should have been kept and the fault recorded). Design (Opus):
+[sessions/living-delivery.md](sessions/living-delivery.md) (detail), ordered and fitted to the one cycle by [sessions/unified-workflow.md](sessions/unified-workflow.md)
+section 8 (phases U2, U5, U7).
+
+## Who waives a fault: a model arbitrator, self-healing by default (owner, 2026-12-01)
+
+> Who can waive a fault - the fault, where it is from a plan an agent planner made a mistake and worker cannot satisfy needs no user-validation to waive - We
+> should have a model oversee as an arbitrator on the fault with the planning excerpt, and the issue as input - so that the workflow should be self healing by
+> default. Where a heal is not viable and keeps reoccurring the arbitration could then escalate.
+
+Design: [sessions/living-delivery.md](sessions/living-delivery.md) section 3.6; in the one cycle, [sessions/unified-workflow.md](sessions/unified-workflow.md)
+sections 3.4 and 8.3 (escalation climbs the ownership tree; the proposed limits are its owner decision 3).
+
+## Micro-delegation: hello world as the proving ground for splitting (owner, 2026-12-01)
+
+> We could also consider that the Hello World sample could be panellised via micro-delegation of work. So for example one agent writes the `int main(){}` one
+> writes the `str = "Hello World", one job writes the "return ..." etc. This is an extreme, fragmented, fast case of what actually occurs in a larger project -
+> so getting the delegation/split/canvas workflow working at this fine/small case could infact be a valid proving ground. This would need introducting a
+> lever/slider a system promp level for size-delegation. This would normally be auto-derived by a plan agent but the lever could be pushed for the test towards
+> the point of considering delegation on a line-by-line basis, and in some places to parts of a line which is semantically the same just this actually could
+> flag some early deficiencies.
+
+The delegation lever is normally derived by the planner (hello world: justified serial) and pushed by hand for the proving test. Design:
+[sessions/unified-workflow.md](sessions/unified-workflow.md) sections 7.2 and 14.2 (phase U6), detail in [sessions/living-delivery.md](sessions/living-delivery.md) section 9.
+
+## Make it easy to switch between a hosted and a local engine (owner, 2026-12-01)
+
+Today a switch means editing a long `--engine` line in an uncommitted run script, starting or stopping the bridge by hand, and remembering what leaves the
+machine. Wanted: named engine profiles chosen with one word (a hosted-model bridge, a local server), each carrying its URL, model, context, slots and
+whether prompts leave the machine; a preflight that checks the engine answers and says which one a run will use. With "Engine telemetry for any inference
+option" below. Design: [sessions/unified-workflow.md](sessions/unified-workflow.md) sections 11.2 and 11.4 (groundwork GW1a, GW7d, GW8).
+
+## The plan is larger than any one reply: division by skeleton, fold and split, held together by the architect (owner, 2026-12-01)
+
+> Clarification - The output was limited to 7000 and then 3500 tokens. Is the harness trying to plan the entire project as a single document? The idea is to
+> employ a delegation - for example via skeleton/fold/split workflows so that the entire plan can be much larger than each part. But the overseer/architect is
+> responsible for ensuring the plan remains coherent throughout the project
+
+Today one planner conversation writes one `plan.json` in one reply (`src/planner.cpp`). Division is how planning is meant to work; the monolith stays only as an
+A/B arm until compared. Coherence is the architect's standing duty for the whole project. Design: [sessions/unified-workflow.md](sessions/unified-workflow.md)
+sections 3 and 7; [sessions/plan-decomposition.md](sessions/plan-decomposition.md).
+
+## One way of working for every discipline (owner, 2026-12-01)
+
+> The sample delegation/split workflows should apply for all disciplines - so a coherant strategy should be found that works across
+> planning,development,test,qa,architecture,design etc - they should share the thematic ways of working, its only the task at hand that differs.
+
+So delegation by skeleton, fold and split is ONE mechanism for planning, architecture, design, development, test and QA; a discipline supplies only what
+differs about its task. **Proposed here (for the owner to correct):** one cycle (skeleton, fold, split and delegate, compose, check, keep coherent), and for
+each discipline four things: its artefact, how that folds into an outline, what its parts must agree on, and how one part and the whole are checked. The
+delegation-grain lever, ownership, recorded deficiencies, the arbitrator and escalation are shared, not rebuilt per discipline. **Written:**
+[sessions/unified-workflow.md](sessions/unified-workflow.md) section 3 (the cycle; section 3.8 per discipline and where "only the task differs" breaks).
+
+## Follow-up, potentially a major rework: the plan as a prose layer on the canvas, not fixed JSON (owner, 2026-12-01)
+
+> The gap in the planning could be the json plan notation - this was prior to the Sub0Canvas backbone and ideally the planning is a prose/plan layer on the
+> canvas instead of a fixed json. Ensure this is included on the follow up as its a potential major reworking that is needed.
+
+* **Today:** the plan is one `plan-2` JSON object (`include/sub0squad/plan.hpp`), read by the planner, checks, executors, harnesses, replay and daemon. That the
+  JSON notation causes the planning gap is the owner's hypothesis, not yet tested.
+* **Designed:** [sessions/unified-workflow.md](sessions/unified-workflow.md) section 5 (plan documents with one-line fact lines and a deterministic projector;
+  phase U3) and section 13 (the Sub0Canvas gaps, CG1 to CG5). No legacy: once the layer wins, the JSON form is removed.
+
+## Planning adds detail by dividing the work (owner, 2026-12-01)
+
+With the parallelism theme. A planner turn of the 2026-12-01 browser OS run was sent back with "the plan is 16437 bytes; keep it under 16000 (short cards,
+one-line examples, no filler)". The limit is meant to make the planner split the work, but as worded it asks for less text: it is unclear whether the next turn
+divided anything or only abbreviated and lost detail. **Goal:** more detail through modularisation, delegation and division: an architectural plan divided into
+many small work plans, each with MORE detail, owned by focused experts who collaborate.
+* No hard-coded numeric boundaries. A per-plan size, as a token count, is a configurable lever that REQUESTS a division or modularity pass.
+* An A/B shootout of planning shapes: one monolith, parallel plans, and architectural blocks (a precursor to reason over, not necessarily parallel).
+* The harness's division workflows must raise the overall level of detail. Token count can reward repetition, so a codified harness consolidates all the
+  plans, removes duplication and infers how much of the detail is new.
+
+Design (Opus): [sessions/plan-decomposition.md](sessions/plan-decomposition.md) (evidence, the limits inventory, the consolidation harness, the shootout arms);
+the lever and the order: [sessions/unified-workflow.md](sessions/unified-workflow.md) sections 7 and 14.
+
+Whether 2.0 is the right speedup bar is open.
+
+## The web harness and a large web request
+
+Open: a single-file deliverable as a projection of the canvas with a source map ([sessions/unified-workflow.md](sessions/unified-workflow.md) section 4, GW14),
+and a token lever on card and reply size that asks for division ([sessions/plan-decomposition.md](sessions/plan-decomposition.md)).
+
+## Engine telemetry for any inference option (owner, 2026-12-01)
+
+The portal's Engines panel must be extensible: it reports llama-server only, and many inference options are to be considered. **Today** it is llama.cpp
+throughout: `src/portal_sampler.cpp` reads `/slots`, `/props` and `/v1/models`; the snapshot it publishes is built from slots; `web/portal.js` draws a slot table
+and says "No llama-server found yet"; `engineSlots` (`engine.hpp`, used to size a plan) reads `/slots` too. Any other engine answers HTTP 404 and shows as
+"unreachable" although it is serving (the hosted-model bridge on 2026-12-01).
+
+**Proposed shape** (for review, not yet decided):
+* **One neutral snapshot, every part optional:** the adapter's name, health, model identity, requests running and waiting, capacity, token rates, units of
+  concurrency (llama.cpp's slots are one kind), cost and call limits, and **whether prompts leave the machine**. The panel draws what is reported and says
+  "not reported" for the rest; it never shows a zero for an unknown.
+* **A floor that needs no server API:** the squad's own client sees every request, so health, requests in flight, token rates and time to first token can be
+  measured for any OpenAI-compatible engine. An engine with no adapter shows these instead of "unreachable".
+* **Adapters add what only the server knows**, behind one interface (probe, sample, capacity), chosen by a profile key such as `telemetry=` with a probe as the
+  default. Not `kind=`: that key says who starts the server. llama.cpp is the first adapter, moved as it is.
+* **The same adapter answers capacity** ("Engine capacity discovery" below), so planning and the portal cannot disagree.
+* **The off-machine fact feeds the ledger**, which today calls any loopback engine `local` and prints "nothing was sent anywhere".
+* **Candidates** (what each one exposes is to be verified before it is relied on): vLLM, SGLang, TGI (metrics endpoints), Ollama, LM Studio, MLX servers, NPU
+  servers, and hosted APIs or bridges (no server telemetry: the floor, plus cost and limits).
+* **Where it lives:** engine supervision moved to Sub0LlmEngine; keep the interface free of portal types so it can follow.
+
+**Order:** (1) the snapshot, the floor and the llama.cpp adapter, tested against recorded replies with no engine; (2) ONE second real adapter, for the engine the
+owner means to run next, which is the test of the interface; (3) others when wanted. In the one plan: [sessions/unified-workflow.md](sessions/unified-workflow.md)
+section 11.3, phase U1, groundwork GW9.
+
+## The canvas as the one working surface: file, view, line, block and folder are abstractions (owner, 2026-12-01, critical)
+
+> Also for the perspective of the Sub0Canvas a 'file' is less rigid, as the 'single html file' rule on the existing plan doesn't fit without proper
+> Sub0Canvas concepts applied - this is a critical aspect that a file/view/line/block/folder are abstract so it should be possible to have the squad stick to
+> working in a unified file manner - it becomes a harness detail abstraction etc. There will liekly be requiremnts and work to be delegated to improve the
+> sub0canvas as/if gaps are identified. This may also need extension to consider canvas temporary and self-cleanup for working documents, temporary notes and
+> so forth which could be needed for tracking work progress. The portal currently embeds an old concept of the canvas viewer - the canvas project has its own -
+> we should use and extend as needed as to unify the apporahc.
+
+Design: [sessions/unified-workflow.md](sessions/unified-workflow.md) section 4 (workers address blocks; a deliverable such as one HTML file is a projection with a
+source map, so faults land on blocks; the per-file assumptions and what replaces each), section 9 (temporary scopes and cleanup), section 12.1 (the portal uses
+Sub0Canvas's viewer; its own is deleted) and section 13 (the Sub0Canvas work packages CG1 to CG11, each sized for a delegated worker).
+
+## Integration and QA oversight on the work graph (owner, 2026-12-01, a later follow-up)
+
+> For a later follow up - I should note that the current daemon planned work splits out to work packages but the work graph has no integrator/qa oversight
+> visible on the graph. If such an item was planned is unclear.
+
+Answered from source in [sessions/unified-workflow.md](sessions/unified-workflow.md) section 12.2: `planned` has no QA step (only `reviewed@1` adds a rule-based
+review), its integration is a stage job the graph does not draw, and no coherence owner exists; in the unified workflow the graph is drawn from the orchestration
+layer, with the architect, each composition check and the QA parts as nodes (phase U5).
+
+## Every activity canvas-visible: control, test and bench layers (owner, 2026-12-01, for the full backbone)
+
+> For the full canvas backbone we should add that we shall need to test that every activity is canvas-visible, be it intermediate think, problem resolution
+> etc - current canvas view some work is not visible as it sits outside a node/canvas so we should ensure that there is a hollistic code cleanup and control,
+> test, bench layers.
+
+Design: [sessions/unified-workflow.md](sessions/unified-workflow.md) section 12.3 (what sits outside a canvas today, the three layers, a coverage test that fails on
+any model call, journal record or job no canvas node reaches, the side files removed, size and retention of thinking); backbone phase 5; groundwork GW16.
+
+## Engine capacity discovery
+
+The server's reported slot count is not yet consistently received by planning and workflow leases. See the
+[capacity discovery brief](sessions/engine-capacity-discovery.md); until then set the engine profile's `slots` to the actual server capacity.
 
 ## Now: the proving ladder and reasoned workflow decisions (owner, 2026-11-23)
 
-**The ladder.** "Write a hello world app in C++" is the lowest bar: one request through the planned process (planner, tester, developer, integration),
-before the calculator. The calculator (T0 then T1) must be achievable before any long computation goes into larger projects; a more complex scenario
-is designed but not run until then. The first hello-world run (2026-11-23, `D:\tmp\.local\state\sub0squad`) failed every attempt of its one tester
-item: the C++ harness's CMakeLists declared a `calc` library from every `src/*.cpp` except `main.cpp`, and an app-only project has none ("No SOURCES
-given to target: calc"). Fixed in `src/cpp_templates.cpp` (an INTERFACE library when there are no library sources; checked by hand on that run's
-workspace). TO DO: a test that configures an app-only workspace; the hello-world request run end to end and graded; it becomes the first rung of the
-tier runner (a request-level tier below T1).
+**The ladder.** "Write a hello world app in C++" is the lowest bar: one request through the planned process, before the calculator. A more complex scenario is
+designed but not run until the calculator is achievable. To do: the hello-world request run end to end on a local model and graded, as the first rung of the tier
+runner.
+
+**Seen with a hosted model** and still open: the planner spent most of its calls on the speedup bar and split hello world into more items than asked; the report
+and integrator tell a hello world's reader to run `build/calc_cli` (`src/harness_cpp.cpp`).
 
 **A reasoning or evidence step in each workflow decision, not a hard limit.** Fixed thresholds stand in for judgement in several places: the planned
 process's `--min-speedup 2.0` (`registry/processes/planned@1.json`) sent the 2026-11-20 calculator planner round 8 turns chasing parallelism it never
@@ -23,23 +292,16 @@ how many items, parallel or serial, a retry or a different approach, accept or a
 plan's size, the lint's slot fill, the history of attempts) and its reasoning, recorded with the decision; a threshold becomes an input to it, not the
 verdict. First cases: the speedup bar (a small project may stay serial, with the reason recorded), the near-pass repair, the attempt limits.
 
-**A test plan before tests, and area plans as living documents.** In the 2026-11-20 calculator run (`out/runs/calculator-e2e-20261120-161815`) the
-CLI tester's file was accepted with 3 tests and nothing ever asked whether more were needed (16 tests in all). The tester should first write a test
-plan (what the contract promises, the cases and edges that cover it, what is out of scope), which is reviewed against the contract and then drives
-the tests; coverage is judged against the plan, not a count. Plans per area (code, tests, interfaces, and others the agents raise) are documents that
-live with the project and are revised as work lands or a gap is found: an agent that finds a gap raises it against the plan, and a later pass (or the
-integrator) checks the plan is met before the project is accepted. Design to build on: the layered document and the canvas (plans as canvas
-documents with revisions), the CONCERN channel (raising a gap), the planner's contract sections.
+**A test plan before tests, and area plans as living documents.** A CLI tester's 3 tests were accepted and nothing asked for more. The tester should first write
+a test plan (what the contract promises, the cases and edges, what is out of scope), reviewed against the contract; coverage is judged against the plan, not a
+count. Plans per area live with the project and are revised as work lands; a gap an agent finds is raised against the plan.
 
 ## Now: the sandbox request is "scientific" (owner, 2026-11-16: it had slipped)
 
 The sample project is a SCIENTIFIC calculator (web first: "write a scientific calculator as a web page"). The clean-slate C++ runs used `write a calculator
-in C++` and so built a four-function calculator: every result so far proves the machinery, not the scientific project. Done: `scripts/campaign.py`,
-[CLEAN_SLATE.md](CLEAN_SLATE.md) and [RESUME.md](RESUME.md) say `scientific`; `validation/grade_blackbox.py --scientific` adds twelve cases (sqrt, powers,
-sin, cos, tan, inverses, log) and fails the plain calculator 0 of 12. TASKS: run the scientific request through the planner and the squad (nested trig
-expectations: the tester's wrong-literal failure at its hardest, which is also what E1 tests); make the planner raise ONE scope clarification for a broad
-product word ("basic arithmetic only, or scientific functions, and degrees or radians?") through the inbox that already asks for the platform; decide
-whether degrees mode is part of "scientific" or an owner answer. Runs wait for the llama.cpp configuration work in its own session.
+in C++` and so built a four-function calculator: every result so far proves the machinery, not the scientific project. TASKS: run the scientific request through the planner and the squad (nested trig expectations: the tester's wrong-literal failure at its hardest, also what E1
+tests); the planner raises ONE scope clarification for a broad product word through the inbox; decide whether degrees mode is part of "scientific" or an owner
+answer.
 
 The next [clean-slate calculator receiving case](CLEAN_SLATE.md#end-to-end-receiving-case-for-the-scientific-calculator) exercises planner, tester, developer and integration handoffs. [Issue #7](https://github.com/CraigHutchinson/Sub0Squad/issues/7)
 
@@ -81,14 +343,25 @@ The queue, with hypotheses, arms, measures and commands, is [EXPERIMENTS.md](EXP
 6. **E7 to E10**: the executor comparison (decides the default executor), the decode curve against concurrency, a spec-check first turn, the clean-slate
    campaign of 20 seeds (the number the project is judged by).
 
+## Open from the groundwork and reviews
+
+- GW26 items 4 and 5; GW9's neutral snapshot and client floor; GW12 L2 and L3 and the faulted daemon runs; GW13 (retry, then pause: to build); GW5's pack-class
+  and invisible-module fixtures. Each is described in [sessions/unified-workflow.md](sessions/unified-workflow.md) section 15.
+- Gates that drive the built page (not designed): nothing exercises close and reopen, or ties the page to the module tested as it.
+- `test_planner` and `test_e2e` each failed once under load and passed on every rerun: capture the output if either returns.
+
+## The tester gate (2026-12-03)
+
+Its fixed share and minimum count ended a Browser OS run: [sessions/tester-gate.md](sessions/tester-gate.md).
+
 ## Next: what the experiments need
 
-**Layered document** ([LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md); slice 2 done 2026-11-18, brief closed and retired ([ARCHIVE.md](ARCHIVE.md)))
+**Layered document** ([LAYERED_DOCUMENT.md](LAYERED_DOCUMENT.md))
 - Measure the layer where it acts: off against adaptive on bugs-10 and other clipped cases, 10 runs per arm; inline detail against the summary alone
-  (`SUB0SQUAD_ISSUE_INLINE=0` against 3). A pull request here with no library change.
+  (`SUB0SQUAD_ISSUE_INLINE=0` against 3).
 - The backbone, sources (git, GitHub) and scale work is planned and briefed in Sub0Canvas (`docs/BACKLOG.md`, `docs/sessions/`). Each of its steps that
-  changes what the squad sees reaches this repository as a pull request bumping the pin (Sub0Canvas `docs/INTEGRATION.md`); review and measure those
-  here. The first step, adopting its reply applier and turn control and dropping the copies here: [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md).
+  changes what the squad sees reaches this repository's next build from Sub0Canvas `main` (Sub0Canvas `docs/INTEGRATION.md`); review and measure those
+  here. The migration plan, with its phases, the next step's exact changes here and the evidence each needs: [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md).
 
 **Measurement** ([METRICS.md](METRICS.md))
 - Accounting that reconciles with the engine (a blocker for every efficiency figure): the ledger records a fraction of a forked run's tokens (1.4k, 38k and 40k
@@ -120,12 +393,8 @@ The queue, with hypotheses, arms, measures and commands, is [EXPERIMENTS.md](EXP
 - The plan-lint scalars beside the plan; dispute edges (`reviseTests`), the gate exit class and the one-failing-test rung in the decision log view.
 - The supplied-plan path (`plan.supplied`) and the planner's retries as separate nodes; model-built versus mechanically mended work; the grader's verdict beside
   a finished run. Concerns (the stance experiment) as a node badge.
-- Done 2026-11-16, first slice: a Planning card (`#planning` in `web/portal.html`, `renderPlanning` in `web/portal.js`): request, plan prose, plan form
-  (turns, conversation, live watch), plan, items; a row per planner turn; the mechanical mends; the plan-lint text; the re-runs. `planner.json` records
-  `kinds`, `mends`, `prose`, `slots` and, for a supplied plan, `supplied`; `?wf=ID` shows an earlier workflow. Covered by `tests/portal_page_test.js`.
-- Done 2026-11-16, second slice: planning is a node in the work graph (`planningItem`, `withPlanning` in `web/portal.js`), the root every item without a
-  dependency waits on; clicking it opens the planning card. Not yet: the dispute edges and gate classes in the decision view, the model-built versus
-  mended marker, the grade beside a finished run, a workflow selector in the page.
+- Open on the planning card and graph: the dispute edges and gate classes in the decision view, the model-built versus mended marker, the grade beside a
+  finished run, a workflow selector.
 
 **Healing and repair** ([PROCESS_DESIGN.md](PROCESS_DESIGN.md) section 14, [INTERVENTIONS.md](INTERVENTIONS.md))
 - Route a failing test whose exception message names one function to that section, with the assertion quoted (row 64 a).
@@ -143,8 +412,18 @@ The queue, with hypotheses, arms, measures and commands, is [EXPERIMENTS.md](EXP
 - Blocks 7 to 10: section integration seams, division, golden decision logs, process as data as a block.
 - The fork executor inside a workflow through the daemon (`llm-fork --agent-exit 1` as the agent job) has no test.
 
+**Tier 0 proving for the design-first parts** (owner, 2026-12-02: "mark follow up for T0 gate proving tests for the new aspects"). All of these are proven only
+by model-free tests, and none has a T0 case. Each needs a seeded case with an independently checkable outcome, run beside the current gate, which stays frozen
+until a case is calibrated and promoted:
+- [ ] a worker edits its own region in the whole file, folded elsewhere, and reads common code it needs from another region;
+- [ ] a write outside the region is refused and the worker recovers (a note or a proposal, not a retry loop);
+- [ ] two workers write one file side by side with nothing lost (needs M1);
+- [ ] a test failure reaches the region that owns the function (needs M1);
+- [ ] the designer divides a request: core first, no name offered twice, both games divided (`--core`, `--directives`);
+- [ ] a developer cannot drop an accepted test without a decision (`--ratchet`).
+
 **Tier 0 layers** ([T0_LAYERS.md](T0_LAYERS.md), design 2026-11-18: the T0 cases as a tree, quick / release / dig-down modes)
-- The tree report, shadow tier sets and scoped runner are implemented. The three new composites passed model-free seed and positive controls. Run their live calibration before deciding whether to promote them or change `GATE`. [Migration](T0_LAYERS.md#5-migration-with-no-behaviour-change-until-switched).
+- Run the live calibration of the three new composites before deciding whether to promote them or change `GATE`. [Migration](T0_LAYERS.md#5-migration-with-no-behaviour-change-until-switched).
 - A failing composite reported as blocked by its failing requirements, not as a failure of its own (2026-11-18: wrong-approach fails while write-engine
   and replace-function fail on their own; `gate_t0.py` does not read `REQUIRES` yet).
 - Calibrate optimizer, QA, DRY and best-practice exercises with independently checkable outcomes. Include named numerical limits and comments
@@ -313,6 +592,15 @@ The queue, with hypotheses, arms, measures and commands, is [EXPERIMENTS.md](EXP
   Sub0LlmEngine's reconfiguration spike) once the engine offers it as a request-level switch. Known model faults to avoid meanwhile: Qwen3.8-27B UD-IQ3_XXS is wrong with
   CUDA offload (use `qwen38-27b-q4_0`), and Qwen3.8-Flash-Next differs on the first long prefill after load (Sub0LlmEngine `docs/issues/`).
 
+## Sibling repositories (seen 2026-12-03)
+
+Found by looking at their `main` branches; the causes are not investigated.
+
+* **Sub0LlmEngine** CI has failed since at least 2026-11-24, on every leg, at "C++ fixtures match the reference". Fix or record it there before the squad takes
+  its engine control from that repository.
+* **Sub0Pub** CI on `main` fails (2026-11-23 merge): instruction budgets and the collapse-evidence jobs. The squad builds on it.
+* Waiting: Sub0Platform's `docs/platform-agent-summary` branch, one commit not merged.
+
 ## Later
 
 **Many experts, one result: injected faults.** Once the setup works end to end: a seeded-fault campaign, one defect per role and fault class (a wrong test literal,
@@ -343,16 +631,15 @@ every role. Needs expectation QA, the routed CONCERN channel and the habit score
 - [Portal access and a Node.js viewer](sessions/portal-access.md) — prototype a limited viewer on loopback first. Prefer Tailscale Serve for private remote access. Evaluate authenticated ngrok for a time-limited external demo. Real data and remote activation require owner agreement.
 
 **Platform and CI**
-- The platform library ([Sub0Platform](https://github.com/CraigHutchinson/Sub0Platform) since 2026-11-19; the record of the layer as built here is in [ARCHIVE.md](ARCHIVE.md)): slices 0 to 4 built 2026-11-16 (the system-header check; one process launcher; process identity
-  and host facts, `ProcessId` out of the public headers; files, with one copy of the read and write helpers; sockets and the instance lock), each with
-  Windows backends. Slice 5 (the daemon's and the shim's wait loops, the log follower, the pidfd watch) is done, and the program runs natively.
-- `std::format`/`std::print` and `contains`/`starts_with` ([DECISIONS.md](DECISIONS.md) 25): piloted 2026-11-16 on `replay.cpp` and `sandbox.cpp` (the
-  specifier mapping checked byte for byte against `printf`, rounding cases included). Left: about 380 `printf`-family calls in 35 files, 28 `snprintf`,
-  77 `find(...) != npos`. One layer per change, kernel upward, with the goldens as the guard; a layer is done when `git grep printf` is empty in it.
-- Windows and macOS builds, after the platform library (about 3,000 lines for Windows: the retired PLATFORM.md section 6, in [ARCHIVE.md](ARCHIVE.md)). The platform layer's
-  Windows backends are built and tested natively (MinGW-w64); slices 4 and 5 are done the same way, and the program runs natively under MinGW-w64; next is the domain layer under MSVC. The HTTP stack on Boost.Beast and Asio
-  behind the seam ([DECISIONS.md](DECISIONS.md) 18).
+- `std::format`/`std::print` and `contains`/`starts_with` ([DECISIONS.md](DECISIONS.md) 25) in place of the `printf` family, one layer per change, kernel upward,
+  with the goldens as the guard; a layer is done when `git grep printf` is empty in it.
+- The domain layer under MSVC; macOS. The HTTP stack on Boost.Beast and Asio behind the seam ([DECISIONS.md](DECISIONS.md) 18).
 - CI for the squad: build, tests, ASan and UBSan, TSan, clang-tidy, and a GCC job (the GCC build was made clean on 2026-11-16).
 - Split the largest files (`test_workflow.cpp`, `client.cpp`, `portal.cpp`).
 - A larger sandbox project, the knowledge store (design only:
   [KNOWLEDGE_STORE_SCOPE.md](https://github.com/CraigHutchinson/Sub0Squad/blob/96a17c925fb82feff086fc5106bc0a79915be3e8/docs/KNOWLEDGE_STORE_SCOPE.md), archived).
+
+## Auto-scaling in the harness itself
+
+`scripts/new-request.*` reads slots and context from the engine's `/props`. `sub0squad do --engine` does not: an engine spec without `ctx` and `slots` means 4096
+and 1. Move the detection into the harness (fill what the spec leaves out, from `/props`, with the same reply-limit rule), then delete the scripts' copy.

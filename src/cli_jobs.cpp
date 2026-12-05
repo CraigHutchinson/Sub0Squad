@@ -205,7 +205,10 @@ int simpleCommand(const RuntimePaths& paths, const char* cmd, const std::string&
 {
     auto client = ControlClient::connect(paths);
     if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
-    auto reply = client->request(cmd, id.empty() ? "" : "\"id\":\"" + id + "\"");
+    // A resume runs the job's own resume command on the daemon: another build's daemon would run the wrong program (GW26 item 7), so it says its build too.
+    std::string fields = id.empty() ? "" : "\"id\":\"" + id + "\"";
+    if (std::string_view{cmd} == "resume") fields = submitFields(false) + fields;
+    auto reply = client->request(cmd, fields);
     if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
     const Reply r = parseReply(*reply);
     if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }

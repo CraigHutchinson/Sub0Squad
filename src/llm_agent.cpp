@@ -202,10 +202,9 @@ int runLlmAgent(const std::vector<std::string>& args)
     std::string lastFinish, lastGate, previousFiles;
     bool stagnated = false;
     std::size_t lastFiles = 0, lastRejected = 0;
-    std::string partialPath, partialText;               // a file cut off at the token limit, and what was written of it: the next turn continues it instead of starting over
-    std::map<std::string, std::string> carryFiles;      // the files that were complete before the cut
     int continuations = 0, reads = 0, aborts = 0, concernCount = 0, concernOnly = 0;
-    std::string partialEdit;                            // an EDIT reply cut off at the token limit, so far: the next reply is appended to it
+    std::vector<Concern> raised;   // every concern of this attempt: the job's result (stance.hpp)
+    std::string partialReply;                            // a reply cut off at the token limit, so far: the next reply is appended to it
     std::map<std::string, std::string> currentFiles = baselineFiles;  // the files of the latest turn (or the best earlier attempt): what an edit applies to
     int turnLimit = repairTurns;   // continuing a cut-off file does not use up a repair turn
     for (int turn = 0; turn <= turnLimit; ++turn) {
@@ -221,17 +220,10 @@ int runLlmAgent(const std::vector<std::string>& args)
         tracedUpTo = convo.size();
         // The turn streams: what the model has written so far is in live.txt (the portal appends it to the transcript) until the turn ends.
         const fs::path livePath = attemptDir / "live.txt";
-        writeFile(livePath, "(turn " + std::to_string(turn) + " sent; waiting for the first token)\n");
-        bool liveStarted = false, inReasoning = false;
-        const DeltaSink liveSink = [&](std::string_view content, std::string_view reasoning) {
-            std::ofstream o(livePath, std::ios::app | std::ios::binary);   // streamed in pieces as tokens arrive
-            if (!liveStarted) { o.close(); writeFile(livePath, ""); o.open(livePath, std::ios::app | std::ios::binary); liveStarted = true; }
-            if (!reasoning.empty()) { if (!inReasoning) { o << "[thinking]\n"; inReasoning = true; } o << reasoning; }
-            if (!content.empty()) { if (inReasoning) { o << "\n[answer]\n"; inReasoning = false; } o << content; }
-        };
+        const DeltaSink liveSink = agent::liveReplySink(livePath, "(turn " + std::to_string(turn) + " sent; waiting for the first token)");
         // Early abort (row 34): the reply is judged while it streams and cancelled when it is going wrong in a known way (twice at most per attempt).
         Runaway runaway;
-        const StreamGuard guard = [&](const std::string& soFar) { runaway = detectRunaway(partialEdit + soFar, currentFiles); return static_cast<bool>(runaway); };
+        const StreamGuard guard = [&](const std::string& soFar) { runaway = detectRunaway(partialReply + soFar, currentFiles); return static_cast<bool>(runaway); };
         auto reply = chatCompleteMessages(turnEngine, convo, maxTokens, timeoutSec, liveSink, aborts < 2 ? guard : StreamGuard{});
         { std::error_code lec; fs::remove(livePath, lec); }
         if (!reply) {
@@ -243,11 +235,12 @@ int runLlmAgent(const std::vector<std::string>& args)
         ++turns;
         traceReply(tracePath, turn, *reply);
         writeFile(attemptDir / ("reply-" + std::to_string(turn) + ".txt"), reply->content);
+        recordCall(attemptDir, turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         writeFile(attemptDir / "reply.txt", reply->content);
         if (reply->finishReason == "aborted") {
             ++aborts;
             ++turnLimit;   // nothing was applied: the re-prompt is not a repair turn
-            partialEdit.clear();
+            partialReply.clear();
             traceVerdict(tracePath, turn, "cancelled while streaming (" + runaway.kind + ") after " + std::to_string(reply->content.size()) + " characters");
             std::printf("turn %d: cancelled early (%s)\n", turn, runaway.kind.c_str());
             events::note("reply cancelled early: " + runaway.kind);
@@ -255,11 +248,13 @@ int runLlmAgent(const std::vector<std::string>& args)
             continue;
         }
         // A cut-off EDIT reply is continued by appending, like a cut-off file (row 34); the overlap a continuation repeats is trimmed (row 35).
-        if (!partialEdit.empty()) { reply->content = partialEdit + continuationText(partialEdit, reply->content); partialEdit.clear(); }
+        if (!partialReply.empty()) { reply->content = joinContinuation(partialReply, reply->content); partialReply.clear(); }
         // Concerns (stance.hpp) come out before the reply is read as files or edits: recorded, never applied, never counted as stray prose.
         if (const auto concerns = takeConcerns(reply->content); !concerns.empty()) {
             concernCount += static_cast<int>(concerns.size());
             (void)recordConcerns(attemptDir, itemId, turn, concerns);
+            raised.insert(raised.end(), concerns.begin(), concerns.end());
+            publishConcerns(raised);
             traceVerdict(tracePath, turn, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             events::note("worker raised " + std::to_string(concerns.size()) + " concern(s)");
             std::printf("turn %d: %zu concern(s) recorded\n", turn, concerns.size());
@@ -270,115 +265,75 @@ int runLlmAgent(const std::vector<std::string>& args)
                 continue;
             }
         }
-        if (reply->finishReason == "length" && partialPath.empty() && continuations < 3 && cutOffInsideEdit(reply->content)) {
+        const auto replyBlocks = parseCanvasReply(reply->content);
+        if (reply->finishReason == "length" && !replyBlocks.error.empty() && continuations < 3) {
             ++continuations;
             ++turnLimit;
-            partialEdit = reply->content;
-            traceVerdict(tracePath, turn, "cut off at the token limit inside an edit after " + std::to_string(partialEdit.size()) + " characters: asked to continue it (continuation " + std::to_string(continuations) + ")");
-            std::printf("turn %d: edit cut off, continuing (%d)\n", turn, continuations);
-            continueWith(reply->content, true, "Your reply was cut off at the token limit in the middle of an edit. It ended with:\n```\n" + (partialEdit.size() > 700 ? partialEdit.substr(partialEdit.size() - 700) : partialEdit) + "\n```\nContinue from exactly that point: reply with only the rest (no header, no repetition, no explanation) and finish it.");
+            partialReply = reply->content;
+            traceVerdict(tracePath, turn, "continued an incomplete reply: " + replyBlocks.error);
+            continueWith(reply->content, true, continuationPrompt(partialReply) +
+                                                "\nContinue the open block and finish it with the original closing marker.");
             continue;
         }
-        if (!currentFiles.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos) {
-            // A read request (docs/CANVAS.md (Folded views)): the worker asks for folded lines before editing. Answered in the same conversation; it costs no repair turn.
-            const auto requests = parseReadRequests(reply->content);
+        if (replyBlocks.error.empty() && !replyBlocks.hasEdits()) {
+            const auto& requests = replyBlocks.reads;
             if (!requests.empty()) {
                 std::string answer;
+                std::size_t notFound = 0;
+                const auto project = projectFiles(findHarness(plan->harness), *plan, dir);
                 for (const auto& rq : requests) {
-                    const auto f = currentFiles.find(rq.path);
-                    answer += f == currentFiles.end() ? "=== " + rq.path + ": not one of the files of this item ===\n" : answerRead(rq, f->second, isPythonPath(rq.path));
+                    if (const auto f = currentFiles.find(rq.path); f != currentFiles.end()) { answer += answerRead(rq, f->second); continue; }
+                    bool found = false;
+                    answer += answerProjectRead(rq, project, found);
+                    if (!found) ++notFound;
                 }
                 // Reads are bounded (row 36): two read-only replies are answered without using a turn; from the third each one is a spent turn.
                 ++reads;
                 const bool freeRead = reads <= 2;
                 if (freeRead) ++turnLimit;
-                traceVerdict(tracePath, turn, "read request: " + std::to_string(requests.size()) + " region(s) shown" + (freeRead ? ", no repair turn used" : ", counted as a turn (reads are used up)"));
+                traceVerdict(tracePath, turn, "read request: " + std::to_string(requests.size() - notFound) + " region(s) shown" + (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + (freeRead ? ", no repair turn used" : ", counted as a turn (reads are used up)"));
                 std::printf("turn %d: read request answered (%zu region(s))%s\n", turn, requests.size(), freeRead ? "" : ", turn spent");
                 if (turn == turnLimit) break;
                 continueWith(reply->content, false, answer + (reads >= 2 ? "You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a complete file, not another read." : "Now reply with your edits (or complete files)."));
                 continue;
             }
         }
-        Parsed parsed;
-        std::string cutPath = partialPath;
-        if (!partialPath.empty()) {   // this reply continues the file that was cut off: append it, never rewrite what was written
-            const std::string body = continuationText(partialText, reply->content);
-            parsed.files = carryFiles;
-            parsed.files[partialPath] = partialText + body;
-            if (parsed.files[partialPath].empty() || parsed.files[partialPath].back() != '\n') parsed.files[partialPath].push_back('\n');
-            parsed.fileChars = body.size();
-            std::printf("turn %d: continued %s (%zu more characters)\n", turn, partialPath.c_str(), body.size());
-            partialPath.clear();
-        } else {
-            parsed = parseReply(reply->content, allowed);
-            if (const auto h = reply->content.rfind("=== FILE:"); h != std::string::npos) {
-                const auto e = reply->content.find("===", h + 9);
-                if (e != std::string::npos) { cutPath = reply->content.substr(h + 9, e - h - 9); cutPath.erase(0, cutPath.find_first_not_of(" \t")); cutPath.erase(cutPath.find_last_not_of(" \t\r\n") + 1); }
-            }
-        }
-        if (!currentFiles.empty() && parsed.files.find("") == parsed.files.end()) {   // SEARCH/REPLACE markers inside a file block: the model mixed the two formats; read it as an edit
-            std::string asEdits;
-            for (const auto& [path, text] : parsed.files)
-                if (text.find("<<<<<<< SEARCH") != std::string::npos) asEdits += "=== EDIT: " + path + " ===\n" + text + "\n=== END EDIT ===\n";
-            if (!asEdits.empty()) {
-                std::string conflictError;
-                if (auto merged = applyEdits(asEdits, currentFiles, allowed, conflictError)) {
-                    for (auto it = parsed.files.begin(); it != parsed.files.end();) { if (it->second.find("<<<<<<< SEARCH") != std::string::npos) it = parsed.files.erase(it); else ++it; }
-                    for (const auto& [path, text] : *merged) if (!parsed.files.count(path)) parsed.files[path] = text;
-                    std::printf("turn %d: edit markers inside a file block were read as edits\n", turn);
-                } else parsed.files.clear();   // unusable: falls through to the "no usable files" feedback
-            }
-        }
-        if (parsed.files.empty() && !currentFiles.empty() && reply->content.find("=== EDIT:") != std::string::npos) {
-            if (auto merged = applyReplyText(reply->content, currentFiles, allowed, itemId)) {   // one applier for every edit form (LINES, AFTER, SYMBOL, SEARCH)
-                parsed.files = *merged;
-                parsed.fileChars = reply->content.size();
-                std::printf("turn %d: edits applied to %zu file(s)\n", turn, parsed.files.size());
-            } else {
-                const std::string& editError = merged.error();
-                traceVerdict(tracePath, turn, "the edit could not be applied: " + editError);
-                std::printf("turn %d: edit rejected: %s\n", turn, editError.c_str());
+        std::map<std::string, std::string> files;
+        std::size_t fileChars = 0;
+        if (!replyBlocks.error.empty() || replyBlocks.hasEdits()) {
+            Canvas draft;
+            for (const auto& [path, text] : currentFiles) draft.addFile(path, text);
+            const auto applied = applyReply(draft, replyBlocks, {allowed, itemId, false});
+            if (!applied) {
+                traceVerdict(tracePath, turn, "the reply could not be applied: " + applied.error());
+                std::printf("turn %d: reply rejected: %s\n", turn, applied.error().c_str());
                 if (turn == turnLimit) break;
-                continueWith(reply->content, reply->finishReason == "length", "Your edit could not be applied: " + editError + ". Fix that edit, or reply with the complete files in the === FILE: <path> === form.");
+                continueWith(reply->content, reply->finishReason == "length", "Your reply could not be applied: " + applied.error() + ". " + kFileSyntax);
                 continue;
             }
-        } else if (!parsed.files.empty() && !currentFiles.empty()) {  // a whole-file reply may hold only some of the files: keep the others
-            auto merged = currentFiles;
-            for (const auto& [path, text] : parsed.files) merged[path] = text;
-            parsed.files = std::move(merged);
+            files = draft.files();
+            if (!replyBlocks.transactions.empty() || !replyBlocks.searchEdits.empty())
+                fileChars = reply->content.size();
+            else
+                for (const auto& [path, text] : replyBlocks.wholeFiles) fileChars += text.size();
         }
         totIn += static_cast<double>(reply->promptTokens);
         totOut += static_cast<double>(reply->completionTokens);
         const double totalChars = std::max<double>(1.0, static_cast<double>(reply->content.size() + reply->reasoningChars));  // thinking is overhead, not deliverable
-        lastWork = static_cast<double>(reply->completionTokens) * static_cast<double>(parsed.fileChars) / totalChars;
+        lastWork = static_cast<double>(reply->completionTokens) * static_cast<double>(fileChars) / totalChars;
         if (reply->predictedMs > 0) decodeTps = static_cast<double>(reply->completionTokens) / (reply->predictedMs / 1000.0);
         if (reply->promptMs > 0) prefillTps = static_cast<double>(reply->promptTokens) / (reply->promptMs / 1000.0);
-        lastFinish = reply->finishReason; lastFiles = parsed.files.size(); lastRejected = parsed.rejectedChars;
+        lastFinish = reply->finishReason; lastFiles = files.size(); lastRejected = 0;
         std::printf("turn %d, engine %s: %ld prompt tokens (system %ld, card %ld, feedback %ld), %ld completion tokens, finish=%s, %zu file(s), %zu rejected chars\n",
-                    turn, engine->name.c_str(), reply->promptTokens, tSystem, tCard, tFeedback, reply->completionTokens, reply->finishReason.c_str(), parsed.files.size(), parsed.rejectedChars);
-        if (reply->finishReason == "length" && continuations < 3 && !cutPath.empty() && parsed.files.count(cutPath) && allowed.count(cutPath)) {
-            // Cut off at the token limit in the middle of a file: keep everything written so far and ask for the rest, rather than discarding the reply.
-            ++continuations;
-            partialPath = cutPath;
-            partialText = parsed.files[cutPath];
-            // The text exactly as it was cut: the parser ends every file with a newline, but a reply cut in the middle of a line must be continued on that line.
-            if (!reply->content.empty() && reply->content.back() != '\n' && !partialText.empty() && partialText.back() == '\n') partialText.pop_back();
-            carryFiles = parsed.files;
-            carryFiles.erase(cutPath);
-            const std::string tail = partialText.size() > 700 ? partialText.substr(partialText.size() - 700) : partialText;
-            traceVerdict(tracePath, turn, "cut off at the token limit in " + cutPath + " after " + std::to_string(partialText.size()) + " characters: asked to continue it (continuation " + std::to_string(continuations) + ")");
-            continueWith(reply->content, true, "Your reply was cut off at the token limit in the middle of " + cutPath + ". It ended with:\n```\n" + tail + "\n```\nContinue that file from exactly that point: reply with only the rest of its content (no header, no repetition, no explanation) and finish it.");
-            ++turnLimit;                               // the continuation is an extra turn
-            continue;
-        }
-        if (parsed.files.empty()) {
+                    turn, engine->name.c_str(), reply->promptTokens, tSystem, tCard, tFeedback, reply->completionTokens, reply->finishReason.c_str(), files.size(), lastRejected);
+        if (files.empty()) {
             traceVerdict(tracePath, turn, "no usable files in the reply (finish " + reply->finishReason + ")");
             if (turn == turnLimit) break;
-            continueWith(reply->content, reply->finishReason == "length", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. Reply with the complete content of every file in the required format: === FILE: <path> === ... === END FILE ===");
+            continueWith(reply->content, reply->finishReason == "length", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. " + kFileSyntax);
             continue;
         }
         std::string filesKey;
-        for (const auto& [path, text] : parsed.files) filesKey += path + "\n" + text + "\n";
+        for (const auto& [path, text] : files) filesKey += path + "\n" + text + "\n";
         if (turn > 0 && filesKey == previousFiles) {  // the same files again: another turn would repeat the same mistake, hand the item back to the ladder
             stagnated = true;
             traceVerdict(tracePath, turn, "stagnated: the repair turn returned identical files, so the self-check loop stopped");
@@ -389,9 +344,9 @@ int runLlmAgent(const std::vector<std::string>& args)
         previousFiles = filesKey;
         fs::remove_all(out, ec);
         fs::create_directories(out, ec);
-        for (const auto& [path, text] : parsed.files) if (!writeFile(out / path, text)) { std::fprintf(stderr, "llm-agent: cannot write %s\n", path.c_str()); return 1; }
+        for (const auto& [path, text] : files) if (!writeFile(out / path, text)) { std::fprintf(stderr, "llm-agent: cannot write %s\n", path.c_str()); return 1; }
         haveFiles = true;
-        currentFiles = parsed.files;
+        currentFiles = files;
         const Harness* hs = findHarness(plan->harness);
         if (!hs || !hs->gate) break;
         const int rc = hs->gate({"--workflow-dir", dir.string(), "--item", itemId, "--attempt", std::to_string(attempt), "--no-publish", "1"});
@@ -420,6 +375,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     events::metric("agent.stagnated", stagnated ? 1.0 : 0.0);
     events::metric("agent.concerns", static_cast<double>(concernCount));
     if (decodeTps > 0) events::metric("engine.decode_tps", decodeTps);
+    if (engine->leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (prefillTps > 0) events::metric("engine.prefill_tps", prefillTps);
     if (const Harness* hs = findHarness(plan->harness); hs && hs->scaffoldBytes) events::metric("harness.bytes", static_cast<double>(hs->scaffoldBytes()));
     std::printf("done after %d turn(s): %sself-check %s, finish=%s, %zu file(s), %zu rejected chars\n", turns, stagnated ? "stagnated, " : "", verified ? "passed" : "not passed", lastFinish.c_str(), lastFiles, lastRejected);
@@ -432,7 +388,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     {
         const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
         std::ostringstream m;
-        m << "{\"treatment\":\"" << treatment << "\",\"stance\":\"" << stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << engine->name << "\",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut
+        m << "{\"treatment\":\"" << treatment << "\",\"stance\":\"" << stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << engine->name << "\",\"offMachine\":" << (engine->leavesMachine() ? "true" : "false") << ",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut
           << ",\"tokensWork\":" << static_cast<long>(lastWork) << ",\"turns\":" << turns << ",\"selfcheck\":" << (verified ? "true" : "false") << ",\"seconds\":" << secs << "}";
         writeFile(attemptDir / "agent.json", m.str());
     }

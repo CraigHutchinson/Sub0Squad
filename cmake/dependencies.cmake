@@ -1,31 +1,33 @@
-# Sub0 family libraries via CPM, each pinned to an exact revision for reproducible builds (CI, fresh machines).
+# Dependencies via CPM. During development the Sub0 libraries and Version.cmake follow their default branch (owner, 2026-12-01, and for Sub0Canvas too from
+# 2026-12-02), so every fresh build verifies against the latest; a release pins tags. The Sub0 entries are NO_CACHE: CPM_SOURCE_CACHE would keep the first
+# download of a branch for good (CI restores that cache between runs). Third-party code stays on an exact revision.
 # For local development CPM honours CPM_<NAME>_SOURCE: when set, the package is taken from that directory and the pin is
 # ignored (the Sub0 dev machine sets these for every checkout under the GitHub folder; see docs/DEV_SETUP.md).
 # CPM prints "Using local source" when an override is in effect.
 include_guard(GLOBAL)
 include(${CMAKE_CURRENT_LIST_DIR}/get_cpm.cmake)
 
-# Sub0Pipeline: C++23 DAG job scheduler (deferred completion, cancellation, remote sub-graphs). Pinned to the head of its
-# default branch as of 2026-11-09 (committed 2026-10-21). Remote sub-graphs stay OFF until milestone M1 needs them.
+# Sub0Pipeline: C++23 DAG job scheduler (deferred completion, cancellation, remote sub-graphs). Remote sub-graphs stay OFF until milestone M1 needs them.
 CPMAddPackage(NAME Sub0Pipeline
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Pipeline.git
-  GIT_TAG 3d11ffebe7ce4dc99eb7d5fc96412dd1c7d321fd
+  GIT_TAG main
+  NO_CACHE TRUE
   OPTIONS "SUB0PIPELINE_BUILD_TESTING OFF" "SUB0PIPELINE_BUILD_EXAMPLES OFF" "SUB0PIPELINE_BUILD_BENCHMARKS OFF"
           "SUB0PIPELINE_BUILD_REMOTE OFF")
 
-# Sub0Pub: typed publish/subscribe (v2.0.0-alpha, CI-tested, not field-tested). Pinned to the head of its default branch
-# as of 2026-11-09 (committed 2026-10-09).
+# Sub0Pub: typed publish/subscribe (v2.0.0-alpha, CI-tested, not field-tested).
 CPMAddPackage(NAME Sub0Pub
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Pub.git
-  GIT_TAG 504d772ecd8da6f22a22a26dd78ae3cb61c97868
+  GIT_TAG main
+  NO_CACHE TRUE
   OPTIONS "SUB0PUB_BUILD_TESTING OFF" "SUB0PUB_BUILD_EXAMPLES OFF")
 
 # Sub0Perf: the family's performance tooling (sub0perf: calibrated interleaved benchmark rounds, per-host baselines, the measuring
 # lock, pre-push gate; docs/PERFORMANCE.md there). It moved out of Sub0Math (ADR 0004 in CraigHutchinson/.github).
-# Pinned to the v0.4.0 tag commit (2026-11-25).
 CPMAddPackage(NAME Sub0Perf
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Perf.git
-  GIT_TAG af5953411488674d8f9b85e9ce8687510203c0ac
+  GIT_TAG main
+  NO_CACHE TRUE
   DOWNLOAD_ONLY YES)
 # Off by default in this project: no git hooks installed and no benchmark run after every build; run the targets deliberately
 # (cmake --build <dir> --target Sub0Squad_Bench_check) and enable the hooks only when ready (docs/DEV_SETUP.md).
@@ -34,10 +36,11 @@ set(SUB0PERF_GIT_HOOKS OFF CACHE BOOL "")
 include("${Sub0Perf_SOURCE_DIR}/cmake/Sub0Perf.cmake")
 
 # Sub0Platform: the operating-system layer of the Sub0 C++ projects (cpp/README.md there). It is the layer below Sub0Squad's kernel
-# (docs/COMPONENTS.md): only it includes operating-system headers. The job host guard uses the ADR 0005 lease introduced by this pin.
+# (docs/COMPONENTS.md): only it includes operating-system headers. Its own tests are off here.
 CPMAddPackage(NAME Sub0Platform
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Platform.git
-  GIT_TAG 2823cf3e2cbd9f702dc2b7e988a58756e57c1ba9
+  GIT_TAG main
+  NO_CACHE TRUE
   SOURCE_SUBDIR cpp
   OPTIONS "SUB0PLATFORM_BUILD_TESTS OFF" "SUB0PLATFORM_INSTALL OFF")
 
@@ -50,14 +53,15 @@ CPMAddPackage(NAME simdjson
   OPTIONS "SIMDJSON_DEVELOPER_MODE OFF")
 
 # Sub0Canvas: the canvas tooling (folded views, edits, the revisioned canvas, stable block ids and layers; its docs/INTEGRATION.md), split out of this
-# repository on 2026-11-17 so it can serve other consumers. Sub0Squad is its first. Pinned to the v0.3.0 release (turn control and the reply applier live there, adopted 2026-11-23); changes to that code are made there first, then
-# the pin is bumped here (test_blocks' recorded replies exercise it, so they run against every new pin). It reuses the simdjson target above.
+# repository on 2026-11-17 so it can serve other consumers. Sub0Squad is its first. Turn control and the reply applier live there; changes to that code are made there first
+# (test_blocks' recorded replies exercise it, so they run against every new revision). It reuses the simdjson target above.
 CPMAddPackage(NAME Sub0Canvas
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Canvas.git
-  GIT_TAG v0.3.0
+  GIT_TAG main
+  NO_CACHE TRUE
   OPTIONS "SUB0CANVAS_BUILD_TESTING OFF")
 
-# Version.cmake (BareCpper org, same author): git describe -> version fields and a generated header, refreshed every configure. Pinned to the v0.4 tag.
+# Version.cmake (BareCpper org, same author): git describe -> version fields and a generated header, refreshed every configure.
 # Provides version::version and Version.hpp: sub0squad::version::version_sha / version_full (…-dirty when the tree has changes).
 set(VERSION_OUT_DIR "${CMAKE_BINARY_DIR}/generated/sub0squad")
 set(VERSION_FALLBACK "0.0.0")
@@ -70,7 +74,7 @@ set(VERSION_NAMESPACE "sub0squad::version")
 # eats the `^` of `git rev-parse HEAD^0` and a fresh clone (an empty CPM cache, as in CI) fails on Windows.
 CPMAddPackage(NAME Version.cmake
   GIT_REPOSITORY https://github.com/BareCpper/Version.cmake.git
-  GIT_TAG c9e67af0aec3588912b760b45dca3ff217a62f59
+  GIT_TAG master
   DOWNLOAD_ONLY YES)
 if(CMAKE_HOST_WIN32)
   set(GIT_EXECUTABLE "${CMAKE_CURRENT_LIST_DIR}/git-semver.cmd")   # CMake cannot run a shell script on Windows

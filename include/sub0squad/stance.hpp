@@ -2,9 +2,10 @@
 /// @file stance.hpp
 /// How a worker is told what it is, and the one channel it has to object (docs/PROMPTS.md, docs/EXPERIMENTS.md E1).
 ///
-/// The STANCE is the part of a worker's system block that says who the worker is and what standing it has. Two are defined, so they can be compared
+/// The STANCE is the part of a worker's system block that says who the worker is and what standing it has. Three are defined, so they can be compared
 /// on the same seeds:
-/// * `baseline`: the wording every real run so far used ("the tester on a small software squad ... implement the contract so the provided tests pass").
+/// * `baseline` (the default): "the tester on a small software squad ... implement the contract so the provided tests pass", and how to push back.
+/// * `closed`: the baseline wording of every run up to 2026-12-01, with no way to object stated (the A/B arm for the line above).
 /// * `specialist`: the worker owns a dedicated, specialised assignment; it is the expert for that piece and is trusted to decide how; the card and the
 ///   provided tests are claims by other specialists to be checked, not orders; it may contest them, ask, and propose to delegate what is not its own.
 ///
@@ -16,7 +17,7 @@
 /// === END CONCERN ===
 /// ```
 /// Concerns are taken out of a reply before the reply is parsed (so they never count as stray prose or break an edit) and recorded with the attempt.
-/// Concerns are read under every stance; only `specialist` tells the worker the block exists.
+/// Concerns are read under every stance; every stance but `closed` tells the worker the block exists.
 
 #include <filesystem>
 #include <string>
@@ -32,10 +33,10 @@ namespace sub0squad {
 /// canvas executor), or one function of a shared file (fork sections).
 enum class WorkerShape { files, canvas, section };
 
-/// The stance paragraph of a worker's system block, persona last. For `baseline` this is exactly the text used before stances existed.
+/// The stance paragraph of a worker's system block, persona last. For `closed` this is exactly the text used before stances existed.
 [[nodiscard]] std::string stanceText(std::string_view stance, std::string_view persona, WorkerShape shape);
 
-/// The one-paragraph description of the CONCERN block (form, kinds, what happens to it). Part of `specialist`'s text; empty for `baseline`.
+/// The one-paragraph description of the CONCERN block (form, kinds, what happens to it). Part of every stance's text but `closed`'s.
 [[nodiscard]] std::string concernSyntax(std::string_view stance);
 
 /// One concern a worker raised.
@@ -55,8 +56,14 @@ struct Concern
 /// Appends `concerns` to `concerns.md` in `attemptDir` (who raised them and on which turn). Returns false when the file cannot be written.
 bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view who, int turn, const std::vector<Concern>& concerns);
 
-/// What a worker is told after a reply that held concerns and no work: they are recorded for the owner of what was questioned; nobody answers during
-/// this attempt; do the work as well as it can be done, and keep code that is right even where an expectation was questioned.
+/// Concerns as a job's result: `{"concerns":[{"kind":..,"text":..}]}`, the first four, each text clipped, so it fits an exit record.
+[[nodiscard]] std::string concernsResult(const std::vector<Concern>& concerns);
+
+/// Writes `concernsResult` to the running job's `result.json` (SUB0SQUAD_RUN_DIR; nothing outside a job or with no concerns). The shim carries it into the
+/// journal with the job's end, where the workflow engine reads it.
+void publishConcerns(const std::vector<Concern>& concerns);
+
+/// What a worker is told after a reply that held concerns and no work: they are recorded with the attempt; nobody answers during it; do the work as well as it can be done, and keep code that is right even where an expectation was questioned.
 [[nodiscard]] std::string concernAcknowledgement(const std::vector<Concern>& concerns);
 
 }  // namespace sub0squad

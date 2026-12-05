@@ -71,6 +71,7 @@ struct Sim
                     break;
                 }
                 case WorkflowAction::Kind::raiseRequest: { RequestRecord r = a.request; r.id = "r-" + std::to_string(wfs.find("w-000001")->requests.size() + 1); feed("workflowRequestRaised", wfbody::requestRaised("w-000001", r)); break; }
+                case WorkflowAction::Kind::answerRequest: feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", a.request.id, a.request.answer, "", "planner")); break;
                 case WorkflowAction::Kind::sendDown: feed("workflowDecision", wfbody::decision("w-000001", "d2", 1, "disputed", "local", "{}")); break;  // the daemon picks the part; here always d2
                 case WorkflowAction::Kind::amendPlan: {
                     auto merged = Plan::amended(*wfs.find("w-000001")->plan, a.item, fragment);

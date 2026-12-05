@@ -18,6 +18,7 @@
 #include "json_util.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/contract.hpp"
+#include "sub0squad/doc_layers.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/mends.hpp"
@@ -31,6 +32,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -76,20 +78,17 @@ bool namesWord(const std::string& text, const std::string& word)
 std::string leaf(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
 std::string trimmed(const std::string& l) { const auto a = l.find_first_not_of(" \t"); return a == std::string::npos ? std::string{} : l.substr(a, l.find_last_not_of(" \t") - a + 1); }
 
-/// The function-like region `symbol` names: the one of exactly that name; else one whose qualified name ends with it (`Parser::parse` in
-/// `calc::Parser::parse`); else, for an unqualified symbol, the first whose last name is it. A member and a free function may share a last name (row 71).
+/// The uniquely named region, with exact names taking precedence over qualified suffixes.
 const FoldRegion* regionOf(const std::vector<FoldRegion>& regions, const std::string& symbol)
 {
-    for (const auto& r : regions) if (r.name == symbol) return &r;
-    for (const auto& r : regions) if (r.name.size() > symbol.size() + 2 && r.name.compare(r.name.size() - symbol.size() - 2, 2, "::") == 0 && r.name.compare(r.name.size() - symbol.size(), symbol.size(), symbol) == 0) return &r;
-    if (symbol.find(':') == std::string::npos) for (const auto& r : regions) if (leaf(r.name) == symbol) return &r;
-    return nullptr;
+    const auto matches = matchingFoldRegions(regions, symbol);
+    return matches.size() == 1 ? matches.front() : nullptr;
 }
 
 /// The lines of the region `symbol` names in `text` ("" when there is none).
 std::string functionText(const std::string& text, const std::string& path, const std::string& symbol)
 {
-    const auto regions = foldRegions(text, isPythonPath(path), true);
+    const auto regions = foldRegionsFor(path, text, true);
     const FoldRegion* r = regionOf(regions, symbol);
     if (!r) return {};
     const auto v = linesOf(text);
@@ -102,7 +101,7 @@ std::string forkSystemBlock(const std::string& persona, const std::string& brief
 {
     std::string s = "You write ONE function of a file that several workers are writing at the same time. You are shown the file with line numbers (`N| text`; the numbers are not "
                     "part of the file): every function is declared, and a function that is not written yet has a body that only raises `not implemented: <name>`. ";
-    s += stance == "specialist" ? "Reply with exactly one edit block (a CONCERN block, described below, may come before it) and nothing else (no explanations, no markdown fences):\n"
+    s += stance != "closed" ? "Reply with exactly one edit block (a CONCERN block, described below, may come before it) and nothing else (no explanations, no markdown fences):\n"
                                 : "Reply with exactly one block and nothing else (no explanations, no markdown fences):\n";
     s += "=== EDIT: <path> SYMBOL <function name> ===\n<your function: its declaration, then its body>\n=== END EDIT ===\n"
          "Rules. The declaration is fixed: the harness keeps the one in the file whatever you write, so do not change the name, the parameters or the return type. "
@@ -125,29 +124,41 @@ const char* const kPrimerAsk =
     "Example (C++):\n=== SKELETON: src/shapes.cpp ===\n#include \"shapes.hpp\"\n#include <cmath>\n\nnamespace shapes {\n\n@@ static double square(double x)\n@@ double circleArea(double radius)\n@@ double hypotenuse(double a, double b)\n\n}  // namespace shapes\n=== END SKELETON ===\n"
     "Example (Python):\n=== SKELETON: shapes/core.py ===\nimport math\n\n\nclass Circle:\n    def __init__(self, radius):\n        self.radius = radius\n\n    @@ def area(self)\n    @@ def scaled(self, factor)\n\n\n@@ def hypotenuse(a, b)\n=== END SKELETON ===\n";
 
-/// The files of a skeleton reply: `=== SKELETON: path ===` blocks (a `=== FILE: path ===` block is read the same way), each up to its END line or the next block.
+/// Parse skeleton declarations. FILE alternatives use the same framing as all other workers.
 std::map<std::string, std::string> parseSkeletonReply(const std::string& reply, const std::set<std::string>& allowed)
 {
     std::map<std::string, std::string> files;
     std::istringstream in(reply);
     std::string path, body;
-    const auto close = [&] { if (!path.empty() && allowed.count(path) && !body.empty()) files[path] = body; path.clear(); body.clear(); };
+    bool began = false;
     for (std::string line; std::getline(in, line);) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        const bool head = line.rfind("=== SKELETON:", 0) == 0 || line.rfind("=== FILE:", 0) == 0;
-        if (head) {
-            close();
-            path = line.substr(line.find(':') + 1);
-            if (const auto e = path.rfind("==="); e != std::string::npos) path.erase(e);
-            path = trimmed(path);
-            continue;
+        if (line.ends_with('\r')) line.pop_back();
+        if (line.starts_with("=== FILE:") && !began) {
+            auto parsed = parseCanvasReply(reply);
+            if (!parsed.error.empty() || !parsed.transactions.empty() || !parsed.searchEdits.empty() || !parsed.reads.empty())
+                return {};
+            if (std::ranges::any_of(parsed.wholeFiles, [&](const auto& file) { return !allowed.contains(file.first); }))
+                return {};
+            return std::move(parsed.wholeFiles);
         }
-        if (line.rfind("=== END", 0) == 0) { close(); continue; }
-        if (path.empty() || line.rfind("```", 0) == 0) continue;
-        body += line + "\n";
+        if (line.starts_with("=== SKELETON:")) {
+            if (!path.empty() || line.size() < 16 || !line.ends_with("===")) return {};
+            path = trimmed(line.substr(13, line.size() - 16));
+            if (path.empty() || !allowed.contains(path) || files.contains(path)) return {};
+            began = true;
+        } else if (line == "=== END SKELETON ===") {
+            if (path.empty() || body.empty()) return {};
+            files.emplace(std::move(path), std::move(body));
+            path.clear();
+            body.clear();
+        } else if (line.starts_with("=== FILE:") || line.starts_with("=== EDIT:") ||
+                   line.starts_with("=== READ:") || line.starts_with("=== END ")) {
+            return {};
+        } else if (!path.empty() && !line.starts_with("```")) {
+            body += line + "\n";
+        }
     }
-    close();
-    return files;
+    return path.empty() ? std::move(files) : std::map<std::string, std::string>{};
 }
 
 /// The lines `from..to` (1-based, inclusive) of `text`, numbered as the views are.
@@ -191,7 +202,10 @@ std::string applySectionSignature(const std::string& textIn, const std::string& 
         }
         return out;
     }
-    const bool script = path.size() > 3 && (path.compare(path.size() - 3, 3, ".js") == 0 || path.compare(path.size() - 4, 4, ".mjs") == 0);
+    // a page's inline script is script (the C++ layout put each function's brace on its own line, a language-by-extension fault like the skeleton's)
+    const auto dot = path.rfind('.');
+    const std::string ext = dot == std::string::npos ? std::string{} : path.substr(dot);
+    const bool script = ext == ".js" || ext == ".mjs" || ext == ".cjs" || ext == ".html" || ext == ".htm";
     const auto brace = text.find('{');
     // Whether what precedes the first brace is the model's own declaration (it holds a parameter list); if not, the reply is a body alone.
     const bool declared = brace != std::string::npos && text.substr(0, brace).find('(') != std::string::npos;
@@ -209,6 +223,33 @@ std::string applySectionSignature(const std::string& textIn, const std::string& 
     }
     std::string body = declared ? text.substr(brace) : (brace != std::string::npos && trimmed(text.substr(0, brace)).empty() ? text.substr(brace) : "{\n" + text + "\n" + indent + "}");
     return script ? indent + signature + " " + body + "\n" : indent + signature + "\n" + indent + body + "\n";
+}
+
+std::string pagePrimerNote(const std::set<std::string>& files)
+{
+    const bool page = std::ranges::any_of(files, [](const std::string& f) { return f.ends_with(".html") || f.ends_with(".htm"); });
+    if (!page) return {};
+    return "\nA page (.html, .htm) is written in this skeleton IN FULL except its script's functions: write the whole markup, and the whole `<style>` with real CSS rules "
+           "(layout, spacing, colours, fonts, the look of every control), not a comment or a placeholder; nobody writes them afterwards. Only the functions of the page's "
+           "`<script>` are `@@` lines, indented as the script's other lines.\n"
+           "Example (page):\n=== SKELETON: index.html ===\n<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Counter</title>\n<style>\nbody { font-family: sans-serif; margin: 2rem; }\n#count { font-size: 2rem; }\nbutton { padding: 0.4rem 0.8rem; }\n</style>\n</head>\n<body>\n<p id=\"count\">0</p>\n<button id=\"inc\">+1</button>\n<script>\nlet count = 0;\n@@ function render()\n@@ function increment()\n</script>\n</body>\n</html>\n=== END SKELETON ===\n";
+}
+
+bool committedTextPresent(const std::string& fileText, const std::string& committed)
+{
+    // Lines without their indentation and trailing space, blank edges dropped; the committed block must appear as a run of consecutive lines.
+    const auto normal = [](const std::string& text) {
+        std::vector<std::string> out;
+        for (const auto& l : linesOf(text)) out.push_back(trimmed(l.ends_with('\r') ? l.substr(0, l.size() - 1) : l));
+        while (!out.empty() && out.back().empty()) out.pop_back();
+        std::size_t first = 0;
+        while (first < out.size() && out[first].empty()) ++first;
+        out.erase(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(first));
+        return out;
+    };
+    const auto file = normal(fileText), want = normal(committed);
+    if (want.empty()) return true;
+    return std::search(file.begin(), file.end(), want.begin(), want.end()) != file.end();
 }
 
 std::map<std::string, std::string> sectionsOwningFailure(const std::string& gateText, const std::vector<std::pair<std::string, std::string>>& sections)
@@ -307,8 +348,8 @@ std::string ForkResult::toJson() const
     int progressTurns = 0, thrashTurns = 0, concerns = 0;
     for (const auto& s : sections) { progressTurns += s.progress; thrashTurns += s.thrash; concerns += s.concerns; }
     json::Writer w;
-    w.beginObject().kvBool("passed", passed).kv("exitCode", exitCode).kv("failure", failure).kv("resumedFrom", resumedFrom).kv("width", width).kv("widthReason", widthReason).kvBool("shed", shed)
-        .kvBool("budgetSpent", budgetSpent).kv("budgetSec", budgetSec).kv("skeletonTries", skeletonTries).kv("rounds", rounds).kv("targeted", targeted).kv("mechanicalMends", mechanicalMends).kv("contractSections", contractSections).kv("memberSections", memberSections).kv("routedByMessage", routedByMessage)
+    w.beginObject().kvBool("passed", passed).kvBool("offMachine", offMachine).kv("exitCode", exitCode).kv("failure", failure).kv("resumedFrom", resumedFrom).kv("width", width).kv("widthReason", widthReason).kvBool("shed", shed)
+        .kvBool("budgetSpent", budgetSpent).kv("budgetSec", budgetSec).kv("skeletonTries", skeletonTries).kv("skeletonFinishes", joined(skeletonFinishes)).kv("rounds", rounds).kv("targeted", targeted).kv("mechanicalMends", mechanicalMends).kv("contractSections", contractSections).kv("memberSections", memberSections).kv("routedByMessage", routedByMessage)
         .kv("testsTotal", testsTotal).kv("testsFailed", testsFailed).kvBool("nearPass", nearPass).kv("reverted", reverted)
         .kv("conflicts", conflicts).kv("lostEdits", lostEdits).kv("refused", refused).kv("progressTurns", progressTurns).kv("thrashTurns", thrashTurns).kv("concerns", concerns)
         .kv("skeletonTokens", static_cast<std::int64_t>(skeletonTokens)).kv("sectionTokens", static_cast<std::int64_t>(sectionTokens)).kv("integrationTokens", static_cast<std::int64_t>(integrationTokens))
@@ -367,6 +408,7 @@ Earlier readEarlier(const fs::path& forkJson)
 ForkResult runCanvasFork(const ForkOptions& o)
 {
     ForkResult res;
+    res.offMachine = o.engine.leavesMachine();
     const auto t0 = Clock::now();
     auto plan = Plan::fromJson(slurp(o.dir / "plan.json"));
     if (!plan || !plan->find(o.itemId)) { res.exitCode = 2; res.failure = "skeleton"; res.error = "cannot load the plan or the item"; return res; }
@@ -380,9 +422,16 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const std::set<std::string> allowed(item.files.begin(), item.files.end());
     long testCount = 0;
     const std::string card = buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount);
-    const ChatFn chat = o.chat ? o.chat : ChatFn{[](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) { return chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard); }};
+    // Every engine call of the attempt, whichever section makes it, leaves one record in calls.ndjson (backbone review D3). Sections run at once, so the number is atomic.
+    const ChatFn rawChat = o.chat ? o.chat : ChatFn{[](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) { return chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard); }};
+    const auto callNumber = std::make_shared<std::atomic<int>>(0);
+    const ChatFn chat = [rawChat, callNumber, attemptDir](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
+        auto reply = rawChat(e, m, maxTokens, timeoutSec, guard);
+        if (reply) recordCall(attemptDir, ++*callNumber, e.name, *reply);
+        return reply;
+    };
     // Several requests run at once, so none is pinned to the job's one lease slot: pinned, they queue behind each other (docs/INTERVENTIONS.md row 47).
-    const auto seeded = [&](const std::string& label) { EngineProfile e = o.engine; e.slot = EngineProfile::kAnySlot; e.seed = turnSeed(o.engine.seed, o.itemId + "#" + std::to_string(o.attempt) + "#" + label); return e; };
+    const auto seeded = [&](const std::string& label) { EngineProfile e = o.engine; e.slot = EngineProfile::kAnySlot; e.seed = turnSeed(o.engine.seed, o.itemId + "#" + std::to_string(o.attempt) + "#" + label); e.label = label; return e; };
 
     Canvas canvas;
     std::mutex mu;                                   // guards the canvas and the result counters
@@ -448,8 +497,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
         ForkSection s;
         s.name = name; s.file = path; s.symbol = name; s.brief = brief;
         const auto v = linesOf(canvas.text(path));
-        const auto regions = foldRegions(canvas.text(path), isPythonPath(path), true);
-        if (const FoldRegion* r = regionOf(regions, name)) { const std::string& decl = v[static_cast<std::size_t>(r->first) - 1]; s.indent = decl.substr(0, decl.find_first_not_of(" \t")); s.signature = trimmed(decl); s.symbol = r->name; }
+        const auto regions = foldRegionsFor(path, canvas.text(path), true);
+        if (const FoldRegion* r = regionOf(regions, name)) { const std::string& decl = v[static_cast<std::size_t>(r->first) - 1]; s.indent = decl.substr(0, decl.find_first_not_of(" \t")); s.signature = declarationOfLine(decl); s.symbol = r->name; }
         while (!s.signature.empty() && (s.signature.back() == '{' || s.signature.back() == ':' || s.signature.back() == ' ')) s.signature.pop_back();
         res.sections.erase(std::remove_if(res.sections.begin(), res.sections.end(), [&](const ForkSection& e) { return e.file == path && (e.symbol == s.symbol || e.name == name); }), res.sections.end());
         res.sections.push_back(std::move(s));
@@ -497,12 +546,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
         // Sections an earlier assembly removed because nobody called them: with a new caller they may be needed, so their last committed text comes back
         // (from the canvas history the attempt kept); assembly removes them again if they are still uncalled.
         std::vector<std::string> restored;
-        std::string flat = path;
-        for (char& c : flat) if (c == '/') c = '_';
         for (auto& s : res.sections) {
             if (!s.removed || s.file != path) continue;
             for (int rev = 400; rev >= 1; --rev) {
-                const std::string old = slurp(before / "canvas" / (flat + ".r" + std::to_string(rev)));
+                const std::string old = slurp(before / "canvas" / revisionFileName(path, rev));
                 if (old.empty()) continue;
                 const std::string fn = functionText(old, path, s.symbol);
                 if (fn.empty() || fn.find("not implemented: " + s.name) != std::string::npos) continue;
@@ -560,11 +607,12 @@ ForkResult runCanvasFork(const ForkOptions& o)
         if (o.contractSections)
             for (const auto& [path, fns] : contract) for (const auto& f : fns) contractNote += "  " + path + ": " + f.signature + "\n";
         if (!contractNote.empty()) contractNote = "\nThe harness itself declares these contract functions as sections, with exactly these signatures (you may place their `@@` line; you need not):\n" + contractNote + "Declare the HELPER functions they need.\n";
-        std::vector<ChatMessage> primer = {{"system", primerSystem}, {"user", card + kPrimerAsk + contractNote}};
+        std::vector<ChatMessage> primer = {{"system", primerSystem}, {"user", card + kPrimerAsk + pagePrimerNote(allowed) + contractNote}};
         const fs::path primerTrace = attemptDir / "conversation-skeleton.md";
         // The bound is on the skeleton's TEXT. With thinking on, the reasoning counts against the same max_tokens: the 35B run of 2026-11-17 spent all
         // 1,500 on reasoning twice (finish `length`, no skeleton), so the `think` strategy needed room for the visible declaration.
-        const int skeletonTokens = o.engine.thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : std::min(o.maxTokens, o.skeletonMaxTokens);
+        // No limit of its own: a constant of 1,500 cut the index page's outline off in four attempts of the local2 run (the model spent most of it reasoning).
+        const int skeletonTokens = o.engine.thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens;
         traceBegin(primerTrace, "Skeleton session of " + o.itemId, o.engine, skeletonTokens);
         for (int tryNo = 0; tryNo < 2; ++tryNo) {
             if (remainingSec() <= 0) { res.budgetSpent = true; res.error = "the attempt's wall budget (" + std::to_string(budget.load()) + " s) was spent before a skeleton was accepted"; return finish(2, "budget"); }
@@ -575,6 +623,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             auto r = chat(seeded("skeleton" + std::to_string(tryNo)), primer, skeletonTokens, remainingSec(), tooLong);
             if (!r) { res.error = "the skeleton call failed: " + r.error(); return finish(2, remainingSec() <= 0 ? "budget" : "skeleton"); }
             traceReply(primerTrace, tryNo, *r);
+            res.skeletonFinishes.push_back(r->finishReason);
             res.skeletonTokens += r->promptTokens + r->completionTokens;
             res.promptTokens += r->promptTokens; res.completionTokens += r->completionTokens;
             std::string bad;
@@ -584,8 +633,9 @@ ForkResult runCanvasFork(const ForkOptions& o)
             else {
                 const auto declared = parseSkeletonReply(r->content, allowed);
                 if (declared.empty()) bad = "the reply held no === SKELETON: <path> === block for the files to write";
-                for (const auto& [path, modelText] : declared) {
+                for (const auto& [path, rawText] : declared) {
                     if (!bad.empty()) break;
+                    const std::string modelText = withoutForwardDeclarations(rawText, path);   // a script has no forward declarations (local2's page failed to parse on them)
                     // The contract first (row 59): each contract function is declared with the contract's signature, whether or not the model listed it.
                     const auto fns = o.contractSections && contract.count(path) ? contract.at(path) : std::vector<ContractFunction>{};
                     const std::string withContract = fns.empty() ? modelText : withContractDeclarations(modelText, path, fns);
@@ -612,13 +662,13 @@ ForkResult runCanvasFork(const ForkOptions& o)
             events::note("skeleton refused: " + bad.substr(0, 120));
             if (tryNo == 1) { res.error = "no usable skeleton: " + bad; return finish(2, "skeleton"); }
             primer.push_back({"assistant", "[your previous reply is not repeated here]"});
-            primer.push_back({"user", "That reply cannot be used: " + clip(bad, 1200) + "\nReply again with the structure only." + kPrimerAsk});
+            primer.push_back({"user", "That reply cannot be used: " + clip(bad, 1200) + "\nReply again with the structure only." + kPrimerAsk + pagePrimerNote(allowed)});
         }
         // The sections: every stub marker inside a named function, with the declaration the skeleton gives it.
         for (const auto& path : canvas.paths()) {
             const std::string& text = canvas.text(path);
             const auto v = linesOf(text);
-            const auto regions = foldRegions(text, isPythonPath(path), true);
+            const auto regions = foldRegionsFor(path, text, true);
             for (std::size_t i = 0; i < v.size(); ++i) {
                 const auto m = v[i].find("not implemented:");
                 if (m == std::string::npos) continue;
@@ -633,8 +683,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 s.name = name; s.file = path; s.symbol = reg->name;
                 const std::string& decl = v[static_cast<std::size_t>(reg->first) - 1];
                 s.indent = decl.substr(0, decl.find_first_not_of(" \t"));
-                s.signature = trimmed(decl);
-                while (!s.signature.empty() && (s.signature.back() == '{' || s.signature.back() == ':' || s.signature.back() == ' ')) s.signature.pop_back();
+                s.signature = declarationOfLine(decl);
                 res.sections.push_back(std::move(s));
             }
         }
@@ -671,7 +720,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         return false;
     };
     const auto sectionAt = [&](const std::string& file, int line) -> ForkSection* {
-        const auto regions = foldRegions(canvas.text(file), isPythonPath(file), true);
+        const auto regions = foldRegionsFor(file, canvas.text(file), true);
         for (const auto& r : regions) {
             if (line < r.first || line > r.bodyTo) continue;
             for (auto& s : res.sections) if (s.file == file && !s.removed && regionOf(regions, s.symbol) == &r) return &s;
@@ -724,7 +773,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 written = r->content;
                 if (written.rfind("```", 0) == 0) { const auto nl = written.find('\n'); written = nl == std::string::npos ? "" : written.substr(nl + 1); }
                 if (const auto fence = written.rfind("```"); fence != std::string::npos && written.find_first_not_of(" \t\r\n", fence + 3) == std::string::npos) written.erase(fence);
-                if (trimmed(written).empty() || written.find("=== READ:") != std::string::npos)
+                if (trimmed(written).empty() || !cr.reads.empty())
                     refusal = (concerns.empty() || !trimmed(written).empty() ? std::string{} : concernAcknowledgement(concerns)) + "the reply held no === EDIT: " + s.file + " SYMBOL " + s.symbol + " === block";
             } else if (refusal.empty()) {
                 if (!cr.wholeFiles.empty() || !cr.searchEdits.empty()) refusal = "you own only `" + s.symbol + "`: reply with one === EDIT: " + s.file + " SYMBOL " + s.symbol + " === block, not a file or a search edit";
@@ -757,7 +806,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     const auto found = compileFindings(bad, s.file);
                     std::string mine;
                     int from = 0, to = 0;
-                    const auto scratchRegions = foldRegions(scratch.text(s.file), isPythonPath(s.file), true);
+                    const auto scratchRegions = foldRegionsFor(s.file, scratch.text(s.file), true);
                     if (const FoldRegion* reg = regionOf(scratchRegions, s.symbol)) { from = reg->first; to = reg->bodyTo; }
                     for (const auto& f : found) if (f.line >= from && f.line <= to) mine += f.text;
                     const bool blocked = !bad.empty() && (found.empty() || !mine.empty() || from == 0);
@@ -866,7 +915,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         std::string list;
         for (const auto& x : res.sections) if (!x.removed) list += "- " + x.name + " (" + x.file + ")\n";
         std::string view = card + "\nThe file as it stands:\n";
-        for (const auto& path : canvas.paths()) view += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ") ===\n" + foldedView(canvas.text(path), isPythonPath(path), {}, 1u << 30) + "=== END CANVAS ===\n";
+        for (const auto& path : canvas.paths()) view += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ") ===\n" + foldedViewFor(path, canvas.text(path), {}, 1u << 30) + "=== END CANVAS ===\n";
         return view + "The functions being written, each by one worker:\n" + list;
     };
 
@@ -903,9 +952,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
             // No edit may be lost in the merge: every committed function is in the merged text.
             for (const auto& s : res.sections) {
                 if (!s.committed || s.removed) continue;
-                std::string want = committedText[s.name];
-                while (!want.empty() && (want.back() == '\n' || want.back() == '\r')) want.pop_back();
-                if (canvas.text(s.file).find(want) == std::string::npos) ++res.lostEdits;
+                if (!committedTextPresent(canvas.text(s.file), committedText[s.name])) {
+                    ++res.lostEdits;
+                    std::printf("section %s: LOST: its committed function is not in %s after the merge\n", s.name.c_str(), s.file.c_str());   // named, so it is told from a false alarm
+                }
             }
             for (const auto& s : res.sections) std::printf("section %s: %ld prompt, %ld completion tokens, %d call(s), %s\n", s.name.c_str(), s.promptTokens, s.completionTokens, s.calls, unwritten(s) ? "NOT written" : "committed");
         }
@@ -927,7 +977,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     if (!f.unusedFunction) continue;
                     const std::string& text = canvas.text(path);
                     const FoldRegion* reg = nullptr;
-                    const auto regions = foldRegions(text, isPythonPath(path), true);
+                    const auto regions = foldRegionsFor(path, text, true);
                     for (const auto& r : regions) if (f.line >= r.first && f.line <= r.bodyTo) reg = &r;
                     if (!reg) continue;
                     Transaction tx{path, canvas.revision(path), "harness", {{CanvasOp::Kind::replaceLines, reg->first, reg->bodyTo, {}, {}}}};
@@ -986,7 +1036,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             res.targeted += static_cast<int>(owners.size());
             std::printf("assembly round %d: %zu function(s) hold compile errors; each goes to its owner\n", round + 1, owners.size());
             runPool(owners, [&](ForkSection& s) -> std::vector<ChatMessage> {
-                const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(canvas.text(s.file), isPythonPath(s.file), {s.symbol}) + "=== END CANVAS ===\n";
+                const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionViewFor(s.file, canvas.text(s.file), {s.symbol}) + "=== END CANVAS ===\n";
                 return {{"system", system}, {"user", "The file was assembled from functions written separately. It does not compile yet, and these errors are inside YOUR function `" + s.symbol + "`:\n" + clip(findings[&s], 1500) + "\n" + view +
                                                          "Your function is shown open; the others are folded to their declarations. Fix exactly these errors. Reply with:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};
             }, "compile" + std::to_string(round), res.integrationTokens, false);
@@ -1018,7 +1068,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         }
         const std::map<std::string, std::string> byMessage = sectionsOwningFailure(gateText, texts);
         std::vector<ForkSection*> implicated;
-        for (auto& s : res.sections) if (!s.removed && (byMessage.count(s.name) || (round == 0 && namesWord(gateText, s.symbol)))) implicated.push_back(&s);
+        for (auto& s : res.sections) if (!s.removed && (byMessage.count(s.name) || (round == 0 && namesWord(gateText, leaf(s.symbol))))) implicated.push_back(&s);
         res.routedByMessage += static_cast<int>(byMessage.size());
         if (implicated.empty()) for (auto& s : res.sections) if (!s.removed) implicated.push_back(&s);
         res.targeted += static_cast<int>(implicated.size());
@@ -1028,7 +1078,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const std::string quotedTests = failingTestSources(gateText, testFiles);
         std::printf("assembly round %d: the tests failed; %zu section(s) go back\n", round + 1, implicated.size());
         runPool(implicated, [&](ForkSection& s) -> std::vector<ChatMessage> {
-            const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(canvas.text(s.file), isPythonPath(s.file), {s.symbol}) + "=== END CANVAS ===\n";
+            const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionViewFor(s.file, canvas.text(s.file), {s.symbol}) + "=== END CANVAS ===\n";
             return {{"system", system}, {"user", card + "\nThe functions were written separately and merged. The merged file was checked by running the tests and failed:\n" + clip(gateText, 1500) + "\n" + quotedTests + view +
                                                      (byMessage.count(s.name) ? "These failures carry a message that YOUR function produces, so the path that fails runs through it:\n" + clip(byMessage.at(s.name), 600) : std::string{}) +
                                                      "You own `" + s.symbol + "` in " + s.file + " (shown open; the others are folded). It may be at fault. Reply with the corrected function:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};
@@ -1093,7 +1143,19 @@ int runLlmFork(const std::vector<std::string>& args)
         o.timeoutSec = std::max(o.timeoutSec, 3600);
         std::printf("manager strategy: thinking on, %d token budget\n", o.maxTokens);
     }
+    // The decode speed of the attempt, for the ledger (GW26 item 8: a fork attempt's decode speed read 0 while a plain attempt's was read): the completion tokens of
+    // every call that reported its decode time, over that time.
+    struct Decode { std::atomic<long> tokens{0}, micros{0}; };
+    const auto decode = std::make_shared<Decode>();
+    if (!o.chat)
+        o.chat = [decode](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
+            auto reply = chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard);
+            if (reply && reply->predictedMs > 0) { decode->tokens += reply->completionTokens; decode->micros += static_cast<long>(reply->predictedMs * 1000.0); }
+            return reply;
+        };
     const ForkResult r = runCanvasFork(o);
+    if (o.engine.leavesMachine()) events::metric("engine.off_machine", 1.0);
+    if (decode->micros.load() > 0) events::metric("engine.decode_tps", static_cast<double>(decode->tokens.load()) / (static_cast<double>(decode->micros.load()) / 1e6));
     if (!r.error.empty()) std::fprintf(stderr, "llm-fork: %s (%s)\n", r.error.c_str(), r.failure.c_str());
     // What the attempt cost and what it handed on, for the ledger (the daemon reads these metrics when the job ends; without them a fork counted 0 tokens).
     const double tokensOut = static_cast<double>(r.completionTokens);

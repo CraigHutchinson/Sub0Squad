@@ -1,0 +1,21 @@
+# Files of src/ and include/ that still name the calculator, and how many times each may (GW10). The list only shrinks: see tests/test_topic.cpp.
+include/sub0squad/blocks.hpp 1
+include/sub0squad/calculator_spec.hpp 9
+include/sub0squad/harness_cpp.hpp 1
+include/sub0squad/harness_web.hpp 2
+src/agent_card.cpp 1
+src/blocks.cpp 1
+src/calculator_spec.cpp 5
+src/clarify.cpp 5
+src/cli.cpp 7
+src/cmd_process.cpp 1
+src/cpp_templates.cpp 6
+src/first_use.cpp 2
+src/harness_common.cpp 1
+src/harness_cpp.cpp 1
+src/harness_web.cpp 7
+src/py_templates.cpp 6
+src/scenario.cpp 3
+src/triage.cpp 14
+src/web_templates.cpp 2
+src/wizard.cpp 1

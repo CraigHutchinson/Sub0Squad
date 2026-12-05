@@ -1,75 +1,83 @@
-# Follow-up session: adopt Sub0Canvas as the squad's backend (backbone migration, phase 1)
+# Follow-up session: adopt Sub0Canvas as the squad's backbone
 
-Status: open (written 2026-11-23). Backlog: [layered document, the backbone](../BACKLOG.md#next-what-the-experiments-need). Design: Sub0Canvas
-`docs/PLAN.md` (phase 1, section 5 "Across repositories"), `docs/BACKBONE.md` section 8 (how the squad's pieces become layers and adapters),
-`docs/INTEGRATION.md` (how a change reaches this repository).
+Status: open. **The Canvas backbone is the next milestone (owner, 2026-12-01), and it includes the Canvas viewer as the backbone of the portal view.** What has
+been done is in `git log`; this brief holds what is open. Backlog: [BACKLOG.md](../BACKLOG.md). The design and phase order of the wider plan:
+[unified-workflow.md](unified-workflow.md). The viewer: [canvas-front-door.md](canvas-front-door.md). Several writers on one file:
+[many-writers-after-backbone.md](many-writers-after-backbone.md). The library side is Sub0Canvas (`docs/BACKLOG.md`, `docs/BACKBONE.md` sections 8 and 10,
+`docs/FOLDING.md`).
 
 ## Goal
 
-Make Sub0Canvas the one home of the canvas backend this repository uses: the reply applier and turn control move out of Sub0Squad, the pin moves to
-a release tag, and the squad's copies are deleted. This is the first step of Sub0Canvas's phase 1 and the base every later backbone slice lands on
-(B0's format revision, then the per-attempt store). Behaviour must not regress on the squad's tests or on T0. Do not build backbone mechanisms
-(events, inboxes, claims) here: they are Sub0Canvas slices and arrive as pin bumps.
+Sub0Canvas is the one home of the canvas backend this repository uses. Backbone mechanisms are built there, never here. Behaviour must not regress on the
+squad's tests or on T0.
 
-## What is known (checked 2026-11-23)
+## The owner's directions that bind it
 
-- **Both trees are clean on `main` and pushed.** Sub0Canvas: `ctest --preset full` 8/8, `npm test` 40/40. Sub0Squad: `ctest` 47/47.
-- **The pin** is the commit `fcaa76c` in `cmake/dependencies.cmake`, past the last tag `v0.2.1`. Sub0Canvas has 41 commits since `v0.2.1`; the
-  library ones since the pin only switch its tests to Sub0Platform's shared helper.
-- **Sub0Squad still carries its copies**, which Sub0Canvas took over on 2026-11-18 (its RESUME, "Known gaps"):
-  - `include/sub0squad/turn_control.hpp` and `src/turn_control.cpp` (Canvas: `lib/include/sub0canvas/turn_control.hpp`);
-  - `applyCanvasReply` and `applyAsTransactions` in `src/canvas_agent.cpp` (declared in `src/agent_impl.hpp`; Canvas: `applyReply` and
-    `applyReplyText` in `canvas.hpp`). Used by `canvas_agent.cpp`, `blocks.cpp`, `llm_agent.cpp` and `tests/test_blocks.cpp`.
-- **The copies have drifted: the squad's are newer.** Since the move the squad added, in turn control:
-  - `Runaway::detail` (what repeated), used for the thinking-loop carry-over (`canvas_agent.cpp` around line 812, `daemon_governance.cpp:129`);
-  - `endsInsideBlock(text)`, the half-written cut-off check (`canvas_agent.cpp:398`).
-  These go to Sub0Canvas first, or the squad loses them. Diff again before starting: other T0 work may have touched them since.
-- **One intended behaviour change.** Canvas's `applyReply` makes all-or-nothing atomic (a refusal leaves the canvas exactly as it was, whole files
-  written earlier in the reply included). The squad's copy can leave whole files written before a later refusal. The partial path matches.
-- **Sub0Canvas's owner decisions** (its `PLAN.md` section 3): O1, the v0.3.0 release, was approved 2026-11-23; O2-O13 are still open. This step needs
-  only O1.
+**The squad works through the canvas (2026-12-01):**
 
-## Steps
+> Lets include this into the Canvas backbone work plan - lets stop the current run and make the planned changes as the agent shall use the unified workflow at
+> which the canvas allows access to any/all the necessary requested information - the model will be able to query, delegate, push-back etc.
 
-1. **Sub0Canvas: upstream the drift.** Add `Runaway::detail` and `endsInsideBlock` to `turn_control`, each with a test in `test_turn_control` and a
-   requirement row (R-TURN in `docs/REQUIREMENTS.md`). Diff both copies of `turn_control` and the reply applier once more, until nothing remains
-   that only the squad has.
-2. **Release v0.3.0** (Sub0Canvas `PLAN.md` O1). **The owner approved it on 2026-11-23**, once step 1 is in and both suites are green. Push the tag; the
-   full CI tier runs on it, and it must pass before the pin moves.
-3. **Sub0Squad: adopt.** Bump the pin to the tag. Include `sub0canvas/turn_control.hpp`, replace `applyCanvasReply` / `applyAsTransactions` with
-   `applyReply` / `applyReplyText`, and delete the copies and their declarations. Keep `test_blocks`' recorded replies running against the new pin.
-   Drop squad tests only where Sub0Canvas's `test_replies` / `test_turn_control` now hold the same case.
-4. **Check for regressions.** Run `ctest` (quick, then full) and the pre-push gate. Then run a short T0 run on the simple profile, on cases that
-   exercise refusals and cut-offs (`half-written`, `undeclared-member`; `validation/tiers/run_t0.sh`, one loop at a time), and compare with the
-   last cohort. Any difference is the atomicity change or a bug: record which.
-5. **Then the next slices, each its own pin bump:** B0's format revision (Sub0Canvas `docs/sessions/b0-format-catch-up.md`: the producer here
-   writes item `id`, `column`, `layerMeta`, per-turn events), then the per-attempt store (O10, after the owner answers).
+* **Query:** whatever an agent asks to see on the project's canvas, it is given. The fold is what is shown without asking, never a wall. Each read is answered and
+  recorded. What a role may **write** is unchanged, and the outside graders are not on the canvas.
+* **Delegate:** it divides its part and hands the pieces down.
+* **Push back:** it questions or asks for something to be included, and is answered ([unified-workflow.md](unified-workflow.md) 3.9).
+
+**Forward only (2026-12-01):**
+
+> The old/current Squad portal was based around pre-canvas architecture so legacy suport is not necessary - the plan is forward looking only
+
+No old view, format or code path is kept beside its replacement, and no reader is built for data written before the canvas: a phase deletes what it replaces.
+A switch that keeps a new capability off until it is measured is not legacy support; it goes once the measurement decides.
+
+**One file, several writers (2026-12-01):**
+
+> Lets park the single-file aspect (planner can reject this in theory) as its a need for the Canvas backbone support - it should be viable already but we need
+> to run some more basic smoke prooving ground tests for this first. Consider and include into the backbone work
+
+## Order of work
+
+U0 and U1 (honest limits, uniform reads, the daemon and the engine) → U2 (faults and kept work) → the store → U3 (the plan as documents on the canvas,
+deliverables as projections) → U4 (one delegation cycle) → orchestration → U5 (layers, temporary scopes, Sub0Canvas's viewer) with the whole record on the
+canvas → U6 (micro-delegation), U7 (planning from code), U8 (the A/B shootouts and the T0 ceiling). Dependencies and deletions per phase:
+[unified-workflow.md](unified-workflow.md) section 14. For one file with several writers, [many-writers-after-backbone.md](many-writers-after-backbone.md)
+puts steps K1 to K4 first.
+
+## Open
+
+**The store** (`SUB0SQUAD_STORE=1`, off by default; today one store per attempt for the verdict and issues, and a daemon-written orchestration snapshot):
+
+* One run store, with the daemon holding the run document (steps K1 and K2).
+* The portal graph and the viewer draw from the orchestration layer; the status JSON stops being the graph's source once a test proves the two agree on a
+  recorded workflow. A daemon-level test that the layer follows a running workflow.
+* Only then may a scheduler subscription replace a direct call.
+* The `control`, `test` and `bench` layers, and `sub0squad run coverage` reporting no model call, journal record or job that no canvas node reaches. Then the
+  reply-file scan of `run coverage` is deleted.
+* Per-section write claims in the fork executor ([section-write-claims.md](section-write-claims.md)).
+* Alongside: the job journal onto Sub0Fabric's log, behind an option, after Fabric's protocol and transports.
+
+**Evidence owed (owner-run or needing a real model):**
+
+* A short T0 on the simple profile on the cases that exercise refusals and cut-offs (`half-written`, `undeclared-member`; `validation/tiers/run_t0.sh`),
+  compared with the last cohort. The one intended change is that `applyReply` is all-or-nothing.
+* One attempt with several turns opens in the Sub0Canvas viewer and *Trace across turns* follows an issue by `id`.
+* A real attempt with compiler diagnostics at several places, to replace the converted `fixtures/golden` in Sub0Canvas (R-U1-4).
+
+**One file, several writers.** The proving rungs run with scripted workers in `tests/test_single_file.cpp`. What they leave open:
+
+| Open | Where it is mended |
+|---|---|
+| S3: two items contributing to one file are refused by the plan check ("editable sets must be disjoint") | steps K1 to K4, then block ownership |
+| S4: a syntax fault in the composed page has no `file:line:` form, so it reaches no section | `src/fork.cpp` reading `script N, line L`, or `pageScriptSyntax` reporting `index.html:L` |
+| S4: a section that parses but throws passes the web gate, which never runs the script | the web gate, and tester guidance to run the inline script on the fake DOM (`tests/data/ladder/page-run.test.mjs`) |
+| A planner cannot decline or question a requirement (GW22) | the planner: say which, why and what it proposes; the owner answers |
 
 ## Done means
 
-Sub0Squad pins a Sub0Canvas release tag and holds no copy of turn control or the reply applier (`grep -rn applyCanvasReply src include` is empty).
-Both suites are green, and a T0 check on the new pin matches the last cohort or its differences are explained. Sub0Canvas's RESUME no longer
-lists the copies as a known gap. This brief has an Outcome.
+The store holds the run, the portal and viewer draw from it, every activity is reached by a canvas node, the old side files and portal are deleted, and the
+evidence above is recorded in [LAYERED_DOCUMENT.md](../LAYERED_DOCUMENT.md) with every regression named.
 
 ## Environment and constraints
 
-Windows host. Sub0Squad: MinGW dev tree `out/build/mingw-dev`; the pre-push hook builds `out/build/default`, and a running daemon or portal exe
-locks it. Sub0Canvas: `cmake --preset default -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++`, `ctest --preset quick|full`,
-`npm test`. Both: `export CPM_SOURCE_CACHE='D:\Craig\GitHub\Sub0Squad\out\cpm-cache'`. A change to the library is made in Sub0Canvas first, then
-the pin is bumped here. The owner's rules: [STATUS.md](../STATUS.md) section 6 and Sub0Canvas `AGENTS.md` ("Rules"). In particular: commit as
-you go, confirm before pushing or tagging, and never skip hooks.
-
-## Outcome (2026-11-23)
-
-Steps 1-3 done, step 4 partly. Sub0Canvas `8bf7024` upstreamed `Runaway::detail` and `endsInsideBlock` (R-TURN-6, R-TURN-7); v0.3.0 is tagged and its full CI tier
-passed. Sub0Squad now pins `v0.3.0`, holds no copy of turn control or the reply applier (`grep -rn applyCanvasReply src include` is empty), and
-`test_blocks` keeps its recorded replies and drops only turn-control checks Sub0Canvas's `test_turn_control` holds. `Runaway` declares `detail` after `keep`,
-the squad's order; its one positional call site now uses designated initialisers.
-
-Checked: `ctest` 47/47 on a fresh build against the tag with `CPM_Sub0Canvas_SOURCE` cleared (`out/build/pin`); 47/47 and quick 15/15 on the dev tree; layering and
-test-coverage checks pass. One `test_canvas_agent` failure in a first full run was not captured and did not recur (suspected load; watch it).
-
-Not done: the T0 comparison (`half-written`, `undeclared-member` on the simple profile). The shared engine on port 8092 was not running and real-model runs
-are not for agents (STATUS.md section 7); the owner or a session that holds the engine runs it and records which differences are the atomicity change. The
-brief's mentions of `daemon_governance.cpp:129` and of which files use which applier were wrong: the former is `RequestRecord::detail`; `llm_agent.cpp` and
-`planner.cpp` use `applyAsTransactions`, `blocks.cpp` and `canvas_agent.cpp` use `applyCanvasReply`. Not pushed.
+[STATUS.md](../STATUS.md) sections 6 and 7 and Sub0Canvas `AGENTS.md`. A change to the library is made there first and pushed before the change here that needs
+it; CI fetches its `main`.

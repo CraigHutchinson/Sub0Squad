@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
+#include <string_view>
 
 namespace sub0squad {
 
@@ -13,6 +15,26 @@ bool has(const std::string& text, std::initializer_list<const char*> words)
 {
     for (const char* w : words) if (text.find(w) != std::string::npos) return true;
     return false;
+}
+// A blueprint builds exactly one thing, so it takes a request FOR that thing and no other: every word is the thing, a platform or filler. A request that
+// only MENTIONS a calculator (an operating system with one among its apps) goes to a planner: a needless plan costs a call, the wrong project costs the run.
+bool asksOnlyForCalculator(const std::string& lowercase)
+{
+    static constexpr std::string_view known[] = {"a", "an", "the", "please", "me", "my", "write", "build", "make", "create", "implement", "develop", "simple",
+        "basic", "small", "scientific", "calculator", "calc", "app", "application", "program", "project", "tool", "as", "in", "for", "with", "using", "to",
+        "web", "page", "webpage", "website", "browser", "html", "javascript", "js", "css", "frontend", "native", "c++", "cpp", "python", "py", "command", "line",
+        "command-line", "cli", "console", "terminal"};
+    bool calculator = false;
+    std::string word;
+    for (std::size_t i = 0; i <= lowercase.size(); ++i) {
+        const char c = i < lowercase.size() ? lowercase[i] : ' ';
+        if (std::isalnum(static_cast<unsigned char>(c)) || c == '+' || c == '-' || (static_cast<unsigned char>(c) & 0x80)) { word += c; continue; }
+        if (word.empty()) continue;
+        if (std::find(std::begin(known), std::end(known), word) == std::end(known)) return false;
+        calculator = calculator || word == "calculator" || word == "calc";
+        word.clear();
+    }
+    return calculator;
 }
 }  // namespace
 
@@ -40,7 +62,7 @@ TriageResult triage(const std::string& original)
     const Harness* py = findHarness("py-unittest");
     const bool python = py && py->claimsTask && py->claimsTask(t) && !has(t, {"html", "browser", "website", "web page", "javascript", "frontend"});
     const bool web = !native && !python && has(t, {"web", "html", "browser", "website", "page", "javascript", "frontend"});
-    const bool calc = has(t, {"calculator", "calc"});
+    const bool calc = asksOnlyForCalculator(t);
     r.projectType = python ? "py-unittest" : native ? "cpp-cmake" : web ? "web-static" : calc ? "cpp-cmake" : "unknown";
     r.reasons.push_back(python ? "mentions Python: py-unittest project harness (standard library, unittest, a TAP runner, a text-frame capture)" : native ? "mentions a native or command-line program: cpp-cmake project harness (CMake, sanitizers, test executables, a text-frame capture)" : web ? "mentions a web page or browser: web-static project harness (static server, node test runner, fake DOM)" : calc ? "a calculator with no web wording: header-only C++ sandbox project" : "no known project type in the task text");
     int c = 1 + static_cast<int>(std::count(t.begin(), t.end(), ' ') / 12);
@@ -80,7 +102,7 @@ std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, 
     s += "    \"gate\": { \"kind\": \"node-test\", \"tests\": [\"tests/x.test.mjs\"], \"minTests\": 6, \"mustFailOnStub\": true } } ] }\n```\n\n";
     s += "## Rules the daemon enforces\n\n- Item ids are `[a-z0-9_-]` and say role and area: `test-NAME` (tester), `dev-NAME` (developer), `int-NAME` (integrator); dependencies exist and are acyclic; editable files are disjoint, relative, no `..`.\n";
     s += "- Each work card must be at most about " + std::to_string(t.cardBudgetTokens) + " tokens (length/4): that is the context a small model receives. Be exact and brief.\n";
-    s += "- At most 32 items. The tester gate requires most tests to FAIL against the harness stubs, so tests must really exercise the contract.\n";
+    s += "- The tester gate requires most tests to FAIL against the harness stubs, so tests must really exercise the contract.\n";
     return s;
 }
 

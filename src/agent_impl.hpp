@@ -5,6 +5,7 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/harness.hpp"
+#include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <chrono>
@@ -26,23 +27,32 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The session agent measures the share of its last reply that was file content; the canvas and the fork have no single reply, so they count what stands.
 [[nodiscard]] double deliverableTokens(const EngineProfile& engine, const std::filesystem::path& out, double tokensOut);
 
+/// A file of the project as any worker may READ it: the starting files (the harness's, the plan's stubs and given tests) with each item's accepted files over
+/// them. `origin` says whose text it is. What a worker may WRITE is unchanged: its item's own files.
+struct ProjectFile { std::string text, origin; };
+[[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const Harness* harness, const Plan& plan, const std::filesystem::path& dir);
+/// The answer to a read of a file that is not the worker's own: the project's text, marked read only (whole when small, else folded), or the list of the
+/// project's files when there is no such file. `found` says which of the two it is.
+[[nodiscard]] std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, bool& found);
+
 /// The fixed-system-block description of a project harness (empty when the plan has none).
 [[nodiscard]] std::string harnessBrief(const Plan& plan);
-/// The system block: persona-neutral text first (shared by the server's prompt cache), the stance and persona last (`stance`: baseline | specialist).
+/// The system block: persona-neutral text first (shared by the server's prompt cache), the stance and persona last (`stance`: baseline | specialist | closed).
 [[nodiscard]] std::string systemBlock(const std::string& persona, const std::string& brief, const std::string& stance = "baseline");
 /// An earlier draft as the worker sees it: numbered, whole when it fits `budget`, else folded with the regions the gate named left open.
-[[nodiscard]] std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget);
+[[nodiscard]] std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget, sub0canvas::FoldEchoes* echoes = nullptr);
 /// Names of the tests a test file defines, one `- name` line each.
 [[nodiscard]] std::string testNames(const std::string& source);
 
-/// The files of a whole-file reply.
-struct Parsed { std::map<std::string, std::string> files; std::size_t rejectedChars = 0, proseChars = 0, fileChars = 0; };
-/// Parse `=== FILE: path ===` blocks; tolerate a missing END and markdown fences around the content.
-[[nodiscard]] Parsed parseReply(const std::string& reply, const std::set<std::string>& allowed);
+/// Prompt text for the common whole-file reply framing.
+extern const char* const kFileSyntax;
 /// Ids of every item `id` depends on, directly or not.
 [[nodiscard]] std::set<std::string> closure(const Plan& plan, const std::string& id);
 /// How an edit-style reply is written (the text the repair prompts end with).
 extern const char* const kEditSyntax;
+/// The reply as it streams, for a watcher: `path` holds `waiting` until the first token, then the thinking and the answer, each marked, as they arrive. The
+/// caller removes the file when the call ends. One writer for every role that is watched, so that none is left showing only half of what it writes.
+[[nodiscard]] DeltaSink liveReplySink(std::filesystem::path path, const std::string& waiting);
 /// The work card as the worker reads it. Counts the tests it showed.
 [[nodiscard]] std::string buildCard(const std::filesystem::path& dir, const Plan& plan, const WorkItem& item, const std::string& itemId, const std::string& treatment, long& testCount);
 

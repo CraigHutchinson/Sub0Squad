@@ -75,10 +75,11 @@ int main(int, char** argv)
         CHECK(log1.find("\"by\":\"harness\"") != std::string::npos);
         int revisions1 = 0;
         bool worseKept = false;
+        constexpr std::string_view kRevision = "src%2Fcalc.cpp.r";   // sub0canvas::revisionFileName("src/calc.cpp", N), without N
         for (const auto& e : fs::directory_iterator(item / "attempt-1" / "canvas")) {
             const std::string name = e.path().filename().string();
-            if (name.rfind("src_calc.cpp.r", 0) != 0) continue;
-            revisions1 = std::max(revisions1, std::stoi(name.substr(14)));
+            if (name.rfind(kRevision, 0) != 0) continue;
+            revisions1 = std::max(revisions1, std::stoi(name.substr(kRevision.size())));
             if (slurp(e.path()).find("double term()\n    {\n        return 0.0;\n    }") != std::string::npos) worseKept = true;
         }
         CHECK(worseKept);
@@ -147,7 +148,7 @@ int main(int, char** argv)
         const fs::path item = dir / "items" / "dev-engine";
         const std::string fork1 = slurp(item / "attempt-1" / "fork.json");
         CHECK(fork1.find("\"passed\":true") != std::string::npos && fork1.find("\"contractSections\":1") != std::string::npos && fork1.find("\"memberSections\":0") == std::string::npos);
-        const std::string r1 = slurp(item / "attempt-1" / "canvas" / "src_calc.cpp.r1");
+        const std::string r1 = slurp(item / "attempt-1" / "canvas" / "src%2Fcalc.cpp.r1");
         CHECK(r1.find("double Parser::term()\n{\n    throw std::logic_error(\"not implemented: Parser::term\");\n}\n") != std::string::npos);   // revision 1 already defines every declared member as a stub
         CHECK(!fs::exists(item / "attempt-2"));
     }

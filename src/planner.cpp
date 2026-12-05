@@ -1,4 +1,6 @@
+#include "sub0squad/design.hpp"
 #include "sub0squad/planner.hpp"
+#include "sub0squad/trace.hpp"
 
 #include "agent_impl.hpp"
 #include "json_util.hpp"
@@ -156,15 +158,16 @@ std::string prosePlannerPrompt(int slots)
     std::string s;
     s += "You are the PLANNING LEAD of a small software squad. Think about WHAT to build and how to split it, and write the plan in plain prose. Do NOT write JSON, code or file contents: a formatter turns your prose into the exact plan form afterwards, and a different worker writes each file.\n\n";
     s += "Project kinds the squad can build (name the one that fits, or the one the request names):\n" + harnesses + "\n";
-    s += "Write these parts, with these headings, briefly (under about 450 words in all):\n";
+    s += "Write these parts, with these headings, in as much detail as the work needs (leave out only repetition and filler):\n";
     s += "PROJECT: a short name and the kind.\n";
-    s += "SPLIT: why this split. The work is test-first: for each independent deliverable (a library; a command-line program that uses it) a TESTER item writes tests from the contract, then a DEVELOPER item implements it and is graded by those tests. Few items, each with one purpose.\n";
+    s += "SPLIT: why this split. The work is test-first: for each independent deliverable (a library; a command-line program that uses it) a TESTER item writes tests from the contract, then a DEVELOPER item implements it and is graded by those tests. As many items as the work really divides into, each with one purpose.\n";
     s += "For each item: ITEM <id> (tester or developer): its goal in one sentence; the file it writes (tests/NAME... or src/NAME...); the items it depends on.\n";
     s += "INTERFACE: the project's header in words (the names, parameter and result types, and how an error is reported) and which source files need a stub.\n";
     s += "CONTRACT, per deliverable: exact behaviour in prose, nothing left open (names, types, errors, argument order of anything a test calls).\n";
     s += "EXAMPLES, per deliverable: at least 4 lines of the form `input = exact result`, worked out CAREFULLY (both the tests and the code are checked against them).\n";
     s += "ACCEPTANCE, per item: the observable checks that say it is done.\n";
-    if (slots > 0) s += "\nTHE ENGINE runs " + std::to_string(slots) + " requests at once. Items take unknown, different times, so plan for more independent items than slots when the work really is independent (never pad with invented parts), so a slot that frees finds work waiting.\n";
+    if (slots == 1) s += "\nTHE ENGINE runs one request at a time, so items run one after another: do not split work only to create parallelism, and never pad with invented parts.\n";
+    else if (slots > 0) s += "\nTHE ENGINE runs " + std::to_string(slots) + " requests at once. Items take unknown, different times, so plan for more independent items than slots when the work really is independent (never pad with invented parts), so a slot that frees finds work waiting.\n";
     return s;
 }
 
@@ -180,10 +183,10 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     if (stance == "specialist")
         s += "You are the PLANNER of this project: a dedicated, specialised assignment. You turn a request into a plan the squad can build and verify. Every item you write "
              "becomes a dedicated, specialised assignment for one worker, who owns it, is the expert for it, and may contest your contract, examples or tests with evidence. "
-             "The workers are small local models and each sees ONLY its own work card, so every card must be exact, self-sufficient and short: what the piece is for (one "
+             "The workers are small local models and each sees ONLY its own work card, so every card must be exact and self-sufficient: what the piece is for (one "
              "line of why in the context), its exact interface, and the worked facts it is checked against. ";
     else
-        s += "You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and short. ";
+        s += "You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. ";
     s += "Reply with ONE JSON object in `plan-2` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).\n\n";
     s += "PROJECT HARNESSES (set \"harness\" to the one that fits the request; if the request names a platform, use it):\n" + harnesses + "\n";
     s += "THE FORM (angle brackets are placeholders):\n";
@@ -197,18 +200,43 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     s += "AFTER the JSON object, write each scaffold file as a plain file block (NOT inside the JSON):\n=== FILE: include/<name>/<name>.hpp ===\n<the project's interface: declarations only>\n=== END FILE ===\n=== FILE: src/<file>.cpp ===\n<a STUB: defines every declared function, returns a neutral value, never throws>\n=== END FILE ===\n\n";
     if (slots > 0) {
         s += "THE ENGINE: it runs " + std::to_string(slots) + " requests at once, one per slot, and the goal is to keep every slot busy. Items take different, unknown amounts of time, so some finish early: a slot that frees must find a ready item waiting. ";
-        s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts, and keep every reply small (a plan of more than 6 items is cut off and refused). Each item must fit one slot's context window and about an hour.\n\n";
+        if (slots == 1) s += "With one slot the items run one after another, so do not split work only to create parallelism, and never pad with invented parts. Each item must fit the context window.\n\n";
+        else s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window.\n\n";
     }
     s += "RULES\n";
     s += "- Test-first. A tester item (persona \"tester\", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.\n";
     s += "- The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.\n";
     s += "- Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.\n";
     s += "- Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.\n";
-    s += "- Few items, each with one purpose. Make ONE tester item and ONE developer item per independent deliverable (a library; a command-line program that uses it): a calculator is an engine item pair and a command-line app item pair, four items (more only where the work is really independent). NEVER make items of a file's internal parts (a lexer, a parser, a \"misc\" item): the developer divides its own file into sections, and two items may not edit the same file. At most 8 items.\n";
-    s += "- Keep the whole reply SMALL: under about 2500 tokens. One-line examples, short contracts, no filler. A reply that is cut off is refused. Test files are named tests/NAME followed by the test suffix of the harness.\n";
-    s += "- Item ids are lowercase letters, digits, - and _, and say the role and area: test-NAME for a tester, dev-NAME for a developer. At most 32 items; each work card at most about 1500 tokens.\n";
+    s += "- Divide the work: as many items as it really divides into, each with one purpose, so that each is owned by one expert and its card says everything that expert needs. There is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Make ONE tester item and ONE developer item per independent deliverable (a module or library; a command-line program or a page that uses it): a word counter is a library item pair and a command-line app item pair. NEVER make items of a file's internal parts (a lexer, a parser, a \"misc\" item): the developer divides its own file into sections, and two items may not edit the same file.\n";
+    s += "- A developer item that imports or loads another developer item's file (a page, a shell, a command-line program) lists that item in deps, so it is written with the module in front of it.\n";
+    s += "- Detail over brevity: say everything a worker needs to do its item without guessing, and leave out only repetition and filler. Each worked example is one line. A reply that is cut off is refused. Test files are named tests/NAME followed by the test suffix of the harness.\n";
+    s += "- Item ids are lowercase letters, digits, - and _, and say the role and area: test-NAME for a tester, dev-NAME for a developer. A work card is at most about " + std::to_string(Plan::kCardBudgetTokens) + " tokens; a longer one is refused, so divide its item rather than leave detail out.\n";
     s += "- Every gate is declarative (a gate kind and test files); a plan never contains commands. A tester's gate has mustFailOnStub true and minTests of 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass); a developer's has mustFailOnStub false.\n";
     return s;
+}
+
+// What one planner call may write, derived from the engine and the run (docs/sessions/unified-workflow.md 7.1): the smallest of what the window has left after
+// the prompt and a margin, the engine's own reply limit and the run's --max-tokens. No constant of the harness limits how detailed a plan may be. The prompt is
+// not counted by the engine before the call, so it is estimated high (3 characters a token).
+struct ReplyBudget
+{
+    int tokens = 0, promptEstimate = 0, margin = 0;
+    const char* boundBy = "window";
+};
+
+ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap)
+{
+    constexpr int kLeastMargin = 256, kLeastReply = 256;   // under this a call is not worth making; the engine says what does not fit
+    std::size_t chars = 0;
+    for (const auto& m : messages) chars += m.content.size();
+    ReplyBudget b;
+    b.promptEstimate = static_cast<int>(chars / 3);
+    b.margin = std::max(kLeastMargin, engine.contextTokens / 32);
+    b.tokens = std::max(kLeastReply, engine.contextTokens - b.promptEstimate - b.margin);
+    if (engine.replyTokens > 0 && engine.replyTokens < b.tokens) { b.tokens = engine.replyTokens; b.boundBy = "reply"; }
+    if (runCap > 0 && runCap < b.tokens) { b.tokens = runCap; b.boundBy = "run"; }
+    return b;
 }
 
 int runLlmPlanner(const std::vector<std::string>& args)
@@ -253,8 +281,16 @@ int runLlmPlanner(const std::vector<std::string>& args)
     }
     auto engine = EngineProfile::parse(arg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-planner: %s\n", engine.error().c_str()); return 64; }
-    // A reply may use up to 45 % of a slot's window (3.7k of 8192: what the small window allowed; 7k of 16384), unless `--max-tokens` says otherwise.
-    const int maxTokens = maxTokensArg > 0 ? maxTokensArg : std::clamp(engine->contextTokens * 45 / 100, 2000, 7000);
+    // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
+    // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
+    int freeReads = 0, readsThisTurn = 0;
+    bool readAllowanceSpent = false;
+    std::string readAnswers;   ///< what was read since the last turn: no history is carried, so each repair prompt holds all of it
+    std::vector<std::pair<int, ReplyBudget>> budgets;   ///< by turn (0: the prose step): kept in planner.json, so a cut reply can be traced to its limit
+    const auto budgetFor = [&](int turn, const std::vector<ChatMessage>& asked) {
+        budgets.push_back({turn, replyBudget(*engine, asked, maxTokensArg)});
+        return budgets.back().second.tokens;
+    };
 
     // What the owner settled when the planning stage asked (clarify): the platform and the executor are data in the sandbox.
     std::string answers = slurp(dir / "brief.json");
@@ -265,17 +301,38 @@ int runLlmPlanner(const std::vector<std::string>& args)
     std::string prose;
     if (std::find(args.begin(), args.end(), "--prose") != args.end()) {
         events::progress(0, 1, "writing the plan in prose");
-        const std::vector<ChatMessage> proseMessages = {{"system", prosePlannerPrompt(std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str()))}, {"user", user + "\nWrite the plan in prose."}};
-        auto lead = chatCompleteMessages(*engine, proseMessages, 1800, std::min(timeoutSec, wallSec), {});
+        const auto capacity = engineSlots(*engine);
+        const int configured = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
+        const int available = capacity ? std::min(configured, capacity->total) : configured;
+        const std::vector<ChatMessage> proseMessages = {{"system", prosePlannerPrompt(std::max(1, available))}, {"user", user + "\nWrite the plan in prose."}};
+        auto lead = chatCompleteMessages(*engine, proseMessages, budgetFor(0, proseMessages), std::min(timeoutSec, wallSec), {});
         if (!lead) { std::fprintf(stderr, "llm-planner: the prose step failed: %s\n", lead.error().c_str()); return 2; }
         prose = lead->content;
         writeFile(dir / "planner" / "prose.md", prose + "\n");
         if (prose.size() < 200) { std::fprintf(stderr, "llm-planner: the prose plan is too short (%zu characters)\n", prose.size()); return 1; }
         user += "\nThe planning lead has decided the split, the contracts and the examples, in prose, below. Turn them into the plan form: keep every decision, example and name, and invent nothing.\n\n--- the lead's plan ---\n" + prose + "\n--- end ---\n";
     }
+    // A module design (--design, written by an earlier stage): the planner is told its leaves and the plan is held to them.
+    std::optional<DesignProjection> design;
+    if (std::find(args.begin(), args.end(), "--design") != args.end()) {
+        auto projected = projectDesign(slurp(dir / "design.md"));
+        if (!projected) { std::fprintf(stderr, "llm-planner: design.md: %s\n", projected.error().c_str()); return 1; }
+        design = std::move(*projected);
+        user += "\nThe module design is settled. Write a tester item and a developer item for EVERY module below, in this order, with ids test-<id> and dev-<id> where <id> is the module's name with each dot written as '-':\n";
+        for (const auto& m : design->leaves) {
+            user += "- " + m.id + (m.provides.empty() ? std::string{} : ": provides " + m.provides) + "\n";
+            for (const auto& o : m.observable) user += "    observable: " + o + "\n";
+        }
+    }
     user += "\nWrite the plan.";
 
-    const int slots = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
+    const int configuredSlots = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
+    const auto capacity = engineSlots(*engine);
+    const int slots = std::max(1, capacity ? std::min(configuredSlots, capacity->total) : configuredSlots);   // only llama-server reports its slots
+    // The bar the plan is held to is never one these slots cannot reach: no speedup beats the slot count, a perfect fill needs sizes nobody knows, and on one
+    // slot there is none.
+    const double bar = slots < 2 ? 0.0 : std::min(minSpeedup, 0.75 * slots);
+    barMet = bar <= 0;
     std::vector<ChatMessage> messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", user}};
     long promptTokens = 0, completionTokens = 0;
     std::string lintText;
@@ -284,6 +341,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
     std::vector<std::pair<int, std::string>> mendsMade;        ///< the mechanical mends, by turn: shown by the portal, and the evidence of what the model did not have to fix
     std::string conversation = "# Planner conversation\n\nEngine `" + engine->name + "`, run seed " + std::to_string(engine->seed) + ".\n\n## System\n\n```\n" + messages[0].content + "\n```\n\n## User\n\n" + user + "\n";
     const auto record = [&](bool valid, int turns) {
+        // The ledger reads these when the job ends: without them a planner job that ran for minutes counted 0 tokens (GW3).
+        events::metric("tokens.in", static_cast<double>(promptTokens));
+        events::metric("tokens.out", static_cast<double>(completionTokens));
         json::Writer w;
         w.beginObject().kv("schema", "planner-1").kv("request", request).kvBool("valid", valid).kv("turns", static_cast<std::int64_t>(turns))
             .kv("promptTokens", static_cast<std::int64_t>(promptTokens)).kv("completionTokens", static_cast<std::int64_t>(completionTokens)).key("problems").beginArray();
@@ -292,7 +352,12 @@ int runLlmPlanner(const std::vector<std::string>& args)
         for (const auto& k : kindByTurn) w.str(k);
         w.endArray().key("mends").beginArray();
         for (const auto& m : mendsMade) w.beginObject().kv("turn", static_cast<std::int64_t>(m.first)).kv("text", m.second).endObject();
-        w.endArray().kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
+        w.endArray().key("budgets").beginArray();
+        for (const auto& [turn, b] : budgets)
+            w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).kv("replyTokens", static_cast<std::int64_t>(b.tokens)).kv("boundBy", b.boundBy).kv("ctx", static_cast<std::int64_t>(engine->contextTokens))
+                .kv("promptEstimate", static_cast<std::int64_t>(b.promptEstimate)).kv("margin", static_cast<std::int64_t>(b.margin)).kv("engineReply", static_cast<std::int64_t>(engine->replyTokens))
+                .kv("runMaxTokens", static_cast<std::int64_t>(maxTokensArg)).kv("reasoning", engine->reasoningBudget).endObject();
+        w.endArray().kv("reads", static_cast<std::int64_t>(freeReads)).kvBool("readAllowanceSpent", readAllowanceSpent).kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
         writeFile(dir / "planner.json", w.take() + "\n");
         writeFile(dir / "planner" / "conversation.md", conversation);
     };
@@ -343,6 +408,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             std::string fix = "Request: " + request + "\n\nYou wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:\n";
             for (const auto& p : lastProblems) fix += "- " + p + "\n";
             fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.\n\n" + documentView(lastProblems) + "\n" + agent::kEditSyntax + "\n";
+            if (!readAnswers.empty()) fix += "\nThe lines you asked to read:\n" + readAnswers;
             messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", fix}};
             conversation += "\n## Turn " + std::to_string(turn) + " (the harness: the document and the problems)\n\n" + fix.substr(0, fix.find("=== plan.json ===")) + "...\n";
         }
@@ -350,21 +416,49 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const fs::path live = dir / "planner" / "live.txt";
         std::error_code ec;
         fs::create_directories(live.parent_path(), ec);
-        std::ofstream liveOut(live, std::ios::binary | std::ios::trunc);
-        auto reply = chatCompleteMessages(*engine, messages, haveDocument ? std::min(maxTokens, 3500) : maxTokens, std::min(timeoutSec, left), [&](std::string_view content, std::string_view) { liveOut << content << std::flush; });
-        liveOut.close();
+        writeFile(dir / "planner" / "conversation.md", conversation);   // as it stands before the call: a watcher reads the reply under it
+        auto reply = chatCompleteMessages(*engine, messages, budgetFor(turn, messages), std::min(timeoutSec, left), agent::liveReplySink(live, "(turn " + std::to_string(turn) + " sent; waiting for the first token)"));
         fs::remove(live, ec);
         if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
         promptTokens += reply->promptTokens; completionTokens += reply->completionTokens;
-        writeFile(dir / "planner" / ("turn-" + std::to_string(turn) + ".txt"), reply->content);
-        conversation += "\n## Turn " + std::to_string(turn) + " (the planner)\n\n```\n" + reply->content + "\n```\n";
+        const std::vector<ReadRequest> asked = haveDocument ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
+        const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
+        const bool freeRead = onlyReads && freeReads < maxTurns;
+        const std::string replyName = "turn-" + std::to_string(turn) + (freeRead ? "-read-" + std::to_string(++readsThisTurn) : std::string{});
+        writeFile(dir / "planner" / (replyName + ".txt"), reply->content);
+        recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
+        conversation += "\n## Turn " + std::to_string(turn) + " (the planner" + (freeRead ? ", reading" : "") + ")\n\n```\n" + reply->content + "\n```\n";
+        // What is read: from the document, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
+        const auto answerReads = [&](const std::map<std::string, std::string>& from) {
+            const std::size_t room = static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 4;
+            for (const auto& r : asked) {
+                const auto file = from.find(r.path);
+                const std::string answer = file == from.end() ? "=== " + r.path + ": the plan document has no such file ===\n" : answerRead(r, file->second);
+                if (readAnswers.size() + answer.size() > room) { readAnswers += "=== " + r.path + ": not shown, there is no more room for reads: reply with your edits ===\n"; break; }
+                readAnswers += answer;
+            }
+        };
+        if (freeRead) {
+            ++freeReads;
+            answerReads(doc);
+            std::fprintf(stderr, "llm-planner: turn %d: answered %zu read request(s) from the plan document (read %d of %d)\n", turn, asked.size(), freeReads, maxTurns);
+            --turn;   // the same turn is asked again, with the answers
+            continue;
+        }
+        readAnswers.clear();
+        readsThisTurn = 0;
 
         std::vector<std::string> problems;
         std::string withoutBlocks;
         std::vector<PlanFile> blocks = extractFileBlocks(reply->content, withoutBlocks);
         std::string json = extractJsonObject(withoutBlocks);
         bool edited = false;
-        if (haveDocument && withoutBlocks.find("\"schema\"") == std::string::npos) {   // not a second plan: the edits apply to the document
+        if (onlyReads) {   // past the allowance
+            readAllowanceSpent = true;
+            answerReads(doc);
+            problems = lastProblems;
+            problems.insert(problems.begin(), "the read allowance is spent (" + std::to_string(freeReads) + " free reads): this reply only reads, so it used a turn; reply with your edits");
+        } else if (haveDocument && withoutBlocks.find("\"schema\"") == std::string::npos) {   // not a second plan: the edits apply to the document
             std::set<std::string> allowed;
             for (const auto& [path, text] : doc) allowed.insert(path);
             for (const auto& b : blocks) allowed.insert(b.path);
@@ -382,7 +476,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             for (const auto& [path, text] : doc) if (path != "plan.json") blocks.push_back({path, text});
             withoutBlocks = json;
         } else if (!haveDocument || problems.empty()) {   // a first reply, or a whole new plan: the old document is replaced
-            if (reply->finishReason == "length") problems.push_back("the reply was cut off at the token limit: make the plan smaller (fewer or shorter items and cards) and reply with the complete JSON object");
+            if (reply->finishReason == "length") problems.push_back("the reply was cut off at the token limit: reply with the complete JSON object again, keeping every item, rule and example, with nothing said twice and no commentary");
             else if (json.empty()) problems.push_back("the reply holds no JSON object: reply with ONE plan-2 JSON object and nothing else");
         }
         if (problems.empty()) {
@@ -407,6 +501,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 // given tests are the owner's (Plan::given): a planner that wrote them would be grading its own plan
                 if (!plan->given.empty()) problems.push_back("the plan is refused: 'given' is for the owner's acceptance tests; the squad's tests come from tester items (leave 'given' out)");
                 if (problems.empty()) problems = checkPlan(*plan);
+                if (problems.empty() && design) problems = checkPlanCoversDesign(*plan, *design);
                 if (problems.empty())
                     if (const Harness* h = findHarness(plan->harness); h && h->checkPlanScaffold)
                         if (const std::string bad = h->checkPlanScaffold(plan->toJson()); !bad.empty()) problems.push_back(bad);
@@ -414,14 +509,14 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (problems.empty()) {
                     barLint = lintPlan(*plan, 5.0, slots);
                     lastSpeedup = barLint.expectedSpeedup;
-                    if (minSpeedup > 0 && barLint.expectedSpeedup + 1e-9 < minSpeedup) {
+                    if (bar > 0 && barLint.expectedSpeedup + 1e-9 < bar) {
                         if (barLint.expectedSpeedup > bestSpeedup) { bestSpeedup = barLint.expectedSpeedup; bestPlanJson = plan->toJson(); bestLintText = barLint.toText(); }
                         char num[400];
-                        std::snprintf(num, sizeof num, "the plan is valid but too serial: its expected speedup on %d slots is %.2fx and the bar is %.2fx (at most %d items can be ready at once; no schedule can beat %.2fx)", slots, barLint.expectedSpeedup, minSpeedup, barLint.maxWidth, barLint.boundSpeedup);
+                        std::snprintf(num, sizeof num, "the plan is valid but too serial: its expected speedup on %d slots is %.2fx and the bar is %.2fx (at most %d items can be ready at once; no schedule can beat %.2fx)", slots, barLint.expectedSpeedup, bar, barLint.maxWidth, barLint.boundSpeedup);
                         std::string why = num;
-                        why += ". Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card short";
+                        why += ". Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card complete";
                         problems.push_back(why);
-                        std::fprintf(stderr, "llm-planner: turn %d: valid, but %.2fx is below the %.2fx bar\n", turn, barLint.expectedSpeedup, minSpeedup);
+                        std::fprintf(stderr, "llm-planner: turn %d: valid, but %.2fx is below the %.2fx bar\n", turn, barLint.expectedSpeedup, bar);
                     }
                 }
                 if (problems.empty()) {
@@ -453,6 +548,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             for (const auto& p : problems) again += "- " + p + "\n";
             messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", again}};
         }
+        if (!onlyReads && !asked.empty()) answerReads(doc);   // reads sent beside edits: answered from the document as it now is
         // The document is kept on disk, every turn: the planner can be resumed from it, and a reader sees what each repair changed.
         for (const auto& [path, text] : doc) writeFile(dir / "planner" / "doc" / ("turn-" + std::to_string(turn)) / path, text);
         lastProblems = problems;
@@ -468,7 +564,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         lastSpeedup = bestSpeedup;
         record(true, static_cast<int>(problemsByTurn.size()));
         std::printf("%s", lintText.c_str());
-        std::printf("planned with the BAR NOT MET: best expected speedup %.2fx, bar %.2fx, after %zu turn(s)\n", bestSpeedup, minSpeedup, problemsByTurn.size());
+        std::printf("planned with the BAR NOT MET: best expected speedup %.2fx, bar %.2fx, after %zu turn(s)\n", bestSpeedup, bar, problemsByTurn.size());
         return 0;
     }
     record(false, static_cast<int>(problemsByTurn.size()));

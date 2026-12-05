@@ -180,7 +180,11 @@ Tap parseTap(const std::string& out)
         if (line.rfind("# pass ", 0) == 0) { t.pass = std::atoi(line.c_str() + 7); continue; }
         if (line.rfind("# fail ", 0) == 0) { t.fail = std::atoi(line.c_str() + 7); continue; }
         const std::string tl = trimmed(line);
-        if (tl.rfind("ok ", 0) == 0 || tl == "...") { inError = false; continue; }  // a passing test, or the end of a diagnostic block, ends the error message
+        if (tl.rfind("ok ", 0) == 0 || tl == "...") {  // a passing test, or the end of a diagnostic block, ends the error message
+            if (const auto dash = tl.find(" - "); tl != "..." && dash != std::string::npos) t.passed.push_back(tl.substr(dash + 3, tl.find(" # ", dash) == std::string::npos ? std::string::npos : tl.find(" # ", dash) - dash - 3));
+            inError = false;
+            continue;
+        }
         if (tl.rfind("not ok ", 0) == 0) { failures.push_back({tl.substr(7), "", "", "", ""}); inError = false; errLines = 0; continue; }
         if (failures.empty()) continue;
         // The runner's own observed values: what the test wanted, what the code gave, and the line of the assertion.
@@ -240,15 +244,29 @@ std::string builtBy(const fs::path& dir, const std::string& itemId)
     return "mock";
 }
 
+/// True when the accepted attempt's agent sent its prompts off this machine (agent.json `offMachine`, GW8). A fork attempt says so in fork.json.
+bool builtOffMachine(const fs::path& dir, const std::string& itemId)
+{
+    const std::string accepted = slurp(dir / "items" / itemId / "accepted.json");
+    const auto at = accepted.find("\"attempt\":");
+    if (at == std::string::npos) return false;
+    const fs::path attempt = dir / "items" / itemId / ("attempt-" + std::to_string(std::atoi(accepted.c_str() + at + 10)));
+    return slurp(attempt / "agent.json").find("\"offMachine\":true") != std::string::npos || slurp(attempt / "fork.json").find("\"offMachine\":true") != std::string::npos;
+}
+
 std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
 {
-    std::string md = "\n## How each item was built\n\n| item | built by | attempt |\n|---|---|---|\n";
-    int model = 0, stub = 0, mock = 0, leaves = 0;
+    std::string md = "\n## How each item was built\n\n| item | built by | attempt | checked by its gate |\n|---|---|---|---|\n";
+    int model = 0, stub = 0, mock = 0, leaves = 0, offMachine = 0;
     for (const auto& it : plan.items) {
         const std::string by = builtBy(dir, it.id);
+        if (builtOffMachine(dir, it.id)) ++offMachine;
         const std::string accepted = slurp(dir / "items" / it.id / "accepted.json");
         const auto at = accepted.find("\"attempt\":");
-        md += "| " + it.id + " | " + (by.empty() ? std::string{"(not accepted)"} : by) + " | " + (at == std::string::npos ? std::string{"-"} : std::to_string(std::atoi(accepted.c_str() + at + 10))) + " |\n";
+        const auto ranAt = accepted.find("\"tests\":"), failAt = accepted.find("\"failing\":");
+        const std::string checked = ranAt == std::string::npos ? std::string{"-"} :
+            std::to_string(std::atoi(accepted.c_str() + ranAt + 8)) + " test(s), " + (failAt == std::string::npos ? std::string{"?"} : std::to_string(std::atoi(accepted.c_str() + failAt + 10))) + " failing";
+        md += "| " + it.id + " | " + (by.empty() ? std::string{"(not accepted)"} : by) + " | " + (at == std::string::npos ? std::string{"-"} : std::to_string(std::atoi(accepted.c_str() + at + 10))) + " | " + checked + " |\n";
         if (by == "model") ++model; else if (by == "stub") ++stub; else if (by == "mock") ++mock;
         if (by == "model" || by == "stub" || by == "mock") ++leaves;
     }
@@ -256,6 +274,8 @@ std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
     else if (model == leaves) md += "\nEvery item was built by a model.\n";
     else md += "\n**" + std::to_string(model) + " of " + std::to_string(leaves) + " items were built by a model.** " + (stub ? std::to_string(stub) + " were written by the frontier STUB tier, which supplies the reference implementation: those passes say nothing about the model. " : std::string{}) +
                (mock ? std::to_string(mock) + " were written by the MOCK agent (reference templates, no model at all). " : std::string{}) + "\n";
+    md += offMachine == 0 ? "\nNo prompt left this machine.\n"
+                          : "\n**" + std::to_string(offMachine) + " item(s) were built by an engine whose prompts leave this machine.**\n";
     return md;
 }
 
@@ -480,7 +500,16 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
                     (tap.note.empty() ? std::string{} : "The runner reported (a test file that fails while loading counts as one failed test):\n" + tap.note));
     if (item->gate.mustFailOnStub) {
         // A tester's tests must be about something real: against the stubs most of them must fail.
-        if (tap.fail * 10 < tap.tests * 7) return fail("only " + std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests fail against the stub: they do not exercise the contract");
+        if (tap.fail * 10 < tap.tests * 7) {
+            // Name them, and say the other thing a tester may send: a refusal that is only a count leaves a worker to invent a rule or fail again.
+            constexpr std::size_t kNamed = 12;
+            std::string named;
+            for (std::size_t i = 0; i < tap.passed.size() && i < kNamed; ++i) named += (i ? ", " : "") + tap.passed[i];
+            if (tap.passed.size() > kNamed) named += " (and " + std::to_string(tap.passed.size() - kNamed) + " more)";
+            return fail("only " + std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests fail against the stub: they do not exercise the contract" +
+                        (named.empty() ? std::string{} : "\nThese pass against the stub, so they would pass with nothing implemented: " + named) +
+                        "\nWhere the contract gives no way to observe a fact, do not invent a rule so that a test fails: raise a CONCERN (missing) that says what a test would need.");
+        }
         if (hooks.afterTesterJudged) if (const std::string bad = hooks.afterTesterJudged(GateContext{item, dir, attemptDir, out, ws, attempt}, tap); !bad.empty()) return fail(bad);
     } else if (tap.fail != 0) {
         const std::string failedText = std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests failed\n" + tap.excerpt + tap.note;
@@ -502,10 +531,44 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
         return tap.tests >= 10 && tap.fail * 100 <= tap.tests * 15 ? 3 : code;  // 3: a near pass, repaired rather than divided
     }
     const bool publish = one(a, "no-publish", "").empty();  // the optimiser judges attempts without touching the accepted outputs
+    // The suite is a ratchet (docs/sessions/design-first.md 5.2 H1): a test name once accepted must pass again, unless `suite-removals.txt` records a decision.
+    if (one(a, "ratchet", "") == "1" && !item->gate.mustFailOnStub) {
+        const fs::path suite = dir / "items" / itemId / "suite.txt";
+        const auto names = [](const std::string& text) {
+            std::set<std::string> out;
+            std::istringstream in(text);
+            for (std::string line; std::getline(in, line);) {
+                while (!line.empty() && line.back() == '\r') line.pop_back();
+                if (!line.empty()) out.insert(line);
+            }
+            return out;
+        };
+        std::set<std::string> ran;
+        for (std::string name : tap.passed) {   // a runner's own line ends are not part of a name
+            while (!name.empty() && name.back() == '\r') name.pop_back();
+            ran.insert(std::move(name));
+        }
+        const std::set<std::string> removed = names(slurp(dir / "items" / itemId / "suite-removals.txt"));
+        std::string missing;
+        for (const std::string& name : names(slurp(suite)))
+            if (!ran.count(name) && !removed.count(name)) missing += (missing.empty() ? "" : "; ") + name;
+        if (!missing.empty()) return fail("test removed without a decision: " + missing);
+        if (publish) {
+            std::string kept;
+            for (const std::string& name : ran) kept += name + "\n";
+            writeFile(suite, kept);
+        }
+    }
     if (publish) {
         fs::remove_all(dir / "items" / itemId / "accepted", ec);
         if (coordinator) fs::create_directories(dir / "items" / itemId / "accepted", ec); else copyTree(out, dir / "items" / itemId / "accepted");
-        writeFile(dir / "items" / itemId / "accepted.json", "{\"item\":\"" + itemId + "\",\"attempt\":" + std::to_string(attempt) + "}");
+        // What the acceptance says about itself (GW26 item 1): which gate, how many tests ran and failed, and what it did NOT check. A page nobody could run was
+        // accepted once because the record only said "accepted".
+        std::string gateTests;
+        for (const auto& t : item->gate.tests) gateTests += (gateTests.empty() ? "" : ",") + std::string{"\""} + t + "\"";
+        writeFile(dir / "items" / itemId / "accepted.json", "{\"item\":\"" + itemId + "\",\"attempt\":" + std::to_string(attempt) + ",\"gate\":\"" + item->gate.kind + "\",\"tests\":" + std::to_string(tap.tests) +
+                  ",\"failing\":" + std::to_string(tap.fail) + ",\"minTests\":" + std::to_string(item->gate.minTests) + ",\"testFiles\":[" + gateTests + "],\"notChecked\":\"" +
+                  (item->gate.mustFailOnStub ? "that the implementation passes these tests (this is a tester's item)" : "the integrated whole: this item's own tests only, in a workspace of its accepted dependencies") + "\"}");
     }
     char passLine[200];
     std::snprintf(passLine, sizeof passLine, "GATE PASS: %s attempt %d (%d tests, %d failing against stubs where expected)\n", itemId.c_str(), attempt, tap.tests, tap.fail);

@@ -98,7 +98,7 @@ std::string Daemon::Impl::answerRequest(const std::string& wfId, const std::stri
     const RequestRecord copy = *req;
     record("workflowRequestAnswered", wfbody::requestAnswered(wfId, rid, answer, resolution, by));
     if (const WorkflowRecord* w2 = wfStore.find(wfId); w2 && resolution != "stop")
-        applyGuidance(*w2, copy.scope, answer, copy.kind != "escalation", by == "overseer" ? "Guidance from the overseer" : "Guidance from the owner");
+        applyGuidance(*w2, copy.scope, answer, copy.kind != "escalation", by == "overseer" ? "Guidance from the overseer" : by == "planner" ? "The planner's answer to a request" : "Guidance from the owner");
     return {};
 }
 

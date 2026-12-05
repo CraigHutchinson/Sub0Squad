@@ -313,5 +313,30 @@ int main()
         CHECK((harnessutil::gateTestCounts("GATE FAIL: ") == std::pair{-1, -1}));
         CHECK((harnessutil::gateTestCounts("") == std::pair{-1, -1}));
     }
+    {   // A stub written on ONE line (what a planner writes for a web module): the signature ends where the body opens. Taken whole, the section the harness
+        // declared was `export function pack() { return ''; } {`, which no reply could repair because the declaration is the harness's (the browser OS run).
+        const auto g = contractFunctions("src/capsule.js", "export function pack() { return ''; }\nexport function open({ a } = {}, b = '{') { return a; }\nexport function none() {}\n", {});
+        CHECK_EQ(g.size(), static_cast<std::size_t>(3));
+        if (g.size() == 3) {
+            CHECK_EQ(g[0].signature, std::string("export function pack()"));
+            CHECK_EQ(g[1].signature, std::string("export function open({ a } = {}, b = '{')"));
+            CHECK_EQ(g[2].signature, std::string("export function none()"));
+        }
+        const auto stubbed = withStubFunction("const M = 1;\n", "src/capsule.js", "export function pack()", "");
+        CHECK(contains(stubbed, "export function pack() {") && !contains(stubbed, "{ return ''; } {"));
+        CHECK(!contains(stubbed, "#include"));   // local2: the page began with a C++ include line that no script parses
+        {   // local2: the page's outline held a forward declaration for every function, valid in C++ and a syntax error in a script
+            const std::string outline = "const A = 1;\nfunction open(appId);\n  export function close(win);\n@@ function open(appId)\n@@ function close(win)\nfunction keep() { return 1; }\n";
+            const std::string clean = withoutForwardDeclarations(outline, "index.html");
+            CHECK(!contains(clean, "function open(appId);") && !contains(clean, "export function close(win);"));
+            CHECK(contains(clean, "@@ function open(appId)\n") && contains(clean, "@@ function close(win)\n") && contains(clean, "function keep() { return 1; }\n") && contains(clean, "const A = 1;\n"));
+            CHECK_EQ(withoutForwardDeclarations("int f(int);\n", "src/a.cpp"), std::string("int f(int);\n"));   // C++ needs them
+        }
+        const auto cpp = contractFunctions("src/a.cpp", "int sides(int) { return 0; }\n", {});
+        CHECK(cpp.size() == 1 && cpp[0].signature == "int sides(int)");
+        CHECK_EQ(declarationOfLine("  export function pack() { return ''; }"), std::string("export function pack()"));
+        CHECK_EQ(declarationOfLine("export function pack() {"), std::string("export function pack()"));
+        CHECK_EQ(declarationOfLine("def pack(a={}):"), std::string("def pack(a={})"));
+    }
     return finish();
 }

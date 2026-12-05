@@ -3,6 +3,7 @@
 #include "check.hpp"
 #include "portal_impl.hpp"
 #include "portal_work.hpp"
+#include "sub0squad/orchestration_layer.hpp"
 #include "sub0platform/proc.hpp"
 
 #include <fstream>
@@ -28,6 +29,8 @@ int main()
         CHECK_EQ(urlDecode("a%20b+c%2Fd%zz"), std::string("a b c/d%zz"));
         CHECK_EQ(queryParam("/api/file?wf=w-000001&p=items%2Fa%2Fgate.txt", "p"), std::string("items/a/gate.txt"));
         CHECK_EQ(queryParam("/api/file?wf=w-000001&p=x", "wf"), std::string("w-000001"));
+        // A canvas revision's file name holds a literal %2F: the page encodes it again and the server decodes once.
+        CHECK_EQ(queryParam("/api/file?wf=w-000001&p=items%2Fa%2Fcanvas%2Fsrc%252Fcalc.cpp.r1", "p"), std::string("items/a/canvas/src%2Fcalc.cpp.r1"));
         CHECK(queryParam("/api/file?wf=w-000001", "p").empty() && queryParam("/api/file", "p").empty());
         CHECK_EQ(std::string(mimeOf("a/b.mjs")), std::string("text/javascript; charset=utf-8"));
         CHECK_EQ(std::string(mimeOf("gate.txt")), std::string("text/plain; charset=utf-8"));
@@ -76,5 +79,13 @@ int main()
         std::error_code ec;
         fs::remove_all(home, ec);
     }
+    {   // /api/orchestration: absent file -> present:false and no items; a written layer -> its items
+        const std::filesystem::path none = std::filesystem::temp_directory_path() / "sub0squad-portal-orch-none.ndjson";
+        std::filesystem::remove(none);
+        CHECK_EQ(sub0squad::orchestrationJson(none), std::string("{\"present\":false,\"items\":[]}"));
+    }
+    CHECK_EQ(engineProbeStatus(true, 200), std::string("ok"));
+    CHECK_EQ(engineProbeStatus(true, 404), std::string("not-reported"));   // GW9: an engine answering 404 on /slots is up, not unreachable
+    CHECK_EQ(engineProbeStatus(false, 0), std::string("unreachable"));
     return finish();
 }

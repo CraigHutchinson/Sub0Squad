@@ -2,6 +2,7 @@
 // have the same shape), then runs the real toolchains without a model: correct files pass every gate and integrate, each injected defect fails its
 // own gate with feedback that names the failing test and the values, and a file that does not compile or parse is reported with its location.
 #include "check.hpp"
+#include "sub0squad/harness_common.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_cpp.hpp"
@@ -10,6 +11,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/sandbox.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -17,6 +19,15 @@ using namespace sub0squad;
 namespace fs = std::filesystem;
 
 static std::string slurp(const fs::path& p) { std::ifstream in(p); std::stringstream ss; ss << in.rdbuf(); return ss.str(); }
+static void setDrive(const char* value)
+{
+#ifdef _WIN32
+    _putenv_s("SUB0SQUAD_WEB_DRIVE", value);
+#else
+    setenv("SUB0SQUAD_WEB_DRIVE", value, 1);
+#endif
+}
+
 static void put(const fs::path& p, const std::string& t) { fs::create_directories(p.parent_path()); std::ofstream(p) << t; }
 
 struct Platform { const char* task; const char* harness; const char* gateCmd; const char* integrateCmd; };
@@ -83,6 +94,20 @@ int main()
             int tests = -1, failing = -2;
             CHECK(std::sscanf(g.c_str(), "GATE PASS: test-engine attempt 1 (%d tests, %d failing", &tests, &failing) == 2);
             CHECK(tests >= 10 && failing == tests);
+        }
+        if (std::string(p.harness) == "py-unittest") {   // a refusal for tests that pass on the stub names them, and the other answer a tester may give
+            const fs::path vacuous = d / "items" / "test-engine" / "attempt-9" / "out" / "tests" / "eval_test.py";
+            std::string file = "import unittest\nfrom calc.engine import evaluate\n\n\nclass Eval(unittest.TestCase):\n";
+            for (int i = 1; i <= 12; ++i)
+                file += "    def test_case_" + std::to_string(i) + "(self):\n        " + (i <= 8 ? "self.assertTrue(True)" : "self.assertEqual(evaluate('1+1'), 2)") + "\n\n";
+            put(vacuous, file);
+            CHECK(gate(p, d, "test-engine", 9) != 0);
+            const std::string g = slurp(d / "items" / "test-engine" / "attempt-9" / "gate.txt");
+            CHECK(g.find("only 4 of 12 tests fail against the stub") != std::string::npos);
+            CHECK(g.find("pass against the stub") != std::string::npos);
+            CHECK(g.find("test_case_1") != std::string::npos && g.find("test_case_8") != std::string::npos);
+            CHECK(g.find("test_case_9") == std::string::npos);                       // it failed, as it should
+            CHECK(g.find("CONCERN (missing)") != std::string::npos);
         }
         CHECK_EQ(agent(d, "test-app", 1), 0);
         CHECK_EQ(gate(p, d, "test-app", 1), 0);
@@ -164,6 +189,123 @@ int main()
         const std::string g = slurp(d / "items" / "dev-engine" / "attempt-1" / "gate.txt");
         CHECK(g.find("INTERFACE MISMATCH") != std::string::npos);
         CHECK(g.find("evaluate") != std::string::npos);
+    }
+    // A web project that is not the calculator: one self-contained page. The integrator checks what THIS page loads, not the calculator's modules.
+    {
+        const auto item = [](const std::string& id, const std::string& persona, const std::string& file, const std::string& deps) {
+            return R"J({"id":")J" + id + R"J(","title":"t","persona":")J" + persona + R"J(","goal":"g","complexity":1,"files":[")J" + file + R"J("],"deps":[)J" + deps +
+                   R"J(],"card":{"context":"c","contract":"c","acceptance":["a"],"include":[],"notes":[]},"gate":{"kind":"node-test","tests":["tests/page.test.mjs"],"minTests":1,"mustFailOnStub":false}})J";
+        };
+        const std::string planJson = R"J({"schema":"plan-2","task":"a page","harness":"web-static","project":"page","reasons":[],"items":[)J"
+            + item("test-page", "tester", "tests/page.test.mjs", "") + "," + item("dev-page", "developer", "index.html", "\"test-page\"") + "]}";
+        const auto integrate = [&](const std::string& page) {
+            const fs::path d = makeTempDir("platform-web-page");
+            put(d / "plan.json", planJson);
+            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "items" / "dev-page" / "accepted" / "index.html", page);
+            put(d / "items" / "dev-page" / "accepted" / "style.css", "body {}\n");
+            return runHarnessIntegrate({"--workflow-dir", d.string()});
+        };
+        CHECK(Plan::fromJson(planJson).has_value());
+        {   // A module a developer writes needs the plan's stub (the harness has none of another project's names), and the stub must parse.
+            CHECK_EQ(checkWebPlanScaffold(planJson), std::string{});   // a page alone needs no stub
+            auto headless = Plan::fromJson(planJson);   // modules and no page: every item can pass and there is still nothing to open (the first OS plan)
+            headless->items[1].files = {"src/app.js"};
+            headless->scaffold = {{"src/app.js", "export function start() {}\n"}};
+            CHECK(checkWebPlanScaffold(headless->toJson()).find("no developer item writes index.html") != std::string::npos);
+            auto modules = Plan::fromJson(planJson);
+            modules->items[1].files = {"index.html", "src/app.js"};
+            CHECK(checkWebPlanScaffold(modules->toJson()).find("no stub for 'src/app.js'") != std::string::npos);
+            modules->scaffold = {{"src/app.js", "export function start( {\n"}};
+            CHECK(checkWebPlanScaffold(modules->toJson()).find("does not parse") != std::string::npos);
+            modules->scaffold = {{"src/app.js", "export function start() {}\n"}};
+            CHECK_EQ(checkWebPlanScaffold(modules->toJson()), std::string{});
+            auto blind = *modules;   // the page and its module in two items, the page not depending on the module's
+            blind.items[1].files = {"index.html"};
+            blind.items.push_back(blind.items[1]);
+            blind.items[2].id = "dev-app";
+            blind.items[2].files = {"src/app.js"};
+            CHECK(checkWebPlanScaffold(blind.toJson()).find("does not depend on item 'dev-app'") != std::string::npos);
+            blind.items[1].deps.push_back("dev-app");
+            CHECK_EQ(checkWebPlanScaffold(blind.toJson()), std::string{});
+        }
+        {   // local2: the page passed its gate with forward declarations in its script, which no browser parses; the gate reads the script, not only the text.
+            const fs::path pages = fs::temp_directory_path() / "s0q-page-syntax";
+            std::error_code ec;
+            fs::remove_all(pages, ec);
+            fs::create_directories(pages);
+            const auto page = [&](const std::string& body) { std::ofstream(pages / "index.html", std::ios::binary | std::ios::trunc) << body; };
+            page("<!doctype html>\n<title>os</title>\n<script>\nconst a = 1;\nfunction open(appId);\n</script>\n");
+            const std::string bad = pageScriptSyntax(pages, "index.html");
+            CHECK(bad.find("index.html") != std::string::npos && bad.find("line 5") != std::string::npos);   // the page's own line, not the script's
+            page("<!doctype html>\n<script src=\"x.js\"></script>\n<script>const a = '<img src=\"x.png\">'; function open(appId) { return a; }</script>\n<script type=\"text/template\">not ( script</script>\n");
+            CHECK_EQ(pageScriptSyntax(pages, "index.html"), std::string{});
+            CHECK_EQ(pageScriptSyntax(pages, "missing.html"), std::string{});
+            fs::remove_all(pages, ec);
+        }
+        // One self-contained file; markup written inside a script is not something the page loads.
+        CHECK_EQ(integrate("<!doctype html><title>os</title><style>body{}</style><script>const a = '<img src=\"x.png\">';</script>\n"), 0);
+        {   // A page and its modules open from disk as ONE file: the integrator inlines them (a browser refuses a module loaded from file://).
+            const fs::path d = makeTempDir("platform-web-one-file");
+            put(d / "plan.json", planJson);
+            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><script type=\"module\">import { a } from './src/a.js'; a();</script>\n");
+            put(d / "items" / "dev-page" / "accepted" / "style.css", "body { color: red }\n");
+            put(d / "items" / "dev-page" / "accepted" / "src" / "a.js", "import { b } from './b.js';\nexport function a() { b(); }\n");
+            put(d / "items" / "dev-page" / "accepted" / "src" / "b.js", "export function b() {}\n");
+            CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+            const std::string one = slurp(d / "project" / "standalone.html");
+            CHECK(one.find("importmap") != std::string::npos && one.find("s0q/src/b.js") != std::string::npos && one.find("color: red") != std::string::npos);
+            CHECK(one.find("./src/a.js") == std::string::npos && one.find("href=\"style.css\"") == std::string::npos);
+        }
+        // A script that reads a local file cannot work from disk: the page is delivered as a served site instead.
+        CHECK_EQ(integrate("<!doctype html><title>os</title><script>fetch('style.css');</script>\n"), 0);
+        {   // defer keeps its meaning only on a script with a src.
+            const fs::path d = makeTempDir("platform-web-defer");
+            put(d / "plan.json", planJson);
+            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><script defer src=\"late.js\"></script>\n");
+            put(d / "items" / "dev-page" / "accepted" / "late.js", "document.title = 'late';\n");
+            CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+            CHECK(slurp(d / "project" / "standalone.html").find("<script defer src=\"data:text/javascript;base64,") != std::string::npos);
+        }
+        {   // web.drive, report only (BACKLOG, fidelity): with SUB0SQUAD_WEB_DRIVE=1 the built page is driven in headless Chrome. A canvas that never changes
+            // under input is said to be static; one that answers a key is not. It never changes the exit code. Without Chrome it says "not checked".
+            const auto driven = [&](const std::string& script) {
+                const fs::path d = makeTempDir("platform-web-drive");
+                put(d / "plan.json", planJson);
+                put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+                put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><canvas width=50 height=50></canvas><script>const c = document.querySelector('canvas').getContext('2d'); c.fillRect(0, 0, 10, 10); " + script + "</script>\n");
+                CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+                return slurp(d / "drive.txt");
+            };
+            CHECK_EQ(driven(""), std::string{});   // off by default
+            setDrive("1");
+            const std::string still = driven(""), answers = driven("addEventListener('keydown', () => c.fillRect(20, 20, 10, 10)); "), broken = driven("addEventListener('keydown', () => nothing()); ");
+            setDrive("");
+            std::printf("%s%s%s", still.c_str(), answers.c_str(), broken.c_str());
+            if (still.find("not checked") == std::string::npos) {
+                CHECK(still.find("canvas 1: never changed") != std::string::npos && still.find("errors: 0") != std::string::npos);
+                CHECK(answers.find("canvas 1: changed") != std::string::npos);
+                CHECK(broken.find("nothing is not defined") != std::string::npos);
+            } else CHECK(answers.find("not checked") != std::string::npos);
+        }
+        CHECK(integrate("<!doctype html><title>os</title><script type=\"module\">\nimport { x } from './gone.js';\n</script>\n") != 0);   // nothing provides it
+        // Local files that exist are fine; other sites, anchors and data: URLs are not this server's to answer.
+        CHECK_EQ(integrate("<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><a href=\"https://example.com/\">x</a><a href=\"#top\">t</a><img src=\"data:,\">\n"), 0);
+        CHECK(integrate("<!doctype html><title>os</title><script type=\"module\" src=\"src/missing.js\"></script>\n") != 0);   // loads a file nobody wrote
+        CHECK(integrate("<!doctype html><title>stub</title>\n") != 0);                                                          // the harness's stub is not a page
+    }
+    {   // An app-only project (hello world: src/main.cpp alone) configures and builds on the harness's scaffold (docs/BACKLOG.md, the proving ladder).
+        const std::filesystem::path ws = makeTempDir("app-only");
+        writeScaffold(Plan{}, cppScaffold(), ws);
+        put(ws / "src" / "main.cpp", "#include <cstdio>\nint main() { std::puts(\"hello\"); return 0; }\n");
+        const auto configured = harnessutil::run({"cmake", "-S", ws.string(), "-B", (ws / "build").string(), "-G", "Ninja"}, ws, 180);
+        if (configured.exitCode != 0) std::fprintf(stderr, "%s\n", configured.output.c_str());
+        CHECK_EQ(configured.exitCode, 0);
+        const auto built = harnessutil::run({"cmake", "--build", (ws / "build").string(), "-j", "2"}, ws, 180);
+        if (built.exitCode != 0) std::fprintf(stderr, "%s\n", built.output.c_str());
+        CHECK_EQ(built.exitCode, 0);
     }
     return finish();
 }

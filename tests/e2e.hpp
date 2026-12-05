@@ -68,7 +68,11 @@ public:
         for (auto& a : args) spec.argv.push_back(a);
         auto ran = sub0platform::runCaptured(spec, {.timeout = std::chrono::minutes(10), .maxBytes = 64u << 20, .includeStderr = withStderr, .discardStderr = !withStderr});
         CHECK(ran.has_value());
-        if (!ran) return {};
+        if (!ran) {
+            const auto& command = spec.argv.size() > 1 ? spec.argv[1] : spec.argv.front();
+            std::fprintf(stderr, "Cannot run the Squad CLI command %s: %s\n", command.c_str(), ran.error().message.c_str());
+            return {};
+        }
         return Result{ran->status.exited() ? ran->status.code : -1, ran->output};
     }
 

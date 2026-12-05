@@ -1,27 +1,36 @@
 # Sub0Squad (working title)
 
-**Many small minds, one whole solution.** Small work: be the expert and do it as well as it can be done. Larger work: divide it well, and make
-sure the separation and the interactions hold. The squad is part of your team, delivering complete solutions, delegated and shared among workers.
+**Many small minds, one whole solution.** Sub0Squad takes a request in plain words and has a squad of model workers on your own machine deliver a working
+project: it plans the work, writes it in parallel, and accepts only what builds and passes its gates.
 
-A native C++23 toolbox for **delegated background work**: submit a job, check its progress, follow its log, cancel it,
-resume it. Jobs run in **parallel** on workers that **share resources** (cores, memory, a model server, the exclusive
-measurement window) under a **collaborative scheduler**, and one task can be **split automatically into sub-tasks**.
-It runs inference through **several engines and runtimes side by side**, llama.cpp and native Sub0Llm directly, and
-the scheduler knows each engine's **concurrency cap**.
+**Experimental, no release.** What works and what does not is in [Status](#status). The name is a placeholder.
 
-Built from the Sub0 family, not around it: [Sub0Pipeline](https://github.com/CraigHutchinson/Sub0Pipeline) schedules the
-job graphs (deferred completion, cancellation, remote sub-graphs) and
-[Sub0Pub](https://github.com/CraigHutchinson/Sub0Pub) carries typed events. The new parts are the resource arbiter, the
-durable journal, planners, and the engine seam.
+| I want to | go to |
+|---|---|
+| try it without a model | [First use](#first-use-no-model) |
+| build something with my local model | [Run a request on a local model](#run-a-request-on-a-local-model) |
+| understand how it works | [How it works](#how-it-works) |
+| work on the code | [Developing](#developing) |
+| find a document | [docs/README.md](docs/README.md) |
 
-**Status:** the daemon, the CLI, project workflows over three project harnesses (C++ with CMake, Python, a static web page), three executors, the planner and
-the model-free proving grounds work on Linux and are covered by the test suite. No real local model has finished a project yet: the work now is the proving
-sandbox on a local llama.cpp server, one A/B experiment at a time ([docs/STATUS.md](docs/STATUS.md), [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)). There is no
-release. The name is a placeholder; the final `sub0*` name is pending.
+## How it works
 
-Origin: it grew out of Sub0Llm's Qwen optimisation harness (`scripts/optimization/*` there), which becomes the first job kind.
+```text
+request -> plan -> items written in parallel -> gates (build, tests) -> integration -> finished project + report
+                        ^                          |
+                        +------ repair <-----------+
+```
 
-## Build
+* A **daemon** holds the jobs, schedules them against shared resources (cores, memory, model slots) and journals everything; the **CLI** (`sub0squad`) talks to
+  it, and a **portal** page shows the work graph and each worker's conversation.
+* A workflow is a **process**: a file listing its stages. Change the file and the workflow changes, with no code change.
+* The **engine** is any OpenAI-compatible server on your machine. The squad never starts or stops it, and nothing leaves the machine by default.
+* Built from the Sub0 family: [Sub0Pipeline](https://github.com/CraigHutchinson/Sub0Pipeline) schedules, [Sub0Pub](https://github.com/CraigHutchinson/Sub0Pub)
+  carries events, Sub0Canvas is the shared document the workers write into. Goals and method: [docs/PROJECT.md](docs/PROJECT.md).
+
+## Requirements and build
+
+C++23 (clang, or MinGW-w64 `g++` on Windows), CMake 3.24 or later, Ninja, git. Python and node are used by some project types and tests.
 
 ```sh
 cmake -S . -B out/build/dev -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
@@ -29,14 +38,15 @@ cmake --build out/build/dev
 ctest --test-dir out/build/dev --output-on-failure
 ```
 
-See [docs/DEV_SETUP.md](docs/DEV_SETUP.md) for the local-source override (`CPM_<Name>_SOURCE`) used on the Sub0 dev machine.
+On Windows use `-DCMAKE_CXX_COMPILER=g++` ([docs/DEV_SETUP.md](docs/DEV_SETUP.md), "A native Windows build"; the same page covers building against local
+checkouts). Build everything before `ctest`: after a partial build the tests report `STALE BUILD` instead of running old programs.
 
-## First use
+## First use (no model)
 
-**The shortest path is the wizard:** run `sub0squad wizard` (by its path in the build directory, as below) for a checklist console that takes you from
-here to a first finished project: it shows what is needed, starts nothing without your yes, uses the mock agent unless you give it a model server that
-is already running, and asks the one planning question a vague request leaves open. `--yes` takes every default; `--script FILE` replays recorded
-answers. The plain commands below do the same by hand and are the ones to script.
+**Easiest:** `sub0squad wizard` (by its path in the build directory) walks you to a first finished project. It starts nothing without your yes, uses the mock
+agent unless you give it a running model server, and asks the planning question a vague request leaves open. `--yes` takes every default.
+
+The same by hand:
 
 <!-- first-use:begin -->
 From a clean checkout to a finished project, with **no model**: the mock agent writes the reference deliverables, and everything else is
@@ -84,13 +94,33 @@ sub0squad project status                      # the workflow and each item
   (daemon stopped) sets the finished runs aside under `$SUB0SQUAD_HOME/archive/` and leaves a fresh, empty state.
 
 ```sh
-sub0squad down                                # stops the daemon and the portal
+sub0squad down                                # ends every running workflow and job (and says which), then stops the daemon and the portal
 ```
 <!-- first-use:end -->
 
-### With a local model
+## Run a request on a local model
 
-Start an OpenAI-compatible server yourself (for example llama.cpp's `llama-server`; the squad never starts or stops your model), check it, and name it:
+1. Build into `out/build/latest`, which the scripts use (the build above with that directory).
+2. Start your model server ([docs/DEV_SETUP.md](docs/DEV_SETUP.md), "The local Basalt engine"; llama.cpp's `llama-server` also serves what is needed).
+3. Run a prompt file. [docs/requests/browser-os.txt](docs/requests/browser-os.txt) is the example; put your own beside it. Use a new run name each time.
+
+PowerShell 7.3 or later:
+
+```powershell
+./scripts/new-request.ps1 browser-os-1 docs/requests/browser-os.txt
+```
+
+bash (Git Bash on Windows, or Linux):
+
+```sh
+scripts/new-request.sh browser-os-1 docs/requests/browser-os.txt
+```
+
+The script reads the server's slots and context size, starts the daemon and portal, submits the request and prints how to follow, cancel and stop it. The result
+is under `out/runs/<name>/state/workflows/w-000001/` (`project/` and `report.md`). Check the settings first with `-DryRun` or `--dry-run`. Details and
+overrides: [docs/DEV_SETUP.md](docs/DEV_SETUP.md), "Running one request".
+
+By hand, naming the engine yourself (`ctx` and `slots` must be what the server really offers):
 
 ```sh
 sub0squad doctor --engine qwen=http://127.0.0.1:8092/v1
@@ -98,31 +128,31 @@ sub0squad up --frontier off                   # a pass must mean the model: the 
 sub0squad do "write a scientific calculator in C++" --agent llm --engine qwen=http://127.0.0.1:8092/v1,model=qwen,ctx=8192,slots=4 --executor fork
 ```
 
-`--executor` chooses how an item is written: `session` (one conversation; the baseline), `canvas` (small transactions on a revisioned document, each checked
-before it is kept) or `fork` (a skeleton, then one function per session, side by side on the idle slots). These commands need a model and are not run by the
-test suite; [docs/BLOCK_PROVING_GROUNDS.md](docs/BLOCK_PROVING_GROUNDS.md) lists what has been proven without one (`sub0squad block run`).
-`--stance specialist` tells each worker its item is a dedicated assignment it owns, with the standing to contest the card or tests and propose delegation in a
-`CONCERN` block (an experiment, off by default: [docs/PROMPTS.md](docs/PROMPTS.md)).
+`--executor` chooses how an item is written: `session` (one conversation), `canvas` (small checked transactions on a revisioned document) or `fork` (a skeleton,
+then one function per session, side by side). `--max-tokens` sets the workers' reply room but does not reach the planner ([docs/RESUME.md](docs/RESUME.md)).
+
+## Status
+
+* **Works, covered by the test suite:** daemon, CLI, portal, project workflows over C++/CMake, Python and static web harnesses, three executors, the planner and
+  the model-free proving grounds, on Linux and Windows.
+* **Not yet reliable:** larger requests on a real local model. A browser-OS run completed with gaps (2026-12-02); the next failed at the tester gate
+  (2026-12-03). The model tiers have not passed.
+* Current position and next steps: [docs/RESUME.md](docs/RESUME.md); what is proven and by which test: [docs/STATUS.md](docs/STATUS.md).
+
+## Developing
+
+| | |
+|---|---|
+| Start here | [AGENTS.md](AGENTS.md): rules, state, briefs, build |
+| Code | `src/`, `include/sub0squad/`: one unit per file with its header ([docs/COMPONENTS.md](docs/COMPONENTS.md)) |
+| Data the harness reads | `registry/` (processes, diagnostics, mends) |
+| Tests | `tests/`; tiers and areas in [docs/DEV_SETUP.md](docs/DEV_SETUP.md), "Test tiers" |
+| Scripts | `scripts/` (daemon, new request, development environment) |
+| Experiments and model tiers | `validation/`, `experiments/`, [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) |
 
 ## Documents
 
-| Document | What it holds |
-|---|---|
-| [RESUME.md](docs/RESUME.md) | Where the work stands: the proving ladder, what each rung shows, the priority order, the engine and the rules |
-| [AGENTS.md](AGENTS.md) | Start here to continue the work: where the standing rules, the state, the briefs and the build instructions are |
-| [STATUS.md](docs/STATUS.md) | Where the project is, what is proven and by which test, open questions for the owner, standing rules, host safety |
-| [EXPERIMENTS.md](docs/EXPERIMENTS.md) | The proving sandbox: method, host and engine, tools, campaigns, results on the real model, the experiment queue |
-| [BACKLOG.md](docs/BACKLOG.md) | Work understood but not done: now, next, later |
-| [PROMPTS.md](docs/PROMPTS.md) | What every worker is told and why: terms, stances, the CONCERN block, prompt costs, rules for changing a prompt |
-| [PROCESS_DESIGN.md](docs/PROCESS_DESIGN.md) | Workflows as processes of stages, predicates, the escalation ladder, mends, planning questions, the wizard |
-| [CLEAN_SLATE.md](docs/CLEAN_SLATE.md) | Planning from a bare request with no reference in the harness; how a plan should be written |
-| [CANVAS.md](docs/CANVAS.md) | The canvas, forked sections, transactional edits, folded views and read requests |
-| [CONTEXT_AND_PLANNING.md](docs/CONTEXT_AND_PLANNING.md) | Context levels, knowledge and the concern channel's design |
-| [BLOCK_PROVING_GROUNDS.md](docs/BLOCK_PROVING_GROUNDS.md), [SCENARIOS.md](docs/SCENARIOS.md) | Building blocks proven without a model; capability scenarios and their fixtures |
-| [METRICS.md](docs/METRICS.md) | What is measured and how: accounting, ticks, scorecards, quality |
-| [INTERVENTIONS.md](docs/INTERVENTIONS.md) | Every manual fix, as a catalogue row with a detector, a mend and a fixture |
-| [COMPONENTS.md](docs/COMPONENTS.md), [DECISIONS.md](docs/DECISIONS.md), [DEV_SETUP.md](docs/DEV_SETUP.md) | Layers and components; decisions taken; the development machine |
-| [ARCHIVE.md](docs/ARCHIVE.md) | Retired documents, by permalink to the commit before they were removed |
+[docs/README.md](docs/README.md) is the index, grouped by what you are doing.
 
 ## Licence
 

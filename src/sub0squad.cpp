@@ -7,6 +7,7 @@
 
 #include <string_view>
 #include <Version.hpp>
+#include "sub0squad/designer.hpp"
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/clarify.hpp"
 #include "sub0squad/client.hpp"
@@ -16,6 +17,7 @@
 #include "first_use.hpp"
 #include "wizard.hpp"
 #include "sub0squad/blocks.hpp"
+#include "sub0squad/coverage.hpp"
 #include "sub0squad/scenario.hpp"
 #include "sub0squad/harness_py.hpp"
 #include "sub0squad/harness_web.hpp"
@@ -113,6 +115,8 @@ int main(int argc, char** argv)
     if (argc > 1 && std::strcmp(argv[1], "mock-worker") == 0) return sub0squad::runMockWorker(argc - 2, argv + 2);
     if (argc > 1) {
         const std::vector<std::string> rest(argv + 2, argv + argc);
+        if (std::strcmp(argv[1], "mock-designer") == 0) return sub0squad::runMockDesigner(rest);
+        if (std::strcmp(argv[1], "llm-designer") == 0) return sub0squad::runLlmDesigner(rest);
         if (std::strcmp(argv[1], "mock-planner") == 0) return sub0squad::runMockPlanner(rest);
         if (std::strcmp(argv[1], "llm-planner") == 0) return sub0squad::runLlmPlanner(rest);
         if (std::strcmp(argv[1], "plan-questions") == 0) return sub0squad::runPlanQuestions(rest);
@@ -123,6 +127,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "llm-architect") == 0) return sub0squad::runLlmArchitect(rest);
         if (std::strcmp(argv[1], "scenario") == 0) return sub0squad::runScenarioCommand(rest);
         if (std::strcmp(argv[1], "block") == 0) return sub0squad::runBlockCommand(rest, std::string(sub0squad::version::version_full));
+        if (std::strcmp(argv[1], "run") == 0 && argc >= 3 && std::strcmp(argv[2], "coverage") == 0) return sub0squad::runCoverageCommand(std::vector<std::string>(argv + 3, argv + argc));
         if (std::strcmp(argv[1], "optimize-job") == 0) return sub0squad::runOptimizeJob(rest);
         if (std::strcmp(argv[1], "llm-agent") == 0) return sub0squad::runLlmAgent(rest);
         if (std::strcmp(argv[1], "llm-fork") == 0) return sub0squad::runLlmFork(rest);
@@ -134,12 +139,13 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "cpp-gate") == 0) return sub0squad::runCppGate(rest);
         if (std::strcmp(argv[1], "cpp-integrate") == 0) return sub0squad::runCppIntegrate(rest);
     }
-    if (argc > 1 && (std::strcmp(argv[1], "up") == 0 || std::strcmp(argv[1], "down") == 0 || std::strcmp(argv[1], "doctor") == 0 || std::strcmp(argv[1], "wizard") == 0)) {
+    if (argc > 1 && (std::strcmp(argv[1], "up") == 0 || std::strcmp(argv[1], "down") == 0 || std::strcmp(argv[1], "doctor") == 0 || std::strcmp(argv[1], "wizard") == 0 || std::strcmp(argv[1], "preflight") == 0)) {
         const std::vector<std::string> rest(argv + 2, argv + argc);
         const std::string exe = sub0squad::resolveProgram(argv[0]);
         if (std::strcmp(argv[1], "up") == 0) return sub0squad::runUp(rest, exe);
         if (std::strcmp(argv[1], "down") == 0) return sub0squad::runDown(rest);
         if (std::strcmp(argv[1], "wizard") == 0) return sub0squad::runWizard(rest, exe, std::string(sub0squad::version::version_full));
+        if (std::strcmp(argv[1], "preflight") == 0) return sub0squad::runPreflight(rest, exe, std::string(sub0squad::version::version_full));
         return sub0squad::runDoctor(rest, exe, std::string(sub0squad::version::version_full));
     }
     if (argc > 1 && std::strcmp(argv[1], "--selftest") == 0) return selftest();

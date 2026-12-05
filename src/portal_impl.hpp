@@ -73,6 +73,7 @@ struct EngineLive
 {
     ModelInfo model;
     bool ok = false;
+    std::string status = "unreachable";   ///< engineProbeStatus of the last probe
     std::string error;
     std::map<int, SlotLive> slots;
     Ring decode, prefill, active;
@@ -106,6 +107,9 @@ void discover(Live& L, const std::string& text);
 [[nodiscard]] std::string sandboxOf(const std::string& state, const std::string& wf);
 [[nodiscard]] std::string urlDecode(const std::string& s);
 [[nodiscard]] std::string queryParam(const std::string& target, const std::string& name);
+/// What a probe of an engine's `/slots` says about the engine (GW9): "ok" (200), "not-reported" (the server answered with another status, such as 404: it is up
+/// but does not report its slots) or "unreachable" (no answer at all). A server that is up must never read as unreachable.
+[[nodiscard]] std::string engineProbeStatus(bool answered, int httpStatus);
 [[nodiscard]] bool insideSandbox(const fs::path& root, const std::string& rel, fs::path& out);
 [[nodiscard]] const char* mimeOf(const std::string& path);
 [[nodiscard]] bool jobFilePath(const fs::path& sandbox, const std::string& rel, fs::path& out);

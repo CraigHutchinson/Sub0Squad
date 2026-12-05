@@ -46,6 +46,8 @@ struct WorkflowSpec
     int repairTurns = 2;                          ///< extra turns an llm agent takes to run the tests and fix failures before it says done
     int sizeBudget = 1800;                        ///< estimated completion tokens above which an item that has tests is divided BEFORE the first attempt (0 = never)
     int maxTokens = 3000;                         ///< completion budget of one llm attempt
+    /// The owner set `--max-tokens`. Only then does it also cap the planner's reply (`${maxTokens}`): the default above is a worker attempt's budget.
+    bool maxTokensGiven = false;
     std::string fallbackEngine;                   ///< name of a stronger engine profile the manager moves an item to when the ladder is spent (a strategy); empty = none
     bool defaults = false;                        ///< the owner asked for the defaults: a planning stage asks nothing (clarify.hpp)
     bool useBlueprint = false;                    ///< `--blueprint`: a real-model run may use a hand-written blueprint (a machinery test); by default it plans from the request alone
@@ -131,13 +133,13 @@ struct WorkflowSettings
 /// What the engine asks the daemon to do, in order.
 struct WorkflowAction
 {
-    enum class Kind { startJob, loadPlan, recordDecision, cancelJob, finish, amendPlan, writeDispute, sendDown, raiseRequest, setStrategy, settleBrief } kind = Kind::finish;
+    enum class Kind { startJob, loadPlan, recordDecision, cancelJob, finish, amendPlan, writeDispute, sendDown, raiseRequest, setStrategy, settleBrief, answerRequest } kind = Kind::finish;
     JobSpec job;                                       ///< startJob
     std::string jobId;                                 ///< cancelJob
     std::string item;                                  ///< recordDecision
     int attempt = 0;                                   ///< recordDecision
     std::string decisionAction, decisionTier, decisionJson;  ///< recordDecision
-    RequestRecord request;                             ///< raiseRequest (the daemon assigns the id)
+    RequestRecord request;                             ///< raiseRequest (the daemon assigns the id); answerRequest: its id and the answer
     std::string fromItem;                              ///< writeDispute: the item whose failure disputes `item`'s output (attempt is that item's attempt)
     WorkflowState finalState = WorkflowState::failed;  ///< finish
     std::string note;                                  ///< finish

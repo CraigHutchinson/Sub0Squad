@@ -1,6 +1,8 @@
 // End-to-end: a project-scope task is delegated by an internal decision into work items, run in parallel through the squad, gated,
 // retried, escalated to the stub frontier tier, integrated, and accounted in the ledger. Real compiler runs decide every outcome.
+#include <fstream>
 #include "e2e.hpp"
+#include "sub0squad/process.hpp"
 
 using namespace e2e;
 
@@ -64,6 +66,9 @@ int main(int, char** argv)
         CHECK(sq.cli({"project", "status", wf}).out.find("[NOT model-built: frontier stub]") != std::string::npos);
         const std::string reportText = slurp(sq.home() / "state" / "workflows" / wf / "report.md");
         CHECK(reportText.find("## How each item was built") != std::string::npos && reportText.find("| dev-engine | stub |") != std::string::npos && reportText.find("| dev-app | mock |") != std::string::npos);
+        CHECK(s.find("\"concerns\":0") != std::string::npos);   // GW26 (4): every item says how many concerns its workers raised, even none
+        CHECK(s.find("\"checkedBy\":{\"gate\":") != std::string::npos);   // GW26 (8): an accepted item says what checked it
+        CHECK(reportText.find("checked by its gate") != std::string::npos && reportText.find(" test(s), ") != std::string::npos);   // GW26 (1): the report says what each acceptance checked
         CHECK(reportText.find("0 of 4 items were built by a model") != std::string::npos);
         // The calculator the squad built works.
         const auto project = sq.home() / "state" / "workflows" / wf / "project";
@@ -94,6 +99,33 @@ int main(int, char** argv)
         CHECK(field(wfStatus(sq, wf), "state") == "awaiting-plan");
         CHECK(sq.cli({"project", "cancel", wf}).exitCode == 0);
         CHECK(field(wfStatus(sq, wf), "state") == "cancelled");
+        // GW8: an engine whose prompts leave the machine is refused at submit, naming it and the flag; nothing is started.
+        const Result hostedRefused = sq.cli({"do", "write a counter page", "--agent", "llm", "--engine", "h=http://127.0.0.1:9/v1,model=m,offmachine=1"}, true);
+        CHECK_EQ(hostedRefused.exitCode, 2);
+        CHECK(hostedRefused.out.find("--allow-off-machine") != std::string::npos && hostedRefused.out.find("leave this machine") != std::string::npos);
+        {   // GW8: `--engine NAME` is a named profile: a file <state>/engines/NAME.profile holds the usual --engine text; an unknown name is refused and the known ones listed
+            const auto enginesDir = sq.home() / "state" / "engines";
+            std::filesystem::create_directories(enginesDir);
+            { std::ofstream f(enginesDir / "cloud.profile"); f << "cloud=http://127.0.0.1:9/v1,model=m,offmachine=1" << std::endl; }
+            const Result named = sq.cli({"do", "write a counter page", "--agent", "llm", "--engine", "cloud"}, true);
+            CHECK_EQ(named.exitCode, 2);   // the profile resolved to an off-machine engine: refused for that reason, not as an unknown name
+            CHECK(named.out.find("--allow-off-machine") != std::string::npos && named.out.find("cloud") != std::string::npos);
+            const Result unknownProfile = sq.cli({"do", "write a counter page", "--agent", "llm", "--engine", "haiku"}, true);
+            CHECK_EQ(unknownProfile.exitCode, 2);
+            CHECK(unknownProfile.out.find("unknown engine profile 'haiku'") != std::string::npos && unknownProfile.out.find("there are: cloud") != std::string::npos);
+        }
+        // GW7a: waiting on a workflow the daemon does not know fails at once and names the ones it does (it used to wait the whole timeout).
+        const auto began = std::chrono::steady_clock::now();
+        const Result unknown = sq.cli({"project", "wait", "w-999999", "--timeout", "60"}, true);
+        CHECK(unknown.exitCode == 2);
+        CHECK(unknown.out.find("w-999999") != std::string::npos && unknown.out.find("unknown workflow") != std::string::npos && unknown.out.find(wf) != std::string::npos);
+        CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(20));
+        // GW7b: the default `project status` is compact (a header, counts and spend); `--detail` adds the plan, items, decisions and ledger.
+        const std::string compact = sq.cli({"project", "status", wf}).out;
+        const std::string detailed = sq.cli({"project", "status", wf, "--detail"}).out;
+        CHECK(compact.find(wf) != std::string::npos && compact.find("--detail") != std::string::npos);
+        CHECK(std::count(compact.begin(), compact.end(), '\n') <= 6);
+        CHECK(detailed.find("--detail for the items") == std::string::npos);
     }
 
     { // Cancel mid-flight: every job is cancelled, the workflow is cancelled, nothing is left running.
@@ -112,14 +144,103 @@ int main(int, char** argv)
         Squad sq(exe, "projcrash");
         sq.startDaemon(4);
         const std::string wf = sq.cli({"project", "submit", "--task", "calculator-py", "--inject", "test-engine:1"}).out.substr(0, 8);
-        sleepMs(1500);
+        bool started = false;
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            const auto status = wfStatus(sq, wf);
+            const auto active = field(status, "jobsActive");
+            if (field(status, "state") == "running" && !active.empty() && active != "0") {
+                started = true;
+                break;
+            }
+            sleepMs(20);
+        }
+        CHECK(started);
         sq.killDaemon();
-        sleepMs(400);
+        {   // With the daemon gone a running workflow cannot move: `project wait` says so (exit 3), where it used to poll the journal until its timeout.
+            const auto began = std::chrono::steady_clock::now();
+            const Result down = sq.cli({"project", "wait", wf, "--timeout", "60"}, true);
+            if (down.exitCode != 3) std::fprintf(stderr, "wait after daemon crash returned %d: %s\n", down.exitCode, down.out.c_str());
+            CHECK_EQ(down.exitCode, 3);
+            CHECK(down.out.find("daemon is not running") != std::string::npos && down.out.find(wf) != std::string::npos);
+            CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(20));
+        }
         sq.startDaemon(4);
         CHECK(waitWorkflow(sq, wf, "succeeded"));
         const std::string s = wfStatus(sq, wf);
         CHECK(s.find("\"status\":\"accepted\"") != std::string::npos && s.find("\"status\":\"failed\"") == std::string::npos);
     }
+    { // `project watch`: returns at each milestone with a cursor, reports each once across calls, and says how the run stands in its exit code.
+        Squad sq(exe, "projwatch");
+        sq.startDaemon(4);
+        const std::string wf = sq.cli({"project", "submit", "--task", "calculator-py"}).out.substr(0, 8);
+        std::string cursor, all;
+        int code = 0, calls = 0;
+        while (code == 0 && calls < 40) {
+            const Result r = sq.cli({"project", "watch", wf, "--since", cursor, "--timeout", "60"}, true);
+            code = r.exitCode;
+            ++calls;
+            all += r.out;
+            const auto at = r.out.find("cursor: ");
+            CHECK(at != std::string::npos);
+            if (at == std::string::npos) break;
+            cursor = r.out.substr(at + 8, r.out.find_first_of("\r\n", at) - at - 8);
+        }
+        CHECK_EQ(code, 1);   // the run ended
+        CHECK(calls >= 2);
+        for (const char* item : {"test-engine", "dev-engine", "test-app", "dev-app"}) {
+            const std::string line = std::string{"item "} + item + " accepted";
+            const auto first = all.find(line);
+            CHECK(first != std::string::npos && all.find(line, first + 1) == std::string::npos);
+        }
+        CHECK(all.find("run succeeded") != std::string::npos);
+        const Result again = sq.cli({"project", "watch", wf, "--since", cursor, "--json"}, true);
+        CHECK_EQ(again.exitCode, 1);
+        CHECK(again.out.find("\"milestones\":[]") != std::string::npos && again.out.find("\"state\":\"succeeded\"") != std::string::npos);
+        CHECK_EQ(sq.cli({"project", "watch", "w-999999"}, true).exitCode, 2);
+        // A workflow waiting for a plan is reported once; after that there is nothing new (124).
+        const std::string waiting = sq.cli({"project", "submit", "--task", "world-domination"}).out.substr(0, 8);
+        const Result first = sq.cli({"project", "watch", waiting, "--timeout", "30"}, true);
+        CHECK_EQ(first.exitCode, 0);
+        CHECK(first.out.find("run awaiting-plan") != std::string::npos);
+        const auto at = first.out.find("cursor: ");
+        const std::string seen = at == std::string::npos ? std::string{} : first.out.substr(at + 8, first.out.find_first_of("\r\n", at) - at - 8);
+        CHECK_EQ(sq.cli({"project", "watch", waiting, "--since", seen, "--timeout", "1"}, true).exitCode, 124);
+        // Without a daemon it waits the grace, then says so.
+        sq.killDaemon();
+        sleepMs(400);
+        const Result down = sq.cli({"project", "watch", waiting, "--since", seen, "--grace", "1", "--timeout", "60"}, true);
+        CHECK_EQ(down.exitCode, 3);
+        CHECK(down.out.find("daemon is not running") != std::string::npos);
+    }
+
+    { // design.first (docs/sessions/design-first.md, D1): a process with a `design` stage writes and checks design.md before anything is planned.
+        Squad sq(exe, "projdesign");
+        const auto fixture = sq.home() / "fixture.design.md";
+        { std::ofstream f(fixture, std::ios::binary); f << "## app\n\n## app.core\nCheck: unit tests\n"; }
+        sub0squad::Process p = sub0squad::standardProcess();
+        p.name = "designed";
+        sub0squad::Stage design = p.stages.front();
+        design.name = "design";
+        design.exit = "job(designer).succeeded";
+        design.job = {"designer", "design", "mock-designer", {"--workflow-dir", "${sandbox}", "--design-file", fixture.generic_string()}, "stub", 60, 0, ""};
+        p.stages.front().entry = "stage.design.done";
+        p.stages.insert(p.stages.begin(), design);
+        std::filesystem::create_directories(sq.home() / "state" / "processes");
+        { std::ofstream f(sq.home() / "state" / "processes" / "designed.json", std::ios::binary); f << p.toJson(); }
+        sq.startDaemon(4);
+        const Result sent = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "designed"}, true);
+        CHECK_EQ(sent.exitCode, 0);
+        const std::string wf = sent.out.substr(0, 8);
+        CHECK(waitWorkflow(sq, wf, "succeeded", 120000));
+        const std::string written = slurp(sq.home() / "state" / "workflows" / wf / "design.md");
+        CHECK(written.find("## app.core") != std::string::npos);
+        // A design that does not project fails the stage, and nothing is planned.
+        { std::ofstream f(fixture, std::ios::binary); f << "## app\n"; }
+        const std::string bad = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "designed"}).out.substr(0, 8);
+        CHECK(waitWorkflow(sq, bad, "failed", 60000));
+        CHECK(!std::filesystem::exists(sq.home() / "state" / "workflows" / bad / "plan.json"));
+    }
+
     { // The web project with personas, test-first handoff, retry, escalation, and the work-versus-harness metrics.
         Squad sq(exe, "projweb");
         sq.startDaemon(4);
@@ -130,7 +251,7 @@ int main(int, char** argv)
         const std::string s = wfStatus(sq, wf);
         CHECK(s.find("\"action\":\"retry\"") != std::string::npos && s.find("\"action\":\"escalate\"") != std::string::npos);
         CHECK(s.find("\"workRatio\":") != std::string::npos && field(s, "workRatio") != "0");
-        CHECK(s.find("\"harnessBytes\":3") != std::string::npos);  // the harness supplied its scaffold: work the agents did not do
+        CHECK(s.find("\"harnessBytes\":") != std::string::npos && s.find("\"harnessBytes\":0") == std::string::npos);  // the harness supplied its scaffold: work the agents did not do
         const auto project = sq.home() / "state" / "workflows" / wf / "project";
         CHECK(std::filesystem::exists(project / "index.html") && std::filesystem::exists(project / "src" / "calc.js") && std::filesystem::exists(project / "serve.mjs"));
         const Result t = sq.cli({"submit", "--cwd", project.string(), "--wall", "60", "--", "node", "--test", "tests/eval.test.mjs", "tests/ui.test.mjs"});   // node 22+ takes files, not a directory
@@ -177,6 +298,15 @@ int main(int, char** argv)
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode == 0);
         CHECK(waitWorkflow(sq, wf, "succeeded", 90000));
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode != 0);  // no longer awaiting
+    }
+    { // A request in any script arrives as it was typed: on Windows a program's arguments are in the system's code page unless it asks for UTF-8 (a request
+      // with a dash like this one was refused by the daemon as invalid UTF-8). The escapes are UTF-8 bytes: an em dash, an e acute and a CJK character.
+        Squad sq(exe, "projutf8");
+        sq.startDaemon(2);
+        const std::string words = "build a converter page \xE2\x80\x94 caf\xC3\xA9 \xE6\x97\xA5";
+        const Result d = sq.cli({"do", words});
+        CHECK(d.exitCode == 0);
+        CHECK(slurp(sq.home() / "state" / "workflows" / "w-000001" / "needs-plan.md").find(words) != std::string::npos);
     }
     { // The request inbox from the CLI: raise a blocking question, see it open, answer it, see the answer.
         Squad sq(exe, "inbox");

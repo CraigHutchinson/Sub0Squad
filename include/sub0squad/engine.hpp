@@ -36,13 +36,24 @@ struct EngineProfile
     /// forked sections of one job all ran on one slot; docs/INTERVENTIONS.md row 47). A value >= 0 pins to that slot.
     static constexpr int kLeaseSlot = -1, kAnySlot = -2;
     int slot = kLeaseSlot;
+    /// What this request is for (a fork's section and try), written into its capture record only: not sent, not part of the profile's text form.
+    std::string label;
     bool cachePrompt = true;                   ///< false in deterministic runs: a cached prefix and a fresh computation can differ in the last digits
     std::string reasoningEffort;               ///< Qwen3.8 only (xhigh | medium | low): the Qwen3.6 template has no such control; empty = not sent
+    // What a call's budget is derived from beside `contextTokens` (docs/sessions/unified-workflow.md 7.1, 11.2). Each is optional and written back only when set.
+    int replyTokens = 0;              ///< `reply=`: the server's or provider's limit on one reply, in tokens; 0: not stated
+    std::string reasoningBudget;      ///< `reasoning=`: the server's reasoning budget, in tokens or "auto"; empty: not stated
+    bool offMachine = false;          ///< `offmachine=1`: prompts leave this machine (a hosted model or a bridge to one), whatever the endpoint's address says
+    std::string telemetry;            ///< `telemetry=`: the name of the adapter that reports the server's state; empty: the default
     /// Qwen's published recommendation: non-thinking 0.7 / top_p 0.8 / top_k 20, thinking 0.6 / 0.95 / 20. Greedy-like settings (0.2) make a retry
     /// reproduce the same mistake, which wastes the attempt.
     [[nodiscard]] double effectiveTemperature() const { return temperature >= 0 ? temperature : thinking ? 0.6 : 0.7; }
     [[nodiscard]] double effectiveTopP() const { return topP >= 0 ? topP : thinking ? 0.95 : 0.8; }
     [[nodiscard]] int effectiveTopK() const { return topK >= 0 ? topK : 20; }
+
+    /// Whether prompts sent to this engine leave the machine: `offmachine=1`, or an endpoint whose host is not loopback (127.0.0.1, localhost, ::1). A submit that
+    /// names such an engine is refused unless the owner passes `--allow-off-machine` (docs/STATUS.md 6: nothing leaves the machine by default).
+    [[nodiscard]] bool leavesMachine() const;
 
     [[nodiscard]] std::string toJson() const;
     /// The command-line form `name=endpoint,model=..,kind=..,ctx=N,slots=N` (inverse of parse).

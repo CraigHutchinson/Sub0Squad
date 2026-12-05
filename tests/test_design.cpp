@@ -1,0 +1,188 @@
+// A module design (docs/sessions/design-first.md, D1): parsed from design.md, projected to its leaf modules in dependency order.
+#include "check.hpp"
+#include "sub0squad/design.hpp"
+#include "sub0squad/shared_page.hpp"
+#include <sub0canvas/blocks.hpp>
+#include <sub0canvas/markers.hpp>
+#include "sub0squad/plan_checks.hpp"
+
+#include <atomic>
+#include <fstream>
+#include <thread>
+#include <vector>
+#include <sstream>
+
+using namespace sub0squad;
+
+namespace {
+
+bool contains(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+
+std::string module(const std::string& id, const std::string& extra = {}) { return "## " + id + "\n" + extra + "Check: unit tests\n\n"; }
+
+std::string errorOf(const std::string& markdown)
+{
+    const auto p = projectDesign(markdown);
+    return p ? std::string{"(projected)"} : p.error();
+}
+
+}  // namespace
+
+int main()
+{
+    {   // racer-tree-projects-leaves
+        std::ifstream in(SUB0SQUAD_TEST_DATA "/design/browser-os.design.md", std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        const auto p = projectDesign(text.str());
+        CHECK(p.has_value());
+        if (!p) { std::fprintf(stderr, "%s\n", p.error().c_str()); return 1; }
+        CHECK_EQ(p->leaves.size(), static_cast<std::size_t>(15));
+        CHECK(p->deficiencies.empty());
+        const auto at = [&](const std::string& id) {
+            for (std::size_t i = 0; i < p->leaves.size(); ++i)
+                if (p->leaves[i].id == id) return static_cast<int>(i);
+            return -1;
+        };
+        const int world = at("os.games.racer.world"), vehicle = at("os.games.racer.vehicle"), loop = at("os.games.racer.loop"), page = at("os.page");
+        CHECK(world >= 0 && vehicle > world && loop > vehicle);
+        CHECK_EQ(page, 14);   // it needs every other part, a divided module standing for its leaves
+        CHECK_EQ(at("os.games.racer"), -1);
+        if (vehicle >= 0) {
+            const DesignModule& m = p->leaves[static_cast<std::size_t>(vehicle)];
+            CHECK(contains(m.provides, "createCar(spec)"));
+            CHECK_EQ(m.observable.size(), static_cast<std::size_t>(2));
+            CHECK_EQ(m.size, 1800);
+            CHECK(contains(m.prose, "plain object"));
+        }
+    }
+    {   // single-script-skeleton-from-tree: one document, a region per module nested as the tree, one `@@` stub per provided function
+        std::ifstream in(SUB0SQUAD_TEST_DATA "/design/browser-os.design.md", std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        const auto p = projectDesign(text.str());
+        CHECK(p.has_value());
+        if (p) {
+            const std::string page = scriptSkeleton(*p);
+            const auto outline = sub0canvas::nestInMarkerRegions({}, page);
+            CHECK(!outline.partial);
+            CHECK_EQ(outline.nodes.size(), static_cast<std::size_t>(1));
+            std::size_t leaves = 0;
+            const auto walk = [&](const auto& self, const sub0canvas::OutlineNode& node) -> void {
+                if (node.children.empty()) ++leaves;
+                for (const auto& c : node.children) {
+                    CHECK(c.name.starts_with(node.name + "."));
+                    self(self, c);
+                }
+            };
+            if (!outline.nodes.empty()) walk(walk, outline.nodes.front());
+            CHECK_EQ(leaves, static_cast<std::size_t>(15));
+            CHECK(contains(page, "@@ function createCar(spec)") && contains(page, "@@ function step(car, input, dtSeconds, world)"));
+            CHECK(page.find("// #region os.games.racer.world") < page.find("// #region os.games.racer.vehicle"));
+            CHECK(contains(page, "<script>") && contains(page, "</script>"));
+        }
+    }
+    {   // one page, several writers at once: each claims its region and commits to it; nothing is lost, and a region is its holder's alone
+        const auto dir = makeTempDir("shared-page");
+        std::string page;
+        for (const char* r : {"core", "games", "clock"}) page += std::string{"// #region app."} + r + "\n// " + r + " is empty\n// #endregion\n";
+        CHECK(createSharedPage(dir, page).has_value());
+        std::vector<std::thread> writers;
+        std::atomic<int> failed{0};
+        for (const char* r : {"core", "games", "clock"})
+            writers.emplace_back([&, name = std::string{r}] {
+                const std::string region = "app." + name, writer = "dev-" + name;
+                if (!claimRegion(dir, writer, region, 100)) ++failed;
+                for (int i = 1; i <= 5; ++i)
+                    if (!commitRegion(dir, writer, region, "function " + name + "() {\n  return " + std::to_string(i) + ";\n}", 110)) ++failed;
+            });
+        for (auto& w : writers) w.join();
+        CHECK_EQ(failed.load(), 0);
+        const std::string done = sharedPageText(dir);
+        for (const char* r : {"core", "games", "clock"}) CHECK(contains(done, std::string{"function "} + r + "() {\n  return 5;\n}"));
+        const auto taken = claimRegion(dir, "dev-other", "app.core", 120);
+        CHECK(!taken && contains(taken.error(), "dev-core"));
+        const auto trespass = commitRegion(dir, "dev-games", "app.core", "oops", 120);
+        CHECK(!trespass && contains(trespass.error(), "dev-core"));
+        CHECK(sharedPageText(dir) == done);
+        CHECK(!commitRegion(dir, "dev-core", "app.nothing", "x", 120).has_value());
+        CHECK(!commitRegion(dir, "dev-core", "app.core", "// #endregion", 120).has_value());
+    }
+    {   // a claim lives as long as its writer commits, ends when released, and a failing function is routed to the region that holds it
+        const auto dir = makeTempDir("shared-page-lease");
+        CHECK(createSharedPage(dir, "// #region app.games\n// #region app.games.racer\n@@ function drive(car)\n// #endregion\n// #endregion\n"
+                                    "// #region app.clock\nfunction tick() {}\n// #endregion\n").has_value());
+        CHECK(claimRegion(dir, "dev-a", "app.clock", 100, 100).has_value());
+        CHECK(commitRegion(dir, "dev-a", "app.clock", "function tick() { return 1; }", 190).has_value());
+        CHECK(!claimRegion(dir, "dev-b", "app.clock", 250).has_value());   // the commit renewed it
+        const auto wrong = releaseRegion(dir, "dev-b", "app.clock", 250);
+        CHECK(!wrong && contains(wrong.error(), "app.clock"));
+        CHECK(releaseRegion(dir, "dev-a", "app.clock", 250).has_value());
+        CHECK(claimRegion(dir, "dev-b", "app.clock", 251).has_value());
+        CHECK(claimRegion(dir, "dev-c", "app.games.racer", 251).has_value());
+        const auto drive = ownerOfFunction(dir, "drive", 260);
+        CHECK(drive && drive->region == "app.games.racer" && drive->writer == "dev-c");
+        const auto tick = ownerOfFunction(dir, "tick", 260);
+        CHECK(tick && tick->region == "app.clock" && tick->writer == "dev-b");
+        CHECK(!ownerOfFunction(dir, "driv", 260).has_value());
+    }
+    {   // lines are counted inside the region, so what others add above it never moves a writer's edit
+        const auto dir = makeTempDir("shared-page-lines");
+        CHECK(createSharedPage(dir, "// #region app.a\none\n// #endregion\n// #region app.b\nfirst\nsecond\nthird\n// #endregion\n").has_value());
+        CHECK(claimRegion(dir, "dev-a", "app.a", 100).has_value() && claimRegion(dir, "dev-b", "app.b", 100).has_value());
+        CHECK_EQ(regionText(dir, "app.b").value_or(""), std::string{"first\nsecond\nthird"});
+        CHECK(commitRegion(dir, "dev-a", "app.a", "one\nmore\nand more", 110).has_value());
+        CHECK(commitRegionLines(dir, "dev-b", "app.b", 2, 2, "SECOND", 120).has_value());
+        CHECK_EQ(regionText(dir, "app.b").value_or(""), std::string{"first\nSECOND\nthird"});
+        const auto past = commitRegionLines(dir, "dev-b", "app.b", 3, 4, "x", 130);
+        CHECK(!past && contains(past.error(), "3 lines"));
+        CHECK(!commitRegionLines(dir, "dev-a", "app.b", 1, 1, "x", 130).has_value());
+        CHECK(!regionText(dir, "app.nothing").has_value());
+    }
+    {   // a module at the depth lever stays a leaf, and says so
+        const std::string text = module("a") + module("a.b") + module("a.b.c") + module("a.b.c.d") + module("a.b.c.d.e") + module("a.b.c.d.e.f");
+        const auto p = projectDesign(text);
+        CHECK(p.has_value());
+        if (p) {
+            CHECK_EQ(p->leaves.size(), static_cast<std::size_t>(1));
+            CHECK_EQ(p->leaves.front().id, std::string{"a.b.c.d.e"});
+            CHECK(!p->deficiencies.empty() && contains(p->deficiencies.front(), "a.b.c.d.e") && contains(p->deficiencies.front(), "design.maxDepth"));
+        }
+        DesignLimits narrow;
+        narrow.maxChildren = 1;
+        const auto q = projectDesign(module("a") + module("a.b") + module("a.c"), narrow);
+        CHECK(q && q->leaves.size() == 1 && !q->deficiencies.empty() && contains(q->deficiencies.front(), "design.maxChildren"));
+        const auto big = projectDesign(module("a", "Size: 9000\n"));
+        CHECK(big && !big->deficiencies.empty() && contains(big->deficiencies.front(), "design.divideAt"));
+    }
+    {   // what is refused, naming the module
+        CHECK(contains(errorOf("## a\nProvides: x\n"), "a: a leaf has no Check"));
+        CHECK(contains(errorOf("no modules here\n"), "no module"));
+        CHECK(contains(errorOf(module("a") + module("a")), "a: twice"));
+        CHECK(contains(errorOf(module("a") + module("a.b.c")), "a.b.c: no module 'a.b'"));
+        CHECK(contains(errorOf(module("a") + module("a.b", "Needs: a.z\n")), "a.z"));
+        const std::string cycle = errorOf(module("a") + module("a.b", "Needs: a.c\n") + module("a.c", "Needs: a.b\n"));
+        CHECK(contains(cycle, "cycle") && contains(cycle, "a.b") && contains(cycle, "a.c"));
+    }
+    {   // a plan made from a design has a tester and a developer item for every leaf
+        const auto p = projectDesign(module("a") + module("a.b") + module("a.c"));
+        CHECK(p.has_value());
+        if (p) {
+            Plan plan;
+            const auto item = [&](const char* id) {
+                WorkItem w;
+                w.id = id;
+                plan.items.push_back(w);
+            };
+            item("test-a-b");
+            item("dev-a-b");
+            item("test-a-c");
+            const auto problems = checkPlanCoversDesign(plan, *p);
+            CHECK_EQ(problems.size(), static_cast<std::size_t>(1));
+            CHECK(!problems.empty() && contains(problems.front(), "a.c") && contains(problems.front(), "dev-a-c"));
+            item("dev-a-c");
+            CHECK(checkPlanCoversDesign(plan, *p).empty());
+        }
+    }
+    return finish();
+}

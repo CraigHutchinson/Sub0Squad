@@ -25,6 +25,7 @@ struct LedgerRecord
     double tokensWork = 0;   ///< completion tokens that were deliverable file content
     double harnessBytes = 0; ///< bytes the harness supplied itself
     double decodeTps = 0;
+    bool offMachine = false;   ///< the attempt's engine sent its prompts off this machine (GW8)
 };
 
 /// Notional price: local tiers cost nothing in units (their cost is time, recorded separately); frontier-stub tokens are priced
@@ -37,7 +38,7 @@ struct LedgerRecord
 [[nodiscard]] std::vector<LedgerRecord> readLedger(const std::filesystem::path& file);
 
 struct TierTotals { int attempts = 0; double tokensIn = 0, tokensOut = 0, costUnits = 0, durationSec = 0; };
-struct EngineTotals { int attempts = 0; double tokensIn = 0, tokensOut = 0, decodeTpsSum = 0; int decodeSamples = 0; };
+struct EngineTotals { int attempts = 0; double tokensIn = 0, tokensOut = 0, decodeTpsSum = 0; int decodeSamples = 0; bool offMachine = false; };
 struct LedgerSummary
 {
     std::map<std::string, TierTotals> byTier;

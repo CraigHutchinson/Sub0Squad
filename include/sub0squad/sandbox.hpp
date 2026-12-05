@@ -14,6 +14,7 @@ namespace sub0squad {
 
 /// `mock-planner --task NAME --out FILE`: write the blueprint plan a registered harness has for NAME (exit 3 when none does).
 [[nodiscard]] int runMockPlanner(const std::vector<std::string>& args);
+[[nodiscard]] int runMockDesigner(const std::vector<std::string>& args);
 /// `mock-agent --workflow-dir D --item I --tier T --attempt N [--inject ITEM[:N]]... [--delay-ms MS]`
 [[nodiscard]] int runMockAgent(const std::vector<std::string>& args);
 /// `llm-agent --workflow-dir D --item I --tier T --attempt N --engine NAME=URL[,model=..]`: one real engine call per attempt (tier `frontier-stub` stands in
@@ -25,7 +26,7 @@ namespace sub0squad {
 [[nodiscard]] int runLlmFork(const std::vector<std::string>& args);
 /// `mend-apply`: a mend the harness applies with no model (mends.hpp, `silence-unused`): attempt N is attempt N-1's output with the one edit made.
 [[nodiscard]] int runMendApply(const std::vector<std::string>& args);
-/// `mock-architect --mode decompose|rearchitect ...` and `llm-architect --mode ... --engine ...`: the dedicated jobs of the escalation ladder.
+/// `mock-architect --mode decompose|rearchitect|answer ...` and `llm-architect --mode ... --engine ...`: the dedicated jobs of the escalation ladder.
 /// decompose writes `attempt-N/fragment.json` (a plan-2 fragment the daemon merges) or declines (exit 3); rearchitect writes `card-override.json`.
 [[nodiscard]] int runMockArchitect(const std::vector<std::string>& args);
 [[nodiscard]] int runLlmArchitect(const std::vector<std::string>& args);

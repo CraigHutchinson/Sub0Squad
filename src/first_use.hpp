@@ -5,6 +5,7 @@
 /// binary's path is passed in by main and verified, and a nested `up` is refused (docs/INTERVENTIONS.md row 32).
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sub0squad {
@@ -21,5 +22,12 @@ struct DoctorCheck { std::string id, level, text; };
 [[nodiscard]] std::vector<DoctorCheck> doctorChecks(const std::vector<std::string>& args, const std::string& exe, const std::string& version);
 /// `doctor [--engine URL]`: the checks of a first run, one line each (`ok`, `note` or `FIX`); exit 1 when something must be fixed.
 [[nodiscard]] int runDoctor(const std::vector<std::string>& args, const std::string& exe, const std::string& version);
+
+/// The (id, state) of every object in a top-level array of a status reply (`status` lists jobs, `workflowStatus` workflows), read as JSON in order of appearance;
+/// empty when the text is not JSON. (Decision D5 of the backbone review: this replaced text searches over the reply.)
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> statusEntries(const std::string& statusReply);
+
+/// `preflight [--engine NAME=URL] [--wait SEC]`: `doctor`, then whether the machine is free for a run (this build's daemon, nothing running, an idle engine slot); exit 1 when something holds it.
+[[nodiscard]] int runPreflight(const std::vector<std::string>& args, const std::string& exe, const std::string& version);
 
 }  // namespace sub0squad

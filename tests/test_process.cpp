@@ -76,7 +76,7 @@ int main()
         const Process& s = standardProcess();
         const std::string json = s.toJson();
         const auto paths = s.parameterPaths();
-        CHECK_EQ(paths.size(), static_cast<std::size_t>(9 + 22 + 9));  // two job stages and one items stage
+        CHECK_EQ(paths.size(), static_cast<std::size_t>(9 + 23 + 9));  // two job stages and one items stage
         for (const auto& path : paths) CHECK(contains(json, ("\"" + path.substr(path.rfind('.') + 1) + "\":").c_str()));
         CHECK(paths.front() == "plan.entry" && paths.back() == "integrate.job.accept");
         CHECK(contains(json, "\"schema\":\"process-1\"") && contains(json, "\"executor\":{\"developer\":\"session\",\"tester\":\"session\"}"));
@@ -118,7 +118,7 @@ int main()
         CHECK(contains(errorOf(file(std::string{kPlan} + "," + kPlan)), "stage 'plan': the name is used twice"));
         CHECK(contains(errorOf(file(std::string{kPlan} + ",{\"name\":\"again\",\"kind\":\"job\",\"job\":{\"step\":\"planner\",\"tool\":\"qa\"}}")), "job.step 'planner' is also the step of stage 'plan'"));
         CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"gate\",\"tool\":\"qa\"}}")), "is the step of an item's job"));
-        CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"rm\"}}")), "job.tool 'rm' is not a registered stage tool (mock-planner, llm-planner, harness:integrate, qa, plan-lint, plan-questions)"));
+        CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"rm\"}}")), "job.tool 'rm' is not a registered stage tool (mock-designer, llm-designer, mock-planner, llm-planner, harness:integrate, qa, plan-lint, plan-questions)"));
         CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"qa\",\"args\":[\"${home}/x\"]}}")), "'${home}' is not a placeholder"));
         CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"qa\",\"args\":[1]}}")), "'job.args' must be a list of strings"));
         CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"qa\",\"args\":\"--x\"}}")), "'job.args' must be a list of strings"));

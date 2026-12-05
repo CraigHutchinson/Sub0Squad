@@ -5,10 +5,18 @@
 #include "sub0platform/net.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
 #include <chrono>
 #include <cstring>
 
 namespace sub0squad {
+
+namespace {
+bool wholeNumber(const std::string& v) { return !v.empty() && v.size() <= 9 && v.find_first_not_of("0123456789") == std::string::npos; }
+}  // namespace
 
 std::string EngineProfile::toJson() const
 {
@@ -17,9 +25,19 @@ std::string EngineProfile::toJson() const
     return w.take();
 }
 
+bool EngineProfile::leavesMachine() const
+{
+    if (offMachine) return true;
+    const auto scheme = endpoint.find("://");
+    const std::string rest = endpoint.substr(scheme == std::string::npos ? 0 : scheme + 3);
+    const std::string host = rest.rfind('[', 0) == 0 ? rest.substr(0, rest.find(']') + 1) : rest.substr(0, rest.find_first_of(":/"));
+    return !(host == "127.0.0.1" || host == "localhost" || host == "[::1]");
+}
+
 std::string EngineProfile::toArg() const
 {
-    return name + "=" + endpoint + ",model=" + model + ",kind=" + kind + ",ctx=" + std::to_string(contextTokens) + ",slots=" + std::to_string(maxConcurrent) + (thinking ? ",thinking=1" : "") + (temperature >= 0 ? ",temp=" + std::to_string(temperature) : "") + (topP >= 0 ? ",top_p=" + std::to_string(topP) : "") + (topK >= 0 ? ",top_k=" + std::to_string(topK) : "") + (presencePenalty != 0 ? ",presence=" + std::to_string(presencePenalty) : "") + (reasoningEffort.empty() ? "" : ",effort=" + reasoningEffort) + (seed >= 0 ? ",seed=" + std::to_string(seed) : "") + (cachePrompt ? "" : ",cache=0");
+    return name + "=" + endpoint + ",model=" + model + ",kind=" + kind + ",ctx=" + std::to_string(contextTokens) + ",slots=" + std::to_string(maxConcurrent) + (thinking ? ",thinking=1" : "") + (temperature >= 0 ? ",temp=" + std::to_string(temperature) : "") + (topP >= 0 ? ",top_p=" + std::to_string(topP) : "") + (topK >= 0 ? ",top_k=" + std::to_string(topK) : "") + (presencePenalty != 0 ? ",presence=" + std::to_string(presencePenalty) : "") + (minP != 0 ? ",min_p=" + std::to_string(minP) : "") + (reasoningEffort.empty() ? "" : ",effort=" + reasoningEffort) + (seed >= 0 ? ",seed=" + std::to_string(seed) : "") + (cachePrompt ? "" : ",cache=0") +
+           (replyTokens > 0 ? ",reply=" + std::to_string(replyTokens) : "") + (reasoningBudget.empty() ? "" : ",reasoning=" + reasoningBudget) + (offMachine ? ",offmachine=1" : "") + (telemetry.empty() ? "" : ",telemetry=" + telemetry);
 }
 
 std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string& text)
@@ -43,6 +61,16 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
             else if (k == "temp") p.temperature = std::atof(v.c_str()); else if (k == "top_p") p.topP = std::atof(v.c_str()); else if (k == "top_k") p.topK = std::atoi(v.c_str());
             else if (k == "presence") p.presencePenalty = std::atof(v.c_str()); else if (k == "min_p") p.minP = std::atof(v.c_str()); else if (k == "effort") p.reasoningEffort = v;
             else if (k == "seed") p.seed = std::atoll(v.c_str()); else if (k == "cache") p.cachePrompt = !(v == "0" || v == "false");
+            else if (k == "reply") {
+                if (!wholeNumber(v) || std::atoi(v.c_str()) < 1) return std::unexpected("reply must be a number of tokens above 0");
+                p.replyTokens = std::atoi(v.c_str());
+            } else if (k == "reasoning") {
+                if (v != "auto" && !wholeNumber(v)) return std::unexpected("reasoning must be a number of tokens or auto");
+                p.reasoningBudget = v;
+            } else if (k == "offmachine") {
+                if (v != "0" && v != "1" && v != "true" && v != "false") return std::unexpected("offmachine must be 0 or 1");
+                p.offMachine = v == "1" || v == "true";
+            } else if (k == "telemetry") p.telemetry = v;
             else return std::unexpected("unknown engine option '" + k + "'");
         }
         first = false;
@@ -253,6 +281,8 @@ std::optional<SlotCounts> engineSlots(const EngineProfile& e)
 
 namespace {
 
+std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const std::string& body, int timeoutSec);
+
 /// One server-sent event of a streaming completion (the JSON after `data: `), folded into `r`; the new answer and reasoning text goes to `sink`.
 void applyStreamEvent(const std::string& json, ChatResult& r, const DeltaSink& sink)
 {
@@ -346,6 +376,41 @@ std::expected<ChatResult, std::string> streamChat(const EngineProfile& e, const 
     return r;
 }
 
+std::int64_t utcMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+/// A seed for a request whose profile states none, so that every captured request names the one it ran with.
+long long drawSeed()
+{
+    static std::atomic<std::uint64_t> drawn{0};
+    const auto mixed = static_cast<std::uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count()) + 0x9E3779B97F4A7C15ULL * ++drawn;
+    return static_cast<long long>((mixed ^ (mixed >> 29)) & 0x7fffffffULL);
+}
+
+/// Capture, on unless SUB0SQUAD_CAPTURE=0: one `model-call-1` line per engine request in `<job run dir>/model-calls.ndjson`, holding the request body as sent
+/// and what came back, a failure included (docs/sessions/traceability-f1.md T1 to T4, T9). Written here so no caller can leave a request unrecorded. A process
+/// that is not a job (no SUB0SQUAD_RUN_DIR) has nowhere to write. A capture that cannot be written never fails the call.
+void captureCall(const EngineProfile& e, const std::string& body, std::int64_t startMs, const std::expected<ChatResult, std::string>& reply)
+{
+    const char* dir = std::getenv("SUB0SQUAD_RUN_DIR");
+    const char* on = std::getenv("SUB0SQUAD_CAPTURE");
+    if (!dir || !*dir || (on && std::string_view{on} == "0")) return;
+    json::Writer w;
+    w.beginObject().kv("schema", "model-call-1").kv("engine", e.name).kv("endpoint", e.endpoint).kv("label", e.label).kv("startMs", startMs).kv("endMs", utcMs()).kvRaw("request", body);
+    if (reply)
+        w.kv("finish", reply->finishReason).kv("content", reply->content).kv("reasoning", reply->reasoning).kv("tokensIn", static_cast<std::int64_t>(reply->promptTokens))
+            .kv("tokensOut", static_cast<std::int64_t>(reply->completionTokens)).kv("cachedTokens", static_cast<std::int64_t>(reply->cachedTokens)).kv("promptMs", reply->promptMs).kv("predictedMs", reply->predictedMs);
+    else w.kv("error", reply.error());
+    w.endObject();
+    const std::string line = w.take() + "\n";
+    static std::mutex writing;   // a fork's sections call at once
+    const std::lock_guard lock{writing};
+    std::ofstream out(std::filesystem::path{dir} / "model-calls.ndjson", std::ios::binary | std::ios::app);
+    out << line;
+}
+
 }  // namespace
 
 std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile& e, const std::vector<ChatMessage>& messages, int maxTokens, int timeoutSec, const DeltaSink& sink, const StreamGuard& guard)
@@ -357,13 +422,23 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
         .key("chat_template_kwargs").beginObject().kvBool("enable_thinking", e.thinking);
     if (!e.reasoningEffort.empty()) w.kv("reasoning_effort", e.reasoningEffort);
     w.endObject();
-    if (e.seed >= 0) w.kv("seed", static_cast<std::int64_t>(e.seed));
+    w.kv("seed", static_cast<std::int64_t>(e.seed >= 0 ? e.seed : drawSeed()));
     if (e.slot >= 0) w.kv("id_slot", e.slot);
     else if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); e.slot == EngineProfile::kLeaseSlot && slot && *slot && std::atoi(slot) < e.maxConcurrent) w.kv("id_slot", std::atoi(slot));
     if (sink || guard) w.key("stream_options").beginObject().kvBool("include_usage", true).endObject();   // a stream reports its token counts only when asked (run-v9: a streamed skeleton counted 0 tokens)  // pin the request to the lease's slot so the portal can attribute live slot activity to this job
     w.endObject();
-    if (sink || guard) return streamChat(e, w.take(), timeoutSec, sink, guard);
-    auto resp = httpRequest("POST", e.endpoint + "/chat/completions", w.take(), timeoutSec);
+    const std::string body = w.take();
+    const std::int64_t startMs = utcMs();
+    auto reply = sink || guard ? streamChat(e, body, timeoutSec, sink, guard) : wholeChat(e, body, timeoutSec);
+    captureCall(e, body, startMs, reply);
+    return reply;
+}
+
+namespace {
+
+std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const std::string& body, int timeoutSec)
+{
+    auto resp = httpRequest("POST", e.endpoint + "/chat/completions", body, timeoutSec);
     if (!resp) return std::unexpected(resp.error());
     if (resp->status != 200) return std::unexpected("engine returned HTTP " + std::to_string(resp->status) + ": " + resp->body.substr(0, 300));
     ChatResult r;
@@ -400,6 +475,8 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
     } catch (const simdjson::simdjson_error& ex) { return std::unexpected(std::string{"unreadable engine reply: "} + ex.what()); }
     return r;
 }
+
+}  // namespace
 
 long countTokens(const EngineProfile& e, const std::string& text, bool& estimated)
 {

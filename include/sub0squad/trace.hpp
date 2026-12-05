@@ -17,6 +17,8 @@ void traceBegin(const std::filesystem::path& file, const std::string& heading, c
 /// Messages sent to the model this turn: `from` is the index of the first one not yet traced.
 void traceSent(const std::filesystem::path& file, int turn, const std::vector<ChatMessage>& convo, std::size_t from, long long seed);
 void traceReply(const std::filesystem::path& file, int turn, const ChatResult& reply);
+/// One record per engine call, appended to `<attemptDir>/calls.ndjson` (call-1: turn, engine, finish reason, tokens). `run coverage` counts these (backbone review D3).
+void recordCall(const std::filesystem::path& attemptDir, int turn, const std::string& engine, const ChatResult& reply);
 /// What happened to the reply: the validation error, the gate output, "accepted" and so on.
 void traceVerdict(const std::filesystem::path& file, int turn, const std::string& text);
 

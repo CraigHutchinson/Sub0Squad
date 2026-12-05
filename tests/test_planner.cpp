@@ -3,6 +3,8 @@
 // harness has never heard of (a word counter): the plan carries its own interface and stubs, so nothing calculator-shaped is in the workspace.
 #include "check.hpp"
 #include "fake_engine.hpp"
+#include "sub0squad/design.hpp"
+#include "sub0squad/designer.hpp"
 #include "sub0squad/harness_cpp.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/plan.hpp"
@@ -10,8 +12,11 @@
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/planner.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -107,6 +112,130 @@ int main()
         CHECK(warned && lw.warnings.empty());
         CHECK(lintPlan(chain, 5.0).slots == 0);                       // off unless asked
     }
+    {   // llm-designer: one call for each module that divides, a child's Split deciding; a division that restates its parent goes back once.
+        const auto child = [](const std::string& id, const std::string& split) {
+            return "## " + id + "\nProvides: " + id + "()\nObservable: " + id + " works\nCheck: unit tests\nSize: 900\nSplit: " + split + "\n\n";
+        };
+        std::string racer;
+        for (const char* part : {"world", "vehicle", "camera", "render", "input", "hud", "loop"}) racer += child(std::string{"app.games.racer."} + part, "write");
+        const std::string root = child("app.shell", "write") + child("app.games", "divide - two games") + child("app.page", "write");
+        const std::string games = "Here are the parts.\n" + child("app.games.racer", "divide") + child("app.games.second", "write");
+        const std::string restated = "## app.games.racer.all\nProvides: app.games.racer()\nObservable: app.games.racer works\nCheck: unit tests\nSplit: write\n";
+        const fs::path d = makeTempDir("designer");
+        fake::Engine engine({{root}, {games}, {restated}, {racer}});
+        const std::vector<std::string> args = {"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "write a browser desktop with a racing game", "--timeout", "30"};
+        CHECK_EQ(runLlmDesigner(args), 0);
+        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(4));
+        const auto rq = engine.requests();
+        if (rq.size() == 4) {
+            CHECK(rq[0].last().find("racing game") != std::string::npos && rq[0].last().find("app") != std::string::npos);
+            CHECK(rq[2].last().find("app.games.racer") != std::string::npos);
+            CHECK(rq[3].last().find("restates") != std::string::npos);
+        }
+        const auto projected = projectDesign(slurp(d / "design.md"));
+        CHECK(projected && projected->leaves.size() == 10);   // shell, page, second and seven racer parts
+        // The call lever stops dividing and says so; the design is still written.
+        const fs::path d2 = makeTempDir("designer-calls");
+        fake::Engine one({{root}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", one.profile(), "--request", "x", "--max-calls", "1", "--timeout", "30"}), 0);
+        CHECK_EQ(one.requestCount(), static_cast<std::size_t>(1));
+        CHECK(slurp(d2 / "design-deficiencies.txt").find("app.games: stopped-by-guard design.maxCalls") != std::string::npos);
+    }
+    {   // What the first real trial did: an id a level too deep (dropped silently, then needed by others) and two modules needing each other. Both go back.
+        const auto child = [](const std::string& id, const std::string& needs) {
+            return "## " + id + R"(
+Provides: )" + id + "()" + (needs.empty() ? std::string{} : R"(
+Needs: )" + needs) + R"(
+Check: unit tests
+Split: write
+
+)";
+        };
+        const fs::path d = makeTempDir("designer-slips");
+        fake::Engine engine({{child("app.shell", "") + child("app.games.core", "")}, {child("app.shell", "app.core") + child("app.core", "app.shell")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "x", "--timeout", "30"}), 1);
+        const auto rq = engine.requests();
+        CHECK(rq.size() == 2 && rq[1].last().find("app.games.core") != std::string::npos && rq[1].last().find("one level") != std::string::npos);
+        const fs::path d2 = makeTempDir("designer-loop");
+        fake::Engine loop({{child("app.shell", "app.core") + child("app.core", "app.shell")}, {child("app.shell", "app.core") + child("app.core", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", loop.profile(), "--request", "x", "--timeout", "30"}), 0);
+        const auto again = loop.requests();
+        CHECK(again.size() == 2 && again[1].last().find("each other") != std::string::npos);
+        const fs::path d3 = makeTempDir("designer-need");
+        fake::Engine unknown({{child("app.shell", "app.nothing")}, {child("app.shell", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", unknown.profile(), "--request", "x", "--timeout", "30"}), 0);
+        CHECK_EQ(unknown.requestCount(), static_cast<std::size_t>(2));
+    }
+    {   // single-script-is-a-directive: a delivery clause is adopted by the root, shown to later calls as decided, and is never a reason not to divide.
+        const std::string root = "Directive: delivery - \"contained within a single script\"\n\n## app.games\nCheck: both play\nSplit: write - the result must be one script\n\n"
+                                 "## app.clock\nCheck: it ticks\nSplit: write - one file is enough; a single widget\n";
+        const std::string games = "## app.games.racer\nCheck: unit tests\nSplit: write\n";
+        const fs::path d = makeTempDir("designer-directive");
+        fake::Engine engine({{root}, {games}});
+        const std::string request = "A browser desktop with games and a clock. The result must be contained within a single script.";
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", request, "--timeout", "30", "--directives"}), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+        if (rq.size() == 2) {
+            CHECK(rq[0].last().find("Directive:") != std::string::npos);
+            CHECK(rq[1].last().find("whole deliverable") != std::string::npos && rq[1].last().find("- delivery") != std::string::npos);
+        }
+        const std::string written = slurp(d / "design.md");
+        const auto first = written.find("Directive: delivery");
+        CHECK(first != std::string::npos && first < written.find("## app.games") && written.find("Directive:", first + 1) == std::string::npos);
+        CHECK(slurp(d / "design-deficiencies.txt").find("app.games: directive-cited") != std::string::npos);
+        CHECK(slurp(d / "design-deficiencies.txt").find("app.clock") == std::string::npos);
+        // A directive that quotes no clause of the request is invented: sent back.
+        const fs::path d2 = makeTempDir("designer-invented");
+        fake::Engine invented({{"Directive: stack - \"must use WebGL\"\n\n## app.one\nCheck: x\nSplit: write\n"}, {"## app.one\nCheck: x\nSplit: write\n"}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", invented.profile(), "--request", request, "--timeout", "30", "--directives"}), 0);
+        CHECK(invented.requestCount() == 2 && invented.requests()[1].last().find("quotes no clause") != std::string::npos);
+    }
+    {   // The third trial's slips: a note where there is no need ("(omitted - standalone)", "(none)") is no module, and a kind copied as the whole list is refused.
+        const fs::path d = makeTempDir("designer-notes");
+        const std::string reply = "## app.a\nNeeds: (omitted - standalone, app embeds it)\nCheck: x\nSplit: write\n\n## app.b\nNeeds: app.a, (none)\nCheck: x\nSplit: write\n";
+        fake::Engine engine({{"Directive: delivery|stack - \"a single script\"\n\n" + reply}, {"Directive: delivery - \"a single script\"\n\n" + reply}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "make a single script", "--timeout", "30", "--directives"}), 0);
+        CHECK(engine.requestCount() == 2 && engine.requests()[1].last().find("one kind") != std::string::npos);
+        const auto projected = projectDesign(slurp(d / "design.md"));
+        CHECK(projected && projected->leaves.size() == 2 && projected->leaves[0].needs.empty() && projected->leaves[1].needs.size() == 1);
+    }
+    {   // core-before-features: with --core the root names its shared core, no function is offered twice, the core needs no feature, and it comes first
+        const auto child = [](const std::string& id, const std::string& more) { return "## " + id + "\n" + more + "Check: unit tests\nSplit: write\n\n"; };
+        const std::string without = child("app.racer", "Provides: drive()\n") + child("app.second", "Provides: play()\n");
+        const std::string twice = child("app.core", "Provides: events()\n") + child("app.racer", "Provides: startLoop(f)\n") + child("app.second", "Provides: startLoop(g), play()\n");
+        const std::string upward = child("app.core", "Provides: events()\nNeeds: app.racer\n") + child("app.racer", "Provides: drive()\n");
+        const std::string good = child("app.racer", "Provides: drive()\n") + child("app.core", "Provides: startLoop(f)\n");
+        const auto run = [&](const fs::path& d, fake::Engine& e) { return runLlmDesigner({"--workflow-dir", d.string(), "--engine", e.profile(), "--request", "x", "--timeout", "30", "--core"}); };
+        const fs::path d = makeTempDir("designer-core");
+        fake::Engine first({{without}, {twice}});
+        CHECK_EQ(run(d, first), 1);
+        CHECK(first.requestCount() == 2 && first.requests()[1].last().find("app.core") != std::string::npos);
+        const fs::path d2 = makeTempDir("designer-core-twice");
+        fake::Engine second({{twice}, {upward}});
+        CHECK_EQ(run(d2, second), 1);
+        CHECK(second.requestCount() == 2 && second.requests()[1].last().find("startLoop") != std::string::npos && second.requests()[1].last().find("app.second") != std::string::npos);
+        const fs::path d3 = makeTempDir("designer-core-good");
+        fake::Engine third({{upward}, {good}});
+        CHECK_EQ(run(d3, third), 0);
+        CHECK(third.requestCount() == 2 && third.requests()[1].last().find("never needs a feature") != std::string::npos);
+        const auto projected = projectDesign(slurp(d3 / "design.md"));
+        CHECK(projected && projected->leaves.size() == 2 && projected->leaves.front().id == "app.core");
+        // A project with nothing shared may say so.
+        const fs::path d4 = makeTempDir("designer-core-none");
+        fake::Engine none({{"## app.core\nCheck: none\nSplit: write - no shared service, one counter\n\n" + child("app.count", "Provides: count()\n")}});
+        CHECK_EQ(run(d4, none), 0);
+    }
+    {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
+        const fs::path d = makeTempDir("planner-design");
+        put(d / "design.md", "## wc\n\n## wc.count\nProvides: countWords(text)\nObservable: two words count as 2\nCheck: unit tests\n");
+        fake::Engine engine({{good}, {good}});
+        auto args = plannerArgs(d, engine, 2);
+        args.push_back("--design");
+        CHECK(runLlmPlanner(args) != 0);
+        const auto rq = engine.requests();
+        CHECK(rq.size() == 2 && rq[0].last().find("wc.count: provides countWords(text)") != std::string::npos && rq[1].last().find("test-wc-count") != std::string::npos);
+    }
     {   // The planner repairs: the first reply (fenced, with chatter) has no worked examples; the problem list reaches the model; the second is accepted.
         const fs::path d = makeTempDir("planner-repair");
         auto draft = Plan::fromJson(good);
@@ -147,6 +276,75 @@ int main()
         CHECK_EQ(rq.size(), static_cast<std::size_t>(3));
         if (rq.size() == 3) CHECK(rq[2].last().find("your edits were not applied") != std::string::npos && rq[2].last().find("worked examples") != std::string::npos);
     }
+    {   // The reply budget is derived (docs/sessions/unified-workflow.md 7.1): min(the engine's reply limit, the window less the prompt and a margin, the
+        // run's --max-tokens). No constant clamps a first turn or an edit turn (they were 7000 and 3500 whatever the window was).
+        auto draft = Plan::fromJson(good);
+        if (draft) draft->items[0].card.examples.clear();
+        const std::string first = draft ? draft->toJson() : std::string{};
+        const std::string edit = "=== EDIT: plan.json ===\n<<<<<<< SEARCH\n\"examples\": []\n=======\n\"examples\": [\"a b = 2\", \"a = 1\", \"a b c = 3\"]\n>>>>>>> REPLACE\n=== END EDIT ===\n";
+        const auto budgets = [&](const char* tag, int ctx, const std::string& keys, const char* runCap) {
+            const fs::path d = makeTempDir(tag);
+            fake::Engine engine({{first}, {edit}});
+            std::vector<std::string> args = {"--workflow-dir", d.string(), "--engine", engine.profile(ctx) + keys, "--request", "write a word counting library in C++", "--max-turns", "2", "--timeout", "30"};
+            if (runCap) { args.push_back("--max-tokens"); args.push_back(runCap); }
+            CHECK_EQ(runLlmPlanner(args), 0);
+            std::vector<long> sent;
+            for (const auto& q : engine.requests()) {
+                sent.push_back(q.maxTokens);
+                CHECK(q.maxTokens + static_cast<long>(q.all().size() / 4) < ctx);   // the reply and the prompt fit the window
+            }
+            CHECK_EQ(sent.size(), static_cast<std::size_t>(2));
+            sent.resize(2, 0);
+            return std::pair{sent, slurp(d / "planner.json")};
+        };
+        const auto capped = budgets("planner-budget-run", 94208, "", "24000");
+        CHECK_EQ(capped.first[0], 24000L);
+        CHECK_EQ(capped.first[1], 24000L);   // an edit turn's budget is the first turn's
+        CHECK(capped.second.find("\"budgets\":[{\"turn\":1,\"replyTokens\":24000,\"boundBy\":\"run\",\"ctx\":94208") != std::string::npos);
+        const auto limited = budgets("planner-budget-reply", 94208, ",reply=4000", "24000");
+        CHECK_EQ(limited.first[0], 4000L);
+        CHECK(limited.second.find("\"boundBy\":\"reply\"") != std::string::npos);
+        const auto open = budgets("planner-budget-window", 94208, "", nullptr);
+        CHECK(open.first[0] > 80000 && open.first[1] > 80000);
+        CHECK(open.second.find("\"boundBy\":\"window\"") != std::string::npos);
+        const auto small = budgets("planner-budget-small", 16384, "", nullptr);
+        CHECK(small.first[0] > 7000 && small.first[1] > 3500);
+    }
+    {   // READ in the planner (the local1 run): the repair prompt offers read requests, so one is answered from the plan document and is not a turn.
+        const fs::path fixture = fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "planner" / "local1";
+        const std::string theirPlan = slurp(fixture / "plan.json"), theirRead = slurp(fixture / "turn-4.txt");
+        CHECK(!theirPlan.empty() && theirRead.rfind("=== READ: plan.json LINES 418-520 ===", 0) == 0);
+        const fs::path d = makeTempDir("planner-read");
+        fake::Engine engine({{theirPlan}, {theirRead}, {"=== READ: plan.json LINES 2-3 ===\n=== READ: plan.json LINES 5-5 ===\n=== READ: nowhere.js LINES 1-2 ==="}, {good}});
+        CHECK_EQ(runLlmPlanner(plannerArgs(d, engine, 2)), 0);   // two turns: the first plan and the whole new one; the two reads cost none
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(4));
+        if (rq.size() == 4) {
+            CHECK(rq[1].last().find("The lines you asked to read") == std::string::npos);
+            const std::string second = rq[2].last();
+            CHECK(second.find("The lines you asked to read") != std::string::npos && second.find("plan.json lines 418-") != std::string::npos);
+            CHECK(second.find("SMALLEST edits") != std::string::npos);   // still the same repair, with its problems
+            const std::string third = rq[3].last();                      // every answer since the last turn is kept: no history is carried
+            CHECK(third.find("plan.json lines 418-") != std::string::npos && third.find("plan.json lines 2-3") != std::string::npos && third.find("plan.json lines 5-5") != std::string::npos);
+            CHECK(third.find("nowhere.js: the plan document has no such file") != std::string::npos);
+        }
+        const std::string record = slurp(d / "planner.json");
+        CHECK(record.find("\"turns\":2") != std::string::npos && record.find("\"reads\":2") != std::string::npos && record.find("\"readAllowanceSpent\":false") != std::string::npos);
+        CHECK(record.find("no edit blocks") == std::string::npos);
+        CHECK(fs::exists(d / "planner" / "turn-2-read-1.txt") && fs::exists(d / "planner" / "turn-2-read-2.txt") && fs::exists(d / "planner" / "turn-2.txt"));
+    }
+    {   // Free reads are bounded (the read allowance, a cost guard: as many as the run has turns); past it a read is a turn like any reply, and it is said.
+        const fs::path d = makeTempDir("planner-read-bound");
+        auto draft = Plan::fromJson(good);
+        if (draft) draft->items[0].card.examples.clear();
+        const std::string read = "=== READ: plan.json LINES 1-4 ===";
+        fake::Engine engine({{draft ? draft->toJson() : std::string{}}, {read}, {read}, {read}, {read}});
+        CHECK_EQ(runLlmPlanner(plannerArgs(d, engine, 2)), 1);
+        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(4));
+        const std::string record = slurp(d / "planner.json");
+        CHECK(record.find("\"reads\":2") != std::string::npos && record.find("\"readAllowanceSpent\":true") != std::string::npos);
+        CHECK(record.find("the read allowance is spent") != std::string::npos);
+    }
     {   // A real planner's scaffold whose main calls `calc::run`, declared in a header and defined in no stub: it compiles file by file and does not link.
         const std::string bad = cppCheckPlanScaffold(data("planner-unlinked.json"));
         CHECK(bad.find("do not link together") != std::string::npos && bad.find("calc::run") != std::string::npos);
@@ -179,6 +377,106 @@ int main()
         CHECK_EQ(runLlmPlanner(args2), 0);
         CHECK_EQ(engine2.requestCount(), static_cast<std::size_t>(1));
         CHECK(slurp(d2 / "planner.json").find("\"barMet\":true") != std::string::npos);
+    }
+    {   // An engine that does not say how many slots it has (any server but llama-server: no /slots) keeps the number configured, not 1; and the bar is never
+        // one those slots cannot reach (a run was held to 2.00x on "1 slot" and spent every planning turn).
+        const fs::path d = makeTempDir("planner-slots-unknown");
+        fake::Engine engine({{good}, {good}});
+        auto args = plannerArgs(d, engine, 2);
+        args.push_back("--slots"); args.push_back("2");
+        args.push_back("--min-speedup"); args.push_back("2.0");
+        CHECK_EQ(runLlmPlanner(args), 0);
+        const std::string record = slurp(d / "planner.json");
+        CHECK(record.find("\"slots\":2") != std::string::npos && record.find("\"bar\":1.5") != std::string::npos);
+        const fs::path one = makeTempDir("planner-one-slot");   // one slot: nothing can run beside anything, so there is no bar
+        fake::Engine engine1({{good}});
+        auto args1 = plannerArgs(one, engine1, 2);
+        args1.push_back("--slots"); args1.push_back("1");
+        args1.push_back("--min-speedup"); args1.push_back("2.0");
+        CHECK_EQ(runLlmPlanner(args1), 0);
+        CHECK_EQ(engine1.requestCount(), static_cast<std::size_t>(1));
+        CHECK(slurp(one / "planner.json").find("\"barMet\":true") != std::string::npos);
+    }
+    {   // Division has no limit on the number of items or of stubs: a large request is meant to become many small, detailed ones (owner, 2026-12-01).
+        auto many = Plan::fromJson(good);
+        CHECK(many.has_value());
+        if (many) {
+            const auto items = many->items;
+            const auto stubs = many->scaffold;
+            for (int n = 0; n < 20; ++n) {
+                const std::string tag = "-m" + std::to_string(n);
+                for (WorkItem item : items) {
+                    item.id += tag;
+                    for (auto& dep : item.deps) dep += tag;
+                    for (auto* list : {&item.files, &item.gate.tests, &item.card.include}) for (auto& f : *list) f.insert(f.rfind('/') + 1, "m" + std::to_string(n) + "_");
+                    many->items.push_back(item);
+                }
+                many->scaffold.push_back({"src/m" + std::to_string(n) + "_stub.cpp", stubs.back().content});
+            }
+            CHECK(many->items.size() > 32 && many->scaffold.size() > 8);
+            const auto parsed = Plan::fromJson(many->toJson());
+            CHECK(parsed.has_value());
+            if (!parsed) std::fprintf(stderr, "%s\n", parsed.error().c_str());
+            // Nor on its length: asked to be shorter, a planner deletes detail, or sends the same plan until its turns are gone (the fourth browser OS run: all
+            // 8 turns refused for the size alone).
+            CHECK(many->toJson().size() > 16000);
+            for (const auto& problem : checkPlan(*many)) CHECK(problem.find("items; use at most") == std::string::npos && problem.find("bytes; keep it under") == std::string::npos);
+        }
+        for (const int slots : {0, 2}) {
+            const std::string prompt = plannerSystemPrompt(slots, "baseline");
+            for (const char* limit : {"At most 8 items", "more than 6 items", "At most 32 items", "Few items"}) CHECK(prompt.find(limit) == std::string::npos);
+        }
+    }
+    {   // The prompt agrees with itself and with the checks: it asks for full detail, so nothing in it asks for a short reply, and the one size it states is the
+        // one the plan check enforces.
+        std::vector<std::string> prompts = {prosePlannerPrompt(2)};
+        for (const int slots : {0, 4})
+            for (const char* stance : {"baseline", "specialist"}) prompts.push_back(plannerSystemPrompt(slots, stance));
+        for (const auto& prompt : prompts)
+            for (const char* squeeze : {"2500", "SMALL", "under about", "Few items", "and short", "must be exact and short", "about an hour", "briefly"}) {
+                CHECK(prompt.find(squeeze) == std::string::npos);
+                if (prompt.find(squeeze) != std::string::npos) std::fprintf(stderr, "a prompt still says '%s'\n", squeeze);
+            }
+        const std::string system = plannerSystemPrompt(0, "baseline");
+        CHECK(system.find("more small items with full detail are wanted") != std::string::npos);
+        CHECK(system.find("at most about " + std::to_string(Plan::kCardBudgetTokens) + " tokens") != std::string::npos);
+        // A reply cut off at the limit is not answered with a request for less detail.
+        const fs::path d = makeTempDir("planner-cut");
+        fake::Engine engine({{"{\"schema\":\"plan-2\",", "length"}, {good}});
+        CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+        if (rq.size() == 2) {
+            const std::string again = rq[1].last();
+            CHECK(again.find("cut off") != std::string::npos);
+            for (const char* squeeze : {"make the plan smaller", "fewer or shorter"}) CHECK(again.find(squeeze) == std::string::npos);
+        }
+    }
+    {   // A planner's reply is visible while it is written, its thinking included, and so is the transcript the portal shows it under (a reasoning model
+        // thought for minutes and "watch live" opened an empty file).
+        const fs::path d = makeTempDir("planner-live");
+        fake::Reply slow{good};
+        slow.reasoning = "THINKING-ABOUT-THE-SPLIT " + std::string(600, 'x');
+        slow.pauseMs = 25;
+        fake::Engine engine({slow});
+        std::atomic<bool> done{false};
+        bool sawThinking = false, sawTranscript = false;
+        std::thread watcher([&] {
+            while (!done) {
+                const std::string live = slurp(d / "planner" / "live.txt");
+                if (live.find("[thinking]") != std::string::npos && live.find("THINKING-ABOUT-THE-SPLIT") != std::string::npos) {
+                    sawThinking = true;
+                    sawTranscript = sawTranscript || slurp(d / "planner" / "conversation.md").find("## System") != std::string::npos;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        });
+        CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
+        done = true;
+        watcher.join();
+        CHECK(sawThinking);
+        CHECK(sawTranscript);
+        CHECK(!fs::exists(d / "planner" / "live.txt"));
     }
     {   // A supplied plan is not re-planned (the engine is never called) but goes through the same mends and checks.
         const fs::path d = makeTempDir("planner-supplied");
@@ -270,6 +568,19 @@ int main()
         CHECK(runCppGate({"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "2", "--no-publish", "1"}) != 0);
         const std::string said = slurp(d / "items" / "dev-wc" / "attempt-2" / "gate.txt");
         CHECK(said.find("wc::countWords(\"hello world\") is 1 but") != std::string::npos && said.find("expected:") == std::string::npos);
+        // suite-ratchet-refuses-silent-removal: with --ratchet the accepted test names are kept, and a later run lacking one fails unless a decision names it.
+        const fs::path dev = d / "items" / "dev-wc";
+        put(dev / "attempt-3" / "out" / "src" / "wc.cpp", data("planner-wordcount.impl.cpp"));
+        const std::vector<std::string> again = {"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "3", "--ratchet", "1"};
+        CHECK_EQ(runCppGate(again), 0);
+        const std::string kept = slurp(dev / "suite.txt");
+        CHECK(!kept.empty());
+        put(dev / "suite.txt", kept + "counts a hyphenated word\n");
+        CHECK(runCppGate(again) != 0);
+        CHECK(slurp(dev / "attempt-3" / "gate.txt").find("test removed without a decision: counts a hyphenated word") != std::string::npos);
+        put(dev / "suite-removals.txt", "counts a hyphenated word\n");
+        CHECK_EQ(runCppGate(again), 0);
+        CHECK(slurp(dev / "suite.txt") == kept);
     }
     {   // Mechanical mends: a weak gate, a developer not tied to its tester, a missing main stub cost no repair turn.
         auto plan = Plan::fromJson(good);

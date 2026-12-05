@@ -9,6 +9,7 @@
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_web.hpp"
 #include "sub0squad/briefing.hpp"
+#include "sub0squad/ledger.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/edits.hpp"
@@ -16,10 +17,18 @@
 #include "sub0squad/overseer.hpp"
 #include "sub0squad/qa.hpp"
 #include "sub0squad/recall.hpp"
+#include "sub0squad/stance.hpp"
 #include "sub0squad/trace.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/workflow.hpp"
+#include "sub0squad/orchestration_layer.hpp"
+
+static const Stage& itemsStageOfProcess(const Process& p)
+{
+    for (const Stage& s : p.stages) if (s.kind == StageKind::items) return s;
+    return p.stages.front();
+}
 
 int main()
 {
@@ -88,6 +97,32 @@ int main()
         s.finishJob(ids[0], JobState::succeeded);
         const auto st = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
         CHECK(st.size() == 1 && st[0].status == "accepted" && st[0].attempts == 5 && st[0].tier == "frontier-stub");
+        // Backbone phase 3, step 3: the same nodes as the `orchestration` layer, one item per work item, derived from the same records.
+        const auto layer = sub0squad::orchestrationItems(*s.wfs.find("w-000001"), s.jobs);
+        CHECK_EQ(layer.size(), st.size());
+        CHECK(layer.size() == 1 && layer[0].key == "a" && layer[0].kind == "accepted" && layer[0].layer == "orchestration");
+        CHECK(layer[0].detail.find("attempts 5") != std::string::npos && layer[0].detail.find("tier frontier-stub") != std::string::npos);
+        const auto file = std::filesystem::temp_directory_path() / "sub0squad-orchestration-test" / "orchestration.ndjson";
+        std::filesystem::remove_all(file.parent_path());
+        CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs), 1L);   // one put for the one item
+        // Asked again with nothing changed, the file is not rewritten (a viewer following it must not see it truncated on every status poll).
+        const auto stamp = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+        std::filesystem::last_write_time(file, stamp);
+        CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs), 1L);
+        CHECK(std::filesystem::last_write_time(file) < std::filesystem::file_time_type::clock::now() - std::chrono::minutes(30));   // still the hour-old stamp
+        // The consumer half agrees with the producer: what is read back through a Store is what was derived.
+        const auto readBack = sub0squad::readOrchestrationLayer(file);
+        CHECK_EQ(readBack.size(), layer.size());
+        CHECK(readBack.size() == 1 && readBack[0].key == layer[0].key && readBack[0].kind == layer[0].kind && readBack[0].title == layer[0].title && readBack[0].detail == layer[0].detail);
+        CHECK(sub0squad::readOrchestrationLayer(file.parent_path() / "missing.ndjson").empty());
+        {
+            std::ifstream in(file);
+            std::string header, put, more;
+            CHECK(std::getline(in, header) && header.find("canvas-events-1") != std::string::npos);
+            CHECK(std::getline(in, put) && put.find("\"a\"") != std::string::npos);
+            CHECK(!std::getline(in, more));
+        }
+        std::filesystem::remove_all(file.parent_path());
     }
     { // frontier off: the ladder still runs locally, then fails; no frontier job is ever created
         SCENARIO("frontier-off");
@@ -189,6 +224,23 @@ int main()
         acts = s.step();
         CHECK(acts.size() == 1 && acts[0].finalState == WorkflowState::cancelled);
     }
+    { // GW26 (10): cancelled while the integrator runs, the status says integration HAD started (a stage whose job exists is active, not waiting).
+        SCENARIO("cancel-during-integration");
+        Sim s = startSim(2, FrontierMode::off, false);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        for (int guard = 0; guard < 20; ++guard) {
+            const auto acts = s.step();
+            bool integrating = false;
+            for (const auto& a : acts) integrating = integrating || (a.kind == WorkflowAction::Kind::startJob && a.job.role == "integrator");
+            const auto ids = s.run(acts);
+            if (integrating) break;   // the integrator job now exists and is running
+            for (const auto& id : ids) s.finishJob(id, JobState::succeeded);
+        }
+        s.feed("workflowCancelRequested", wfbody::cancelRequested("w-000001"));
+        std::string stages;
+        for (const auto& st : stageStatuses(*s.wfs.find("w-000001"), s.jobs)) stages += (stages.empty() ? "" : " ") + st.name + "=" + st.state;
+        CHECK_EQ(stages, std::string("plan=done build=done integrate=active"));   // the status says integration had started when the cancel came
+    }
     { // Row 45 through the engine: on the C++ platform a spent developer item gets a `sections` decision and its next attempt IS the fork executor.
         SCENARIO("sections-on-cpp");
         Sim s;
@@ -214,6 +266,23 @@ int main()
             for (const auto& id : s.run(acts)) { const auto* j = s.job(id); s.finishJob(id, j->spec.item.rfind("test-", 0) == 0 || j->spec.role == "agent" || j->spec.role == "rearchitect" ? JobState::succeeded : JobState::failed); }
         }
         CHECK(sawSections && sawFork && !sawDecompose && sectionsAttempt > 1);
+    }
+    { // The planned process passes the run's --max-tokens to its planner, and 0 (no cap) when the run did not set one: the spec's own default is the budget
+      // of a worker's attempt and must not become the planner's.
+        for (const bool given : {true, false}) {
+            Sim s;
+            WorkflowSpec spec;
+            spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; spec.process = plannedProcess();
+            if (given) { spec.maxTokens = 24000; spec.maxTokensGiven = true; }
+            const auto back = WorkflowSpec::fromJson(spec.toJson());
+            CHECK(back && back->maxTokensGiven == given);
+            s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+            std::string cap = "none";
+            for (const auto& a : advance(*s.wfs.find("w-000001"), s.jobs, s.settings, s.policy))
+                if (a.kind == WorkflowAction::Kind::startJob && a.job.role == "planner")
+                    for (std::size_t k = 0; k + 1 < a.job.argv.size(); ++k) if (a.job.argv[k] == "--max-tokens") cap = a.job.argv[k + 1];
+            CHECK_EQ(cap, std::string(given ? "24000" : "0"));
+        }
     }
     { // The V's ascent: a coordinator integrates its parts, a failed round is sent down to a part, the part is redone, the coordinator integrates again.
         SCENARIO("v-ascent");
@@ -403,6 +472,24 @@ int main()
             CHECK_EQ(count(s, "reviseTests"), 1);
             CHECK_EQ(count(s, "disputed"), 1);
         }
+        {   // GW29: with requests on, one concern that says the tests are wrong and names the test file sends the tests back after the FIRST failed attempt (without it: after two)
+            SCENARIO("concern-disputes-tests");
+            Plan p;
+            p.task = "t"; p.harness = "web-static";
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs", true);
+            WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs", false);
+            p.items = {t, a};
+            Process withRequests = standardProcess();
+            for (Stage& st : withRequests.stages) if (st.kind == StageKind::items) st.leaf.allowRequests = true;
+            Sim s = startSim(2, FrontierMode::off, false, withRequests);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+            const std::string concern = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":{\"concerns\":[{\"kind\":\"wrong\",\"text\":\"tests/e.test.mjs builds a RegExp that throws\"}]}}";
+            drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.item == "a" && j.spec.attempt == 1 ? Outcome{JobState::failed, concern} : ok; });
+            CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
+            CHECK_EQ(count(s, "reviseTests"), 1);
+            CHECK_EQ(count(s, "disputed"), 1);
+            CHECK_EQ(count(s, "retry"), 0);   // the first failure went to the tests, not to a retry
+        }
         {   // agent exit 4 (the item is too big for one attempt): divided at once, and the whole division runs to the integration
             SCENARIO("oversize-divides");
             Plan base;
@@ -423,6 +510,16 @@ int main()
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
             CHECK_EQ(count(s, "decompose"), 1);
             CHECK(s.wfs.find("w-000001")->plan->find("a.x") != nullptr);
+        }
+        {   // GW5: an engine failure mid-ladder (the agent exits 2: "engine call failed", a 502 or a dropped connection). Today it is an ordinary failed attempt: the ladder retries
+            // and spends an attempt on it. A pause-and-resume for engine trouble (the I class, GW13) would change this: then the attempt count must not grow. Pinned as it is.
+            SCENARIO("engine-failure-mid-ladder");
+            Sim s = startSim(2, FrontierMode::off);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+            drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":2}"} : ok; });
+            CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
+            CHECK_EQ(count(s, "retry"), 1);
+            CHECK_EQ(count(s, "rearchitect"), 0);
         }
         {   // gate exit 6 (an interface gap): the next scope up at once, the card is rewritten, then the attempt passes
             SCENARIO("interface-gap-rearchitects");
@@ -454,6 +551,41 @@ int main()
         CHECK(laterFailures(wf) == std::vector<std::string>{"c"});
         CHECK(wf.note.find("item 'a' failed after the policy ran out of options (it failed first; later failures: 'c')") != std::string::npos);
         CHECK(firstCause(WorkflowRecord{}).empty());
+        CHECK(wf.note.find("integration cannot return to planning") == std::string::npos);  // only an integrator's failure says it
+    }
+    {   // GW8: a ledger row remembers that its engine sent prompts off the machine, and the engine's totals say so
+        const std::filesystem::path file = std::filesystem::temp_directory_path() / "sub0squad-ledger-offmachine.ndjson";
+        std::filesystem::remove(file);
+        LedgerRecord near_, far_;
+        near_.workflow = far_.workflow = "w-000001"; near_.role = far_.role = "agent"; near_.engine = "local"; far_.engine = "hosted"; far_.offMachine = true;
+        CHECK(appendLedger(file, near_) && appendLedger(file, far_));
+        const LedgerSummary sum = summarise(readLedger(file), "w-000001");
+        CHECK(sum.byEngine.count("local") && !sum.byEngine.at("local").offMachine);
+        CHECK(sum.byEngine.count("hosted") && sum.byEngine.at("hosted").offMachine);
+        std::filesystem::remove(file);
+    }
+    {   // GW26 item 6: when the integrator is what failed, the note says integration cannot go back to planning in this process
+        SCENARIO("integration-fails-for-good");
+        Plan p; p.task = "v"; p.harness = "web-static";
+        auto gate = [](const char* t, bool stub) { GateSpec g; g.kind = "node-test"; g.tests = {t}; g.minTests = 1; g.mustFailOnStub = stub; return g; };
+        WorkItem t; t.id = "t"; t.persona = "tester"; t.files = {"tests/t.test.mjs"}; t.gate = gate("tests/t.test.mjs", true);
+        WorkItem d1; d1.id = "d1"; d1.persona = "developer"; d1.files = {"src/a.js"}; d1.deps = {"t"}; d1.gate = gate("tests/t.test.mjs", false);
+        WorkItem co; co.id = "co"; co.persona = "integrator"; co.deps = {"d1"}; co.gate = gate("tests/t.test.mjs", false);
+        p.items = {t, d1, co};
+        Sim s = startSim();
+        s.run(s.step());
+        s.finishJob("j-000001", JobState::succeeded);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+        for (int guard = 0; guard < 80 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
+            const auto acts = s.step();
+            for (const auto& id : s.run(acts)) {
+                const auto* j = s.job(id);
+                s.finishJob(id, j->spec.role == "gate" && j->spec.item == "co" ? JobState::failed : JobState::succeeded);
+            }
+        }
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        CHECK(wf.state == WorkflowState::failed);
+        CHECK(wf.note.find("integration cannot return to planning in this process") != std::string::npos);
     }
     { // The manager solves before anyone is asked: a spent ladder applies strategies in order (think, then a stronger engine when configured), each once;
         SCENARIO("manager-strategies");
@@ -485,6 +617,125 @@ int main()
             if (withFallback) CHECK(strategies.size() == 2 && strategies[1] == "engine" && engineOfAgent.back() == "big" && engineOfAgent.front() == "small");
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::failed);   // after the strategies, a failed item fails the workflow (no --ask)
             CHECK(s.wfs.find("w-000001")->requests.empty());                  // and nothing was ever put to the owner
+        }
+    }
+    // ---- every flow is two-way (docs/sessions/unified-workflow.md 3.9): the games case of a real run (tests/data/games-pushback) ----
+    {
+        std::ifstream planIn(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"), askIn(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "request.txt");
+        std::stringstream planText, askText;
+        planText << planIn.rdbuf();
+        askText << askIn.rdbuf();
+        const auto games = Plan::fromJson(planText.str());
+        CHECK(games.has_value());
+        std::string reply = askText.str();
+        const auto raised = takeConcerns(reply);
+        CHECK(raised.size() == 1 && raised[0].kind == "missing");
+        const std::string asked = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":" + concernsResult(raised) + "}";
+        const std::string included = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":0,\"result\":{\"decision\":\"included\",\"answer\":\"createPong also returns getBall()\"}}";
+        Process twoWay = standardProcess();
+        for (Stage& st : twoWay.stages) if (st.kind == StageKind::items) st.leaf.allowRequests = true;
+        const auto begin = [&](const Process& process) {
+            Sim s = startSim(2, FrontierMode::stub, false, process);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", *games));
+            return s;
+        };
+        const auto has = [](const std::vector<WorkflowAction>& acts, WorkflowAction::Kind k) {
+            return std::any_of(acts.begin(), acts.end(), [k](const WorkflowAction& a) { return a.kind == k; });
+        };
+        if (games && raised.size() == 1) {
+            {   // Off (the default): the request lands in the journal and nothing else changes; the ladder spends an attempt as before.
+                SCENARIO("two-way-off");
+                CHECK(!itemsStageOfProcess(standardProcess()).leaf.allowRequests);
+                Sim s = begin(standardProcess());
+                auto ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed, asked);
+                const auto acts = s.step();
+                CHECK(acts.size() == 2 && acts[0].decisionAction == "retry" && acts[1].job.role == "agent");
+                CHECK(s.wfs.find("w-000001")->requests.empty());
+            }
+            {   // GW25: with requests on, a developer's concern goes to the planner like a tester's request (an answer job, no rung spent). Once the answers are used up (two), the
+                // same concern is put in the inbox as a non-blocking proposal, once per attempt, and the ladder goes on.
+                SCENARIO("developer-concern-answered");
+                Sim s = startSim(2, FrontierMode::stub, false, twoWay);
+                s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+                int questions = 0, proposals = 0, answers = 0;
+                for (int guard = 0; guard < 60 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
+                    const auto acts = s.step();
+                    for (const auto& a : acts) {
+                        if (a.kind == WorkflowAction::Kind::raiseRequest && a.request.kind == "question") ++questions;
+                        if (a.kind == WorkflowAction::Kind::raiseRequest && a.request.kind == "proposal") ++proposals;
+                        if (a.kind == WorkflowAction::Kind::startJob && a.job.role == "answer") ++answers;
+                    }
+                    for (const auto& id : s.run(acts)) {
+                        const auto* j = s.job(id);
+                        s.finishJob(id, j->spec.role == "agent" ? JobState::failed : JobState::succeeded, j->spec.role == "agent" ? asked : std::string{});
+                    }
+                }
+                CHECK_EQ(questions, 2);   // the bound: two answers per item
+                CHECK_EQ(answers, 2);
+                CHECK(proposals >= 1);    // the third concern is a proposal
+            }
+            {   // On: the tester's request goes to the planner; its answer reaches the tester's next attempt; neither spends a rung.
+                SCENARIO("two-way-answered");
+                Sim s = begin(twoWay);
+                auto ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed, asked);
+                auto acts = s.step();
+                CHECK(acts.size() == 3 && acts[0].decisionAction == "request");
+                CHECK(acts.size() == 3 && acts[1].kind == WorkflowAction::Kind::raiseRequest && acts[1].request.from == "test-games" && !acts[1].request.blocking);
+                CHECK(acts.size() == 3 && acts[1].request.detail.find("getBall()") != std::string::npos);
+                CHECK(acts.size() == 3 && acts[2].job.role == "answer" && acts[2].job.attempt == 2);
+                ids = s.run(acts);
+                CHECK(s.step().empty());                                                      // the part waits; nothing is spent while it does
+                s.finishJob(ids[0], JobState::succeeded, included);
+                acts = s.step();
+                CHECK(acts.size() == 2 && acts[0].kind == WorkflowAction::Kind::answerRequest && acts[0].request.id == "r-1");
+                CHECK(acts.size() == 2 && acts[0].request.answer.find("getBall()") != std::string::npos);
+                CHECK(acts.size() == 2 && acts[1].job.role == "agent" && acts[1].job.attempt == 3);
+                ids = s.run(acts);
+                const auto* wf = s.wfs.find("w-000001");
+                CHECK(wf->requests.size() == 1 && wf->requests[0].status == "answered" && wf->requests[0].answeredBy == "planner");
+                s.finishJob(ids[0], JobState::failed);
+                acts = s.step();
+                CHECK(!acts.empty() && acts[0].decisionAction == "retry");                     // the asking attempt cost nothing: this is the first failure of two
+            }
+            {   // The planner cannot answer: the ladder goes on as if nothing was asked, and the run is never a clean pass.
+                SCENARIO("two-way-unanswered");
+                Sim s = begin(twoWay);
+                auto ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed, asked);
+                ids = s.run(s.step());
+                s.finishJob(ids[0], JobState::failed);                                        // the answer job fails
+                auto acts = s.step();
+                CHECK(!acts.empty() && acts[0].decisionAction == "retry");
+                CHECK(!has(acts, WorkflowAction::Kind::answerRequest));
+                for (int guard = 0; guard < 30 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
+                    for (const auto& id : s.run(acts)) s.finishJob(id, JobState::succeeded);
+                    acts = s.step();
+                    if (has(acts, WorkflowAction::Kind::finish)) { s.run(acts); break; }
+                }
+                const auto* wf = s.wfs.find("w-000001");
+                CHECK(wf->state == WorkflowState::succeeded);
+                CHECK(wf->note.find("unanswered") != std::string::npos && wf->note.find("r-1") != std::string::npos);
+            }
+            {   // Bounded: after two requests from one part, the next goes to the ladder.
+                SCENARIO("two-way-bounded");
+                Sim s = begin(twoWay);
+                auto ids = s.run(s.step());
+                int answers = 0;
+                std::vector<WorkflowAction> acts;
+                for (int round = 0; round < 3; ++round) {
+                    s.finishJob(ids[0], JobState::failed, asked);
+                    acts = s.step();
+                    if (acts.empty() || acts[0].decisionAction != "request") break;
+                    ids = s.run(acts);
+                    ++answers;
+                    s.finishJob(ids[0], JobState::succeeded, included);
+                    ids = s.run(s.step());
+                }
+                CHECK_EQ(answers, 2);
+                CHECK(!acts.empty() && acts[0].decisionAction == "retry");
+            }
         }
     }
     checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "actions", "engine");

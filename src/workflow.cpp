@@ -31,6 +31,7 @@ std::string WorkflowSpec::toJson() const
     w.endObject();
     if (!mends.empty()) w.kvRaw("mends", mends);
     if (defaults) w.kvBool("defaults", true);   // written only when set, like `mends`
+    if (maxTokensGiven) w.kvBool("maxTokensGiven", true);
     if (stance != "baseline") w.kv("stance", stance);   // the same: a baseline spec reads exactly as before stances existed
     w.endObject();
     return w.take();
@@ -66,6 +67,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 else if (k == "maxTokens") s.maxTokens = static_cast<int>(v.get_int64());
                 else if (k == "ask") s.ask = v.get_bool();
                 else if (k == "defaults") s.defaults = v.get_bool();
+                else if (k == "maxTokensGiven") s.maxTokensGiven = v.get_bool();
                 else if (k == "fallbackEngine") s.fallbackEngine = json::toString(v);
                 else if (k == "engines") { for (auto x : v.get_array()) s.engines.push_back(json::toString(x.value())); }
                 else if (k == "route") { for (auto r : v.get_object()) { std::string persona{std::string_view{r.unescaped_key()}}; s.route[persona] = json::toString(r.value()); } }
@@ -84,7 +86,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
     if (!s.fallbackEngine.empty() && !names.count(s.fallbackEngine)) return std::unexpected("fallback engine '" + s.fallbackEngine + "' names an unknown engine");
     for (const auto& [persona, name] : s.route) if (!names.count(name)) return std::unexpected("route " + persona + "=" + name + " names an unknown engine");
     if (s.treatment != "baseline" && s.treatment != "index" && s.treatment != "planfirst") return std::unexpected("treatment must be baseline, index or planfirst");
-    if (!isKnownStance(s.stance)) return std::unexpected("stance must be baseline or specialist");
+    if (!isKnownStance(s.stance)) return std::unexpected("stance must be baseline, specialist or closed");
     if (!s.executor.empty() && s.executor != "session" && s.executor != "canvas" && s.executor != "fork") return std::unexpected("executor must be session, canvas or fork");
     if (s.maxTokens < 256 || s.maxTokens > 32768) return std::unexpected("maxTokens must be 256..32768");
     return s;
@@ -237,6 +239,7 @@ const char* kindName(WorkflowAction::Kind k)
         case WorkflowAction::Kind::writeDispute: return "writeDispute";
         case WorkflowAction::Kind::sendDown: return "sendDown";
         case WorkflowAction::Kind::raiseRequest: return "raiseRequest";
+        case WorkflowAction::Kind::answerRequest: return "answerRequest";
         case WorkflowAction::Kind::setStrategy: return "setStrategy";
         case WorkflowAction::Kind::settleBrief: return "settleBrief";
     }
@@ -250,6 +253,7 @@ std::string WorkflowAction::toJson() const
     switch (kind) {
         case Kind::startJob: w.kvRaw("job", job.toJson()); break;
         case Kind::loadPlan: break;
+        case Kind::answerRequest: w.kv("rid", request.id).kv("answer", request.answer); break;
         case Kind::recordDecision:
             w.kv("item", item).kv("attempt", attempt).kv("action", decisionAction).kv("tier", decisionTier);
             if (!decisionJson.empty()) w.kvRaw("decision", decisionJson);
@@ -331,6 +335,7 @@ struct ItemView
     int maxAttempt = 0;
     int localAttempts = 0, frontierAttempts = 0;
     bool decomposeTried = false, rearchitectTried = false;
+    int answerJobs = 0, answersGiven = 0;   ///< the planner's jobs on this item's requests, and those that answered
     std::string latestTier;
     const JobRecord* latest = nullptr;              ///< the attempt-like job with the highest attempt number
 };
@@ -345,12 +350,13 @@ ItemView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
         if (j->spec.item != it.id) continue;
         if (!terminalJob(j)) v.active = true;
         const std::string& role = j->spec.role;
-        if (role == "agent" || role == "decompose" || role == "rearchitect") {
+        if (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer") {
             v.attempts.push_back(j);
             v.maxAttempt = std::max<int>(v.maxAttempt, static_cast<int>(j->spec.attempt));
             if (role == "agent") { if (j->spec.tier == "frontier-stub") ++v.frontierAttempts; else ++v.localAttempts; }
             if (role == "decompose") v.decomposeTried = true;
             if (role == "rearchitect") v.rearchitectTried = true;
+            if (role == "answer") { ++v.answerJobs; if (j->state == JobState::succeeded) ++v.answersGiven; }
             if (!v.latest || j->spec.attempt >= v.latest->spec.attempt) { v.latest = j; v.latestTier = j->spec.tier; }
         } else if (role == "gate") {
             v.gates.push_back(j);
@@ -465,6 +471,82 @@ std::optional<GateTests> gateTestsIn(const std::string& exitJson)
         });
     } catch (const simdjson::simdjson_error&) { return std::nullopt; }
     return out;
+}
+
+/// A tester's request, as its job reported it (`{.., "result":{"concerns":[..]}}`, stance.hpp): one paragraph per concern that asks for something.
+/// A `better-idea` asks for nothing the part needs, so it is not one.
+std::string requestIn(const std::string& exitJson)
+{
+    if (exitJson.find("\"concerns\"") == std::string::npos) return {};
+    std::string asked;
+    try {
+        json::withObject(exitJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "result") continue;
+                for (auto g : f.value().get_object()) {
+                    if (json::keyOf(g) != "concerns") continue;
+                    for (auto x : g.value().get_array()) {
+                        std::string kind, text;
+                        for (auto h : x.get_object()) {
+                            const std::string_view k = json::keyOf(h);
+                            if (k == "kind") kind = json::toString(h.value());
+                            else if (k == "text") text = json::toString(h.value());
+                        }
+                        if (kind != "better-idea" && !text.empty()) asked += (asked.empty() ? "" : "\n") + kind + ": " + text;
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    return asked;
+}
+
+/// GW29: a concern a worker's job reported (`result.concerns`) that says the tests are wrong (kind `wrong` or `contradictory`) and names one of `testFiles`. One such concern is
+/// reason enough to send the tests back before a second attempt is spent on a test that cannot pass.
+bool concernDisputesTests(const std::string& exitJson, const std::vector<std::string>& testFiles)
+{
+    if (exitJson.find("\"concerns\"") == std::string::npos) return false;
+    bool found = false;
+    try {
+        json::withObject(exitJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "result") continue;
+                for (auto g : f.value().get_object()) {
+                    if (json::keyOf(g) != "concerns") continue;
+                    for (auto x : g.value().get_array()) {
+                        std::string kind, text;
+                        for (auto h : x.get_object()) {
+                            const std::string_view k = json::keyOf(h);
+                            if (k == "kind") kind = json::toString(h.value());
+                            else if (k == "text") text = json::toString(h.value());
+                        }
+                        if (kind != "wrong" && kind != "contradictory") continue;
+                        for (const auto& file : testFiles) if (!file.empty() && text.find(file) != std::string::npos) found = true;
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return false; }
+    return found;
+}
+
+/// The planner's answer, as its job reported it (`{.., "result":{"decision":"included"|"declined","answer":".."}}`). Empty when there is none.
+std::string answerIn(const std::string& exitJson)
+{
+    std::string decision, answer;
+    try {
+        json::withObject(exitJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "result") continue;
+                for (auto g : f.value().get_object()) {
+                    const std::string_view k = json::keyOf(g);
+                    if (k == "decision") decision = json::toString(g.value());
+                    else if (k == "answer") answer = json::toString(g.value());
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    return (decision != "included" && decision != "declined") || answer.empty() ? std::string{} : decision + ": " + answer;
 }
 
 /// How many times a mend was applied to an item (`name` empty: any mend). Mends are decisions, so this is read from the journal.
@@ -641,7 +723,8 @@ std::string substituted(std::string arg, const WorkflowRecord& wf)
     const auto engine = wf.spec.engineFor("planner");
     const std::string engineArg = engine ? engine->toArg() : std::string{};
     const std::string& request = wf.spec.taskText.empty() ? wf.spec.task : wf.spec.taskText;
-    const std::pair<const char*, const std::string*> names[] = {{"${task}", &wf.spec.task}, {"${sandbox}", &wf.spec.sandboxDir}, {"${workflow}", &wf.id}, {"${engine}", &engineArg}, {"${request}", &request}};
+    const std::string cap = std::to_string(wf.spec.maxTokensGiven ? wf.spec.maxTokens : 0);   // 0: the run set no cap
+    const std::pair<const char*, const std::string*> names[] = {{"${task}", &wf.spec.task}, {"${sandbox}", &wf.spec.sandboxDir}, {"${workflow}", &wf.id}, {"${engine}", &engineArg}, {"${request}", &request}, {"${maxTokens}", &cap}};
     for (const auto& [name, value] : names)
         for (std::size_t at = arg.find(name); at != std::string::npos; at = arg.find(name, at + value->size())) arg.replace(at, std::string_view{name}.size(), *value);
     return arg;
@@ -667,6 +750,12 @@ bool advanceJobStage(const WorkflowRecord& wf, const Mine& mine, const WorkflowS
         JobSpec s = baseJob(wf, st, p.step, command, p.tier, p.wallSeconds);
         s.argv = {st.exe, command};
         for (const auto& a : p.args) s.argv.push_back(substituted(a, wf));
+        if (command == "llm-planner") {
+            if (const auto engine = wf.spec.engineFor("planner")) {
+                s.leaseResource = engine->endpoint;
+                s.leaseCap = std::max(1, engine->maxConcurrent);
+            }
+        }
         out.push_back(start(std::move(s)));
     };
     if (facts.tries == 0) startIt();
@@ -758,6 +847,20 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
                 continue;
             }
             failed = true;
+        } else if (role == "answer" && !disputed) {
+            const std::string answer = latest->state == JobState::succeeded ? answerIn(latest->exitJson) : std::string{};
+            if (!answer.empty() && !d) {
+                for (const auto& r : wf.requests)
+                    if (r.kind == "question" && r.from == v.item->id && r.attempt == n - 1 && r.status == "open") {
+                        WorkflowAction a;
+                        a.kind = WorkflowAction::Kind::answerRequest;
+                        a.request.id = r.id; a.request.answer = answer.substr(0, 4000);
+                        out.push_back(std::move(a));   // before the next attempt: its prompt carries the answer
+                    }
+                out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local")));
+                continue;
+            }
+            failed = true;   // no answer: the ladder goes on as if nothing was asked, and the request stays open
         } else if (role == "rearchitect" && !disputed) {
             if (latest->state == JobState::succeeded && !d) { out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local"))); continue; }
             failed = true;
@@ -789,18 +892,67 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
                 continue;
             }
         }
+        // Two-way (docs/sessions/unified-workflow.md 3.9): a tester's failed attempt that asked for something is answered before any rung is spent. The
+        // request is recorded, the planner's job answers it, and the part waits for that. Bounded: after kMaxRequests the ladder decides as ever.
+        constexpr int kMaxRequests = 2;
+        // A developer's concern is answered too (GW25), unless it says the tests are wrong and names the test file: that goes to the tests (GW29), not to the planner.
+        bool testsDisputed = false;
+        if (role == "agent" && v.item->persona == "developer")
+            for (const auto& depId : v.item->deps) if (const WorkItem* dep = plan.find(depId); dep && dep->persona == "tester") testsDisputed = concernDisputesTests(latest->exitJson, dep->files);
+        if (!d && failed && !disputed && role == "agent" && (v.item->persona == "tester" || (v.item->persona == "developer" && !testsDisputed)) && itemsStageOf(wf).leaf.allowRequests) {
+            const std::string asked = requestIn(latest->exitJson);
+            const auto before = std::count_if(wf.decisions.begin(), wf.decisions.end(), [&](const DecisionRecord& x) { return x.item == v.item->id && x.action == "request"; });
+            if (!asked.empty() && before < kMaxRequests) {
+                json::Writer w;
+                w.beginObject().kv("action", "request").key("reasons").beginArray()
+                    .str("'" + v.item->id + "' attempt " + std::to_string(n) + " asked for something it needs: the planner answers it; no rung of the ladder is spent")
+                    .endArray().key("inputs").beginObject().kv("item", v.item->id).kv("attempt", n).endObject().endObject();
+                WorkflowAction rec;
+                rec.kind = WorkflowAction::Kind::recordDecision;
+                rec.item = v.item->id; rec.attempt = n; rec.decisionAction = "request"; rec.decisionTier = "planner"; rec.decisionJson = w.take();
+                out.push_back(std::move(rec));
+                WorkflowAction rq;
+                rq.kind = WorkflowAction::Kind::raiseRequest;
+                rq.request.kind = "question"; rq.request.from = v.item->id; rq.request.attempt = n; rq.request.blocking = false;
+                rq.request.scope = {v.item->id};
+                for (const auto& other : plan.items)   // the parts built on this one hear the answer too
+                    if (std::find(other.deps.begin(), other.deps.end(), v.item->id) != other.deps.end()) rq.request.scope.push_back(other.id);
+                rq.request.title = "'" + v.item->id + "' asks the planner";
+                rq.request.detail = asked.substr(0, 4000);
+                out.push_back(std::move(rq));
+                out.push_back(start(architectJob(wf, st, *v.item, n + 1, "answer")));
+                continue;
+            }
+        }
+        // GW25: a developer's concern reaches the owner of the test or card it is about. A failed attempt whose job reported concerns raises one non-blocking proposal in the inbox
+        // (scope: the item and what it depends on, the test's owner among them), once per attempt. It changes nothing in the ladder: it is a signal, not a rung.
+        if (failed && role == "agent" && v.item->persona != "tester" && itemsStageOf(wf).leaf.allowRequests) {
+            const std::string raised = requestIn(latest->exitJson);
+            const bool already = std::any_of(wf.requests.begin(), wf.requests.end(), [&](const RequestRecord& r) { return r.kind == "proposal" && r.from == v.item->id && r.attempt == n; });
+            if (!raised.empty() && !already) {
+                WorkflowAction rq;
+                rq.kind = WorkflowAction::Kind::raiseRequest;
+                rq.request.kind = "proposal"; rq.request.from = v.item->id; rq.request.attempt = n; rq.request.blocking = false;
+                rq.request.scope = {v.item->id};
+                for (const auto& dep : v.item->deps) rq.request.scope.push_back(dep);
+                rq.request.title = "'" + v.item->id + "' attempt " + std::to_string(n) + " raised a concern";
+                rq.request.detail = raised.substr(0, 4000);
+                out.push_back(std::move(rq));
+            }
+        }
         if (!d && (failed || disputed)) {
             DecisionContext ctx;
             ctx.workflow = wf.id; ctx.item = v.item->id; ctx.attempt = n;
             const int mended = mendsApplied(wf, v.item->id);   // a mend's attempt is the harness's work: it counts against no budget of the ladder
-            ctx.localAttempts = v.localAttempts - mended; ctx.frontierAttempts = v.frontierAttempts;
+            // An attempt that asked and was answered, and the planner's job on it, count against no budget either.
+            ctx.localAttempts = v.localAttempts - mended - v.answersGiven; ctx.frontierAttempts = v.frontierAttempts;
             ctx.failedRole = role == "agent" ? (latest->state != JobState::succeeded ? "agent" : "gate") : role;
             ctx.failure = std::string{toString(latest->state)} + (latest->note.empty() ? "" : ": " + latest->note);
             ctx.complexity = v.item->complexity;
             ctx.frontier = st.frontier;
             ctx.maxLocalAttempts = wf.spec.maxLocalAttempts;
             ctx.depth = static_cast<int>(std::count(v.item->id.begin(), v.item->id.end(), '.'));
-            ctx.totalAttempts = n - mended;
+            ctx.totalAttempts = n - mended - v.answersGiven - v.answerJobs;
             ctx.splittable = v.item->files.size() > 1 || v.item->complexity >= 2;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":3") != std::string::npos) ctx.nearPass = true;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":5") != std::string::npos) ctx.repeatedFailure = true;
@@ -809,7 +961,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             for (const JobRecord* g : v.gates) if (g->exitJson.find("\"code\":8") != std::string::npos) { if (g->spec.attempt == n) ctx.unacceptedSection = true; else if (g->spec.attempt == n - 1) ctx.unacceptedBefore = true; }
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":6") != std::string::npos) ctx.interfaceGap = true;
             if (role == "agent" && latest->exitJson.find("\"code\":4") != std::string::npos) ctx.oversize = true;
-            if (wf.plan && !wf.plan->scaffold.empty()) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/CLEAN_SLATE.md)
+            if (wf.plan && !wf.plan->scaffold.empty() && !harnessWithBlueprint(wf.plan->task)) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/CLEAN_SLATE.md)
             else if (const Harness* hs = wf.plan ? findHarness(wf.plan->harness) : nullptr; hs && hs->mockFile) { ctx.frontierHasReference = !v.item->files.empty(); for (const auto& f : v.item->files) if (hs->mockFile(f, false).empty()) ctx.frontierHasReference = false; }
             ctx.persona = v.item->persona;
             const LeafParams& leaf = itemsStageOf(wf).leaf;
@@ -831,6 +983,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             }
             const WorkItem* tester = nullptr;
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && dep->persona == "tester") { tester = dep; ctx.hasTesterDep = true; break; } }
+            if (tester && role == "agent" && itemsStageOf(wf).leaf.allowRequests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
             Decision dec = policy.decide(ctx);
             const bool restore = dec.action == Action::fail && v.restorable;  // fall back to the accepted version from before the dispute
             const auto order = strategyOrder(wf);
@@ -900,6 +1053,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             const RequestRecord* rq = escalationFor(wf, v.item->id, n);
             if (rq && rq->status == "answered") { if (rq->resolution == "stop") failedItem = v.item->id; else out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local"))); }
         }
+        else if (d->action == "request") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "answer")));
         else if (d->action == "decompose") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "decompose")));
         else if (d->action == "rearchitect") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "rearchitect")));
         else out.push_back(start(agentJob(wf, st, *v.item, n + 1, d->tier.empty() ? "local" : d->tier)));  // retry, escalate, reviseTests, disputed
@@ -914,6 +1068,9 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             std::string note = "item '" + cause + "' failed after the policy ran out of options";
             const auto later = laterFailures(wf);
             if (!later.empty()) { note += " (it failed first; later failures:"; for (const auto& l : later) note += " '" + l + "'"; note += ")"; }
+            // GW26 (6): integration cannot send the work back to planning; say so, since the owner otherwise looks for a re-plan that does not exist.
+            if (const WorkItem* c = wf.plan ? wf.plan->find(cause) : nullptr; c && c->persona == "integrator")
+                note += "; integration cannot return to planning in this process: the plan is not revised once it is accepted";
             out.push_back(finish(WorkflowState::failed, note));
         }
         return true;
@@ -950,7 +1107,13 @@ std::vector<WorkflowAction> advance(const WorkflowRecord& wf, const JobStore& st
         if (sv.stage->kind == StageKind::job) { if (!sv.done && advanceJobStage(wf, mine, st, *sv.stage, derived.snapshot, out)) return out; }
         else if (wf.plan && advanceItems(wf, views, st, policy, anyActive, out)) return out;
     }
-    if (allDone) out.push_back(finish(WorkflowState::succeeded, successNote(wf.spec.process)));
+    if (allDone) {
+        std::string note = successNote(wf.spec.process), unanswered;
+        for (const auto& r : wf.requests)
+            if (r.kind == "question" && r.status == "open") unanswered += (unanswered.empty() ? "" : ", ") + r.id + " from '" + r.from + "'";
+        if (!unanswered.empty()) note += "; NOT a clean pass, unanswered requests: " + unanswered;   // what was asked and never answered is never lost
+        out.push_back(finish(WorkflowState::succeeded, note));
+    }
     return out;
 }
 

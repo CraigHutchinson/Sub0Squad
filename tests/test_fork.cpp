@@ -21,9 +21,11 @@ static std::string ownerOf(const fake::Request& rq)
 {
     const std::string& ask = rq.last();
     const auto own = ask.rfind("You own `");
-    if (own != std::string::npos) return ask.substr(own + 9, ask.find('`', own + 9) - own - 9);
     const auto sym = ask.rfind(" SYMBOL ");   // a retry names the function in the block it asks for
-    return sym == std::string::npos ? std::string{} : ask.substr(sym + 8, ask.find(' ', sym + 8) - sym - 8);
+    std::string owner = own != std::string::npos ? ask.substr(own + 9, ask.find('`', own + 9) - own - 9)
+        : sym == std::string::npos ? std::string{} : ask.substr(sym + 8, ask.find(' ', sym + 8) - sym - 8);
+    if (const auto dot = owner.rfind('.'); dot != owner.npos) owner.erase(0, dot + 1);
+    return owner;
 }
 static std::string edit(const std::string& name, const std::string& text) { return std::string{"=== EDIT: "} + kFile + " SYMBOL " + name + " ===\n" + text + "=== END EDIT ===\n"; }
 static std::vector<std::string> forkArgs(const fs::path& d, const fake::Engine& e, std::vector<std::string> extra = {})
@@ -46,6 +48,22 @@ int main()
         if (rq.last().find("Declare the STRUCTURE") != std::string::npos) return {skeletonBlock(kFile, skeleton)};
         return section(ownerOf(rq));
     };
+
+    {   // A malformed plain FILE must never be accepted by the fork primer's FILE fallback.
+        const fs::path d = workflow("fork-file-framing");
+        int primers = 0;
+        fake::Engine engine([&](const fake::Request& rq, int) -> fake::Reply {
+            if (rq.last().find("Declare the STRUCTURE") != std::string::npos) {
+                if (++primers == 1)
+                    return {fileBlock(ref) + "=== EDIT: other.py LINE 1 ===\ntruncated\n=== END EDIT ===\n"};
+                return {"=== FILE: " + std::string(kFile) + " UNTIL primer_end ===\n" + skeleton + "=== END FILE primer_end ===\n"};
+            }
+            return {edit(ownerOf(rq), fn.at(ownerOf(rq)))};
+        });
+        CHECK_EQ(runLlmFork(forkArgs(d, engine)), 0);
+        CHECK_EQ(primers, 2);
+        CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
+    }
 
     {   // Throughput by default: five sections, four slots, so four at once; every function lands, nothing is lost, the merged file is the reference.
         const fs::path d = workflow("fork-parallel");
@@ -130,7 +148,7 @@ int main()
         CHECK(slurp(attemptDir(d, 1) / "fork.json").find("\"rounds\":0") == std::string::npos);   // it took an integration round
         bool sawRound = false;
         for (const auto& r : engine.requests())
-            if (r.last().find("The merged file was checked by running the tests and failed") != std::string::npos && r.last().find("You own `term`") != std::string::npos) {
+            if (r.last().find("The merged file was checked by running the tests and failed") != std::string::npos && ownerOf(r) == "term") {
                 sawRound = true;
                 CHECK(r.last().find("v = v / d") != std::string::npos);            // its own function is open
                 CHECK(r.last().find("lines folded") != std::string::npos);          // a neighbour is folded
@@ -149,7 +167,7 @@ int main()
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         CHECK(engine.abortedAfter(0) < 0);
         const auto rq = engine.requests();
-        CHECK(rq.size() >= 2 && rq[0].maxTokens == 1500);                                   // bounded at the server, whatever the item's budget
+        CHECK(rq.size() >= 2 && rq[0].maxTokens == 3000);                                   // the run's limit, like every other call: no constant of its own (local2: four outlines cut off at 1,500)
         CHECK(!rq.empty() && rq[0].last().find("40 lines") == std::string::npos && rq[0].last().find("80 lines") == std::string::npos);
         CHECK(rq.size() >= 2 && rq[1].last().find("was cut off at the token limit") != std::string::npos && rq[1].last().find("NO function bodies") != std::string::npos);
         CHECK(slurp(attemptDir(d, 1) / "fork.json").find("\"skeletonTries\":2") != std::string::npos);
@@ -259,7 +277,7 @@ int main()
         const std::string merged = slurp(attempt / "out" / file);
         CHECK_EQ(squeeze(merged), squeeze(cref));                                                                    // the reference, but for blank lines
         CHECK(merged.find("spare") == std::string::npos);                                                            // the uncalled helper and its prototype are gone
-        const std::string r1 = slurp(attempt / "canvas" / "src_calc.cpp.r1");
+        const std::string r1 = slurp(attempt / "canvas" / "src%2Fcalc.cpp.r1");
         CHECK(r1.find("@@") == std::string::npos && r1.find("static double spare(double x);\n") != std::string::npos);  // revision 1 is the completed skeleton, prototype included
         CHECK(r1.find("    double call(const std::string& f, const std::vector<double>& a)\n    {\n        (void)f;\n        (void)a;\n        throw std::logic_error(\"not implemented: call\");\n    }\n") != std::string::npos);   // a warning-clean placeholder
         const std::string stats = slurp(attempt / "fork.json");
@@ -276,7 +294,7 @@ int main()
         for (const auto& r : engine.requests()) {
             // a refusal shows the section its own text with the located error
             if (r.last().find("nothing_declared_anywhere") != std::string::npos && r.last().find("Your function as you wrote it, with the line numbers the errors use:") != std::string::npos && r.last().find("|         return nothing_declared_anywhere;") != std::string::npos) sawOwnText = true;
-            if (r.last().find("You own `term`") != std::string::npos && r.last().find("Your earlier reply was refused") != std::string::npos) sawRewrite = true;
+            if (ownerOf(r) == "term" && r.last().find("Your earlier reply was refused") != std::string::npos) sawRewrite = true;
             // the late finding goes to its owner, and only to its owner, with only its own error
             if (r.last().find("these errors are inside YOUR function `unary`") != std::string::npos) {
                 sawRouted = true;
@@ -313,7 +331,7 @@ int main()
         {
             const auto v = lines(ref);
             int from = 0, to = 0;
-            for (const auto& r : foldRegions(ref, true, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
+            for (const auto& r : foldRegionsFor("case.py", ref, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
             CHECK(from > 0);
             for (int k = 1; k <= static_cast<int>(v.size()); ++k) (k >= from && k <= to ? evaluateText : broken) += v[static_cast<std::size_t>(k) - 1] + "\n";
         }
@@ -349,7 +367,7 @@ int main()
         {
             const auto v = lines(cref);
             int from = 0, to = 0;
-            for (const auto& r : foldRegions(cref, false, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
+            for (const auto& r : foldRegionsFor("case.cpp", cref, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
             CHECK(from > 0);
             for (int k = 1; k <= static_cast<int>(v.size()); ++k) (k >= from && k <= to ? evaluateText : withoutEvaluate) += v[static_cast<std::size_t>(k) - 1] + "\n";
         }
@@ -360,8 +378,8 @@ int main()
             put(a1 / "out" / file, withoutEvaluate);
             std::string older = withoutEvaluate;                                    // an earlier revision of the canvas still had the helper
             older.insert(older.find("class Parser"), "static double spare(double x)\n{\n    return x * 2;\n}\n\n");
-            put(a1 / "canvas" / "src_calc.cpp.r3", older);
-            put(a1 / "canvas" / "src_calc.cpp.r4", withoutEvaluate);
+            put(a1 / "canvas" / "src%2Fcalc.cpp.r3", older);
+            put(a1 / "canvas" / "src%2Fcalc.cpp.r4", withoutEvaluate);
             put(a1 / "fork.json", "{\"failure\":\"tests\",\"sections\":[{\"name\":\"spare\",\"file\":\"src/calc.cpp\",\"symbol\":\"spare\",\"signature\":\"static double spare(double x)\",\"indent\":\"\",\"removed\":true}]}\n");
             CHECK(cpp->gate({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1", "--no-publish", "1"}) != 0);
             CHECK(slurp(a1 / "mend.json").find("\"name\":\"undefined-contract-symbol\"") != std::string::npos);

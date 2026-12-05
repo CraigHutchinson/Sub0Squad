@@ -1,0 +1,316 @@
+#include "sub0squad/designer.hpp"
+
+#include "sub0squad/design.hpp"
+#include "sub0squad/engine.hpp"
+#include "sub0squad/event_channel.hpp"
+#include "sub0squad/harness_common.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <deque>
+#include <filesystem>
+#include <format>
+#include <map>
+#include <set>
+#include <sstream>
+#include <utility>
+
+namespace sub0squad {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr const char* kSystem = R"(You are the DESIGNER of a software project. You divide ONE module into its parts; you write no code.
+Reply with one section for each child module, and nothing else is needed:
+## <parent id>.<short-name>
+One or more lines of design: the data it holds, the risks, the reasoning.
+Provides: the exported names and signatures
+Needs: ids of other modules it calls, comma separated (only when it calls one)
+Observable: something a person or a test can see (one line each; never an internal formula)
+Check: how this module alone is judged
+Size: estimated tokens of its code
+Split: write - why one worker can finish it in one go  |  divide - why it needs parts of its own
+Give every part that has a responsibility of its own its own module. At most 8 children. A child never repeats its parent's Provides and Observable.
+Every id is the parent's id, a dot, and ONE short name without dots. Needs names only ids you have written here or were shown, and two modules never need each other.
+A module is a unit of WORK and of testing, not a file. How the result is delivered (one script, one page) is done by assembling the modules at the end,
+and is never a reason not to divide.
+A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world,
+a vehicle, a camera, rendering, input, a head-up display and a loop, each its own module.)";
+
+std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
+{
+    for (std::size_t i = 0; i + 1 < a.size(); ++i)
+        if (a[i] == "--" + key) return a[i + 1];
+    return d;
+}
+
+struct Section
+{
+    std::string id, text, provides, split;
+    std::vector<std::string> observable, needs;
+    int size = 0;
+};
+
+/// What is wrong with the children as a set: a heading a level too deep, a need nothing answers, a loop of needs. Empty: nothing.
+std::string slipsIn(const std::string& reply, const std::string& parent, const std::vector<Section>& children, const std::set<std::string>& known)
+{
+    for (std::size_t at = 0; (at = reply.find("## " + parent + ".", at)) != std::string::npos; ++at) {
+        const std::string id = reply.substr(at + 3, reply.find_first_of(" \r\n", at + 3) - at - 3);
+        if (id.find('.', parent.size() + 1) != std::string::npos)
+            return id + " is not a child of " + parent + ": every id is exactly one level below it (" + parent + ".<name>, no further dots)";
+    }
+    std::map<std::string, const Section*> siblings;
+    for (const auto& c : children) siblings[c.id] = &c;
+    for (const auto& c : children)
+        for (const auto& n : c.needs)
+            if (!siblings.contains(n) && !known.contains(n)) return c.id + " needs " + n + ", which is no module: name an id written here, or leave the line out";
+    std::set<std::string> clear;
+    while (clear.size() < siblings.size()) {
+        const std::size_t before = clear.size();
+        for (const auto& [id, c] : siblings)
+            if (std::ranges::all_of(c->needs, [&](const std::string& n) { return !siblings.contains(n) || clear.contains(n); })) clear.insert(id);
+        if (clear.size() == before) {
+            std::string stuck;
+            for (const auto& [id, c] : siblings)
+                if (!clear.contains(id)) stuck += (stuck.empty() ? "" : ", ") + id;
+            return "these modules need each other in a loop: " + stuck + ". Needs names only what a module calls";
+        }
+    }
+    return {};
+}
+
+constexpr const char* kSortClauses = R"(
+First sort the request's clauses. A clause that binds the whole deliverable (how it is delivered, the stack, the target browser, the licence) is not a module:
+write it before the first section as one line each, with ONE kind (delivery, stack, target or licence) and the request's own words, for example:
+Directive: delivery - "the words of the request"
+Everything a person can check as behaviour goes down into the modules.)";
+
+std::string lowered(std::string_view text)
+{
+    std::string out;
+    for (const char c : text) {
+        const char l = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (l != ' ' && l != '\n' && l != '\r' && l != '\t') out += l;
+        else if (!out.empty() && out.back() != ' ') out += ' ';
+    }
+    return out;
+}
+
+/// The `Directive:` lines of a reply, without the key.
+std::vector<std::string> directivesIn(const std::string& reply)
+{
+    std::vector<std::string> out;
+    for (std::size_t start = 0; start < reply.size();) {
+        const auto end = std::min(reply.find('\n', start), reply.size());
+        std::string line = reply.substr(start, end - start);
+        start = end + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.starts_with("Directive:")) out.push_back(line.substr(std::min(line.size(), line.find_first_not_of(' ', 10))));
+    }
+    return out;
+}
+
+std::string quoteOf(const std::string& directive)
+{
+    const auto open = directive.find('"'), close = directive.rfind('"');
+    return open == std::string::npos || close <= open ? std::string{} : directive.substr(open + 1, close - open - 1);
+}
+
+/// Whether a reason for not dividing only restates a directive: it holds two meaningful words of the quoted clause in a row, or names the one-file delivery.
+bool citesDirective(const std::string& reason, const std::vector<std::string>& directives)
+{
+    const std::string r = lowered(reason);
+    for (const auto& d : directives) {
+        std::istringstream words(lowered(quoteOf(d)));
+        for (std::string before, w; words >> w; before = w)
+            if (before.size() >= 4 && w.size() >= 4 && r.find(before + " " + w) != std::string::npos) return true;   // "a single" says nothing
+        if (d.starts_with("delivery"))
+            for (const char* said : {"single file", "single-file", "single script", "single-script", "one script", "single page", "single html"})
+                if (r.find(said) != std::string::npos) return true;
+    }
+    return false;
+}
+
+constexpr const char* kCore = R"(
+Name the shared core first: a section `## app.core` whose Provides are the interfaces the features use (events, windows, loop, input, storage, drawing).
+A function is offered by one module only: what two modules need belongs in their parent's core. The core never needs a feature.
+If nothing at all is shared, write `## app.core` with `Split: write - no shared service` and why.)";
+
+/// What the core rules refuse in the children of `parent`; empty: nothing.
+std::string coreSlips(const std::string& parent, const std::vector<Section>& children)
+{
+    const std::string core = parent + ".core";
+    const Section* kernel = nullptr;
+    for (const auto& c : children)
+        if (c.id == core) kernel = &c;
+    if (parent == "app" && (!kernel || (kernel->provides.empty() && kernel->split.find("no shared service") == std::string::npos)))
+        return "there is no `## app.core` section with a Provides line: name the shared interfaces first, or say `Split: write - no shared service`";
+    std::map<std::string, std::string> offered;
+    for (const auto& c : children) {
+        const std::string& p = c.provides;
+        for (std::size_t i = 1; i < p.size(); ++i) {
+            if (p[i] != '(') continue;
+            std::size_t from = i;
+            while (from > 0 && (std::isalnum(static_cast<unsigned char>(p[from - 1])) || p[from - 1] == '_' || p[from - 1] == '.')) --from;
+            if (from == i) continue;
+            const std::string name = p.substr(from, i - from);
+            const auto [at, fresh] = offered.emplace(name, c.id);
+            if (!fresh && at->second != c.id)
+                return name + " is provided by both " + at->second + " and " + c.id + ": offer it once, from " + core;
+        }
+    }
+    if (kernel)
+        for (const auto& need : kernel->needs)
+            for (const auto& c : children)
+                if (c.id == need && c.id != core) return core + " needs " + need + ": the core never needs a feature";
+    return {};
+}
+
+/// The `## id` sections of a reply that are direct children of `parent`; anything else is chatter.
+std::vector<Section> childrenIn(const std::string& reply, const std::string& parent)
+{
+    std::vector<Section> out;
+    bool inside = false;
+    for (std::size_t start = 0; start < reply.size();) {
+        const auto end = std::min(reply.find('\n', start), reply.size());
+        std::string line = reply.substr(start, end - start);
+        start = end + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.starts_with("## ")) {
+            const std::string id = line.substr(3);
+            inside = id.starts_with(parent + ".") && id.find('.', parent.size() + 1) == std::string::npos && id.find(' ') == std::string::npos;
+            if (inside) out.push_back({.id = id, .text = line + "\n", .provides = {}, .split = {}, .observable = {}, .needs = {}, .size = 0});
+            continue;
+        }
+        if (!inside || line.starts_with("```") || line.starts_with("Directive:")) continue;   // a directive is the root's alone
+        Section& s = out.back();
+        const auto value = [&](std::string_view key) { return line.substr(std::min(line.size(), line.find_first_not_of(' ', key.size()))); };
+        // A Needs line keeps only module ids: a model writes "(none)" or a note there. The section's text is what design.md holds, so it is cleaned too.
+        if (line.starts_with("Needs:")) {
+            std::string list = value("Needs:");
+            std::ranges::replace(list, ',', ' ');
+            std::istringstream words(list);
+            std::string kept;
+            for (std::string w; words >> w;) {
+                while (!w.empty() && (w.back() == '.' || w.back() == ';' || w.back() == '`')) w.pop_back();
+                if (!w.empty() && w.front() == '`') w.erase(0, 1);
+                if (!w.starts_with("app.")) continue;
+                s.needs.push_back(w);
+                kept += (kept.empty() ? "" : ", ") + w;
+            }
+            if (!kept.empty()) s.text += "Needs: " + kept + "\n";
+            continue;
+        }
+        s.text += line + "\n";
+        if (line.starts_with("Provides:")) s.provides = value("Provides:");
+        else if (line.starts_with("Observable:")) s.observable.push_back(value("Observable:"));
+        else if (line.starts_with("Split:")) s.split = value("Split:");
+        else if (line.starts_with("Size:")) s.size = std::atoi(value("Size:").c_str());
+    }
+    return out;
+}
+
+}  // namespace
+
+int runLlmDesigner(const std::vector<std::string>& args)
+{
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    const fs::path dir = arg(args, "workflow-dir");
+    const std::string request = arg(args, "request");
+    if (dir.empty() || request.empty()) { std::fprintf(stderr, "llm-designer: --workflow-dir and --request are required\n"); return 64; }
+    auto engine = EngineProfile::parse(arg(args, "engine"));
+    if (!engine) { std::fprintf(stderr, "llm-designer: %s\n", engine.error().c_str()); return 64; }
+    const DesignLimits limits;
+    const bool sortClauses = std::ranges::find(args, "--directives") != args.end();
+    std::vector<std::string> directives;
+    const bool coreFirst = std::ranges::find(args, "--core") != args.end();
+    const int maxCalls = std::atoi(arg(args, "max-calls", "24").c_str());
+    const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
+    const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
+
+    Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .observable = {}, .needs = {}, .size = 0};
+    std::string design = root.text + "\n";
+    std::deque<Section> toDivide{root};
+    std::vector<std::string> deficiencies;
+    std::set<std::string> known{root.id};
+    int calls = 0;
+    while (!toDivide.empty()) {
+        const Section parent = std::move(toDivide.front());
+        toDivide.pop_front();
+        std::string problem;
+        std::vector<Section> children;
+        for (int attempt = 0; attempt < 2 && children.empty() && calls < maxCalls; ++attempt) {
+            events::progress(calls, maxCalls, "designing " + parent.id);
+            std::string user = "Request: " + request + "\n\nDivide this module into its children:\n" + parent.text;
+            if (sortClauses && parent.id == "app") user += kSortClauses;
+            if (coreFirst && parent.id == "app") user += kCore;
+            if (!directives.empty()) {
+                user += "\nDecided for the whole deliverable; never a reason to divide or not to divide:\n";
+                for (const auto& d : directives) user += "- " + d + "\n";
+            }
+            if (!problem.empty()) user += "\nYour last reply was refused: " + problem + "\n";
+            ++calls;
+            const auto reply = chatCompleteMessages(*engine, {{"system", kSystem}, {"user", user}}, maxTokens, timeoutSec, {});
+            if (!reply) { std::fprintf(stderr, "llm-designer: %s: %s\n", parent.id.c_str(), reply.error().c_str()); return 2; }
+            harnessutil::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
+            children = childrenIn(reply->content, parent.id);
+            problem = children.empty() ? "it has no `## " + parent.id + ".<name>` section" : "";
+            for (const auto& c : children)
+                if (!parent.provides.empty() && c.provides == parent.provides && c.observable == parent.observable)
+                    problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
+            if (problem.empty() && coreFirst) problem = coreSlips(parent.id, children);
+            if (problem.empty()) problem = slipsIn(reply->content, parent.id, children, known);
+            std::vector<std::string> said;
+            if (problem.empty() && sortClauses && parent.id == "app") {
+                said = directivesIn(reply->content);
+                for (const auto& d : said) {
+                    const std::string kind = d.substr(0, d.find(' '));
+                    if (kind != "delivery" && kind != "stack" && kind != "target" && kind != "licence")
+                        problem = "the directive `" + d + "` needs one kind: delivery, stack, target or licence, then ` - ` and the quoted words";
+                    else if (quoteOf(d).empty() || lowered(request).find(lowered(quoteOf(d))) == std::string::npos)
+                        problem = "the directive `" + d + "` quotes no clause of the request: quote the request's own words, or leave the line out";
+                }
+            }
+            if (!problem.empty()) children.clear();
+            else if (!said.empty()) {
+                directives = std::move(said);
+                std::string lines;
+                for (const auto& d : directives) lines += "Directive: " + d + "\n";
+                design.insert(design.size() - 1, lines);   // inside the root's section: nothing follows it yet
+            }
+        }
+        if (children.empty()) {
+            if (calls >= maxCalls && parent.id != "app") {
+                deficiencies.push_back(std::format("{}: stopped-by-guard design.maxCalls {}", parent.id, maxCalls));
+                continue;
+            }
+            std::fprintf(stderr, "llm-designer: %s: no usable division: %s\n", parent.id.c_str(), problem.c_str());
+            return 1;
+        }
+        if (coreFirst) std::ranges::stable_partition(children, [&](const Section& c) { return c.id == parent.id + ".core"; });
+        for (const auto& c : children) {
+            design += c.text + "\n";
+            known.insert(c.id);
+            const bool cited = c.split.starts_with("write") && citesDirective(c.split, directives);
+            if (cited) deficiencies.push_back(c.id + ": directive-cited: its reason not to divide only restated a directive");
+            const bool divides = cited || c.split.starts_with("divide") || c.size > limits.divideAt;
+            if (!divides) continue;
+            if (std::ranges::count(c.id, '.') >= limits.maxDepth) deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", c.id, limits.maxDepth));
+            else toDivide.push_back(c);
+        }
+    }
+    const auto projected = projectDesign(design, limits);
+    if (!projected) { std::fprintf(stderr, "llm-designer: the design does not project: %s\n", projected.error().c_str()); return 1; }
+    for (const auto& d : projected->deficiencies) deficiencies.push_back(d);
+    if (!harnessutil::writeFile(dir / "design.md", design)) { std::fprintf(stderr, "llm-designer: cannot write the design\n"); return 1; }
+    std::string notes;
+    for (const auto& d : deficiencies) notes += d + "\n";
+    if (!notes.empty()) harnessutil::writeFile(dir / "design-deficiencies.txt", notes);
+    std::printf("designed %zu leaf module(s) in %d call(s)\n%s", projected->leaves.size(), calls, notes.c_str());
+    return 0;
+}
+
+}  // namespace sub0squad

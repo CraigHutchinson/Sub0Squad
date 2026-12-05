@@ -3,6 +3,7 @@
 
 #include "daemon_impl.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0squad/orchestration_layer.hpp"
 
 namespace sub0squad {
 
@@ -90,10 +91,10 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
         json::Writer w;
         w.beginObject().kvBool("ok", true).kv("activeBefore", before).kv("active", activeCount()).endObject();
         send(c, w.take());
-    } else if ((cmd == "submit" || cmd == "workflowSubmit") && !req->build.empty() && req->build != buildId() && !req->allowBuildMismatch) {
+    } else if ((cmd == "submit" || cmd == "workflowSubmit" || cmd == "resume") && !req->build.empty() && req->build != buildId() && !req->allowBuildMismatch) {
         // Row 20: the daemon is still the binary it was started from. Work submitted by a newer (or older) command line would run on this one and be read as that one's.
         send(c, errorReply("build mismatch: this command is build '" + req->build + "' and the running daemon is build '" + buildId() +
-                           "'. Restart the daemon so both are the same program (`sub0squad down`, then `sub0squad up`), or pass --allow-build-mismatch to submit anyway."));
+                           "'. Restart the daemon so both are the same program (`sub0squad down`, then `sub0squad up`), or pass --allow-build-mismatch to submit anyway (a resume has no override)."));
     } else if (cmd == "submit") {
         if (!journalOk) { send(c, errorReply("journal is failing: not accepting new work")); return; }
         auto spec = JobSpec::fromJson(req->specJson);
@@ -130,6 +131,12 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
     } else if (cmd == "workflowSubmit") {
         send(c, doWorkflowSubmit(req->specJson));
     } else if (cmd == "workflowStatus") {
+        // Backbone phase 3, step 3 (off by default, SUB0SQUAD_STORE=1): the work graph as the `orchestration` layer, rewritten from the derived state whenever
+        // it is asked for. A projection only: the reply below is built from the journal as before.
+        if (const char* on = std::getenv("SUB0SQUAD_STORE"); on && std::string{on} == "1")
+            for (const auto& wf : wfStore.workflows())
+                if (!wf.spec.sandboxDir.empty() && (req->id.empty() || wf.id == req->id))
+                    (void)writeOrchestrationLayer(std::filesystem::path{wf.spec.sandboxDir} / "store" / "orchestration.ndjson", wf, store);
         send(c, workflowStatusJson(opts.paths, wfStore, store, req->id, "live"));
     } else if (cmd == "workflowPlan") {
         send(c, doWorkflowPlan(req->id, req->specJson));
@@ -298,7 +305,18 @@ std::expected<std::unique_ptr<Daemon>, std::string> Daemon::create(DaemonOptions
         json::Writer w;
         w.beginObject().kv("schema", "run-info-1").kv("build", buildId()).kv("pid", sub0platform::currentProcess()).kv("exe", impl->opts.exe.string())
             .kv("startedAt", duration<double>(system_clock::now().time_since_epoch()).count()).kv("maxJobs", impl->opts.maxJobs).kv("memShedMiB", impl->opts.memShedMiB)
-            .kv("frontier", impl->opts.frontier == FrontierMode::off ? "off" : "stub").endObject();
+            .kv("frontier", impl->opts.frontier == FrontierMode::off ? "off" : "stub").key("switches").beginObject();
+        // The run's switches, so two runs can be compared (traceability T8). Only the squad's own names: the rest of the environment is not recorded.
+#ifdef _WIN32
+        for (char** v = _environ; v && *v; ++v) {
+#else
+        for (char** v = environ; v && *v; ++v) {
+#endif
+            const std::string_view entry{*v};
+            const auto eq = entry.find('=');
+            if (eq != std::string_view::npos && entry.starts_with("SUB0SQUAD_")) w.kv(entry.substr(0, eq), entry.substr(eq + 1));
+        }
+        w.endObject().endObject();
         (void)sub0platform::writeFileAtomic(impl->opts.paths.stateDir / "run-info.json", w.take() + "\n");
     }
     return std::unique_ptr<Daemon>(new Daemon(std::move(impl)));

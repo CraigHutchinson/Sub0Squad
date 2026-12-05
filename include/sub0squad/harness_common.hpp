@@ -53,6 +53,7 @@ struct Tap
 {
     int tests = -1, pass = 0, fail = 0;
     std::string excerpt;   ///< the first failures, clipped to what a verdict can carry
+    std::vector<std::string> passed;  ///< the names of the tests that passed, as the runner printed them
     std::string note;      ///< extra runner output shown when too few tests ran
     std::string all;       ///< EVERY leaf failure in the excerpt's form, unclipped: what the issues layer reads (docs/LAYERED_DOCUMENT.md)
 };

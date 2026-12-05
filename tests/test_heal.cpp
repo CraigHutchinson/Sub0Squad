@@ -72,7 +72,7 @@ int main(int, char** argv)
         const fs::path item = dir / "items" / "dev-engine";
         const std::string fork1 = slurp(item / "attempt-1" / "fork.json");
         CHECK(fork1.find("\"passed\":true") != std::string::npos && fork1.find("\"contractSections\":1") != std::string::npos);
-        const std::string r1 = slurp(item / "attempt-1" / "canvas" / "src_calc.cpp.r1");
+        const std::string r1 = slurp(item / "attempt-1" / "canvas" / "src%2Fcalc.cpp.r1");
         CHECK(r1.find("double evaluate(const std::string& expr, bool degrees)") != std::string::npos && r1.find("not implemented: evaluate") != std::string::npos);   // revision 1 already has the stub the model did not declare
         CHECK(!fs::exists(item / "attempt-2"));
         CHECK_EQ(static_cast<int>(std::count(calc.sectionsAsked.begin(), calc.sectionsAsked.end(), std::string("evaluate"))), 1);

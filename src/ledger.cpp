@@ -23,7 +23,7 @@ std::string toJson(const LedgerRecord& r)
         .kv("run", r.run).kv("attempt", r.attempt).kv("tier", r.tier).kvBool("stub", r.stub).kv("outcome", r.outcome)
         .kv("durationSec", r.durationSec).kv("tokensIn", r.tokensIn).kv("tokensOut", r.tokensOut).kv("costUnits", r.costUnits)
         .kv("engine", r.engine).kv("tokensSystem", r.tokensSystem).kv("tokensCard", r.tokensCard).kv("tokensFeedback", r.tokensFeedback)
-        .kv("tokensWork", r.tokensWork).kv("harnessBytes", r.harnessBytes).kv("decodeTps", r.decodeTps).endObject();
+        .kv("tokensWork", r.tokensWork).kv("harnessBytes", r.harnessBytes).kv("decodeTps", r.decodeTps).kvBool("offMachine", r.offMachine).endObject();
     return w.take();
 }
 
@@ -67,6 +67,7 @@ std::vector<LedgerRecord> readLedger(const std::filesystem::path& file)
                     else if (k == "tokensWork") r.tokensWork = v.get_double();
                     else if (k == "harnessBytes") r.harnessBytes = v.get_double();
                     else if (k == "decodeTps") r.decodeTps = v.get_double();
+                    else if (k == "offMachine") r.offMachine = v.get_bool();
                 }
             });
             out.push_back(std::move(r));
@@ -89,7 +90,7 @@ LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::str
         t.tokensIn += r.tokensIn; t.tokensOut += r.tokensOut; t.costUnits += r.costUnits; t.durationSec += r.durationSec;
         all += r.tokensIn + r.tokensOut;
         if (r.tier == "frontier-stub") frontier += r.tokensIn + r.tokensOut;
-        if (r.role != "agent" && r.role != "decompose" && r.role != "rearchitect") continue;  // architect jobs are overhead in the work ratio
+        if (r.role != "agent" && r.role != "decompose" && r.role != "rearchitect" && r.role != "answer") continue;  // architect jobs are overhead in the work ratio
         s.totalTokens += r.tokensIn + r.tokensOut;
         if (r.role != "agent") continue;
         const bool accepted = gatePassed.count(r.item + "#" + std::to_string(r.attempt)) > 0;
@@ -99,6 +100,7 @@ LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::str
         if (!r.engine.empty()) {
             auto& e = s.byEngine[r.engine];
             ++e.attempts; e.tokensIn += r.tokensIn; e.tokensOut += r.tokensOut;
+            if (r.offMachine) e.offMachine = true;
             if (r.decodeTps > 0) { e.decodeTpsSum += r.decodeTps; ++e.decodeSamples; }
         }
     }

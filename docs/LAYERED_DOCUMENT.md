@@ -2,7 +2,7 @@
 
 Status: slices 1 and 2 of the issues layer are BUILT and measured on tier 0 (slice 2's adaptive mode is the default since 2026-11-18). The library
 (stable block ids, layers, the issues layer, the `layered-doc-1` writer) lives in
-[Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas), consumed here at a pinned tag (`cmake/dependencies.cmake`). This document keeps what is
+[Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas), consumed here from its `main` (`cmake/dependencies.cmake`). This document keeps what is
 the squad's: how the canvas loop uses the layer, the switches, and the tier 0 evidence. The general design moved to Sub0Canvas on 2026-11-18.
 
 ## Where the design lives (Sub0Canvas)
@@ -13,7 +13,7 @@ the squad's: how the canvas loop uses the layer, the switches, and the tier 0 ev
 | [docs/DIRECTION.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/DIRECTION.md) | the owner's direction of 2026-11-17, verbatim: Sub0Canvas as the squad's backbone, source adapters and the GitHub project view |
 | [docs/BACKBONE.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/BACKBONE.md) | the design written from it: state and tags, events, subscriptions as inboxes, claims, the store, adapters, the revision-aware index, scale to billions of lines, slices with checks, open questions for the owner |
 | [docs/CANVAS.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/CANVAS.md) | the library half of [CANVAS.md](CANVAS.md): the revisioned document, transactions, folded views and reads |
-| [docs/INTEGRATION.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/INTEGRATION.md) | how a library change reaches this repository: a tag there, a pull request here bumping the pin, the evidence each change needs |
+| [docs/INTEGRATION.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/INTEGRATION.md) | how a library change reaches this repository: pushed there first, then the squad side here |
 | [README.md](https://github.com/CraigHutchinson/Sub0Canvas#readme) | the viewer, which opens an attempt's `layers/` and `canvas/` directly, and the optional format fields it already reads |
 
 ## What stays here
@@ -33,6 +33,14 @@ the squad's: how the canvas loop uses the layer, the switches, and the tier 0 ev
 Next here: measure the layer where it acts (off against adaptive on bugs-10 and other clipped cases at 10 runs per arm; inline detail against the
 summary alone), in [BACKLOG.md](BACKLOG.md). The sections below are as written at the time; paths such as `src/doc_layers.cpp` in "Slice 1 as built"
 are now `lib/src/doc_layers.cpp` in Sub0Canvas.
+
+## What `layers/` holds (Sub0Canvas v0.5.0 on)
+
+`layers/turn-N.json` is one `layered-doc-1` snapshot. It carries only the block events since the file before it, and each file text once per attempt, in a
+`texts` table by content id: **read an attempt's turn files in order**. A second verdict in one turn rewrites that turn's file with the same starting point.
+Revision files are `canvas/<path, % as %25 and / as %2F>.rN`. Attempts written before 2026-12-01 (pin `v0.3.0`) have the older shape and `_` names: the
+current viewer does not open them, and a fork does not restore sections from them. Issue item keys are derived differently: do not compare a stored key
+across the two pins.
 
 ## Slice 1 as built
 

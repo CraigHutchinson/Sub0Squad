@@ -44,6 +44,9 @@ struct WorkItem
     std::string persona = "developer";  ///< developer | tester (reviewer is reserved)
     WorkCard card{};
     GateSpec gate{};
+    /// The part of its files this item owns, a dotted region name (docs/sessions/design-first.md 3.8); empty: the whole files. Two items may list one file only
+    /// when both name regions and neither region holds the other, and only with SUB0SQUAD_CANVAS_TARGET=1: nothing merges their outputs yet.
+    std::string region{};
 };
 
 /// A file the PLAN supplies to every workspace: the project's own interface (a header, the stubs of what developers will write). The harness keeps the
@@ -55,6 +58,7 @@ struct PlanFile
 
 struct Plan
 {
+    static constexpr int kCardBudgetTokens = 1500;  ///< the size a work card is refused over: what the check enforces and what the planner is told
     std::string task;
     std::string harness;               ///< project harness: "" (legacy C++ sandbox) or "web-static"
     std::string project;               ///< project name
@@ -67,16 +71,16 @@ struct Plan
     std::vector<PlanFile> given;
 
     [[nodiscard]] std::string toJson() const;
-    /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, 1..32 items, personas write only their own kind
+    /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), personas write only their own kind
     /// of file, cards within `cardBudgetTokens`. Accepts plan-1 and plan-2.
-    [[nodiscard]] static std::expected<Plan, std::string> fromJson(std::string_view text, int cardBudgetTokens = 1500);
+    [[nodiscard]] static std::expected<Plan, std::string> fromJson(std::string_view text, int cardBudgetTokens = kCardBudgetTokens);
     [[nodiscard]] const WorkItem* find(std::string_view id) const;
     /// All structural checks (ids, dependencies, cycles, disjoint files, personas, cards, gates). `fromJson` runs this after parsing.
-    [[nodiscard]] std::expected<void, std::string> validate(int cardBudgetTokens = 1500) const;
+    [[nodiscard]] std::expected<void, std::string> validate(int cardBudgetTokens = kCardBudgetTokens) const;
     /// Divide and conquer: replace item `parentId` by the items of `fragment` (a self-contained plan). Fragment ids are prefixed with
     /// `parentId + "."`; fragment roots inherit the parent's dependencies; whatever depended on the parent now depends on the fragment's
     /// leaves; the fragment's files must cover the parent's; recursion is limited to `maxDepth` levels. The result is validated.
-    [[nodiscard]] static std::expected<Plan, std::string> amended(const Plan& base, const std::string& parentId, const Plan& fragment, int maxDepth = 2, int cardBudgetTokens = 1500);
+    [[nodiscard]] static std::expected<Plan, std::string> amended(const Plan& base, const std::string& parentId, const Plan& fragment, int maxDepth = 2, int cardBudgetTokens = kCardBudgetTokens);
 };
 
 }  // namespace sub0squad

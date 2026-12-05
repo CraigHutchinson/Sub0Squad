@@ -3,6 +3,7 @@
 #include "agent_impl.hpp"
 
 #include "sub0squad/harness.hpp"
+#include "sub0squad/harness_common.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0platform/file.hpp"
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <memory>
 #include <regex>
 #include <sstream>
 
@@ -49,7 +51,7 @@ double deliverableTokens(const EngineProfile& engine, const fs::path& out, doubl
 // An earlier draft as the worker sees it: every line numbered (so an edit can name lines), whole when it fits, else FOLDED: signatures and structure visible,
 // long function bodies collapsed to one line that names the folded range, the regions around the lines the gate named left open (src/outline.cpp). The worker
 // asks for folded lines with a READ request. Never cut off in the middle of code: a worker cannot edit what it cannot see.
-std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget)
+std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget, FoldEchoes* echoes)
 {
     std::vector<int> focus;
     static const std::regex ref(R"([\w./+-]+\.[a-z]+:(\d+))");
@@ -65,18 +67,24 @@ std::string draftView(const std::string& path, const std::string& text, const st
             if (at != std::string::npos) { focus.push_back(2 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'))); break; }
         }
     }
-    return foldedView(text, isPythonPath(path), focus, budget);
+    return foldedViewFor(path, text, focus, budget, echoes);
 }
 
+
+const char* const kFileSyntax =
+    "For a single final file: === FILE: <path> ===\n<file content>\n=== END FILE ===\n"
+    "For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===\n"
+    "<file content>\n=== END FILE token ===\n"
+    "Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.\n";
 
 std::string systemBlock(const std::string& persona, const std::string& brief, const std::string& stance)
 {
     // Persona-neutral text first (the same for every item, so the server's prompt cache shares it), the stance and persona last (stance.hpp).
-    std::string s = stance == "specialist"
+    std::string s = stance != "closed"
                         ? "Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other "
                           "explanations, no markdown fences):\n"
                         : "Reply with the complete content of every file you are asked for, in exactly this format and nothing else (no explanations, no markdown fences):\n";
-    s += "=== FILE: <path> ===\n<file content>\n=== END FILE ===\n";
+    s += kFileSyntax;
     if (!brief.empty()) s += brief + "\n";
     return s + stanceText(stance, persona, WorkerShape::files);
 }
@@ -101,43 +109,6 @@ std::string testNames(const std::string& source)
     return n ? out : std::string{};
 }
 
-// Parse "=== FILE: path ===" blocks; tolerate a missing END and markdown fences around the content.
-Parsed parseReply(const std::string& reply, const std::set<std::string>& allowed)
-{
-    Parsed p;
-    std::size_t pos = 0;
-    std::size_t consumed = 0;
-    for (;;) {
-        const auto start = reply.find("=== FILE:", pos);
-        if (start == std::string::npos) break;
-        const auto nameEnd = reply.find("===", start + 9);
-        if (nameEnd == std::string::npos) break;
-        std::string path = reply.substr(start + 9, nameEnd - start - 9);
-        path.erase(0, path.find_first_not_of(" \t"));
-        path.erase(path.find_last_not_of(" \t\r\n") + 1);
-        std::size_t bodyStart = reply.find('\n', nameEnd);
-        if (bodyStart == std::string::npos) break;
-        ++bodyStart;
-        std::size_t end = reply.find("=== END FILE ===", bodyStart);
-        const std::size_t nextFile = reply.find("=== FILE:", bodyStart);
-        std::size_t after;
-        if (end == std::string::npos || (nextFile != std::string::npos && nextFile < end)) { end = nextFile == std::string::npos ? reply.size() : nextFile; after = end; }
-        else after = end + std::string{"=== END FILE ==="}.size();
-        std::string body = reply.substr(bodyStart, end - bodyStart);
-        if (body.rfind("```", 0) == 0) { const auto nl = body.find('\n'); body = nl == std::string::npos ? "" : body.substr(nl + 1); }  // opening fence
-        for (const std::string tail : {"\n```\n", "\n```", "```\n", "```"}) {
-            if (body.size() >= tail.size() && body.compare(body.size() - tail.size(), tail.size(), tail) == 0) { body.erase(body.size() - tail.size()); body.push_back('\n'); break; }
-        }
-        if (!body.empty() && body.back() != '\n') body.push_back('\n');
-        consumed += after - start;
-        if (allowed.count(path) && !body.empty()) { p.files[path] = body; p.fileChars += body.size(); }
-        else p.rejectedChars += body.size();
-        pos = after;
-    }
-    p.proseChars = reply.size() > consumed ? reply.size() - consumed : 0;
-    return p;
-}
-
 std::set<std::string> closure(const Plan& plan, const std::string& id)
 {
     std::set<std::string> seen;
@@ -159,6 +130,18 @@ const char* const kEditSyntax =
     "A worked example. The draft shows\n  41|     return \"draft\";\nand line 41 must return the label ready. The whole reply is:\n"
     "=== EDIT: src/labels.cpp LINES 41 ===\n    return \"ready\";\n=== END EDIT ===\n"
     "Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.";
+
+DeltaSink liveReplySink(fs::path path, const std::string& waiting)
+{
+    writeFile(path, waiting + "\n");
+    struct State { bool started = false, thinking = false; };
+    return [path = std::move(path), state = std::make_shared<State>()](std::string_view content, std::string_view reasoning) {
+        if (!state->started) { writeFile(path, ""); state->started = true; }
+        std::ofstream o(path, std::ios::app | std::ios::binary);   // opened per piece: a reader sees what has arrived
+        if (!reasoning.empty()) { if (!state->thinking) { o << "[thinking]\n"; state->thinking = true; } o << reasoning; }
+        if (!content.empty()) { if (state->thinking) { o << "\n[answer]\n"; state->thinking = false; } o << content; }
+    };
+}
 
 // The work card as the worker reads it: the task, the files, the context, the contract, the acceptance list, the provided tests of accepted dependencies
 // (whole, or by name with the `index` treatment) and the notes. Counts the tests it showed.
@@ -191,6 +174,37 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
     }
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
     return card.str();
+}
+
+std::map<std::string, ProjectFile> projectFiles(const Harness* harness, const Plan& plan, const fs::path& dir)
+{
+    std::map<std::string, ProjectFile> files;
+    for (auto& [path, text] : startingFiles(harness, plan)) files[path] = {std::move(text), "the project's starting file"};
+    for (const auto& item : plan.items) {   // plan order, so the answer is the same on every machine
+        const fs::path accepted = dir / "items" / item.id / "accepted";
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(accepted, ec), last; !ec && it != last; it.increment(ec))
+            if (it->is_regular_file(ec)) files[it->path().lexically_relative(accepted).generic_string()] = {slurp(it->path()), "accepted from " + item.id};
+    }
+    return files;
+}
+
+std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, bool& found)
+{
+    constexpr std::size_t kWholeFile = 6000;   // characters: a file up to this is shown whole, a longer one with its long bodies folded (READ them by name)
+    const std::string path = request.path.starts_with("./") ? request.path.substr(2) : request.path;
+    const auto file = project.find(path);
+    found = file != project.end();
+    if (!found) {
+        std::string names;
+        for (const auto& entry : project) names += (names.empty() ? "" : ", ") + entry.first;
+        return "=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n";
+    }
+    std::string answer = "=== " + path + ": read only, " + file->second.origin + " ===\n";
+    if (request.from == 0 && request.symbol.empty()) return answer + foldedViewFor(path, file->second.text, {}, kWholeFile) + "\n";
+    ReadRequest asked = request;
+    asked.path = path;
+    return answer + answerRead(asked, file->second.text);
 }
 
 }  // namespace sub0squad::agent

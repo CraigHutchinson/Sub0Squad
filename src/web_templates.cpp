@@ -7,7 +7,7 @@ namespace sub0squad {
 namespace {
 
 const char* kPackage = R"JS({
-  "name": "sci-calc",
+  "name": "web-project",
   "private": true,
   "type": "module",
   "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" }
@@ -43,36 +43,84 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 }
 )JS";
 
-const char* kDomStub = R"JS(// A tiny fake DOM for UI tests (no browser, no jsdom). Provided by the harness; agents do not write it.
+const char* kDomStub = R"JS(// A small fake DOM for tests (no browser, no jsdom). Provided by the harness; agents do not write it.
+// It does NOT read index.html: getElementById makes the element on first use, and a test adds anything else it needs with add().
 class Element {
-  constructor(id, tag = 'div') { this.id = id; this.tagName = tag; this.value = ''; this.textContent = ''; this.checked = false; this.dataset = {}; this.listeners = {}; }
+  constructor(tag = 'div', id = '') {
+    Object.assign(this, { tagName: tag.toUpperCase(), id, value: '', textContent: '', innerHTML: '', checked: false, className: '', dataset: {}, style: {}, attributes: {}, children: [], parentNode: null, listeners: {} });
+    const names = () => this.className.split(/\s+/).filter(Boolean);
+    const set = (list) => { this.className = list.join(' '); };
+    this.classList = {
+      contains: (n) => names().includes(n),
+      add: (...n) => set([...new Set([...names(), ...n])]),
+      remove: (...n) => set(names().filter((x) => !n.includes(x))),
+      toggle: (n, on = !names().includes(n)) => { if (on) this.classList.add(n); else this.classList.remove(n); return on; },
+    };
+  }
+  appendChild(child) { child.remove(); child.parentNode = this; this.children.push(child); return child; }
+  append(...children) { for (const c of children) this.appendChild(c); }
+  removeChild(child) { child.remove(); return child; }
+  remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this); this.parentNode = null; }
+  setAttribute(name, value) { this.attributes[name] = String(value); if (name === 'id') this.id = String(value); if (name === 'class') this.className = String(value); if (name.startsWith('data-')) this.dataset[camel(name.slice(5))] = String(value); }
+  getAttribute(name) { if (name === 'id') return this.id || null; if (name === 'class') return this.className || null; return this.attributes[name] ?? null; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
-  dispatch(type, extra = {}) { for (const fn of this.listeners[type] || []) fn({ type, target: this, preventDefault() {}, ...extra }); }
+  removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn); }
+  dispatch(type, extra = {}) {
+    const event = { type, target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, ...extra };
+    for (let at = this; at && !event.stopped; at = at.parentNode) {
+      event.currentTarget = at;
+      for (const fn of at.listeners[type] || []) fn.call(at, event);
+      const handler = at['on' + type];
+      if (handler) handler.call(at, event);
+    }
+    return event;
+  }
+  dispatchEvent(event) { return !this.dispatch(event.type, event).defaultPrevented; }
+  click() { this.dispatch('click'); }
+  querySelectorAll(selector) { const found = []; const walk = (e) => { for (const c of e.children) { if (matches(c, selector)) found.push(c); walk(c); } }; walk(this); return found; }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
 }
 
-export const DEFAULT_KEYS = ['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '0', '.', '^', '+', '(', ')', '!', 'pi', 'e',
-  'sin(', 'cos(', 'tan(', 'ln(', 'log(', 'sqrt(', 'C', 'DEL', '='];
+const camel = (name) => name.replace(/-([a-z])/g, (all, c) => c.toUpperCase());
 
-export function createDom(keys = DEFAULT_KEYS) {
-  const els = { expr: new Element('expr', 'input'), result: new Element('result', 'output'), degrees: new Element('degrees', 'input') };
-  const buttons = keys.map((k) => { const b = new Element('key-' + k, 'button'); b.dataset.key = k; return b; });
+// One simple selector: tag, #id, .class, [data-x], [data-x="v"] and combinations of them. Combinators (spaces, >) are not supported.
+function matches(element, selector) {
+  const parts = selector.match(/^[a-zA-Z][\w-]*|[#.][\w-]+|\[[^\]]+\]/g);
+  if (!parts || parts.join('') !== selector) throw new Error('the fake DOM supports one simple selector, not: ' + selector);
+  return parts.every((part) => {
+    if (part[0] === '#') return element.id === part.slice(1);
+    if (part[0] === '.') return element.classList.contains(part.slice(1));
+    if (part[0] !== '[') return element.tagName === part.toUpperCase();
+    const [, name, value] = part.match(/^\[([\w-]+)(?:=["']?(.*?)["']?)?\]$/);
+    const actual = name.startsWith('data-') ? element.dataset[camel(name.slice(5))] : element.getAttribute(name);
+    return actual != null && (value === undefined || actual === value);
+  });
+}
+
+export function createDom() {
+  const root = new Element('html');
+  const body = root.appendChild(new Element('body'));
+  const add = (tag, props = {}, parent = body) => {
+    const element = new Element(tag, props.id || '');
+    const { dataset, ...rest } = props;
+    Object.assign(element, rest);
+    Object.assign(element.dataset, dataset);
+    return parent.appendChild(element);
+  };
   const document = {
-    getElementById: (id) => els[id] ?? null,
-    querySelector: (sel) => (sel === '#expr' ? els.expr : sel === '#result' ? els.result : sel === '#degrees' ? els.degrees : null),
-    querySelectorAll: (sel) => (sel === 'button[data-key]' ? buttons : []),
+    body, documentElement: root,
+    createElement: (tag) => new Element(tag),
+    getElementById: (id) => root.querySelector('#' + id) ?? add('div', { id }),
+    querySelector: (selector) => root.querySelector(selector),
+    querySelectorAll: (selector) => root.querySelectorAll(selector),
+    addEventListener: (type, fn) => root.addEventListener(type, fn),
+    removeEventListener: (type, fn) => root.removeEventListener(type, fn),
+    dispatch: (type, extra) => root.dispatch(type, extra),
   };
-  return {
-    document, expr: els.expr, result: els.result, degrees: els.degrees, buttons,
-    press(key) { const b = buttons.find((x) => x.dataset.key === key); if (!b) throw new Error('no key ' + key); b.dispatch('click'); },
-    keydown(key) { els.expr.dispatch('keydown', { key }); },
-  };
+  return { document, add };
 }
 )JS";
 
-const char* kStubCalc = "// harness stub: the developer replaces this file\nexport function evaluate(expr, options = {}) { /* stub: returns undefined, never throws, so value tests and error tests both fail against it */ }\n";
-const char* kStubUi = "// harness stub: the developer replaces this file\nexport function mount(document, evaluate) { /* stub: does nothing */ }\n";
-const char* kStubLexer = "// harness stub: the developer replaces this file\nexport function tokenize(text) { /* stub: returns undefined */ }\n";
-const char* kStubFunctions = "// harness stub: the developer replaces this file\nexport function constant(name) { /* stub */ }\nexport function callFunction(name, args, degrees = false) { /* stub */ }\nexport function factorial(n) { /* stub */ }\n";
 const char* kStubIndex = "<!doctype html><title>stub</title>\n";
 
 const char* kCalc = R"JS(const CONST = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
@@ -239,7 +287,21 @@ import fs from 'node:fs';
 import { createDom } from './helpers/dom-stub.mjs';
 import { mount } from '../src/ui.js';
 
-function setup() { const dom = createDom(); mount(dom.document); return dom; }
+const KEYS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '+', '-', '*', '/', '^', '(', ')', '!', 'sin(', 'C', 'DEL', '='];
+
+function setup() {
+  const { document, add } = createDom();
+  const expr = add('input', { id: 'expr' });
+  const result = add('output', { id: 'result' });
+  const degrees = add('input', { id: 'degrees' });
+  const buttons = KEYS.map((key) => add('button', { dataset: { key } }));
+  mount(document);
+  return {
+    expr, result, degrees,
+    press(key) { const b = buttons.find((x) => x.dataset.key === key); assert.ok(b, 'no key ' + key); b.click(); },
+    keydown(key) { expr.dispatch('keydown', { key }); },
+  };
+}
 function type(dom, keys) { for (const k of keys) dom.press(k); }
 
 test('keys build the expression', () => {
@@ -356,10 +418,9 @@ const std::map<std::string, Bug>& bugs()
 
 const std::vector<HarnessFile>& webScaffold()
 {
+    // Nothing here names a project's module: a plan supplies the stubs of its own modules (checkWebPlanScaffold).
     static const std::vector<HarnessFile> files = {
-        {"package.json", kPackage}, {"serve.mjs", kServe}, {"tests/helpers/dom-stub.mjs", kDomStub},
-        {"src/calc.js", kStubCalc}, {"src/lexer.js", kStubLexer}, {"src/functions.js", kStubFunctions}, {"src/ui.js", kStubUi}, {"index.html", kStubIndex},
-        {"style.css", ""},  // an empty stub: a test that reads the stylesheet while loading does not crash, and a non-empty check fails against it
+        {"package.json", kPackage}, {"serve.mjs", kServe}, {"tests/helpers/dom-stub.mjs", kDomStub}, {"index.html", kStubIndex},
     };
     return files;
 }
@@ -373,23 +434,27 @@ std::size_t webScaffoldBytes()
 
 std::string webHarnessFacts()
 {
-    return "- Project type `web-static`: plain ES modules, no build step, tests run with `node --test` (node:test and node:assert/strict).\n"
-           "- The scaffold every item's workspace starts from: package.json, serve.mjs (a static server), tests/helpers/dom-stub.mjs (a fake DOM: createDom()), and STUB versions of src/calc.js, src/lexer.js, src/functions.js, src/ui.js, index.html and an empty style.css. The stubs never throw; they return undefined or do nothing, so a value test and an error test both fail against them.\n"
+    return "- Project type `web-static`: plain ES modules, no build step, tests run with `node --test` (node:test and node:assert/strict). There is no browser and no jsdom.\n"
+           "- The scaffold every item's workspace starts from: package.json, serve.mjs (a static server), tests/helpers/dom-stub.mjs (the fake DOM), a stub index.html, and the plan's own scaffold: a do-nothing stub of every .js module a developer writes, exporting every name the tests import.\n"
            "- A workspace holds the scaffold, then the accepted outputs of every dependency, then the attempt's own files.\n"
            "- A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected, and a missing or empty file fails the gate.\n"
            "- Tester gate: the tests must load, number at least the item's minimum, and at least 70 % must FAIL against the stubs (a test that passes against a stub checks nothing). A test file that fails while loading counts as one failed test.\n"
            "- Developer gate: every test of the item's test files must pass. A failure with at least 10 tests and at most 15 % failing is a near pass and is repaired rather than divided; the same failing tests twice in a near pass sends the tests back to the tester.\n"
+           "- The integrator runs every test over the merged project, serves it, and fetches what index.html and its modules load; a missing file or a leftover stub fails.\n"
            "- Before the first attempt an item with tests is sized (about 350 tokens + 30 per test) and divided when over the budget, which follows the engine's idle slots; a divided parent stays as a coordinator that runs its own tests over its parts and sends a failure down to the part it points at.\n"
            "- Each attempt may repair its own output for a couple of turns using the gate's failure excerpt before it is judged.\n";
 }
 
 std::string webHarnessBrief()
 {
-    // Generated from the scaffold, so it cannot go stale: which files already exist, and what the stubs do.
-    std::string stubs;
-    for (const auto& f : webScaffold()) if (f.path.rfind("src/", 0) == 0 || f.path == "index.html" || f.path == "style.css") stubs += (stubs.empty() ? "" : ", ") + f.path;
-    return "Already in the workspace (do not recreate): package.json (ES modules; tests run with `node --test`), serve.mjs, tests/helpers/dom-stub.mjs (createDom(): a fake DOM), and do-nothing stubs of " + stubs +
-           " (they return undefined and never throw). Plain browser JavaScript, ES modules, no dependencies, no build step.";
+    return "Plain browser JavaScript: ES modules, no dependencies, no build step. Already in the workspace (do not recreate): package.json (tests run with `node --test`), serve.mjs, "
+           "a stub index.html, and tests/helpers/dom-stub.mjs, a fake DOM (there is no browser and no jsdom). Its whole API: `import { createDom } from './helpers/dom-stub.mjs'`; "
+           "`const { document, add } = createDom()`; `add(tag, { id, className, dataset, value, textContent })` puts a new element in the page and returns it; "
+           "document.getElementById(id) returns that element, MAKING it on first use (it does not read index.html); document.querySelector/querySelectorAll take ONE simple selector "
+           "(tag, #id, .class, [data-x=\"v\"], no spaces); document.createElement, document.body, document.addEventListener, document.dispatch(type, props). Elements have value, textContent, "
+           "innerHTML (a plain string, never parsed), checked, className, classList, dataset, style, children, appendChild, remove, setAttribute, getAttribute, addEventListener, "
+           "click() and dispatch(type, props) (events bubble to the parents). Nothing else exists: no window, canvas, layout or localStorage, so a module takes what it needs as parameters. "
+           "A plan gives, as a scaffold file block, a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw.";
 }
 
 std::string webMockFile(const std::string& path, bool buggy)

@@ -1,5 +1,6 @@
 // The workflow commands of the command line: do, project (submit, plan, status, cancel, wait) and request (the inbox).
 #include "cli_impl.hpp"
+#include "first_use.hpp"
 
 #include "sub0squad/client.hpp"
 #include "cmd_archive.hpp"
@@ -24,6 +25,9 @@
 #include "sub0squad/workflow_status.hpp"
 #include <chrono>
 #include <cstdio>
+#include <map>
+#include <optional>
+#include <set>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -50,7 +54,8 @@ std::string workflowStatusAnyway(const RuntimePaths& paths, const std::string& i
     return workflowStatusJson(paths, wfs, jobs, id, "journal");
 }
 
-void printWorkflows(const std::string& text)
+/// `detail` false (the default): per workflow a header, one line of counts and spend, and the last problem; true: the items, decisions and ledger too.
+void printWorkflows(const std::string& text, bool detail)
 {
     try {
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
@@ -62,6 +67,9 @@ void printWorkflows(const std::string& text)
                     double share = 0, workRatio = 0, acceptedWork = 0, rework = 0, totalTok = 0, overhead = 0, harnessBytes = 0;
                     std::vector<std::string> engines;
                     std::vector<std::string> reasons, items, decisions, tiers;
+                    std::map<std::string, int> itemCounts;
+                    std::string lastProblem;
+                    int stubBuilt = 0, mockBuilt = 0, acceptedWithRecord = 0, uncheckedAccepted = 0; std::int64_t concernTotal = 0;
                     for (auto wf : wv.get_object()) {
                         const std::string_view k = wf.unescaped_key();
                         auto v = wf.value();
@@ -75,7 +83,7 @@ void printWorkflows(const std::string& text)
                         else if (k == "reasons") { for (auto r : v.get_array()) reasons.push_back(json::toString(r.value())); }
                         else if (k == "items") {
                             for (auto iv : v.get_array()) {
-                                std::string iid, title, status, tier, builtBy, whyKind, whyRole, why; std::int64_t attempts = 0, whyAttempt = 0;
+                                std::string iid, title, status, tier, builtBy, whyKind, whyRole, why, forkLine; std::int64_t attempts = 0, whyAttempt = 0;
                                 for (auto g : iv.get_object()) {
                                     const std::string_view gk = g.unescaped_key();
                                     auto gv = g.value();
@@ -83,6 +91,23 @@ void printWorkflows(const std::string& text)
                                     else if (gk == "status") status = json::toString(gv); else if (gk == "tier") tier = json::toString(gv);
                                     else if (gk == "attempts") attempts = gv.get_int64();
                                     else if (gk == "builtBy") builtBy = json::toString(gv);
+                                    else if (gk == "fork") {   // a fork attempt's counts (GW26 item 2)
+                                        std::int64_t fs = 0, fc = 0, fr = 0, fn = 0;
+                                        std::string finishes;
+                                        for (auto f : gv.get_object()) {
+                                            const std::string_view fk = f.unescaped_key();
+                                            if (fk == "sections") fs = f.value().get_int64(); else if (fk == "committed") fc = f.value().get_int64();
+                                            else if (fk == "refused") fr = f.value().get_int64(); else if (fk == "concerns") fn = f.value().get_int64();
+                                            else if (fk == "skeletonFinishes") finishes = json::toString(f.value());
+                                        }
+                                        forkLine = "              fork: " + std::to_string(fs) + " section(s), " + std::to_string(fc) + " committed, " + std::to_string(fr) + " refused turn(s), " + std::to_string(fn) + " concern(s)" + (finishes.empty() ? std::string{} : "; outline attempt(s) ended: " + finishes);
+                                    }
+                                    else if (gk == "concerns") concernTotal += gv.get_int64();
+                                    else if (gk == "checkedBy") {   // what checked an accepted item (GW26 item 8)
+                                        std::int64_t t = 0;
+                                        for (auto f : gv.get_object()) { const std::string_view fk = f.unescaped_key(); if (fk == "tests") t = f.value().get_int64(); }
+                                        ++acceptedWithRecord; if (t == 0) ++uncheckedAccepted;
+                                    }
                                     else if (gk == "lastFailureAttempt") whyAttempt = gv.get_int64();
                                     else if (gk == "lastFailure") {   // why the latest failed attempt failed (its agent, its gate or the daemon recorded it)
                                         for (auto f : gv.get_object()) {
@@ -91,10 +116,14 @@ void printWorkflows(const std::string& text)
                                         }
                                     }
                                 }
+                                ++itemCounts[status];
+                                if (builtBy == "stub") ++stubBuilt; else if (builtBy == "mock") ++mockBuilt;
+                                if (!why.empty()) lastProblem = iid + " attempt " + std::to_string(whyAttempt) + " (" + whyRole + ", " + whyKind + "): " + why.substr(0, why.find('\n')).substr(0, 160);
                                 char buf[256];
                                 std::snprintf(buf, sizeof buf, "  %-11s %-10s attempts %lld  last tier %-13s %s%s", iid.c_str(), status.c_str(), static_cast<long long>(attempts), tier.empty() ? "-" : tier.c_str(), title.c_str(),
                                               builtBy == "stub" ? "  [NOT model-built: frontier stub]" : builtBy == "mock" ? "  [mock agent]" : "");
                                 items.push_back(buf);
+                                if (!forkLine.empty()) items.push_back(forkLine);
                                 if (!why.empty()) items.push_back("              attempt " + std::to_string(whyAttempt) + " failed in its " + whyRole + " (" + whyKind + "): " + why.substr(0, why.find('\n')).substr(0, 180));
                             }
                         } else if (k == "decisions") {
@@ -153,6 +182,17 @@ void printWorkflows(const std::string& text)
                     std::printf("%s  %s  %s%s%s\n  sandbox %s   jobs %lld (%lld active)\n", id.c_str(), task.c_str(), state.c_str(), note.empty() ? "" : "  - ", note.c_str(), sandbox.c_str(),
                                 static_cast<long long>(jobs), static_cast<long long>(active));
                     for (const auto& r : reasons) std::printf("  plan: %s\n", r.c_str());
+                    if (!detail) {
+                        std::string counts;
+                        for (const auto& [st, n] : itemCounts) counts += (counts.empty() ? "" : ", ") + std::to_string(n) + " " + st;
+                        std::printf("  items: %s   tokens %.0f   (--detail for the items, decisions and ledger)\n", counts.empty() ? "none yet" : counts.c_str(), totalTok);
+                        if (stubBuilt) std::printf("  [NOT model-built: frontier stub] on %d item(s)\n", stubBuilt);
+                        if (uncheckedAccepted) std::printf("  %d of %d accepted item(s) had no test run behind their acceptance\n", uncheckedAccepted, acceptedWithRecord);
+                        if (concernTotal) std::printf("  workers raised %lld concern(s) in the latest attempts; nothing answers a concern yet (GW25)\n", static_cast<long long>(concernTotal));
+                        if (mockBuilt) std::printf("  [mock agent] on %d item(s)\n", mockBuilt);
+                        if (!lastProblem.empty()) std::printf("  last problem: %s\n", lastProblem.c_str());
+                        continue;
+                    }
                     if (!items.empty()) std::printf("items:\n");
                     for (const auto& i : items) std::printf("%s\n", i.c_str());
                     if (!decisions.empty()) std::printf("decisions:\n");
@@ -172,19 +212,51 @@ void printWorkflows(const std::string& text)
 bool workflowTerminal(const std::string& statusText, const std::string& id, std::string& state)
 {
     state.clear();
-    const std::string key = "\"id\":\"" + id + "\"";
-    const auto at = statusText.find(key);
-    if (at == std::string::npos) return false;
-    const auto sp = statusText.find("\"state\":\"", at);
-    if (sp == std::string::npos) return false;
-    const auto start = sp + 9;
-    state = statusText.substr(start, statusText.find('"', start) - start);
-    return state != "running";
+    for (const auto& [entry, st] : statusEntries(statusText))
+        if (entry == id) { state = st; return !state.empty() && state != "running"; }
+    return false;
 }
 
 
+/// The workflow ids a status text names (`"id":"w-000001"`; an item's id never starts `w-` followed by digits), in order, once each.
+std::vector<std::string> knownWorkflowIds(const std::string& statusText)
+{
+    std::vector<std::string> ids;
+    const std::string key = "\"id\":\"w-";
+    for (auto at = statusText.find(key); at != std::string::npos; at = statusText.find(key, at + key.size())) {
+        const auto start = at + 6, end = statusText.find('"', start);
+        if (end == std::string::npos) break;
+        const std::string id = statusText.substr(start, end - start);
+        if (id.size() > 2 && id.find_first_not_of("0123456789", 2) == std::string::npos && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+    }
+    return ids;
+}
+
+/// `--engine NAME` (no `=`) names a profile: the file `<state>/engines/NAME.profile` holds the usual `--engine` text (`NAME=http://127.0.0.1:PORT/v1,model=..`) on one
+/// line (GW8). Anything with an `=` is that text itself. Empty and `error` set when the name has no file; the error lists the profiles there are.
+std::string resolveEngineArg(const std::string& text, const std::filesystem::path& stateDir, std::string& error)
+{
+    if (text.find('=') != std::string::npos) return text;
+    const std::filesystem::path dir = stateDir / "engines";
+    std::ifstream in(dir / (text + ".profile"));
+    std::string line;
+    if (!text.empty() && text.find_first_of("/\\.") == std::string::npos && in && std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (!line.empty()) return line;
+    }
+    std::string known;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(dir, ec))
+        if (e.path().extension() == ".profile") known += (known.empty() ? "" : ", ") + e.path().stem().string();
+    error = "unknown engine profile '" + text + "' (profiles are files " + (dir / "NAME.profile").string() + "; there are: " + (known.empty() ? std::string{"none"} : known) + "). Or give the whole form NAME=http://127.0.0.1:PORT/v1";
+    return {};
+}
+
 int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
 {
+    std::vector<std::string> offMachine;   // engines whose prompts would leave this machine (GW8): refused unless --allow-off-machine
+    bool allowOffMachine = false;
+    for (int i = from; i < argc; ++i) if (std::string_view{argv[i]} == "--allow-off-machine") allowOffMachine = true;
     for (int i = from; i < argc; ++i) {
         const std::string a = argv[i];
         auto val = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -195,15 +267,19 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--agent") spec.agent = val();
         else if (a == "--blueprint") spec.useBlueprint = true;
         else if (a == "--engine") {
-            auto p = EngineProfile::parse(val());
+            std::string why;
+            const std::string text = resolveEngineArg(val(), RuntimePaths::fromEnvironment().stateDir, why);
+            if (text.empty()) { std::fprintf(stderr, "--engine: %s\n", why.c_str()); return 2; }
+            auto p = EngineProfile::parse(text);
             if (!p) { std::fprintf(stderr, "--engine: %s\n", p.error().c_str()); return 2; }
+            if (p->leavesMachine()) offMachine.push_back(p->name);
             spec.engines.push_back(p->toArg());
         } else if (a == "--engine-for") { std::string kv = val(); const auto eq = kv.find('='); if (eq == std::string::npos) { std::fprintf(stderr, "--engine-for takes PERSONA=ENGINE\n"); return 2; } spec.route[kv.substr(0, eq)] = kv.substr(eq + 1); }
         else if (a == "--size-budget") spec.sizeBudget = std::atoi(val().c_str());
         else if (a == "--ask") spec.ask = true;
         else if (a == "--defaults") spec.defaults = true;
         else if (a == "--fallback-engine") spec.fallbackEngine = val();
-        else if (a == "--max-tokens") spec.maxTokens = std::atoi(val().c_str());
+        else if (a == "--max-tokens") { spec.maxTokens = std::atoi(val().c_str()); spec.maxTokensGiven = true; }
         else if (a == "--mends") {
             const std::string file = val();
             std::string text = slurpFile(file);
@@ -220,7 +296,14 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             spec.process = std::move(*p);
         }
         else if (a == "--repair-turns") spec.repairTurns = std::atoi(val().c_str());
+        else if (a == "--allow-off-machine") {}   // read above, before the engines
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
+    }
+    if (!offMachine.empty() && !allowOffMachine) {
+        std::string names;
+        for (const auto& n : offMachine) names += (names.empty() ? "" : ", ") + n;
+        std::fprintf(stderr, "--engine %s: its prompts would leave this machine (a hosted model, or an address that is not loopback). Nothing leaves the machine unless you say so: add --allow-off-machine\n", names.c_str());
+        return 2;
     }
     return 0;
 }
@@ -332,6 +415,154 @@ int cmdRequest(const RuntimePaths& paths, int argc, char** argv)
     return 2;
 }
 
+namespace {
+
+/// A thing worth telling a supervisor once: `key` goes into the cursor, `text` is what is printed.
+struct Milestone
+{
+    std::string key, text;
+};
+
+/// The milestones one workflow's status holds now, and its state. Starts and retries are not milestones. A key carries the attempt, so an item voided and
+/// accepted again is told again.
+std::vector<Milestone> milestonesOf(const std::string& statusText, const std::string& id, std::string& state)
+{
+    std::vector<Milestone> items, stages, requests;
+    state.clear();
+    try {
+        json::withObject(statusText, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "workflows") continue;
+                for (auto wv : f.value().get_array()) {
+                    std::string wid, wstate;
+                    std::vector<Milestone> its, sts, rqs;
+                    for (auto wf : wv.get_object()) {
+                        const std::string_view k = wf.unescaped_key();
+                        auto v = wf.value();
+                        if (k == "id") wid = json::toString(v);
+                        else if (k == "state") wstate = json::toString(v);
+                        else if (k == "requests") {
+                            for (auto e : v.get_array()) {
+                                std::string rid, status, title;
+                                bool blocking = false;
+                                for (auto g : e.get_object()) {
+                                    const std::string_view gk = g.unescaped_key();
+                                    auto gv = g.value();
+                                    if (gk == "id") rid = json::toString(gv);
+                                    else if (gk == "status") status = json::toString(gv);
+                                    else if (gk == "title") title = json::toString(gv);
+                                    else if (gk == "blocking") blocking = gv.get_bool();
+                                }
+                                if (blocking && status == "open") rqs.push_back({"r:" + rid, "request " + rid + " is blocking: " + title.substr(0, title.find('\n'))});
+                            }
+                        } else if (k == "stages") {
+                            for (auto e : v.get_array()) {
+                                std::string name, status;
+                                for (auto g : e.get_object()) {
+                                    const std::string_view gk = g.unescaped_key();
+                                    auto gv = g.value();
+                                    if (gk == "name") name = json::toString(gv);
+                                    else if (gk == "state") status = json::toString(gv);
+                                }
+                                if (status == "done" || status == "failed") sts.push_back({"s:" + name + ":" + status, "stage " + name + " " + status});
+                            }
+                        } else if (k == "items") {
+                            for (auto e : v.get_array()) {
+                                std::string iid, status;
+                                std::int64_t attempts = 0;
+                                for (auto g : e.get_object()) {
+                                    const std::string_view gk = g.unescaped_key();
+                                    auto gv = g.value();
+                                    if (gk == "id") iid = json::toString(gv);
+                                    else if (gk == "status") status = json::toString(gv);
+                                    else if (gk == "attempts") attempts = gv.get_int64();
+                                }
+                                if (status == "accepted" || status == "failed" || status == "dropped") {
+                                    const std::string n = std::to_string(attempts);
+                                    its.push_back({"i:" + iid + ":" + status + ":" + n, "item " + iid + " " + status + " (attempt " + n + ")"});
+                                }
+                            }
+                        }
+                    }
+                    if (wid == id) { state = wstate; items = std::move(its); stages = std::move(sts); requests = std::move(rqs); }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        state.clear();
+    }
+    items.insert(items.end(), stages.begin(), stages.end());
+    items.insert(items.end(), requests.begin(), requests.end());
+    if (!state.empty() && state != "running") items.push_back({"w:" + state, "run " + state});
+    return items;
+}
+
+/// `project watch`: returns when there is a milestone the cursor does not hold (0), the run has ended (1), the daemon has been gone for the grace (3) or the
+/// timeout passed with nothing new (124). Every return but a refusal prints the cursor for the next call, so nothing is lost between calls.
+int watchProject(const RuntimePaths& paths, int argc, char** argv)
+{
+    std::string id, since;
+    int timeout = 0, grace = 300;
+    bool jsonOut = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--json") jsonOut = true;
+        else if (a == "--since" && i + 1 < argc) since = argv[++i];
+        else if (a == "--timeout" && i + 1 < argc) timeout = std::atoi(argv[++i]);
+        else if (a == "--grace" && i + 1 < argc) grace = std::atoi(argv[++i]);
+        else if (id.empty() && !a.starts_with("--")) id = a;
+        else { std::fputs(kUsage, stderr); return 2; }
+    }
+    if (id.empty()) { std::fputs(kUsage, stderr); return 2; }
+    std::set<std::string> seen;
+    std::stringstream keys(since);
+    for (std::string k; std::getline(keys, k, ',');) if (!k.empty()) seen.insert(k);
+    const auto start = std::chrono::steady_clock::now();
+    std::optional<std::chrono::steady_clock::time_point> downSince;
+    for (;;) {
+        bool offline = false;
+        const std::string text = workflowStatusAnyway(paths, id, offline);
+        std::string state;
+        const std::vector<Milestone> now = milestonesOf(text, id, state);
+        if (!text.empty() && state.empty() && text.find("\"id\":\"" + id + "\"") == std::string::npos) {
+            std::fprintf(stderr, "unknown workflow '%s'\n", id.c_str());
+            return 2;
+        }
+        std::vector<Milestone> fresh;
+        for (const auto& m : now) if (!seen.contains(m.key)) fresh.push_back(m);
+        const bool ended = state == "succeeded" || state == "failed" || state == "cancelled";
+        const auto at = std::chrono::steady_clock::now();
+        if (!offline) downSince.reset();
+        else if (!downSince) downSince = at;
+        int code = -1;
+        if (ended) code = 1;
+        else if (!fresh.empty()) code = 0;
+        else if (downSince && at - *downSince >= std::chrono::seconds(grace)) {
+            std::fprintf(stderr, "the daemon is not running: workflow %s cannot move until `sub0squad up`\n", id.c_str());
+            code = 3;
+        } else if (timeout > 0 && at - start >= std::chrono::seconds(timeout)) code = 124;
+        if (code >= 0) {
+            for (const auto& m : fresh) seen.insert(m.key);
+            std::string cursor;
+            for (const auto& k : seen) cursor += (cursor.empty() ? "" : ",") + k;
+            if (jsonOut) {
+                json::Writer w;
+                w.beginObject().kv("id", id).kv("state", state).key("milestones").beginArray();
+                for (const auto& m : fresh) w.str(m.text);
+                w.endArray().kv("cursor", cursor).endObject();
+                std::printf("%s\n", w.take().c_str());
+            } else {
+                for (const auto& m : fresh) std::printf("%s\n", m.text.c_str());
+                std::printf("cursor: %s\n", cursor.c_str());
+            }
+            return code;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    }
+}
+
+}  // namespace
+
 int cmdProject(const RuntimePaths& paths, int argc, char** argv)
 {
     if (argc < 1) { std::fputs(kUsage, stderr); return 2; }
@@ -365,13 +596,13 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
     }
     if (sub == "status") {
         std::string id;
-        bool jsonOut = false;
-        for (int i = 1; i < argc; ++i) { if (std::string_view{argv[i]} == "--json") jsonOut = true; else id = argv[i]; }
+        bool jsonOut = false, detail = false;
+        for (int i = 1; i < argc; ++i) { if (std::string_view{argv[i]} == "--json") jsonOut = true; else if (std::string_view{argv[i]} == "--detail") detail = true; else id = argv[i]; }
         bool offline = false;
         const std::string text = workflowStatusAnyway(paths, id, offline);
         if (text.empty()) { std::fprintf(stderr, "cannot read workflow status\n"); return 1; }
         if (jsonOut) std::printf("%s\n", text.c_str());
-        else { if (offline) std::fprintf(stderr, "daemon not running: showing the journal (as of now)\n"); printWorkflows(text); }
+        else { if (offline) std::fprintf(stderr, "daemon not running: showing the journal (as of now)\n"); printWorkflows(text, detail); }
         return 0;
     }
     if (sub == "cancel") {
@@ -393,17 +624,32 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         std::printf("plan accepted\n");
         return 0;
     }
+    if (sub == "watch") return watchProject(paths, argc, argv);
     if (sub == "wait") {
         if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
         const std::string id = argv[1];
         int timeout = 0;
         for (int i = 2; i + 1 < argc; ++i) if (std::string_view{argv[i]} == "--timeout") timeout = std::atoi(argv[i + 1]);
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout > 0 ? timeout : 1 << 20);
+        int offlinePolls = 0;
         for (;;) {
             bool offline = false;
             const std::string text = workflowStatusAnyway(paths, id, offline);
             std::string state;
-            if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text); return state == "succeeded" ? 0 : 1; }
+            if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text, false); return state == "succeeded" ? 0 : 1; }
+            if (!text.empty() && text.find("\"id\":\"" + id + "\"") == std::string::npos) {   // GW7a: never wait the whole timeout for a workflow nobody has
+                std::string known;
+                bool allOffline = false;
+                for (const auto& k : knownWorkflowIds(workflowStatusAnyway(paths, "", allOffline))) known += (known.empty() ? "" : ", ") + k;
+                std::fprintf(stderr, "unknown workflow '%s': the known ones are %s\n", id.c_str(), known.empty() ? "none" : known.c_str());
+                return 2;
+            }
+            // Without a daemon nothing moves it. A few polls first, so a daemon being restarted is not reported as gone.
+            offlinePolls = offline ? offlinePolls + 1 : 0;
+            if (offlinePolls >= 10) {
+                std::fprintf(stderr, "the daemon is not running: workflow %s cannot move until `sub0squad up` (its last state is in `project status %s`)\n", id.c_str(), id.c_str());
+                return 3;
+            }
             if (std::chrono::steady_clock::now() >= deadline) { std::fprintf(stderr, "timed out waiting for the workflow (it keeps running)\n"); return 124; }
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }

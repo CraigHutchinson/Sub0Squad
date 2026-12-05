@@ -2,16 +2,17 @@
 
 Toolchain checked on the dev machine (2026-11-09): clang 21.1.8, CMake 4.4.5, Ninja 1.13.2, C++23 with `std::expected`.
 
-## Dependencies: CPM, pinned for CI, overridable for local work
+## Dependencies: CPM, following `main`, overridable for local work
 
-`cmake/dependencies.cmake` adds each Sub0 library with `CPMAddPackage` pinned to an exact revision, so a fresh machine or CI
-builds reproducibly. For day-to-day work CPM honours `CPM_<NAME>_SOURCE` (the NAME given to `CPMAddPackage`, case-sensitive,
-verified in CPM.cmake 0.43.2): the package then comes from that directory and **the pin is ignored**, so every project builds
-against the local checkouts under the GitHub folder.
+`cmake/dependencies.cmake` adds each dependency with `CPMAddPackage`. During development the Sub0 libraries follow their default branch ("Pin policy"
+below); third-party code is on an exact revision. For day-to-day work CPM honours `CPM_<NAME>_SOURCE` (the NAME given to `CPMAddPackage`, case-sensitive,
+verified in CPM.cmake 0.43.2): the package then comes from that directory and **the `GIT_TAG` is ignored**, so every project builds against the local
+checkouts under the GitHub folder. **Keep `CPM_Sub0Canvas_SOURCE` set**: Squad is built from the local Sub0Canvas checkout, so a fix there needs no push
+or tag first (owner, 2026-12-01).
 
 **On the Windows dev machine** these are user-level environment variables (set once; every new shell, IDE and agent session sees them):
 `CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm`, and `CPM_<Name>_SOURCE=<GitHub folder>\<Name>` (the folder holding the sibling checkouts) for every Sub0 checkout (the nine libraries below,
-`Sub0Canvas`, `Sub0Squad`, `Sub0h264`) and `Version.cmake`. Local sources are the default for all the owner's projects; build a pin only on purpose
+`Sub0Canvas`, `Sub0Squad`, `Sub0h264`) and `Version.cmake`. Local sources are the default for all the owner's projects; build the fetched ref only on purpose
 (clear the variable for that shell: `$env:CPM_Sub0Canvas_SOURCE = $null`). To add one:
 
 ```powershell
@@ -27,18 +28,18 @@ On the Sub0 Linux dev machine this is set for the nine libraries by `~/.config/s
 | `CPM_Sub0MemPage_SOURCE` `CPM_Sub0TieredCache_SOURCE` `CPM_Sub0HexGrid_SOURCE` `CPM_Sub0Physics_SOURCE` `CPM_Sub0Canvas_SOURCE` | `$SUB0_GITHUB_DIR/<Name>` |
 
 `SUB0_GITHUB_DIR` is the directory that holds the sibling checkouts; `. scripts/dev-env.sh` sets it to this repository's parent and exports every `CPM_<Name>_SOURCE`, so no machine-specific path is written anywhere (set `SUB0_GITHUB_DIR_OVERRIDE` to use another directory). A configure with the overrides active logs
-`CPM: 'Sub0Pipeline' version overridden by environment variable`. To build the pinned revisions instead, unset the variables
+`CPM: 'Sub0Pipeline' version overridden by environment variable`. To build what `cmake/dependencies.cmake` names instead, unset the variables
 (`env -u CPM_Sub0Pipeline_SOURCE ...`) or remove the sourcing lines from the shell startup files.
 
-Trade-off to keep in mind: a local override can differ from the pin, so a result built that way is not reproducible by someone
-else; record the library revisions with any measurement, and let CI use the pins.
+Trade-off to keep in mind: a local checkout can differ from the published branch, so a result built that way may not be reproducible by someone
+else; record the library revisions with any measurement. CI has no local checkouts.
 
 Only projects that use CPM see these variables. Sub0Llm currently pulls Sub0MemPage and Sub0TieredCache with `FetchContent`,
 which does not read them; converting those to CPM is a separate change.
 
 ## Checkouts
 
-`Sub0Pipeline Sub0Pub Sub0Log Sub0ECS Sub0Math Sub0Perf Sub0MemPage Sub0TieredCache Sub0HexGrid Sub0Physics Sub0Platform` are cloned next to this
+`Sub0Pipeline Sub0Pub Sub0Log Sub0ECS Sub0Math Sub0Perf Sub0MemPage Sub0TieredCache Sub0HexGrid Sub0Physics Sub0Platform Sub0Canvas` are cloned next to this
 project; update with `git -C <dir> pull`.
 
 ## CPM source cache
@@ -47,20 +48,87 @@ project; update with `git -C <dir> pull`.
 for desktop-launched apps after a re-login), and on Windows `CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm` is a user-level variable, so every
 build directory, worktree and CPM project shares one download. It lives outside any repository on purpose: a cache under `out/` is lost to a
 clean build and has to be filled again in every worktree. CPM downloads what is missing into it. It matters most when Boost's CMake tarball (about 102 MiB) is added in M3/M5; today it
-holds simdjson and the pinned Sub0 libraries from a pinned-only build.
-
-## Pinned-only build check (no local overrides)
-
-```sh
-env $(env | grep -o '^CPM_Sub0[A-Za-z]*_SOURCE' | sed 's/^/-u /') cmake -S . -B out/build/pinned -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
-```
-(then build and `ctest` with the same `env -u ...` prefix). Verified 2026-11-09: configures, builds and passes with the pins.
+holds simdjson and any Sub0 library a build fetched without an override.
 
 ## Pin policy
 
-Use the **latest release or default-branch head** of every dependency, recorded as an exact commit with its date. Checked
-2026-11-09: Sub0Pipeline `3d11ffe`, Sub0Pub `504d772`, Sub0Math `1d20313` are the heads of `main`; simdjson v5.1.1; CPM.cmake 0.43.2;
-Boost 1.92.0 to be pinned when first used. Bump deliberately, one dependency per commit.
+During development (owner, 2026-12-01) the Sub0 libraries follow `main` and Version.cmake `master`, so a fresh build verifies against the latest; a release
+pins tags. Third-party code (simdjson, CPM.cmake, Boost) stays on an exact revision, bumped deliberately. Two traps:
+
+* `CPM_SOURCE_CACHE` keeps the first download of a branch for good, so the `main` dependencies are `NO_CACHE`: each **new** build directory fetches the latest.
+  An existing one keeps what it has until it is reconfigured. To check what CI would fetch, clear every `CPM_<Name>_SOURCE` (the command below).
+* A result built from `main` is reproducible only with the revisions it used: record them with any measurement
+  (`git -C <build>/_deps/<name>-src rev-parse --short HEAD`).
+
+```sh
+env $(env | grep -oE '^CPM_[A-Za-z0-9._]+' | sed 's/^/-u /') cmake -S . -B out/build/latest -G Ninja -DCMAKE_BUILD_TYPE=Release
+```
+
+## A smoke run with a hosted model
+
+`validation/engines/claude_bridge.py` is an OpenAI-compatible engine on loopback that answers each request with one headless `claude -p` call (Haiku 5.5, low
+effort, no tools). **Every prompt leaves the machine**: run it only when the owner asks for that run ([STATUS.md](STATUS.md) section 6). Its docstring says how
+it differs from llama-server, so its results say nothing about a local model. `python validation/engines/test_claude_bridge.py` checks it without a model.
+
+```sh
+python validation/engines/claude_bridge.py --send-off-machine --port 8193 --max-calls 60 --log out/runs/haiku-smoke/bridge   # its own shell
+export SUB0SQUAD_HOME="$PWD/out/runs/haiku-smoke/hello"; engine='haiku=http://127.0.0.1:8193/v1,model=claude-haiku-5-5,ctx=100000,slots=2'
+sub0squad up --frontier off && sub0squad do "Write a hello world app in C++" --agent llm --engine "$engine" --executor fork --process planned --max-tokens 3500 --repair-turns 2
+sub0squad project wait w-000001 && sub0squad down
+# seeded failures, so the canvas writes layers/:
+T0_PROCESS_PROFILE=legacy SUB0SQUAD_ISSUE_LAYER=1 T0_EXE="<build>/sub0squad.exe" T0_OUT="$PWD/out/runs/haiku-smoke/t0" T0_DO_ARGS="--max-tokens 3500 --repair-turns 2" \
+  bash validation/tiers/run_t0.sh . "${engine%,slots=2},slots=1" 1 compile-typo fix-two-bugs undeclared-member half-written
+```
+
+## Running one request
+
+Start the engine first ("The local Basalt engine", below); these scripts query it and never start it. Build `out/build/latest` first.
+
+PowerShell 7.3 or later:
+
+```powershell
+./scripts/new-request.ps1 browser-os-1 docs/requests/browser-os.txt
+```
+
+bash (Git Bash on Windows, or Linux):
+
+```sh
+scripts/new-request.sh browser-os-1 docs/requests/browser-os.txt
+```
+
+That takes the prompt verbatim from the file ([the browser OS request](requests/browser-os.txt) is the example; write your own beside it), starts the daemon of
+`out/runs/browser-os-1` with its portal, and submits the request. A name is used once. The run is left going; the script prints how to follow it, cancel it and
+stop the daemon. Add `-DryRun` / `--dry-run` to see the engine and limits without starting anything, and `-Wait 7200` / `--wait 7200` to wait.
+
+The daemon alone, and stopping it:
+
+```powershell
+./scripts/start-daemon.ps1 browser-os-1
+```
+
+```powershell
+./scripts/start-daemon.ps1 browser-os-1 -Stop
+```
+
+(`scripts/start-daemon.sh NAME [stop]` in bash.)
+
+**The squad follows what the engine serves.** The scripts read the slot count, the context per slot and the model name from the server's `/props`, and set the
+reply limit to 24000 tokens, or three quarters of a smaller context. So a server restarted as 6 x 24576 or 2 x 49152 needs no change here. Overrides:
+`SUB0SQUAD_ENGINE_URL` (default `http://127.0.0.1:8092/v1`), `SUB0SQUAD_ENGINE` (a whole engine spec, no detection), `SUB0SQUAD_MAX_TOKENS`,
+`SUB0SQUAD_PORTAL_PORT`. This is done by the scripts: `sub0squad do --engine` itself still takes `ctx` and `slots` as written. A long run is the owner's decision
+(docs/PROJECT.md); a small sandbox request is not.
+
+## The local Basalt engine
+
+Start the Basalt 0.6.2 runtime from the repository root with its `Basalt-Inkling2.config`, which provides the model and serving options. Replace `<basalt>` with the folder containing `Basalt.exe`.
+Who may start it: [STATUS.md](STATUS.md) section 6.
+
+```powershell
+<basalt>/Basalt.exe serve --config "D:\Craig\GitHub\Sub0Squad\Basalt-Inkling2.config"
+```
+
+Other settings the owner gave, as `--max-context` / `--parallel`: 24576 / 6, 49152 / 2, 98304 / 1. Inkling uses a shared KV pool, so `--parallel` is the maximum concurrent requests, not a fixed slot count; the server can use 1 through that cap. `--max-context` is the per-conversation limit. Both values are set when the model loads. Measured 2026-12-02 on the 8 GB
+development GPU at 32768 / 4: 6.9 GB of video memory; 600-token replies at 37 tokens/s alone and 49 tokens/s across four at once. 24576 / 6 has not been benchmarked. Changing either setting requires restarting the server. Run a request with the scripts above, which read the active context and concurrency cap from the server.
 
 ## Machine-wide leases for submitted jobs
 
@@ -70,17 +138,23 @@ without the option. Use `shared` for work that may overlap other shared holders 
 A JSON job specification can set `"machineLease": "exclusive"` or `"shared"`. Jobs opt in individually.
 
 The shim acquires the [ADR 0005 lease](https://github.com/CraigHutchinson/.github/blob/main/docs/decisions/0005-machine-scheduling.md)
-before starting the process and holds it through process-tree teardown. A busy lease fails the job at startup
-and reports the holder in the job's standard-error log. Resubmitting after the holder exits retries admission.
+before starting the process and holds it while teardown runs. Check the exit record for surviving processes when
+teardown could not be verified. A busy lease fails the job at startup and reports the holder in the job's standard-error
+log. Resubmitting after the holder exits retries admission.
 
 ## Tests and benchmarks
 
 ```sh
-cmake --build out/build/dev && ctest --test-dir out/build/dev --output-on-failure     # about 50 tests, 6 to 12 minutes at -j1 under a process cap (STATUS.md section 3)
+cmake --build out/build/dev && ctest --test-dir out/build/dev --output-on-failure     # the full suite; time at -j1 under a process cap: STATUS.md section 3
 cmake --build out/build/dev --target Sub0Squad_Bench_check                             # sub0perf: judge against perf/baselines/crogbuntu1.json
 cmake --build out/build/dev --target Sub0Squad_Bench_baseline                          # only with a reason, once a baseline exists
 ```
 ### Test tiers
+
+**A stale build shouts.** Every test requires `build_current`: after a failed link or an edit that was not built, it fails with a `STALE BUILD` banner and
+the others are "Not Run", instead of passing on the old programs. So build everything (not one `--target`) before `ctest`, and read the build's result. A
+script that runs the binaries calls the same check first: `cmake -DBUILD_DIR=<dir> -P cmake/CheckBuildCurrent.cmake` (Ninja builds; with another generator
+it says nothing was checked). On Windows a link that cannot happen because the program is running says `LINK WILL FAIL` and lists who holds it.
 
 Every test carries two ctest labels ([cmake/TestTiers.cmake](../cmake/TestTiers.cmake), checked at configure: a test without them fails it):
 a **tier**, `smoke` or `full`, and an **area**. The smoke tier is a few fast tests from every area, run on every change; the full tier is
@@ -89,7 +163,7 @@ when each runs; `ctest --preset quick` there means "everything not labelled `ful
 
 | Area | What it covers | Smoke | Full adds |
 |---|---|---|---|
-| `structure` | layering, link proofs, test reporting, the binary's selftest | layering, test_reporting, dependency_selftest, link_presentation | the other link proofs |
+| `structure` | current build, layering, link proofs, test reporting, the binary's selftest | build_current, layering, test_reporting, dependency_selftest, link_presentation | the other link proofs |
 | `kernel` | durable jobs: job spec, journal, job store, shim, idle, guards, archive | test_job_spec, test_journal | job_store, shim, idle, host_guard, archive, adapter, m0_graph_growth (POSIX) |
 | `workflow` | plans, the policy ladder, workflow stages, processes, predicates, stances, clarify | test_policy, test_workflow, test_plan | workflow_stages, workflow_mends, process, predicate, stance, clarify |
 | `harness` | the project harnesses and their gates: diagnostics, edits, real builds | test_diagnostics (test_edits is in Sub0Canvas) | platforms, project |
@@ -98,7 +172,7 @@ when each runs; `ctest --preset quick` there means "everything not labelled `ful
 | `e2e` | a real daemon and CLI: scenarios, the README path, healing, near pass, thrash | test_e2e | readme, scenarios, executors, heal, nearpass, thrash |
 
 ```sh
-ctest --test-dir out/build/dev -L smoke              # smoke tier: 15 tests, about 30 s native (every change, before a push)
+ctest --test-dir out/build/dev -L smoke              # smoke tier: 16 tests, about 30 s native (every change, before a push)
 ctest --test-dir out/build/dev                       # full tier: every test, about 13 min native (milestones, releases, before a PR merges)
 ctest --test-dir out/build/dev -L full               # only the long suites
 ctest --test-dir out/build/dev -L agents             # one area, both tiers (combine: -L smoke -L agents is the smoke tests of one area)
@@ -165,7 +239,7 @@ lists what it took and what is left). Toolchain: MinGW-w64 with the UCRT runtime
 ```powershell
 # CPM_SOURCE_CACHE and the CPM_<Name>_SOURCE overrides come from the user environment ("Dependencies" above); nothing to set here
 cmake -S . -B out/build/mingw -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Release
-cmake --build out/build/mingw -j6
+cmake --build out/build/mingw -j2          # the host rule: one build at a time, at -j2 (STATUS.md section 7)
 ctest --test-dir out/build/mingw --timeout 900 --output-on-failure -L smoke   # the smoke tier; drop -L smoke for the full suite
 ```
 

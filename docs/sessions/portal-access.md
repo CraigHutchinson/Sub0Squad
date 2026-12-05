@@ -7,7 +7,9 @@ owner decisions). [Portal design](../PORTAL_WORK_OVERVIEW.md) · [Backlog](../BA
 module will live in Sub0Fabric. The Node viewer below is therefore an **optional delivery process for remote access only** (Tailscale Serve, ngrok),
 and it must read the **one projection definition** (a versioned, field-allowlisted, opt-in-project data file shared with the native portal), not a
 second hand-written projection. The portal will join the Sub0Canvas views in three steps: deep links from a portal row to its canvas view, then an
-integrated shell, then work items as Canvas items. The measurement in receiving step 4 still applies and now compares the Node viewer against the
+integrated shell, then work items as Canvas items. **Re-ordered later on 2026-12-01** ([canvas-front-door.md](canvas-front-door.md)): the shell comes first;
+deep links are kept open for sharing context and reprioritised, not dropped (owner). A remote viewer becomes a command-free provider behind that shell, and
+this brief needs re-basing on it before it is picked up. The measurement in receiving step 4 still applies and now compares the Node viewer against the
 native projection on the same budgets.
 
 ## Goal

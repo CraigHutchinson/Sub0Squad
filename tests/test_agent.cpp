@@ -2,10 +2,26 @@
 // judges what the agent wrote. This pins the reply forms the agent has always accepted (a whole file, a LINES edit against a numbered draft, a read request
 // answered in the same conversation, a file cut off at the token limit and continued), so the forms keep working while the loop is rebuilt.
 #include "agent_bench.hpp"
+#include "sub0squad/harness_common.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/stance.hpp"
+
+#include <cstdlib>
 
 using namespace sub0squad;
 using namespace bench;
+
+// What a daemon sets for a job it runs: where the job's `result.json` goes.
+static void setRunDir(const std::string& dir)
+{
+#ifdef _WIN32
+    _putenv_s("SUB0SQUAD_RUN_DIR", dir.c_str());
+#else
+    if (dir.empty()) unsetenv("SUB0SQUAD_RUN_DIR"); else setenv("SUB0SQUAD_RUN_DIR", dir.c_str(), 1);
+#endif
+}
 
 int main()
 {
@@ -23,6 +39,24 @@ int main()
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"selfcheck\":true") != std::string::npos);
+        CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"offMachine\":false") != std::string::npos);
+        CHECK(slurp(attemptDir(d, 1) / "calls.ndjson").find("\"schema\":\"call-1\",\"turn\":0") != std::string::npos);   // D3: one call record per engine call   // GW8: a loopback engine sends nothing off this machine
+        {   // the report names what left the machine: it reads agent.json of the accepted attempt
+            const std::filesystem::path wfDir = d / "report-offmachine";
+            std::filesystem::create_directories(wfDir / "items" / "x" / "attempt-1");
+            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "accepted.json", "{\"item\":\"x\",\"attempt\":1}");
+            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":true}");
+            Plan pl; pl.task = "t"; pl.harness = "web-static";
+            WorkItem w; w.id = "x"; w.title = "x"; w.goal = "g"; w.files = {"a.js"};
+            pl.items = {w};
+            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);
+            std::filesystem::remove(wfDir / "items" / "x" / "attempt-1" / "agent.json");
+            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "fork.json", "{\"passed\":true,\"offMachine\":true}");
+            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);   // a fork says so in fork.json
+            std::filesystem::remove(wfDir / "items" / "x" / "attempt-1" / "fork.json");
+            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":false}");
+            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("No prompt left this machine.") != std::string::npos);
+        }
         const auto rq = engine.requests();
         CHECK(!rq.empty() && rq[0].stream);                                        // the turn streams (live.txt)
         CHECK(!rq.empty() && rq[0].last().find("Files to write: calc/engine.py") != std::string::npos);
@@ -54,17 +88,17 @@ int main()
     {   // A file cut off at the token limit is continued, not started over: the two replies make one file.
         const fs::path d = workflow("agent-cut");
         const auto cut = ref.rfind('\n', ref.size() / 2) + 1;   // at a line boundary
-        fake::Engine engine({{std::string{"=== FILE: "} + kFile + " ===\n" + ref.substr(0, cut), "length"}, {ref.substr(cut)}});
+        fake::Engine engine({{std::string{"=== FILE: "} + kFile + " ===\n" + ref.substr(0, cut), "length"}, {ref.substr(cut) + "=== END FILE ===\n"}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 0)), 0);
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
-        CHECK(rq.size() == 2 && rq[1].last().find("Continue that file from exactly that point") != std::string::npos);
+        CHECK(rq.size() == 2 && rq[1].last().find("finish it with the original closing marker") != std::string::npos);
     }
     // ---- turn control in the session loop (docs/INTERVENTIONS.md rows 34 to 36) ----
     {   // Row 35, as it happened: a file cut in the middle of a string, and a continuation that starts a few characters early. The splice must not duplicate.
         const fs::path d = workflow("agent-overlap");
-        const std::string whole = std::string{"=== FILE: "} + kFile + " ===\n" + ref;
+        const std::string whole = fileBlock(ref);
         const auto cut = whole.find("modulo by zero") + 6;
         fake::Engine engine({{whole.substr(0, cut), "length"}, {whole.substr(cut - 17)}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 0)), 0);
@@ -79,7 +113,7 @@ int main()
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 2, 0)), 0);
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
         const auto rq = engine.requests();
-        CHECK(rq.size() == 2 && rq[1].last().find("cut off at the token limit in the middle of an edit") != std::string::npos);
+        CHECK(rq.size() == 2 && rq[1].last().find("finish it with the original closing marker") != std::string::npos);
     }
     {   // Row 34: a SEARCH block that copies the file is cancelled while it streams; the re-prompt asks for LINES. A function is replaced by name (SYMBOL).
         const fs::path d = workflow("agent-abort");
@@ -111,7 +145,7 @@ int main()
         CHECK(rq.size() == 3 && rq[2].last().find("MUST be an edit") != std::string::npos);
     }
     // ---- the stance and the CONCERN channel (stance.hpp, docs/EXPERIMENTS.md E1) ----
-    {   // Baseline: the system block is the wording of every earlier run, and says nothing of concerns.
+    {   // Baseline: the earlier wording, and the worker is told openly how to push back (the reply format allows the block first).
         const fs::path d = workflow("agent-stance-baseline");
         fake::Engine engine({{fileBlock(ref)}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1)), 0);
@@ -119,8 +153,17 @@ int main()
         const std::string system = rq.empty() || rq[0].messages.empty() ? std::string{} : rq[0].messages[0].second;
         CHECK(system.find("You are the developer on a small software squad: you own one small, focused piece of a whole solution.") != std::string::npos);
         CHECK(system.find("Implement the contract so that the provided tests pass.") != std::string::npos);
-        CHECK(system.find("CONCERN") == std::string::npos);
+        CHECK(system.find("=== CONCERN: <kind> ===") != std::string::npos);
+        CHECK(system.find("a CONCERN block, described below, may come first") != std::string::npos);
         CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"stance\":\"baseline\",\"concerns\":0") != std::string::npos);
+    }
+    {   // `closed`: the system block of every run up to 2026-12-01, which says nothing of concerns.
+        const fs::path d = workflow("agent-stance-closed");
+        fake::Engine engine({{fileBlock(ref)}});
+        CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 2, {"--stance", "closed"})), 0);
+        const auto rq = engine.requests();
+        const std::string system = rq.empty() || rq[0].messages.empty() ? std::string{} : rq[0].messages[0].second;
+        CHECK(!system.empty() && system.find("CONCERN") == std::string::npos);
     }
     {   // Specialist: the assignment and standing are stated; a concern before the file is recorded and the file still counts.
         const fs::path d = workflow("agent-stance-concern");
@@ -144,8 +187,80 @@ int main()
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 0, {"--stance", "specialist"})), 0);
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(2));
         const auto rq = engine.requests();
-        CHECK(rq.size() == 2 && rq[1].last().find("recorded for the owner of what you questioned") != std::string::npos);
+        CHECK(rq.size() == 2 && rq[1].last().find("recorded with this attempt") != std::string::npos);
         CHECK(rq.size() == 2 && rq[1].last().find("(underspecified)") != std::string::npos);
+    }
+    {   // A tester's concern leaves the job as its result, so it reaches the journal with the job's end and the engine can act on it.
+        for (const std::string executor : {"session", "canvas"}) {
+            const fs::path d = workflow(("agent-concern-result-" + executor).c_str());
+            const fs::path runDir = d / "run";
+            fs::create_directories(runDir);
+            setRunDir(runDir.string());
+            fake::Engine engine({{"=== CONCERN: missing ===\nThe contract says the ball moves and gives no way to see it.\n=== END CONCERN ===\n"}, {"I cannot go on."}});
+            auto args = agentArgs(d, engine, 2, 0, {"--executor", executor});
+            for (std::size_t i = 0; i + 1 < args.size(); ++i) if (args[i] == "--item") args[i + 1] = "test-engine";
+            (void)runLlmAgent(args);
+            setRunDir("");
+            const std::string result = slurp(runDir / "result.json");
+            CHECK(result.find("\"concerns\":[{\"kind\":\"missing\"") != std::string::npos);
+            CHECK(result.find("no way to see it") != std::string::npos);
+        }
+    }
+    {   // The planner answers a tester's request (the games case, tests/data/games-pushback): it sees the request and the card with its examples, and
+        // either changes the card or declines with a reason; either way the answer is the job's result.
+        const fs::path fixture = fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback";
+        const auto games = Plan::fromJson(slurp(fixture / "plan.json"));
+        CHECK(games.has_value());
+        const auto ask = [&](const char* tag, const std::string& modelReply, std::string& prompt, std::string& result, std::string& card) {
+            const fs::path d = makeTempDir(tag), runDir = d / "run";
+            put(d / "plan.json", slurp(fixture / "plan.json"));
+            std::string text = slurp(fixture / "request.txt");
+            CHECK(recordConcerns(d / "items" / "test-games" / "attempt-1", "test-games", 0, takeConcerns(text)));
+            fs::create_directories(runDir);
+            setRunDir(runDir.string());
+            fake::Engine engine({{modelReply}});
+            const int rc = runLlmArchitect({"--mode", "answer", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"});
+            setRunDir("");
+            const auto rq = engine.requests();
+            prompt = rq.empty() ? std::string{} : rq[0].all();
+            result = slurp(runDir / "result.json");
+            card = slurp(d / "items" / "test-games" / "card-override.json");
+            return rc;
+        };
+        std::string prompt, result, card;
+        CHECK_EQ(ask("answer-included",
+                     "{\"decision\":\"included\",\"answer\":\"createPong also returns getBall().\",\"context\":\"games\",\"contract\":\"createPong(doc) returns { movePaddle(dir), step(), getScore(), getBall() }; "
+                     "getBall() returns {x, y}.\",\"acceptance\":[\"snake and pong behave as specified\"],\"notes\":[]}", prompt, result, card), 0);
+        CHECK(prompt.find("no test can see the ball move") != std::string::npos);
+        CHECK(prompt.find("pong: movePaddle('left') -> paddle shifted left") != std::string::npos);   // the original worked examples
+        CHECK(card.find("getBall()") != std::string::npos);
+        CHECK(result.find("\"decision\":\"included\"") != std::string::npos);
+        CHECK(result.find("The contract is now") != std::string::npos && result.find("getBall() returns {x, y}") != std::string::npos);
+        CHECK_EQ(ask("answer-declined", "{\"decision\":\"declined\",\"answer\":\"Do not test the ball: test only getScore().\"}", prompt, result, card), 0);
+        CHECK(card.empty());
+        CHECK(result.find("\"decision\":\"declined\"") != std::string::npos && result.find("test only getScore()") != std::string::npos);
+        CHECK(ask("answer-useless", "I am not sure.", prompt, result, card) != 0);
+        CHECK(result.empty() && card.empty());
+    }
+    {   // The card rewriter is given the evidence (the games case: two attempts that wrote nothing left it with none), and the acceptance lines its new
+        // card does not keep are reported.
+        const fs::path d = makeTempDir("rewrite-evidence");
+        put(d / "plan.json", slurp(fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"));
+        recordAttemptFailure(d / "items" / "test-games" / "attempt-1", "agent", "format", "no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop");
+        recordAttemptFailure(d / "items" / "test-games" / "attempt-2", "gate", "gate", "GATE FAIL: only 6 of 15 tests fail against the stub");
+        put(d / "items" / "test-games" / "attempt-2" / "gate.txt", "GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract\n");
+        fake::Engine engine({{"{\"context\":\"games\",\"contract\":\"createSnake(doc) and createPong(doc).\",\"acceptance\":[\"snake and pong behave as specified\"],\"notes\":[\"Do not test food.\"]}"}});
+        CHECK_EQ(runLlmArchitect({"--mode", "rearchitect", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "3", "--engine", engine.profile(), "--timeout", "30"}), 0);
+        const auto rq = engine.requests();
+        const std::string prompt = rq.empty() ? std::string{} : rq[0].all();
+        CHECK(prompt.find("attempt 1: no reply was kept") != std::string::npos);        // an attempt with no gate output is evidence too
+        CHECK(prompt.find("attempt 2: GATE FAIL: only 6 of 15") != std::string::npos);
+        CHECK(prompt.find("pong: movePaddle('left') -> paddle shifted left") != std::string::npos);   // the original worked examples
+        CHECK(prompt.find("the harness keeps them") != std::string::npos);
+        const std::string changes = slurp(d / "items" / "test-games" / "attempt-3" / "card-changes.txt");
+        CHECK(changes.find("tests fail against the stub") != std::string::npos);         // dropped, and said so
+        CHECK(changes.find("snake and pong behave as specified") == std::string::npos);   // kept
+        CHECK(slurp(d / "items" / "test-games" / "attempt-3" / "conversation.md").find("does not keep") != std::string::npos);
     }
     {   // An unknown stance is a usage error, before any engine call.
         const fs::path d = workflow("agent-stance-unknown");

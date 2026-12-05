@@ -10,17 +10,35 @@ using namespace sub0squad;
 
 int main()
 {
-    {   // `baseline` is exactly the wording every run before stances used (an A/B arm must not drift).
-        CHECK_EQ(stanceText("baseline", "tester", WorkerShape::files),
+    {   // `closed` is exactly the wording of every run up to 2026-12-01, with no way to object (an A/B arm must not drift).
+        CHECK_EQ(stanceText("closed", "tester", WorkerShape::files),
                  std::string{"You are the tester on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, "
                              "keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. "
                              "Write tests for the contract; do not write the implementation.\n"});
-        CHECK_EQ(stanceText("baseline", "developer", WorkerShape::canvas),
+        CHECK_EQ(stanceText("closed", "developer", WorkerShape::canvas),
                  std::string{"You are the developer on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, "
                              "keep to your contract and the exact interfaces you are given so the other pieces fit, and change only the files you are asked to write. "
                              "Implement the contract so that the provided tests pass.\n"});
-        CHECK_EQ(stanceText("baseline", "developer", WorkerShape::section), std::string{"You are the developer on a small software squad.\n"});
-        CHECK(concernSyntax("baseline").empty());
+        CHECK_EQ(stanceText("closed", "developer", WorkerShape::section), std::string{"You are the developer on a small software squad.\n"});
+        CHECK(concernSyntax("closed").empty());
+        CHECK(isKnownStance("closed"));
+    }
+    {   // Every flow is two-way (owner, 2026-12-01): under every other stance, every persona and shape is told openly that it can push back, to whom and how.
+        for (const std::string stance : {"baseline", "specialist"})
+            for (const std::string persona : {"tester", "developer"})
+                for (const WorkerShape shape : {WorkerShape::files, WorkerShape::canvas, WorkerShape::section}) {
+                    const std::string text = stanceText(stance, persona, shape);
+                    CHECK(text.find("push back") != std::string::npos);
+                    CHECK(text.find("the planner owns the card and the contract") != std::string::npos);
+                    CHECK(text.find("=== CONCERN: <kind> ===") != std::string::npos);
+                    for (const auto& k : concernKinds()) CHECK(text.find(k + " (") != std::string::npos);
+                    // A tester is never left to choose between inventing a rule and failing: each fact gets a test or a request.
+                    CHECK((text.find("you owe each fact of the contract a test or a CONCERN") != std::string::npos) == (persona == "tester"));
+                }
+        // The persona stays last, and the baseline's opening is unchanged.
+        const std::string dev = stanceText("baseline", "developer", WorkerShape::files);
+        CHECK(dev.starts_with("You are the developer on a small software squad: you own one small, focused piece of a whole solution."));
+        CHECK(dev.ends_with("Implement the contract so that the provided tests pass.\n"));
     }
     {   // `specialist`: a dedicated assignment, the standing to contest and delegate, the concern form, the persona last.
         const std::string dev = stanceText("specialist", "developer", WorkerShape::files);
@@ -61,6 +79,13 @@ int main()
         CHECK(takeConcerns(reply).empty());
         CHECK_EQ(reply, before);
     }
+    {   // A literal FILE body can carry a complete example concern.
+        std::string reply = "=== FILE: markdown.txt UNTIL doc ===\n=== CONCERN: example ===\nliteral\n"
+                            "=== END CONCERN ===\n=== END FILE doc ===\n";
+        const std::string original = reply;
+        CHECK(takeConcerns(reply).empty());
+        CHECK_EQ(reply, original);
+    }
     {   // A reply with only a concern leaves nothing behind; the acknowledgement names the kinds and says what to do now.
         std::string reply = "=== CONCERN: too-big ===\nThe CLI and the engine are two pieces.\n=== END CONCERN ===\n";
         const auto c = takeConcerns(reply);
@@ -69,6 +94,10 @@ int main()
         const std::string ack = concernAcknowledgement(c);
         CHECK(ack.find("(too-big)") != std::string::npos);
         CHECK(ack.find("keep code that is right") != std::string::npos);
+        // It says only what happens today: nothing carries a concern to anyone.
+        CHECK(ack.find("recorded with this attempt") != std::string::npos);
+        CHECK(ack.find("for the owner") == std::string::npos);
+        CHECK(concernSyntax("baseline").find("for the owner") == std::string::npos);
     }
     {   // Recorded with the attempt: who raised it, on which turn, its kind and text; appended, never overwritten.
         const auto dir = makeTempDir("stance");

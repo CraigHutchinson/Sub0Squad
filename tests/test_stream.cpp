@@ -7,10 +7,22 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 
 using namespace sub0squad;
 using Clock = std::chrono::steady_clock;
+
+static void setEnv(const char* name, const std::string& value)
+{
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    setenv(name, value.c_str(), 1);
+#endif
+}
 
 static void sendAll(sub0platform::SocketStream& fd, const std::string& s) { (void)fd.writeAll(s); }
 static std::string chunk(const std::string& s) { char h[32]; std::snprintf(h, sizeof h, "%zx\r\n", s.size()); return std::string(h) + s + "\r\n"; }
@@ -82,6 +94,27 @@ int main()
         auto e = EngineProfile::parse("fake=http://127.0.0.1:" + std::to_string(fake.port) + "/v1,model=m");
         auto r = chatCompleteMessages(*e, {{"user", "hi"}}, 100, 30, [](std::string_view, std::string_view) {});
         CHECK(!r.has_value() && r.error().find("HTTP 500") != std::string::npos);
+    }
+    {   // Capture: a job's every request leaves one record with the body as sent, its seed, its label and what came back, a failure included.
+        const auto dir = std::filesystem::temp_directory_path() / ("s0q-capture-" + std::to_string(Clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(dir);
+        setEnv("SUB0SQUAD_RUN_DIR", dir.string());
+        for (const int mode : {0, 1}) {
+            Fake fake(mode);
+            auto e = EngineProfile::parse("fake=http://127.0.0.1:" + std::to_string(fake.port) + "/v1,model=m");
+            e->label = "section-a";
+            (void)chatCompleteMessages(*e, {{"user", "say \"hi\""}}, 100, 30, [](std::string_view, std::string_view) {});
+        }
+        setEnv("SUB0SQUAD_RUN_DIR", "");
+        std::ifstream in(dir / "model-calls.ndjson", std::ios::binary);
+        std::string first, second;
+        std::getline(in, first);
+        std::getline(in, second);
+        CHECK(first.find("\"schema\":\"model-call-1\"") != std::string::npos && first.find("\"label\":\"section-a\"") != std::string::npos);
+        CHECK(first.find("say \\\"hi\\\"") != std::string::npos && first.find("\"seed\":") != std::string::npos && first.find("\"content\":\"Hello\"") != std::string::npos);
+        CHECK(second.find("\"error\":\"engine returned HTTP 500") != std::string::npos && second.find("\"request\":{") != std::string::npos);
+        in.close();
+        std::filesystem::remove_all(dir);
     }
     return finish();
 }

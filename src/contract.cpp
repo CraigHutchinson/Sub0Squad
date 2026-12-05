@@ -20,6 +20,10 @@ std::vector<std::string> linesOf(const std::string& text)
 std::string joined(const std::vector<std::string>& v) { std::string out; for (const auto& l : v) out += l + "\n"; return out; }
 std::string trimmed(const std::string& l) { const auto a = l.find_first_not_of(" \t"); return a == std::string::npos ? std::string{} : l.substr(a, l.find_last_not_of(" \t") - a + 1); }
 bool isIdent(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
+
+std::string extensionOf(const std::string& path) { const auto dot = path.rfind('.'); return dot == std::string::npos ? std::string{} : path.substr(dot); }
+bool isCppPath(const std::string& path) { const auto e = extensionOf(path); return e == ".cpp" || e == ".cc" || e == ".cxx" || e == ".hpp" || e == ".h" || e == ".c"; }
+bool isScriptPath(const std::string& path) { const auto e = extensionOf(path); return e == ".js" || e == ".mjs" || e == ".cjs" || e == ".html" || e == ".htm"; }
 std::string leaf(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
 
 /// Where `name(` stands in `line` as a whole identifier, or npos.
@@ -53,13 +57,6 @@ std::string withoutDefaults(const std::string& s)
         out += c;
     }
     return out;
-}
-
-std::string signatureOfLine(std::string line)
-{
-    line = trimmed(line);
-    while (!line.empty() && (line.back() == '{' || line.back() == ':' || line.back() == ';' || line.back() == ' ')) line.pop_back();
-    return line;
 }
 
 /// The innermost NAMED namespace open before line `index` (0-based): braces are counted from the top, and namespaces nest (an anonymous one inside
@@ -97,12 +94,34 @@ std::string qualified(const std::string& signature, const std::string& name, con
 
 }  // namespace
 
+std::string declarationOfLine(std::string line)
+{
+    line = trimmed(line);
+    // A whole function on one line: the declaration ends at the brace that opens the body, the first one outside the parameter list (a default value or a
+    // destructured parameter has braces, and quoted ones, inside it).
+    if (!line.empty() && (line.back() == '}' || (line.size() > 1 && line.compare(line.size() - 2, 2, "};") == 0))) {
+        int depth = 0;
+        bool parameters = false;
+        char quote = 0;
+        for (std::size_t i = 0; i < line.size(); ++i) {
+            const char c = line[i];
+            if (quote) { if (c == '\\') ++i; else if (c == quote) quote = 0; continue; }
+            if (c == '\'' || c == '"' || c == '`') quote = c;
+            else if (c == '(') { ++depth; parameters = true; }
+            else if (c == ')') --depth;
+            else if (c == '{' && depth == 0 && parameters) { line.resize(i); break; }
+        }
+    }
+    while (!line.empty() && (line.back() == '{' || line.back() == ':' || line.back() == ';' || line.back() == ' ')) line.pop_back();
+    return line;
+}
+
 std::vector<ContractFunction> contractFunctions(const std::string& path, const std::string& stubText, const std::vector<std::string>& headers)
 {
     std::vector<ContractFunction> out;
     const bool python = isPythonPath(path);
     const auto v = linesOf(stubText);
-    for (const auto& r : foldRegions(stubText, python, true)) {
+    for (const auto& r : foldRegionsFor(path, stubText, true)) {
         if (r.name.empty() || r.first < 1 || static_cast<std::size_t>(r.first) > v.size()) continue;
         const std::string& decl = v[static_cast<std::size_t>(r.first) - 1];
         const std::string line = trimmed(decl);
@@ -112,12 +131,12 @@ std::vector<ContractFunction> contractFunctions(const std::string& path, const s
         else if (line.rfind("static ", 0) == 0 || f.name == "main" || line.rfind("class ", 0) == 0 || line.rfind("struct ", 0) == 0 || line.rfind("namespace", 0) == 0) continue;
         if (std::any_of(out.begin(), out.end(), [&](const ContractFunction& e) { return e.name == f.name; })) continue;
         if (!python) f.scope = namespaceBefore(v, static_cast<std::size_t>(r.first) - 1);
-        f.signature = signatureOfLine(decl);
+        f.signature = declarationOfLine(decl);
         for (const auto& header : headers)
             for (const auto& hl : linesOf(header)) {
                 const std::string t = trimmed(hl);
                 if (t.empty() || t.back() != ';' || t[0] == '/' || t[0] == '#' || t.rfind("return", 0) == 0 || callAt(t, f.name) == std::string::npos) continue;
-                f.signature = withoutDefaults(signatureOfLine(t));
+                f.signature = withoutDefaults(declarationOfLine(t));
             }
         out.push_back(std::move(f));
     }
@@ -129,7 +148,7 @@ std::string withContractDeclarations(const std::string& declared, const std::str
     auto v = linesOf(declared);
     const bool python = isPythonPath(path);
     std::vector<std::string> written;   // functions the skeleton writes out itself, body and all: they are defined, and stay as written
-    for (const auto& r : foldRegions(declared, python, true)) if (!r.name.empty()) written.push_back(leaf(r.name));
+    for (const auto& r : foldRegionsFor(path, declared, true)) if (!r.name.empty()) written.push_back(leaf(r.name));
     for (const auto& f : contract) {
         bool found = std::find(written.begin(), written.end(), f.name) != written.end();
         if (found) continue;
@@ -151,7 +170,7 @@ std::string withContractDeclarations(const std::string& declared, const std::str
 std::vector<ContractFunction> undefinedContract(const std::string& text, const std::string& path, const std::vector<ContractFunction>& contract)
 {
     std::vector<std::string> defined;
-    for (const auto& r : foldRegions(text, isPythonPath(path), true)) if (!r.name.empty()) defined.push_back(leaf(r.name));
+    for (const auto& r : foldRegionsFor(path, text, true)) if (!r.name.empty()) defined.push_back(leaf(r.name));
     std::vector<ContractFunction> missing;
     for (const auto& f : contract) if (std::find(defined.begin(), defined.end(), f.name) == defined.end()) missing.push_back(f);
     return missing;
@@ -175,12 +194,25 @@ std::string withStubFunction(const std::string& text, const std::string& path, c
     for (const auto& l : expanded) { if (!taking && trimmed(l).rfind(sig, 0) == 0 && (trimmed(l).empty() || trimmed(l).back() != ';')) taking = true; if (taking) block.push_back(l); }
     if (inScope) block.push_back("");
     v.insert(v.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
-    if (!python && text.find("<stdexcept>") == std::string::npos) {
+    if (isCppPath(path) && text.find("<stdexcept>") == std::string::npos) {   // the stub throws: a C++ file needs the header, a script has no includes
         std::size_t last = v.size();
         for (std::size_t i = 0; i < v.size(); ++i) if (v[i].rfind("#include", 0) == 0) last = i;
         v.insert(last == v.size() ? v.begin() : v.begin() + static_cast<std::ptrdiff_t>(last) + 1, "#include <stdexcept>");
     }
     return joined(v);
+}
+
+std::string withoutForwardDeclarations(const std::string& skeleton, const std::string& path)
+{
+    if (!isScriptPath(path)) return skeleton;
+    std::vector<std::string> kept;
+    for (const auto& line : linesOf(skeleton)) {
+        std::string t = trimmed(line);
+        for (const char* prefix : {"export ", "default ", "async "}) while (t.rfind(prefix, 0) == 0) t = trimmed(t.substr(std::string_view{prefix}.size()));
+        const bool bare = t.rfind("function ", 0) == 0 && t.size() > 1 && t.back() == ';' && t.find('{') == std::string::npos;   // `function name(params);`
+        if (!bare) kept.push_back(line);
+    }
+    return joined(kept);
 }
 
 std::vector<MemberDeclaration> memberDeclarations(const std::string& text, const std::string& path)
@@ -250,7 +282,7 @@ std::vector<MemberDeclaration> memberDeclarations(const std::string& text, const
 std::vector<MemberDeclaration> undefinedMembers(const std::string& text, const std::string& path)
 {
     std::vector<std::string> defined;
-    for (const auto& r : foldRegions(text, false, true)) if (!r.name.empty()) defined.push_back(r.name);
+    for (const auto& r : foldRegionsFor("contract.cpp", text, true)) if (!r.name.empty()) defined.push_back(r.name);
     for (const auto& l : linesOf(text)) {
         const std::string t = trimmed(l);
         if (t.rfind("@@", 0) != 0) continue;
@@ -300,7 +332,7 @@ std::string prototypeScope(const std::string& text, const std::string& name)
     const std::string proto = prototypeOf(text, name);
     if (proto.empty()) return {};
     const auto v = linesOf(text);
-    for (std::size_t i = 0; i < v.size(); ++i) if (signatureOfLine(v[i]) == proto && trimmed(v[i]).back() == ';') return namespaceBefore(v, i);
+    for (std::size_t i = 0; i < v.size(); ++i) if (declarationOfLine(v[i]) == proto && trimmed(v[i]).back() == ';') return namespaceBefore(v, i);
     return {};
 }
 
@@ -312,7 +344,7 @@ std::string prototypeOf(const std::string& text, const std::string& name)
         const auto at = callAt(t, name);
         if (at == std::string::npos || at == 0 || t.find('=') < at || t.find(')') == std::string::npos) continue;
         if (t.substr(0, at).find('(') != std::string::npos) continue;   // a call inside another expression, not a declaration
-        return signatureOfLine(t);
+        return declarationOfLine(t);
     }
     return {};
 }

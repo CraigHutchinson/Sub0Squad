@@ -4,8 +4,10 @@
 // the executors had only been driven by the agents' own unit tests, never as a workflow's jobs.
 #include "agent_bench.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/process.hpp"
 #include "e2e.hpp"
 
+#include <sstream>
 #include <thread>
 
 using namespace e2e;
@@ -75,7 +77,7 @@ struct Calculator
             return {"=== EDIT: " + file + " SYMBOL " + name + " ===\n" + it->second + "=== END EDIT ===\n"};
         }
         std::string reply;
-        for (const auto& p : list) reply += "=== FILE: " + p + " ===\n" + of(p).text + "=== END FILE ===\n";
+        for (const auto& p : list) reply += "=== FILE: " + p + " UNTIL result ===\n" + of(p).text + "=== END FILE result ===\n";
         return {reply};
     }
 };
@@ -86,7 +88,7 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
     sq.startDaemon(4, {"--frontier", "off"});
     Calculator calc;
     std::mutex mu;
-    fake::Engine engine([&](const fake::Request& rq, int) { std::lock_guard<std::mutex> l(mu); return calc.answer(rq); });
+    fake::Engine engine([&](const fake::Request& rq, int) { std::lock_guard<std::mutex> l(mu); fake::Reply reply = calc.answer(rq); reply.predictedMs = 200; return reply; });
     const std::string profile = engine.profile(8192) + ",slots=4";
     const Result sub = sq.cli({"project", "submit", "--task", "calculator-py", "--agent", "llm", "--engine", profile, "--executor", executor, "--max-tokens", "3000", "--repair-turns", "2", "--size-budget", "0"});
     CHECK_EQ(sub.exitCode, 0);
@@ -113,7 +115,22 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
         const std::string stats = slurp(dev / "fork.json");
         CHECK(stats.find("\"passed\":true") != std::string::npos && stats.find("\"failure\":\"\"") != std::string::npos && stats.find("\"lostEdits\":0") != std::string::npos);
         CHECK(stats.find("\"skeletonTokens\":") != std::string::npos && fs::exists(dev / "conversation-skeleton.md"));
-        CHECK(slurp(dev / "canvas" / "calc_engine.py.r1").find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
+        // GW26 (2): the status carries the fork's counts (sections, committed, refused turns, concerns), so a run says how many sections it had.
+        const std::string forkStatus = between(status, "\"id\":\"dev-engine\"", "\"deps\"");
+        CHECK(forkStatus.find("\"fork\":{\"sections\":") != std::string::npos && forkStatus.find("\"passed\":true") != std::string::npos);
+        CHECK(forkStatus.find("\"skeletonFinishes\":\"stop\"") != std::string::npos);
+        CHECK(slurp(dev / "calls.ndjson").find("\"schema\":\"call-1\"") != std::string::npos);   // D3: a fork attempt records its engine calls too
+        // GW26 (8): the fork attempt's decode speed reaches the ledger (it read 0 while a plain attempt's was read).
+        {
+            double forkDecode = 0;
+            std::istringstream rows(slurp(sq.home() / "state" / "ledger.ndjson"));
+            for (std::string row; std::getline(rows, row);)
+                if (row.find("\"item\":\"dev-engine\"") != std::string::npos && row.find("\"decodeTps\":") != std::string::npos)
+                    forkDecode = std::max(forkDecode, std::atof(row.c_str() + row.find("\"decodeTps\":") + 12));
+            CHECK(forkDecode > 0);
+            CHECK(slurp(sq.home() / "state" / "ledger.ndjson").find("\"offMachine\":false") != std::string::npos);   // GW8: a loopback engine is recorded as staying on the machine
+        }
+        CHECK(slurp(dev / "canvas" / "calc%2Fengine.py.r1").find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
         CHECK(fs::exists(dir / "items" / "test-engine" / "attempt-1" / "canvas.json"));                  // a tester's item runs on the canvas, not as a fork
         CHECK(!fs::exists(dir / "items" / "test-engine" / "attempt-1" / "fork.json"));
     } else {
@@ -124,10 +141,63 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
     CHECK_GE(engine.requestCount(), static_cast<std::size_t>(4));
 }
 
+/// The two-way loop through the daemon (docs/sessions/unified-workflow.md 3.9), with the switch on: a tester asks and cannot go on; the request crosses the
+/// journal to the planner's job; its answer is recorded on the request and is in the tester's next prompt; the workflow then builds as usual.
+static void runTwoWay(const std::string& exe)
+{
+    Squad sq(exe, "two-way");
+    sq.startDaemon(4, {"--frontier", "off"});
+    sub0squad::Process process = sub0squad::standardProcess();
+    process.name = "two-way";
+    for (auto& stage : process.stages) if (stage.kind == sub0squad::StageKind::items) stage.leaf.allowRequests = true;
+    bench::put(sq.home() / "state" / "processes" / "two-way.json", process.toJson() + "\n");
+    Calculator calc;
+    std::mutex mu;
+    std::string plannerSaw, testerSaw;
+    int asks = 0;
+    fake::Engine engine([&](const fake::Request& rq, int) -> fake::Reply {
+        std::lock_guard<std::mutex> l(mu);
+        const std::string all = rq.all();
+        if (all.find("You are the planner of a small software squad") != std::string::npos) {
+            plannerSaw = all;
+            return {"{\"decision\":\"declined\",\"answer\":\"Test only what the contract states: the rule you asked about is not part of it.\"}"};
+        }
+        if (all.find("Files to write: tests/eval_test.py") != std::string::npos) {
+            if (all.find("The planner's answer to a request") == std::string::npos)
+                return {++asks == 1 ? "=== CONCERN: missing ===\nThe contract does not say what an empty expression gives.\n=== END CONCERN ===\n" : "I cannot go on."};
+            testerSaw = all;
+        }
+        return calc.answer(rq);
+    });
+    const Result sub = sq.cli({"project", "submit", "--task", "calculator-py", "--agent", "llm", "--engine", engine.profile(8192) + ",slots=4", "--executor", "canvas",
+                               "--process", "two-way", "--max-tokens", "3000", "--repair-turns", "1", "--size-budget", "0"}, true);
+    CHECK_EQ(sub.exitCode, 0);
+    if (sub.exitCode != 0) {
+        std::fprintf(stderr, "[two-way] submit: %s\n", sub.out.c_str());
+        return;
+    }
+    const std::string wf = sub.out.substr(0, sub.out.find('\n'));
+    std::string status;
+    for (int i = 0; i < 1500; ++i) {
+        status = sq.cli({"project", "status", wf, "--json"}).out;
+        const std::string state = field(status, "state");
+        if (state != "running" && !state.empty()) break;
+        sleepMs(200);
+    }
+    if (field(status, "state") != "succeeded") std::fprintf(stderr, "[two-way] workflow ended %s: %s\n%s\n", field(status, "state").c_str(), field(status, "note").c_str(), status.c_str());
+    CHECK_EQ(field(status, "state"), std::string("succeeded"));
+    CHECK(status.find("unanswered") == std::string::npos);
+    std::lock_guard<std::mutex> l(mu);
+    CHECK(plannerSaw.find("what an empty expression gives") != std::string::npos);
+    CHECK(testerSaw.find("declined: Test only what the contract states") != std::string::npos);
+    CHECK(status.find("\"answeredBy\":\"planner\"") != std::string::npos);
+}
+
 int main(int, char** argv)
 {
     sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
     const std::string exe = argv[1];
+    runTwoWay(exe);
     sub0platform::setEnvironment("SUB0SQUAD_FOLDS", "compact-count");
     runWorkflow(exe, "canvas", "exec-canvas");
     sub0platform::unsetEnvironment("SUB0SQUAD_FOLDS");

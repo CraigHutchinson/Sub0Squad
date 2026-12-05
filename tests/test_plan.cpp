@@ -32,6 +32,31 @@ int main()
         CHECK(!Plan::fromJson(odd.toJson()).has_value());
         CHECK(Plan::fromJson(makePlan().toJson()).has_value());
     }
+    {   // Items may own regions of one file, only under the canvas-target switch and only when the regions do not nest.
+        const auto setSwitch = [](const char* v) {
+#ifdef _WIN32
+            _putenv_s("SUB0SQUAD_CANVAS_TARGET", v);
+#else
+            setenv("SUB0SQUAD_CANVAS_TARGET", v, 1);
+#endif
+        };
+        Plan p = makePlan();
+        p.items[1].files = {"index.html"};
+        p.items[2].files = {"index.html"};
+        p.items[1].persona = p.items[2].persona = "developer";
+        p.items[1].region = "app.core";
+        p.items[2].region = "app.games";
+        CHECK(!Plan::fromJson(p.toJson()).has_value());   // off by default: a run would overwrite one item's page with the other's
+        setSwitch("1");
+        const auto shared = Plan::fromJson(p.toJson());
+        CHECK(shared && shared->items[1].region == "app.core" && shared->items[2].region == "app.games");
+        p.items[2].region = "app.core.loop";
+        const auto nested = Plan::fromJson(p.toJson());
+        CHECK(!nested && nested.error().find("app.core.loop") != std::string::npos);
+        p.items[2].region.clear();
+        CHECK(!Plan::fromJson(p.toJson()).has_value());   // an item without a region owns the whole file
+        setSwitch("");
+    }
     { // plan validation
         CHECK(Plan::fromJson(makePlan().toJson()).has_value());
         Plan dup = makePlan(); dup.items[2].files = {"src/calc.js"};
@@ -88,14 +113,46 @@ int main()
         const TriageResult unknown = triage("build a unit converter page with length and mass");
         CHECK(unknown.blueprint.empty() && unknown.architect == "deferred" && unknown.projectType == "web-static");
         CHECK(needsPlanPacket("x", unknown, "w-1").find("plan-2 syntax") != std::string::npos);
+        // A blueprint builds ONE thing: it takes a request FOR that thing, never one that only mentions it (an operating system with a calculator among its
+        // apps was once answered with the calculator).
+        for (const char* more : {"Build a browser-based operating system in a single HTML file with a calculator, a notes app and a paint app",
+                                 "write a calculator and a unit converter as a web page", "write a web page with a calculator widget and a to-do list",
+                                 "write a mortgage calculator web page", "write a calculator in C++ that keeps a history of results"}) {
+            const TriageResult r = triage(more);
+            CHECK(r.blueprint.empty() && r.architect == "deferred" && !r.platformAssumed);
+        }
         // Engine profiles: parse, round trip, loopback only.
         auto e = EngineProfile::parse("q=http://127.0.0.1:8342/v1,model=m,ctx=8192,slots=2");
         CHECK(e && e->model == "m" && e->contextTokens == 8192 && e->maxConcurrent == 2);
         CHECK(e && EngineProfile::parse(e->toArg()).has_value());
+        // GW8: an engine whose prompts leave the machine (offmachine=1, or a host that is not loopback) is told apart; the submit refuses it without --allow-off-machine.
+        CHECK(e && !e->leavesMachine());
+        const auto hosted = EngineProfile::parse("h=http://127.0.0.1:9/v1,model=m,offmachine=1");
+        CHECK(hosted && hosted->leavesMachine());
+        EngineProfile remote;
+        remote.endpoint = "http://203.0.113.5:8080/v1";
+        CHECK(remote.leavesMachine());
+        remote.endpoint = "http://localhost:8092/v1";
+        CHECK(!remote.leavesMachine());
+        remote.endpoint = "http://[::1]:8092/v1";
+        CHECK(!remote.leavesMachine());
         auto seeded = EngineProfile::parse("q=http://127.0.0.1:8342/v1,model=m,slots=1,seed=42,cache=0");  // a deterministic profile
         CHECK(seeded && seeded->seed == 42 && !seeded->cachePrompt && e->seed == -1 && e->cachePrompt);
         auto again = seeded ? EngineProfile::parse(seeded->toArg()) : std::unexpected(std::string{"x"});
         CHECK(again && again->seed == 42 && !again->cachePrompt);
+        // The keys a budget is derived from (docs/sessions/unified-workflow.md 7.1, 11.2), and every key written back.
+        auto budget = EngineProfile::parse("x=http://127.0.0.1:1/v1,reply=4000,offmachine=1");
+        CHECK(budget.has_value());
+        CHECK(budget && budget->toArg().find(",reply=4000") != std::string::npos && budget->toArg().find(",offmachine=1") != std::string::npos);
+        const std::string every = "x=http://127.0.0.1:1/v1,model=m,kind=k,ctx=9000,slots=3,thinking=1,temp=0.500000,top_p=0.900000,top_k=7,presence=1.500000,min_p=0.100000,effort=low,seed=5,cache=0,reply=4000,reasoning=1200,offmachine=1,telemetry=llama";
+        auto all = EngineProfile::parse(every);
+        CHECK(all.has_value());
+        if (all) CHECK_EQ(all->toArg(), every);
+        auto plain = EngineProfile::parse("x=http://127.0.0.1:1/v1");
+        CHECK(plain && plain->toArg().find("reply=") == std::string::npos && plain->toArg().find("reasoning=") == std::string::npos && plain->toArg().find("offmachine=") == std::string::npos && plain->toArg().find("telemetry=") == std::string::npos);
+        CHECK(EngineProfile::parse("x=http://127.0.0.1:1/v1,reasoning=auto").has_value());
+        for (const char* bad : {"reply=0", "reply=many", "reasoning=lots", "offmachine=maybe", "replies=4"})
+            CHECK(!EngineProfile::parse(std::string("x=http://127.0.0.1:1/v1,") + bad).has_value());
     }
     { // A division on a web project keeps the parent as a coordinator, and refuses parts graded by the parent's own tests.
         Plan base; base.task = "x"; base.harness = "web-static";

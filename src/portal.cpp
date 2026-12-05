@@ -1,5 +1,6 @@
 // The portal's HTTP server and API routes (portal_impl.hpp names the other units).
 #include "portal_impl.hpp"
+#include "sub0squad/orchestration_layer.hpp"
 #include "portal_work.hpp"
 
 #include "sub0platform/file.hpp"
@@ -184,6 +185,11 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                 std::size_t n = 120;
                 if (const auto q = target.find("n="); q != std::string::npos) n = std::clamp<long>(std::atol(target.c_str() + q + 2), 10, static_cast<long>(kKeep));
                 respond(c, 200, "application/json", liveJson(live, n));
+            }
+            else if (path == "/api/orchestration") {  // the work graph as the daemon's `orchestration` layer (backbone phase 3, step 3); present:false when it was not written
+                const std::string root = sandboxOf(selected(), queryParam(target, "wf"));
+                if (root.empty()) respond(c, 404, "text/plain", "unknown workflow\n");
+                else respond(c, 200, "application/json", orchestrationJson(std::filesystem::path{root} / "store" / "orchestration.ndjson"));
             }
             else if (path == "/api/files") {  // the packages of one workflow: its files and its deliverables manifest
                 const std::string root = sandboxOf(selected(), queryParam(target, "wf"));

@@ -135,7 +135,7 @@ int main(int, char** argv)
         auto blocked = startRun("lease-blocked", {"--steps", "1"}, 10, 1, LeaseMode::shared);
         waitShim(blocked);
         const auto exit = readExitRecord(blocked.dir);
-        CHECK(exit && exit->outcome == "startFailed");
+        CHECK(exit && exit->outcome == "startFailed" && exit->teardown == "verified");
         CHECK(!fs::exists(blocked.dir / "shim.json"));
         const auto diagnostic = slurp(blocked.dir / "stderr.log");
         CHECK(diagnostic.find("timing fixture") != std::string::npos);

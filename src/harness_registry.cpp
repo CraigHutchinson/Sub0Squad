@@ -18,7 +18,7 @@ const Harness kWebStatic = {
     "web-static", "harness-gate", "harness-integrate",
     &webHarnessBrief, &webHarnessFacts, &webScaffoldBytes, &runHarnessGate, &webMockFile, &webMockBugTarget,
     "node-test", ".test.mjs", "plain ES module, no dependencies", &blueprintJson, nullptr, &runWebPrecheck, false,
-    &fileOf<&webScaffold>, &pathsOf<&webScaffold>,
+    &fileOf<&webScaffold>, &pathsOf<&webScaffold>, &checkWebPlanScaffold,
 };
 
 const Harness kCppCmake = {

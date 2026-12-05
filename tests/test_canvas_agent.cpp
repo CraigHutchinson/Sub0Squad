@@ -5,6 +5,7 @@
 #include "agent_bench.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/outline.hpp"
+#include "sub0canvas/event.hpp"
 #include "../src/agent_impl.hpp"
 
 using namespace sub0squad;
@@ -13,14 +14,13 @@ using namespace bench;
 /// The text of the function `name` in `text` (signature to last body line).
 static std::string functionText(const std::string& text, const std::string& name)
 {
-    for (const auto& r : foldRegions(text, true, true)) {
-        if (r.name != name) continue;
-        const auto v = lines(text);
-        std::string out;
-        for (int k = r.first; k <= r.bodyTo; ++k) out += v[static_cast<std::size_t>(k) - 1] + "\n";
-        return out;
-    }
-    return {};
+    const auto regions = foldRegionsFor("case.py", text, true);
+    const auto matches = matchingFoldRegions(regions, name);
+    if (matches.size() != 1) return {};
+    const auto v = lines(text);
+    std::string out;
+    for (int k = matches.front()->first; k <= matches.front()->bodyTo; ++k) out += v[static_cast<std::size_t>(k) - 1] + "\n";
+    return out;
 }
 static std::vector<std::string> canvasArgs(const fs::path& d, const fake::Engine& e, int attempt, int repairTurns) { return agentArgs(d, e, attempt, repairTurns, {"--executor", "canvas"}); }
 static std::vector<std::string> canvasArgsCtx(const fs::path& d, const fake::Engine& e, int attempt, int repairTurns, int ctx)
@@ -29,6 +29,9 @@ static std::vector<std::string> canvasArgsCtx(const fs::path& d, const fake::Eng
     for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--engine") a[i + 1] = e.profile(ctx);
     return a;
 }
+// A window sized so that a test's point is about what is shown and what is folded: 8,192 tokens, and the room the system block's push-back text takes
+// (it comes out of the view, character for character).
+static constexpr int kSmallWindow = 8192 + 300;
 static std::string between(const std::string& s, const std::string& from, const std::string& to)
 {
     const auto a = s.find(from);
@@ -65,8 +68,9 @@ int main()
         }
         const std::string log = slurp(attemptDir(d, 2) / "canvas.json");
         CHECK(log.find("\"calc/engine.py\":2") != std::string::npos && log.find("\"by\":\"dev-engine\"") != std::string::npos);
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc_engine.py.r1"), bad);    // every revision is kept
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc_engine.py.r2"), ref);
+        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r1"), bad);    // every revision is kept
+        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r2"), ref);
+        CHECK(slurp(attemptDir(d, 2) / "calls.ndjson").find("\"schema\":\"call-1\"") != std::string::npos);   // D3: the canvas agent records each engine call
         const std::string stats = slurp(attemptDir(d, 2) / "agent.json");
         CHECK(stats.find("\"selfcheck\":true") != std::string::npos && stats.find("\"commits\":1") != std::string::npos && stats.find("\"refused\":0") != std::string::npos);
     }
@@ -184,7 +188,7 @@ int main()
         failedAttempt(d, 1, bad);
         const std::string wrong = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n                v = v * d  # still wrong\n=== END EDIT ===\n";
         fake::Engine engine({{wrong}, {fixByLine}});
-        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+        CHECK_EQ(runLlmAgent(canvasArgsCtx(d, engine, 2, 1, kSmallWindow)), 0);
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
@@ -231,9 +235,45 @@ int main()
             CHECK(rq[1].last().find("(revision 3,") != std::string::npos);          // 1 draft, 2 the worse edit, 3 the revert
             CHECK(rq[1].last().find("return 0.0") == std::string::npos);
         }
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc_engine.py.r3"), bad);
+        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r3"), bad);
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reverted\":1") != std::string::npos);
         CHECK(slurp(attemptDir(d, 2) / "canvas.json").find("\"by\":\"harness\"") != std::string::npos);   // the log says who changed what
+    }
+    {   // A read is answered from the whole project (owner, 2026-12-01), also before the item has a file of its own. local1's games tester asked for the
+        // stub it was to test, got "no transaction in the reply" with no reason, asked again, and lost two attempts.
+        const fs::path d = workflow("canvas-project-read");
+        fake::Engine engine({{std::string{"=== READ: "} + kFile + " ===\n=== READ: calc/nothing.py ===\n"},
+                             {"=== FILE: tests/eval_test.py ===\nimport unittest\n=== END FILE ===\n"}});
+        auto args = canvasArgs(d, engine, 2, 0);
+        for (std::size_t i = 0; i + 1 < args.size(); ++i) if (args[i] == "--item") args[i + 1] = "test-engine";
+        (void)runLlmAgent(args);   // the one-line test file is not the point: what the second request holds is
+        const auto rq = engine.requests();
+        CHECK(rq.size() >= 2u);
+        if (rq.size() >= 2) {
+            const std::string answer = rq[1].last();
+            CHECK(answer.find("The lines you asked to read") != std::string::npos);
+            CHECK(answer.find(std::string{kFile} + ": read only") != std::string::npos);   // not its file: shown, and said to be so
+            CHECK(answer.find("def evaluate") != std::string::npos);                     // the module's text itself: its stub
+            CHECK(answer.find("calc/nothing.py: no such file in the project") != std::string::npos);
+            CHECK(answer.find("The project's files:") != std::string::npos);             // a wrong name is answered with what there is
+            CHECK(answer.find("no transaction") == std::string::npos);
+            CHECK(rq[0].messages[0].second.find("or any project file") != std::string::npos);
+        }
+    }
+    {   // A developer reads another item's accepted file (the tests it is held to). Reading never widens what it may write.
+        const fs::path d = workflow("canvas-neighbour-read");
+        failedAttempt(d, 1, bad);
+        const std::string write = "=== FILE: tests/eval_test.py ===\nimport unittest\n=== END FILE ===\n";
+        fake::Engine engine({{"=== READ: tests/eval_test.py ===\n"}, {write}, {fixByLine}});
+        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+        CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
+        CHECK(!fs::exists(attemptDir(d, 2) / "out" / "tests" / "eval_test.py"));
+        const auto rq = engine.requests();
+        CHECK(rq.size() >= 2u);
+        if (rq.size() >= 2) {
+            CHECK(rq[1].last().find("tests/eval_test.py: read only, accepted from test-engine") != std::string::npos);
+            CHECK(rq[1].last().find("def test_") != std::string::npos);
+        }
     }
     {   // Reads are bounded (row 36): two read-only replies are answered free; the third is REFUSED (not answered), costs a turn, and keeps the last
         // answer in view; a path-only read gives the outline.
@@ -269,7 +309,7 @@ int main()
         failedAttempt(d, 1, big);
         const std::string line150 = lines(big)[149];   // a read returns at most 160 lines per region (its header says which): 150 fit
         fake::Engine engine({{std::string{"=== READ: "} + kFile + " LINES 1-150 ===\n"}, {fixByLine}});
-        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 0)), 0);
+        CHECK_EQ(runLlmAgent(canvasArgsCtx(d, engine, 2, 0, kSmallWindow)), 0);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
         if (rq.size() == 2) {
@@ -291,7 +331,10 @@ int main()
         std::string padding;
         for (int i = 0; i < 230; ++i) padding += "# Enough padding to fold the first body.\n";
         failedAttempt(d, 1, helper + bad + padding);
-        fake::Engine engine({{"READ B99999"}, {"READ B1"}, {fixBySymbol}});
+        const std::string marker = mode == "compact" ? "... B1 ..." : "...(B1@3lines)...";
+        std::string edit = fixBySymbol;
+        edit.insert(edit.find('\n') + 1, "    " + marker + "\n");   // the fold row from an earlier issued view
+        fake::Engine engine({{"READ B99999"}, {"READ B1"}, {edit}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 0)), 0);
 #ifdef _WIN32
         _putenv_s("SUB0SQUAD_FOLDS", "");
@@ -301,7 +344,6 @@ int main()
         const auto requests = engine.requests();
         CHECK_EQ(requests.size(), 3u);
         if (requests.size() == 3) {
-            const std::string marker = mode == "compact" ? "... B1 ..." : "...(B1@3lines)...";
             CHECK(requests[0].last().find("def hidden_helper():\n      " + marker) != std::string::npos);
             CHECK(requests[0].last().find("fold_marker_target") == std::string::npos);
             CHECK(requests[1].last().find("read marker B99999 is absent from the current canvas view") != std::string::npos);
@@ -416,9 +458,15 @@ int main()
     const auto refLines = lines(ref);
     std::string head = std::string{"=== FILE: "} + kFile + " ===\n", tail;
     for (std::size_t i = 0; i < refLines.size(); ++i) (i + 10 < refLines.size() ? head : tail) += refLines[i] + "\n";
+    // Send each complete cycle fixture in a single event. An earlier streamed prefix can form a different cycle.
+    const auto cycleReply = [](std::string content) {
+        fake::Reply reply{std::move(content)};
+        reply.pieceChars = static_cast<int>(reply.content.size());
+        return reply;
+    };
     {
         const fs::path d = workflow("canvas-loop-rollback");
-        fake::Engine engine({{head + tail + tail + tail}, {"=== END FILE ===\n"}});
+        fake::Engine engine({cycleReply(head + tail + tail + tail), {"=== END FILE ===\n"}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 1, 1)), 0);
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         const auto rq = engine.requests();
@@ -432,7 +480,7 @@ int main()
     }
     {
         const fs::path d = workflow("canvas-loop-twice");
-        fake::Engine engine({{head + tail + tail + tail}, {tail + tail + tail}, {fileBlock(ref)}});
+        fake::Engine engine({cycleReply(head + tail + tail + tail), cycleReply(tail + tail + tail), {fileBlock(ref)}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 1, 1)), 0);
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         const auto rq = engine.requests();
@@ -566,7 +614,7 @@ int main()
         failedAttempt(d, 1, bad);
         const std::string stillWrong = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n                v = v * d  # still wrong\n=== END EDIT ===\n";
         fake::Engine engine({{stillWrong + "=== FILE: calc/other.py ===\nx = 1\n=== END FILE ===\n"}, {fixByLine}});
-        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+        CHECK_EQ(runLlmAgent(canvasArgsCtx(d, engine, 2, 1, kSmallWindow)), 0);
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
@@ -755,6 +803,62 @@ int main()
             }
         }
         setLayer("2");
+    }
+    {   // Backbone phase 3, step 1: with SUB0SQUAD_STORE=1 the verdict's issues go through a Sub0Canvas Store (a MemoryLog per attempt) and the verdict is built from the
+        // items read back. Off by default; with it on, every request the worker sees is byte-identical (0 changed bytes) and the store holds the events.
+        const auto setEnv = [](const char* name, const char* v) {
+#ifdef _WIN32
+            _putenv_s(name, v);
+#else
+            setenv(name, v, 1);
+#endif
+        };
+        const std::string wrong = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n                v = v * d  # still wrong\n=== END EDIT ===\n";
+        std::vector<std::string> asked[2];
+        std::string stats[2], eventsFile[2];
+        setEnv("SUB0SQUAD_ISSUE_LAYER", "1");
+        for (int on = 0; on < 2; ++on) {
+            setEnv("SUB0SQUAD_STORE", on ? "1" : "");
+            const fs::path d = workflow(on ? "canvas-store-on" : "canvas-store-off");
+            failedAttempt(d, 1, bad);
+            fake::Engine engine(std::vector<fake::Reply>{fake::Reply{wrong}, fake::Reply{"=== READ: ISSUE 1 ===\n"}, fake::Reply{fixByLine}});
+            CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+            CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
+            for (const auto& rq : engine.requests()) asked[on].push_back(rq.last());
+            stats[on] = slurp(attemptDir(d, 2) / "agent.json");
+            eventsFile[on] = slurp(attemptDir(d, 2) / "store" / "events.ndjson");
+            CHECK(fs::exists(attemptDir(d, 2) / "layers") && (fs::exists(attemptDir(d, 2) / "store") == (on == 1)));   // the log sits beside layers/, only with the option
+        }
+        setEnv("SUB0SQUAD_STORE", "");
+        setEnv("SUB0SQUAD_ISSUE_LAYER", "2");
+        CHECK_EQ(asked[0].size(), static_cast<std::size_t>(3));
+        CHECK(asked[0] == asked[1]);   // the verdicts, the READ answer and every message: the same bytes
+        CHECK(stats[0].find("\"store\":false,\"storeEvents\":0") != std::string::npos);
+        CHECK(stats[1].find("\"store\":true") != std::string::npos && stats[1].find("\"storeEvents\":0") == std::string::npos);
+        // Step 2: the log on disk is `canvas-events-1`: a header, then one event per line that parses, as many as the store made.
+        CHECK(eventsFile[0].empty() && !eventsFile[1].empty());
+        {
+            std::istringstream in(eventsFile[1]);
+            std::string line;
+            std::getline(in, line);
+            CHECK(line.find("\"schema\":\"canvas-events-1\"") != std::string::npos);
+            std::size_t events = 0;
+            bool allParse = true;
+            while (std::getline(in, line)) { ++events; if (!sub0canvas::parseEvent(line)) allParse = false; }
+            CHECK(allParse && events > 0);
+            CHECK(stats[1].find("\"storeEvents\":" + std::to_string(events) + ",") != std::string::npos);
+        }
+    }
+    {   // One reply can commit more than once before the canvas is next written to disk: every revision is still kept (the portal reads each one).
+        const fs::path d = workflow("canvas-every-revision");
+        Canvas canvas;
+        canvas.addFile("src/a.cpp", "one\n");
+        CHECK(canvas.replaceText("src/a.cpp", "two\n", "dev").ok);
+        CHECK(canvas.replaceText("src/a.cpp", "three\n", "dev").ok);
+        sub0squad::agent::persistCanvas(canvas, d);
+        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r1"), std::string("one\n"));
+        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r2"), std::string("two\n"));
+        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r3"), std::string("three\n"));
     }
     return finish();
 }

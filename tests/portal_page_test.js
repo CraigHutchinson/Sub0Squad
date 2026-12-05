@@ -83,7 +83,7 @@ sandbox.getSelection = () => ({ isCollapsed: true, toString: () => '' });
 vm.createContext(sandbox);
 
 // The script, plus one line that hands its own functions to this test (its top-level `const`s are not properties of the global object).
-const source = fs.readFileSync(scriptPath, 'utf8') + '\n;globalThis.__page = { render, openDrawer, tickState, tickLive, loadPkg, loadPlan, setView, tickCanvas, openFile, loadFile, setFollow };\n';
+const source = fs.readFileSync(scriptPath, 'utf8') + '\n;globalThis.__page = { render, openDrawer, tickState, tickLive, loadPkg, loadPlan, loadOrch, setView, tickCanvas, openFile, loadFile, setFollow };\n';
 try {
   vm.runInContext(source, sandbox, { filename: 'portal.js' });
 } catch (err) {
@@ -119,6 +119,14 @@ const shown = () => all.map((e) => e.innerHTML + '\n' + e.textContent).join('\n'
   page = shown();
   check(page.includes('repaired by the harness, outside the ladder'), 'the healed panel names the mend');
 
+  // The orchestration layer (backbone phase 3): when the daemon wrote one, a node's panel shows its entry; with none, the panel says nothing of it.
+  check(!byId.get('dC').innerHTML.includes('Orchestration layer'), 'no orchestration layer, no line about it');
+  answers['/api/orchestration'] = JSON.stringify({ present: true, items: [{ key: 'dev-engine', kind: 'status', title: 'dev-engine: engine', detail: 'status accepted; attempts 2; tier local' }] });
+  try { await sandbox.__page.loadOrch(true); } catch (err) { check(false, 'loading the orchestration layer threw: ' + err); }
+  for (let i = 0; i < 20; ++i) await new Promise((resolve) => setImmediate(resolve));
+  try { sandbox.__page.openDrawer({ type: 'node', key: 'dev-engine' }); } catch (err) { check(false, 'reopening the node panel threw: ' + err); }
+  check(byId.get('dC').innerHTML.includes('Orchestration layer') && byId.get('dC').innerHTML.includes('status accepted; attempts 2; tier local'), 'the node panel shows its orchestration entry');
+
   // The planning card: the layers before any item, from planner.json and the files the planner leaves (a repaired plan, a mend, a refused turn, the lint).
   answers['/api/files'] = JSON.stringify({ sandbox: '/x', deliverables: null, files: ['plan.json', 'planner.json', 'planner/prose.md', 'planner/conversation.md', 'planner/turn-1.txt', 'planner/turn-2.txt', 'planner/doc/turn-1/plan.json'].map((p) => ({ p, s: 10 })) });
   answers['/api/file'] = JSON.stringify({ schema: 'planner-1', request: 'r', valid: true, turns: 2, problems: [['the plan is refused: <b>not markup</b> bad bracket'], []], kinds: ['plan', 'edit'],
@@ -141,10 +149,10 @@ const shown = () => all.map((e) => e.innerHTML + '\n' + e.textContent).join('\n'
   // The canvas view: the newest attempt of the running item, its file at the latest revision, the lines that revision changed marked, the log newest
   // first, the turn in flight, and text from the document escaped.
   const dir = 'items/dev-app/attempt-2';
-  answers['/api/files'] = JSON.stringify({ sandbox: '/x', deliverables: null, files: ['items/dev-app/attempt-1/canvas.json', dir + '/canvas.json', dir + '/canvas/src_main.cpp.r1', dir + '/canvas/src_main.cpp.r2', dir + '/conversation.md'].map((p) => ({ p, s: 10 })) });
+  answers['/api/files'] = JSON.stringify({ sandbox: '/x', deliverables: null, files: ['items/dev-app/attempt-1/canvas.json', dir + '/canvas.json', dir + '/canvas/src%2Fmain.cpp.r1', dir + '/canvas/src%2Fmain.cpp.r2', dir + '/conversation.md'].map((p) => ({ p, s: 10 })) });
   fileAnswers[dir + '/canvas.json'] = JSON.stringify({ files: { 'src/main.cpp': 2 }, log: [{ path: 'src/main.cpp', by: 'harness', revision: 2, base: 1, from: 1, to: 3, delta: 1 }] });   // a whole-file replacement
-  fileAnswers[dir + '/canvas/src_main.cpp.r1'] = ['int main()', '{', '}', ''].join('\n');
-  fileAnswers[dir + '/canvas/src_main.cpp.r2'] = ['int main()', '{', '    return 0; // <b>not markup</b>', '}', ''].join('\n');
+  fileAnswers[dir + '/canvas/src%2Fmain.cpp.r1'] = ['int main()', '{', '}', ''].join('\n');
+  fileAnswers[dir + '/canvas/src%2Fmain.cpp.r2'] = ['int main()', '{', '    return 0; // <b>not markup</b>', '}', ''].join('\n');
   fileAnswers[dir + '/live.txt'] = 'streaming the next edit';
   const running = JSON.parse(stateText);
   running.workflows.workflows[running.workflows.workflows.length - 1].items.find((i) => i.id === 'dev-app').status = 'running';

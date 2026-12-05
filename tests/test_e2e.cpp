@@ -2,14 +2,34 @@
 // jobs running and the next daemon adopts them; status reports progress without parsing logs. Then the daemon's edges: a hung daemon is a clear
 // error within the reply timeout, --exit-with ends a daemon with the process it serves, and a deep home's moved socket name is removed or cleared.
 #include "e2e.hpp"
+#include <fstream>
+#include "fake_engine.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/ipc.hpp"
 
 using namespace e2e;
 
-int main(int, char** argv)
+void checkReportedSlot(const std::string& exe)
+{
+    fake::Engine engine(std::vector<fake::Reply>{}, 1);
+    Squad sq(exe, "reported-slot");
+    sq.startDaemon(4);
+    const std::string resource = "http://127.0.0.1:" + std::to_string(engine.port()) + "/v1=4";
+    const auto first = sq.submitWorker("slot-a", {"--steps", "30", "--step-ms", "100"}, {"--lease", resource});
+    const auto second = sq.submitWorker("slot-b", {"--steps", "30", "--step-ms", "100"}, {"--lease", resource});
+    CHECK(sq.waitState(first, "running"));
+    CHECK(sq.statusField(second, "state") == "queued");
+    CHECK(sq.waitState(first, "succeeded"));
+    CHECK(sq.waitState(second, "succeeded"));
+}
+
+int main(int argc, char** argv)
 {
     const std::string exe = argv[1];
+    if (argc > 2 && std::string{argv[2]} == "--reported-slot-only") {
+        checkReportedSlot(exe);
+        return finish();
+    }
 
     { // Gate: cancel leaves no child (worker + stubborn server + setsid escapee), released, cancelled not failed. Repeated.
         Squad sq(exe, "cancel");
@@ -181,6 +201,7 @@ int main(int, char** argv)
         CHECK(peak == 2);
         for (const auto& id : ids) CHECK(sq.waitState(id, "succeeded"));
     }
+    checkReportedSlot(exe);
     if (std::filesystem::exists("/proc/self/oom_score_adj")) { // OOM priority (Linux): jobs run with oom_score_adj 600 and servers 900, so the kernel's last resort takes them before the owner's session.
         Squad sq(exe, "oomadj");
         sq.startDaemon();
@@ -317,6 +338,53 @@ int main(int, char** argv)
             CHECK(!present());
         }
         sub0platform::setEnvironment("SUB0SQUAD_HOME", sq.home().string());
+    }
+    { // GW7c: `down` ends every job it started (worker, its server and any escapee) and says which; a job used to survive it, holding the engine and the build.
+        Squad sq(exe, "down");
+        sq.startDaemon();
+        const std::string id = sq.submitWorker("dn", {"--steps", "10000", "--step-ms", "20", "--server", "--escape"}, {"--grace", "1"});
+        for (int i = 0; i < 500 && pidsByTag("dn").size() < 3; ++i) sleepMs(10);
+        CHECK(pidsByTag("dn").size() >= 3);
+        // GW7d: `preflight` refuses while a job runs, naming it; with nothing running it says so.
+        const Result busy = sq.cli({"preflight"}, true);
+        CHECK_EQ(busy.exitCode, 1);
+        CHECK(busy.out.find("this state directory is busy") != std::string::npos && busy.out.find(id) != std::string::npos);
+        const Result d = sq.cli({"down"});
+        CHECK_EQ(d.exitCode, 0);
+        CHECK(d.out.find("jobs ended: " + id) != std::string::npos);
+        CHECK(d.out.find("daemon: stopped") != std::string::npos);
+        for (int i = 0; i < 300 && !pidsByTag("dn").empty(); ++i) sleepMs(10);
+        CHECK(pidsByTag("dn").empty());   // none survives
+        // Nothing running: it says so and still stops.
+        sq.startDaemon();
+        const Result none = sq.cli({"down"});
+        CHECK_EQ(none.exitCode, 0);
+        CHECK(none.out.find("jobs ended: none") != std::string::npos);
+        sq.startDaemon();
+        const Result idle = sq.cli({"preflight"}, true);
+        CHECK(idle.out.find("no workflow or job is running") != std::string::npos && idle.out.find("this state directory is busy") == std::string::npos);
+    }
+    {   // GW7d: a process holds the daemon's lock but nothing answers (a hung daemon): preflight says so and refuses
+        Squad sq(exe, "hunglock");
+        const auto lockFile = sq.home() / "run" / "daemon.lock";
+        std::filesystem::create_directories(lockFile.parent_path());
+        auto held = sub0platform::FileLock::tryExclusive(lockFile);
+        CHECK(held.has_value() && held->has_value());
+        const Result r = sq.cli({"preflight"}, true);
+        CHECK_EQ(r.exitCode, 1);
+        CHECK(r.out.find("does not answer: it is hung") != std::string::npos);
+        held->reset();   // released: the same state directory is free again
+        CHECK(sq.cli({"preflight"}, true).out.find("no daemon holds") != std::string::npos);
+    }
+    {   // GW7d: another state directory next to this one with a live daemon is named by preflight (a note); a record of a dead process is not
+        Squad sq(exe, "siblings");
+        const auto sibling = sq.home().parent_path() / "s0q-sibling-live";
+        std::filesystem::create_directories(sibling / "state");
+        { std::ofstream f(sibling / "state" / "run-info.json"); f << "{\"schema\":\"run-info-1\",\"pid\":" << sub0platform::currentProcess() << "}"; }
+        CHECK(sq.cli({"preflight"}, true).out.find("s0q-sibling-live") != std::string::npos);
+        { std::ofstream f(sibling / "state" / "run-info.json"); f << "{\"schema\":\"run-info-1\",\"pid\":999999999}"; }
+        CHECK(sq.cli({"preflight"}, true).out.find("s0q-sibling-live") == std::string::npos);   // by name: tests running alongside have live daemons of their own
+        std::filesystem::remove_all(sibling);
     }
     return finish();
 }
