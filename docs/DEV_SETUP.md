@@ -130,6 +130,18 @@ Who may start it: [STATUS.md](STATUS.md) section 6.
 Other settings the owner gave, as `--max-context` / `--parallel`: 24576 / 6, 49152 / 2, 98304 / 1. Inkling uses a shared KV pool, so `--parallel` is the maximum concurrent requests, not a fixed slot count; the server can use 1 through that cap. `--max-context` is the per-conversation limit. Both values are set when the model loads. Measured 2026-12-02 on the 8 GB
 development GPU at 32768 / 4: 6.9 GB of video memory; 600-token replies at 37 tokens/s alone and 49 tokens/s across four at once. 24576 / 6 has not been benchmarked. Changing either setting requires restarting the server. Run a request with the scripts above, which read the active context and concurrency cap from the server.
 
+## Machine-wide leases for submitted jobs
+
+Use `sub0squad submit --machine-lease exclusive -- <command> [args...]` for a job that needs the machine to
+itself and relies on Squad to acquire the lease. Submit a command that acquires its own machine lease
+without the option. Use `shared` for work that may overlap other shared holders but must yield to exclusive timing.
+A JSON job specification can set `"machineLease": "exclusive"` or `"shared"`. Jobs opt in individually.
+
+The shim acquires the [ADR 0005 lease](https://github.com/CraigHutchinson/.github/blob/main/docs/decisions/0005-machine-scheduling.md)
+before starting the process and holds it while teardown runs. Check the exit record for surviving processes when
+teardown could not be verified. A busy lease fails the job at startup and reports the holder in the job's standard-error
+log. Resubmitting after the holder exits retries admission.
+
 ## Tests and benchmarks
 
 ```sh

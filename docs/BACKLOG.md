@@ -599,7 +599,7 @@ Found by looking at their `main` branches; the causes are not investigated.
 * **Sub0LlmEngine** CI has failed since at least 2026-11-24, on every leg, at "C++ fixtures match the reference". Fix or record it there before the squad takes
   its engine control from that repository.
 * **Sub0Pub** CI on `main` fails (2026-11-23 merge): instruction budgets and the collapse-evidence jobs. The squad builds on it.
-* Waiting: draft pull request 15 here (machine lease, 2026-11-27); Sub0Platform's `docs/platform-agent-summary` branch, one commit not merged.
+* Waiting: Sub0Platform's `docs/platform-agent-summary` branch, one commit not merged.
 
 ## Later
 
