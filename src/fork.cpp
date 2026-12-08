@@ -78,22 +78,22 @@ bool namesWord(const std::string& text, const std::string& word)
 std::string leaf(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
 std::string trimmed(const std::string& l) { const auto a = l.find_first_not_of(" \t"); return a == std::string::npos ? std::string{} : l.substr(a, l.find_last_not_of(" \t") - a + 1); }
 
-/// The uniquely named region, with exact names taking precedence over qualified suffixes.
-const FoldRegion* regionOf(const std::vector<FoldRegion>& regions, const std::string& symbol)
+/// The uniquely named function of `outline`, by the rule a SYMBOL edit uses (the library's `symbolTargets`).
+const OutlineNode* functionOf(const Outline& outline, const std::string& path, const std::string& symbol)
 {
-    const auto matches = matchingFoldRegions(regions, symbol);
-    return matches.size() == 1 ? matches.front() : nullptr;
+    const auto matches = symbolTargets(outline, path, symbol);
+    return matches.size() == 1 ? matches.front().node : nullptr;
 }
 
 /// The lines of the region `symbol` names in `text` ("" when there is none).
 std::string functionText(const std::string& text, const std::string& path, const std::string& symbol)
 {
-    const auto regions = foldRegionsFor(path, text, true);
-    const FoldRegion* r = regionOf(regions, symbol);
+    const auto outline = symbolOutline(path, text);
+    const OutlineNode* r = functionOf(outline, path, symbol);
     if (!r) return {};
     const auto v = linesOf(text);
     std::string fn;
-    for (int k = r->first; k <= r->bodyTo && k <= static_cast<int>(v.size()); ++k) fn += v[static_cast<std::size_t>(k) - 1] + "\n";
+    for (int k = r->nameLine; k <= r->bodyTo && k <= static_cast<int>(v.size()); ++k) fn += v[static_cast<std::size_t>(k) - 1] + "\n";
     return fn;
 }
 
@@ -177,7 +177,7 @@ std::string applySectionSignature(const std::string& textIn, const std::string& 
 {
     std::string text = textIn;
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) text.pop_back();
-    if (isPythonPath(path)) {
+    if (pythonFile(path)) {
         const auto v = linesOf(text);
         // The model's own `def` line, when it wrote one: everything up to the line that ends it is replaced by the skeleton's declaration, and the body
         // is moved to the skeleton's indentation.
@@ -296,7 +296,7 @@ std::string failingTestSources(const std::string& gateText, const std::vector<st
     for (const auto& name : names) {
         for (const auto& [path, text] : testFiles) {
             const auto v = linesOf(text);
-            const bool python = isPythonPath(path);
+            const bool python = pythonFile(path);
             for (std::size_t i = 0; i < v.size(); ++i) {
                 const std::string t = trimmed(v[i]);
                 const bool head = namesWord(v[i], name) && (python ? t.rfind("def ", 0) == 0 : (t.rfind("TEST", 0) == 0 || t.rfind("test(", 0) == 0 || t.rfind("it(", 0) == 0 || t.find("void ") != std::string::npos));
@@ -497,8 +497,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
         ForkSection s;
         s.name = name; s.file = path; s.symbol = name; s.brief = brief;
         const auto v = linesOf(canvas.text(path));
-        const auto regions = foldRegionsFor(path, canvas.text(path), true);
-        if (const FoldRegion* r = regionOf(regions, name)) { const std::string& decl = v[static_cast<std::size_t>(r->first) - 1]; s.indent = decl.substr(0, decl.find_first_not_of(" \t")); s.signature = declarationOfLine(decl); s.symbol = r->name; }
+        const auto outline = symbolOutline(path, canvas.text(path));
+        if (const OutlineNode* r = functionOf(outline, path, name)) { const std::string& decl = v[static_cast<std::size_t>(r->nameLine) - 1]; s.indent = decl.substr(0, decl.find_first_not_of(" \t")); s.signature = declarationOfLine(decl); s.symbol = r->qualifiedName; }
         while (!s.signature.empty() && (s.signature.back() == '{' || s.signature.back() == ':' || s.signature.back() == ' ')) s.signature.pop_back();
         res.sections.erase(std::remove_if(res.sections.begin(), res.sections.end(), [&](const ForkSection& e) { return e.file == path && (e.symbol == s.symbol || e.name == name); }), res.sections.end());
         res.sections.push_back(std::move(s));
@@ -559,7 +559,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 break;
             }
         }
-        if (!restored.empty() && !isPythonPath(path)) {   // they may call each other in any order: their prototypes come back first, as the skeleton had them
+        if (!restored.empty() && !pythonFile(path)) {   // they may call each other in any order: their prototypes come back first, as the skeleton had them
             std::string prototypes;
             for (const auto& fn : restored) { const std::string first = fn.substr(0, fn.find('\n')); if (!first.empty() && first[0] != ' ' && first[0] != '\t') prototypes += trimmed(first) + ";\n"; }
             if (!prototypes.empty()) restored.insert(restored.begin(), prototypes);
@@ -720,10 +720,14 @@ ForkResult runCanvasFork(const ForkOptions& o)
         return false;
     };
     const auto sectionAt = [&](const std::string& file, int line) -> ForkSection* {
-        const auto regions = foldRegionsFor(file, canvas.text(file), true);
-        for (const auto& r : regions) {
+        const auto outline = symbolOutline(file, canvas.text(file));
+        for (const auto& r : foldRegionsOf(outline, true)) {
             if (line < r.first || line > r.bodyTo) continue;
-            for (auto& s : res.sections) if (s.file == file && !s.removed && regionOf(regions, s.symbol) == &r) return &s;
+            for (auto& s : res.sections) {
+                if (s.file != file || s.removed) continue;
+                const OutlineNode* own = functionOf(outline, file, s.symbol);
+                if (own && own->nameLine == r.first && own->bodyTo == r.bodyTo) return &s;
+            }
         }
         return nullptr;
     };
@@ -806,8 +810,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     const auto found = compileFindings(bad, s.file);
                     std::string mine;
                     int from = 0, to = 0;
-                    const auto scratchRegions = foldRegionsFor(s.file, scratch.text(s.file), true);
-                    if (const FoldRegion* reg = regionOf(scratchRegions, s.symbol)) { from = reg->first; to = reg->bodyTo; }
+                    const auto scratchOutline = symbolOutline(s.file, scratch.text(s.file));
+                    if (const OutlineNode* own = functionOf(scratchOutline, s.file, s.symbol)) { from = own->nameLine; to = own->bodyTo; }
                     for (const auto& f : found) if (f.line >= from && f.line <= to) mine += f.text;
                     const bool blocked = !bad.empty() && (found.empty() || !mine.empty() || from == 0);
                     if (blocked) {

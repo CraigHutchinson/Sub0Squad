@@ -14,12 +14,12 @@ using namespace bench;
 /// The text of the function `name` in `text` (signature to last body line).
 static std::string functionText(const std::string& text, const std::string& name)
 {
-    const auto regions = foldRegionsFor("case.py", text, true);
-    const auto matches = matchingFoldRegions(regions, name);
+    const auto outline = symbolOutline("case.py", text);
+    const auto matches = symbolTargets(outline, "case.py", name);
     if (matches.size() != 1) return {};
     const auto v = lines(text);
     std::string out;
-    for (int k = matches.front()->first; k <= matches.front()->bodyTo; ++k) out += v[static_cast<std::size_t>(k) - 1] + "\n";
+    for (int k = matches.front().node->nameLine; k <= matches.front().node->bodyTo; ++k) out += v[static_cast<std::size_t>(k) - 1] + "\n";
     return out;
 }
 static std::vector<std::string> canvasArgs(const fs::path& d, const fake::Engine& e, int attempt, int repairTurns) { return agentArgs(d, e, attempt, repairTurns, {"--executor", "canvas"}); }

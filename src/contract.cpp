@@ -119,7 +119,7 @@ std::string declarationOfLine(std::string line)
 std::vector<ContractFunction> contractFunctions(const std::string& path, const std::string& stubText, const std::vector<std::string>& headers)
 {
     std::vector<ContractFunction> out;
-    const bool python = isPythonPath(path);
+    const bool python = pythonFile(path);
     const auto v = linesOf(stubText);
     for (const auto& r : foldRegionsFor(path, stubText, true)) {
         if (r.name.empty() || r.first < 1 || static_cast<std::size_t>(r.first) > v.size()) continue;
@@ -146,7 +146,7 @@ std::vector<ContractFunction> contractFunctions(const std::string& path, const s
 std::string withContractDeclarations(const std::string& declared, const std::string& path, const std::vector<ContractFunction>& contract)
 {
     auto v = linesOf(declared);
-    const bool python = isPythonPath(path);
+    const bool python = pythonFile(path);
     std::vector<std::string> written;   // functions the skeleton writes out itself, body and all: they are defined, and stay as written
     for (const auto& r : foldRegionsFor(path, declared, true)) if (!r.name.empty()) written.push_back(leaf(r.name));
     for (const auto& f : contract) {
@@ -178,7 +178,7 @@ std::vector<ContractFunction> undefinedContract(const std::string& text, const s
 
 std::string withStubFunction(const std::string& text, const std::string& path, const std::string& signature, const std::string& scope, const std::vector<std::string>& functions)
 {
-    const bool python = isPythonPath(path);
+    const bool python = pythonFile(path);
     auto v = linesOf(text);
     const std::size_t at = insertionLine(v, scope, python);
     const bool inScope = at < v.size();
