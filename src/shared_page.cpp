@@ -22,6 +22,7 @@ namespace fs = std::filesystem;
 using namespace sub0canvas;
 
 constexpr const char* kPage = "page";
+constexpr const char* kPageSource = "page.js";   // the language the page is read as: the library reads no code in a file whose name says nothing
 constexpr const char* kClaims = "claims.ndjson";
 
 /// The claim store replayed from the directory, held with its lock: what it emits is appended to the file.
@@ -106,8 +107,8 @@ std::optional<RegionOwner> ownerOfFunction(const fs::path& dir, const std::strin
     auto held = open(dir, "reader");
     if (!held) return std::nullopt;
     const std::string text = sharedPageText(dir);
-    const auto declared = text.contains("@@ ") ? expandSkeleton(text, "page.js") : Skeleton{};
-    const Outline outline = markerOutline(kPage, declared.text.empty() ? text : declared.text);
+    const auto declared = text.contains("@@ ") ? expandSkeleton(text, kPageSource) : Skeleton{};
+    const Outline outline = markerOutline(kPageSource, declared.text.empty() ? text : declared.text);
     std::vector<std::string> parents, around;
     std::size_t matches = 0;
     const auto locate = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {

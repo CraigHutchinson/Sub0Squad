@@ -41,11 +41,13 @@ inline std::string defective() { return sub0squad::findHarness("py-unittest")->m
 inline std::string skeletonOf(const std::string& ref, const std::vector<std::string>& names, std::map<std::string, std::string>& functions, bool python = true)
 {
     auto v = lines(ref);
-    const auto regions = sub0squad::foldRegionsFor(python ? "case.py" : "case.cpp", ref, true);
+    const std::string path = python ? "case.py" : "case.cpp";
+    const auto outline = sub0squad::symbolOutline(path, ref);
+    const auto regions = sub0squad::foldRegionsOf(outline, true);
     std::map<int, std::string> selected;
     for (const auto& name : names) {
-        const auto matches = sub0squad::matchingFoldRegions(regions, name);
-        if (matches.size() == 1) selected.try_emplace(matches.front()->first, name);
+        const auto matches = sub0squad::symbolTargets(outline, path, name);
+        if (matches.size() == 1) selected.try_emplace(matches.front().node->nameLine, name);
     }
     for (auto r = regions.rbegin(); r != regions.rend(); ++r) {   // bottom up, so earlier line numbers stay valid
         const auto name = selected.find(r->first);
@@ -65,11 +67,11 @@ inline std::string skeletonOf(const std::string& ref, const std::vector<std::str
     return out;
 }
 inline std::string skeletonBlock(const std::string& path, const std::string& declared) { return "=== SKELETON: " + path + " ===\n" + declared + "=== END SKELETON ===\n"; }
-/// The names of the functions of `ref` worth a section of their own (four lines or more, not a constructor).
+/// The names of the functions of `ref` worth a section of their own (four lines or more, not a constructor); a C++ function by its last name.
 inline std::vector<std::string> sectionNames(const std::string& ref, bool python = true)
 {
     std::vector<std::string> names;
-    for (const auto& r : sub0squad::foldRegionsFor(python ? "case.py" : "case.cpp", ref, true)) if (!r.name.empty() && r.name.rfind("__", 0) != 0 && r.bodyTo - r.first >= 3) names.push_back(r.name);
+    for (const auto& r : sub0squad::foldRegionsFor(python ? "case.py" : "case.cpp", ref, true)) if (!r.name.empty() && r.name.rfind("__", 0) != 0 && r.bodyTo - r.first >= 3) names.push_back(r.name.substr(r.name.rfind(':') + 1));   // npos + 1 is the whole name
     return names;
 }
 

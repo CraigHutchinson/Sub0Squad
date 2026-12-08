@@ -315,7 +315,7 @@ int runCanvasAttempt(const AttemptContext& a)
     // A file cut off part way (its braces still open at its end: T0 half-written, 2026-11-18, 3/3 first attempt before the edits-first scope, 0/3
     // after it: the completion stopped as a big edit over and over). It is named as cut off, with the form that finishes it (the A/B of 2026-11-18 on
     // the 35B, 5 runs an arm: the hint 2/5 in 4-7 turns; treating it as a stub 0/5; lifting the edit size limits 0/5; neither 4/19).
-    const auto cutOff = [&](const std::string& path, const std::string& text) { return !isPythonPath(path) && endsInsideBlock(text); };
+    const auto cutOff = [&](const std::string& path, const std::string& text) { return endsInsideBlock(path, text); };
     const auto starting = startingFiles(harness, *a.plan);
     const auto isStub = [&](const std::string& path, const std::string& text) {   // the stub a workspace starts with (the harness's or the plan's), or a skeleton's `not implemented` bodies
         if (text.find("not implemented") != std::string::npos) return true;

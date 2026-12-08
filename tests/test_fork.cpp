@@ -24,7 +24,7 @@ static std::string ownerOf(const fake::Request& rq)
     const auto sym = ask.rfind(" SYMBOL ");   // a retry names the function in the block it asks for
     std::string owner = own != std::string::npos ? ask.substr(own + 9, ask.find('`', own + 9) - own - 9)
         : sym == std::string::npos ? std::string{} : ask.substr(sym + 8, ask.find(' ', sym + 8) - sym - 8);
-    if (const auto dot = owner.rfind('.'); dot != owner.npos) owner.erase(0, dot + 1);
+    if (const auto dot = owner.find_last_of(".:"); dot != owner.npos) owner.erase(0, dot + 1);
     return owner;
 }
 static std::string edit(const std::string& name, const std::string& text) { return std::string{"=== EDIT: "} + kFile + " SYMBOL " + name + " ===\n" + text + "=== END EDIT ===\n"; }
@@ -296,7 +296,7 @@ int main()
             if (r.last().find("nothing_declared_anywhere") != std::string::npos && r.last().find("Your function as you wrote it, with the line numbers the errors use:") != std::string::npos && r.last().find("|         return nothing_declared_anywhere;") != std::string::npos) sawOwnText = true;
             if (ownerOf(r) == "term" && r.last().find("Your earlier reply was refused") != std::string::npos) sawRewrite = true;
             // the late finding goes to its owner, and only to its owner, with only its own error
-            if (r.last().find("these errors are inside YOUR function `unary`") != std::string::npos) {
+            if (r.last().find("these errors are inside YOUR function") != std::string::npos && ownerOf(r) == "unary") {
                 sawRouted = true;
                 CHECK(r.last().find("control reaches end of non-void function") != std::string::npos || r.last().find("does not return a value") != std::string::npos);
                 CHECK(r.last().find("defined but not used") == std::string::npos);                                  // the uncalled helper is not its business
@@ -367,7 +367,7 @@ int main()
         {
             const auto v = lines(cref);
             int from = 0, to = 0;
-            for (const auto& r : foldRegionsFor("case.cpp", cref, true)) if (r.name == "evaluate") { from = r.first; to = r.bodyTo; }
+            for (const auto& r : foldRegionsFor("case.cpp", cref, true)) if (r.name == "calc::evaluate") { from = r.first; to = r.bodyTo; }
             CHECK(from > 0);
             for (int k = 1; k <= static_cast<int>(v.size()); ++k) (k >= from && k <= to ? evaluateText : withoutEvaluate) += v[static_cast<std::size_t>(k) - 1] + "\n";
         }

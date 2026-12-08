@@ -343,6 +343,14 @@ The queue, with hypotheses, arms, measures and commands, is [EXPERIMENTS.md](EXP
 6. **E7 to E10**: the executor comparison (decides the default executor), the decode curve against concurrency, a spec-check first turn, the clean-slate
    campaign of 20 seeds (the number the project is judged by).
 
+## Broken by Sub0Canvas's qualified names: three full-tier tests (2026-12-08)
+
+`test_heal`, `test_nearpass` and `test_thrash` fail against Sub0Canvas `main`; the smoke tier CI runs does not show it. Sub0Canvas reads C and C++ with
+tree-sitter, so a function's symbol is qualified (`calc::evaluate`, `calc::Parser::term`) where the squad's fork records and the shared fake
+(`tests/calculator_fake.hpp`) expect `evaluate` or `Parser::term`. Decide what a section's name and symbol are, then update the checks. Sub0Canvas's
+[INTEGRATION.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/INTEGRATION.md) lists the changes; expect more of its newer behaviour
+(language decided from content, names and `SYMBOL` rules) to need picking up.
+
 ## Open from the groundwork and reviews
 
 - GW26 items 4 and 5; GW9's neutral snapshot and client floor; GW12 L2 and L3 and the faulted daemon runs; GW13 (retry, then pause: to build); GW5's pack-class
