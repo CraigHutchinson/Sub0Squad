@@ -232,7 +232,7 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(test_agent_sandbox PROPERTIES
       ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_MCP=${_s0c_mcp}"
       TIMEOUT 120)
-    add_test(NAME test_agent_multi_sandbox COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/multi_agent_harness.py selftest)
+    add_test(NAME test_agent_multi_sandbox COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/multi_agent_harness.py selftest --tier full)
     set_tests_properties(test_agent_multi_sandbox PROPERTIES
       ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_MCP=${_s0c_mcp}"
       TIMEOUT 120)

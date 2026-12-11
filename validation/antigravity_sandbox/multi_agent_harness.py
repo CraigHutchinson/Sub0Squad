@@ -272,24 +272,15 @@ def _run_concurrent_edits(mcp_py: Path, sb: Path, jobs: list[tuple[str, str, str
     assert not errors, f"concurrent edit errors: {errors}"
 
 
-def selftest() -> int:
+def selftest(tier: str = "smoke") -> int:
     mcp_py = find_sub0canvas_mcp()
     assert mcp_py is not None, "sub0canvas_mcp.py not found"
+    single_only = tier in ("smoke", "single-file")
 
     with tempfile.TemporaryDirectory(prefix="s0q-multi-selftest-") as tmp:
         tmp_path = Path(tmp)
-        sb_multi = setup_sandbox(tmp_path / "multi", "multi-file")
         sb_single = setup_sandbox(tmp_path / "single", "single-file")
 
-        _run_concurrent_edits(
-            mcp_py,
-            sb_multi,
-            [
-                ("part_normalize.py", "normalize_records", REF_NORMALIZE),
-                ("part_stats.py", "compute_stats", REF_STATS),
-                ("part_render.py", "render_report", REF_RENDER),
-            ],
-        )
         _run_concurrent_edits(
             mcp_py,
             sb_single,
@@ -299,11 +290,23 @@ def selftest() -> int:
                 ("pipeline.py", "render_report", REF_RENDER),
             ],
         )
-
-        ok_a, v_a = verify_sandbox(sb_multi)
         ok_b, v_b = verify_sandbox(sb_single)
-        assert ok_a and ok_b, f"verify failed: A={v_a} B={v_b}"
-        assert v_a["reportOutput"] == v_b["reportOutput"] and v_a["reportOutput"] is not None
+        assert ok_b, f"single-file verify failed: B={v_b}"
+
+        if not single_only:
+            sb_multi = setup_sandbox(tmp_path / "multi", "multi-file")
+            _run_concurrent_edits(
+                mcp_py,
+                sb_multi,
+                [
+                    ("part_normalize.py", "normalize_records", REF_NORMALIZE),
+                    ("part_stats.py", "compute_stats", REF_STATS),
+                    ("part_render.py", "render_report", REF_RENDER),
+                ],
+            )
+            ok_a, v_a = verify_sandbox(sb_multi)
+            assert ok_a, f"multi-file verify failed: A={v_a}"
+            assert v_a["reportOutput"] == v_b["reportOutput"] and v_a["reportOutput"] is not None
 
         # Tamper guard
         (sb_single / "test_pipeline.py").write_text("# tampered\n", encoding="utf-8")
@@ -317,18 +320,25 @@ def selftest() -> int:
     import shootout
 
     assert shootout.replay() == 0, "shootout failure=>pass replay failed"
-    assert ledger_harness.selftest() == 0, "ledger Scenario 2 selftest failed"
-    head_md = shootout.render_summary("headline")
-    full_md = shootout.render_summary("full")
-    assert "Control A" in head_md and "Scenario 2" in head_md and "Canvas-B-R4" in full_md, "shootout summary table generation incomplete"
-    assert "Model × Runner" in full_md and "vscode-vsix" in full_md, "shootout model compatibility matrix missing"
-    charts_head = shootout.render_charts("headline")
-    charts_full = shootout.render_charts("full")
-    assert "```mermaid" in charts_head and "xychart-beta" in charts_head, "headline mermaid charts missing"
-    assert "195.7" in charts_head and "16.0" in charts_head, "Scenario 2 chart series incomplete"
-    assert "```mermaid" in charts_full and "Failed MCP Calls" in charts_full and "R0" in charts_full, "Scenario 1 progression charts incomplete"
+    assert ledger_harness.selftest(single_file_only=single_only) == 0, "ledger Scenario 2 selftest failed"
 
-    print("SELFTEST OK: Scenario 1, Scenario 2 (Order Ledger), summary tables, and failure=>pass replay all passed.")
+    smoke_plan = shootout.plan_shootout("smoke")
+    full_plan = shootout.plan_shootout("full")
+    assert smoke_plan["estimatedWorkers"] == 3 and smoke_plan["modeScope"] == ["single-file"], smoke_plan
+    assert full_plan["armCount"] == 8 and full_plan["estimatedWorkers"] == 24, full_plan
+
+    head_md = shootout.render_summary("headline")
+    charts_head = shootout.render_charts("headline")
+    assert "Control A" in head_md and "Scenario 2" in head_md, "shootout headline summary incomplete"
+    assert "```mermaid" in charts_head and "xychart-beta" in charts_head and "195.7" in charts_head and "16.0" in charts_head, "headline mermaid charts incomplete"
+
+    if tier == "full":
+        full_md = shootout.render_summary("full")
+        charts_full = shootout.render_charts("full")
+        assert "Canvas-B-R4" in full_md and "Model × Runner" in full_md and "vscode-vsix" in full_md, "full shootout table/matrix incomplete"
+        assert "Failed MCP Calls" in charts_full and "R0" in charts_full, "Scenario 1 progression charts incomplete"
+
+    print(f"SELFTEST OK (tier={tier}): Scenario 1, Scenario 2 (Order Ledger), shootout planner/charts, and failure=>pass replay all passed.")
     return 0
 
 
@@ -343,7 +353,8 @@ def main() -> int:
     p_verify = sub.add_parser("verify")
     p_verify.add_argument("sandbox_dir")
 
-    sub.add_parser("selftest")
+    p_self = sub.add_parser("selftest")
+    p_self.add_argument("--tier", choices=["smoke", "single-file", "full"], default="smoke")
 
     args = parser.parse_args()
     if args.cmd == "setup":
@@ -358,7 +369,7 @@ def main() -> int:
             print(verdict["testOutput"])
             return 1
         return 0
-    return selftest()
+    return selftest(args.tier)
 
 
 if __name__ == "__main__":

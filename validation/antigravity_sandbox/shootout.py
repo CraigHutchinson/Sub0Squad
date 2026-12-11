@@ -45,9 +45,11 @@ def _find_mcp_server() -> Path:
     return mcp_py
 
 
-def replay() -> int:
+def replay(case_filter: str | None = None) -> int:
     """Execute codified Failure => Pass regression vectors against sub0canvas_mcp.py."""
     mcp_py = _find_mcp_server()
+    def _want(tag: str) -> bool:
+        return not case_filter or case_filter.lower() in tag.lower()
     proc = subprocess.Popen(
         [sys.executable, str(mcp_py)],
         stdin=subprocess.PIPE,
@@ -75,8 +77,9 @@ def replay() -> int:
     try:
         init = rpc("initialize", {"protocolVersion": "2024-11-05"})
         # F09: initialize surfaces concise instructions
-        assert "workspaceRoot" in init.get("instructions", ""), init
-        passed_checks += 1
+        if _want("F09-instructions"):
+            assert "workspaceRoot" in init.get("instructions", ""), init
+            passed_checks += 1
 
         with tempfile.TemporaryDirectory(prefix="s0q-replay-") as tmp:
             root = Path(tmp)
@@ -90,143 +93,156 @@ def replay() -> int:
             )
 
             # F01: file#target shorthand passes, and omitted file without # returns actionable JSON hint
-            r_short = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "spec.md#compute_stats"})
-            assert not r_short.get("isError"), r_short
-            assert r_short["structuredContent"]["targetMatched"]
-            r_hint = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "compute_stats"})
-            assert r_hint.get("isError") and "Example:" in r_hint["content"][0]["text"], r_hint
-            passed_checks += 1
+            if _want("F01-shorthand"):
+                r_short = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "spec.md#compute_stats"})
+                assert not r_short.get("isError"), r_short
+                assert r_short["structuredContent"]["targetMatched"]
+                r_hint = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "compute_stats"})
+                assert r_hint.get("isError") and "Example:" in r_hint["content"][0]["text"], r_hint
+                passed_checks += 1
 
             # F02: abs path inside workspaceRoot succeeds; outside path / traversal still blocked
-            r_abs = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": str(spec), "target": "compute_stats"})
-            assert not r_abs.get("isError"), r_abs
-            r_edit_abs = call_tool(
-                "canvas_edit_section",
-                {
-                    "workspaceRoot": str(root),
-                    "file": str(code),
-                    "target": "compute_stats",
-                    "actor": "replay-w1",
-                    "content": "def compute_stats(rows):\n    return {'ok': len(rows)}\n",
-                },
-            )
-            assert not r_edit_abs.get("isError"), r_edit_abs
-            for bad in ({"workspaceRoot": str(root), "file": "/etc/passwd", "target": "x"}, {"workspaceRoot": str(root), "file": "../README.md", "target": "x"}):
-                r_bad = call_tool("canvas_zoom", bad)
-                assert r_bad.get("isError"), f"expected rejection for {bad}"
-            passed_checks += 1
+            if _want("F02-abs-path"):
+                r_abs = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": str(spec), "target": "compute_stats"})
+                assert not r_abs.get("isError"), r_abs
+                r_edit_abs = call_tool(
+                    "canvas_edit_section",
+                    {
+                        "workspaceRoot": str(root),
+                        "file": str(code),
+                        "target": "compute_stats",
+                        "actor": "replay-w1",
+                        "content": "def compute_stats(rows):\n    return {'ok': len(rows)}\n",
+                    },
+                )
+                assert not r_edit_abs.get("isError"), r_edit_abs
+                for bad in ({"workspaceRoot": str(root), "file": "/etc/passwd", "target": "x"}, {"workspaceRoot": str(root), "file": "../README.md", "target": "x"}):
+                    r_bad = call_tool("canvas_zoom", bad)
+                    assert r_bad.get("isError"), f"expected rejection for {bad}"
+                passed_checks += 1
 
             # F03: missing file reports resolved workspaceRoot & directory entries
-            r_miss = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "missing.py", "target": "compute_stats"})
-            assert r_miss.get("isError") and str(root) in r_miss["content"][0]["text"] and "spec.md" in r_miss["content"][0]["text"], r_miss
-            passed_checks += 1
+            if _want("F03-missing-file"):
+                r_miss = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "missing.py", "target": "compute_stats"})
+                assert r_miss.get("isError") and str(root) in r_miss["content"][0]["text"] and "spec.md" in r_miss["content"][0]["text"], r_miss
+                passed_checks += 1
 
             # F04: filename mistakenly placed in target gives file hint
-            r_fit = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "spec.md"})
-            assert r_fit.get("isError") and "is a file" in r_fit["content"][0]["text"], r_fit
-            passed_checks += 1
+            if _want("F04-file-in-target"):
+                r_fit = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "spec.md"})
+                assert r_fit.get("isError") and "is a file" in r_fit["content"][0]["text"], r_fit
+                passed_checks += 1
 
             # F05: reveal as 2-int list passes
-            r_rev = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "pipeline.py", "reveal": [1, 4]})
-            assert not r_rev.get("isError"), r_rev
-            passed_checks += 1
+            if _want("F05-reveal-list"):
+                r_rev = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "pipeline.py", "reveal": [1, 4]})
+                assert not r_rev.get("isError"), r_rev
+                passed_checks += 1
 
             # F06: level="full" rejected with guidance
-            r_full = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "pipeline.py", "target": "render_report", "level": "full"})
-            assert r_full.get("isError") and "canvas_fold" in r_full["content"][0]["text"], r_full
-            passed_checks += 1
+            if _want("F06-level-full"):
+                r_full = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "pipeline.py", "target": "render_report", "level": "full"})
+                assert r_full.get("isError") and "canvas_fold" in r_full["content"][0]["text"], r_full
+                passed_checks += 1
 
             # F07: dir="." inside gitignored REPO_ROOT/out/runs/ succeeds
-            out_sb.mkdir(parents=True, exist_ok=True)
-            (out_sb / "sample.py").write_text("def f():\n    return 1\n", encoding="utf-8")
-            r_dir = call_tool("canvas_fold", {"workspaceRoot": str(out_sb), "dir": ".", "level": "context"})
-            assert not r_dir.get("isError") and "sample.py" in r_dir["structuredContent"]["rendered"], r_dir
-            passed_checks += 1
+            if _want("F07-dir-dot"):
+                out_sb.mkdir(parents=True, exist_ok=True)
+                (out_sb / "sample.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+                r_dir = call_tool("canvas_fold", {"workspaceRoot": str(out_sb), "dir": ".", "level": "context"})
+                assert not r_dir.get("isError") and "sample.py" in r_dir["structuredContent"]["rendered"], r_dir
+                passed_checks += 1
 
             # F08: batched canvas_fold(files + open + actor) expands both and claims section
-            r_batch = call_tool(
-                "canvas_fold",
-                {
-                    "workspaceRoot": str(root),
-                    "files": ["spec.md", "pipeline.py"],
-                    "open": ["spec.md#compute_stats", "pipeline.py#render_report"],
-                    "level": "context",
-                    "actor": "replay-w2",
-                },
-            )
-            assert not r_batch.get("isError"), r_batch
-            assert "Group by category." in r_batch["structuredContent"]["rendered"]
-            assert "pipeline.py#render_report (replay-w2)" in r_batch["content"][0]["text"]
-            passed_checks += 1
+            if _want("F08-batch-fold"):
+                r_batch = call_tool(
+                    "canvas_fold",
+                    {
+                        "workspaceRoot": str(root),
+                        "files": ["spec.md", "pipeline.py"],
+                        "open": ["spec.md#compute_stats", "pipeline.py#render_report"],
+                        "level": "context",
+                        "actor": "replay-w2",
+                    },
+                )
+                assert not r_batch.get("isError"), r_batch
+                assert "Group by category." in r_batch["structuredContent"]["rendered"]
+                assert "pipeline.py#render_report (replay-w2)" in r_batch["content"][0]["text"]
+                passed_checks += 1
+
             # F11: AST syntax guard rejects malformed Python content AND lines[] array succeeds cleanly
-            r_syn = call_tool(
-                "canvas_edit_section",
-                {
-                    "workspaceRoot": str(root),
-                    "file": "pipeline.py",
-                    "target": "render_report",
-                    "actor": "replay-w2",
-                    "content": "def render_report(stats):\n    return '\n'.join([])\n",
-                },
-            )
-            assert r_syn.get("isError") and "SyntaxError in replacement" in r_syn["content"][0]["text"], r_syn
-            assert "return ''" in code.read_text(encoding="utf-8")
-            r_lines = call_tool(
-                "canvas_edit_section",
-                {
-                    "workspaceRoot": str(root),
-                    "file": "pipeline.py",
-                    "target": "render_report",
-                    "actor": "replay-w2",
-                    "lines": ["def render_report(stats):", "    return 'EMPTY' if not stats else 'OK'"],
-                },
-            )
-            assert not r_lines.get("isError") and "EMPTY" in code.read_text(encoding="utf-8"), r_lines
-            passed_checks += 1
+            if _want("F11-ast-lines"):
+                r_syn = call_tool(
+                    "canvas_edit_section",
+                    {
+                        "workspaceRoot": str(root),
+                        "file": "pipeline.py",
+                        "target": "render_report",
+                        "actor": "replay-w2",
+                        "content": "def render_report(stats):\n    return '\n'.join([])\n",
+                    },
+                )
+                assert r_syn.get("isError") and "SyntaxError in replacement" in r_syn["content"][0]["text"], r_syn
+                assert "return ''" in code.read_text(encoding="utf-8")
+                r_lines = call_tool(
+                    "canvas_edit_section",
+                    {
+                        "workspaceRoot": str(root),
+                        "file": "pipeline.py",
+                        "target": "render_report",
+                        "actor": "replay-w2",
+                        "lines": ["def render_report(stats):", "    return 'EMPTY' if not stats else 'OK'"],
+                    },
+                )
+                assert not r_lines.get("isError") and "EMPTY" in code.read_text(encoding="utf-8"), r_lines
+                passed_checks += 1
 
             # F12: truly unknown fold keys fail fast while harmless TitleCase/path/nested aliases normalize (0.5.3)
-            r_f12 = call_tool("canvas_fold", {"workspaceRoot": str(root), "BogusKey": ["spec.md"]})
-            assert r_f12.get("isError") and "unexpected parameter" in r_f12["content"][0]["text"], r_f12
-            r_alias = call_tool("canvas_fold", {"Arguments": {"WorkspaceRoot": str(root), "Files": ["spec.md"]}})
-            assert not r_alias.get("isError") and "compute_stats" in r_alias["structuredContent"]["rendered"], r_alias
-            passed_checks += 1
+            if _want("F12-alias-unwrap"):
+                r_f12 = call_tool("canvas_fold", {"workspaceRoot": str(root), "BogusKey": ["spec.md"]})
+                assert r_f12.get("isError") and "unexpected parameter" in r_f12["content"][0]["text"], r_f12
+                r_alias = call_tool("canvas_fold", {"Arguments": {"WorkspaceRoot": str(root), "Files": ["spec.md"]}})
+                assert not r_alias.get("isError") and "compute_stats" in r_alias["structuredContent"]["rendered"], r_alias
+                passed_checks += 1
 
             # F13: Class.method dedented replacement + unqualified unambiguous method lookup (0.5.3)
-            cls_py = root / "engine.py"
-            cls_py.write_text(
-                "class Engine:\n"
-                "    def helper(self):\n"
-                "        return 10\n\n"
-                "    def calc(self, x):\n"
-                "        return x\n",
-                encoding="utf-8",
-            )
-            r_cls = call_tool(
-                "canvas_edit_section",
-                {
-                    "workspaceRoot": str(root),
-                    "path": "engine.py",
-                    "target": "Engine.calc",
-                    "actor": "replay-w4",
-                    "content": "def calc(self, x):\n    return x + self.helper()\n",
-                },
-            )
-            assert not r_cls.get("isError"), r_cls
-            r_unq = call_tool(
-                "canvas_edit_section",
-                {
-                    "workspaceRoot": str(root),
-                    "file": "engine.py",
-                    "target": "calc",
-                    "actor": "replay-w4",
-                    "lines": ["def calc(self, x):", "    return x * self.helper()"],
-                },
-            )
-            assert not r_unq.get("isError"), r_unq
-            ns: dict[str, Any] = {}
-            exec(cls_py.read_text(encoding="utf-8"), ns)
-            assert ns["Engine"]().calc(3) == 30
-            passed_checks += 1
+            if _want("F13-class-method"):
+                cls_py = root / "engine.py"
+                cls_py.write_text(
+                    "class Engine:\n"
+                    "    def helper(self):\n"
+                    "        return 10\n\n"
+                    "    def calc(self, x):\n"
+                    "        return x\n",
+                    encoding="utf-8",
+                )
+                r_cls = call_tool(
+                    "canvas_edit_section",
+                    {
+                        "workspaceRoot": str(root),
+                        "path": "engine.py",
+                        "target": "Engine.calc",
+                        "actor": "replay-w4",
+                        "content": "def calc(self, x):\n    return x + self.helper()\n",
+                    },
+                )
+                assert not r_cls.get("isError"), r_cls
+                r_unq = call_tool(
+                    "canvas_edit_section",
+                    {
+                        "workspaceRoot": str(root),
+                        "file": "engine.py",
+                        "target": "calc",
+                        "actor": "replay-w4",
+                        "lines": ["def calc(self, x):", "    return x * self.helper()"],
+                    },
+                )
+                assert not r_unq.get("isError"), r_unq
+                ns: dict[str, Any] = {}
+                exec(cls_py.read_text(encoding="utf-8"), ns)
+                assert ns["Engine"]().calc(3) == 30
+                passed_checks += 1
+        assert passed_checks > 0, f"no replay cases matched --filter {case_filter!r}"
     finally:
         shutil.rmtree(out_sb, ignore_errors=True)
         if proc.stdin:
@@ -755,6 +771,96 @@ def render_charts(fmt: str = "full") -> str:
     return ("\n\n".join(blocks) + "\n") if blocks else ""
 
 
+def plan_shootout(
+    tier: str = "smoke",
+    scenario: str = "auto",
+    mode: str = "auto",
+    include_control: bool = False,
+) -> dict[str, Any]:
+    """Build a quota-scoped shootout run plan without invoking any live model calls."""
+    eff_scen = scenario
+    eff_mode = mode
+    eff_ctrl = include_control
+    if tier == "smoke":
+        if eff_scen == "auto":
+            eff_scen = "s2"
+        if eff_mode == "auto":
+            eff_mode = "single-file"
+    elif tier == "single-file":
+        if eff_scen == "auto":
+            eff_scen = "all"
+        if eff_mode == "auto":
+            eff_mode = "single-file"
+    else:  # full release-gate / docs update
+        if eff_scen == "auto":
+            eff_scen = "all"
+        if eff_mode == "auto":
+            eff_mode = "both"
+        eff_ctrl = True
+
+    scenarios = ["s1", "s2"] if eff_scen == "all" else [eff_scen]
+    modes = ["multi-file", "single-file"] if eff_mode == "both" else [eff_mode]
+    arms: list[dict[str, Any]] = []
+    for sc in scenarios:
+        harness = "multi_agent_harness.py" if sc == "s1" else "ledger_harness.py"
+        prefix = "S1" if sc == "s1" else "S2"
+        kinds = (["Control", "Canvas"] if eff_ctrl else ["Canvas"])
+        for kind in kinds:
+            for md in modes:
+                tag = "A" if md == "multi-file" else "B"
+                arm_name = f"{prefix}-{kind}-{tag}" if prefix == "S2" or kind == "Control" else f"Canvas-{tag}-next"
+                arms.append(
+                    {
+                        "scenario": sc,
+                        "kind": kind.lower(),
+                        "mode": md,
+                        "arm": arm_name,
+                        "workers": 3,
+                        "setupCmd": f"python3 validation/antigravity_sandbox/{harness} setup --mode {md}",
+                        "verifyCmd": f"python3 validation/antigravity_sandbox/{harness} verify <SANDBOX_DIR>",
+                        "ingestCmd": f"python3 validation/antigravity_sandbox/shootout.py ingest --round {prefix} --arm {arm_name} --verdict <VERDICT_JSON> W1=<T1> W2=<T2> W3=<T3>",
+                    }
+                )
+    return {
+        "tier": tier,
+        "scenarioScope": scenarios,
+        "modeScope": modes,
+        "includeControl": eff_ctrl,
+        "armCount": len(arms),
+        "estimatedWorkers": sum(int(a["workers"]) for a in arms),
+        "arms": arms,
+        "postGateCmds": (
+            [
+                "python3 validation/antigravity_sandbox/shootout.py summary --format full",
+                "python3 validation/antigravity_sandbox/shootout.py charts --format full",
+            ]
+            if tier == "full"
+            else ["python3 validation/antigravity_sandbox/shootout.py replay"]
+        ),
+    }
+
+
+def plan_cmd(args: argparse.Namespace) -> int:
+    spec = plan_shootout(args.tier, args.scenario, args.mode, args.include_control)
+    if args.json:
+        print(json.dumps(spec, indent=2))
+        return 0
+    print(
+        f"# Shootout Plan (tier={spec['tier']}, arms={spec['armCount']}, "
+        f"estimatedWorkers={spec['estimatedWorkers']}, scenarios={','.join(spec['scenarioScope'])}, "
+        f"modes={','.join(spec['modeScope'])}, control={'on' if spec['includeControl'] else 'off'})"
+    )
+    for a in spec["arms"]:
+        print(f"- **{a['arm']}** (`{a['scenario']}`, `{a['mode']}`, {a['workers']}w):")
+        print(f"  - setup: `{a['setupCmd']}`")
+        print(f"  - verify: `{a['verifyCmd']}`")
+        print(f"  - ingest: `{a['ingestCmd']}`")
+    print("- **Post-run deterministic checks / docs update:**")
+    for c in spec["postGateCmds"]:
+        print(f"  - `{c}`")
+    return 0
+
+
 def charts(args: argparse.Namespace) -> int:
     text = render_charts(args.format)
     if args.out:
@@ -782,8 +888,15 @@ def summary(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Codified Failure=>Pass & Shootout Scorer")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("replay")
+    p_rep = sub.add_parser("replay")
+    p_rep.add_argument("--filter", help="Run only matching replay vectors (substring match on check ID)")
     sub.add_parser("report")
+    p_plan = sub.add_parser("plan")
+    p_plan.add_argument("--tier", choices=["smoke", "single-file", "full"], default="smoke")
+    p_plan.add_argument("--scenario", choices=["auto", "s1", "s2", "all"], default="auto")
+    p_plan.add_argument("--mode", choices=["auto", "single-file", "multi-file", "both"], default="auto")
+    p_plan.add_argument("--include-control", action="store_true")
+    p_plan.add_argument("--json", action="store_true")
     p_sum = sub.add_parser("summary")
     p_sum.add_argument("--format", choices=["headline", "full"], default="full")
     p_sum.add_argument("--out")
@@ -805,9 +918,11 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.cmd == "replay":
-        return replay()
+        return replay(args.filter)
     if args.cmd == "report":
         return report()
+    if args.cmd == "plan":
+        return plan_cmd(args)
     if args.cmd == "summary":
         return summary(args)
     if args.cmd == "charts":

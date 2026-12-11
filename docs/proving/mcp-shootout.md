@@ -7,11 +7,15 @@ Canonical metrics, tables, and visual plots comparing Sub0Canvas folded/section-
 - **Catalogue & scorer:** [../../validation/antigravity_sandbox/failure_catalogue.json](../../validation/antigravity_sandbox/failure_catalogue.json) (`schema: "sub0squad-mcp-failure-catalogue-2"`, entries `F01`–`F13`) and [../../validation/antigravity_sandbox/shootout.py](../../validation/antigravity_sandbox/shootout.py).
 - **Commands:**
   ```sh
-  python3 validation/antigravity_sandbox/shootout.py replay                 # 12/12 failure=>pass vectors against sub0canvas_mcp.py (0.5.3)
+  python3 validation/antigravity_sandbox/shootout.py plan                   # smoke default: S2 Canvas single-file (3w) to conserve quota
+  python3 validation/antigravity_sandbox/shootout.py plan --tier full       # release gate: all 8 S1/S2 Control+Canvas arms (24w)
+  python3 validation/antigravity_sandbox/multi_agent_harness.py selftest    # smoke default (--tier single-file | --tier full for CI gate)
+  python3 validation/antigravity_sandbox/shootout.py replay [--filter TAG]  # 12/12 failure=>pass vectors against sub0canvas_mcp.py (0.5.3)
   python3 validation/antigravity_sandbox/shootout.py report                 # failure catalogue summary
   python3 validation/antigravity_sandbox/shootout.py summary --format full  # regenerate tables below
   python3 validation/antigravity_sandbox/shootout.py charts --format full   # regenerate Mermaid xychart-beta blocks below
   ```
+- **Next-wave roadmap (multi-action Canvas ops, Unix primitives, `S3`/`S4` OSS dogfooding):** [../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md).
 - **Deterministic release gates:** CTest `test_cli_docs` ([check_cli_docs.py](../../validation/antigravity_sandbox/check_cli_docs.py)), `test_agent_sandbox` ([harness.py](../../validation/antigravity_sandbox/harness.py)), and `test_agent_multi_sandbox` ([multi_agent_harness.py](../../validation/antigravity_sandbox/multi_agent_harness.py) + [ledger_harness.py](../../validation/antigravity_sandbox/ledger_harness.py)).
 
 ## Folded API Reference Token Budgets

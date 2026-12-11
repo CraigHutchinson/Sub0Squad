@@ -360,7 +360,7 @@ def _run_concurrent_edits(mcp_py: Path, sb: Path, jobs: list[tuple[str, str, str
     assert not errors, f"concurrent edit errors: {errors}"
 
 
-def selftest() -> int:
+def selftest(single_file_only: bool = False) -> int:
     import multi_agent_harness
 
     mcp_py = multi_agent_harness.find_sub0canvas_mcp()
@@ -368,18 +368,8 @@ def selftest() -> int:
 
     with tempfile.TemporaryDirectory(prefix="s0q-ledger-selftest-") as tmp:
         tmp_path = Path(tmp)
-        sb_multi = setup_sandbox(tmp_path / "multi", "multi-file")
         sb_single = setup_sandbox(tmp_path / "single", "single-file")
 
-        _run_concurrent_edits(
-            mcp_py,
-            sb_multi,
-            [
-                ("stage_validate.py", "validate_order_lines", REF_VALIDATE),
-                ("stage_pricing.py", "PricingEngine.price_order", REF_PRICE_DEDENTED),
-                ("stage_manifest.py", "build_shipment_manifest", REF_MANIFEST),
-            ],
-        )
         _run_concurrent_edits(
             mcp_py,
             sb_single,
@@ -389,17 +379,30 @@ def selftest() -> int:
                 ("ledger.py", "build_shipment_manifest", REF_MANIFEST),
             ],
         )
-
-        ok_a, v_a = verify_sandbox(sb_multi)
         ok_b, v_b = verify_sandbox(sb_single)
-        assert ok_a and ok_b, f"verify failed: A={v_a} B={v_b}"
-        assert v_a["manifestOutput"] == v_b["manifestOutput"] and v_a["manifestOutput"] is not None
+        assert ok_b, f"single-file verify failed: B={v_b}"
+
+        if not single_file_only:
+            sb_multi = setup_sandbox(tmp_path / "multi", "multi-file")
+            _run_concurrent_edits(
+                mcp_py,
+                sb_multi,
+                [
+                    ("stage_validate.py", "validate_order_lines", REF_VALIDATE),
+                    ("stage_pricing.py", "PricingEngine.price_order", REF_PRICE_DEDENTED),
+                    ("stage_manifest.py", "build_shipment_manifest", REF_MANIFEST),
+                ],
+            )
+            ok_a, v_a = verify_sandbox(sb_multi)
+            assert ok_a, f"multi-file verify failed: A={v_a}"
+            assert v_a["manifestOutput"] == v_b["manifestOutput"] and v_a["manifestOutput"] is not None
 
         (sb_single / "design.md").write_text("# tampered\n", encoding="utf-8")
         ok_tamper, v_tamper = verify_sandbox(sb_single)
         assert not ok_tamper and v_tamper["integrityErrors"]
 
-    print("LEDGER SELFTEST OK: multi-file and concurrent single-file (incl. Class.method auto-indent) passed 7/7 tests with identical manifests.")
+    scope = "concurrent single-file" if single_file_only else "multi-file and concurrent single-file"
+    print(f"LEDGER SELFTEST OK: {scope} (incl. Class.method auto-indent) passed 7/7 tests.")
     return 0
 
 
@@ -414,7 +417,8 @@ def main() -> int:
     p_verify = sub.add_parser("verify")
     p_verify.add_argument("sandbox_dir")
 
-    sub.add_parser("selftest")
+    p_self = sub.add_parser("selftest")
+    p_self.add_argument("--single-file", action="store_true", help="Verify concurrent single-file mode only")
 
     args = parser.parse_args()
     if args.cmd == "setup":
@@ -429,7 +433,7 @@ def main() -> int:
             print(verdict["testOutput"])
             return 1
         return 0
-    return selftest()
+    return selftest(args.single_file)
 
 
 if __name__ == "__main__":

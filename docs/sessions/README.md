@@ -35,6 +35,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [many-writers-after-backbone.md](many-writers-after-backbone.md) | Daemon-owned doc & per-section write claims (K0–K4, R1, M1) | Next |
 | [tester-gate.md](tester-gate.md) | Redesign fixed-share tester gate that blocked Browser OS run | Immediate |
 | [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md) | Codified platform, Sub0Canvas folded API docs, small-model tool validation | Foundational |
+| [canvas-multi-action-and-dogfood.md](canvas-multi-action-and-dogfood.md) | `canvas_batch`, Unix-like Canvas primitives (`grep`/`ls`/`patch`), and `S3`/`S4` OSS dogfooding | Next |
 | [unified-workflow.md](unified-workflow.md) | Master design & phase order (U0–U8 + B2–B5), CG1–CG11, open GW items | Master plan |
 | [design-first.md](design-first.md) | `design.md` in process, S1/P1/D3–D6, contradicting suites, rating kit | Next |
 | [slot-model.md](slot-model.md) | Canvas-anchor slots for L2/L3 statement/expression grain | After U2/U4 |
