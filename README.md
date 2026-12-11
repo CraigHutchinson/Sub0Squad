@@ -3,11 +3,14 @@
 **Many small minds, one whole solution.** Sub0Squad takes a request in plain words and has a squad of model workers on your own machine deliver a working
 project: it plans the work, writes it in parallel, and accepts only what builds and passes its gates.
 
+Instead of flooding small-model workers with whole files, workers collaborate through [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) folded views and section-level edits—keeping parallel multi-agent edits conflict-safe across single-file or multi-file layouts and inside a 16k budget (**41.7%–50.6% fewer prompt tokens** and **21%–32% lower peak context** vs standard file editing on multi-agent sandboxes; see [evidence & plots](#demonstrated-effectiveness-multi-agent-sandboxes), [full shootout & matrix](docs/sessions/folded-api-docs-and-tool-validation.md), and [raw catalogue](validation/antigravity_sandbox/failure_catalogue.json)).
+
 **Experimental, no release.** What works and what does not is in [Status](#status). The name is a placeholder.
 
 | I want to | go to |
 |---|---|
 | try it without a model | [First use](#first-use-no-model) |
+| see multi-agent savings & plots | [Demonstrated Effectiveness (plots & tables)](#demonstrated-effectiveness-multi-agent-sandboxes) |
 | build something with my local model | [Run a request on a local model](#run-a-request-on-a-local-model) |
 | understand how it works | [How it works](#how-it-works) |
 | work on the code | [Developing](#developing) |
