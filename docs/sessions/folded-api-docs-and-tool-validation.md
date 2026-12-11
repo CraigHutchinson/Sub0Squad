@@ -12,8 +12,8 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 ## Proven So Far (2026-12-11)
 
 - **Antigravity IDE plugin (`Sub0Canvas/antigravity/`, installed at `~/.gemini/config/plugins/sub0canvas`):**
-  - Exposes `canvas_fold` (files or dir, `# active-claims:` header), `canvas_zoom` (progressive zoom + `actor` claim acquisition + `# notice:` on active blocks + `[start, end]` reveal tolerance), `canvas_edit_section` (exclusive per-file `flock`, live re-resolved AST/Canvas section spans, Python `ast.parse` pre-write check, atomic replace, encroachment refusal naming holder), and `canvas_info`.
-  - Verified via `antigravity/test_sub0canvas_mcp.py` (**7/7 passing**, including 3 concurrent MCP server processes editing 3 sections of one file and active-claim encroachment guard) and live Antigravity `RefreshMcpServers`.
+  - Exposes `canvas_fold` (files or dir, `# active-claims:` header), `canvas_zoom` (progressive zoom + `"file#target"` shorthand + `actor` claim acquisition + `# notice:` on active blocks + `[start, end]` reveal tolerance), `canvas_edit_section` (cross-platform `flock`/`msvcrt` lock, live re-resolved AST/Canvas section spans, Python `ast.parse` pre-write check, atomic replace, encroachment refusal naming holder), and `canvas_info`.
+  - Verified via `antigravity/test_sub0canvas_mcp.py` (**8/8 passing**, CTest `test_sub0canvas_mcp`, including 3 concurrent MCP server processes editing 3 sections of one file and active-claim encroachment guard) and live Antigravity `RefreshMcpServers`.
 - **Measured folded token budgets on `docs/tooling/cli-reference.md` (10,234 B / ~2,558 tok raw):**
   - `level: "context"`: **234 B (~58 tokens)** — 97.7% reduction.
   - `level: "declarations"`: **757 B (~189 tokens)** — 92.6% reduction.
@@ -24,13 +24,13 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
   - **Live `3 × flash_lite` Canvas-only trials (`EnableWriteTools=false`):**
     - **Mode A (`multi-file`: `part_normalize.py`, `part_stats.py`, `part_render.py`):** 3 parallel workers passed **9/9** tests (`reportOutput`: `"hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99"`).
     - **Mode B (`single-file`: 3 sections in ONE shared `pipeline.py`):** 3 parallel workers passed **9/9** tests in **6 turns each** with **peak context 6,333–6,572 tokens** (well under 16k), automatically re-resolving shifted line spans (`8-10`, `3-5`, `47-49`), producing **byte-for-byte identical `reportOutput`** to Mode A.
-- **Open VSX Alpha Package (`Sub0Canvas/vscode-extension/`):** `0.1.0-alpha.1` (`publisher: craighutchinson`, MIT, commands `foldActiveFile`/`foldFolder`/`checkCli`, `test_manifest.py` **2/2 passing**, publish guide at `Sub0Canvas/vscode-extension/PUBLISH_OPENVSX.md` for https://open-vsx.org/publish).
+- **Open VSX Alpha Package (`Sub0Canvas/vscode-extension/`):** `0.1.0-alpha.1` (`publisher: craighutchinson`, MIT, commands `foldActiveFile`/`foldFolder`/`checkCli`, `test_manifest.py` **2/2 passing** / CTest `test_openvsx_manifest`, publish guide at `Sub0Canvas/vscode-extension/PUBLISH_OPENVSX.md` for https://open-vsx.org/publish).
+- **Codified release-gate CTests (`Sub0Squad/CMakeLists.txt`, `cmake/TestTiers.cmake`):** `test_cli_docs` (`smoke`/`structure`: verifies all 32 `src/sub0squad.cpp` subcommands in `docs/tooling/cli-reference.md` and 0 broken markdown links via `validation/antigravity_sandbox/check_cli_docs.py`), `test_agent_sandbox` (`full`/`agents`: `harness.py selftest`), and `test_agent_multi_sandbox` (`full`/`agents`: `multi_agent_harness.py selftest`).
 
 ## Design & Open Steps
 
-1. **Codified platform & ergonomics:**
-   - Add a model-free CTest drift guard pinning `src/sub0squad.cpp` commands and `docs/tooling/tool-surface.md` ops against `docs/tooling/cli-reference.md`.
-   - Accept `"file#target"` shorthand in `canvas_zoom` when `file` is omitted (fixes the 1 retry seen across Mode B workers).
+1. **Codified platform & ergonomics (done in CTest, remaining below):**
+   - Optional future extension: also cross-check `docs/tooling/tool-surface.md` ops if `tool-surface.md` changes dynamically.
    - Move `sub0canvas_mcp.py` section locking & claims onto `Sub0Canvas`'s native C++ `DocumentEditor` / `ClaimPolicy` store when the backbone lands ([many-writers-after-backbone.md](many-writers-after-backbone.md)).
 2. **Worker delivery & progressive-disclosure arm (`validation/tiers/`):**
    - Expose folded API docs in `canvas_agent` / CLI roles behind an opt-in switch (`docReads` in `agent.json`/`bench`).

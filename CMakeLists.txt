@@ -221,6 +221,24 @@ if(NOT WIN32)
   add_test(NAME m0_graph_growth COMMAND m0_graph_growth)
 endif()
 
+# Codified CLI docs/links check + Antigravity Sub0Canvas agent workflow and concurrency sandboxes (docs/proving/block-proving-grounds.md).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME test_cli_docs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/check_cli_docs.py)
+  set_tests_properties(test_cli_docs PROPERTIES TIMEOUT 30)
+  if(TARGET sub0canvas_app)
+    set(_s0c_mcp "${Sub0Canvas_SOURCE_DIR}/antigravity/bin/sub0canvas_mcp.py")
+    add_test(NAME test_agent_sandbox COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/harness.py selftest)
+    set_tests_properties(test_agent_sandbox PROPERTIES
+      ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_MCP=${_s0c_mcp}"
+      TIMEOUT 120)
+    add_test(NAME test_agent_multi_sandbox COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/multi_agent_harness.py selftest)
+    set_tests_properties(test_agent_multi_sandbox PROPERTIES
+      ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_MCP=${_s0c_mcp}"
+      TIMEOUT 120)
+  endif()
+endif()
+
 # A failed link or an unbuilt edit leaves the OLD programs in place, and ctest would pass on them: every test requires the build to be current.
 add_test(NAME build_current COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckBuildCurrent.cmake)
 get_property(builtTests DIRECTORY PROPERTY TESTS)

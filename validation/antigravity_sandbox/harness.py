@@ -259,7 +259,7 @@ def verify_sandbox(sandbox_dir: Path, trace_path: Path | None = None) -> tuple[b
 
     stray_files: list[str] = []
     for item in sorted(sandbox_dir.iterdir()):
-        if item.name in ("__pycache__", "verdict.json"):
+        if item.name in ("__pycache__", ".sub0canvas-lock", "verdict.json"):
             continue
         if item.name not in ALLOWED_FILES or item.is_dir():
             stray_files.append(item.name)
@@ -286,6 +286,11 @@ def verify_sandbox(sandbox_dir: Path, trace_path: Path | None = None) -> tuple[b
 
 
 def find_sub0canvas_mcp() -> Path | None:
+    env_mcp = os.environ.get("SUB0CANVAS_MCP", "").strip()
+    if env_mcp:
+        p = Path(env_mcp).expanduser()
+        if p.is_file():
+            return p.resolve()
     candidates = [
         REPO_ROOT.parent / "Sub0Canvas" / "antigravity" / "bin" / "sub0canvas_mcp.py",
         Path.home() / ".gemini" / "config" / "plugins" / "sub0canvas" / "bin" / "sub0canvas_mcp.py",

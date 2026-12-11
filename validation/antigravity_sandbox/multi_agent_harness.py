@@ -13,6 +13,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -167,6 +168,11 @@ def verify_sandbox(sandbox_dir: Path) -> tuple[bool, dict[str, Any]]:
 
 
 def find_sub0canvas_mcp() -> Path | None:
+    env_mcp = os.environ.get("SUB0CANVAS_MCP", "").strip()
+    if env_mcp:
+        p = Path(env_mcp).expanduser()
+        if p.is_file():
+            return p.resolve()
     candidates = [
         REPO_ROOT.parent / "Sub0Canvas" / "antigravity" / "bin" / "sub0canvas_mcp.py",
         Path.home() / ".gemini" / "config" / "plugins" / "sub0canvas" / "bin" / "sub0canvas_mcp.py",

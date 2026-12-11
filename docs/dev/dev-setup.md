@@ -38,11 +38,11 @@ Tests carry one tier (`smoke`/`full`) and one area label in `cmake/TestTiers.cma
 
 | Area | Smoke (`-L smoke`, ~30 s) | Full adds (`ctest --preset full`, ~13 min) |
 |---|---|---|
-| `structure` | `build_current`, `layering`, `test_reporting`, `dependency_selftest`, `link_presentation`, `test_topic` | remaining `link_*` proofs |
+| `structure` | `build_current`, `layering`, `test_reporting`, `dependency_selftest`, `link_presentation`, `test_topic`, `test_cli_docs` | remaining `link_*` proofs |
 | `kernel` | `test_job_spec`, `test_journal` | `job_store`, `shim`, `idle`, `host_guard`, `archive`, `adapter`, `m0_graph_growth` (POSIX) |
 | `workflow` | `test_coverage`, `test_policy`, `test_workflow`, `test_plan` | `workflow_stages`, `workflow_mends`, `process`, `predicate`, `stance`, `clarify`, `design` |
 | `harness` | `test_diagnostics` | `platforms`, `project` |
-| `agents` | `test_agent`, `test_mends` | `canvas_agent`, `fork`, `planner`, `ladder`, `blocks`, `stream` |
+| `agents` | `test_agent`, `test_mends` | `canvas_agent`, `fork`, `planner`, `ladder`, `blocks`, `stream`, `agent_sandbox`, `agent_multi_sandbox` |
 | `portal` | `test_portal`, `test_portal_page` (node) | `wizard` |
 | `e2e` | `test_e2e` | `readme`, `scenarios`, `executors`, `single_file`, `heal`, `nearpass`, `thrash` |
 

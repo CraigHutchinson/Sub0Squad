@@ -59,7 +59,7 @@ CPMAddPackage(NAME Sub0Canvas
   GIT_REPOSITORY https://github.com/CraigHutchinson/Sub0Canvas.git
   GIT_TAG main
   NO_CACHE TRUE
-  OPTIONS "SUB0CANVAS_BUILD_TESTING OFF")
+  OPTIONS "SUB0CANVAS_BUILD_TESTING OFF" "SUB0CANVAS_BUILD_CLI ON")
 
 # Version.cmake (BareCpper org, same author): git describe -> version fields and a generated header, refreshed every configure.
 # Provides version::version and Version.hpp: sub0squad::version::version_sha / version_full (…-dirty when the tree has changes).
