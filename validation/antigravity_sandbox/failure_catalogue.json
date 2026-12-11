@@ -449,15 +449,15 @@
     },
     {
       "id": "F18-canvas_edit_section",
-      "theme": "uncategorized-model-error",
+      "theme": "path-addressing",
       "status": "open-consider-supporting",
       "observedIn": [
         "M6-S2-Canvas-A-M6"
       ],
       "errorRegex": "file\\ must\\ resolve\\ inside\\ workspaceRoot\\ \\(/mnt/development/Git",
-      "cause": "file must resolve inside workspaceRoot (/mnt/development/GitHub/Sub0Canvas/antigravity): '/mnt/development/GitHub/Sub0Squad/out/runs/m6-s2-multi/stage_validate.py'",
-      "resolution": "Pending triage.",
-      "futureConsider": "Review failure pattern from shootout transcript.",
+      "cause": "After omitting workspaceRoot (F03, defaulted to server CWD), worker retried with an absolute file path while still omitting workspaceRoot, triggering 'file must resolve inside workspaceRoot' against the server CWD.",
+      "resolution": "Open: when workspaceRoot is defaulted from CWD and file is an existing absolute path, return an explicit recovery hint naming workspaceRoot=<parent> and file=<basename> (or bind session root via MCP roots/list).",
+      "futureConsider": "Bind session workspaceRoot via MCP initialize roots/list or emit explicit workspaceRoot=<parent> recovery guidance when defaulted=True receives an absolute path.",
       "regressionKind": "pending"
     }
   ],

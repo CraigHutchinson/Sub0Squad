@@ -43,7 +43,8 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | Document | Holds |
 |---|---|
 | [proving/experiments.md](proving/experiments.md) | Experimental method, clean-slate invariant, Issue #7 case, campaign tools, queue E1–E10 |
-| [proving/mcp-shootout.md](proving/mcp-shootout.md) | **Sub0Canvas MCP & multi-agent shootout**: S1/S2 token & peak-ctx tables, Mermaid charts, model × runner matrix |
+| [proving/mcp-shootout.md](proving/mcp-shootout.md) | **Sub0Canvas MCP & multi-agent shootout**: baseline vs. current tables, Mermaid charts, compatibility matrix |
+| [proving/mcp-shootout-history.md](proving/mcp-shootout-history.md) | Shootout history (`R0`–`R5`, `M1`–`M6` progression tables & plots) and `F01`–`F18` failure analysis |
 | [proving/block-proving-grounds.md](proving/block-proving-grounds.md) | Blocks 0–12, T0–T5 tiers, T0 DAG layers, `t0_sandbox.py` runbook, release gate |
 | [proving/scenarios.md](proving/scenarios.md) | `sub0squad scenario` 6×3 fixture matrix & Wilson bar |
 | [proving/metrics.md](proving/metrics.md) | Engine tick model, 5-level KPIs, Craft Score, fork rule, unbuilt instrumentation |

@@ -337,6 +337,15 @@ def selftest(tier: str = "smoke") -> int:
         charts_full = shootout.render_charts("full")
         assert "Canvas-B-R4" in full_md and "S2-Canvas-B-M1" in full_md and "Model × Runner" in full_md and "vscode-vsix" in full_md, "full shootout table/matrix incomplete"
         assert "Failed MCP Calls" in charts_full and "Multi-Action" in charts_full and "R0" in charts_full, "Scenario 1/M progression charts incomplete"
+        curr_md = shootout.render_summary("current")
+        hist_md = shootout.render_summary("history")
+        charts_curr = shootout.render_charts("current")
+        charts_hist = shootout.render_charts("history")
+        assert "Baseline vs. Current" in curr_md and "S2-Canvas-B-M6" in curr_md and "Model × Runner" in curr_md, "current shootout summary incomplete"
+        assert "Full Scenario 1 Round-by-Round" not in curr_md, "current summary should omit historical R0-R5 table"
+        assert "Full Scenario 1 Round-by-Round" in hist_md and "Progression (`M1` -> Latest)" in hist_md, "history shootout summary incomplete"
+        assert "Scenario 2 Peak Context" in charts_curr and "Failed MCP Calls" not in charts_curr, "current charts should emit S2 baseline-vs-current plots only"
+        assert "Failed MCP Calls" in charts_hist and "Multi-Action" in charts_hist and "Scenario 2 Peak Context" not in charts_hist, "history charts should emit progression plots only"
 
     print(f"SELFTEST OK (tier={tier}): Scenario 1, Scenario 2 (Order Ledger), shootout planner/charts, and failure=>pass replay all passed.")
     return 0
