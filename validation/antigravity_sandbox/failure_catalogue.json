@@ -129,21 +129,21 @@
       "model": "gemini-3.5-flash-lite",
       "modelClass": "cloud-flash-lite",
       "runner": "antigravity-subagent-mcp",
-      "mcpVersion": "0.5.0 (live) / 0.5.3 (replay & selftest)",
+      "mcpVersion": "0.5.0, 0.6.2 (live) / 0.6.2 (replay & selftest)",
       "scenarios": [
         "S1-pipeline",
         "S2-order-ledger"
       ],
       "status": "verified-pass",
-      "callsFails": "0 fails (B-R4, A-R4, S2 19/0)",
-      "peakCtx": "6,101-6,482 (S1), 7,146-11,266 (S2)",
-      "notes": "-41.7% / -50.6% S2 prompt tokens vs Control; IDE server refresh pending for live 0.5.3."
+      "callsFails": "0 fails (B-R4, A-R4, S2 19/0, M1 9/0); M6-B 10/1 PASS",
+      "peakCtx": "6,101-6,482 (S1), 7,146-11,266 (S2), 8,530-9,494 (M6)",
+      "notes": "-41.7% / -50.6% S2 prompt tokens vs Control (M1 -56.9%); live 0.6.2 isolated=true + returnFold=false brought clean W2 single-file/multi-file parity within 14 peak tokens (8,530 vs 8,516); M6-A W3 emitted \\\\n in lines[] (6/7)."
     },
     {
       "model": "local-27b-35b-haiku-class",
       "modelClass": "local-27b-35b",
       "runner": "sub0squad-native-harness",
-      "mcpVersion": "native-bridge / 0.5.3+",
+      "mcpVersion": "native-bridge / 0.6.2+",
       "scenarios": [
         "S1-pipeline",
         "S2-order-ledger"
@@ -157,7 +157,7 @@
       "model": "local-or-cloud-models",
       "modelClass": "variable",
       "runner": "vscode-vsix",
-      "mcpVersion": "0.1.0-alpha.1 + 0.5.3",
+      "mcpVersion": "0.1.0-alpha.1 + 0.6.2",
       "scenarios": [
         "S1-pipeline",
         "S2-order-ledger"
@@ -171,7 +171,7 @@
       "model": "local-9b-14b-small",
       "modelClass": "local-9b-14b",
       "runner": "sub0squad-native-harness",
-      "mcpVersion": "native-bridge / 0.5.3+",
+      "mcpVersion": "native-bridge / 0.6.2+",
       "scenarios": [
         "S1-pipeline"
       ],
@@ -184,7 +184,7 @@
       "model": "multi-model-suite",
       "modelClass": "cloud + local",
       "runner": "antigravity-mcp + vscode-vsix + sub0squad",
-      "mcpVersion": "0.5.3+",
+      "mcpVersion": "0.6.2+",
       "scenarios": [
         "S3+ (multi-module)"
       ],
@@ -432,6 +432,33 @@
       "resolution": "0.6.1 adds canvas_batch(script=...) restricted Python-AST interpreter (loops/grep->edit with atomic commit and zero exec/imports) plus conservative F11 \\\" recovery.",
       "futureConsider": "Run A/B benchmark of canvas_batch(script=...) vs JSON ops[] on S3 multi-module refactor with local 27B-35B models.",
       "regressionKind": "canvas_script_ast_sandbox"
+    },
+    {
+      "id": "F17-single-file-view-parity",
+      "theme": "view-parity",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "S2-Canvas-B",
+        "M1-M5-review"
+      ],
+      "errorRegex": "",
+      "cause": "Single-file shared ledger.py expanded 14 unrelated sibling symbols to fill the 16k workspace budget (+1,390 B Turn-1 overhead) and canvas_edit_section defaulted to re-folding the full file (1,627 B vs 258 B in multi-file).",
+      "resolution": "0.6.2 adds isolated=true virtual-scope folding (collapsing non-opened sibling blocks into 1-line stubs) and changes canvas_edit_section returnFold default to false.",
+      "futureConsider": "Push isolated virtual-block folding down into Sub0Canvas C++ fold_budget allocation once structured row views land.",
+      "regressionKind": "single_file_view_parity"
+    },
+    {
+      "id": "F18-canvas_edit_section",
+      "theme": "uncategorized-model-error",
+      "status": "open-consider-supporting",
+      "observedIn": [
+        "M6-S2-Canvas-A-M6"
+      ],
+      "errorRegex": "file\\ must\\ resolve\\ inside\\ workspaceRoot\\ \\(/mnt/development/Git",
+      "cause": "file must resolve inside workspaceRoot (/mnt/development/GitHub/Sub0Canvas/antigravity): '/mnt/development/GitHub/Sub0Squad/out/runs/m6-s2-multi/stage_validate.py'",
+      "resolution": "Pending triage.",
+      "futureConsider": "Review failure pattern from shootout transcript.",
+      "regressionKind": "pending"
     }
   ],
   "rounds": [
@@ -870,6 +897,52 @@
       "cacheReadSum": 64664,
       "uncachedInSum": 58160,
       "outTokSum": 4122,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T22:11:47Z",
+      "round": "M6",
+      "arm": "S2-Canvas-B-M6",
+      "scenario": "S2-order-ledger",
+      "model": "gemini-3.5-flash-lite",
+      "modelClass": "cloud-flash-lite",
+      "runner": "antigravity-subagent-mcp",
+      "mcpVersion": "0.6.2",
+      "promptProfile": "multi-action-v6-isolated-062",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 1,
+      "turn1CtxAvg": 4913,
+      "peakCtxMax": 9494,
+      "promptTokSum": 96499,
+      "cacheReadSum": 44542,
+      "uncachedInSum": 51957,
+      "outTokSum": 2578,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T22:11:47Z",
+      "round": "M6",
+      "arm": "S2-Canvas-A-M6",
+      "scenario": "S2-order-ledger",
+      "model": "gemini-3.5-flash-lite",
+      "modelClass": "cloud-flash-lite",
+      "runner": "antigravity-subagent-mcp",
+      "mcpVersion": "0.6.2",
+      "promptProfile": "multi-action-v6-isolated-062",
+      "verifyPassed": false,
+      "reportOutput": null,
+      "turnsSum": 14,
+      "callsSum": 11,
+      "failsSum": 2,
+      "turn1CtxAvg": 4914,
+      "peakCtxMax": 8766,
+      "promptTokSum": 102789,
+      "cacheReadSum": 56652,
+      "uncachedInSum": 46137,
+      "outTokSum": 2777,
       "gatePassed": false
     }
   ]

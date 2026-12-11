@@ -331,6 +331,34 @@ def replay(case_filter: str | None = None) -> int:
                 exec(sc_py.read_text(encoding="utf-8"), ns_s)
                 assert (ns_s["a"](10), ns_s["b"](10)) == (11, 12)
                 passed_checks += 1
+
+            # F17: isolated=true single-file virtual parity & compact edit_section default (0.6.2)
+            if _want("F17-single-file-view-parity"):
+                alone = root / "alone.py"
+                bundle = root / "bundle.py"
+                alone.write_text("class Box:\n    def val(self, x):\n        return x\n", encoding="utf-8")
+                bundle.write_text(
+                    "\n".join(f"def h{i}(v):\n    return v + {i}\n" for i in range(12))
+                    + "\nclass Box:\n    def other(self):\n        return 0\n\n    def val(self, x):\n        return x\n",
+                    encoding="utf-8",
+                )
+                r_iso_a = call_tool(
+                    "canvas_fold",
+                    {"workspaceRoot": str(root), "files": ["alone.py"], "open": ["alone.py#Box.val"], "isolated": True, "actor": "iso-a"},
+                )
+                r_iso_b = call_tool(
+                    "canvas_fold",
+                    {"workspaceRoot": str(root), "files": ["bundle.py"], "open": ["bundle.py#Box.val"], "isolated": True, "actor": "iso-b"},
+                )
+                assert not r_iso_a.get("isError") and not r_iso_b.get("isError"), (r_iso_a, r_iso_b)
+                assert abs(r_iso_b["structuredContent"]["bytes"] - r_iso_a["structuredContent"]["bytes"]) < 120
+                assert "h0" not in r_iso_b["structuredContent"]["rendered"]
+                r_ed_cmp = call_tool(
+                    "canvas_edit_section",
+                    {"workspaceRoot": str(root), "file": "bundle.py", "target": "Box.val", "actor": "iso-b", "lines": ["def val(self, x):", "    return x * 7"]},
+                )
+                assert not r_ed_cmp.get("isError") and r_ed_cmp["structuredContent"]["rendered"] == "", r_ed_cmp
+                passed_checks += 1
         assert passed_checks > 0, f"no replay cases matched --filter {case_filter!r}"
     finally:
         shutil.rmtree(out_sb, ignore_errors=True)
@@ -648,7 +676,7 @@ def render_summary(fmt: str = "full") -> str:
         m_str = ", ".join(f"`{m}`" for m in models) or "`unknown`"
         r_str = ", ".join(f"`{rn}`" for rn in runners) or "`unknown`"
         v_str = ", ".join(f"`{v}`" for v in mcps) or "`none`"
-        return f"model {m_str} | runners {r_str} | live MCP {v_str} (`0.6.1` verified in `replay` & `selftest`)"
+        return f"model {m_str} | runners {r_str} | live MCP {v_str} (`0.6.2` verified in `replay` & `selftest`)"
 
     s1_prov = _fmt_prov([ctrl_a, ctrl_b, canvas_a0, canvas_b0, *s1_rounds])
     lines = [
@@ -694,19 +722,21 @@ def render_summary(fmt: str = "full") -> str:
                 f"{rec['peakCtxMax']:,} | {rec['promptTokSum']:,} | {ppct} | {kpct} | {ver} |"
             )
 
-    m_rounds = [r for r in rounds if str(r.get("arm", "")).startswith("S2-Canvas-B-M")]
+    m_rounds = [r for r in rounds if str(r.get("arm", "")).startswith(("S2-Canvas-B-M", "S2-Canvas-A-M"))]
     if m_rounds and {"S2-Control-B", "S2-Canvas-B"} <= set(s2_rounds):
+        s2_ca = s2_rounds.get("S2-Control-A")
+        s2_xa = s2_rounds.get("S2-Canvas-A")
         s2_cb = s2_rounds["S2-Control-B"]
         s2_xb = s2_rounds["S2-Canvas-B"]
         m_prov = _fmt_prov([s2_cb, s2_xb, *m_rounds])
         lines.extend(
             [
                 "",
-                "### Scenario 2 Multi-Action Iteration (`M1` -> Latest, minimal `S2-Canvas-B` single-file control set)",
+                "### Scenario 2 Multi-Action & View-Parity Iteration (`M1` -> Latest)",
                 "",
                 f"**Multi-Action Provenance:** {m_prov}",
                 "",
-                "| Arm (`3 × flash_lite`, `7/7` unit tests) | Profile / MCP | Turns | Calls / Fails | Peak Ctx | Prompt Tok (sum) | vs Ctrl-B | vs Canvas-B | Outcome |",
+                "| Arm (`3 × flash_lite`, `7/7` unit tests) | Profile / MCP | Turns | Calls / Fails | Peak Ctx | Prompt Tok (sum) | vs Ctrl | vs Canvas Base | Outcome |",
                 "|---|---|---:|---:|---:|---:|---:|---:|---|",
                 (
                     f"| Control B (minimal control baseline) | `{s2_cb.get('promptProfile', 'neutral-control')}` / `none` | "
@@ -721,12 +751,15 @@ def render_summary(fmt: str = "full") -> str:
             ]
         )
         for mr in m_rounds:
+            is_a = str(mr.get("arm", "")).startswith("S2-Canvas-A")
+            ref_ctrl = (s2_ca if is_a and s2_ca else s2_cb)
+            ref_base = (s2_xa if is_a and s2_xa else s2_xb)
             ver = "PASS" if mr.get("verifyPassed") else "FAIL"
             lines.append(
                 f"| {mr['round']} (`{mr['arm']}`) | `{mr.get('promptProfile', '-')}` / `{mr.get('mcpVersion', '-')}` | "
                 f"{mr['turnsSum']} | {mr['callsSum']} / {mr['failsSum']} | {mr['peakCtxMax']:,} | "
-                f"{mr['promptTokSum']:,} | {_pct_delta(mr['promptTokSum'], s2_cb['promptTokSum'])} | "
-                f"{_pct_delta(mr['promptTokSum'], s2_xb['promptTokSum'])} | {ver} |"
+                f"{mr['promptTokSum']:,} | {_pct_delta(mr['promptTokSum'], ref_ctrl['promptTokSum'])} | "
+                f"{_pct_delta(mr['promptTokSum'], ref_base['promptTokSum'])} | {ver} |"
             )
 
     if fmt == "headline":
