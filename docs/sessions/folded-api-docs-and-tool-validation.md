@@ -1,36 +1,29 @@
 # Follow-up Session: Folded API Docs and Small-Model Tool-Calling Validation
 
-Status: open (written 2026-12-11). Backlog: [../core/backlog.md](../core/backlog.md). Related: [../tooling/cli-card.md](../tooling/cli-card.md), [../tooling/cli-reference.md](../tooling/cli-reference.md), [../tooling/tool-surface.md](../tooling/tool-surface.md), [unified-workflow.md](unified-workflow.md).
+Status: in progress (2026-12-11 — Antigravity plugin & Sub0Canvas folding proven model-free; **Step 4 live 27B–35B local-model proving run queued for a host with a local model runtime on port 8092**). Backlog: [../core/backlog.md](../core/backlog.md). Related: [../tooling/cli-card.md](../tooling/cli-card.md), [../tooling/cli-reference.md](../tooling/cli-reference.md), [../tooling/tool-surface.md](../tooling/tool-surface.md), [unified-workflow.md](unified-workflow.md).
 
 ## Goal
 
-Treat the Sub0Squad harness as a **codified platform** whose API documentation is delivered to small (16k-context) workers through **Sub0Canvas's own folding mechanism**: a folded view summarizes capabilities within a strict token budget (acting as an API card), and workers zoom into deeper sections on demand (`READ ... SYMBOL`). Validate small-model tool-calling capability end-to-end against this folded surface before scaling to larger workflows.
+Treat the Sub0Squad harness as a **codified platform** whose API documentation is delivered to small (16k-context) workers through **Sub0Canvas's own folding mechanism**: a folded view summarizes capabilities within a strict token budget (acting as an API card), and workers zoom into deeper sections on demand (`READ ... SYMBOL` or `canvas_zoom`). Validate small-model (27B–35B Haiku-class) tool-calling capability end-to-end against this folded surface.
 
-## Design
+## Proven So Far (2026-12-11, Model-Free)
 
-1. **Two-tier documentation contract:**
-   - **API Card** ([../tooling/cli-card.md](../tooling/cli-card.md), ~600 tokens): always fits in a small worker's base prompt; maps tasks to commands and names the zoom-in sections.
-   - **Foldable Reference** ([../tooling/cli-reference.md](../tooling/cli-reference.md), [../tooling/tool-surface.md](../tooling/tool-surface.md)): concise, complete reference structured with unique `##` / `###` headings and a 1-line summary under each heading so `sub0canvas::foldedViewFor` produces a compact capability outline (~450 tokens) and `READ <doc> SYMBOL <heading>` returns only the requested section.
-2. **Codified platform check (no doc drift):**
-   - Add a model-free CTest check (e.g. `test_cli_docs` or extension of `test_reporting`) verifying that every public subcommand registered in `src/sub0squad.cpp` and every canonical tool op in `tool-surface.md` is documented in `cli-reference.md` (and vice versa).
-3. **Worker delivery via Sub0Canvas folding:**
-   - Expose read-only harness/CLI API docs as canvas documents reachable by `READ` (or `view`) in `canvas_agent` and CLI-agent roles, with a configurable token budget for the folded summary.
-   - Track zoom-in reads (`docReads`, bytes shown, turns to valid tool call) in `agent.json` / `bench`.
-4. **Small-model tool-calling validation (`validation/tiers/`):**
-   - Extend `t0_tools.py` and `run_t0_contract.py` with a **progressive-disclosure arm**:
-     - *Arm A (flat card):* full `cli-card.md` + inline examples.
-     - *Arm B (folded reference):* Sub0Canvas-folded `cli-reference.md` (~450 tokens) + `READ`/`view` zoom-in on demand.
-   - Benchmark tasks: (a) direct tool/CLI call from card, (b) flag/exit-code lookup requiring 1 zoom-in `READ`, (c) multi-step CLI workflow (`preflight` → `do` → `project watch`), (d) negative control (unsupported flag/command → `request` / `CONCERN`, never hallucinated).
-   - Run paired seeds on the local small model (Inkling 2 Mini) and score strict compliance, zoom-in accuracy, token cost, and 95% Wilson intervals ([../proving/experiments.md](../proving/experiments.md)).
+- **Antigravity IDE plugin (`Sub0Canvas/antigravity/`, symlinked at `~/.gemini/config/plugins/sub0canvas`):** parallel integration to `tools/vscode-fold.mjs` (Copilot), exposing `canvas_fold` (1–16 files or workspace-relative `dir`, with compact 1-line byte/token budget header), `canvas_zoom` (with unmatched-target typo warning), and `canvas_info` over stdio MCP (`sub0canvas_canvas`), a self-contained MCP App viewer (`ui://sub0canvas/viewer.html`, `aux_pane` + `global` entrypoints with symbol/heading target + line-range controls), and the `sub0canvas-folding` skill. Verified via `antigravity/test_sub0canvas_mcp.py` (**5/5 passing in 0.292s**) and live Antigravity `GetAllPlugins` / `RefreshMcpServers`.
+- **Measured folded token budgets on `docs/tooling/cli-reference.md` (10,234 B / ~2,558 tok raw):**
+  - `level: "context"`: **234 B (~58 tokens)** — 97.7% reduction.
+  - `level: "declarations"`: **757 B (~189 tokens)** — 92.6% reduction.
+  - `canvas_zoom` on `Engine Spec Format`: **1,708 B (~427 tokens)** — 83.3% reduction vs full file.
 
-## Steps
+## Design & Open Steps
 
-1. Verify Sub0Canvas CG1/CG3 (`foldedViewFor` / `sectionViewFor` / `SYMBOL` on Markdown headings) against `docs/tooling/cli-reference.md` in a model-free unit test (assert folded size ≤ 600 tokens and exact section zoom-in).
-2. Add the codified-platform CTest check pinning `src/sub0squad.cpp` commands against `docs/tooling/cli-reference.md`.
-3. Wire read-only folded API doc access into the agent read path behind an opt-in switch.
-4. Add the progressive-disclosure benchmark arm to `validation/tiers/run_t0_contract.py` / `t0_tools.py` with model-free scorer tests (`test_t0_contract.py`).
-5. Run paired validation on the local small model and record results in [../proving/experiments.md](../proving/experiments.md).
+1. **Codified platform check (no doc drift):** add a model-free CTest check verifying that every public subcommand in `src/sub0squad.cpp` and canonical op in `docs/tooling/tool-surface.md` is documented in `docs/tooling/cli-reference.md`.
+2. **Worker delivery via Sub0Canvas folding:** expose read-only harness/CLI API docs as canvas documents reachable by `READ` / `view` in `canvas_agent` and CLI-agent roles behind an opt-in switch; track zoom-in reads (`docReads`, bytes shown, turns to valid tool call) in `agent.json` / `bench`.
+3. **Progressive-disclosure benchmark arm (`validation/tiers/`):** extend `t0_tools.py` and `run_t0_contract.py` with:
+   - *Arm A (flat card):* full `cli-card.md` + inline examples.
+   - *Arm B (folded reference):* Sub0Canvas-folded `cli-reference.md` + `READ`/`canvas_zoom` on demand.
+   - Tasks: (a) direct tool/CLI call, (b) flag/exit-code lookup requiring 1 zoom-in, (c) multi-step workflow (`preflight` → `do` → `project watch`), (d) negative control (unsupported flag → `request`/`CONCERN`, never hallucinated).
+4. **Follow-up on a machine with local 27B–35B runtime (port 8092):** run paired seeds on a Haiku-class 27B–35B local model (e.g. Basalt/Inkling or Qwen 35B; unavailable on the 2026-12-11 dev host) scoring strict tool-call compliance, zoom-in accuracy, token cost, and 95% Wilson intervals; record results in [../proving/experiments.md](../proving/experiments.md).
 
 ## Done Means
 
-A 16k worker receives a ≤600-token folded API summary from Sub0Canvas, zooms into exact CLI/tool sections on demand via `READ`, passes the codified-platform CTest drift guard, and has paired small-model tool-calling validation results recorded.
+A 16k worker receives a ≤600-token folded API summary from Sub0Canvas, zooms into exact CLI/tool sections on demand, passes the codified-platform CTest drift guard, and has paired 27B–35B local-model tool-calling validation results recorded.
