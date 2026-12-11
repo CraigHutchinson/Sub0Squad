@@ -444,7 +444,7 @@
       "errorRegex": "",
       "cause": "Single-file shared ledger.py expanded 14 unrelated sibling symbols to fill the 16k workspace budget (+1,390 B Turn-1 overhead) and canvas_edit_section defaulted to re-folding the full file (1,627 B vs 258 B in multi-file).",
       "resolution": "0.6.2 adds isolated=true virtual-scope folding (collapsing non-opened sibling blocks into 1-line stubs) and changes canvas_edit_section returnFold default to false.",
-      "futureConsider": "Push isolated virtual-block folding down into Sub0Canvas C++ fold_budget allocation once structured row views land.",
+      "futureConsider": "Push isolated virtual-block folding down into Sub0Canvas C++ fold_budget allocation once structured row views land, and evaluate the visibility flip-side (configurable visibility modes such as isolated/signatures/deps/full, pinned imports/shared types, and sibling-edit drift notices) on coupled S3/S4 tasks.",
       "regressionKind": "single_file_view_parity"
     },
     {

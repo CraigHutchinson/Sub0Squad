@@ -32,6 +32,8 @@ Aligned with `write-tooling.md` §4 and [../tooling/tool-surface.md](../tooling/
 | **S3 — Multi-module refactor** | ~25–40 KB spec/docs, ~600–1,000 LOC across 6+ files (`class` methods + cross-module types + unit suite) | Forces Control arms past the 16k worker budget while testing Canvas `grep` + `zoom` + claims at scale. |
 | **S4 — Pinned-commit OSS / `Sub0Squad` dogfood** | Real pinned git commit of `Sub0Squad` (e.g. `printf` → `std::print` slice, or new CLI subcommand + `cli-reference.md` + unit test) | Proves multi-worker conflict avoidance, cross-language outlining (C++/CMake/Markdown), and real `cmake`/`ctest` gating on non-synthetic code. |
 
+- **Context vs. visibility trade-off (open concern):** `isolated=true` removes single-file bloat, but hiding siblings can conceal shared types/imports/invariants or concurrent neighbor edits; use `S3`/`S4` to evaluate configurable visibility levels (`isolated` / `signatures` / `deps` / `full`), automatic shared-header pinning, or sibling-edit drift notices.
+
 ## 4. Quota-Conscious Iteration Policy
 
 - **Default loop (`smoke`):** iterate with `shootout.py plan --tier smoke` (`S2-Canvas-B` single-file only, **3 workers** instead of 24) and deterministic `shootout.py replay` + `multi_agent_harness.py selftest --tier smoke`.
