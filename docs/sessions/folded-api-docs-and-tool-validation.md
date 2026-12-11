@@ -101,6 +101,43 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 | `local-9b-14b-small` (`local-9b-14b`) | `sub0squad-native-harness` | `native-bridge / 0.5.3+` | S1-pipeline | queued-follow-up | pending | pending | Measure minimum viable local model size/version before schema-alias or indentation failures rise. |
 | `multi-model-suite` (`cloud + local`) | `antigravity-mcp + vscode-vsix + sub0squad` | `0.5.3+` | S3+ (multi-module) | queued-follow-up | pending | pending | Larger multi-module projects where Control exceeds 16k ctx and Canvas zoom/claims are load-bearing. |
 
+### Visual Shootout Charts (`shootout.py charts --format full`)
+
+```mermaid
+xychart-beta
+    title "Scenario 2 Total Prompt Tokens (k, 3 x gemini-3.5-flash-lite)"
+    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]
+    y-axis "Prompt Tokens (k)" 0 --> 200
+    bar [123.8, 195.7, 72.1, 96.7]
+```
+
+```mermaid
+xychart-beta
+    title "Scenario 2 Peak Context vs 16k Cap (k: bars = Peak, line = 16k Cap)"
+    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]
+    y-axis "Peak Context (k)" 0 --> 18
+    bar [10.5, 14.3, 7.1, 11.3]
+    line [16.0, 16.0, 16.0, 16.0]
+```
+
+```mermaid
+xychart-beta
+    title "Scenario 1 Prompt Tokens R0-R5 (k: bars = Canvas A, line = Canvas B; Ctrl ~81-83k)"
+    x-axis ["R0", "R1", "R2", "R3", "R4", "R5"]
+    y-axis "Prompt Tokens (k)" 0 --> 160
+    bar [141.2, 70.4, 72.1, 72.1, 82.4, 72.2]
+    line [101.5, 78.6, 87.5, 74.4, 68.5, 74.6]
+```
+
+```mermaid
+xychart-beta
+    title "Scenario 1 Failed MCP Calls R0-R5 (bars = Canvas A, line = Canvas B)"
+    x-axis ["R0", "R1", "R2", "R3", "R4", "R5"]
+    y-axis "Failed Calls (3 workers)" 0 --> 12
+    bar [10, 1, 1, 1, 0, 1]
+    line [3, 2, 3, 1, 0, 1]
+```
+
 ## Design & Open Steps
 
 1. **Codified platform & ergonomics (done in CTest, remaining below):**

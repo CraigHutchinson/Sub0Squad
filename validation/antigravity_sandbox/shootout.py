@@ -645,6 +645,128 @@ def render_summary(fmt: str = "full") -> str:
     return "\n".join(lines) + "\n"
 
 
+def _ceil_step(val: float, step: int) -> int:
+    return max(step, ((int(val + 0.9999) + step - 1) // step) * step)
+
+
+def render_charts(fmt: str = "full") -> str:
+    cat = _load_catalogue()
+    bases = cat["baselines"]
+    rounds: list[dict[str, Any]] = list(cat.get("rounds", []))
+    s1_rounds = [r for r in rounds if str(r.get("arm", "")).startswith("Canvas-")]
+    s2_rounds = {str(r.get("arm", "")): r for r in rounds if str(r.get("arm", "")).startswith("S2-")}
+
+    blocks: list[str] = []
+    if {"S2-Control-A", "S2-Control-B", "S2-Canvas-A", "S2-Canvas-B"} <= set(s2_rounds):
+        s2_recs = [
+            s2_rounds["S2-Control-A"],
+            s2_rounds["S2-Control-B"],
+            s2_rounds["S2-Canvas-A"],
+            s2_rounds["S2-Canvas-B"],
+        ]
+        s2_prompts = [round(r["promptTokSum"] / 1000.0, 1) for r in s2_recs]
+        s2_peaks = [round(r["peakCtxMax"] / 1000.0, 1) for r in s2_recs]
+        p_max = _ceil_step(max(s2_prompts), 20)
+        k_max = _ceil_step(max(max(s2_peaks), 16.0) + 1.0, 2)
+        blocks.append(
+            "\n".join(
+                [
+                    "```mermaid",
+                    "xychart-beta",
+                    '    title "Scenario 2 Total Prompt Tokens (k, 3 x gemini-3.5-flash-lite)"',
+                    '    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]',
+                    f'    y-axis "Prompt Tokens (k)" 0 --> {p_max}',
+                    f"    bar [{', '.join(f'{v:.1f}' for v in s2_prompts)}]",
+                    "```",
+                ]
+            )
+        )
+        blocks.append(
+            "\n".join(
+                [
+                    "```mermaid",
+                    "xychart-beta",
+                    '    title "Scenario 2 Peak Context vs 16k Cap (k: bars = Peak, line = 16k Cap)"',
+                    '    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]',
+                    f'    y-axis "Peak Context (k)" 0 --> {k_max}',
+                    f"    bar [{', '.join(f'{v:.1f}' for v in s2_peaks)}]",
+                    "    line [16.0, 16.0, 16.0, 16.0]",
+                    "```",
+                ]
+            )
+        )
+
+    if fmt == "full":
+        paired: dict[str, dict[str, dict[str, Any]]] = {
+            "R0": {"A": bases["Canvas-A-R0-3x"], "B": bases["Canvas-B-R0-3x"]}
+        }
+        for r in s1_rounds:
+            rname = str(r.get("round", ""))
+            mode = "A" if str(r.get("arm", "")).startswith("Canvas-A") else "B"
+            paired.setdefault(rname, {})[mode] = r
+
+        x_labels: list[str] = []
+        prompt_a: list[float] = []
+        prompt_b: list[float] = []
+        fails_a: list[int] = []
+        fails_b: list[int] = []
+        for rname, pair in paired.items():
+            if "A" in pair and "B" in pair:
+                x_labels.append(rname)
+                prompt_a.append(round(pair["A"]["promptTokSum"] / 1000.0, 1))
+                prompt_b.append(round(pair["B"]["promptTokSum"] / 1000.0, 1))
+                fails_a.append(int(pair["A"].get("failsSum", pair["A"].get("fails", 0))))
+                fails_b.append(int(pair["B"].get("failsSum", pair["B"].get("fails", 0))))
+
+        if x_labels:
+            x_str = ", ".join(f'"{lbl}"' for lbl in x_labels)
+            span = f"{x_labels[0]}-{x_labels[-1]}"
+            s1_p_max = _ceil_step(max([*prompt_a, *prompt_b]), 20)
+            s1_f_max = max(12, max([*fails_a, *fails_b]) + 2)
+            blocks.append(
+                "\n".join(
+                    [
+                        "```mermaid",
+                        "xychart-beta",
+                        f'    title "Scenario 1 Prompt Tokens {span} (k: bars = Canvas A, line = Canvas B; Ctrl ~81-83k)"',
+                        f"    x-axis [{x_str}]",
+                        f'    y-axis "Prompt Tokens (k)" 0 --> {s1_p_max}',
+                        f"    bar [{', '.join(f'{v:.1f}' for v in prompt_a)}]",
+                        f"    line [{', '.join(f'{v:.1f}' for v in prompt_b)}]",
+                        "```",
+                    ]
+                )
+            )
+            blocks.append(
+                "\n".join(
+                    [
+                        "```mermaid",
+                        "xychart-beta",
+                        f'    title "Scenario 1 Failed MCP Calls {span} (bars = Canvas A, line = Canvas B)"',
+                        f"    x-axis [{x_str}]",
+                        f'    y-axis "Failed Calls (3 workers)" 0 --> {s1_f_max}',
+                        f"    bar [{', '.join(str(v) for v in fails_a)}]",
+                        f"    line [{', '.join(str(v) for v in fails_b)}]",
+                        "```",
+                    ]
+                )
+            )
+
+    return ("\n\n".join(blocks) + "\n") if blocks else ""
+
+
+def charts(args: argparse.Namespace) -> int:
+    text = render_charts(args.format)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
+        print(f"Wrote charts ({args.format}) to {out_path}")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 def summary(args: argparse.Namespace) -> int:
     text = render_summary(args.format)
     if args.out:
@@ -665,6 +787,9 @@ def main() -> int:
     p_sum = sub.add_parser("summary")
     p_sum.add_argument("--format", choices=["headline", "full"], default="full")
     p_sum.add_argument("--out")
+    p_chr = sub.add_parser("charts")
+    p_chr.add_argument("--format", choices=["headline", "full"], default="full")
+    p_chr.add_argument("--out")
     p_ing = sub.add_parser("ingest")
     p_ing.add_argument("--round", required=True)
     p_ing.add_argument("--arm", required=True)
@@ -685,6 +810,8 @@ def main() -> int:
         return report()
     if args.cmd == "summary":
         return summary(args)
+    if args.cmd == "charts":
+        return charts(args)
     return ingest(args)
 
 

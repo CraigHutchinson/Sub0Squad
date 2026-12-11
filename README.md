@@ -154,8 +154,25 @@ Early validation across two concurrent Python scenarios (**model:** `gemini-3.5-
 | Canvas A (`multi-file`, `canvas_fold`+`edit_section`) | 12 | 9 / 0 | 4,840 | 7,146 | 72,147 | -41.7% | -31.8% | PASS |
 | Canvas B (`single-file`, `canvas_fold`+`edit_section`) | 13 | 10 / 0 | 4,844 | 11,266 | 96,685 | -50.6% | -21.4% | PASS |
 
+```mermaid
+xychart-beta
+    title "Scenario 2 Total Prompt Tokens (k, 3 x gemini-3.5-flash-lite)"
+    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]
+    y-axis "Prompt Tokens (k)" 0 --> 200
+    bar [123.8, 195.7, 72.1, 96.7]
+```
+
+```mermaid
+xychart-beta
+    title "Scenario 2 Peak Context vs 16k Cap (k: bars = Peak, line = 16k Cap)"
+    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]
+    y-axis "Peak Context (k)" 0 --> 18
+    bar [10.5, 14.3, 7.1, 11.3]
+    line [16.0, 16.0, 16.0, 16.0]
+```
+
 * **Scope & Cross-Runner / Local-Model Follow-Up:** Scenario 2 removes Scenario-1 prompt heuristics (`neutral-control-worker` vs `neutral-canvas-worker`) and confirms **0/19 Canvas tool failures** with **41.7%–50.6% total prompt-token savings** on `gemini-3.5-flash-lite` as spec/code size grows (`Ctrl-B-W3` neared the 16k limit at `14,329` peak context). Because model size, version, and MCP host strongly affect schema adherence and token profiles, follow-up runs on the **Sub0Canvas VS Code VSIX** (`Sub0Canvas/vscode-extension/`) and **`sub0squad` native harness** with **local models** (port 8092, 27B–35B Haiku-class and 9B–14B floor, unavailable on the 2026-12-11 dev host) plus larger `S3+` multi-module scenarios are explicitly queued in [failure_catalogue.json](validation/antigravity_sandbox/failure_catalogue.json).
-* Full `R0`–`R5` + Scenario 2 tables, Model × Runner Compatibility Matrix, `failure => pass` catalogue (`F01`–`F13`), and generator (`python3 validation/antigravity_sandbox/shootout.py summary`): [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md).
+* Full `R0`–`R5` + Scenario 2 tables, Model × Runner Compatibility Matrix, `failure => pass` catalogue (`F01`–`F13`), and generators (`python3 validation/antigravity_sandbox/shootout.py summary`, `python3 validation/antigravity_sandbox/shootout.py charts`): [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md).
 
 ## Developing
 

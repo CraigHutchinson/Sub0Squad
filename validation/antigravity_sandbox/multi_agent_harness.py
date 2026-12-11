@@ -322,6 +322,11 @@ def selftest() -> int:
     full_md = shootout.render_summary("full")
     assert "Control A" in head_md and "Scenario 2" in head_md and "Canvas-B-R4" in full_md, "shootout summary table generation incomplete"
     assert "Model × Runner" in full_md and "vscode-vsix" in full_md, "shootout model compatibility matrix missing"
+    charts_head = shootout.render_charts("headline")
+    charts_full = shootout.render_charts("full")
+    assert "```mermaid" in charts_head and "xychart-beta" in charts_head, "headline mermaid charts missing"
+    assert "195.7" in charts_head and "16.0" in charts_head, "Scenario 2 chart series incomplete"
+    assert "```mermaid" in charts_full and "Failed MCP Calls" in charts_full and "R0" in charts_full, "Scenario 1 progression charts incomplete"
 
     print("SELFTEST OK: Scenario 1, Scenario 2 (Order Ledger), summary tables, and failure=>pass replay all passed.")
     return 0
