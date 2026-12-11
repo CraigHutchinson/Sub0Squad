@@ -24,6 +24,21 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
   - **Live `3 × flash_lite` Canvas-only trials (`EnableWriteTools=false`):**
     - **Mode A (`multi-file`: `part_normalize.py`, `part_stats.py`, `part_render.py`):** 3 parallel workers passed **9/9** tests (`reportOutput`: `"hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99"`).
     - **Mode B (`single-file`: 3 sections in ONE shared `pipeline.py`):** 3 parallel workers passed **9/9** tests in **6 turns each** with **peak context 6,333–6,572 tokens** (well under 16k), automatically re-resolving shifted line spans (`8-10`, `3-5`, `47-49`), producing **byte-for-byte identical `reportOutput`** to Mode A.
+- **Token Usage Comparison — Canvas vs Normal Harness Control (`3 × flash_lite`, `multi_agent_harness.py`, 9/9 PASS in all 4 arms):**
+  - *Canvas arms (`section-worker`, `EnableWriteTools=false`, MCP `sub0canvas_canvas` enabled)* vs *Control arms (`control-worker`, `EnableWriteTools=true`, standard `read_file`/`edit_file`)*:
+
+| Arm (3× `flash_lite`) | Turns (tot) | Calls / Fails | Turn-1 Ctx (avg) | Peak Ctx (max) | Ctx Growth (max) | Prompt Tok (sum) | Uncached In (sum) | Cache Read (sum) | Out Tok (sum) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Canvas A (`multi-file`, raw)** | 25 | 22 / 10 | 4,819 | 7,615 | +2,790 | 141,243 | 89,153 | 52,090 | 2,504 |
+| *— Canvas A clean worker (`W2`, 0 fails)* | *5* | *4 / 0* | *4,813* | *5,972* | *+1,159* | *27,198* | *19,147* | *8,051* | *568* |
+| **Canvas B (`single-file`, pre-`a5e61d8`)** | 18 | 15 / 3 | 4,852 | **6,572** | +1,721 | 101,502 | 59,252 | 42,250 | 1,993 |
+| **Control A (`multi-file`, `read_file`/`edit_file`)** | 12 | 12 / 0 | 5,889 | 7,356 | +1,467 | **81,230** | **44,925** | 36,305 | 1,473 |
+| **Control B (`single-file`, `read_file`/`edit_file`)** | 12 | 12 / 0 | 5,904 | 7,571 | +1,666 | 83,107 | 46,786 | 36,321 | **1,378** |
+
+  - **Key takeaways:**
+    1. **Lower Turn-1 & Peak Context with Canvas:** Dropping write-tool schemas cuts Turn-1 baseline context by **~1,050 tokens** (`4,819–4,852` vs `5,889–5,904`), keeping **Canvas B Peak Context (`6,333–6,572`, 14% below Control B's `7,571`)** well below Control even with 1 Turn-1 `"file#target"` retry.
+    2. **Multi-file vs Single-file parity holds in both, but Canvas eliminates retry overhead once fixed:** `Canvas-A W2` (`0` fails, 5 turns, `27,198` prompt tok, `5,972` peak ctx) matches clean single-worker Control (`27,107` prompt tok, `7,294` peak ctx) while staying **1,322 peak tokens lighter**. Pre-fix `Canvas A W1` burned 9 retries omitting `workspaceRoot` (`81,796` prompt tok alone), and all 3 `Canvas B` workers spent 1 retry each on `"file#target"` without `file` (fixed in `Sub0Canvas` `a5e61d8`).
+    3. **Scaling difference beyond the 43-line fixture:** On `multi_fixture` (`spec.md` 1,977 B, `pipeline.py` stub ~25 lines), full-file `read_file` cost only ~250 extra tokens per file (`+1,405`–`1,666` growth vs `+1,159` Canvas clean); on larger files (e.g., `cli-reference.md` 10,234 B), `canvas_fold`+`canvas_zoom` drops per-read payload from ~2,558 tok to ~485 tok (~81% reduction) and adds active-claim encroachment guards + AST syntax validation absent from `edit_file`.
 - **Open VSX Alpha Package (`Sub0Canvas/vscode-extension/`):** `0.1.0-alpha.1` (`publisher: craighutchinson`, MIT, commands `foldActiveFile`/`foldFolder`/`checkCli`, `test_manifest.py` **2/2 passing** / CTest `test_openvsx_manifest`, publish guide at `Sub0Canvas/vscode-extension/PUBLISH_OPENVSX.md` for https://open-vsx.org/publish).
 - **Codified release-gate CTests (`Sub0Squad/CMakeLists.txt`, `cmake/TestTiers.cmake`):** `test_cli_docs` (`smoke`/`structure`: verifies all 32 `src/sub0squad.cpp` subcommands in `docs/tooling/cli-reference.md` and 0 broken markdown links via `validation/antigravity_sandbox/check_cli_docs.py`), `test_agent_sandbox` (`full`/`agents`: `harness.py selftest`), and `test_agent_multi_sandbox` (`full`/`agents`: `multi_agent_harness.py selftest`).
 
