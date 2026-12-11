@@ -141,21 +141,21 @@ then one function per session, side by side). `--max-tokens` sets the workers' r
 
 ### Demonstrated Effectiveness (Multi-Agent Sandboxes)
 
-Early validation across two concurrent Python scenarios (`3 × flash_lite` parallel workers per arm, byte-identical verified output across multi-file and single-file shared-canvas layouts):
+Early validation across two concurrent Python scenarios (**model:** `gemini-3.5-flash-lite` via Antigravity MCP `0.5.0` live / `0.5.3` deterministic replay & selftest; `3` parallel workers per arm; byte-identical verified output across multi-file and single-file shared-canvas layouts):
 
 1. **Scenario 1 — 3-Stage Pipeline** ([multi_agent_harness.py](validation/antigravity_sandbox/multi_agent_harness.py), compact ~2 KB spec, ~25 LOC stub, `9/9` unit tests):
-   - Canvas hardened arms achieved **-14% to -17% lower peak context** (`6,101–6,482` vs `7,356–7,571`) and **-10% to -18% fewer prompt tokens** (`68,467–74,570` vs `81,230–83,107`).
+   - Iterative schema/prompt hardening (`R0` -> `R4`/`R5`) cut `Canvas-B` tool failures from `3` (`R0`) to `0` (`R4`), achieving **-14% to -17% lower peak context** (`6,101–6,482` vs `7,356–7,571`) and **-10% to -18% fewer prompt tokens** (`68,467–74,570` vs `81,230–83,107`).
 2. **Scenario 2 — Inventory & Order Ledger** ([ledger_harness.py](validation/antigravity_sandbox/ledger_harness.py), ~8.3 KB / 8-section spec, ~160+ LOC, `Class.method` + untouched helpers, `7/7` unit tests, **strictly neutral prompts**):
 
-| Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |
+| Arm (`3 × gemini-3.5-flash-lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | Control A (`multi-file`, `read_file`/`edit_file`) | 14 | 12 / 0 | 5,904 | 10,474 | 123,839 | baseline | baseline | PASS |
 | Control B (`single-file`, `read_file`/`edit_file`) | 18 | 15 / 0 | 5,898 | 14,329 | 195,730 | baseline | baseline | PASS |
 | Canvas A (`multi-file`, `canvas_fold`+`edit_section`) | 12 | 9 / 0 | 4,840 | 7,146 | 72,147 | -41.7% | -31.8% | PASS |
 | Canvas B (`single-file`, `canvas_fold`+`edit_section`) | 13 | 10 / 0 | 4,844 | 11,266 | 96,685 | -50.6% | -21.4% | PASS |
 
-* **Scope:** Scenario 2 removes Scenario-1 prompt heuristics (`neutral-control-worker` vs `neutral-canvas-worker`) and confirms **0/19 Canvas tool failures** with **41.7%–50.6% total prompt-token savings** as spec/code size grows (`Ctrl-B-W3` neared the 16k limit at 14,329 peak context). Larger multi-module project scenarios and local 27B–35B model tiers will be added next.
-* Full `R0`–`R5` + Scenario 2 tables, `failure => pass` catalogue (`F01`–`F13`), and generator (`python3 validation/antigravity_sandbox/shootout.py summary`): [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md).
+* **Scope & Cross-Runner / Local-Model Follow-Up:** Scenario 2 removes Scenario-1 prompt heuristics (`neutral-control-worker` vs `neutral-canvas-worker`) and confirms **0/19 Canvas tool failures** with **41.7%–50.6% total prompt-token savings** on `gemini-3.5-flash-lite` as spec/code size grows (`Ctrl-B-W3` neared the 16k limit at `14,329` peak context). Because model size, version, and MCP host strongly affect schema adherence and token profiles, follow-up runs on the **Sub0Canvas VS Code VSIX** (`Sub0Canvas/vscode-extension/`) and **`sub0squad` native harness** with **local models** (port 8092, 27B–35B Haiku-class and 9B–14B floor, unavailable on the 2026-12-11 dev host) plus larger `S3+` multi-module scenarios are explicitly queued in [failure_catalogue.json](validation/antigravity_sandbox/failure_catalogue.json).
+* Full `R0`–`R5` + Scenario 2 tables, Model × Runner Compatibility Matrix, `failure => pass` catalogue (`F01`–`F13`), and generator (`python3 validation/antigravity_sandbox/shootout.py summary`): [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md).
 
 ## Developing
 

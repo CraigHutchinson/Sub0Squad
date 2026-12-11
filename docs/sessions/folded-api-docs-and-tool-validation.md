@@ -48,6 +48,8 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
     - Scenario 1 iterations `R4`/`R5` added single-quote and lowercase-key hints after observing `flash_lite` failures on `spec.md`/`pipeline.py`. To confirm no scenario-specific creep, Scenario 2 uses a larger, unrelated codebase (~8.3 KB / 8-section `design.md`, ~160+ LOC shared `ledger.py` with `Class.method` `PricingEngine.price_order` and untouched helpers) with strictly neutral, scenario-agnostic worker definitions (`neutral-control-worker` vs `neutral-canvas-worker`) — achieving **0/19 Canvas tool failures** and **-41.7% / -50.6% prompt-token reduction** vs Control (`Control-B-W3` neared the 16k limit at `14,329` peak context). *(Note: live IDE MCP server ran cached `0.5.0` during live runs, while `0.5.1`–`0.5.3` are verified via `test_sub0canvas_mcp`, `shootout.py replay`, and `ledger_harness.py selftest`.)*
   - **Generated Shootout Summary (`shootout.py summary --format full`):**
 
+**Scenario 1 Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0` (`0.5.3` verified in `replay` & `selftest`)
+
 | Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | Control A (`multi-file`, `read_file`/`edit_file`) | 12 | 12 / 0 | 5,889 | 7,356 | 81,230 | baseline | baseline | PASS (control) |
@@ -59,6 +61,8 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 | Canvas B R5 (`single-file`, hardened) | 13 | 10 / 1 | 4,886 | 6,405 | 74,570 | -10.3% | -15.4% | verify=PASS |
 
 ### Scenario 2 — Inventory & Order Ledger (~8.3 KB spec, ~160+ LOC, neutral prompts)
+
+**Scenario 2 Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0` (`0.5.3` verified in `replay` & `selftest`)
 
 | Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -86,6 +90,17 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 | R5 / Canvas-A-R5 | PASS | 13 | 10 / 1 | 4,883 | 6,101 | 72,190 | -11.1% | ITERATE |
 | R5 / Canvas-B-R5 | PASS | 13 | 10 / 1 | 4,886 | 6,405 | 74,570 | -10.3% | ITERATE |
 
+### Model × Runner Compatibility & Follow-Up Matrix
+
+| Model (`Class`) | Runner | MCP / Ext Version | Scenarios | Status | Calls / Fails | Peak Ctx | Notes |
+|---|---|---|---|---|---|---|---|
+| `gemini-3.5-flash-lite` (`cloud-flash-lite`) | `antigravity-subagent-builtin` | `none` | S1-pipeline, S2-order-ledger | verified-control | 24 / 0 (S1), 27 / 0 (S2) | 7,356-7,571 (S1), 10,474-14,329 (S2) | Baseline read_file/edit_file arms; S2 Control-B-W3 approached 16k limit (14,329). |
+| `gemini-3.5-flash-lite` (`cloud-flash-lite`) | `antigravity-subagent-mcp` | `0.5.0 (live) / 0.5.3 (replay & selftest)` | S1-pipeline, S2-order-ledger | verified-pass | 0 fails (B-R4, A-R4, S2 19/0) | 6,101-6,482 (S1), 7,146-11,266 (S2) | -41.7% / -50.6% S2 prompt tokens vs Control; IDE server refresh pending for live 0.5.3. |
+| `local-27b-35b-haiku-class` (`local-27b-35b`) | `sub0squad-native-harness` | `native-bridge / 0.5.3+` | S1-pipeline, S2-order-ledger | queued-follow-up | pending | pending | Requires host with local runtime on port 8092 (e.g. Qwen/Basalt 27B-35B); unavailable on 2026-12-11 dev host. |
+| `local-or-cloud-models` (`variable`) | `vscode-vsix` | `0.1.0-alpha.1 + 0.5.3` | S1-pipeline, S2-order-ledger | queued-follow-up | pending | pending | Run S1/S2 via Sub0Canvas VS Code VSIX extension to test non-Antigravity local and cloud IDE runners. |
+| `local-9b-14b-small` (`local-9b-14b`) | `sub0squad-native-harness` | `native-bridge / 0.5.3+` | S1-pipeline | queued-follow-up | pending | pending | Measure minimum viable local model size/version before schema-alias or indentation failures rise. |
+| `multi-model-suite` (`cloud + local`) | `antigravity-mcp + vscode-vsix + sub0squad` | `0.5.3+` | S3+ (multi-module) | queued-follow-up | pending | pending | Larger multi-module projects where Control exceeds 16k ctx and Canvas zoom/claims are load-bearing. |
+
 ## Design & Open Steps
 
 1. **Codified platform & ergonomics (done in CTest, remaining below):**
@@ -95,7 +110,12 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
    - Expose folded API docs in `canvas_agent` / CLI roles behind an opt-in switch (`docReads` in `agent.json`/`bench`).
    - Add Arm A (flat `cli-card.md`) vs Arm B (folded `cli-reference.md` + `READ`/`canvas_zoom`) to `t0_tools.py` / `run_t0_contract.py`.
 3. **Open VSX Alpha publish (owner credentials):** claim `craighutchinson` on https://open-vsx.org/publish and run `vsce package --pre-release` + `ovsx publish --pre-release` per `Sub0Canvas/vscode-extension/PUBLISH_OPENVSX.md`.
-4. **Follow-up on a machine with local 27B–35B runtime (port 8092):** run paired seeds on a Haiku-class 27B–35B local model (unavailable on the 2026-12-11 dev host) scoring compliance, zoom accuracy, concurrency, and 95% Wilson intervals; record in [../proving/experiments.md](../proving/experiments.md).
+4. **Cross-runner & local-model follow-up (`vscode-vsix`, `sub0squad` native harness, port 8092):**
+   - **Why model × runner tracking matters:** adherence (`0`-fail tool calls) and token profiles vary materially by model size, version, and MCP client wrapper. All empirical `R0`–`R5` and `S2` data above came from `gemini-3.5-flash-lite` via Antigravity MCP (`0.5.0` live; `0.5.3` verified in `replay` & `selftest`).
+   - **Follow-up targets (queued on a host with a local model runtime on port 8092):**
+     1. Refresh the live Antigravity MCP server to `0.5.3` and re-score `S1`/`S2` with `shootout.py ingest --update-catalogue` (model/runner provenance auto-recorded).
+     2. Run `S1`/`S2` through the **Sub0Canvas VS Code VSIX** (`Sub0Canvas/vscode-extension/`) to compare non-Antigravity local and cloud IDE runners.
+     3. Run `S1`/`S2` through the **`sub0squad` native harness** against **local 27B–35B Haiku-class** and **local 9B–14B** models (port 8092, unavailable on the 2026-12-11 dev host) + larger `S3+` multi-module scenarios; record paired seeds and 95% Wilson intervals in [../proving/experiments.md](../proving/experiments.md).
 
 ## Done Means
 

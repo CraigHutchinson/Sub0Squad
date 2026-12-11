@@ -257,6 +257,7 @@ def _measure_transcript(path: Path, entries: list[dict[str, Any]]) -> dict[str, 
     cache_tok = 0
     uncached_tok = 0
     out_tok = 0
+    model: str | None = None
     calls: list[str] = []
     fail_details: list[dict[str, str]] = []
     pending_tool: str | None = None
@@ -272,6 +273,8 @@ def _measure_transcript(path: Path, entries: list[dict[str, Any]]) -> dict[str, 
         rt = rec.get("type")
         if rt == "PLANNER_RESPONSE":
             turns += 1
+            if not model and rec.get("model"):
+                model = str(rec["model"])
             inp = int(rec.get("input_tokens") or 0)
             cache = int(rec.get("cache_read_tokens") or 0)
             out = int(rec.get("output_tokens") or 0)
@@ -316,6 +319,7 @@ def _measure_transcript(path: Path, entries: list[dict[str, Any]]) -> dict[str, 
         "cacheRead": cache_tok,
         "uncachedIn": uncached_tok,
         "outTok": out_tok,
+        "model": model or "unknown",
         "tools": calls,
         "failDetails": fail_details,
     }
@@ -357,7 +361,16 @@ def ingest(args: argparse.Namespace) -> int:
     tot_out = sum(m["outTok"] for _, _, m in workers)
     avg_prompt = tot_prompt // max(1, len(workers))
 
+    detected_models = sorted({m.get("model") for _, _, m in workers if m.get("model") and m.get("model") != "unknown"})
+    model_val = args.model or (", ".join(detected_models) if detected_models else "unknown")
+    scenario_val = args.scenario or ("S2-order-ledger" if str(args.round).startswith("S2") else "S1-pipeline")
+    model_class_val = args.model_class or ("cloud-flash-lite" if "flash-lite" in model_val else "custom")
+    runner_val = args.runner or ("antigravity-subagent-builtin" if "Control" in str(args.arm) else "antigravity-subagent-mcp")
+    mcp_val = args.mcp_version or ("none" if runner_val == "antigravity-subagent-builtin" else "0.5.3")
+    profile_val = args.prompt_profile or ("neutral-control" if "Control" in str(args.arm) else args.round)
+
     print(f"### {args.round} — {args.arm}" + (f" (verify={'PASS' if verdict_ok else 'FAIL'})" if verdict_ok is not None else ""))
+    print(f"- **Provenance:** scenario=`{scenario_val}` | model=`{model_val}` (`{model_class_val}`) | runner=`{runner_val}` | mcp=`{mcp_val}` | prompt=`{profile_val}`")
     print("| Worker | Turns | Calls / Fails | Turn1 Ctx | Peak Ctx | Growth | Prompt Tok | Cache Read | Uncached | Out Tok |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for label, _, m in workers:
@@ -418,6 +431,12 @@ def ingest(args: argparse.Namespace) -> int:
                 "timestamp": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "round": args.round,
                 "arm": args.arm,
+                "scenario": scenario_val,
+                "model": model_val,
+                "modelClass": model_class_val,
+                "runner": runner_val,
+                "mcpVersion": mcp_val,
+                "promptProfile": profile_val,
                 "verifyPassed": verdict_ok,
                 "reportOutput": report_out,
                 "turnsSum": tot_turns,
@@ -517,7 +536,19 @@ def render_summary(fmt: str = "full") -> str:
             )
         )
 
+    def _fmt_prov(recs: list[dict[str, Any]]) -> str:
+        models = sorted({str(r.get("model", "unknown")) for r in recs if r.get("model")})
+        runners = sorted({str(r.get("runner", "unknown")) for r in recs if r.get("runner")})
+        mcps = sorted({str(r.get("mcpVersion", "none")) for r in recs if r.get("mcpVersion") and r.get("mcpVersion") != "none"})
+        m_str = ", ".join(f"`{m}`" for m in models) or "`unknown`"
+        r_str = ", ".join(f"`{rn}`" for rn in runners) or "`unknown`"
+        v_str = ", ".join(f"`{v}`" for v in mcps) or "`none`"
+        return f"model {m_str} | runners {r_str} | live MCP {v_str} (`0.5.3` verified in `replay` & `selftest`)"
+
+    s1_prov = _fmt_prov([ctrl_a, ctrl_b, canvas_a0, canvas_b0, *s1_rounds])
     lines = [
+        f"**Scenario 1 Provenance:** {s1_prov}",
+        "",
         "| Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
@@ -532,10 +563,13 @@ def render_summary(fmt: str = "full") -> str:
         s2_cb = s2_rounds["S2-Control-B"]
         s2_xa = s2_rounds["S2-Canvas-A"]
         s2_xb = s2_rounds["S2-Canvas-B"]
+        s2_prov = _fmt_prov([s2_ca, s2_cb, s2_xa, s2_xb])
         lines.extend(
             [
                 "",
                 "### Scenario 2 — Inventory & Order Ledger (~8.3 KB spec, ~160+ LOC, neutral prompts)",
+                "",
+                f"**Scenario 2 Provenance:** {s2_prov}",
                 "",
                 "| Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |",
                 "|---|---:|---:|---:|---:|---:|---:|---:|---|",
@@ -589,6 +623,25 @@ def render_summary(fmt: str = "full") -> str:
             f"| {label} | {ver} | {turns} | {calls} / {fails} | {d['turn1CtxAvg']:,} | "
             f"{d['peakCtxMax']:,} | {d['promptTokSum']:,} | {pct} | {gate} |"
         )
+
+    compat = cat.get("modelCompatibility", [])
+    if compat:
+        lines.extend(
+            [
+                "",
+                "### Model × Runner Compatibility & Follow-Up Matrix",
+                "",
+                "| Model (`Class`) | Runner | MCP / Ext Version | Scenarios | Status | Calls / Fails | Peak Ctx | Notes |",
+                "|---|---|---|---|---|---|---|---|",
+            ]
+        )
+        for mc in compat:
+            sc_list = ", ".join(mc.get("scenarios", []))
+            lines.append(
+                f"| `{mc['model']}` (`{mc['modelClass']}`) | `{mc['runner']}` | `{mc['mcpVersion']}` | "
+                f"{sc_list} | {mc['status']} | {mc['callsFails']} | {mc['peakCtx']} | {mc['notes']} |"
+            )
+
     return "\n".join(lines) + "\n"
 
 
@@ -616,6 +669,12 @@ def main() -> int:
     p_ing.add_argument("--round", required=True)
     p_ing.add_argument("--arm", required=True)
     p_ing.add_argument("--verdict")
+    p_ing.add_argument("--scenario")
+    p_ing.add_argument("--model")
+    p_ing.add_argument("--model-class")
+    p_ing.add_argument("--runner")
+    p_ing.add_argument("--mcp-version")
+    p_ing.add_argument("--prompt-profile")
     p_ing.add_argument("--update-catalogue", action="store_true")
     p_ing.add_argument("workers", nargs="+")
 

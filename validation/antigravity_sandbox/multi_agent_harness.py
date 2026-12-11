@@ -321,6 +321,7 @@ def selftest() -> int:
     head_md = shootout.render_summary("headline")
     full_md = shootout.render_summary("full")
     assert "Control A" in head_md and "Scenario 2" in head_md and "Canvas-B-R4" in full_md, "shootout summary table generation incomplete"
+    assert "Model × Runner" in full_md and "vscode-vsix" in full_md, "shootout model compatibility matrix missing"
 
     print("SELFTEST OK: Scenario 1, Scenario 2 (Order Ledger), summary tables, and failure=>pass replay all passed.")
     return 0
