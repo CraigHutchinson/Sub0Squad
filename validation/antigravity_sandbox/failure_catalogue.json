@@ -1,0 +1,436 @@
+{
+  "schema": "sub0squad-mcp-failure-catalogue-1",
+  "baselines": {
+    "Canvas-A-W2": {
+      "notes": "Clean single worker in baseline R0 (0 failed calls)",
+      "turns": 5,
+      "calls": 4,
+      "fails": 0,
+      "turn1Ctx": 4813,
+      "peakCtx": 5972,
+      "promptTok": 27198,
+      "cacheRead": 8051,
+      "uncachedIn": 19147,
+      "outTok": 568
+    },
+    "Canvas-A-R0-3x": {
+      "notes": "3x flash_lite Mode A before 0.5.1 schema/path hardening (W1 had 9 fails)",
+      "turns": 25,
+      "calls": 22,
+      "fails": 10,
+      "turn1CtxAvg": 4819,
+      "peakCtxMax": 7615,
+      "promptTokSum": 141243,
+      "cacheReadSum": 52090,
+      "uncachedInSum": 89153,
+      "outTokSum": 2504
+    },
+    "Canvas-B-R0-3x": {
+      "notes": "3x flash_lite Mode B before 0.5.1 (each worker hit 1 Turn-1 path/file miss)",
+      "turns": 18,
+      "calls": 15,
+      "fails": 3,
+      "turn1CtxAvg": 4852,
+      "peakCtxMax": 6572,
+      "promptTokSum": 101502,
+      "cacheReadSum": 42250,
+      "uncachedInSum": 59252,
+      "outTokSum": 1993
+    },
+    "Control-A-W1": {
+      "notes": "Clean single worker using normal read_file/edit_file harness",
+      "turns": 4,
+      "calls": 4,
+      "fails": 0,
+      "turn1Ctx": 5889,
+      "peakCtx": 7356,
+      "promptTok": 27230,
+      "cacheRead": 12103,
+      "uncachedIn": 15127,
+      "outTok": 561
+    },
+    "Control-A-3x": {
+      "notes": "3x flash_lite Control multi-file (read_file/edit_file)",
+      "turns": 12,
+      "calls": 12,
+      "fails": 0,
+      "turn1CtxAvg": 5889,
+      "peakCtxMax": 7356,
+      "promptTokSum": 81230,
+      "cacheReadSum": 36305,
+      "uncachedInSum": 44925,
+      "outTokSum": 1473
+    },
+    "Control-B-3x": {
+      "notes": "3x flash_lite Control single-file (read_file/edit_file)",
+      "turns": 12,
+      "calls": 12,
+      "fails": 0,
+      "turn1CtxAvg": 5904,
+      "peakCtxMax": 7571,
+      "promptTokSum": 83107,
+      "cacheReadSum": 36321,
+      "uncachedInSum": 46786,
+      "outTokSum": 1378
+    }
+  },
+  "optimalityGates": {
+    "maxFailsPerArm": 0,
+    "maxTurnsPerWorker": 5,
+    "targetTurnsPerWorker": 4,
+    "maxPeakCtxPerWorker": 6500,
+    "maxPromptTokPerWorker": 25000
+  },
+  "entries": [
+    {
+      "id": "F01-missing-file-on-zoom",
+      "theme": "split-target-syntax",
+      "status": "mitigated-in-server",
+      "observedIn": [
+        "Canvas-A-W1",
+        "Canvas-A-W3",
+        "Canvas-B-W1",
+        "Canvas-B-W3"
+      ],
+      "errorRegex": "file is required for canvas_zoom",
+      "cause": "Workers passed target='symbol' or 'file#symbol' without separate 'file' parameter.",
+      "resolution": "0.5.1 splits 'file#target' in handle_zoom/handle_edit_section and returns a concrete JSON call example on missing file.",
+      "futureConsider": "Consider auto-resolving a bare unique symbol/heading across workspace files when 'file' is omitted on small workspaces.",
+      "regressionKind": "shorthand_and_hint"
+    },
+    {
+      "id": "F02-abs-path-inside-root",
+      "theme": "path-addressing",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Canvas-A-W1",
+        "Canvas-B-W2"
+      ],
+      "errorRegex": "file must be a non-empty workspace-relative path",
+      "cause": "Builtin file tools require absolute paths, so workers passed in-workspace absolute paths alongside workspaceRoot.",
+      "resolution": "0.5.1 normalizes in-workspace absolute paths inside resolve_file/resolve_dir while preserving strict containment against external paths.",
+      "futureConsider": "Keep strict symlink/traversal containment tests in CTest as paths normalize.",
+      "regressionKind": "abs_in_workspace_pass"
+    },
+    {
+      "id": "F03-omitted-workspace-root",
+      "theme": "path-addressing",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Canvas-A-W1"
+      ],
+      "errorRegex": "Cannot resolve (workspace file|file)",
+      "cause": "Workers omitted workspaceRoot; resolve_root defaulted to server CWD and returned an opaque ENOENT without naming the searched root.",
+      "resolution": "0.5.1 reports resolved workspaceRoot, whether it was defaulted from CWD, and top-level directory entries.",
+      "futureConsider": "Consider supporting a workspace-scoped MCP session default (e.g. from initialize roots/list).",
+      "regressionKind": "missing_file_root_hint"
+    },
+    {
+      "id": "F04-file-passed-as-target",
+      "theme": "split-target-syntax",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Single-V2"
+      ],
+      "errorRegex": "target .* did not match any symbol|is a file under",
+      "cause": "Worker passed a filename in 'target' without setting 'file' or 'reveal'.",
+      "resolution": "0.5.1 detects when 'target' matches an existing file and returns an actionable file+target/reveal or canvas_fold hint.",
+      "futureConsider": "Consider falling back directly to canvas_fold context preview on that file instead of throwing isError=true.",
+      "regressionKind": "file_in_target_hint"
+    },
+    {
+      "id": "F05-reveal-as-int-list",
+      "theme": "argument-typing",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Single-V2"
+      ],
+      "errorRegex": "reveal must be an ordered positive line range",
+      "cause": "Small model serialized 'reveal' as JSON array [1, 35] instead of '1-35'.",
+      "resolution": "0.5.0 validate_range accepts [start, end] 2-int lists cleanly.",
+      "futureConsider": "Add unit tolerances for common argument coercions (e.g. stringified ints for budget).",
+      "regressionKind": "reveal_list_pass"
+    },
+    {
+      "id": "F06-zoom-level-full",
+      "theme": "argument-typing",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Single-V1"
+      ],
+      "errorRegex": "does not accept level='full'",
+      "cause": "Model tried reading full files via canvas_zoom(level='full') instead of targeted block zoom.",
+      "resolution": "0.5.0 removed 'full' from canvas_zoom enum and returns an actionable hint to keep level='context'.",
+      "futureConsider": "Consider capping non-target canvas_fold(level='full') size or warning above 4k tokens.",
+      "regressionKind": "zoom_level_full_rejected"
+    },
+    {
+      "id": "F07-gitignored-dir-fold",
+      "theme": "git-boundary",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Single-V1"
+      ],
+      "errorRegex": "nothing to fold at \\.",
+      "cause": "sub0canvas CLI walked up past gitignored sandboxes under out/ into the parent repository's .git.",
+      "resolution": "Sub0Canvas cec1250 bounded upward .git lookup at --root when --rev is omitted.",
+      "futureConsider": "Ensure all directory-walking subcommands respect --root boundaries uniformly.",
+      "regressionKind": "gitignored_dir_fold_pass"
+    },
+    {
+      "id": "F08-sequential-zoom-unbatched",
+      "theme": "turn-batching",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Canvas-A-W2",
+        "Canvas-A-W3",
+        "Canvas-B-W1",
+        "Canvas-B-W2",
+        "Canvas-B-W3"
+      ],
+      "errorRegex": "",
+      "cause": "Workers zoomed spec.md and code file in two separate sequential turns instead of one batched call.",
+      "resolution": "0.5.1 supports canvas_fold(files=[...], open=[...], actor=...) plus parallel zoom examples in initialize.instructions and SKILL.md.",
+      "futureConsider": "Support batching multiple edits in a single canvas_edit_sections call for multi-block refactors.",
+      "regressionKind": "batched_fold_open_claim"
+    },
+    {
+      "id": "F09-lazy-schema-skipped",
+      "theme": "schema-discovery",
+      "status": "open-consider-supporting",
+      "observedIn": [
+        "Canvas-A-W1",
+        "Canvas-A-W3",
+        "Canvas-B-W1",
+        "Canvas-B-W2",
+        "Canvas-B-W3"
+      ],
+      "errorRegex": "",
+      "cause": "Small models skipped reading lazy MCP schema files before their first tool call, guessing keys from prompt wording.",
+      "resolution": "0.5.1 adds MCP initialize.instructions, inline JSON examples in TOOLS descriptions, and compact worker tool cards.",
+      "futureConsider": "Consider forgiving parameter aliases (e.g. 'path' -> 'file', 'root' -> 'workspaceRoot') or host-injected initialize.instructions.",
+      "regressionKind": "initialize_instructions"
+    },
+    {
+      "id": "F10-mcp-wrapper-args",
+      "theme": "schema-discovery",
+      "status": "mitigated-in-prompt",
+      "observedIn": [
+        "R1-A-W1",
+        "R1-B-W2"
+      ],
+      "errorRegex": "missing properties 'ServerName', 'ToolName'",
+      "cause": "Model nested ServerName/ToolName inside call_mcp_tool.Arguments instead of passing top-level ServerName, ToolName, Arguments.",
+      "resolution": "Show exact top-level call_mcp_tool parameter layout cleanly in the worker tool card.",
+      "futureConsider": "Consider flattening or using eager non-wrapped MCP tool bindings where host harness supports them.",
+      "regressionKind": "host_harness_contract"
+    },
+    {
+      "id": "F11-edit-content-syntax-guard",
+      "theme": "json-string-escaping",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "R1-B-W3",
+        "R2-A-W3",
+        "R2-B-W1",
+        "R2-B-W2",
+        "R2-B-W3",
+        "R3-A-W3",
+        "R3-B-W3",
+        "R5-A-W3",
+        "R5-B-W3"
+      ],
+      "errorRegex": "SyntaxError in replacement for",
+      "cause": "Model emitted over-escaped triple quotes (\\\"\\\"\\\") or unescaped \\n inside Antigravity's double-JSON-encoded call_mcp_tool.Arguments string.",
+      "resolution": "0.5.2 adds lines: string[] on canvas_edit_section as a multiline-safe alternative to single-string content alongside the ast.parse guard.",
+      "futureConsider": "Consider native non-stringified MCP argument bindings so callers never double-encode multiline strings inside Arguments.",
+      "regressionKind": "ast_guard_and_lines_array"
+    },
+    {
+      "id": "F12-welcome-swallows-unknown-fold-keys",
+      "theme": "schema-discovery",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "R4-A-W1",
+        "R4-A-W3"
+      ],
+      "errorRegex": "unexpected parameter",
+      "cause": "Model passed TitleCase/nested keys (Arguments/Files/Level/Open) to canvas_fold; handle_fold treated missing lowercase files/dir as empty {} and returned silent welcome mode.",
+      "resolution": "0.5.2 fails fast with FoldToolError naming unexpected non-empty keys and showing the exact lowercase JSON template.",
+      "futureConsider": "Consider also supporting case-insensitive key aliases if non-conforming models continue emitting TitleCase keys.",
+      "regressionKind": "unknown_fold_keys_rejected"
+    }
+  ],
+  "rounds": [
+    {
+      "timestamp": "2026-12-11T16:28:54Z",
+      "round": "R1",
+      "arm": "Canvas-A-R1",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 1,
+      "turn1CtxAvg": 4794,
+      "peakCtxMax": 6107,
+      "promptTokSum": 70375,
+      "cacheReadSum": 22149,
+      "uncachedInSum": 48226,
+      "outTokSum": 1646,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:28:54Z",
+      "round": "R1",
+      "arm": "Canvas-B-R1",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 14,
+      "callsSum": 11,
+      "failsSum": 2,
+      "turn1CtxAvg": 4801,
+      "peakCtxMax": 6294,
+      "promptTokSum": 78601,
+      "cacheReadSum": 34246,
+      "uncachedInSum": 44355,
+      "outTokSum": 1799,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:29:26Z",
+      "round": "R2",
+      "arm": "Canvas-A-R2",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 1,
+      "turn1CtxAvg": 4861,
+      "peakCtxMax": 6104,
+      "promptTokSum": 72073,
+      "cacheReadSum": 24170,
+      "uncachedInSum": 47903,
+      "outTokSum": 1836,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:30:06Z",
+      "round": "R2",
+      "arm": "Canvas-B-R2",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 15,
+      "callsSum": 12,
+      "failsSum": 3,
+      "turn1CtxAvg": 4864,
+      "peakCtxMax": 6765,
+      "promptTokSum": 87513,
+      "cacheReadSum": 36273,
+      "uncachedInSum": 51240,
+      "outTokSum": 2364,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:30:41Z",
+      "round": "R3",
+      "arm": "Canvas-A-R3",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 1,
+      "turn1CtxAvg": 4865,
+      "peakCtxMax": 6087,
+      "promptTokSum": 72082,
+      "cacheReadSum": 24171,
+      "uncachedInSum": 47911,
+      "outTokSum": 1787,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:31:03Z",
+      "round": "R3",
+      "arm": "Canvas-B-R3",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 1,
+      "turn1CtxAvg": 4868,
+      "peakCtxMax": 6382,
+      "promptTokSum": 74361,
+      "cacheReadSum": 32253,
+      "uncachedInSum": 42108,
+      "outTokSum": 1789,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:32:38Z",
+      "round": "R4",
+      "arm": "Canvas-A-R4",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 14,
+      "callsSum": 11,
+      "failsSum": 0,
+      "turn1CtxAvg": 4885,
+      "peakCtxMax": 7223,
+      "promptTokSum": 82405,
+      "cacheReadSum": 30248,
+      "uncachedInSum": 52157,
+      "outTokSum": 3722,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:33:10Z",
+      "round": "R4",
+      "arm": "Canvas-B-R4",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 12,
+      "callsSum": 9,
+      "failsSum": 0,
+      "turn1CtxAvg": 4886,
+      "peakCtxMax": 6482,
+      "promptTokSum": 68467,
+      "cacheReadSum": 28231,
+      "uncachedInSum": 40236,
+      "outTokSum": 1655,
+      "gatePassed": true
+    },
+    {
+      "timestamp": "2026-12-11T16:33:53Z",
+      "round": "R5",
+      "arm": "Canvas-A-R5",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 1,
+      "turn1CtxAvg": 4883,
+      "peakCtxMax": 6101,
+      "promptTokSum": 72190,
+      "cacheReadSum": 24173,
+      "uncachedInSum": 48017,
+      "outTokSum": 1731,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:34:27Z",
+      "round": "R5",
+      "arm": "Canvas-B-R5",
+      "verifyPassed": true,
+      "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 1,
+      "turn1CtxAvg": 4886,
+      "peakCtxMax": 6405,
+      "promptTokSum": 74570,
+      "cacheReadSum": 32255,
+      "uncachedInSum": 42315,
+      "outTokSum": 1758,
+      "gatePassed": false
+    }
+  ]
+}

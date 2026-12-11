@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Codified Failure => Pass regression runner and token-efficient shootout scorer.
+
+Usage:
+  python3 validation/antigravity_sandbox/shootout.py replay
+  python3 validation/antigravity_sandbox/shootout.py ingest --round R1 --arm Canvas-A-R1 [--verdict V] [--update-catalogue] W1=path ...
+  python3 validation/antigravity_sandbox/shootout.py report
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+CATALOGUE_PATH = HERE / "failure_catalogue.json"
+REPO_ROOT = HERE.parents[1]
+
+
+def _load_catalogue() -> dict[str, Any]:
+    return json.loads(CATALOGUE_PATH.read_text(encoding="utf-8"))
+
+
+def _save_catalogue(data: dict[str, Any]) -> None:
+    CATALOGUE_PATH.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def _find_mcp_server() -> Path:
+    import multi_agent_harness
+
+    mcp_py = multi_agent_harness.find_sub0canvas_mcp()
+    if mcp_py is None:
+        raise SystemExit(
+            "error: sub0canvas_mcp.py not found (set SUB0CANVAS_MCP or check ../Sub0Canvas)"
+        )
+    return mcp_py
+
+
+def replay() -> int:
+    """Execute codified Failure => Pass regression vectors against sub0canvas_mcp.py."""
+    mcp_py = _find_mcp_server()
+    proc = subprocess.Popen(
+        [sys.executable, str(mcp_py)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert proc.stdin and proc.stdout
+    req_id = 0
+
+    def rpc(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        nonlocal req_id
+        req_id += 1
+        msg = {"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}
+        proc.stdin.write((json.dumps(msg) + "\n").encode("utf-8"))
+        proc.stdin.flush()
+        line = proc.stdout.readline()
+        assert line, f"EOF from MCP server; stderr={proc.stderr.read().decode()}"
+        return json.loads(line.decode("utf-8"))["result"]
+
+    def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        return rpc("tools/call", {"name": name, "arguments": arguments})
+
+    passed_checks = 0
+    out_sb = REPO_ROOT / "out" / "runs" / f"s0q-replay-{os.getpid()}"
+    try:
+        init = rpc("initialize", {"protocolVersion": "2024-11-05"})
+        # F09: initialize surfaces concise instructions
+        assert "workspaceRoot" in init.get("instructions", ""), init
+        passed_checks += 1
+
+        with tempfile.TemporaryDirectory(prefix="s0q-replay-") as tmp:
+            root = Path(tmp)
+            spec = root / "spec.md"
+            code = root / "pipeline.py"
+            spec.write_text("# Spec\n\n## compute_stats\nGroup by category.\n", encoding="utf-8")
+            code.write_text(
+                "def compute_stats(rows):\n    return {}\n\n"
+                "def render_report(stats):\n    return ''\n",
+                encoding="utf-8",
+            )
+
+            # F01: file#target shorthand passes, and omitted file without # returns actionable JSON hint
+            r_short = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "spec.md#compute_stats"})
+            assert not r_short.get("isError"), r_short
+            assert r_short["structuredContent"]["targetMatched"]
+            r_hint = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "compute_stats"})
+            assert r_hint.get("isError") and "Example:" in r_hint["content"][0]["text"], r_hint
+            passed_checks += 1
+
+            # F02: abs path inside workspaceRoot succeeds; outside path / traversal still blocked
+            r_abs = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": str(spec), "target": "compute_stats"})
+            assert not r_abs.get("isError"), r_abs
+            r_edit_abs = call_tool(
+                "canvas_edit_section",
+                {
+                    "workspaceRoot": str(root),
+                    "file": str(code),
+                    "target": "compute_stats",
+                    "actor": "replay-w1",
+                    "content": "def compute_stats(rows):\n    return {'ok': len(rows)}\n",
+                },
+            )
+            assert not r_edit_abs.get("isError"), r_edit_abs
+            for bad in ({"workspaceRoot": str(root), "file": "/etc/passwd", "target": "x"}, {"workspaceRoot": str(root), "file": "../README.md", "target": "x"}):
+                r_bad = call_tool("canvas_zoom", bad)
+                assert r_bad.get("isError"), f"expected rejection for {bad}"
+            passed_checks += 1
+
+            # F03: missing file reports resolved workspaceRoot & directory entries
+            r_miss = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "missing.py", "target": "compute_stats"})
+            assert r_miss.get("isError") and str(root) in r_miss["content"][0]["text"] and "spec.md" in r_miss["content"][0]["text"], r_miss
+            passed_checks += 1
+
+            # F04: filename mistakenly placed in target gives file hint
+            r_fit = call_tool("canvas_zoom", {"workspaceRoot": str(root), "target": "spec.md"})
+            assert r_fit.get("isError") and "is a file" in r_fit["content"][0]["text"], r_fit
+            passed_checks += 1
+
+            # F05: reveal as 2-int list passes
+            r_rev = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "pipeline.py", "reveal": [1, 4]})
+            assert not r_rev.get("isError"), r_rev
+            passed_checks += 1
+
+            # F06: level="full" rejected with guidance
+            r_full = call_tool("canvas_zoom", {"workspaceRoot": str(root), "file": "pipeline.py", "target": "render_report", "level": "full"})
+            assert r_full.get("isError") and "canvas_fold" in r_full["content"][0]["text"], r_full
+            passed_checks += 1
+
+            # F07: dir="." inside gitignored REPO_ROOT/out/runs/ succeeds
+            out_sb.mkdir(parents=True, exist_ok=True)
+            (out_sb / "sample.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            r_dir = call_tool("canvas_fold", {"workspaceRoot": str(out_sb), "dir": ".", "level": "context"})
+            assert not r_dir.get("isError") and "sample.py" in r_dir["structuredContent"]["rendered"], r_dir
+            passed_checks += 1
+
+            # F08: batched canvas_fold(files + open + actor) expands both and claims section
+            r_batch = call_tool(
+                "canvas_fold",
+                {
+                    "workspaceRoot": str(root),
+                    "files": ["spec.md", "pipeline.py"],
+                    "open": ["spec.md#compute_stats", "pipeline.py#render_report"],
+                    "level": "context",
+                    "actor": "replay-w2",
+                },
+            )
+            assert not r_batch.get("isError"), r_batch
+            assert "Group by category." in r_batch["structuredContent"]["rendered"]
+            assert "pipeline.py#render_report (replay-w2)" in r_batch["content"][0]["text"]
+            passed_checks += 1
+            # F11: AST syntax guard rejects malformed Python content AND lines[] array succeeds cleanly
+            r_syn = call_tool(
+                "canvas_edit_section",
+                {
+                    "workspaceRoot": str(root),
+                    "file": "pipeline.py",
+                    "target": "render_report",
+                    "actor": "replay-w2",
+                    "content": "def render_report(stats):\n    return '\n'.join([])\n",
+                },
+            )
+            assert r_syn.get("isError") and "SyntaxError in replacement" in r_syn["content"][0]["text"], r_syn
+            assert "return ''" in code.read_text(encoding="utf-8")
+            r_lines = call_tool(
+                "canvas_edit_section",
+                {
+                    "workspaceRoot": str(root),
+                    "file": "pipeline.py",
+                    "target": "render_report",
+                    "actor": "replay-w2",
+                    "lines": ["def render_report(stats):", "    return 'EMPTY' if not stats else 'OK'"],
+                },
+            )
+            assert not r_lines.get("isError") and "EMPTY" in code.read_text(encoding="utf-8"), r_lines
+            passed_checks += 1
+
+            # F12: TitleCase / unexpected fold keys fail fast instead of silent welcome
+            r_f12 = call_tool("canvas_fold", {"workspaceRoot": str(root), "Files": ["spec.md"]})
+            assert r_f12.get("isError") and "unexpected parameter" in r_f12["content"][0]["text"], r_f12
+            passed_checks += 1
+    finally:
+        shutil.rmtree(out_sb, ignore_errors=True)
+        if proc.stdin:
+            proc.stdin.close()
+        proc.wait(timeout=5)
+        if proc.stdout:
+            proc.stdout.close()
+        if proc.stderr:
+            proc.stderr.close()
+
+    print(f"REPLAY OK: {passed_checks}/{passed_checks} failure=>pass + guidance cases verified.")
+    return 0
+
+
+def _classify_error(err: str, entries: list[dict[str, Any]]) -> str:
+    for e in entries:
+        pat = e.get("errorRegex") or ""
+        if pat and re.search(pat, err):
+            return str(e["id"])
+    return "NEW-THEME"
+
+
+def _measure_transcript(path: Path, entries: list[dict[str, Any]]) -> dict[str, Any]:
+    turns = 0
+    turn1_ctx: int | None = None
+    peak_ctx = 0
+    prompt_tok = 0
+    cache_tok = 0
+    uncached_tok = 0
+    out_tok = 0
+    calls: list[str] = []
+    fail_details: list[dict[str, str]] = []
+    pending_tool: str | None = None
+
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            rec = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        rt = rec.get("type")
+        if rt == "PLANNER_RESPONSE":
+            turns += 1
+            inp = int(rec.get("input_tokens") or 0)
+            cache = int(rec.get("cache_read_tokens") or 0)
+            out = int(rec.get("output_tokens") or 0)
+            ctx = inp + cache
+            if turn1_ctx is None:
+                turn1_ctx = ctx
+            if ctx > peak_ctx:
+                peak_ctx = ctx
+            prompt_tok += ctx
+            cache_tok += cache
+            uncached_tok += inp
+            out_tok += out
+            for tc in rec.get("tool_calls") or []:
+                if not isinstance(tc, dict):
+                    continue
+                tname = str(tc.get("name") or "")
+                if tname == "call_mcp_tool":
+                    args = tc.get("args") or {}
+                    raw_tn = args.get("ToolName", "")
+                    try:
+                        raw_tn = json.loads(raw_tn)
+                    except Exception:
+                        pass
+                    tname = str(raw_tn)
+                calls.append(tname)
+                pending_tool = tname
+        elif pending_tool is not None and (rt == "TOOL_RESPONSE" or rec.get("status") in ("DONE", "ERROR", "INVALID")):
+            if rec.get("status") in ("ERROR", "INVALID") or rec.get("error"):
+                err = str(rec.get("error") or rec.get("content") or "")[:200]
+                fail_details.append({"tool": pending_tool, "id": _classify_error(err, entries), "error": err})
+            pending_tool = None
+
+    t1 = turn1_ctx or 0
+    return {
+        "turns": turns,
+        "calls": len(calls),
+        "fails": len(fail_details),
+        "turn1Ctx": t1,
+        "peakCtx": peak_ctx,
+        "growth": peak_ctx - t1,
+        "promptTok": prompt_tok,
+        "cacheRead": cache_tok,
+        "uncachedIn": uncached_tok,
+        "outTok": out_tok,
+        "tools": calls,
+        "failDetails": fail_details,
+    }
+
+
+def ingest(args: argparse.Namespace) -> int:
+    cat = _load_catalogue()
+    entries = cat.get("entries", [])
+    gates = cat.get("optimalityGates", {})
+    base_w2 = cat["baselines"]["Canvas-A-W2"]
+    base_ctrl = cat["baselines"]["Control-A-W1"]
+
+    verdict_ok: bool | None = None
+    report_out: str | None = None
+    if args.verdict:
+        v = json.loads(Path(args.verdict).read_text(encoding="utf-8"))
+        verdict_ok = bool(v.get("passed"))
+        report_out = v.get("reportOutput")
+
+    workers: list[tuple[str, str, dict[str, Any]]] = []
+    for item in args.workers:
+        if "=" not in item:
+            raise SystemExit(f"error: expected LABEL=TRANSCRIPT_PATH, got {item!r}")
+        label, p_str = item.split("=", 1)
+        p = Path(p_str).expanduser().resolve()
+        if not p.is_file():
+            raise SystemExit(f"error: transcript not found: {p}")
+        workers.append((label, str(p), _measure_transcript(p, entries)))
+
+    tot_turns = sum(m["turns"] for _, _, m in workers)
+    tot_calls = sum(m["calls"] for _, _, m in workers)
+    tot_fails = sum(m["fails"] for _, _, m in workers)
+    avg_t1 = sum(m["turn1Ctx"] for _, _, m in workers) // max(1, len(workers))
+    max_peak = max((m["peakCtx"] for _, _, m in workers), default=0)
+    max_growth = max((m["growth"] for _, _, m in workers), default=0)
+    tot_prompt = sum(m["promptTok"] for _, _, m in workers)
+    tot_cache = sum(m["cacheRead"] for _, _, m in workers)
+    tot_uncached = sum(m["uncachedIn"] for _, _, m in workers)
+    tot_out = sum(m["outTok"] for _, _, m in workers)
+    avg_prompt = tot_prompt // max(1, len(workers))
+
+    print(f"### {args.round} — {args.arm}" + (f" (verify={'PASS' if verdict_ok else 'FAIL'})" if verdict_ok is not None else ""))
+    print("| Worker | Turns | Calls / Fails | Turn1 Ctx | Peak Ctx | Growth | Prompt Tok | Cache Read | Uncached | Out Tok |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for label, _, m in workers:
+        print(
+            f"| {label} | {m['turns']} | {m['calls']} / {m['fails']} | {m['turn1Ctx']:,} | {m['peakCtx']:,} | +{m['growth']:,} | "
+            f"{m['promptTok']:,} | {m['cacheRead']:,} | {m['uncachedIn']:,} | {m['outTok']:,} |"
+        )
+    print(
+        f"| **ARM TOTAL / MAX** | **{tot_turns}** | **{tot_calls} / {tot_fails}** | **{avg_t1:,}** | **{max_peak:,}** | **+{max_growth:,}** | "
+        f"**{tot_prompt:,}** | **{tot_cache:,}** | **{tot_uncached:,}** | **{tot_out:,}** |"
+    )
+    print(
+        f"Deltas vs Canvas-A W2 ({base_w2['promptTok']:,} prompt / {base_w2['peakCtx']:,} peak): "
+        f"avg_prompt={avg_prompt - base_w2['promptTok']:+,} tok/worker, max_peak={max_peak - base_w2['peakCtx']:+,} tok | "
+        f"vs Control-A W1 ({base_ctrl['promptTok']:,} / {base_ctrl['peakCtx']:,}): "
+        f"avg_prompt={avg_prompt - base_ctrl['promptTok']:+,}, max_peak={max_peak - base_ctrl['peakCtx']:+,}"
+    )
+
+    fail_reasons: list[str] = []
+    if verdict_ok is False:
+        fail_reasons.append("verify=FAIL")
+    if tot_fails > gates.get("maxFailsPerArm", 0):
+        fail_reasons.append(f"fails={tot_fails}")
+    if any(m["turns"] > gates.get("maxTurnsPerWorker", 5) for _, _, m in workers):
+        fail_reasons.append("turns>max")
+    if max_peak > gates.get("maxPeakCtxPerWorker", 6500):
+        fail_reasons.append(f"peakCtx={max_peak}>{gates['maxPeakCtxPerWorker']}")
+    if any(m["promptTok"] > gates.get("maxPromptTokPerWorker", 25000) for _, _, m in workers):
+        fail_reasons.append(f"promptTok>{gates['maxPromptTokPerWorker']}")
+
+    all_fails = [(label, fd) for label, _, m in workers for fd in m["failDetails"]]
+    if all_fails:
+        print("Classified failures:")
+        for label, fd in all_fails:
+            print(f"  - {label} [{fd['id']}] {fd['tool']}: {fd['error']}")
+
+    print(f"GATE: {'PASS' if not fail_reasons else 'ITERATE (' + ', '.join(fail_reasons) + ')'}")
+
+    if args.update_catalogue:
+        new_themes = [fd for _, fd in all_fails if fd["id"] == "NEW-THEME"]
+        for nt in new_themes:
+            nid = f"F{len(cat['entries']) + 1:02d}-{nt['tool']}"
+            cat["entries"].append(
+                {
+                    "id": nid,
+                    "theme": "uncategorized-model-error",
+                    "status": "open-consider-supporting",
+                    "observedIn": [f"{args.round}-{args.arm}"],
+                    "errorRegex": re.escape(nt["error"][:60]),
+                    "cause": nt["error"],
+                    "resolution": "Pending triage.",
+                    "futureConsider": "Review failure pattern from shootout transcript.",
+                    "regressionKind": "pending",
+                }
+            )
+        cat.setdefault("rounds", []).append(
+            {
+                "timestamp": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "round": args.round,
+                "arm": args.arm,
+                "verifyPassed": verdict_ok,
+                "reportOutput": report_out,
+                "turnsSum": tot_turns,
+                "callsSum": tot_calls,
+                "failsSum": tot_fails,
+                "turn1CtxAvg": avg_t1,
+                "peakCtxMax": max_peak,
+                "promptTokSum": tot_prompt,
+                "cacheReadSum": tot_cache,
+                "uncachedInSum": tot_uncached,
+                "outTokSum": tot_out,
+                "gatePassed": not fail_reasons,
+            }
+        )
+        _save_catalogue(cat)
+    return 0 if not fail_reasons else 2
+
+
+def report() -> int:
+    cat = _load_catalogue()
+    print(f"# Failure Catalogue ({len(cat['entries'])} entries, {len(cat.get('rounds', []))} recorded shootout arms)")
+    for e in cat["entries"]:
+        print(f"- **{e['id']}** [{e['status']} | {e['theme']}]: {e['cause']} -> Future: {e['futureConsider']}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Codified Failure=>Pass & Shootout Scorer")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("replay")
+    sub.add_parser("report")
+    p_ing = sub.add_parser("ingest")
+    p_ing.add_argument("--round", required=True)
+    p_ing.add_argument("--arm", required=True)
+    p_ing.add_argument("--verdict")
+    p_ing.add_argument("--update-catalogue", action="store_true")
+    p_ing.add_argument("workers", nargs="+")
+
+    args = parser.parse_args()
+    if args.cmd == "replay":
+        return replay()
+    if args.cmd == "report":
+        return report()
+    return ingest(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

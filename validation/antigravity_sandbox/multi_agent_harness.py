@@ -310,7 +310,14 @@ def selftest() -> int:
         ok_tamper, v_tamper = verify_sandbox(sb_single)
         assert not ok_tamper and v_tamper["integrityErrors"]
 
-    print("SELFTEST OK: multi-file and concurrent single-file modes passed 9/9 with identical output.")
+    # Codified failure => pass regression suite
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import shootout
+
+    assert shootout.replay() == 0, "shootout failure=>pass replay failed"
+
+    print("SELFTEST OK: multi-file, concurrent single-file (9/9), and failure=>pass replay all passed.")
     return 0
 
 
