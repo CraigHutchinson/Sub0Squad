@@ -304,6 +304,33 @@ def replay(case_filter: str | None = None) -> int:
                 assert "Original text." in guard_md.read_text(encoding="utf-8")
                 assert "return 1" in guard_py.read_text(encoding="utf-8")
                 passed_checks += 1
+
+            # F16: canvas_batch(script=...) AST sandbox + security blocking + F11 quote recovery (0.6.1)
+            if _want("F16-canvas-script-ast-sandbox"):
+                sc_py = root / "sc_mod.py"
+                sc_py.write_text("def a(v):\n    return v\n\ndef b(v):\n    return v\n", encoding="utf-8")
+                r_sc = call_tool(
+                    "canvas_batch",
+                    {
+                        "workspaceRoot": str(root),
+                        "actor": "replay-m5",
+                        "script": (
+                            "for idx, h in enumerate(grep('return v', files=['sc_mod.py']), 1):\n"
+                            "    sym = h['symbol']\n"
+                            "    edit('sc_mod.py', sym, content=f'def {sym}(v):\\n    \\\"\\\"\\\"Doc {idx}.\\\"\\\"\\\"\\n    return v + {idx}\\n')"
+                        ),
+                    },
+                )
+                assert not r_sc.get("isError"), r_sc
+                r_bad_sc = call_tool(
+                    "canvas_batch",
+                    {"workspaceRoot": str(root), "script": "import os\nos.system('id')"},
+                )
+                assert r_bad_sc.get("isError"), r_bad_sc
+                ns_s: dict[str, Any] = {}
+                exec(sc_py.read_text(encoding="utf-8"), ns_s)
+                assert (ns_s["a"](10), ns_s["b"](10)) == (11, 12)
+                passed_checks += 1
         assert passed_checks > 0, f"no replay cases matched --filter {case_filter!r}"
     finally:
         shutil.rmtree(out_sb, ignore_errors=True)
@@ -413,7 +440,7 @@ def ingest(args: argparse.Namespace) -> int:
     verdict_ok: bool | None = None
     report_out: str | None = None
     if args.verdict:
-        v = json.loads(Path(args.verdict).read_text(encoding="utf-8"))
+        v, _ = json.JSONDecoder().raw_decode(Path(args.verdict).read_text(encoding="utf-8").lstrip())
         verdict_ok = bool(v.get("passed"))
         report_out = v.get("reportOutput")
 
@@ -621,7 +648,7 @@ def render_summary(fmt: str = "full") -> str:
         m_str = ", ".join(f"`{m}`" for m in models) or "`unknown`"
         r_str = ", ".join(f"`{rn}`" for rn in runners) or "`unknown`"
         v_str = ", ".join(f"`{v}`" for v in mcps) or "`none`"
-        return f"model {m_str} | runners {r_str} | live MCP {v_str} (`0.6.0` verified in `replay` & `selftest`)"
+        return f"model {m_str} | runners {r_str} | live MCP {v_str} (`0.6.1` verified in `replay` & `selftest`)"
 
     s1_prov = _fmt_prov([ctrl_a, ctrl_b, canvas_a0, canvas_b0, *s1_rounds])
     lines = [

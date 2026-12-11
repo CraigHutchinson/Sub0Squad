@@ -418,6 +418,20 @@
       "resolution": "0.6.0 stages all write buffers in memory and runs ast.parse on every modified .py file before any atomic os.replace.",
       "futureConsider": "Extend transactional rollback onto Sub0Canvas C++ DocumentEditor across non-Python languages too.",
       "regressionKind": "batch_rollback_and_grep"
+    },
+    {
+      "id": "F16-canvas-script-ast-sandbox",
+      "theme": "turn-compression",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "M3-W1",
+        "Scenario-3-design"
+      ],
+      "errorRegex": "",
+      "cause": "Multi-edit loops required sequential turns in JSON ops[] and F11 \\\"\\\"\\\" double-escaped docstrings caused preventable retries on older servers.",
+      "resolution": "0.6.1 adds canvas_batch(script=...) restricted Python-AST interpreter (loops/grep->edit with atomic commit and zero exec/imports) plus conservative F11 \\\" recovery.",
+      "futureConsider": "Run A/B benchmark of canvas_batch(script=...) vs JSON ops[] on S3 multi-module refactor with local 27B-35B models.",
+      "regressionKind": "canvas_script_ast_sandbox"
     }
   ],
   "rounds": [
@@ -810,6 +824,52 @@
       "cacheReadSum": 46522,
       "uncachedInSum": 43537,
       "outTokSum": 2270,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T21:47:23Z",
+      "round": "M4",
+      "arm": "S2-Canvas-B-M4",
+      "scenario": "S2-order-ledger",
+      "model": "gemini-3.5-flash-lite",
+      "modelClass": "cloud-flash-lite",
+      "runner": "antigravity-subagent-mcp",
+      "mcpVersion": "0.5.0",
+      "promptProfile": "multi-action-v4-py-no-f11",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 14,
+      "callsSum": 11,
+      "failsSum": 2,
+      "turn1CtxAvg": 4915,
+      "peakCtxMax": 8576,
+      "promptTokSum": 96426,
+      "cacheReadSum": 50537,
+      "uncachedInSum": 45889,
+      "outTokSum": 2402,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T21:48:50Z",
+      "round": "M5",
+      "arm": "S2-Canvas-B-M5",
+      "scenario": "S2-order-ledger",
+      "model": "gemini-3.5-flash-lite",
+      "modelClass": "cloud-flash-lite",
+      "runner": "antigravity-subagent-mcp",
+      "mcpVersion": "0.5.0",
+      "promptProfile": "multi-action-v5-budget3200",
+      "verifyPassed": false,
+      "reportOutput": null,
+      "turnsSum": 17,
+      "callsSum": 14,
+      "failsSum": 5,
+      "turn1CtxAvg": 4960,
+      "peakCtxMax": 10359,
+      "promptTokSum": 122824,
+      "cacheReadSum": 64664,
+      "uncachedInSum": 58160,
+      "outTokSum": 4122,
       "gatePassed": false
     }
   ]

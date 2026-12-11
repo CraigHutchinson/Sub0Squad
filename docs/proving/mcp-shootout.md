@@ -10,8 +10,8 @@ Canonical metrics, tables, and visual plots comparing Sub0Canvas folded/section-
   python3 validation/antigravity_sandbox/shootout.py plan                   # smoke default: S2 Canvas single-file (3w) to conserve quota
   python3 validation/antigravity_sandbox/shootout.py plan --tier full       # release gate: all 8 S1/S2 Control+Canvas arms (24w)
   python3 validation/antigravity_sandbox/multi_agent_harness.py selftest    # smoke default (--tier single-file | --tier full for CI gate)
-  python3 validation/antigravity_sandbox/shootout.py replay [--filter TAG]  # 12/12 failure=>pass vectors against sub0canvas_mcp.py (0.5.3)
-  python3 validation/antigravity_sandbox/shootout.py report                 # failure catalogue summary
+  python3 validation/antigravity_sandbox/shootout.py replay [--filter TAG]  # 15/15 failure=>pass vectors against sub0canvas_mcp.py (0.6.1)
+  python3 validation/antigravity_sandbox/shootout.py report                 # failure catalogue summary (F01-F16)
   python3 validation/antigravity_sandbox/shootout.py summary --format full  # regenerate tables below
   python3 validation/antigravity_sandbox/shootout.py charts --format full   # regenerate Mermaid xychart-beta blocks below
   ```
@@ -32,11 +32,11 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 
 1. **Lower Turn-1 & Peak Context:** Dropping write-tool schemas cuts Turn-1 context by ~1,050 tokens (`4,819–4,886` Canvas vs `5,889–5,904` Control). On the small 43-line Scenario 1 fixture, hardened Canvas arms save **10%–18% prompt tokens** and **14%–17% peak context** while keeping multi-file and single-file shared-canvas outputs byte-for-byte identical.
 2. **Scaling & Neutral-Prompt Proof (Scenario 2 — Inventory & Order Ledger):** To confirm zero prompt creep from Scenario 1 `R4`/`R5` hints, Scenario 2 scales to an ~8.3 KB / 8-section spec and ~160+ LOC shared `ledger.py` (`PricingEngine.price_order` plus untouched helpers) using strictly neutral prompts (`neutral-control-worker` vs `neutral-canvas-worker`)—delivering **0/19 Canvas tool failures** and **-41.7% / -50.6% total prompt tokens** while Control-B Worker 3 neared the 16k limit (`14,329` peak context).
-3. **Runtime Note:** Live `gemini-3.5-flash-lite` runs executed against Antigravity IDE's in-memory `0.5.0` MCP instance (`canvas_batch` reload pending); `0.5.1`–`0.6.0` hardening (`_ARG_ALIASES`, `Class.method` auto-indent, `canvas_batch`, `grep`/`ls`/`read_near`, atomic rollback, `returnFold=false`) is verified deterministically via `shootout.py replay` (`14/14`), `ledger_harness.py selftest` (`7/7`), and `Sub0Canvas` CTest `test_sub0canvas_mcp` (`9/9`).
+3. **Runtime Note:** Live `gemini-3.5-flash-lite` runs executed against Antigravity IDE's in-memory `0.5.0` MCP instance (`canvas_batch` reload pending); `0.5.1`–`0.6.1` hardening (`_ARG_ALIASES`, `Class.method` auto-indent, `canvas_batch` ops + restricted `script` AST sandbox, `grep`/`ls`/`read_near`, atomic rollback, `returnFold=false`, `F11` `\"` recovery) is verified deterministically via `shootout.py replay` (`15/15`), `ledger_harness.py selftest` (`7/7`), and `Sub0Canvas` CTest `test_sub0canvas_mcp` (`10/10`).
 
 ## Shootout Tables (`shootout.py summary --format full`)
 
-**Scenario 1 Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0` (`0.6.0` verified in `replay` & `selftest`)
+**Scenario 1 Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0` (`0.6.1` verified in `replay` & `selftest`)
 
 | Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -50,7 +50,7 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 
 ### Scenario 2 — Inventory & Order Ledger (~8.3 KB spec, ~160+ LOC, neutral prompts)
 
-**Scenario 2 Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0` (`0.6.0` verified in `replay` & `selftest`)
+**Scenario 2 Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0` (`0.6.1` verified in `replay` & `selftest`)
 
 | Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -61,7 +61,7 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 
 ### Scenario 2 Multi-Action Iteration (`M1` -> Latest, minimal `S2-Canvas-B` single-file control set)
 
-**Multi-Action Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0` (`0.6.0` verified in `replay` & `selftest`)
+**Multi-Action Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0` (`0.6.1` verified in `replay` & `selftest`)
 
 | Arm (`3 × flash_lite`, `7/7` unit tests) | Profile / MCP | Turns | Calls / Fails | Peak Ctx | Prompt Tok (sum) | vs Ctrl-B | vs Canvas-B | Outcome |
 |---|---|---:|---:|---:|---:|---:|---:|---|
@@ -70,6 +70,10 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 | M1 (`S2-Canvas-B-M1`) | `multi-action-v1` / `0.5.0` | 12 | 9 / 0 | 9,042 | 84,354 | -56.9% | -12.8% | PASS |
 | M2 (`S2-Canvas-B-M2`) | `multi-action-v2-budget5k` / `0.5.0` | 18 | 15 / 6 | 9,406 | 124,987 | -36.1% | +29.3% | PASS |
 | M3 (`S2-Canvas-B-M3`) | `multi-action-v3-py-dsl` / `0.5.0` | 13 | 10 / 1 | 8,532 | 90,059 | -54.0% | -6.9% | PASS |
+| M4 (`S2-Canvas-B-M4`) | `multi-action-v4-py-no-f11` / `0.5.0` | 14 | 11 / 2 | 8,576 | 96,426 | -50.7% | -0.3% | PASS |
+| M5 (`S2-Canvas-B-M5`) | `multi-action-v5-budget3200` / `0.5.0` | 17 | 14 / 5 | 10,359 | 122,824 | -37.2% | +27.0% | FAIL |
+
+*(In `M5`, `W1` at `budget=3200` finished in `4` turns / `0` fails / `7,255` peak ctx / `25,309` prompt tokens—lowest single-worker Scenario 2 peak—while `W2` hit `F02`/`F03` on cached `0.5.0` (fixed in `0.5.1+`) and `W3` omitted the `EMPTY_ORDER` checksum.)*
 
 ### Full Scenario 1 Round-by-Round Progression (`R0` -> Latest)
 
@@ -141,8 +145,8 @@ xychart-beta
 ```mermaid
 xychart-beta
     title "S2 Single-File Multi-Action Prompt Tokens (k: bars) & Turns (line)"
-    x-axis ["Ctrl B", "Canvas B", "M1", "M2", "M3"]
+    x-axis ["Ctrl B", "Canvas B", "M1", "M2", "M3", "M4", "M5"]
     y-axis "Prompt Tokens (k)" 0 --> 200
-    bar [195.7, 96.7, 84.4, 125.0, 90.1]
-    line [18, 13, 12, 18, 13]
+    bar [195.7, 96.7, 84.4, 125.0, 90.1, 96.4, 122.8]
+    line [18, 13, 12, 18, 13, 14, 17]
 ```

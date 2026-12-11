@@ -1,6 +1,6 @@
 # Follow-up Session: Multi-Action Canvas Ops, Unix Primitives, and OSS Dogfooding
 
-Status: in progress (2026-12-11 — **`Sub0Canvas 0.6.0` (`canvas_batch`, `grep`/`ls`/`append`/`read_near`, atomic rollback, `returnFold`/`edits[]`) landed (`14/14` replay, `9/9` MCP tests)** and 3 live `S2-Canvas-B` multi-action rounds `M1`–`M3` scored on cached `0.5.0`; `S3`/`S4`, `canvas_script` POC, and port-8092 local inference queued). Backlog: [../core/backlog.md](../core/backlog.md). Shootout evidence: [../proving/mcp-shootout.md](../proving/mcp-shootout.md). Related: `Sub0Canvas/docs/sessions/write-tooling.md` (Backlog #25), [../tooling/tool-surface.md](../tooling/tool-surface.md), [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md).
+Status: in progress (2026-12-11 — **`Sub0Canvas 0.6.1` (`canvas_batch` ops + restricted `script` Python-AST sandbox, `grep`/`ls`/`read_near`, atomic rollback, `returnFold`/`edits[]`, `F11` `\"` recovery) landed (`15/15` replay, `10/10` MCP tests)** and 5 live `S2-Canvas-B` multi-action rounds `M1`–`M5` scored on cached `0.5.0`; `S3`/`S4`, live `0.6.1` reload, and port-8092 local inference queued). Backlog: [../core/backlog.md](../core/backlog.md). Shootout evidence: [../proving/mcp-shootout.md](../proving/mcp-shootout.md). Related: `Sub0Canvas/docs/sessions/write-tooling.md` (Backlog #25), [../tooling/tool-surface.md](../tooling/tool-surface.md), [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md).
 
 ## Goal
 
@@ -9,10 +9,10 @@ Cut worker turns and token burn even further beyond Scenario 2's `-41.7%` to `-5
 ## 1. Multi-Action Canvas Commands (Turn Compression)
 
 Today a worker spends 3–4 turns: `canvas_fold` → `canvas_zoom` → `canvas_edit_section` → final summary. Each removed round-trip saves ~1 full re-read of the running context (~5–11k prompt tokens per worker):
-1. **`canvas_batch` (landed in `Sub0Canvas 0.6.0`):** executes ordered read/query/atomic-write ops (`fold`, `zoom`, `grep`, `ls`, `read_near`, `edit`, `append`) with staged `ast.parse` pre-commit checks and all-or-nothing disk rollback (`F14`–`F15`, `14/14` replay).
+1. **`canvas_batch` (landed in `Sub0Canvas 0.6.0`/`0.6.1`):** runs ordered read/query/atomic-write ops (`fold`, `zoom`, `grep`, `ls`, `read_near`, `edit`, `append`) OR restricted Python-AST `script=...` loops with staged `ast.parse` pre-commit checks, `F11` `\"` recovery, and all-or-nothing rollback (`F14`–`F16`, `15/15` replay).
 2. **`returnFold=false`, `edits[]`, & `read_near` (`landed 0.6.0`):** omit post-edit re-folding for 1-line receipts, batch multi-section edits atomically, and inspect `last_put` +/-N-line windows cleanly.
 3. **Directional/guarded continuations (`write-tooling.md` §1–2, remaining):** `append_continue` longest suffix/prefix seam alignment and scratch `draft` + `materialize` (`create-if-absent` with idempotent receipt).
-4. **Live `M1`–`M3` baseline (cached `0.5.0` MCP):** on minimal `S2-Canvas-B`, `M1` batched `canvas_fold` cut prompt tokens to **84,354** (**-12.8%** vs `S2-Canvas-B`, **-56.9%** vs `S2-Control-B`, `0` fails), and `M3` Python-call notation kept peak context down to **8,532** (**-24.3%** / **-40.5%**); details in [../proving/mcp-shootout.md](../proving/mcp-shootout.md).
+4. **Live `M1`–`M5` rounds (cached `0.5.0` MCP):** on minimal `S2-Canvas-B`, `M1` batched `canvas_fold` cut prompt tokens to **84,354** (**-12.8%** vs `S2-Canvas-B`, **-56.9%** vs `S2-Control-B`, `0` fails); `M3`–`M4` Python-call notation kept peak context at **8,532–8,576**; `M5` at `budget=3200` showed `W1` clean at **7,255 peak ctx / 25,309 prompt tok** while `W2` proved `0.5.0` still hits `F02`/`F03` fixed in `0.5.1+`. Details in [../proving/mcp-shootout.md](../proving/mcp-shootout.md).
 
 ## 2. Unix-Like Primitives Over Pinned Snapshots
 
@@ -22,9 +22,8 @@ Aligned with `write-tooling.md` §4 and [../tooling/tool-surface.md](../tooling/
 
 ## 2b. Restricted Python-AST Expression POC (`canvas_script`)
 
-- **Concept:** one optional `canvas_script` tool taking a short restricted Python subset evaluated by an AST interpreter (`ast.parse`, explicit node/builtin whitelist — zero `exec`/`eval`, zero imports/OS/shell) exposing `ls()`, `grep()`, `fold()`, `zoom()`, `edit()`, `append()`, and `read_near()` over staged atomic write buffers with `@` / variable bindings, bounded loops, and string slicing.
-- **When it helps:** multi-file/multi-symbol refactors (`S3`–`S4`) where conditional loops (`for hit in grep(...)`) compress 4–8 sequential MCP turns into 1 script, and eliminates JSON double-escaping errors (`F11`/`F12`). *(Notice `M3` already showed Python-call notation eliminated `F10` wrapper-arg mistakes on `flash_lite`.)*
-- **Trade-off & POC gate:** weak models can hallucinate disallowed stdlib imports or over-script trivial 1-edit tasks; test only as a controlled A/B (`JSON canvas_batch` vs `canvas_script`) on `S3`/`S4` & local `27B–35B` models rather than adding extra tool schemas to trivial fixtures.
+- **Landed POC (`Sub0Canvas 0.6.1`, `F16`):** `canvas_batch(script=...)` evaluates a strictly whitelisted `ast.parse` subset (`MAX_SCRIPT_STEPS=250`, `MAX_LOOP_ITERS=64`, zero `exec`/imports/dunders) exposing `ls`, `grep`, `fold`, `zoom`, `read_near`, `edit`, and `append` with atomic write staging inside `canvas_batch` (no extra top-level schema bloat).
+- **Next A/B gate:** benchmark `JSON ops[]` vs `script=...` on `S3`/`S4` multi-file loops and local `27B–35B` models on port `8092`.
 
 ## 3. Complexity & OSS Dogfood Scenario Ladder (`S3`–`S4`)
 
