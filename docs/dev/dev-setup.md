@@ -88,3 +88,15 @@ Presets (`CMakePresets.json`, dir `out/build/default`): `cmake --preset default`
   TIER_OUT="$session/t1" TIER_WAIT_SECONDS=1800 bash validation/tiers/run_tier.sh . 1 "$engine" 2>&1 | tee "$session/t1.log"
   ```
   Other tier commands: `make_t0.py . --list`, `check_t0.sh . <workspace>`, `gate_t0.py . --engine <name>`. See [../proving/block-proving-grounds.md](../proving/block-proving-grounds.md).
+
+## Machine-wide leases for submitted jobs
+
+Use `sub0squad submit --machine-lease exclusive -- <command> [args...]` for a job that needs the machine to
+itself and relies on Squad to acquire the lease. Submit a command that acquires its own machine lease
+without the option. Use `shared` for work that may overlap other shared holders but must yield to exclusive timing.
+A JSON job specification can set `"machineLease": "exclusive"` or `"shared"`. Jobs opt in individually.
+
+The shim acquires the [ADR 0005 lease](https://github.com/CraigHutchinson/.github/blob/main/docs/decisions/0005-machine-scheduling.md)
+before starting the process and holds it while teardown runs. Check the exit record for surviving processes when
+teardown could not be verified. A busy lease fails the job at startup and reports the holder in the job's standard-error
+log. Resubmitting after the holder exits retries admission.
