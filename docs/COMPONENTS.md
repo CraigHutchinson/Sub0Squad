@@ -1,69 +1,37 @@
-# Components: units, layers and libraries
+# Components: Units, Layers, and Libraries
 
-This document describes the code as it is. A **unit** is one source file with its header: one responsibility, testable alone. A **layer** is a set of
-units that is built, tested and changed together, and that may depend only on the layers below it. Each layer is **one static library**, and the rule
-"only downward" is enforced twice, by two different mechanisms, because each catches what the other cannot see.
+A **unit** is one source/header pair with one responsibility. A **layer** is a static library that may depend only on lower layers. Single source of truth for unit membership: `cmake/Layers.cmake`.
 
-## The layers
+## Layer Stack
 
-The lists live in ONE file, `cmake/Layers.cmake`, read by both the include check and the build. Adding a unit means adding its stem to one list.
+Below layer 0 sits **[Sub0Platform](https://github.com/CraigHutchinson/Sub0Platform)** (pinned in `cmake/dependencies.cmake`): the **only** code allowed to include OS headers or read `/proc`.
 
-Below layer 0 is **Sub0Platform**, a separate library ([Sub0Platform](https://github.com/CraigHutchinson/Sub0Platform), pinned in `cmake/dependencies.cmake`): the only code that talks to the operating system, and it uses
-nothing of ours.
+| Layer | Library | Responsibility | Units (`cmake/Layers.cmake`) |
+|---|---|---|---|
+| 0 | `sub0squad_kernel` | Durable events, jobs, framing, host guards, empty harness registry | `build_id`, `paths`, `frame`, `journal`, `job_spec`, `job_store`, `progress`, `event_channel`, `host_guard`, `harness` |
+| 1 | `sub0squad_runtime` | Running one job safely (session leader, subreaper, resume); offline status | `shim`, `supervisor`, `status`, `mock_worker` |
+| 2 | `sub0squad_domain` | Pure rules over data: plans, design, policy, predicates, processes, mends, workflow `advance()`, orchestration/event logs, coverage, Sub0Canvas forwarding headers | `attempt_failure`, `clarify`, `stance`, `engine`, `plan`, `design`, `shared_page`, `division`, `policy`, `predicate`, `mends`, `contract`, `scenario_compare`, `process`, `plan_lint`, `plan_checks`, `ledger`, `workflow`, `workflow_status`, `orchestration_layer`, `event_log`, `coverage`, `overseer`, `briefing`, `recall`, `trace`, `triage`, `edits`, `outline`, `canvas`, `doc_layers`, `throughput`, `qa` |
+| 3 | `sub0squad_harnesses` | Project types: scaffold, stubs, gate, integrator, precheck, blueprints, mocks | `harness_registry`, `harness_common`, `harness_web`, `harness_cpp`, `cpp_templates`, `harness_py`, `py_templates`, `calculator_spec`, `web_templates`, `sandbox` |
+| 4 | `sub0squad_agents` | Model-driven workers (`session`, `canvas`, `fork`), planner, designer, scenarios, blocks | `llm_agent`, `agent_card`, `canvas_agent`, `fork`, `architect`, `planner`, `designer`, `optimizer`, `replay`, `scenario`, `blocks` |
+| 5 | `sub0squad_orchestration` | Daemon reactor, IPC, leases, shedding, workflow execution, governance | `daemon`, `daemon_impl`, `daemon_jobs`, `daemon_workflow`, `daemon_governance` |
+| 6 | `sub0squad_presentation` | CLI, `doctor`/`up`/`down`, wizard, portal (`web/portal.{html,js}`) | `portal`, `portal_impl`, `portal_sampler`, `portal_files`, `portal_page`, `portal_work`, `client`, `cli`, `cli_impl`, `cli_jobs`, `cli_project`, `cli_tools`, `cmd_process`, `cmd_archive`, `first_use`, `wizard`, `sub0squad` |
 
-| Layer | Library | Units | Responsibility | Tests that link it as their highest layer |
-|---|---|---|---|---|
-| 0 | `sub0squad_kernel` | build_id, paths, frame, journal, job_spec, job_store, progress, event_channel, host_guard, harness (the descriptor AND the registry) | durable events, jobs, sockets, process control, host guards, the harness registry | test_job_spec, test_journal, test_job_store, test_host_guard, test_adapter; the tests that only drive the binary (test_e2e, test_project, test_archive, test_idle) |
-| 1 | `sub0squad_runtime` | shim, supervisor, status, mock_worker | running one job safely (session leader, subreaper, resume); status without the daemon | test_shim |
-| 2 | `sub0squad_domain` | attempt_failure, clarify, stance, engine, plan, division, policy, predicate, process, mends, contract, plan_lint, ledger, workflow, workflow_status, overseer, briefing, recall, trace, triage, edits, outline, canvas, doc_layers, turn_control (forwarding headers to the Sub0Canvas library), throughput, qa, scenario_compare | pure rules over data: plans, the decision ladder, processes and their predicates, `advance()`, mends and known diagnostics, the planning questions, governance records, diagnostics | test_predicate, test_process, test_stream, test_clarify, test_stance |
-| 3 | `sub0squad_harnesses` | harness_registry (`registerBuiltinHarnesses`), harness_common, harness_web, harness_cpp, harness_py, cpp_templates, py_templates, web_templates, calculator_spec, sandbox | what a project type provides: scaffold, stubs, gate, integrator, precheck, blueprints, mocks | test_plan, test_policy, test_diagnostics, test_workflow, test_workflow_stages, test_workflow_mends, test_platforms |
-| 4 | `sub0squad_agents` | llm_agent, agent_card, canvas_agent, fork, architect, optimizer, replay, scenario, blocks | model-driven workers (session, canvas, forked sections), the scenario suite, the model-free proving grounds | test_agent, test_canvas_agent, test_fork, test_mends, test_blocks, test_scenarios, test_executors, test_heal, test_nearpass, test_thrash |
-| 5 | `sub0squad_orchestration` | daemon (reactor, IPC), daemon_jobs, daemon_workflow, daemon_governance, behind `daemon_impl.hpp` | the event loop, leases and shedding, executing workflow actions, requests | (through the binary) |
-| 6 | `sub0squad_presentation` | client, cli, cli_jobs, cli_project, cli_tools, cmd_process, cmd_archive, first_use (doctor, up, down), wizard, portal, portal_sampler, portal_files, portal_page (and the embedded `web/portal.html`, `web/portal.js`) | the CLI, the first-use commands, the wizard, the portal | test_portal, test_wizard, test_portal_page (node) |
+`src/sub0squad.cpp` is `main()` (the **composition root**, in no library): it calls `registerBuiltinHarnesses()` and dispatches commands.
 
-`src/sub0squad.cpp` is `main()`: the **composition root**. It is in no library. It registers the built-in harnesses and dispatches every command.
+## Downward-Only Enforcement
 
-## How "only downward" is enforced
+1. **Include & OS check (`layering` test):** `cmake -DSRC_DIR=<repo> -P cmake/CheckLayers.cmake`. Enforces that every file belongs to a layer, includes only same/lower layers, and `KNOWN_SYSTEM_USERS` is empty (only `Sub0Platform` touches OS headers or `/proc`).
+2. **Whole-archive link proofs (`link_<layer>`):** links `tests/link_main.cpp` against each layer's whole static library and only lower layers, catching upward calls declared low and defined high.
+3. **Explicit harness registration:** `src/harness.cpp` (L0) owns an empty registry; `registerBuiltinHarnesses()` (L3) registers built-ins explicitly at startup (never static-init objects, which static-library linkers drop).
+4. **Scoped test linking:** tests use `sub0squad_add_test(name layer)` to link only their highest needed layer.
 
-1. **Includes: the `layering` test** (`cmake/CheckLayers.cmake`). A source or header may include only its own layer or a lower one; a file assigned to
-   no layer fails it; the list of tolerated violations is empty and may only shrink. Run by hand it needs its argument:
-   `cmake -DSRC_DIR=<repo> -P cmake/CheckLayers.cmake`. Without `SRC_DIR` it is now an error (it used to check nothing and print "layering ok").
-2. **Calls: the `link_<layer>` targets and tests.** An include check cannot see a function that is DECLARED low and DEFINED high. So for every layer
-   the build links a program (`tests/link_main.cpp`, an empty `main`) from that layer's library with every object forced in (whole-archive) and only
-   the libraries below it. If any unit of the layer calls upward, that program does not link and the build fails. The seven `link_*` tests run them so
-   the report shows them.
-3. **The operating system: the same `layering` test.** Only Sub0Platform includes operating-system headers (`<unistd.h>`, `<sys/...>`, sockets,
-   `<windows.h>`) or reads `/proc`. `KNOWN_SYSTEM_USERS` lists the files of this repository that still do; it is empty.
+## Private Headers & New-Unit Checklist
 
-The second mechanism found exactly one upward call when it was introduced: `findHarness` was declared in the kernel, called from the domain (`workflow`,
-`plan`, `triage`) and defined in the harnesses layer. The fix is the shape now in the code: **the registry is kernel code and starts empty**
-(`registerHarness`, `findHarness`, `knownGateKind`, `harnessWithBlueprint`, `harnessNames` in `src/harness.cpp`), and the harnesses layer offers one
-call, `registerBuiltinHarnesses()` (`harness_registry.hpp`), made by the composition root and by each test that needs harnesses. Registration is
-explicit rather than by static objects because a static library's unreferenced object is dropped by the linker. Registering twice is harmless; it is
-done at start-up, before any thread.
+- Layer-private headers live in `src/*.hpp` (`daemon_impl.hpp` L5; `agent_impl.hpp` L4; `portal_impl.hpp`, `cli_impl.hpp`, `cmd_*.hpp`, `first_use.hpp`, `wizard.hpp` L6; `json_util.hpp` shared with zero project includes).
+- New unit: add stem to the lowest layer in `cmake/Layers.cmake`; add unit test at that layer and label it in `cmake/TestTiers.cmake`; use `sub0platform/<module>.hpp` for OS/binary I/O; pass executable paths explicitly (never `/proc/self/exe`); follow style rules in [STATUS.md](STATUS.md#5-standing-rules) and [DECISIONS.md](DECISIONS.md).
 
-A test links the highest layer it needs (`sub0squad_add_test(name layer)`), never the whole program, so a kernel test cannot reach the daemon by accident.
+## Known Shape Debts
 
-## Private headers
-
-`src/*.hpp` are private to a layer: `daemon_impl.hpp` (5), `agent_impl.hpp` (4), `portal_impl.hpp`, `cli_impl.hpp`, `cmd_process.hpp`,
-`cmd_archive.hpp`, `first_use.hpp`, `wizard.hpp` (6), and `json_util.hpp` (the JSON writer and reader helpers, used by every layer; it includes nothing of
-the project).
-
-## Rules for a new unit
-
-* One responsibility, a header with Doxygen comments, `#pragma once`, `[[nodiscard]]` on what returns a value that matters.
-* Put its stem in the lowest layer whose units it needs. If it wants something from above, the thing above registers itself or is passed in.
-* Nothing of the operating system directly: use a Sub0Platform module (`sub0platform/<module>.hpp`), or add one there.
-* Text through `std::format` and `std::print` (not `printf`), files through `sub0platform::writeFile` and friends (binary mode), strings tested with
-  `contains`/`starts_with`/`ends_with` ([DECISIONS.md](DECISIONS.md) 25). Code that predates the rule moves when it is touched.
-* A test of its own, linked against its layer. A unit that starts processes takes the program's path as an argument; nothing re-executes
-  `/proc/self/exe` (catalogue row 32).
-* A new capability is off by default: a process parameter, a flag, or a registered process of its own.
-
-## Known shape debts (stated, not hidden)
-
-* `fork.cpp` (about 1,000 lines) holds the skeleton, the rounds, the assembly and the mend application of forked sections in one unit.
-* `workflow.cpp` (about 900 lines) holds the journal projection, the stage derivation and the item ladder's bookkeeping.
-* The orchestration layer has no test that links it: it is exercised only through the binary (test_e2e, test_project and the daemon-driven tests).
-* `test_mends` links the agents layer because it exercises the fork's mend application, although `mends` itself is a domain unit.
+- `fork.cpp` (~1,000 lines) and `workflow.cpp` (~900 lines) combine multiple concerns.
+- L5 (`sub0squad_orchestration`) has no direct unit test (exercised only via binary/e2e tests).
+- `test_mends` links L4 (`agents`) instead of L2 (`domain`) because it exercises fork mend application.

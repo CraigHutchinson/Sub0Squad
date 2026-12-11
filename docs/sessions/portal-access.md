@@ -1,43 +1,23 @@
-# Follow-up session — Portal access and a Node.js viewer
+# Follow-up Session: Remote Portal Access (Node.js Summary Viewer)
 
-Status — open, **re-scoped 2026-11-23** by the Sub0Canvas architecture review (`docs/reviews/2026-11-23-fabric-portal-store.md` there, D7, D8, D10, D11,
-owner decisions). [Portal design](../PORTAL_WORK_OVERVIEW.md) · [Backlog](../BACKLOG.md)
-
-**What changed.** The native portal is the local default and grows HTTP/2 where tooling supports it (HTTP/1.1 stays the baseline); the shared `http`
-module will live in Sub0Fabric. The Node viewer below is therefore an **optional delivery process for remote access only** (Tailscale Serve, ngrok),
-and it must read the **one projection definition** (a versioned, field-allowlisted, opt-in-project data file shared with the native portal), not a
-second hand-written projection. The portal will join the Sub0Canvas views in three steps: deep links from a portal row to its canvas view, then an
-integrated shell, then work items as Canvas items. **Re-ordered later on 2026-12-01** ([canvas-front-door.md](canvas-front-door.md)): the shell comes first;
-deep links are kept open for sharing context and reprioritised, not dropped (owner). A remote viewer becomes a command-free provider behind that shell, and
-this brief needs re-basing on it before it is picked up. The measurement in receiving step 4 still applies and now compares the Node viewer against the
-native projection on the same budgets.
+Status: open (deferred until [canvas-front-door.md](canvas-front-door.md) F1–F2 establishes the command-free HTTP provider seam). Backlog: [../BACKLOG.md](../BACKLOG.md).
 
 ## Goal
 
-Let the owner check activity, staged work, and tier verdicts from a second device. Keep the full operator view on the host. Give remote viewers a small dashboard with project labels, work titles approved for display, lifecycle, tier, freshness, and gate counts.
+Verify an optional Node.js 24 LTS read-only summary viewer over a field-allowlisted projection of the front door's command-free HTTP provider, accessible privately from a second device via Tailscale Serve (or ngrok OAuth for guests).
 
-## Design
+## Security & Owner Gates (Stop and Ask Before Steps 2–3)
 
-| Mode | Access | Data |
-| --- | --- | --- |
-| Local operator | Existing native portal on loopback | Full registered Work view, evidence drill-down, and the owner inbox when enabled |
-| Local viewer | Optional Node.js process on its own loopback port | The same limited view used in remote mode, suitable for testing before sharing |
-| Private remote | Tailscale Serve targeting the viewer port, restricted by an explicit tailnet grant to the owner's devices or named readers | Approved viewer projection |
-| External guest | Time-limited ngrok HTTPS endpoint targeting the viewer port, with OAuth or OIDC and an explicit named identity allowlist | Approved demo data by default. Real summaries require explicit owner approval for that audience and provider |
+- Owner must approve which real run fields may leave the host, audience allowlists, and any provider installs (`tailscale` / `ngrok`).
+- Strictly read-only: no mutation routes, no inbox-answer controls, no raw logs or private checker artifacts.
 
-The native portal already owns workflow discovery, status, and the gate inventory. Its HTML can contain an inbox token, and the local GET routes can expose files, conversations, search results, and run reports. Give the viewer its own page and a dedicated versioned JSON projection with an explicit field allowlist and opt-in project list. Use opaque public IDs and strip native detail links, raw paths, arbitrary messages, and any other fields outside the contract. The viewer reads only this projection from a fixed loopback source and serves its own routes. There is no catch-all proxy. The preview port, workflow inbox, inference API, and full operator view stay on the host.
+## Receiving Steps
 
-Use the installed Node.js 24 LTS line for a dependency-free prototype with `node:http` and `node:test`. Keep the existing browser approach for the first slice. Node is an optional delivery process, so the native operator portal and workflow executables can still start on their own. Compare the prototype's polling cost and operational burden before moving any other portal code. The viewer should cache one bounded upstream snapshot across clients, show when it was last refreshed, and present a labeled stale view when the upstream goes offline.
+1. **Local synthetic test:** serve the Node.js summary viewer against a synthetic allowlisted projection from the command-free provider; verify field filtering and zero mutation endpoints.
+2. **Private remote (Tailscale Serve):** verify authenticated access from a second device over private tailnet.
+3. **Guest access (ngrok OAuth, optional):** verify OAuth-gated read-only access if requested by owner.
+4. **Polling cost:** measure refresh cost against the native provider during an active workflow.
 
-## Receiving order
+## Done Means
 
-1. Use synthetic projects to prove the local viewer can show a running job, staged work, archived evidence, and a stale snapshot. Browser-test filtering, refresh, and stable selection. Verify that HTTP responses contain only approved fields and that write methods, file and report routes, previews, and unknown routes are rejected.
-2. After the owner approves which real data may leave the host and who may see it, try Tailscale Serve from a second device. Restrict the grant to the intended audience. Prove access for an allowed identity and denial for another identity or device. Check that the workflow operator view and inbox remain reachable locally. Record the exact listener, grant, verification, and shutdown steps without secrets. Use Serve for this private view.
-3. Try ngrok only for a defined audience that cannot use the tailnet. Configure the identity allowlist before enabling the endpoint. Verify denial when signed out and when signed in as an unlisted user, then check the allowed session and remove the endpoint. Keep account tokens, client credentials, named identities, and endpoint details in local operator configuration.
-4. Measure native portal responsiveness while several viewer clients poll. Check that upstream refresh is shared, transitions and outages remain visible, and native detail still opens locally. Decide from that evidence whether the viewer justifies another process or whether a native projection is sufficient for the long term.
-
-## Environment and scope
-
-The first slice uses local fixtures and needs no inference workload. Node.js is already available on the Windows work host. Provider setup, any installation, and outbound sharing of real portal data require the owner's agreement under the current [standing rules](../STATUS.md#6-standing-rules). Per-project permissions for multiple remote audiences and remote workflow control are outside this slice.
-
-Provider references for the access tests. [Node.js release support](https://nodejs.org/en/about/previous-releases) · [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) · [ngrok OAuth protection](https://ngrok.com/docs/gateway/traffic-policy/examples/oauth-protection)
+Read-only summary viewer passes local synthetic tests; owner-approved remote access verified on a second device with measured low polling overhead.
