@@ -405,11 +405,143 @@ def report() -> int:
     return 0
 
 
+def _pct_delta(val: int, ref: int) -> str:
+    if ref <= 0:
+        return "—"
+    pct = ((val - ref) / ref) * 100.0
+    if abs(pct) < 0.05:
+        return "baseline"
+    return f"{pct:+.1f}%"
+
+
+def render_summary(fmt: str = "full") -> str:
+    """Deterministically render Markdown shootout summary tables from failure_catalogue.json."""
+    cat = _load_catalogue()
+    bases = cat["baselines"]
+    ctrl_a = bases["Control-A-3x"]
+    ctrl_b = bases["Control-B-3x"]
+    canvas_a0 = bases["Canvas-A-R0-3x"]
+    canvas_b0 = bases["Canvas-B-R0-3x"]
+    rounds: list[dict[str, Any]] = list(cat.get("rounds", []))
+
+    def row_dict(label: str, mode: str, data: dict[str, Any], outcome: str) -> dict[str, Any]:
+        ref = ctrl_a if mode == "A" else ctrl_b
+        return {
+            "label": label,
+            "turns": data["turnsSum"] if "turnsSum" in data else data["turns"],
+            "calls": data["callsSum"] if "callsSum" in data else data["calls"],
+            "fails": data["failsSum"] if "failsSum" in data else data["fails"],
+            "t1": data["turn1CtxAvg"],
+            "peak": data["peakCtxMax"],
+            "prompt": data["promptTokSum"],
+            "promptPct": "baseline" if "Control-" in label else _pct_delta(data["promptTokSum"], ref["promptTokSum"]),
+            "peakPct": "baseline" if "Control-" in label else _pct_delta(data["peakCtxMax"], ref["peakCtxMax"]),
+            "outcome": outcome,
+        }
+
+    headline_rows = [
+        row_dict("Control A (`multi-file`, `read_file`/`edit_file`)", "A", ctrl_a, "PASS (control)"),
+        row_dict("Control B (`single-file`, `read_file`/`edit_file`)", "B", ctrl_b, "PASS (control)"),
+        row_dict("Canvas A R0 (`multi-file`, pre-hardening)", "A", canvas_a0, "PASS (pre-fix)"),
+        row_dict("Canvas B R0 (`single-file`, pre-hardening)", "B", canvas_b0, "PASS (pre-fix)"),
+    ]
+
+    arms_a = [r for r in rounds if str(r.get("arm", "")).startswith("Canvas-A")]
+    arms_b = [r for r in rounds if str(r.get("arm", "")).startswith("Canvas-B")]
+    best_b = next((r for r in reversed(arms_b) if r.get("gatePassed")), None)
+    latest_a = arms_a[-1] if arms_a else None
+    latest_b = arms_b[-1] if arms_b else None
+
+    if best_b is not None and best_b is not latest_b:
+        headline_rows.append(
+            row_dict(f"Canvas B {best_b['round']} (`single-file`, hardened 0-fail)", "B", best_b, "GATE: PASS")
+        )
+    if latest_a is not None:
+        headline_rows.append(
+            row_dict(
+                f"Canvas A {latest_a['round']} (`multi-file`, hardened)",
+                "A",
+                latest_a,
+                "GATE: PASS" if latest_a.get("gatePassed") else "verify=PASS",
+            )
+        )
+    if latest_b is not None:
+        headline_rows.append(
+            row_dict(
+                f"Canvas B {latest_b['round']} (`single-file`, hardened)",
+                "B",
+                latest_b,
+                "GATE: PASS" if latest_b.get("gatePassed") else "verify=PASS",
+            )
+        )
+
+    lines = [
+        "| Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for r in headline_rows:
+        lines.append(
+            f"| {r['label']} | {r['turns']} | {r['calls']} / {r['fails']} | {r['t1']:,} | {r['peak']:,} | "
+            f"{r['prompt']:,} | {r['promptPct']} | {r['peakPct']} | {r['outcome']} |"
+        )
+
+    if fmt == "headline":
+        return "\n".join(lines) + "\n"
+
+    lines.extend(
+        [
+            "",
+            "### Full Round-by-Round Progression (`R0` -> Latest)",
+            "",
+            "| Round / Arm (`3 × flash_lite`) | Verify | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | Gate |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---|",
+        ]
+    )
+    all_entries: list[tuple[str, str, str, dict[str, Any], str]] = [
+        ("Control A (`read_file`/`edit_file`)", "A", "PASS", ctrl_a, "control"),
+        ("Control B (`read_file`/`edit_file`)", "B", "PASS", ctrl_b, "control"),
+        ("R0 / Canvas A (`multi-file`)", "A", "PASS", canvas_a0, "ITERATE"),
+        ("R0 / Canvas B (`single-file`)", "B", "PASS", canvas_b0, "ITERATE"),
+    ]
+    for r in rounds:
+        mode = "A" if str(r.get("arm", "")).startswith("Canvas-A") else "B"
+        ver = "PASS" if r.get("verifyPassed") else "FAIL"
+        gate = "PASS" if r.get("gatePassed") else "ITERATE"
+        all_entries.append((f"{r['round']} / {r['arm']}", mode, ver, r, gate))
+
+    for label, mode, ver, d, gate in all_entries:
+        turns = d["turnsSum"] if "turnsSum" in d else d["turns"]
+        calls = d["callsSum"] if "callsSum" in d else d["calls"]
+        fails = d["failsSum"] if "failsSum" in d else d["fails"]
+        ref = ctrl_a if mode == "A" else ctrl_b
+        pct = "baseline" if label.startswith("Control") else _pct_delta(d["promptTokSum"], ref["promptTokSum"])
+        lines.append(
+            f"| {label} | {ver} | {turns} | {calls} / {fails} | {d['turn1CtxAvg']:,} | "
+            f"{d['peakCtxMax']:,} | {d['promptTokSum']:,} | {pct} | {gate} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def summary(args: argparse.Namespace) -> int:
+    text = render_summary(args.format)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
+        print(f"Wrote summary table ({args.format}) to {out_path}")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Codified Failure=>Pass & Shootout Scorer")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("replay")
     sub.add_parser("report")
+    p_sum = sub.add_parser("summary")
+    p_sum.add_argument("--format", choices=["headline", "full"], default="full")
+    p_sum.add_argument("--out")
     p_ing = sub.add_parser("ingest")
     p_ing.add_argument("--round", required=True)
     p_ing.add_argument("--arm", required=True)
@@ -422,6 +554,8 @@ def main() -> int:
         return replay()
     if args.cmd == "report":
         return report()
+    if args.cmd == "summary":
+        return summary(args)
     return ingest(args)
 
 

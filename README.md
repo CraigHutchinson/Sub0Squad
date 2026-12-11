@@ -139,6 +139,23 @@ then one function per session, side by side). `--max-tokens` sets the workers' r
   (2026-12-03). The model tiers have not passed.
 * Current position and next steps: [docs/core/resume.md](docs/core/resume.md); what is proven and by which test: [docs/core/status.md](docs/core/status.md).
 
+### Demonstrated Effectiveness (Compact Multi-Agent Sandbox)
+
+Early validation against a compact 3-stage Python pipeline (`3 × flash_lite` concurrent workers, [multi_agent_harness.py](validation/antigravity_sandbox/multi_agent_harness.py); `9/9` unit tests passing in every arm with byte-for-byte identical output across multi-file and single-file shared-canvas layouts):
+
+| Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Control A (`multi-file`, `read_file`/`edit_file`) | 12 | 12 / 0 | 5,889 | 7,356 | 81,230 | baseline | baseline | PASS (control) |
+| Control B (`single-file`, `read_file`/`edit_file`) | 12 | 12 / 0 | 5,904 | 7,571 | 83,107 | baseline | baseline | PASS (control) |
+| Canvas A R0 (`multi-file`, pre-hardening) | 25 | 22 / 10 | 4,819 | 7,615 | 141,243 | +73.9% | +3.5% | PASS (pre-fix) |
+| Canvas B R0 (`single-file`, pre-hardening) | 18 | 15 / 3 | 4,852 | 6,572 | 101,502 | +22.1% | -13.2% | PASS (pre-fix) |
+| Canvas B R4 (`single-file`, hardened 0-fail) | 12 | 9 / 0 | 4,886 | 6,482 | 68,467 | -17.6% | -14.4% | GATE: PASS |
+| Canvas A R5 (`multi-file`, hardened) | 13 | 10 / 1 | 4,883 | 6,101 | 72,190 | -11.1% | -17.1% | verify=PASS |
+| Canvas B R5 (`single-file`, hardened) | 13 | 10 / 1 | 4,886 | 6,405 | 74,570 | -10.3% | -15.4% | verify=PASS |
+
+* **Scope:** This establishes Sub0Canvas design effectiveness (**-14% to -17% peak context**, **-10% to -18% cumulative prompt tokens**, and synonymous multi-file vs single-file concurrent editing) on a simple 3-section case. Larger, multi-module project scenarios (where full-file reads grow with file size while folded zoom stays section-bounded) and local 27B–35B model tiers will be added next.
+* Full progression (`R0`–`R5`), `failure => pass` catalogue (`F01`–`F12`), and regeneration (`python3 validation/antigravity_sandbox/shootout.py summary`): [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md).
+
 ## Developing
 
 | | |

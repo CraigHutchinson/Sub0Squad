@@ -43,20 +43,37 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 - **Codified release-gate CTests (`Sub0Squad/CMakeLists.txt`, `cmake/TestTiers.cmake`):** `test_cli_docs` (`smoke`/`structure`: verifies all 32 `src/sub0squad.cpp` subcommands in `docs/tooling/cli-reference.md` and 0 broken markdown links via `validation/antigravity_sandbox/check_cli_docs.py`), `test_agent_sandbox` (`full`/`agents`: `harness.py selftest`), and `test_agent_multi_sandbox` (`full`/`agents`: `multi_agent_harness.py selftest` including `shootout.py replay`).
 - **Codified Failure => Pass Catalogue & Iterative Shootout (`failure_catalogue.json`, `shootout.py`):**
   - `validation/antigravity_sandbox/failure_catalogue.json` (`F01`–`F12`) catalogues empirical `flash_lite` tool-call failures (missing `file`, abs paths in `workspaceRoot`, defaulted `workspaceRoot`, filename-as-`target`, list `reveal`, `level="full"`, gitignored dirs, unbatched sequential zooms, lazy schema skipping, wrapper key nesting, JSON-in-JSON escaping `SyntaxError`, and TitleCase fold keys swallowed by `welcome`).
-  - `shootout.py replay` deterministically exercises all codified `failure => pass` and actionable-error vectors against `sub0canvas_mcp.py` (`0.5.2`, `REPLAY OK: 11/11`); `shootout.py ingest` scores transcripts compactly against the baselines (`Canvas-A W2`, `Control-A W1`) and optimality gates (`0` fails, `≤5` turns/worker, `≤6,500` peak ctx, `≤25,000` prompt tok/worker); `shootout.py report` surfaces open future-consideration themes (`F01` unique-symbol auto-resolve, `F09` forgiving key aliases, `F10` non-wrapped MCP args).
-  - **Shootout R1–R5 progression (`3 × flash_lite` vs baselines; note live IDE MCP server ran cached `0.5.0`, while `0.5.1`/`0.5.2` are verified in `test_sub0canvas_mcp` + `shootout.py replay` until IDE MCP refresh):**
+  - `shootout.py replay` deterministically exercises all codified `failure => pass` and actionable-error vectors against `sub0canvas_mcp.py` (`0.5.2`, `REPLAY OK: 11/11`); `shootout.py ingest` scores transcripts compactly against the baselines (`Canvas-A W2`, `Control-A W1`) and optimality gates (`0` fails, `≤5` turns/worker, `≤6,500` peak ctx, `≤25,000` prompt tok/worker); `shootout.py summary [--format headline|full] [--out FILE]` deterministically renders the Markdown summary tables from `failure_catalogue.json`; `shootout.py report` surfaces open future-consideration themes (`F01` unique-symbol auto-resolve, `F09` forgiving key aliases, `F10` non-wrapped MCP args).
+  - **Generated Shootout Summary (`shootout.py summary --format full`, `3 × flash_lite` on a compact 3-section scenario; larger multi-module scenarios queued next; note live IDE MCP server ran cached `0.5.0`, while `0.5.1`/`0.5.2` are verified in `test_sub0canvas_mcp` + `shootout.py replay` until IDE MCP refresh):**
 
-| Round / Arm (`3× flash_lite`) | Verify | Turns (sum) | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | Outcome / Key Change |
-|---|---|---:|---:|---:|---:|---:|---|
-| Canvas A R0 (`multi-file`) | PASS | 25 | 22 / 10 | 4,819 | 7,615 | 141,243 | Pre-hardening baseline (`W1`: 9 path/root retries) |
-| Canvas B R0 (`single-file`) | PASS | 18 | 15 / 3 | 4,852 | 6,572 | 101,502 | Pre-hardening baseline (3 Turn-1 `file` retries) |
-| Control A (`read_file`/`edit_file`) | PASS | 12 | 12 / 0 | 5,889 | 7,356 | 81,230 | Normal harness control |
-| Control B (`read_file`/`edit_file`) | PASS | 12 | 12 / 0 | 5,904 | 7,571 | 83,107 | Normal harness control |
-| R1 (`v2` batch `canvas_fold`) | PASS / PASS | 13 / 14 | 10/1 · 11/2 | 4,794 / 4,801 | 6,107 / 6,294 | 70,375 / 78,601 | `-50%` prompt vs R0; eliminated `F01`–`F08`; exposed `F10` (`INVALID`) & `F11` |
-| R2 (`v3` top-level keys + esc hint) | PASS / PASS | 13 / 15 | 10/1 · 12/3 | 4,861 / 4,864 | 6,104 / 6,765 | 72,073 / 87,513 | `F10` → **0/6**; explicit `\n` hint triggered `F11` over-escaping |
-| R3 (`v4` drop esc hint) | PASS / PASS | 13 / 13 | 10/1 · 10/1 | 4,865 / 4,868 | 6,087 / 6,382 | 72,082 / 74,361 | Beat Control A/B by `-11%` prompt & `-16%` peak; only W3 `F11` left |
-| **R4 (`v5` single-quote rule)** | **PASS / PASS** | **14 / 12** | **11/0 · 9/0** | **4,885 / 4,886** | **7,223 / 6,482** | **82,405 / 68,467** | **Canvas-B-R4 `GATE: PASS` (`0` fails, `-17.6%` prompt vs Ctrl B)**; Mode A hit `F12` (`Files`) |
-| R5 (`v6` lowercase-key rule) | PASS / PASS | 13 / 13 | 10/1 · 10/1 | 4,883 / 4,886 | **6,101 / 6,405** | **72,190 / 74,570** | `F12` → **0/6**; `W1`/`W2` 4t/0f (22k–23k); W3 hit `F11` (`0.5.2` `lines[]` fixes via replay) |
+| Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Control A (`multi-file`, `read_file`/`edit_file`) | 12 | 12 / 0 | 5,889 | 7,356 | 81,230 | baseline | baseline | PASS (control) |
+| Control B (`single-file`, `read_file`/`edit_file`) | 12 | 12 / 0 | 5,904 | 7,571 | 83,107 | baseline | baseline | PASS (control) |
+| Canvas A R0 (`multi-file`, pre-hardening) | 25 | 22 / 10 | 4,819 | 7,615 | 141,243 | +73.9% | +3.5% | PASS (pre-fix) |
+| Canvas B R0 (`single-file`, pre-hardening) | 18 | 15 / 3 | 4,852 | 6,572 | 101,502 | +22.1% | -13.2% | PASS (pre-fix) |
+| Canvas B R4 (`single-file`, hardened 0-fail) | 12 | 9 / 0 | 4,886 | 6,482 | 68,467 | -17.6% | -14.4% | GATE: PASS |
+| Canvas A R5 (`multi-file`, hardened) | 13 | 10 / 1 | 4,883 | 6,101 | 72,190 | -11.1% | -17.1% | verify=PASS |
+| Canvas B R5 (`single-file`, hardened) | 13 | 10 / 1 | 4,886 | 6,405 | 74,570 | -10.3% | -15.4% | verify=PASS |
+
+### Full Round-by-Round Progression (`R0` -> Latest)
+
+| Round / Arm (`3 × flash_lite`) | Verify | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | Gate |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| Control A (`read_file`/`edit_file`) | PASS | 12 | 12 / 0 | 5,889 | 7,356 | 81,230 | baseline | control |
+| Control B (`read_file`/`edit_file`) | PASS | 12 | 12 / 0 | 5,904 | 7,571 | 83,107 | baseline | control |
+| R0 / Canvas A (`multi-file`) | PASS | 25 | 22 / 10 | 4,819 | 7,615 | 141,243 | +73.9% | ITERATE |
+| R0 / Canvas B (`single-file`) | PASS | 18 | 15 / 3 | 4,852 | 6,572 | 101,502 | +22.1% | ITERATE |
+| R1 / Canvas-A-R1 | PASS | 13 | 10 / 1 | 4,794 | 6,107 | 70,375 | -13.4% | ITERATE |
+| R1 / Canvas-B-R1 | PASS | 14 | 11 / 2 | 4,801 | 6,294 | 78,601 | -5.4% | ITERATE |
+| R2 / Canvas-A-R2 | PASS | 13 | 10 / 1 | 4,861 | 6,104 | 72,073 | -11.3% | ITERATE |
+| R2 / Canvas-B-R2 | PASS | 15 | 12 / 3 | 4,864 | 6,765 | 87,513 | +5.3% | ITERATE |
+| R3 / Canvas-A-R3 | PASS | 13 | 10 / 1 | 4,865 | 6,087 | 72,082 | -11.3% | ITERATE |
+| R3 / Canvas-B-R3 | PASS | 13 | 10 / 1 | 4,868 | 6,382 | 74,361 | -10.5% | ITERATE |
+| R4 / Canvas-A-R4 | PASS | 14 | 11 / 0 | 4,885 | 7,223 | 82,405 | +1.4% | ITERATE |
+| R4 / Canvas-B-R4 | PASS | 12 | 9 / 0 | 4,886 | 6,482 | 68,467 | -17.6% | PASS |
+| R5 / Canvas-A-R5 | PASS | 13 | 10 / 1 | 4,883 | 6,101 | 72,190 | -11.1% | ITERATE |
+| R5 / Canvas-B-R5 | PASS | 13 | 10 / 1 | 4,886 | 6,405 | 74,570 | -10.3% | ITERATE |
 
 ## Design & Open Steps
 

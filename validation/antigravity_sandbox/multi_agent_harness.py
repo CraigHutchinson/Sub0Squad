@@ -316,8 +316,11 @@ def selftest() -> int:
     import shootout
 
     assert shootout.replay() == 0, "shootout failure=>pass replay failed"
+    head_md = shootout.render_summary("headline")
+    full_md = shootout.render_summary("full")
+    assert "Control A" in head_md and "Canvas-B-R4" in full_md, "shootout summary table generation incomplete"
 
-    print("SELFTEST OK: multi-file, concurrent single-file (9/9), and failure=>pass replay all passed.")
+    print("SELFTEST OK: multi-file, concurrent single-file (9/9), summary tables, and failure=>pass replay all passed.")
     return 0
 
 
