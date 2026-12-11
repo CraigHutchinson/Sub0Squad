@@ -102,7 +102,7 @@ int main(int, char** argv)
         const std::string fork2 = slurp(item / "attempt-2" / "fork.json");
         CHECK(fork2.find("\"passed\":true") != std::string::npos && fork2.find("\"resumedFrom\":1") != std::string::npos && fork2.find("\"skeletonTries\":0") != std::string::npos);
         CHECK_EQ(calc.asked["src/calc.cpp#evaluate"], 8);
-        CHECK_EQ(static_cast<int>(std::count(calc.sectionsAsked.begin(), calc.sectionsAsked.end(), std::string("term"))), 1);   // written once, in attempt 1
+        CHECK_EQ(calc.askedCount("term"), 1);   // written once, in attempt 1
         CHECK(!fs::exists(item / "attempt-3"));
     }
     return finish();

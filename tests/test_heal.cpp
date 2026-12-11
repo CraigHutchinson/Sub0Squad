@@ -48,7 +48,7 @@ int main(int, char** argv)
         CHECK(conversations(item / "attempt-2") == std::vector<std::string>{"conversation-evaluate.md"});
         CHECK(slurp(item / "attempt-2" / "conversation-evaluate.md").find("This function was MISSING from the file") != std::string::npos);
         CHECK(slurp(item / "attempt-2" / "conversation-evaluate.md").find("undefined reference to") != std::string::npos);     // the failure text is the section's brief
-        CHECK_EQ(static_cast<int>(std::count(calc.sectionsAsked.begin(), calc.sectionsAsked.end(), std::string("evaluate"))), 1);
+        CHECK_EQ(calc.askedCount("evaluate"), 1);
         const std::string healed = slurp(item / "attempt-2" / "out" / "src" / "calc.cpp");
         CHECK(healed.find("double evaluate(const std::string& expr, bool degrees)") != std::string::npos && healed.find("not implemented") == std::string::npos);
         CHECK(slurp(item / "attempt-2" / "gate.txt").rfind("GATE PASS", 0) == 0 && !fs::exists(item / "attempt-2" / "mend.json") && !fs::exists(item / "attempt-3"));
@@ -75,7 +75,7 @@ int main(int, char** argv)
         const std::string r1 = slurp(item / "attempt-1" / "canvas" / "src%2Fcalc.cpp.r1");
         CHECK(r1.find("double evaluate(const std::string& expr, bool degrees)") != std::string::npos && r1.find("not implemented: evaluate") != std::string::npos);   // revision 1 already has the stub the model did not declare
         CHECK(!fs::exists(item / "attempt-2"));
-        CHECK_EQ(static_cast<int>(std::count(calc.sectionsAsked.begin(), calc.sectionsAsked.end(), std::string("evaluate"))), 1);
+        CHECK_EQ(calc.askedCount("evaluate"), 1);
     }
     return finish();
 }

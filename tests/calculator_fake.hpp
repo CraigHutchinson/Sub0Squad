@@ -60,6 +60,14 @@ struct Calculator
     struct File { std::string text, declared; std::map<std::string, std::string> functions; };
     std::map<std::string, File> files;
     std::vector<std::string> sectionsAsked;
+    /// How often a section was asked for, by its name as written in the reference or any qualification of it: Sub0Canvas names C++ sections by
+    /// their full path (`calc::Parser::term`), so `term`, `Parser::term` and `calc::Parser::term` all count the same section.
+    [[nodiscard]] int askedCount(const std::string& name) const
+    {
+        int n = 0;
+        for (const auto& a : sectionsAsked) if (a == name || (a.size() > name.size() + 2 && a.ends_with("::" + name))) ++n;
+        return n;
+    }
     /// The skeleton the model declares for `path`, given the reference's (every worthwhile function an `@@` line). Empty: the run-v10 defect above.
     std::function<std::string(const std::string& path, const std::string& declared)> declare;
     /// The reply to the `nth` (1-based) request for section `name` (its last name) of `file`, given the reference function `text`. Empty: `text`.

@@ -125,16 +125,16 @@ int main(int, char** argv)
         CHECK(status.find("\"healed\":[\"undefined-declared-member\"]") != std::string::npos);
         const std::string gate1 = slurp(item / "attempt-1" / "gate.txt");
         CHECK(gate1.find("GATE FAIL: INTERFACE MISMATCH") != std::string::npos && gate1.find("undefined reference to `calc::") != std::string::npos);   // under this long test path the gate's clipping cuts the name itself; the mend still finds the member
-        if (std::count(calc.sectionsAsked.begin(), calc.sectionsAsked.end(), std::string("evaluate")) != 1) { for (const auto& a : calc.sectionsAsked) std::fprintf(stderr, "%s ", a.c_str()); std::fprintf(stderr, "\n"); }
+        if (calc.askedCount("evaluate") != 1) { for (const auto& a : calc.sectionsAsked) std::fprintf(stderr, "%s ", a.c_str()); std::fprintf(stderr, "\n"); }
         const std::string mend1 = slurp(item / "attempt-1" / "mend.json");
         CHECK(mend1.find("\"name\":\"undefined-declared-member\"") != std::string::npos && mend1.find("\"requires\":\"declared\"") != std::string::npos && mend1.find("\"symbol\":\"calc::Parser::") != std::string::npos);
         const std::string fork2 = slurp(item / "attempt-2" / "fork.json");
         CHECK(fork2.find("\"passed\":true") != std::string::npos && fork2.find("\"resumedFrom\":1") != std::string::npos && fork2.find("\"skeletonTries\":0") != std::string::npos);
-        CHECK(fork2.find("\"memberSections\":0") == std::string::npos && fork2.find("\"name\":\"Parser::term\"") != std::string::npos && fork2.find("\"symbol\":\"Parser::term\"") != std::string::npos);
+        CHECK(fork2.find("\"memberSections\":0") == std::string::npos && fork2.find("\"name\":\"Parser::term\"") != std::string::npos && fork2.find("\"symbol\":\"calc::Parser::term\"") != std::string::npos);
         const std::string healed = slurp(item / "attempt-2" / "out" / "src" / "calc.cpp");
         CHECK(healed.find("double Parser::term()\n{") != std::string::npos && healed.find("not implemented") == std::string::npos);
-        CHECK(std::find(calc.sectionsAsked.begin(), calc.sectionsAsked.end(), std::string("Parser::term")) != calc.sectionsAsked.end());
-        CHECK_EQ(static_cast<int>(std::count(calc.sectionsAsked.begin(), calc.sectionsAsked.end(), std::string("evaluate"))), 1);   // written once, in attempt 1: the mend wrote only what was missing
+        CHECK(calc.askedCount("Parser::term") >= 1);
+        CHECK_EQ(calc.askedCount("evaluate"), 1);   // written once, in attempt 1: the mend wrote only what was missing
     }
     {   // ---- members, prevent: the same kind of skeleton under the standard process ----
         Squad sq(exe, "members-prevent");
