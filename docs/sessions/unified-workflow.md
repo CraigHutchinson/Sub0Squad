@@ -29,6 +29,20 @@ Implemented in `Sub0Canvas` first, consumed locally via `CPM_Sub0Canvas_SOURCE`:
 - **CG8–CG10:** viewer live-follow, generic layer rendering, deep links (CG8/CG9 superseded by [canvas-front-door.md](canvas-front-door.md); CG10 is FD13).
 - **CG11:** content-addressed text store with retention policy (keep vs reduce to id + length + tail).
 
+**Status against Sub0Canvas `a5e61d8` (2026-12-11, read from its docs and headers; Canvas does not use the CG labels, so check its `docs/INTEGRATION.md` and `docs/BACKLOG.md` before relying on a row):**
+
+| Gap | Status in Sub0Canvas |
+|---|---|
+| CG1 | Present: `foldedViewFor`/`sectionViewFor`/`answerReadFor` in `outline.hpp`. Squad does not use them yet (GW11). |
+| CG2 | Present: `treesitter-markdown@2` and `block.carry@1`. |
+| CG3 | Not verified. |
+| CG4 | HTML is outlined by `treesitter-html@1`; element-`id` and script/style child-block behaviour not verified. |
+| CG5 | Not found in Canvas docs: treat as open. |
+| CG6 | Present: `Anchor.name` resolves when the block appears (BACKBONE B4, `anchor.hpp`/`resolver.hpp`). |
+| CG7 | Open: designed in Canvas `docs/sessions/capture-and-lifetime.md`. |
+| CG8–CG10 | Tracked as FD items in Canvas `docs/sessions/canvas-front-door.md` ("Left" table is current; Squad's pages and the new-project panel are listed there as "parked" on Squad's adoption). |
+| CG11 | Open: Canvas capture-and-lifetime CL2 (content-addressed body store). |
+
 ## 3. Consolidated Phase Order (U0–U8 + B2–B5)
 
 Each phase lands independently with tests seen failing first, new behaviour off by default (except self-healing/arbitration), quick tier passing, and superseded code deleted:

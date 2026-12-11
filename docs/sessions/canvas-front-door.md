@@ -1,6 +1,6 @@
 # Follow-up Session: The Canvas Is the Front Door
 
-Status: open (nothing built; viewer half of the Canvas backbone milestone). All 8 owner decisions were answered on 2026-12-01/02 and are folded directly into this plan. Sub0Canvas-side tasks (`FD1a`–`FD13`, `E7`) are tracked in Sub0Canvas's `docs/sessions/canvas-front-door.md`.
+Status: open (nothing built; viewer half of the Canvas backbone milestone). All 8 owner decisions were answered on 2026-12-01/02 and are folded directly into this plan. Sub0Canvas-side tasks (`FD1a`–`FD13`, `E7`) are tracked in Sub0Canvas's `docs/sessions/canvas-front-door.md`. As of 2026-12-11 that brief lists only what is left (it no longer numbers FD1a–FD13), and Sub0Canvas's backlog ranks the viewer front door **next** and Squad's adoption **parked**: the two backlogs disagree on order and need one owner decision before F1 starts.
 
 ## Goal
 

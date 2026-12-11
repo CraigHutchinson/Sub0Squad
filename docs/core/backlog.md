@@ -8,10 +8,9 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
    - Backbone adoption (one run store, `orchestration`/`control`/`test`/`bench` layers, scheduler subscription, `run coverage` baseline): [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md).
    - Viewer front door (F1–F5, SQ0–SQ7, retiring old native portal in F1): [../sessions/canvas-front-door.md](../sessions/canvas-front-door.md).
    - Traceability before F1 (T5–T8/T10, lost-data fixes): [../sessions/traceability-f1.md](../sessions/traceability-f1.md).
-2. **Fix 3 full-tier tests broken by Sub0Canvas qualified C++ names (2026-12-08):** `test_heal`, `test_nearpass`, `test_thrash` expect unqualified `evaluate` / `Parser::term` while Sub0Canvas tree-sitter emits `calc::evaluate` / `calc::Parser::term`. Decide canonical section name vs symbol and update `tests/calculator_fake.hpp` + fork checks.
-3. **Many writers on one file:** K0–K4, R1, L2/M1, reconciled section write claims: [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).
-4. **Tester gate redesign:** fixed 7/10 fail-on-stub share ended the 2026-12-03 browser-OS run: [../sessions/tester-gate.md](../sessions/tester-gate.md).
-5. **Folding structured rows & folded API docs:** move compact fold-line parsing and `path:line` issue-focus round trips onto Sub0Canvas structured rows; feed folded API docs to workers and validate small-model tool calling ([../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)).
+2. **Many writers on one file:** K0–K4, R1, L2/M1, reconciled section write claims: [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).
+3. **Tester gate redesign:** fixed 7/10 fail-on-stub share ended the 2026-12-03 browser-OS run: [../sessions/tester-gate.md](../sessions/tester-gate.md).
+4. **Folding structured rows & folded API docs:** move compact fold-line parsing and `path:line` issue-focus round trips onto Sub0Canvas structured rows; feed folded API docs to workers and validate small-model tool calling ([../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)).
 
 ## Next (Unified Workflow, CLI Tooling & Design-First)
 

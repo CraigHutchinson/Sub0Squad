@@ -10,7 +10,7 @@ Current state and immediate priorities. **Done work is in `git log`.** Direction
 4. **Folding & structured rows:** Sub0Canvas [FOLDING.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/FOLDING.md). Strict framing, nested claims, path-selected outliner, and fold echo are live; **Antigravity IDE plugin (`Sub0Canvas/antigravity/`, `sub0canvas_canvas` MCP server exposing `canvas_fold`/`canvas_zoom`/`canvas_edit_section`/`canvas_info` + active section claims, 8/8 tests), synonymous `3 × flash_lite` multi-file vs single-file concurrency proof (9/9 tests, 6.3–6.6k peak ctx), Open VSX alpha scaffold (`Sub0Canvas/vscode-extension/`), and release-gate CTests (`test_cli_docs`, `test_agent_sandbox`, `test_agent_multi_sandbox`, `test_sub0canvas_mcp`, `test_openvsx_manifest`) are complete**. Remaining: move compact fold-line parsing and `path:line` issue-focus round trip onto structured rows, plus **live 27B–35B tool-calling validation on a host with a local model runtime** ([../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)).
 5. **Traceability before F1:** [../sessions/traceability-f1.md](../sessions/traceability-f1.md).
 
-*(Also check: three full-tier tests—`test_heal`, `test_nearpass`, `test_thrash`—are broken against Sub0Canvas `main` qualified C++ names; see [backlog.md](backlog.md).)*
+*(Verified 2026-12-11 against Sub0Canvas `a5e61d8` and Sub0Platform `3b35f7e`: smoke tier 19/19; `test_blocks`, `test_canvas_agent`, `test_heal`, `test_nearpass`, `test_thrash` pass. C++ sections are asked by full path (`calc::Parser::term`); tests count them with `askedCount()`, which accepts any trailing qualification. The rest of the full tier was not re-run.)*
 
 ## Standing Test Request
 

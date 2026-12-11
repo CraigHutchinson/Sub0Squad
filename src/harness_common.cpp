@@ -514,7 +514,7 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
     } else if (tap.fail != 0) {
         const std::string failedText = std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests failed\n" + tap.excerpt + tap.note;
         if (interfaceGap(failedText)) return failWidely(failedText);
-        // Every failure, unclipped, beside the verdict: the canvas's issues layer lists them all where gate.txt has room for six (docs/LAYERED_DOCUMENT.md).
+        // Every failure, unclipped, beside the verdict: the canvas's issues layer lists them all where gate.txt has room for six (Sub0Canvas docs/LAYERED_DOCUMENT.md).
         writeFile(attemptDir / "failures.txt", std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests failed\n" + tap.all);
         const int code = fail(std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests failed\n" + tap.excerpt);
         if (attempt > 1) {

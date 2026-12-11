@@ -55,7 +55,7 @@ struct Tap
     std::string excerpt;   ///< the first failures, clipped to what a verdict can carry
     std::vector<std::string> passed;  ///< the names of the tests that passed, as the runner printed them
     std::string note;      ///< extra runner output shown when too few tests ran
-    std::string all;       ///< EVERY leaf failure in the excerpt's form, unclipped: what the issues layer reads (docs/LAYERED_DOCUMENT.md)
+    std::string all;       ///< EVERY leaf failure in the excerpt's form, unclipped: what the issues layer reads (Sub0Canvas docs/LAYERED_DOCUMENT.md)
 };
 [[nodiscard]] Tap parseTap(const std::string& out);
 /// Tests failed and tests run, from a gate's text (`GATE FAIL: 2 of 22 tests failed`, `GATE PASS: ... (22 tests, ...`); {-1, -1} when it says neither (the
