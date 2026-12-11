@@ -10,7 +10,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
    - Traceability before F1 (T5–T8/T10, lost-data fixes): [../sessions/traceability-f1.md](../sessions/traceability-f1.md).
 2. **Many writers on one file:** K0–K4, R1, L2/M1, reconciled section write claims: [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).
 3. **Tester gate redesign:** fixed 7/10 fail-on-stub share ended the 2026-12-03 browser-OS run: [../sessions/tester-gate.md](../sessions/tester-gate.md).
-4. **Folding structured rows & folded API docs:** move compact fold-line parsing and `path:line` issue-focus round trips onto Sub0Canvas structured rows; extend the `gemini-3.5-flash-lite` MCP S1/S2 shootout (`sub0squad-mcp-failure-catalogue-2`) onto the **Sub0Canvas VS Code VSIX** and **`sub0squad` native harness** with **local models** (port 8092, 27B–35B & 9B–14B) + larger `S3+` scenarios ([../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)).
+4. **Folding structured rows & folded API docs:** move compact fold-line parsing and `path:line` issue-focus round trips onto Sub0Canvas structured rows; extend the S1/S2 MCP shootout ([../proving/mcp-shootout.md](../proving/mcp-shootout.md)) onto **VS Code VSIX** and **`sub0squad` native harness** with **local models** (port 8092, 27B–35B & 9B–14B) + `S3+` scenarios ([../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)).
 
 ## Next (Unified Workflow, CLI Tooling & Design-First)
 

@@ -1,6 +1,6 @@
 # Sub0Squad Documentation Index
 
-Organized into focused folders for small (16k-context) workers: every document is self-contained and compact (~1–11 KB). **Read only the folder/doc your task needs.** Reference docs (such as `cli-reference.md`) use unique headings and 1-line summaries so Sub0Canvas folding exposes a compact API card with on-demand `READ ... SYMBOL` zoom-in.
+Organized into focused folders for small (16k-context) workers: every document is self-contained and compact (~1–13 KB; single-session briefs `< 6 KB`). **Read only the folder/doc your task needs.** Reference docs (such as `cli-reference.md`) use unique headings and 1-line summaries so Sub0Canvas folding exposes a compact API card with on-demand `READ ... SYMBOL` zoom-in.
 
 Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 
@@ -43,6 +43,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | Document | Holds |
 |---|---|
 | [proving/experiments.md](proving/experiments.md) | Experimental method, clean-slate invariant, Issue #7 case, campaign tools, queue E1–E10 |
+| [proving/mcp-shootout.md](proving/mcp-shootout.md) | **Sub0Canvas MCP & multi-agent shootout**: S1/S2 token & peak-ctx tables, Mermaid charts, model × runner matrix |
 | [proving/block-proving-grounds.md](proving/block-proving-grounds.md) | Blocks 0–12, T0–T5 tiers, T0 DAG layers, `t0_sandbox.py` runbook, release gate |
 | [proving/scenarios.md](proving/scenarios.md) | `sub0squad scenario` 6×3 fixture matrix & Wilson bar |
 | [proving/metrics.md](proving/metrics.md) | Engine tick model, 5-level KPIs, Craft Score, fork rule, unbuilt instrumentation |
@@ -53,5 +54,5 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | Document | Holds |
 |---|---|
 | [sessions/README.md](sessions/README.md) | Index of 13 active follow-up session briefs |
-| [requests/README.md](requests/README.md) | Prompt index and starter request specs (`calculator-*.txt`, [browser-os.txt](requests/browser-os.txt)) |
+| [requests/README.md](requests/README.md) | Prompt index, starter specs (`calculator-*.txt`, [browser-os.txt](requests/browser-os.txt)), and `plans/*.plan.json` |
 | [archive.md](archive.md) | Retired documents and historical sections, by git permalink |

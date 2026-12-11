@@ -19,3 +19,15 @@ scripts/new-request.sh my-run browser-os --dry-run
 # Or by explicit path
 scripts/new-request.sh my-run docs/requests/browser-os.txt --dry-run
 ```
+
+## Reference Plans
+
+Recorded JSON plans archived under [plans/](plans):
+
+| Plan | Fixture / Variant |
+|---|---|
+| [plans/calculator-cpp.plan.json](plans/calculator-cpp.plan.json) | `calculator-cpp` (`cpp-cmake` split plan) |
+| [plans/calculator-py.plan.json](plans/calculator-py.plan.json) | `calculator-py` (`py-unittest` split plan) |
+| [plans/calculator-web-parallel.plan.json](plans/calculator-web-parallel.plan.json) | `calculator-web` parallel plan ([examples/calculator-web](../../examples/calculator-web/README.md)) |
+| [plans/calculator-web-modular.plan.json](plans/calculator-web-modular.plan.json) | `calculator-web` modular plan |
+| [plans/calculator-web-vcoarse.plan.json](plans/calculator-web-vcoarse.plan.json) | `calculator-web` coarse-grained plan |

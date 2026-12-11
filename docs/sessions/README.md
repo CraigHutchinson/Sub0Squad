@@ -4,7 +4,7 @@ A brief is a self-contained spec for one piece of work that a fresh agent or per
 
 ## Workflow
 
-1. **Write:** copy the template below to `kebab-case.md`, add it to *Active Briefs*, and link it from [../core/backlog.md](../core/backlog.md). Keep briefs concise (< 6 KB) so small 16k workers have ample room for code.
+1. **Write:** copy the template below to `kebab-case.md`, add it to *Active Briefs*, and link it from [../core/backlog.md](../core/backlog.md). Keep single-session briefs concise (< 6 KB) so small 16k workers have ample room for code (`unified-workflow.md` is the master phase-order reference; evidence/tables live in `docs/proving/`).
 2. **Pick up:** set `Status: in progress (<date>, <who>)` and work from it.
 3. **Close:** move any remaining open points to [../core/backlog.md](../core/backlog.md), then delete the brief (`git log` is the record of done work).
 

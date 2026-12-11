@@ -3,7 +3,7 @@
 **Many small minds, one whole solution.** Sub0Squad takes a request in plain words and has a squad of model workers on your own machine deliver a working
 project: it plans the work, writes it in parallel, and accepts only what builds and passes its gates.
 
-Instead of flooding small-model workers with whole files, workers collaborate through [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) folded views and section-level edits—keeping parallel multi-agent edits conflict-safe across single-file or multi-file layouts and inside a 16k budget (**41.7%–50.6% fewer prompt tokens** and **21%–32% lower peak context** vs standard file editing on multi-agent sandboxes; see [evidence & plots](#demonstrated-effectiveness-multi-agent-sandboxes), [full shootout & matrix](docs/sessions/folded-api-docs-and-tool-validation.md), and [raw catalogue](validation/antigravity_sandbox/failure_catalogue.json)).
+Instead of flooding small-model workers with whole files, workers collaborate through [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) folded views and section-level edits—keeping parallel multi-agent edits conflict-safe across single-file or multi-file layouts and inside a 16k budget (**41.7%–50.6% fewer prompt tokens** and **21%–32% lower peak context** vs standard file editing on multi-agent sandboxes; see [evidence & plots](#demonstrated-effectiveness-multi-agent-sandboxes), [full shootout & matrix](docs/proving/mcp-shootout.md), and [raw catalogue](validation/antigravity_sandbox/failure_catalogue.json)).
 
 **Experimental, no release.** What works and what does not is in [Status](#status). The name is a placeholder.
 
@@ -175,7 +175,7 @@ xychart-beta
 ```
 
 * **Scope & Cross-Runner / Local-Model Follow-Up:** Scenario 2 removes Scenario-1 prompt heuristics (`neutral-control-worker` vs `neutral-canvas-worker`) and confirms **0/19 Canvas tool failures** with **41.7%–50.6% total prompt-token savings** on `gemini-3.5-flash-lite` as spec/code size grows (`Ctrl-B-W3` neared the 16k limit at `14,329` peak context). Because model size, version, and MCP host strongly affect schema adherence and token profiles, follow-up runs on the **Sub0Canvas VS Code VSIX** (`Sub0Canvas/vscode-extension/`) and **`sub0squad` native harness** with **local models** (port 8092, 27B–35B Haiku-class and 9B–14B floor, unavailable on the 2026-12-11 dev host) plus larger `S3+` multi-module scenarios are explicitly queued in [failure_catalogue.json](validation/antigravity_sandbox/failure_catalogue.json).
-* Full `R0`–`R5` + Scenario 2 tables, Model × Runner Compatibility Matrix, `failure => pass` catalogue (`F01`–`F13`), and generators (`python3 validation/antigravity_sandbox/shootout.py summary`, `python3 validation/antigravity_sandbox/shootout.py charts`): [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md).
+* Full `R0`–`R5` + Scenario 2 tables, Model × Runner Compatibility Matrix, Mermaid plots, and `failure => pass` catalogue (`F01`–`F13`): [docs/proving/mcp-shootout.md](docs/proving/mcp-shootout.md) (generated via `shootout.py summary` / `charts`; open follow-ups: [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md)).
 
 ## Developing
 
@@ -187,7 +187,7 @@ xychart-beta
 | CLI & tooling | [docs/tooling/cli-card.md](docs/tooling/cli-card.md) (card), [docs/tooling/cli-reference.md](docs/tooling/cli-reference.md) (foldable reference) |
 | Tests | `tests/`; tiers and areas in [docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Test Tiers & CI" |
 | Scripts | `scripts/` (daemon, new request, development environment) |
-| Experiments and model tiers | `validation/`, `experiments/`, [docs/proving/experiments.md](docs/proving/experiments.md) |
+| Experiments and model tiers | `validation/`, `experiments/`, [docs/proving/experiments.md](docs/proving/experiments.md), [docs/proving/mcp-shootout.md](docs/proving/mcp-shootout.md) |
 
 ## Documents
 

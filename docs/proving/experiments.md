@@ -16,7 +16,7 @@ Method, tools, failure taxonomy, and the experiment queue. Historical Nov 2026 r
 - `sub0squad block run`, `scenario run|compare`, `replay WORKFLOW ITEM [--fork] --seeds ... --engine $ENGINE`, `optimize-job`, `llm-planner [--prose]`.
 - **Campaigns:** `scripts/campaign.py run --name NAME --runs 20 [--mock]` (or `scripts/start-campaign.sh`). Rules: 20 seeds, pinned binary, outputs `campaign.jsonl` + `campaign-report.md`, aborts on 3 consecutive harness errors; any failure class hitting ≥3 seeds gets an [interventions.md](interventions.md) row.
 - **External grading:** `validation/grade_run.py` and `validation/grade_blackbox.py`.
-- **MCP & concurrency shootout:** `validation/antigravity_sandbox/shootout.py` (`replay`, `ingest`, `summary`, `report`) + `failure_catalogue.json` (`F01`–`F13`) + `ledger_harness.py` (Scenario 2); unbiased two-scenario Canvas vs Control evidence in [../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md), with larger multi-module project scenarios queued next.
+- **MCP & concurrency shootout:** `validation/antigravity_sandbox/shootout.py` (`replay`, `ingest`, `summary`, `charts`, `report`) + `failure_catalogue.json` (`F01`–`F13`) + `ledger_harness.py` (Scenario 2); full tables, Mermaid plots, and compatibility matrix in [mcp-shootout.md](mcp-shootout.md) (open follow-up: [../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)).
 
 ## 3. Failure Class Taxonomy
 

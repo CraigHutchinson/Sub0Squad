@@ -29,9 +29,12 @@ CARD_COMMANDS = (
     "optimize-job",
 )
 
+DOCS_ROOT = REPO_ROOT / "docs"
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+HEADING_RE = re.compile(r"^#{1,6}\s+(.*)$")
 STRCMP_CMD_RE = re.compile(r'std::strcmp\s*\(\s*argv\[1\]\s*,\s*"([^"]+)"\s*\)\s*==\s*0')
 RUN_COVERAGE_RE = re.compile(r'std::strcmp\s*\(\s*argv\[2\]\s*,\s*"coverage"\s*\)\s*==\s*0')
+SESSION_BRIEF_MAX_BYTES = 6500
 
 
 def _extract_subcommands(cpp_text: str) -> list[str]:
@@ -57,10 +60,36 @@ def _strip_code_blocks(md_text: str) -> str:
     return "\n".join(lines)
 
 
+def _slugify(heading: str) -> str:
+    s = heading.strip().lower()
+    s = re.sub(r"`([^`]*)`", r"\1", s)
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+    s = re.sub(r"[^\w\s-]", "", s)
+    return re.sub(r"\s+", "-", s.strip())
+
+
+def _heading_anchors(md_path: Path, cache: dict[Path, set[str]]) -> set[str]:
+    if md_path in cache:
+        return cache[md_path]
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+    for line in _strip_code_blocks(md_path.read_text(encoding="utf-8")).splitlines():
+        m = HEADING_RE.match(line)
+        if not m:
+            continue
+        base = _slugify(m.group(1))
+        n = counts.get(base, 0)
+        counts[base] = n + 1
+        anchors.add(base if n == 0 else f"{base}-{n}")
+    cache[md_path] = anchors
+    return anchors
+
+
 def _check_markdown_links() -> list[str]:
     broken: list[str] = []
-    md_files = sorted((REPO_ROOT / "docs").rglob("*.md"))
-    for top in ("README.md", "AGENTS.md"):
+    anchor_cache: dict[Path, set[str]] = {}
+    md_files = sorted(DOCS_ROOT.rglob("*.md"))
+    for top in ("README.md", "AGENTS.md", "CLAUDE.md", "examples/calculator-web/README.md"):
         p = REPO_ROOT / top
         if p.is_file():
             md_files.append(p)
@@ -69,15 +98,51 @@ def _check_markdown_links() -> list[str]:
         text = _strip_code_blocks(md_path.read_text(encoding="utf-8"))
         for m in LINK_RE.finditer(text):
             target = m.group(1).strip().split()[0]
-            if target.startswith(("http://", "https://", "mailto:", "#")):
+            if target.startswith(("http://", "https://", "mailto:")):
                 continue
-            rel = unquote(target.split("#", 1)[0])
-            if not rel:
-                continue
-            resolved = (md_path.parent / rel).resolve()
-            if not resolved.exists():
-                broken.append(f"{md_path.relative_to(REPO_ROOT)}: broken link -> {target}")
+            rel, _, anchor = target.partition("#")
+            if rel:
+                resolved = (md_path.parent / unquote(rel)).resolve()
+                if not resolved.exists():
+                    broken.append(f"{md_path.relative_to(REPO_ROOT)}: broken link -> {target}")
+                    continue
+            else:
+                resolved = md_path.resolve()
+            if anchor and resolved.is_file() and resolved.suffix == ".md":
+                if anchor not in _heading_anchors(resolved, anchor_cache):
+                    broken.append(f"{md_path.relative_to(REPO_ROOT)}: broken anchor -> {target}")
     return broken
+
+
+def _check_doc_hygiene() -> list[str]:
+    issues: list[str] = []
+    index_blob = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in (DOCS_ROOT / "README.md", DOCS_ROOT / "sessions" / "README.md", DOCS_ROOT / "requests" / "README.md")
+        if p.is_file()
+    )
+
+    for entry in sorted(DOCS_ROOT.iterdir()):
+        if entry.is_file() and entry.suffix != ".md":
+            issues.append(f"Loose non-markdown file in docs/ root (move under a subfolder): {entry.relative_to(REPO_ROOT)}")
+
+    for md_path in sorted(DOCS_ROOT.rglob("*.md")):
+        rel = md_path.relative_to(REPO_ROOT)
+        if md_path.name != "README.md":
+            if any(ch.isupper() for ch in md_path.name):
+                issues.append(f"Non-kebab-case filename (uppercase chars): {rel}")
+            if md_path.name not in index_blob:
+                issues.append(f"Unindexed markdown doc (link from docs/, sessions/, or requests/ README): {rel}")
+
+    sessions_dir = DOCS_ROOT / "sessions"
+    if sessions_dir.is_dir():
+        for brief in sorted(sessions_dir.glob("*.md")):
+            if brief.name in ("README.md", "unified-workflow.md"):
+                continue
+            size = brief.stat().st_size
+            if size > SESSION_BRIEF_MAX_BYTES:
+                issues.append(f"Session brief exceeds {SESSION_BRIEF_MAX_BYTES} B cap ({size} B): {brief.relative_to(REPO_ROOT)}")
+    return issues
 
 
 def main() -> int:
@@ -101,13 +166,17 @@ def main() -> int:
 
     broken_links = _check_markdown_links()
     errors.extend(broken_links)
+    errors.extend(_check_doc_hygiene())
 
     if errors:
         for err in errors:
             print(f"FAIL: {err}", file=sys.stderr)
         return 1
 
-    print(f"CLI DOCS OK: {len(commands)} subcommands verified in docs/tooling/cli-reference.md, 0 broken markdown links.")
+    print(
+        f"CLI DOCS OK: {len(commands)} subcommands verified in docs/tooling/cli-reference.md, "
+        "0 broken links/anchors, all docs indexed & sized."
+    )
     return 0
 
 

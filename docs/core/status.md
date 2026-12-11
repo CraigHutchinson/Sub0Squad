@@ -19,6 +19,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Clarify stage (`--process clarified`, remembered answers) & `sub0squad wizard` | `test_clarify`, `test_wizard` |
 | Stances, `CONCERN` channel, tester→planner request loop (`leaf.allow.requests`, off by default) | `test_stance`, `test_agent`, `test_workflow`, `test_executors` |
 | Portal, archive, model-free blocks, scenarios, coverage, topic guard, design, ladder, single-file | `test_portal`, `test_portal_page` (node), `test_archive`, `test_blocks`, `test_scenarios`, `test_coverage`, `test_topic`, `test_design`, `test_ladder`, `test_single_file` |
+| Codified CLI docs parity, doc-hygiene/link guard, and MCP multi-agent sandbox/replay | `test_cli_docs`, `test_agent_sandbox`, `test_agent_multi_sandbox` |
 | Strict downward layering + OS isolation (`Sub0Platform` only) | `layering`, `link_kernel` … `link_presentation` |
 | `Sub0Platform` (process, `/proc`, host, files, sockets/locks, waits) | `Sub0Platform` tests (`test_platform_*`) |
 
