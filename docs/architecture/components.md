@@ -28,7 +28,7 @@ Below layer 0 sits **[Sub0Platform](https://github.com/CraigHutchinson/Sub0Platf
 ## Private Headers & New-Unit Checklist
 
 - Layer-private headers live in `src/*.hpp` (`daemon_impl.hpp` L5; `agent_impl.hpp` L4; `portal_impl.hpp`, `cli_impl.hpp`, `cmd_*.hpp`, `first_use.hpp`, `wizard.hpp` L6; `json_util.hpp` shared with zero project includes).
-- New unit: add stem to the lowest layer in `cmake/Layers.cmake`; add unit test at that layer and label it in `cmake/TestTiers.cmake`; use `sub0platform/<module>.hpp` for OS/binary I/O; pass executable paths explicitly (never `/proc/self/exe`); follow style rules in [../core/STATUS.md](../core/STATUS.md#5-standing-rules) and [../core/DECISIONS.md](../core/DECISIONS.md).
+- New unit: add stem to the lowest layer in `cmake/Layers.cmake`; add unit test at that layer and label it in `cmake/TestTiers.cmake`; use `sub0platform/<module>.hpp` for OS/binary I/O; pass executable paths explicitly (never `/proc/self/exe`); follow style rules in [../core/status.md](../core/status.md#5-standing-rules) and [../core/decisions.md](../core/decisions.md).
 
 ## Known Shape Debts
 

@@ -1,6 +1,6 @@
 # Process Design (As Built)
 
-How workflows are defined as data, driven by predicates, self-mended, clarified, and launched via `wizard`. Historical Rev 2/Slice 1 design drafts are in [../ARCHIVE.md](../ARCHIVE.md); future unified workflow phases are in [../sessions/unified-workflow.md](../sessions/unified-workflow.md).
+How workflows are defined as data, driven by predicates, self-mended, clarified, and launched via `wizard`. Historical Rev 2/Slice 1 design drafts are in [../archive.md](../archive.md); future unified workflow phases are in [../sessions/unified-workflow.md](../sessions/unified-workflow.md).
 
 ## 1. Processes & Stages as Data
 
@@ -49,4 +49,4 @@ Interactive onboarding over `doctorChecks()` (`src/wizard.cpp`; supports `--yes`
 
 - Plan-less processes through the daemon are untested; `silence-unused` is C/C++ only; per-workflow mend matching and portal mend badges are untested e2e; wrong-value test failures have no automatic owner.
 - Wizard lacks engine/model fetch (owner decision #3), plan preview/edit, blueprint picker, and auto-opening the browser.
-- Open owner decisions (#3, #5–#8): [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions).
+- Open owner decisions (#3, #5–#8): [../core/status.md](../core/status.md#4-open-owner-decisions).

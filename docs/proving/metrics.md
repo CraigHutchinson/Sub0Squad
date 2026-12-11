@@ -1,6 +1,6 @@
 # Metrics and KPIs
 
-Design for measuring quality, efficiency, and concurrency (mostly unbuilt; raw fields exist in `fork.json` and `scripts/campaign.py`). Open owner decisions (#10) are in [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions).
+Design for measuring quality, efficiency, and concurrency (mostly unbuilt; raw fields exist in `fork.json` and `scripts/campaign.py`). Open owner decisions (#10) are in [../core/status.md](../core/status.md#4-open-owner-decisions).
 
 ## 1. Principles
 

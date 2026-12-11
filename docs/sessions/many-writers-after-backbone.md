@@ -1,6 +1,6 @@
 # Follow-up Session: Many Writers on One File (After Backbone)
 
-Status: open (plan only; governs the order of [design-first.md](design-first.md) against the Canvas backbone). Absorbs the reconciled `section-write-claims.md` (archived at `9902b38`). Six open owner choices (with defaults) are in [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions) (#13).
+Status: open (plan only; governs the order of [design-first.md](design-first.md) against the Canvas backbone). Absorbs the reconciled `section-write-claims.md` (archived at `9902b38`). Six open owner choices (with defaults) are in [../core/status.md](../core/status.md#4-open-owner-decisions) (#13).
 
 ## Goal
 

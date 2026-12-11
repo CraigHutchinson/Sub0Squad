@@ -1,6 +1,6 @@
 # Architectural Decisions
 
-Active technical decisions that constrain the codebase. Historical prototypes and superseded specs live in [../ARCHIVE.md](../ARCHIVE.md); open owner decisions live in [STATUS.md](STATUS.md#4-open-owner-decisions).
+Active technical decisions that constrain the codebase. Historical prototypes and superseded specs live in [../archive.md](../archive.md); open owner decisions live in [status.md](status.md#4-open-owner-decisions).
 
 ## Active ADRs
 
@@ -12,11 +12,11 @@ Active technical decisions that constrain the codebase. Historical prototypes an
 6. **Frontier safety invariant:** frontier tiers are `off`/`stub` for all development. Only the owner may enable live frontier via the portal Status/Settings UI—CLI, agents, and MCP cannot flip it.
 7. **Observable & offline-readable:** loopback portal, append-only usage ledger, versioned KPI/metrics APIs (`asOf`/`source`); `doctor`, `status`, `project status`, `logs`, and `portal --offline` work without a running daemon.
 8. **Registered tool manifests & `Sub0Log`:** agents submit only registered tool manifests, never raw shell commands. Daemon diagnostics use `Sub0Log`.
-9. **Dependencies via CPM:** pinned for releases, default branch (`main`) during dev, locally overridable via `CPM_<NAME>_SOURCE` ([../dev/DEV_SETUP.md](../dev/DEV_SETUP.md)).
+9. **Dependencies via CPM:** pinned for releases, default branch (`main`) during dev, locally overridable via `CPM_<NAME>_SOURCE` ([../dev/dev-setup.md](../dev/dev-setup.md)).
 10. **JSON is `simdjson` 5.x:** on-demand forward reads and `builder::string_builder` writes (no `nlohmann/json`). Keep `simdjson` types out of public headers.
 11. **HTTP is Boost.Beast + Asio:** behind `IHttpFront` and `IHttpClient` seams. Asio is not the daemon's event loop.
 12. **Performance via `Sub0Perf`:** benchmarks and regression gates use `Sub0Perf` (moved out of `Sub0Math`, ADR 0004).
-13. **Linux and Windows first-class:** OS specifics live solely in `Sub0Platform` ([../architecture/COMPONENTS.md](../architecture/COMPONENTS.md)); done-ness is claimed per platform.
+13. **Linux and Windows first-class:** OS specifics live solely in `Sub0Platform` ([../architecture/components.md](../architecture/components.md)); done-ness is claimed per platform.
 14. **Public repo & licence:** `CraigHutchinson/Sub0Squad`, MIT licence. Engine learnings feed back to `Sub0Llm` (#100 model provider plug-ins, #101 chat template/thinking/accounting).
 15. **Formatting rule (#25):** use `std::format` / `std::print` / `std::println` (no `printf` or `libfmt`) and `contains` / `starts_with` / `ends_with`. Keep `<format>` out of public headers (compile time). When migrating legacy `printf` code, preserve output byte-for-byte (`%g`→`{:g}`, `%.2f`→`{:.2f}`, `%-12s`→`{:<12}`, `%5d`→`{:5}`; beware bare `{}` on `double`, which prints shortest round-trip).
 

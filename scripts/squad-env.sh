@@ -15,7 +15,7 @@ detect_engine() {
     CTX="$(printf '%s' "$ENGINE" | sed -n 's/.*,ctx=\([0-9]*\).*/\1/p')"
   else
     local props slots model
-    props="$(curl -sf --max-time 10 "${ENGINE_URL%/v1}/props" < /dev/null)" || { echo "no answer from ${ENGINE_URL%/v1}/props: start the engine (docs/dev/DEV_SETUP.md) or set SUB0SQUAD_ENGINE"; exit 1; }
+    props="$(curl -sf --max-time 10 "${ENGINE_URL%/v1}/props" < /dev/null)" || { echo "no answer from ${ENGINE_URL%/v1}/props: start the engine (docs/dev/dev-setup.md) or set SUB0SQUAD_ENGINE"; exit 1; }
     CTX="$(printf '%s' "$props" | grep -o '"n_ctx": *[0-9]*' | head -1 | grep -o '[0-9]*$')"
     slots="$(printf '%s' "$props" | grep -o '"total_slots": *[0-9]*' | head -1 | grep -o '[0-9]*$')"
     model="$(printf '%s' "$props" | sed -n 's/.*"model_alias": *"\([^"]*\)".*/\1/p' | head -1)"

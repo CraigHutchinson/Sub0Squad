@@ -1,6 +1,6 @@
 # Follow-up session: the tester gate that failed a run
 
-Backlog: the tester gate entry in [../core/BACKLOG.md](../core/BACKLOG.md). Evidence: [../core/RESUME.md](../core/RESUME.md) "Standing Test Request".
+Backlog: the tester gate entry in [../core/backlog.md](../core/backlog.md). Evidence: [../core/resume.md](../core/resume.md) "Standing Test Request".
 
 ## Goal
 
@@ -20,4 +20,4 @@ A decision record with the numbers, the chosen rule behind a switch with its tes
 
 ## Environment and constraints
 
-[../core/STATUS.md](../core/STATUS.md#5-standing-rules) sections 5 and 6.
+[../core/status.md](../core/status.md#5-standing-rules) sections 5 and 6.

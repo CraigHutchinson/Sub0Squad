@@ -43,7 +43,7 @@ Parsed under **all** stances (`takeConcerns`, `recordConcerns`):
 2. Use the 8-term glossary; never invent synonyms.
 3. Pair every syntax rule with a tolerant parser and an actionable refusal message.
 4. Put new wording behind a switch (except owner-directed push-back).
-5. Diff actual rendered system messages and verify in order: unit fixture → replay/scenario → paired campaign ([../proving/EXPERIMENTS.md](../proving/EXPERIMENTS.md)).
+5. Diff actual rendered system messages and verify in order: unit fixture → replay/scenario → paired campaign ([../proving/experiments.md](../proving/experiments.md)).
 
 ## Open
 

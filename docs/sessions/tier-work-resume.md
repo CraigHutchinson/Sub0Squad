@@ -1,6 +1,6 @@
 # Follow-up Session: Resume the Tier Work
 
-Status: open. Backlog: [../core/BACKLOG.md](../core/BACKLOG.md). Operator session commands: [../dev/DEV_SETUP.md](../dev/DEV_SETUP.md#compact-run-monitoring-and-isolated-t0t1-operator-session).
+Status: open. Backlog: [../core/backlog.md](../core/backlog.md). Operator session commands: [../dev/dev-setup.md](../dev/dev-setup.md#compact-run-monitoring-and-isolated-t0t1-operator-session).
 
 ## Goal
 
@@ -15,4 +15,4 @@ Climb the proving ladder strictly from the bottom rung up (hello world â†’ T0 â†
 
 ## Done Means
 
-Hello world passes on the local engine in minimal calls with reasoned serial justification; enforced T0 passes (`gate.json` PASS); T1 and T2 results recorded in [../proving/EXPERIMENTS.md](../proving/EXPERIMENTS.md).
+Hello world passes on the local engine in minimal calls with reasoned serial justification; enforced T0 passes (`gate.json` PASS); T1 and T2 results recorded in [../proving/experiments.md](../proving/experiments.md).

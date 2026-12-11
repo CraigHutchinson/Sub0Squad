@@ -26,7 +26,7 @@ request -> plan -> items written in parallel -> gates (build, tests) -> integrat
 * A workflow is a **process**: a file listing its stages. Change the file and the workflow changes, with no code change.
 * The **engine** is any OpenAI-compatible server on your machine. The squad never starts or stops it, and nothing leaves the machine by default.
 * Built from the Sub0 family: [Sub0Pipeline](https://github.com/CraigHutchinson/Sub0Pipeline) schedules, [Sub0Pub](https://github.com/CraigHutchinson/Sub0Pub)
-  carries events, Sub0Canvas is the shared document the workers write into. Goals and method: [docs/core/PROJECT.md](docs/core/PROJECT.md).
+  carries events, Sub0Canvas is the shared document the workers write into. Goals and method: [docs/core/project.md](docs/core/project.md).
 
 ## Requirements and build
 
@@ -38,7 +38,7 @@ cmake --build out/build/dev
 ctest --test-dir out/build/dev --output-on-failure
 ```
 
-On Windows use `-DCMAKE_CXX_COMPILER=g++` ([docs/dev/DEV_SETUP.md](docs/dev/DEV_SETUP.md), "Building (Linux, Windows, WSL)"; the same page covers building against local
+On Windows use `-DCMAKE_CXX_COMPILER=g++` ([docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Building (Linux, Windows, WSL)"; the same page covers building against local
 checkouts). Build everything before `ctest`: after a partial build the tests report `STALE BUILD` instead of running old programs.
 
 ## First use (no model)
@@ -101,7 +101,7 @@ sub0squad down                                # ends every running workflow and 
 ## Run a request on a local model
 
 1. Build into `out/build/latest`, which the scripts use (the build above with that directory).
-2. Start your model server ([docs/dev/DEV_SETUP.md](docs/dev/DEV_SETUP.md), "Local Engine & Running a Request"; llama.cpp's `llama-server` also serves what is needed).
+2. Start your model server ([docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Local Engine & Running a Request"; llama.cpp's `llama-server` also serves what is needed).
 3. Run a prompt file. [docs/requests/browser-os.txt](docs/requests/browser-os.txt) is the example; put your own beside it. Use a new run name each time.
 
 PowerShell 7.3 or later:
@@ -118,7 +118,7 @@ scripts/new-request.sh browser-os-1 docs/requests/browser-os.txt
 
 The script reads the server's slots and context size, starts the daemon and portal, submits the request and prints how to follow, cancel and stop it. The result
 is under `out/runs/<name>/state/workflows/w-000001/` (`project/` and `report.md`). Check the settings first with `-DryRun` or `--dry-run`. Details and
-overrides: [docs/dev/DEV_SETUP.md](docs/dev/DEV_SETUP.md), "Local Engine & Running a Request".
+overrides: [docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Local Engine & Running a Request".
 
 By hand, naming the engine yourself (`ctx` and `slots` must be what the server really offers):
 
@@ -129,7 +129,7 @@ sub0squad do "write a scientific calculator in C++" --agent llm --engine qwen=ht
 ```
 
 `--executor` chooses how an item is written: `session` (one conversation), `canvas` (small checked transactions on a revisioned document) or `fork` (a skeleton,
-then one function per session, side by side). `--max-tokens` sets the workers' reply room but does not reach the planner ([docs/core/RESUME.md](docs/core/RESUME.md)).
+then one function per session, side by side). `--max-tokens` sets the workers' reply room but does not reach the planner ([docs/core/resume.md](docs/core/resume.md)).
 
 ## Status
 
@@ -137,19 +137,19 @@ then one function per session, side by side). `--max-tokens` sets the workers' r
   the model-free proving grounds, on Linux and Windows.
 * **Not yet reliable:** larger requests on a real local model. A browser-OS run completed with gaps (2026-12-02); the next failed at the tester gate
   (2026-12-03). The model tiers have not passed.
-* Current position and next steps: [docs/core/RESUME.md](docs/core/RESUME.md); what is proven and by which test: [docs/core/STATUS.md](docs/core/STATUS.md).
+* Current position and next steps: [docs/core/resume.md](docs/core/resume.md); what is proven and by which test: [docs/core/status.md](docs/core/status.md).
 
 ## Developing
 
 | | |
 |---|---|
 | Start here | [AGENTS.md](AGENTS.md): rules, state, briefs, build |
-| Code | `src/`, `include/sub0squad/`: one unit per file with its header ([docs/architecture/COMPONENTS.md](docs/architecture/COMPONENTS.md)) |
+| Code | `src/`, `include/sub0squad/`: one unit per file with its header ([docs/architecture/components.md](docs/architecture/components.md)) |
 | Data the harness reads | `registry/` (processes, diagnostics, mends) |
-| CLI & tooling | [docs/tooling/CLI_CARD.md](docs/tooling/CLI_CARD.md) (card), [docs/tooling/CLI_REFERENCE.md](docs/tooling/CLI_REFERENCE.md) (foldable reference) |
-| Tests | `tests/`; tiers and areas in [docs/dev/DEV_SETUP.md](docs/dev/DEV_SETUP.md), "Test Tiers & CI" |
+| CLI & tooling | [docs/tooling/cli-card.md](docs/tooling/cli-card.md) (card), [docs/tooling/cli-reference.md](docs/tooling/cli-reference.md) (foldable reference) |
+| Tests | `tests/`; tiers and areas in [docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Test Tiers & CI" |
 | Scripts | `scripts/` (daemon, new request, development environment) |
-| Experiments and model tiers | `validation/`, `experiments/`, [docs/proving/EXPERIMENTS.md](docs/proving/EXPERIMENTS.md) |
+| Experiments and model tiers | `validation/`, `experiments/`, [docs/proving/experiments.md](docs/proving/experiments.md) |
 
 ## Documents
 

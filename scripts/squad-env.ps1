@@ -15,7 +15,7 @@ function Get-SquadEngine {
         if ($spec -match ',ctx=(\d+)') { $context = [int]$Matches[1] }
     } else {
         $root = $url -replace '/v1$', ''
-        try { $props = Invoke-RestMethod "$root/props" -TimeoutSec 10 } catch { throw "no answer from $root/props: start the engine (docs/dev/DEV_SETUP.md) or set SUB0SQUAD_ENGINE" }
+        try { $props = Invoke-RestMethod "$root/props" -TimeoutSec 10 } catch { throw "no answer from $root/props: start the engine (docs/dev/dev-setup.md) or set SUB0SQUAD_ENGINE" }
         $context = [int]$props.default_generation_settings.n_ctx
         if (-not ($context -and $props.total_slots -and $props.model_alias)) { throw "the engine's /props lacks n_ctx, total_slots or model_alias: set SUB0SQUAD_ENGINE" }
         $spec = "local=$url,model=$($props.model_alias),ctx=$context,slots=$($props.total_slots)"

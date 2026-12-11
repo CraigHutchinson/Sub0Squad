@@ -1,6 +1,6 @@
 # Sub0Squad CLI — Foldable Reference
 
-Complete, concise reference verified directly from `src/` (`sub0squad.cpp`, `cli*.cpp`, `cmd_*.cpp`, `first_use.cpp`, `wizard.cpp`, `engine.cpp`, `paths.cpp`). Structured with unique headings and 1-line summaries so Sub0Canvas folding (`foldedViewFor` / `READ ... SYMBOL`) exposes a compact capability table and lets workers zoom into any section on demand. Quick card: [CLI_CARD.md](CLI_CARD.md).
+Complete, concise reference verified directly from `src/` (`sub0squad.cpp`, `cli*.cpp`, `cmd_*.cpp`, `first_use.cpp`, `wizard.cpp`, `engine.cpp`, `paths.cpp`). Structured with unique headings and 1-line summaries so Sub0Canvas folding (`foldedViewFor` / `READ ... SYMBOL`) exposes a compact capability table and lets workers zoom into any section on demand. Quick card: [cli-card.md](cli-card.md).
 
 ## Lifecycle and Daemon
 

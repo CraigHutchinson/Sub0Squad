@@ -1,19 +1,19 @@
 # Session Briefs
 
-A brief is a self-contained spec for one piece of work that a fresh agent or person can pick up with: *"Read `docs/sessions/<file>.md` and do it."* Project-wide state lives in [../core/RESUME.md](../core/RESUME.md) and [../core/BACKLOG.md](../core/BACKLOG.md); a brief never duplicates run logs or evidence (link to the doc that owns them).
+A brief is a self-contained spec for one piece of work that a fresh agent or person can pick up with: *"Read `docs/sessions/<file>.md` and do it."* Project-wide state lives in [../core/resume.md](../core/resume.md) and [../core/backlog.md](../core/backlog.md); a brief never duplicates run logs or evidence (link to the doc that owns them).
 
 ## Workflow
 
-1. **Write:** copy the template below to `kebab-case.md`, add it to *Active Briefs*, and link it from [../core/BACKLOG.md](../core/BACKLOG.md). Keep briefs concise (< 6 KB) so small 16k workers have ample room for code.
+1. **Write:** copy the template below to `kebab-case.md`, add it to *Active Briefs*, and link it from [../core/backlog.md](../core/backlog.md). Keep briefs concise (< 6 KB) so small 16k workers have ample room for code.
 2. **Pick up:** set `Status: in progress (<date>, <who>)` and work from it.
-3. **Close:** move any remaining open points to [../core/BACKLOG.md](../core/BACKLOG.md), then delete the brief (`git log` is the record of done work).
+3. **Close:** move any remaining open points to [../core/backlog.md](../core/backlog.md), then delete the brief (`git log` is the record of done work).
 
 ## Template
 
 ```markdown
 # Follow-up Session: <task>
 
-Status: open (<date>). Backlog: [../core/BACKLOG.md](../core/BACKLOG.md).
+Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 
 ## Goal
 <one paragraph: what to build/prove, and what not to do>
@@ -43,4 +43,4 @@ Status: open (<date>). Backlog: [../core/BACKLOG.md](../core/BACKLOG.md).
 | [engine-registry-integration.md](engine-registry-integration.md) | `Sub0LlmEngine` / `Sub0LlmModelRegistry` provenance & `bench.lock` | Infra |
 | [portal-access.md](portal-access.md) | Optional read-only Node.js remote summary viewer | After F1–F2 |
 
-Closed and superseded briefs are in git history and indexed in [../ARCHIVE.md](../ARCHIVE.md).
+Closed and superseded briefs are in git history and indexed in [../archive.md](../archive.md).

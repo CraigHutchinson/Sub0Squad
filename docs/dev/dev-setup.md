@@ -87,4 +87,4 @@ Presets (`CMakePresets.json`, dir `out/build/default`): `cmake --preset default`
   # After enforced T0 PASS (T0_COST_MODE=measure writes non-admitting gate-measure.json):
   TIER_OUT="$session/t1" TIER_WAIT_SECONDS=1800 bash validation/tiers/run_tier.sh . 1 "$engine" 2>&1 | tee "$session/t1.log"
   ```
-  Other tier commands: `make_t0.py . --list`, `check_t0.sh . <workspace>`, `gate_t0.py . --engine <name>`. See [../proving/BLOCK_PROVING_GROUNDS.md](../proving/BLOCK_PROVING_GROUNDS.md).
+  Other tier commands: `make_t0.py . --list`, `check_t0.sh . <workspace>`, `gate_t0.py . --engine <name>`. See [../proving/block-proving-grounds.md](../proving/block-proving-grounds.md).

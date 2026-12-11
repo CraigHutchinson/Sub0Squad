@@ -1,6 +1,6 @@
 # Block Proving Grounds and Model Tiers
 
-Bottom-up validation ladder: model-free blocks first, then T0–T5 model tiers, T0 DAG layers, and the iterative T0 sandbox. Historical Nov 2026 experiment logs are in [../ARCHIVE.md](../ARCHIVE.md).
+Bottom-up validation ladder: model-free blocks first, then T0–T5 model tiers, T0 DAG layers, and the iterative T0 sandbox. Historical Nov 2026 experiment logs are in [../archive.md](../archive.md).
 
 ## 1. Model-Free Blocks (0–12)
 
@@ -27,7 +27,7 @@ Run with `sub0squad block list` and `sub0squad block run [--block N] [--fixtures
   - `T0_COST_MODE=measure` (writes non-admitting `gate-measure.json/md`) + `python -B validation/tiers/calibrate_t0.py OUT_DIR`.
   - `T0_PROCESS_PROFILE=simple|legacy` (`t0-simple-process.json`; writes `workflow-profile.txt` and requires a fresh `T0_OUT` directory to change), `t0-golden-paths.json` (shadow warnings).
   - Case dispositions: park `half-written` tuning; debug smallest mechanism before `wrong-approach`/`skeleton`; keep continuation separate.
-- **Open (step 5):** switch `GATE` to tops + `RELEASE` to all 30 nodes, wire `REQUIRES` blocking in `gate_t0.py`, owner decision #15 (`quick` PASS vs same-build `release` PASS and release leaf repeat count 1 vs 2 in [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions)).
+- **Open (step 5):** switch `GATE` to tops + `RELEASE` to all 30 nodes, wire `REQUIRES` blocking in `gate_t0.py`, owner decision #15 (`quick` PASS vs same-build `release` PASS and release leaf repeat count 1 vs 2 in [../core/status.md](../core/status.md#4-open-owner-decisions)).
 
 ## 4. T0 Iterative Sandbox (`validation/tiers/t0_sandbox.py`)
 
@@ -40,4 +40,4 @@ python -B validation/tiers/t0_sandbox.py review --parent TRIAL-ID
 python -B validation/tiers/t0_sandbox.py continuation --seed 4101 --timeout 180
 ```
 
-*(Tool-surface exercises `t0_tools.py` / `run_t0_contract.py` live in [../tooling/TOOL_SURFACE.md](../tooling/TOOL_SURFACE.md).)*
+*(Tool-surface exercises `t0_tools.py` / `run_t0_contract.py` live in [../tooling/tool-surface.md](../tooling/tool-surface.md).)*

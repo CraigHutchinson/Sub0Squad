@@ -1,7 +1,7 @@
 # Sub0Squad CLI — API Card
 
 Compact command card for a CLI agent (16k-context friendly). Every command below is verified against `src/`.
-**Need exact flags, env vars, or failure contracts?** Zoom into [CLI_REFERENCE.md](CLI_REFERENCE.md) via `READ` (e.g. `=== READ: docs/tooling/CLI_REFERENCE.md SYMBOL Workflows and Inbox ===`).
+**Need exact flags, env vars, or failure contracts?** Zoom into [cli-reference.md](cli-reference.md) via `READ` (e.g. `=== READ: docs/tooling/cli-reference.md SYMBOL Workflows and Inbox ===`).
 
 ## Quick Workflow
 
@@ -18,7 +18,7 @@ sub0squad down                                 # cancel active workflows/jobs + 
 
 ## Command Map
 
-| Task | Commands | Zoom-in section in `CLI_REFERENCE.md` |
+| Task | Commands | Zoom-in section in `cli-reference.md` |
 |---|---|---|
 | Health & daemon | `doctor`, `preflight`, `up`, `down`, `serve`, `ping`, `check`, `stop`, `portal`, `archive`, `wizard` | `Lifecycle and Daemon` |
 | Workflows & inbox | `do`, `project submit\|status\|plan\|wait\|watch\|cancel\|answers`, `request list\|raise\|answer`, `process list\|show\|tools\|check\|mends\|add` | `Workflows and Inbox` |

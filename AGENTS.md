@@ -2,14 +2,14 @@
 
 Everything needed to work here is in this repository. Keep context lean: read only the folder/doc your task needs ([docs/README.md](docs/README.md)).
 
-0. **Direction & method:** [docs/core/PROJECT.md](docs/core/PROJECT.md) — read first; changes working against it need the owner's say.
-1. **Standing rules & host safety:** [docs/core/STATUS.md](docs/core/STATUS.md#5-standing-rules) (complete, binding: style, commits/pushes, clean-up, CI, shared engine, stop-and-ask).
-2. **Current state & open work:** [docs/core/RESUME.md](docs/core/RESUME.md), [docs/core/BACKLOG.md](docs/core/BACKLOG.md), and [docs/sessions/unified-workflow.md](docs/sessions/unified-workflow.md) (phase order).
-3. **CLI & agent tooling:** [docs/tooling/CLI_CARD.md](docs/tooling/CLI_CARD.md) (compact API card) and [docs/tooling/CLI_REFERENCE.md](docs/tooling/CLI_REFERENCE.md) (foldable reference).
+0. **Direction & method:** [docs/core/project.md](docs/core/project.md) — read first; changes working against it need the owner's say.
+1. **Standing rules & host safety:** [docs/core/status.md](docs/core/status.md#5-standing-rules) (complete, binding: style, commits/pushes, clean-up, CI, shared engine, stop-and-ask).
+2. **Current state & open work:** [docs/core/resume.md](docs/core/resume.md), [docs/core/backlog.md](docs/core/backlog.md), and [docs/sessions/unified-workflow.md](docs/sessions/unified-workflow.md) (phase order).
+3. **CLI & agent tooling:** [docs/tooling/cli-card.md](docs/tooling/cli-card.md) (compact API card) and [docs/tooling/cli-reference.md](docs/tooling/cli-reference.md) (foldable reference).
 4. **Session briefs:** [docs/sessions/README.md](docs/sessions/README.md) — start a session with *"Read `docs/sessions/<file>.md` and do it."*
-5. **Build, test & architecture:** [docs/dev/DEV_SETUP.md](docs/dev/DEV_SETUP.md) (toolchains, presets, test tiers, CI, pre-push gate) and [docs/architecture/COMPONENTS.md](docs/architecture/COMPONENTS.md) (layers).
+5. **Build, test & architecture:** [docs/dev/dev-setup.md](docs/dev/dev-setup.md) (toolchains, presets, test tiers, CI, pre-push gate) and [docs/architecture/components.md](docs/architecture/components.md) (layers).
 6. **Canvas library:** [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (`cmake/dependencies.cmake` follows `main`). Keep `CPM_Sub0Canvas_SOURCE` set to the sibling checkout; make canvas fixes there first under its own `AGENTS.md`.
-7. **Before you build, test, or run** ([docs/core/STATUS.md](docs/core/STATUS.md#6-host-safety)):
+7. **Before you build, test, or run** ([docs/core/status.md](docs/core/status.md#6-host-safety)):
    - Check for running builds/daemons. One build at a time at `-j2`, never while a real model run needs the host.
    - Build all targets, read the result, then test (`STALE BUILD` / `LINK WILL FAIL` means binaries on disk are stale).
    - Port 8092's model server is shared: query it, never stop/restart/retune it. Stop only processes you started and verify no orphaned jobs remain after `down`.

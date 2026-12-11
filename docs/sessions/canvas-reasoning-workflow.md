@@ -1,6 +1,6 @@
 # Follow-up Session: Canvas Reasoning Workflow and Scratch Checks
 
-Status: open (historical Nov 2026 Windows T0 replay logs archived at `9902b38` in [../ARCHIVE.md](../ARCHIVE.md)). Linked GitHub issues: `#2`, `#3`, `#4`, `#6`.
+Status: open (historical Nov 2026 Windows T0 replay logs archived at `9902b38` in [../archive.md](../archive.md)). Linked GitHub issues: `#2`, `#3`, `#4`, `#6`.
 
 ## Goal
 
@@ -18,4 +18,4 @@ Improve single-worker reasoning and repair convergence on T0 (especially unary-m
 
 ## Done Means
 
-Each experiment lands behind an opt-in switch with a model-free unit fixture first, then paired A/B evidence on the local engine (non-overlapping 95% Wilson intervals, [../proving/EXPERIMENTS.md](../proving/EXPERIMENTS.md)).
+Each experiment lands behind an opt-in switch with a model-free unit fixture first, then paired A/B evidence on the local engine (non-overlapping 95% Wilson intervals, [../proving/experiments.md](../proving/experiments.md)).

@@ -1,6 +1,6 @@
 # Unified Workflow: Design and Phase Order
 
-Status: active master design (consolidates `generic-harness.md`, `living-delivery.md`, `plan-decomposition.md`, and `engine-capacity-discovery.md` — all archived at `9902b38` in [../ARCHIVE.md](../ARCHIVE.md)). Open owner decisions (#11) live in [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions).
+Status: active master design (consolidates `generic-harness.md`, `living-delivery.md`, `plan-decomposition.md`, and `engine-capacity-discovery.md` — all archived at `9902b38` in [../archive.md](../archive.md)). Open owner decisions (#11) live in [../core/status.md](../core/status.md#4-open-owner-decisions).
 
 ## 1. Core Architecture
 

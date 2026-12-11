@@ -1,6 +1,6 @@
 # Follow-up Session: Design First and Fidelity Past Green
 
-Status: partially built (`design.md` projection, `mock-designer`, `llm-designer`, nested region claims, one-page skeleton, shared-page calls, and test-name ratchet exist as libraries/flags, but **no built-in process enables them yet**). Absorbs reconciled `contradicting-suites.md` (archived at `9902b38`). Slice order for multi-writer steps is governed by [many-writers-after-backbone.md](many-writers-after-backbone.md). Open owner decisions (#12) live in [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions).
+Status: partially built (`design.md` projection, `mock-designer`, `llm-designer`, nested region claims, one-page skeleton, shared-page calls, and test-name ratchet exist as libraries/flags, but **no built-in process enables them yet**). Absorbs reconciled `contradicting-suites.md` (archived at `9902b38`). Slice order for multi-writer steps is governed by [many-writers-after-backbone.md](many-writers-after-backbone.md). Open owner decisions (#12) live in [../core/status.md](../core/status.md#4-open-owner-decisions).
 
 ## Goal
 
@@ -26,4 +26,4 @@ Bounds `4/8/24`; `divideAt` ~3,500 tokens; `design.maxDepth` = 4 (configurable l
 
 ## Done Means
 
-An opt-in design-first process runs end-to-end with scripted agents (S1, P1, D3–D6 + contradicting-suites fixture) and passes quick + full tiers; real-model A/B queued in [../proving/EXPERIMENTS.md](../proving/EXPERIMENTS.md).
+An opt-in design-first process runs end-to-end with scripted agents (S1, P1, D3–D6 + contradicting-suites fixture) and passes quick + full tiers; real-model A/B queued in [../proving/experiments.md](../proving/experiments.md).

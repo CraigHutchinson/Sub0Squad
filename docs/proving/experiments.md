@@ -1,6 +1,6 @@
 # Experiments and Clean-Slate Proving
 
-Method, tools, failure taxonomy, and the experiment queue. Historical Nov 2026 run logs (v8–v12, Haiku probe) are in [../ARCHIVE.md](../ARCHIVE.md); current engine setup is in [../dev/DEV_SETUP.md](../dev/DEV_SETUP.md) and [../core/RESUME.md](../core/RESUME.md).
+Method, tools, failure taxonomy, and the experiment queue. Historical Nov 2026 run logs (v8–v12, Haiku probe) are in [../archive.md](../archive.md); current engine setup is in [../dev/dev-setup.md](../dev/dev-setup.md) and [../core/resume.md](../core/resume.md).
 
 ## 1. Method Rules
 
@@ -14,7 +14,7 @@ Method, tools, failure taxonomy, and the experiment queue. Historical Nov 2026 r
 ## 2. Active Tools & Campaign Driver
 
 - `sub0squad block run`, `scenario run|compare`, `replay WORKFLOW ITEM [--fork] --seeds ... --engine $ENGINE`, `optimize-job`, `llm-planner [--prose]`.
-- **Campaigns:** `scripts/campaign.py run --name NAME --runs 20 [--mock]` (or `scripts/start-campaign.sh`). Rules: 20 seeds, pinned binary, outputs `campaign.jsonl` + `campaign-report.md`, aborts on 3 consecutive harness errors; any failure class hitting ≥3 seeds gets an [INTERVENTIONS.md](INTERVENTIONS.md) row.
+- **Campaigns:** `scripts/campaign.py run --name NAME --runs 20 [--mock]` (or `scripts/start-campaign.sh`). Rules: 20 seeds, pinned binary, outputs `campaign.jsonl` + `campaign-report.md`, aborts on 3 consecutive harness errors; any failure class hitting ≥3 seeds gets an [interventions.md](interventions.md) row.
 - **External grading:** `validation/grade_run.py` and `validation/grade_blackbox.py`.
 
 ## 3. Failure Class Taxonomy
