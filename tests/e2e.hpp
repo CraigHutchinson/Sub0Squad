@@ -43,7 +43,7 @@ public:
         // whatever waits on the test's process tree.
         sub0platform::ProcessSpec spec{.argv = {exe_, "serve", "--max-jobs", std::to_string(maxJobs), "--exit-with",
                                                        std::to_string(sub0platform::currentProcess())},
-                                              .outputFile = home_ / "daemon.log", .appendOutput = true};
+                                              .stdoutTo = sub0platform::ToFile{home_ / "daemon.log", true}, .stderrTo = sub0platform::WithStdout{}};
         for (auto& e : extra) spec.argv.push_back(e);
         auto child = sub0platform::spawn(spec);
         CHECK(child.has_value());
@@ -65,8 +65,9 @@ public:
     Result cli(std::vector<std::string> args, bool withStderr = false)
     {
         sub0platform::ProcessSpec spec{.argv = {exe_}};
+        if (!withStderr) spec.stderrTo = sub0platform::NullDevice{};
         for (auto& a : args) spec.argv.push_back(a);
-        auto ran = sub0platform::runCaptured(spec, {.timeout = std::chrono::minutes(10), .maxBytes = 64u << 20, .includeStderr = withStderr, .discardStderr = !withStderr});
+        auto ran = sub0platform::runCaptured(spec, {.timeout = std::chrono::minutes(10), .maxBytes = 64u << 20});
         CHECK(ran.has_value());
         if (!ran) {
             const auto& command = spec.argv.size() > 1 ? spec.argv[1] : spec.argv.front();

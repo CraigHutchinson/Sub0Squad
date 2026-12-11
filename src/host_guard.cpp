@@ -55,13 +55,13 @@ Run run(const std::vector<std::string>& argv, bool capture)
 {
     Run r;
     if (capture) {
-        const auto ran = sub0platform::runCaptured({.argv = argv, .nullInput = false}, {.maxBytes = 1024 * 1024, .includeStderr = false});
+        const auto ran = sub0platform::runCaptured({.argv = argv, .stdinFrom = sub0platform::Inherit{}, .stderrTo = sub0platform::Inherit{}}, {.maxBytes = 1024 * 1024});
         if (!ran) { std::fprintf(stderr, "%s\n", ran.error().message.c_str()); return r; }
         r.code = ran->status.exited() ? ran->status.code : -1;
         r.out = ran->output;
         return r;
     }
-    auto child = sub0platform::spawn({.argv = argv, .nullInput = false});
+    auto child = sub0platform::spawn({.argv = argv, .stdinFrom = sub0platform::Inherit{}});
     if (!child) { std::fprintf(stderr, "%s\n", child.error().message.c_str()); return r; }
     const auto status = child->wait().value_or(sub0platform::ExitStatus{});
     r.code = status.exited() ? status.code : -1;

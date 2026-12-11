@@ -119,7 +119,7 @@ int runReplay(const ReplayOptions& o)
         else argv.insert(argv.end(), {"llm-agent", "--workflow-dir", v.dir.string(), "--item", o.node, "--tier", "local", "--attempt", "1", "--engine", profile, "--max-tokens", std::to_string(o.think ? std::max(o.maxTokens, 6000) : o.maxTokens),
                                       "--timeout", "3600", "--treatment", o.treatment, "--stance", o.stance, "--repair-turns", std::to_string(o.repairTurns), "--size-budget", "0"});
         v.began = std::chrono::steady_clock::now();
-        auto child = sub0platform::spawn({.argv = std::move(argv), .outputFile = v.dir / "replay.log", .nullInput = false});
+        auto child = sub0platform::spawn({.argv = std::move(argv), .stdinFrom = sub0platform::Inherit{}, .stdoutTo = sub0platform::ToFile{v.dir / "replay.log"}, .stderrTo = sub0platform::WithStdout{}});
         if (!child) { std::println(stderr, "replay: cannot start a variant: {}", child.error().message); return 2; }
         v.child = std::move(*child);
         vs.push_back(std::move(v));

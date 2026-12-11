@@ -90,7 +90,7 @@ bool portInUse(int port) { return sub0platform::loopbackPortInUse(static_cast<st
 /// Start `argv` detached (its own session, output appended to `log`); returns its process id, or the reason it could not start.
 std::expected<sub0platform::ProcessId, std::string> startDetached(std::vector<std::string> argv, const fs::path& log)
 {
-    auto child = sub0platform::spawn({.argv = std::move(argv), .outputFile = log, .appendOutput = true, .newSession = true});
+    auto child = sub0platform::spawn({.argv = std::move(argv), .stdoutTo = sub0platform::ToFile{log, true}, .stderrTo = sub0platform::WithStdout{}, .newSession = true});
     if (!child) return std::unexpected(child.error().message);
     return child->id();   // not waited for: it outlives this command
 }

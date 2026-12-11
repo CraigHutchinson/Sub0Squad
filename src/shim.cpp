@@ -93,21 +93,22 @@ bool Shim::start()
     ps.argv = spec_.argv;
     ps.cwd = spec_.cwd;
     ps.newSession = true;   // the job leads a group of its own, so terminate and kill reach all of it
-    ps.pipeOutput = true;
+    ps.stdoutTo = sub0platform::Piped{};
+    ps.stderrTo = sub0platform::Piped{};
     ps.eventPipeVariable = "SUB0SQUAD_EVENT_FD";
     // Make the job (and what it spawns) the kernel's preferred victim under memory pressure, ahead of the owner's session and the daemon. Servers
     // (engines, the biggest holders) are 900, other jobs 600.
     ps.memoryVictimScore = spec_.service ? 900 : 600;
-    std::vector<std::string> env;
+    sub0platform::ChildEnvironment env{.inherit = false};   // nothing inherited: the fixed set below, then the job's own
     // A small fixed environment, then the job's own. The Windows names are what a program there needs to start at all; none is set on Linux.
     for (const char* key : {"PATH", "HOME", "LANG", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PATHEXT", "COMSPEC"})
-        if (const char* v = std::getenv(key)) env.push_back(std::string{key} + "=" + v);
-    // Measurement switches, set on the squad's environment to compare one build both ways (docs/LAYERED_DOCUMENT.md): passed through, or the A/B
+        if (const char* v = std::getenv(key)) env.set.emplace_back(key, v);
+    // Measurement switches, set on the squad's environment to compare one build both ways (Sub0Canvas docs/LAYERED_DOCUMENT.md): passed through, or the A/B
     // silently measures the default twice.
     for (const char* key : {"SUB0SQUAD_ISSUE_LAYER", "SUB0SQUAD_ISSUE_INLINE", "SUB0SQUAD_FIXSITE", "SUB0SQUAD_THINKPLAN", "SUB0SQUAD_FOLDS", "SUB0SQUAD_EDIT_ADDRESS", "SUB0SQUAD_T0_SIMPLE", "SUB0SQUAD_STORE", "SUB0SQUAD_CAPTURE", "SUB0SQUAD_WEB_DRIVE", "SUB0SQUAD_CHROME"})
-        if (const char* v = std::getenv(key)) env.push_back(std::string{key} + "=" + v);
-    env.push_back("SUB0SQUAD_RUN_DIR=" + dir_.string());
-    for (const auto& [k, v] : spec_.env) env.push_back(k + "=" + v);
+        if (const char* v = std::getenv(key)) env.set.emplace_back(key, v);
+    env.set.emplace_back("SUB0SQUAD_RUN_DIR", dir_.string());
+    for (const auto& [k, v] : spec_.env) env.set.emplace_back(k, v);
     ps.environment = std::move(env);
 
     auto child = sub0platform::spawn(ps);

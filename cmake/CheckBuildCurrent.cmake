@@ -27,6 +27,8 @@ endif()
 # times decide: the program is no older than its object, and than every file that object was compiled from.
 string(REGEX MATCHALL "\\[[0-9]+/[0-9]+\\] [^\r\n]*" steps "${out}")
 list(FILTER steps EXCLUDE REGEX "Version\\.cmake: Generating")
+# Sub0Canvas's toolchain gate (cmake/toolchain_gate.cmake there) is another step that runs on every build, so a dry run always lists it too.
+list(FILTER steps EXCLUDE REGEX "toolchain_probe\\.cmake")
 list(FILTER steps EXCLUDE REGEX "Building CXX object CMakeFiles/sub0squad\\.dir/src/sub0squad\\.cpp\\.o(bj)?$")
 list(FILTER steps EXCLUDE REGEX "Linking CXX executable sub0squad(\\.exe)?$")
 set(older "")

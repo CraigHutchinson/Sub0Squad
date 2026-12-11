@@ -292,10 +292,10 @@ int main(int argc, char** argv)
     { // --exit-with: the daemon stops once the process it serves ends (a test killed on its timeout leaves no daemon behind), and refuses a
       // process that does not exist.
         Squad sq(exe, "exitwith");
-        auto served = sub0platform::spawn({.argv = {exe, "mock-worker", "--tag", "xw", "--steps", "100000", "--step-ms", "20"}, .outputFile = sq.home() / "served.log"});
+        auto served = sub0platform::spawn({.argv = {exe, "mock-worker", "--tag", "xw", "--steps", "100000", "--step-ms", "20"}, .stdoutTo = sub0platform::ToFile{sq.home() / "served.log"}, .stderrTo = sub0platform::WithStdout{}});
         CHECK(served.has_value());
         if (served) {
-            auto daemon = sub0platform::spawn({.argv = {exe, "serve", "--exit-with", std::to_string(served->id())}, .outputFile = sq.home() / "daemon.log"});
+            auto daemon = sub0platform::spawn({.argv = {exe, "serve", "--exit-with", std::to_string(served->id())}, .stdoutTo = sub0platform::ToFile{sq.home() / "daemon.log"}, .stderrTo = sub0platform::WithStdout{}});
             CHECK(daemon.has_value());
             bool up = false;
             for (int i = 0; i < 500 && !up; ++i) { up = sq.cli({"ping"}).exitCode == 0; if (!up) sleepMs(10); }
@@ -310,7 +310,7 @@ int main(int argc, char** argv)
             CHECK(slurp(sq.home() / "daemon.log").find("has ended: stopping") != std::string::npos);
         }
         killByTag("xw");
-        auto none = sub0platform::runCaptured({.argv = {exe, "serve", "--exit-with", "999999999"}}, {.timeout = std::chrono::seconds(30), .includeStderr = true});
+        auto none = sub0platform::runCaptured({.argv = {exe, "serve", "--exit-with", "999999999"}}, {.timeout = std::chrono::seconds(30)});
         CHECK(none.has_value() && none->status.code != 0 && none->output.find("no such process") != std::string::npos);
     }
 
