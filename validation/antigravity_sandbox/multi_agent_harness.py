@@ -335,8 +335,8 @@ def selftest(tier: str = "smoke") -> int:
     if tier == "full":
         full_md = shootout.render_summary("full")
         charts_full = shootout.render_charts("full")
-        assert "Canvas-B-R4" in full_md and "Model × Runner" in full_md and "vscode-vsix" in full_md, "full shootout table/matrix incomplete"
-        assert "Failed MCP Calls" in charts_full and "R0" in charts_full, "Scenario 1 progression charts incomplete"
+        assert "Canvas-B-R4" in full_md and "S2-Canvas-B-M1" in full_md and "Model × Runner" in full_md and "vscode-vsix" in full_md, "full shootout table/matrix incomplete"
+        assert "Failed MCP Calls" in charts_full and "Multi-Action" in charts_full and "R0" in charts_full, "Scenario 1/M progression charts incomplete"
 
     print(f"SELFTEST OK (tier={tier}): Scenario 1, Scenario 2 (Order Ledger), shootout planner/charts, and failure=>pass replay all passed.")
     return 0

@@ -392,6 +392,32 @@
       "resolution": "0.5.3 detects base_indent of the replaced method line and re-indents dedented replacement blocks cleanly, and resolves unambiguous method names.",
       "futureConsider": "Support multi-level nested classes (Outer.Inner.method) if encountered in larger Python modules.",
       "regressionKind": "class_method_indent_and_alias"
+    },
+    {
+      "id": "F14-canvas-batch-multi-op",
+      "theme": "turn-compression",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Scenario-2-multi-action-design"
+      ],
+      "errorRegex": "",
+      "cause": "Workers spent 3-4 round-trips for fold -> zoom -> edit -> verify instead of combining query + fold + edit + append + read_near or omitting post-edit re-folding.",
+      "resolution": "0.6.0 adds canvas_batch (ordered grep/ls/fold/zoom/read_near/edit/append) and returnFold=false / edits[] on canvas_edit_section.",
+      "futureConsider": "Measure turn and prompt-token savings across live 0.6.0 MCP bindings and local port-8092 runners.",
+      "regressionKind": "canvas_batch_multi_op"
+    },
+    {
+      "id": "F15-batch-rollback-and-grep",
+      "theme": "atomic-multi-write",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Scenario-2-multi-action-design"
+      ],
+      "errorRegex": "SyntaxError in replacement",
+      "cause": "Multi-file/multi-section edits without staged validation risk partial writes if a later op fails syntax or claim checks.",
+      "resolution": "0.6.0 stages all write buffers in memory and runs ast.parse on every modified .py file before any atomic os.replace.",
+      "futureConsider": "Extend transactional rollback onto Sub0Canvas C++ DocumentEditor across non-Python languages too.",
+      "regressionKind": "batch_rollback_and_grep"
     }
   ],
   "rounds": [
@@ -715,6 +741,75 @@
       "cacheReadSum": 50624,
       "uncachedInSum": 46061,
       "outTokSum": 3679,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T18:09:55Z",
+      "round": "M1",
+      "arm": "S2-Canvas-B-M1",
+      "scenario": "S2-order-ledger",
+      "model": "gemini-3.5-flash-lite",
+      "modelClass": "cloud-flash-lite",
+      "runner": "antigravity-subagent-mcp",
+      "mcpVersion": "0.5.0",
+      "promptProfile": "multi-action-v1",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 12,
+      "callsSum": 9,
+      "failsSum": 0,
+      "turn1CtxAvg": 4926,
+      "peakCtxMax": 9042,
+      "promptTokSum": 84354,
+      "cacheReadSum": 40476,
+      "uncachedInSum": 43878,
+      "outTokSum": 2442,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T18:13:16Z",
+      "round": "M2",
+      "arm": "S2-Canvas-B-M2",
+      "scenario": "S2-order-ledger",
+      "model": "gemini-3.5-flash-lite",
+      "modelClass": "cloud-flash-lite",
+      "runner": "antigravity-subagent-mcp",
+      "mcpVersion": "0.5.0",
+      "promptProfile": "multi-action-v2-budget5k",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 18,
+      "callsSum": 15,
+      "failsSum": 6,
+      "turn1CtxAvg": 4931,
+      "peakCtxMax": 9406,
+      "promptTokSum": 124987,
+      "cacheReadSum": 66659,
+      "uncachedInSum": 58328,
+      "outTokSum": 3669,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T18:14:13Z",
+      "round": "M3",
+      "arm": "S2-Canvas-B-M3",
+      "scenario": "S2-order-ledger",
+      "model": "gemini-3.5-flash-lite",
+      "modelClass": "cloud-flash-lite",
+      "runner": "antigravity-subagent-mcp",
+      "mcpVersion": "0.5.0",
+      "promptProfile": "multi-action-v3-py-dsl",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 1,
+      "turn1CtxAvg": 4859,
+      "peakCtxMax": 8532,
+      "promptTokSum": 90059,
+      "cacheReadSum": 46522,
+      "uncachedInSum": 43537,
+      "outTokSum": 2270,
       "gatePassed": false
     }
   ]

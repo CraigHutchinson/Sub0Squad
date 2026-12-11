@@ -242,6 +242,68 @@ def replay(case_filter: str | None = None) -> int:
                 exec(cls_py.read_text(encoding="utf-8"), ns)
                 assert ns["Engine"]().calc(3) == 30
                 passed_checks += 1
+
+            # F14: canvas_batch multi-op (grep + fold + edit + append + read_near) & returnFold=false (0.6.0)
+            if _want("F14-canvas-batch-multi-op"):
+                b_py = root / "batch_mod.py"
+                b_py.write_text(
+                    "def step_one(x):\n    return x\n\n"
+                    "def step_two(x):\n    return x\n",
+                    encoding="utf-8",
+                )
+                r_b = call_tool(
+                    "canvas_batch",
+                    {
+                        "workspaceRoot": str(root),
+                        "actor": "replay-m1",
+                        "ops": [
+                            {"op": "grep", "pattern": "return x", "files": ["batch_mod.py"]},
+                            {"op": "edit", "file": "batch_mod.py", "target": "step_one", "lines": ["def step_one(x):", "    return x + 2"]},
+                            {"op": "append", "file": "batch_mod.py", "position": "back", "content": "\ndef step_three(x):\n    return x * 3\n"},
+                            {"op": "read_near", "file": "batch_mod.py", "beforeLines": 2, "afterLines": 2},
+                        ],
+                    },
+                )
+                assert not r_b.get("isError"), r_b
+                assert "batch_mod.py#step_one:" in r_b["content"][0]["text"]
+                assert "anchor=last_put" in r_b["content"][0]["text"]
+                r_compact = call_tool(
+                    "canvas_edit_section",
+                    {
+                        "workspaceRoot": str(root),
+                        "actor": "replay-m1",
+                        "returnFold": False,
+                        "edits": [{"file": "batch_mod.py", "target": "step_two", "lines": ["def step_two(x):", "    return x + 5"]}],
+                    },
+                )
+                assert not r_compact.get("isError"), r_compact
+                assert r_compact["structuredContent"]["rendered"] == ""
+                ns_b: dict[str, Any] = {}
+                exec(b_py.read_text(encoding="utf-8"), ns_b)
+                assert (ns_b["step_one"](4), ns_b["step_two"](4), ns_b["step_three"](4)) == (6, 9, 12)
+                passed_checks += 1
+
+            # F15: atomic rollback on failed 2nd write in canvas_batch keeps 1st file untouched (0.6.0)
+            if _want("F15-batch-rollback-and-grep"):
+                guard_md = root / "guard.md"
+                guard_py = root / "guard.py"
+                guard_md.write_text("# Guard\n\n## s1\nOriginal text.\n", encoding="utf-8")
+                guard_py.write_text("def ok():\n    return 1\n", encoding="utf-8")
+                r_rb = call_tool(
+                    "canvas_batch",
+                    {
+                        "workspaceRoot": str(root),
+                        "actor": "replay-m2",
+                        "ops": [
+                            {"op": "edit", "file": "guard.md", "target": "s1", "content": "## s1\nShould rollback.\n"},
+                            {"op": "edit", "file": "guard.py", "target": "ok", "content": "def ok(:\n    return 2\n"},
+                        ],
+                    },
+                )
+                assert r_rb.get("isError") and "SyntaxError" in r_rb["content"][0]["text"], r_rb
+                assert "Original text." in guard_md.read_text(encoding="utf-8")
+                assert "return 1" in guard_py.read_text(encoding="utf-8")
+                passed_checks += 1
         assert passed_checks > 0, f"no replay cases matched --filter {case_filter!r}"
     finally:
         shutil.rmtree(out_sb, ignore_errors=True)
@@ -559,7 +621,7 @@ def render_summary(fmt: str = "full") -> str:
         m_str = ", ".join(f"`{m}`" for m in models) or "`unknown`"
         r_str = ", ".join(f"`{rn}`" for rn in runners) or "`unknown`"
         v_str = ", ".join(f"`{v}`" for v in mcps) or "`none`"
-        return f"model {m_str} | runners {r_str} | live MCP {v_str} (`0.5.3` verified in `replay` & `selftest`)"
+        return f"model {m_str} | runners {r_str} | live MCP {v_str} (`0.6.0` verified in `replay` & `selftest`)"
 
     s1_prov = _fmt_prov([ctrl_a, ctrl_b, canvas_a0, canvas_b0, *s1_rounds])
     lines = [
@@ -603,6 +665,41 @@ def render_summary(fmt: str = "full") -> str:
             lines.append(
                 f"| {lbl} | {rec['turnsSum']} | {rec['callsSum']} / {rec['failsSum']} | {rec['turn1CtxAvg']:,} | "
                 f"{rec['peakCtxMax']:,} | {rec['promptTokSum']:,} | {ppct} | {kpct} | {ver} |"
+            )
+
+    m_rounds = [r for r in rounds if str(r.get("arm", "")).startswith("S2-Canvas-B-M")]
+    if m_rounds and {"S2-Control-B", "S2-Canvas-B"} <= set(s2_rounds):
+        s2_cb = s2_rounds["S2-Control-B"]
+        s2_xb = s2_rounds["S2-Canvas-B"]
+        m_prov = _fmt_prov([s2_cb, s2_xb, *m_rounds])
+        lines.extend(
+            [
+                "",
+                "### Scenario 2 Multi-Action Iteration (`M1` -> Latest, minimal `S2-Canvas-B` single-file control set)",
+                "",
+                f"**Multi-Action Provenance:** {m_prov}",
+                "",
+                "| Arm (`3 × flash_lite`, `7/7` unit tests) | Profile / MCP | Turns | Calls / Fails | Peak Ctx | Prompt Tok (sum) | vs Ctrl-B | vs Canvas-B | Outcome |",
+                "|---|---|---:|---:|---:|---:|---:|---:|---|",
+                (
+                    f"| Control B (minimal control baseline) | `{s2_cb.get('promptProfile', 'neutral-control')}` / `none` | "
+                    f"{s2_cb['turnsSum']} | {s2_cb['callsSum']} / {s2_cb['failsSum']} | {s2_cb['peakCtxMax']:,} | "
+                    f"{s2_cb['promptTokSum']:,} | baseline | {_pct_delta(s2_cb['promptTokSum'], s2_xb['promptTokSum'])} | PASS |"
+                ),
+                (
+                    f"| Canvas B Baseline (`S2-Canvas-B`) | `{s2_xb.get('promptProfile', 'neutral-canvas')}` / `{s2_xb.get('mcpVersion', '0.5.0')}` | "
+                    f"{s2_xb['turnsSum']} | {s2_xb['callsSum']} / {s2_xb['failsSum']} | {s2_xb['peakCtxMax']:,} | "
+                    f"{s2_xb['promptTokSum']:,} | {_pct_delta(s2_xb['promptTokSum'], s2_cb['promptTokSum'])} | baseline | PASS |"
+                ),
+            ]
+        )
+        for mr in m_rounds:
+            ver = "PASS" if mr.get("verifyPassed") else "FAIL"
+            lines.append(
+                f"| {mr['round']} (`{mr['arm']}`) | `{mr.get('promptProfile', '-')}` / `{mr.get('mcpVersion', '-')}` | "
+                f"{mr['turnsSum']} | {mr['callsSum']} / {mr['failsSum']} | {mr['peakCtxMax']:,} | "
+                f"{mr['promptTokSum']:,} | {_pct_delta(mr['promptTokSum'], s2_cb['promptTokSum'])} | "
+                f"{_pct_delta(mr['promptTokSum'], s2_xb['promptTokSum'])} | {ver} |"
             )
 
     if fmt == "headline":
@@ -763,6 +860,33 @@ def render_charts(fmt: str = "full") -> str:
                         f'    y-axis "Failed Calls (3 workers)" 0 --> {s1_f_max}',
                         f"    bar [{', '.join(str(v) for v in fails_a)}]",
                         f"    line [{', '.join(str(v) for v in fails_b)}]",
+                        "```",
+                    ]
+                )
+            )
+
+        m_rounds = [r for r in rounds if str(r.get("arm", "")).startswith("S2-Canvas-B-M")]
+        if m_rounds and {"S2-Control-B", "S2-Canvas-B"} <= set(s2_rounds):
+            s2_cb = s2_rounds["S2-Control-B"]
+            s2_xb = s2_rounds["S2-Canvas-B"]
+            m_labels = ['"Ctrl B"', '"Canvas B"', *[f'"{mr["round"]}"' for mr in m_rounds]]
+            m_prompts = [
+                round(s2_cb["promptTokSum"] / 1000.0, 1),
+                round(s2_xb["promptTokSum"] / 1000.0, 1),
+                *[round(mr["promptTokSum"] / 1000.0, 1) for mr in m_rounds],
+            ]
+            m_turns = [s2_cb["turnsSum"], s2_xb["turnsSum"], *[mr["turnsSum"] for mr in m_rounds]]
+            m_p_max = _ceil_step(max(m_prompts), 20)
+            blocks.append(
+                "\n".join(
+                    [
+                        "```mermaid",
+                        "xychart-beta",
+                        '    title "S2 Single-File Multi-Action Prompt Tokens (k: bars) & Turns (line)"',
+                        f"    x-axis [{', '.join(m_labels)}]",
+                        f'    y-axis "Prompt Tokens (k)" 0 --> {m_p_max}',
+                        f"    bar [{', '.join(f'{v:.1f}' for v in m_prompts)}]",
+                        f"    line [{', '.join(str(t) for t in m_turns)}]",
                         "```",
                     ]
                 )
