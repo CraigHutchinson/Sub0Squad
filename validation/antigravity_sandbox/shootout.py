@@ -184,9 +184,48 @@ def replay() -> int:
             assert not r_lines.get("isError") and "EMPTY" in code.read_text(encoding="utf-8"), r_lines
             passed_checks += 1
 
-            # F12: TitleCase / unexpected fold keys fail fast instead of silent welcome
-            r_f12 = call_tool("canvas_fold", {"workspaceRoot": str(root), "Files": ["spec.md"]})
+            # F12: truly unknown fold keys fail fast while harmless TitleCase/path/nested aliases normalize (0.5.3)
+            r_f12 = call_tool("canvas_fold", {"workspaceRoot": str(root), "BogusKey": ["spec.md"]})
             assert r_f12.get("isError") and "unexpected parameter" in r_f12["content"][0]["text"], r_f12
+            r_alias = call_tool("canvas_fold", {"Arguments": {"WorkspaceRoot": str(root), "Files": ["spec.md"]}})
+            assert not r_alias.get("isError") and "compute_stats" in r_alias["structuredContent"]["rendered"], r_alias
+            passed_checks += 1
+
+            # F13: Class.method dedented replacement + unqualified unambiguous method lookup (0.5.3)
+            cls_py = root / "engine.py"
+            cls_py.write_text(
+                "class Engine:\n"
+                "    def helper(self):\n"
+                "        return 10\n\n"
+                "    def calc(self, x):\n"
+                "        return x\n",
+                encoding="utf-8",
+            )
+            r_cls = call_tool(
+                "canvas_edit_section",
+                {
+                    "workspaceRoot": str(root),
+                    "path": "engine.py",
+                    "target": "Engine.calc",
+                    "actor": "replay-w4",
+                    "content": "def calc(self, x):\n    return x + self.helper()\n",
+                },
+            )
+            assert not r_cls.get("isError"), r_cls
+            r_unq = call_tool(
+                "canvas_edit_section",
+                {
+                    "workspaceRoot": str(root),
+                    "file": "engine.py",
+                    "target": "calc",
+                    "actor": "replay-w4",
+                    "lines": ["def calc(self, x):", "    return x * self.helper()"],
+                },
+            )
+            assert not r_unq.get("isError"), r_unq
+            ns: dict[str, Any] = {}
+            exec(cls_py.read_text(encoding="utf-8"), ns)
+            assert ns["Engine"]().calc(3) == 30
             passed_checks += 1
     finally:
         shutil.rmtree(out_sb, ignore_errors=True)
@@ -446,8 +485,11 @@ def render_summary(fmt: str = "full") -> str:
         row_dict("Canvas B R0 (`single-file`, pre-hardening)", "B", canvas_b0, "PASS (pre-fix)"),
     ]
 
-    arms_a = [r for r in rounds if str(r.get("arm", "")).startswith("Canvas-A")]
-    arms_b = [r for r in rounds if str(r.get("arm", "")).startswith("Canvas-B")]
+    s1_rounds = [r for r in rounds if str(r.get("arm", "")).startswith("Canvas-")]
+    s2_rounds = {str(r.get("arm", "")): r for r in rounds if str(r.get("arm", "")).startswith("S2-")}
+
+    arms_a = [r for r in s1_rounds if str(r.get("arm", "")).startswith("Canvas-A")]
+    arms_b = [r for r in s1_rounds if str(r.get("arm", "")).startswith("Canvas-B")]
     best_b = next((r for r in reversed(arms_b) if r.get("gatePassed")), None)
     latest_a = arms_a[-1] if arms_a else None
     latest_b = arms_b[-1] if arms_b else None
@@ -485,13 +527,41 @@ def render_summary(fmt: str = "full") -> str:
             f"{r['prompt']:,} | {r['promptPct']} | {r['peakPct']} | {r['outcome']} |"
         )
 
+    if {"S2-Control-A", "S2-Control-B", "S2-Canvas-A", "S2-Canvas-B"} <= set(s2_rounds):
+        s2_ca = s2_rounds["S2-Control-A"]
+        s2_cb = s2_rounds["S2-Control-B"]
+        s2_xa = s2_rounds["S2-Canvas-A"]
+        s2_xb = s2_rounds["S2-Canvas-B"]
+        lines.extend(
+            [
+                "",
+                "### Scenario 2 — Inventory & Order Ledger (~8.3 KB spec, ~160+ LOC, neutral prompts)",
+                "",
+                "| Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|---|",
+            ]
+        )
+        for lbl, rec, ref, is_ctrl in (
+            ("Control A (`multi-file`, `read_file`/`edit_file`)", s2_ca, s2_ca, True),
+            ("Control B (`single-file`, `read_file`/`edit_file`)", s2_cb, s2_cb, True),
+            ("Canvas A (`multi-file`, `canvas_fold`+`edit_section`)", s2_xa, s2_ca, False),
+            ("Canvas B (`single-file`, `canvas_fold`+`edit_section`)", s2_xb, s2_cb, False),
+        ):
+            ver = "PASS" if rec.get("verifyPassed") else "FAIL"
+            ppct = "baseline" if is_ctrl else _pct_delta(rec["promptTokSum"], ref["promptTokSum"])
+            kpct = "baseline" if is_ctrl else _pct_delta(rec["peakCtxMax"], ref["peakCtxMax"])
+            lines.append(
+                f"| {lbl} | {rec['turnsSum']} | {rec['callsSum']} / {rec['failsSum']} | {rec['turn1CtxAvg']:,} | "
+                f"{rec['peakCtxMax']:,} | {rec['promptTokSum']:,} | {ppct} | {kpct} | {ver} |"
+            )
+
     if fmt == "headline":
         return "\n".join(lines) + "\n"
 
     lines.extend(
         [
             "",
-            "### Full Round-by-Round Progression (`R0` -> Latest)",
+            "### Full Scenario 1 Round-by-Round Progression (`R0` -> Latest)",
             "",
             "| Round / Arm (`3 × flash_lite`) | Verify | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | Gate |",
             "|---|---|---:|---:|---:|---:|---:|---:|---|",
@@ -503,7 +573,7 @@ def render_summary(fmt: str = "full") -> str:
         ("R0 / Canvas A (`multi-file`)", "A", "PASS", canvas_a0, "ITERATE"),
         ("R0 / Canvas B (`single-file`)", "B", "PASS", canvas_b0, "ITERATE"),
     ]
-    for r in rounds:
+    for r in s1_rounds:
         mode = "A" if str(r.get("arm", "")).startswith("Canvas-A") else "B"
         ver = "PASS" if r.get("verifyPassed") else "FAIL"
         gate = "PASS" if r.get("gatePassed") else "ITERATE"

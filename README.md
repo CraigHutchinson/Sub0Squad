@@ -139,22 +139,23 @@ then one function per session, side by side). `--max-tokens` sets the workers' r
   (2026-12-03). The model tiers have not passed.
 * Current position and next steps: [docs/core/resume.md](docs/core/resume.md); what is proven and by which test: [docs/core/status.md](docs/core/status.md).
 
-### Demonstrated Effectiveness (Compact Multi-Agent Sandbox)
+### Demonstrated Effectiveness (Multi-Agent Sandboxes)
 
-Early validation against a compact 3-stage Python pipeline (`3 × flash_lite` concurrent workers, [multi_agent_harness.py](validation/antigravity_sandbox/multi_agent_harness.py); `9/9` unit tests passing in every arm with byte-for-byte identical output across multi-file and single-file shared-canvas layouts):
+Early validation across two concurrent Python scenarios (`3 × flash_lite` parallel workers per arm, byte-identical verified output across multi-file and single-file shared-canvas layouts):
 
-| Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |
+1. **Scenario 1 — 3-Stage Pipeline** ([multi_agent_harness.py](validation/antigravity_sandbox/multi_agent_harness.py), compact ~2 KB spec, ~25 LOC stub, `9/9` unit tests):
+   - Canvas hardened arms achieved **-14% to -17% lower peak context** (`6,101–6,482` vs `7,356–7,571`) and **-10% to -18% fewer prompt tokens** (`68,467–74,570` vs `81,230–83,107`).
+2. **Scenario 2 — Inventory & Order Ledger** ([ledger_harness.py](validation/antigravity_sandbox/ledger_harness.py), ~8.3 KB / 8-section spec, ~160+ LOC, `Class.method` + untouched helpers, `7/7` unit tests, **strictly neutral prompts**):
+
+| Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
-| Control A (`multi-file`, `read_file`/`edit_file`) | 12 | 12 / 0 | 5,889 | 7,356 | 81,230 | baseline | baseline | PASS (control) |
-| Control B (`single-file`, `read_file`/`edit_file`) | 12 | 12 / 0 | 5,904 | 7,571 | 83,107 | baseline | baseline | PASS (control) |
-| Canvas A R0 (`multi-file`, pre-hardening) | 25 | 22 / 10 | 4,819 | 7,615 | 141,243 | +73.9% | +3.5% | PASS (pre-fix) |
-| Canvas B R0 (`single-file`, pre-hardening) | 18 | 15 / 3 | 4,852 | 6,572 | 101,502 | +22.1% | -13.2% | PASS (pre-fix) |
-| Canvas B R4 (`single-file`, hardened 0-fail) | 12 | 9 / 0 | 4,886 | 6,482 | 68,467 | -17.6% | -14.4% | GATE: PASS |
-| Canvas A R5 (`multi-file`, hardened) | 13 | 10 / 1 | 4,883 | 6,101 | 72,190 | -11.1% | -17.1% | verify=PASS |
-| Canvas B R5 (`single-file`, hardened) | 13 | 10 / 1 | 4,886 | 6,405 | 74,570 | -10.3% | -15.4% | verify=PASS |
+| Control A (`multi-file`, `read_file`/`edit_file`) | 14 | 12 / 0 | 5,904 | 10,474 | 123,839 | baseline | baseline | PASS |
+| Control B (`single-file`, `read_file`/`edit_file`) | 18 | 15 / 0 | 5,898 | 14,329 | 195,730 | baseline | baseline | PASS |
+| Canvas A (`multi-file`, `canvas_fold`+`edit_section`) | 12 | 9 / 0 | 4,840 | 7,146 | 72,147 | -41.7% | -31.8% | PASS |
+| Canvas B (`single-file`, `canvas_fold`+`edit_section`) | 13 | 10 / 0 | 4,844 | 11,266 | 96,685 | -50.6% | -21.4% | PASS |
 
-* **Scope:** This establishes Sub0Canvas design effectiveness (**-14% to -17% peak context**, **-10% to -18% cumulative prompt tokens**, and synonymous multi-file vs single-file concurrent editing) on a simple 3-section case. Larger, multi-module project scenarios (where full-file reads grow with file size while folded zoom stays section-bounded) and local 27B–35B model tiers will be added next.
-* Full progression (`R0`–`R5`), `failure => pass` catalogue (`F01`–`F12`), and regeneration (`python3 validation/antigravity_sandbox/shootout.py summary`): [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md).
+* **Scope:** Scenario 2 removes Scenario-1 prompt heuristics (`neutral-control-worker` vs `neutral-canvas-worker`) and confirms **0/19 Canvas tool failures** with **41.7%–50.6% total prompt-token savings** as spec/code size grows (`Ctrl-B-W3` neared the 16k limit at 14,329 peak context). Larger multi-module project scenarios and local 27B–35B model tiers will be added next.
+* Full `R0`–`R5` + Scenario 2 tables, `failure => pass` catalogue (`F01`–`F13`), and generator (`python3 validation/antigravity_sandbox/shootout.py summary`): [docs/sessions/folded-api-docs-and-tool-validation.md](docs/sessions/folded-api-docs-and-tool-validation.md).
 
 ## Developing
 

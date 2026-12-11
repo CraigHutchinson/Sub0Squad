@@ -313,14 +313,16 @@ def selftest() -> int:
     # Codified failure => pass regression suite
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
+    import ledger_harness
     import shootout
 
     assert shootout.replay() == 0, "shootout failure=>pass replay failed"
+    assert ledger_harness.selftest() == 0, "ledger Scenario 2 selftest failed"
     head_md = shootout.render_summary("headline")
     full_md = shootout.render_summary("full")
-    assert "Control A" in head_md and "Canvas-B-R4" in full_md, "shootout summary table generation incomplete"
+    assert "Control A" in head_md and "Scenario 2" in head_md and "Canvas-B-R4" in full_md, "shootout summary table generation incomplete"
 
-    print("SELFTEST OK: multi-file, concurrent single-file (9/9), summary tables, and failure=>pass replay all passed.")
+    print("SELFTEST OK: Scenario 1, Scenario 2 (Order Ledger), summary tables, and failure=>pass replay all passed.")
     return 0
 
 

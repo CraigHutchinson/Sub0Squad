@@ -256,9 +256,22 @@
       ],
       "errorRegex": "unexpected parameter",
       "cause": "Model passed TitleCase/nested keys (Arguments/Files/Level/Open) to canvas_fold; handle_fold treated missing lowercase files/dir as empty {} and returned silent welcome mode.",
-      "resolution": "0.5.2 fails fast with FoldToolError naming unexpected non-empty keys and showing the exact lowercase JSON template.",
-      "futureConsider": "Consider also supporting case-insensitive key aliases if non-conforming models continue emitting TitleCase keys.",
+      "resolution": "0.5.2 failed fast on unknown keys; 0.5.3 normalizes harmless case/path aliases and nested Arguments while still rejecting truly unknown keys.",
+      "futureConsider": "Consider rejecting unexpected keys inside nested Arguments dicts on initialize-time validation too.",
       "regressionKind": "unknown_fold_keys_rejected"
+    },
+    {
+      "id": "F13-class-method-indent-and-alias",
+      "theme": "class-method-editing",
+      "status": "fixed-in-server",
+      "observedIn": [
+        "Scenario-2-design"
+      ],
+      "errorRegex": "IndentationError",
+      "cause": "Replacing a nested Class.method section with dedented def code broke class indentation, and calling with bare method names failed without Class. prefix.",
+      "resolution": "0.5.3 detects base_indent of the replaced method line and re-indents dedented replacement blocks cleanly, and resolves unambiguous method names.",
+      "futureConsider": "Support multi-level nested classes (Outer.Inner.method) if encountered in larger Python modules.",
+      "regressionKind": "class_method_indent_and_alias"
     }
   ],
   "rounds": [
@@ -430,6 +443,74 @@
       "cacheReadSum": 32255,
       "uncachedInSum": 42315,
       "outTokSum": 1758,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:46:52Z",
+      "round": "S2",
+      "arm": "S2-Control-A",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 14,
+      "callsSum": 12,
+      "failsSum": 0,
+      "turn1CtxAvg": 5904,
+      "peakCtxMax": 10474,
+      "promptTokSum": 123839,
+      "cacheReadSum": 64814,
+      "uncachedInSum": 59025,
+      "outTokSum": 2116,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:47:22Z",
+      "round": "S2",
+      "arm": "S2-Control-B",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 18,
+      "callsSum": 15,
+      "failsSum": 0,
+      "turn1CtxAvg": 5898,
+      "peakCtxMax": 14329,
+      "promptTokSum": 195730,
+      "cacheReadSum": 127812,
+      "uncachedInSum": 67918,
+      "outTokSum": 2146,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:47:49Z",
+      "round": "S2",
+      "arm": "S2-Canvas-A",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 12,
+      "callsSum": 9,
+      "failsSum": 0,
+      "turn1CtxAvg": 4840,
+      "peakCtxMax": 7146,
+      "promptTokSum": 72147,
+      "cacheReadSum": 32299,
+      "uncachedInSum": 39848,
+      "outTokSum": 2001,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-11T16:48:20Z",
+      "round": "S2",
+      "arm": "S2-Canvas-B",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 13,
+      "callsSum": 10,
+      "failsSum": 0,
+      "turn1CtxAvg": 4844,
+      "peakCtxMax": 11266,
+      "promptTokSum": 96685,
+      "cacheReadSum": 50624,
+      "uncachedInSum": 46061,
+      "outTokSum": 3679,
       "gatePassed": false
     }
   ]

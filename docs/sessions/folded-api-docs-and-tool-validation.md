@@ -42,9 +42,11 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 - **Open VSX Alpha Package (`Sub0Canvas/vscode-extension/`):** `0.1.0-alpha.1` (`publisher: craighutchinson`, MIT, commands `foldActiveFile`/`foldFolder`/`checkCli`, canonical brand assets in `Sub0Canvas/docs/branding/` (`banner.webp`, `icon.png`, `logo.png`) mirrored in `vscode-extension/images/`, `test_manifest.py` **passing** via CTest `test_openvsx_manifest`, publish guide at `Sub0Canvas/vscode-extension/PUBLISH_OPENVSX.md` for https://open-vsx.org/publish).
 - **Codified release-gate CTests (`Sub0Squad/CMakeLists.txt`, `cmake/TestTiers.cmake`):** `test_cli_docs` (`smoke`/`structure`: verifies all 32 `src/sub0squad.cpp` subcommands in `docs/tooling/cli-reference.md` and 0 broken markdown links via `validation/antigravity_sandbox/check_cli_docs.py`), `test_agent_sandbox` (`full`/`agents`: `harness.py selftest`), and `test_agent_multi_sandbox` (`full`/`agents`: `multi_agent_harness.py selftest` including `shootout.py replay`).
 - **Codified Failure => Pass Catalogue & Iterative Shootout (`failure_catalogue.json`, `shootout.py`):**
-  - `validation/antigravity_sandbox/failure_catalogue.json` (`F01`–`F12`) catalogues empirical `flash_lite` tool-call failures (missing `file`, abs paths in `workspaceRoot`, defaulted `workspaceRoot`, filename-as-`target`, list `reveal`, `level="full"`, gitignored dirs, unbatched sequential zooms, lazy schema skipping, wrapper key nesting, JSON-in-JSON escaping `SyntaxError`, and TitleCase fold keys swallowed by `welcome`).
-  - `shootout.py replay` deterministically exercises all codified `failure => pass` and actionable-error vectors against `sub0canvas_mcp.py` (`0.5.2`, `REPLAY OK: 11/11`); `shootout.py ingest` scores transcripts compactly against the baselines (`Canvas-A W2`, `Control-A W1`) and optimality gates (`0` fails, `≤5` turns/worker, `≤6,500` peak ctx, `≤25,000` prompt tok/worker); `shootout.py summary [--format headline|full] [--out FILE]` deterministically renders the Markdown summary tables from `failure_catalogue.json`; `shootout.py report` surfaces open future-consideration themes (`F01` unique-symbol auto-resolve, `F09` forgiving key aliases, `F10` non-wrapped MCP args).
-  - **Generated Shootout Summary (`shootout.py summary --format full`, `3 × flash_lite` on a compact 3-section scenario; larger multi-module scenarios queued next; note live IDE MCP server ran cached `0.5.0`, while `0.5.1`/`0.5.2` are verified in `test_sub0canvas_mcp` + `shootout.py replay` until IDE MCP refresh):**
+  - `validation/antigravity_sandbox/failure_catalogue.json` (`F01`–`F13`) catalogues empirical `flash_lite` tool-call failures plus `0.5.3` server hardening (`_ARG_ALIASES` + nested `Arguments` unwrap, `Class.method` auto-indent & unambiguous method lookup).
+  - `shootout.py replay` deterministically exercises all codified `failure => pass` and actionable-error vectors against `sub0canvas_mcp.py` (`0.5.3`, `REPLAY OK: 12/12`); `ledger_harness.py selftest` proves Scenario 2 concurrency + `Class.method` auto-indent; `shootout.py summary [--format headline|full] [--out FILE]` renders the Markdown tables below directly from `failure_catalogue.json`.
+  - **Bias Audit & Scenario 2 (`Inventory & Order Ledger`, `ledger_harness.py`):**
+    - Scenario 1 iterations `R4`/`R5` added single-quote and lowercase-key hints after observing `flash_lite` failures on `spec.md`/`pipeline.py`. To confirm no scenario-specific creep, Scenario 2 uses a larger, unrelated codebase (~8.3 KB / 8-section `design.md`, ~160+ LOC shared `ledger.py` with `Class.method` `PricingEngine.price_order` and untouched helpers) with strictly neutral, scenario-agnostic worker definitions (`neutral-control-worker` vs `neutral-canvas-worker`) — achieving **0/19 Canvas tool failures** and **-41.7% / -50.6% prompt-token reduction** vs Control (`Control-B-W3` neared the 16k limit at `14,329` peak context). *(Note: live IDE MCP server ran cached `0.5.0` during live runs, while `0.5.1`–`0.5.3` are verified via `test_sub0canvas_mcp`, `shootout.py replay`, and `ledger_harness.py selftest`.)*
+  - **Generated Shootout Summary (`shootout.py summary --format full`):**
 
 | Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -56,7 +58,16 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 | Canvas A R5 (`multi-file`, hardened) | 13 | 10 / 1 | 4,883 | 6,101 | 72,190 | -11.1% | -17.1% | verify=PASS |
 | Canvas B R5 (`single-file`, hardened) | 13 | 10 / 1 | 4,886 | 6,405 | 74,570 | -10.3% | -15.4% | verify=PASS |
 
-### Full Round-by-Round Progression (`R0` -> Latest)
+### Scenario 2 — Inventory & Order Ledger (~8.3 KB spec, ~160+ LOC, neutral prompts)
+
+| Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Control A (`multi-file`, `read_file`/`edit_file`) | 14 | 12 / 0 | 5,904 | 10,474 | 123,839 | baseline | baseline | PASS |
+| Control B (`single-file`, `read_file`/`edit_file`) | 18 | 15 / 0 | 5,898 | 14,329 | 195,730 | baseline | baseline | PASS |
+| Canvas A (`multi-file`, `canvas_fold`+`edit_section`) | 12 | 9 / 0 | 4,840 | 7,146 | 72,147 | -41.7% | -31.8% | PASS |
+| Canvas B (`single-file`, `canvas_fold`+`edit_section`) | 13 | 10 / 0 | 4,844 | 11,266 | 96,685 | -50.6% | -21.4% | PASS |
+
+### Full Scenario 1 Round-by-Round Progression (`R0` -> Latest)
 
 | Round / Arm (`3 × flash_lite`) | Verify | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | Gate |
 |---|---|---:|---:|---:|---:|---:|---:|---|
