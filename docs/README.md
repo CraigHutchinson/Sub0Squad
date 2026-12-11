@@ -53,5 +53,5 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | Document | Holds |
 |---|---|
 | [sessions/README.md](sessions/README.md) | Index of 13 active follow-up session briefs |
-| [requests/browser-os.txt](requests/browser-os.txt) | Verbatim standing example request |
+| [requests/README.md](requests/README.md) | Prompt index and starter request specs (`calculator-*.txt`, [browser-os.txt](requests/browser-os.txt)) |
 | [archive.md](archive.md) | Retired documents and historical sections, by git permalink |
