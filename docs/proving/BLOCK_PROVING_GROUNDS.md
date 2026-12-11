@@ -1,6 +1,6 @@
 # Block Proving Grounds and Model Tiers
 
-Bottom-up validation ladder: model-free blocks first, then T0–T5 model tiers, T0 DAG layers, and the iterative T0 sandbox. Historical Nov 2026 experiment logs are in [ARCHIVE.md](ARCHIVE.md).
+Bottom-up validation ladder: model-free blocks first, then T0–T5 model tiers, T0 DAG layers, and the iterative T0 sandbox. Historical Nov 2026 experiment logs are in [../ARCHIVE.md](../ARCHIVE.md).
 
 ## 1. Model-Free Blocks (0–12)
 
@@ -11,7 +11,7 @@ Run with `sub0squad block list` and `sub0squad block run [--block N] [--fixtures
 
 ## 2. Model Tiers (T0–T5) & Release Policy
 
-- **T0 (single worker, seeded edit):** `validation/tiers/make_t0.py`, `check_t0.sh` (verify seeds fail model-free), `run_t0.sh` (repo-wide lock `out/runs/t0.lock`, exit 4 on contention; `@smoke` writes `smoke.json/md`, non-admitting), `gate_t0.py` (`gate.json/md`, PASS = 100% over ≥3 counted runs matching build/engine/`case_key`), `quality_t0.py` (leftovers hard-fail; collateral/repetition/format reported).
+- **T0 (single worker, seeded edit):** `validation/tiers/make_t0.py`, `check_t0.sh` (verify seeds fail model-free), `run_t0.sh` (repo-wide lock `out/runs/t0.lock`, exit `4` on contention; `START=n run_t0.sh <repo> <engine> <repeats> <case...>`; `@smoke` writes `smoke.json/md`, non-admitting; `@quick --dig` enables interactive root-cause digging, off in CI), `gate_t0.py` (`gate.json/md`, PASS = 100% over ≥3 counted runs matching build/engine/`case_key`; exits `0` PASS / `1` FAIL / `2` INCOMPLETE), `quality_t0.py` (leftovers hard-fail; collateral/repetition/format reported).
 - **T1 & T2 (calculator against owner's tests; T2 adds forked sections):** `validation/tiers/t1-plan.json`, `run_tier.sh <repo> 1|2 <engine>` (blocks without enforced T0 PASS, exit 3; `--force "why"` writes `forced.txt` + `t0-gate.json`). Note: `run_tier.sh` does not yet enforce T1 PASS before T2.
 - **T3–T5 (product tiers):** `validation/tiers/product_tiers.py stage 3|4|5` and `run <tier> --prior <received-run> [--staged ID]`; model-free acceptance for T3/T4 (10 cases) and T5 (13 cases, right-assoc power + unary precedence).
 - **Release policy:** `v*`, `milestone/*`, and `ci:release` PRs require a local enforced T0 PASS; `agents`-layer edits run touched T0 cases or `@smoke`.
@@ -21,13 +21,13 @@ Run with `sub0squad block list` and `sub0squad block run [--block N] [--fixtures
 
 `make_t0.py` models 30 T0 cases as a `requires` DAG (8 tops including `edit-mix`, `build-mix`, `files-mix` + 22 lower nodes).
 
-- **Built (steps 1–4):** `make_t0.py . --list tree`, `gate_t0.py` tree rendering, selectors `@calibration`/`@quick`/`@release`/`@tops`, `dig_t0.py`, `run_t0.sh --plan`, `T0_OUT`.
+- **Built (steps 1–4):** `make_t0.py . --list tree`, `gate_t0.py` tree rendering, selectors `@calibration`/`@quick`/`@release`/`@tops`, `dig_t0.py` (`validation/tiers/dig_t0.py <repo> --engine NAME [--top NAME ...] [--budget-min 90] [--dig-runs 3]`; writes `dig-<top>.md/json`; exits `0` root found / `1` flaky only / `2` budget spent), `run_t0.sh --plan`, `T0_OUT`.
 - **Active operational switches & scripts:**
   - `SUB0SQUAD_EDIT_ADDRESS=visible-range` (opt-in edit addressing; benchmarks: `edit_syntax_shootout.py`, `edit_address_ab.py`, `edit_address_full.py`).
   - `T0_COST_MODE=measure` (writes non-admitting `gate-measure.json/md`) + `python -B validation/tiers/calibrate_t0.py OUT_DIR`.
-  - `T0_PROCESS_PROFILE=simple|legacy` (`t0-simple-process.json`), `t0-golden-paths.json` (shadow warnings).
+  - `T0_PROCESS_PROFILE=simple|legacy` (`t0-simple-process.json`; writes `workflow-profile.txt` and requires a fresh `T0_OUT` directory to change), `t0-golden-paths.json` (shadow warnings).
   - Case dispositions: park `half-written` tuning; debug smallest mechanism before `wrong-approach`/`skeleton`; keep continuation separate.
-- **Open (step 5):** switch `GATE` to tops + `RELEASE` to all 30 nodes, wire `REQUIRES` blocking in `gate_t0.py`, decide release leaf count (1 vs 2) and owner decision #15 (`quick` PASS vs same-build `release` PASS in [STATUS.md](STATUS.md#4-open-owner-decisions)).
+- **Open (step 5):** switch `GATE` to tops + `RELEASE` to all 30 nodes, wire `REQUIRES` blocking in `gate_t0.py`, owner decision #15 (`quick` PASS vs same-build `release` PASS and release leaf repeat count 1 vs 2 in [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions)).
 
 ## 4. T0 Iterative Sandbox (`validation/tiers/t0_sandbox.py`)
 
@@ -40,4 +40,4 @@ python -B validation/tiers/t0_sandbox.py review --parent TRIAL-ID
 python -B validation/tiers/t0_sandbox.py continuation --seed 4101 --timeout 180
 ```
 
-*(Tool-surface exercises `t0_tools.py` / `run_t0_contract.py` live in [TOOL_SURFACE.md](TOOL_SURFACE.md).)*
+*(Tool-surface exercises `t0_tools.py` / `run_t0_contract.py` live in [../tooling/TOOL_SURFACE.md](../tooling/TOOL_SURFACE.md).)*

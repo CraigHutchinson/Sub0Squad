@@ -57,4 +57,4 @@ Run serially against a running server; use a fresh `--out` directory per run.
 ## 4. Open
 
 - Unbuilt: production canonical op table, `--encoding native` arm, usage variants A/B, multi-address & blind adoption cases, reconciling `maxConcurrent` with `/slots`.
-- Open owner decisions (#14: Inkling 2 Mini `tools` template check, `request` signal vs queue, 5-op grain): [STATUS.md](STATUS.md#4-open-owner-decisions).
+- Open owner decisions (#14: Inkling 2 Mini `tools` template check, `request` signal vs queue, 5-op grain): [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions).

@@ -1,6 +1,6 @@
 # Follow-up Session: Remote Portal Access (Node.js Summary Viewer)
 
-Status: open (deferred until [canvas-front-door.md](canvas-front-door.md) F1–F2 establishes the command-free HTTP provider seam). Backlog: [../BACKLOG.md](../BACKLOG.md).
+Status: open (deferred until [canvas-front-door.md](canvas-front-door.md) F1–F2 establishes the command-free HTTP provider seam). Backlog: [../core/BACKLOG.md](../core/BACKLOG.md).
 
 ## Goal
 

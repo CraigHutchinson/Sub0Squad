@@ -6,7 +6,7 @@ Toolchain: C++23 (`std::expected`), clang 21 or GCC 15 (Linux), MinGW-w64 UCRT `
 
 - `cmake/dependencies.cmake` uses `CPMAddPackage`. During dev, Sub0 libraries follow `main` (`NO_CACHE` so new build dirs fetch latest); third-party libs (`simdjson`, Boost, CPM.cmake) stay pinned; releases pin tags.
 - **Local overrides:** `CPM_<Name>_SOURCE` overrides `GIT_TAG` for sibling checkouts (`Sub0Pipeline`, `Sub0Pub`, `Sub0Log`, `Sub0ECS`, `Sub0Math`, `Sub0Perf`, `Sub0MemPage`, `Sub0TieredCache`, `Sub0HexGrid`, `Sub0Physics`, `Sub0Platform`, `Sub0Canvas`). **Keep `CPM_Sub0Canvas_SOURCE` set** so Canvas fixes apply on next build without re-tagging.
-- Linux: `. scripts/dev-env.sh` (or `~/.config/sub0/cpm-env.sh`) exports `CPM_*_SOURCE` and `CPM_SOURCE_CACHE=$HOME/.cache/CPM`. Windows: user env vars `CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm` and `CPM_<Name>_SOURCE=<GitHub>\<Name>`.
+- Linux: `. scripts/dev-env.sh` (sets `SUB0_GITHUB_DIR` to the parent folder, overridable via `SUB0_GITHUB_DIR_OVERRIDE`; or `~/.config/sub0/cpm-env.sh`) exports `CPM_*_SOURCE` and `CPM_SOURCE_CACHE=$HOME/.cache/CPM`. Windows: user env vars `CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm` and `CPM_<Name>_SOURCE=<GitHub>\<Name>`.
 - Clean-CI configure (fetch `main` without local overrides):
   ```sh
   env $(env | grep -oE '^CPM_[A-Za-z0-9._]+' | sed 's/^/-u /') cmake -S . -B out/build/latest -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -49,7 +49,7 @@ Tests carry one tier (`smoke`/`full`) and one area label in `cmake/TestTiers.cma
 Presets (`CMakePresets.json`, dir `out/build/default`): `cmake --preset default`, `cmake --build --preset default`, `ctest --preset quick` (smoke) or `ctest --preset full`. Tests bind port `0` (`SUB0SQUAD_PORTAL_PORT=0`) and private temp `SUB0SQUAD_HOME`, set `SUB0SQUAD_EXIT_WITH` for leak-free teardown, and time out CLI→daemon calls after 30 s (`SUB0SQUAD_REPLY_TIMEOUT`).
 
 - **CI:** `ci.yml` runs smoke (Linux GCC 14) on pushes/PRs (skips docs-only). `ci-full.yml` runs full (Linux GCC 14 + Clang 19, Windows MinGW-w64 UCRT) on `v*`/`milestone/*` tags, `ci:full` PRs, weekly, or dispatch. PR labels: `ci:full`, `ci:local-verified`, `ci:release`, `ci:skip`; repo var `CI_MODE` (`off`/`smoke`).
-- **Pre-push gate:** `git config core.hooksPath .githooks` scans for private repo names (`~/.config/kismo/private-names.txt`) and runs quick tier (skipped for docs-only). Local attestation: `python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick|full`.
+- **Pre-push gate:** `git config core.hooksPath .githooks` scans for private repo names (`~/.config/kismo/private-names.txt`) and runs quick tier (skipped for docs-only). Verify the hook with `python ../CraigHutchinson.github/tools/ci/hook_check.py --repo .`. Local attestation: `python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick|full`.
 
 ## Local Engine & Running a Request
 
@@ -87,4 +87,4 @@ Presets (`CMakePresets.json`, dir `out/build/default`): `cmake --preset default`
   # After enforced T0 PASS (T0_COST_MODE=measure writes non-admitting gate-measure.json):
   TIER_OUT="$session/t1" TIER_WAIT_SECONDS=1800 bash validation/tiers/run_tier.sh . 1 "$engine" 2>&1 | tee "$session/t1.log"
   ```
-  Other tier commands: `make_t0.py . --list`, `check_t0.sh . <workspace>`, `gate_t0.py . --engine <name>`. See [BLOCK_PROVING_GROUNDS.md](BLOCK_PROVING_GROUNDS.md).
+  Other tier commands: `make_t0.py . --list`, `check_t0.sh . <workspace>`, `gate_t0.py . --engine <name>`. See [../proving/BLOCK_PROVING_GROUNDS.md](../proving/BLOCK_PROVING_GROUNDS.md).

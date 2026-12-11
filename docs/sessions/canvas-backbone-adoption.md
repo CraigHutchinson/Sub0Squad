@@ -1,6 +1,6 @@
 # Follow-up Session: Adopt Sub0Canvas as the Backbone
 
-Status: open — **next milestone** (includes viewer front door: [canvas-front-door.md](canvas-front-door.md)). Backlog: [../BACKLOG.md](../BACKLOG.md).
+Status: open — **next milestone** (includes viewer front door: [canvas-front-door.md](canvas-front-door.md)). Backlog: [../core/BACKLOG.md](../core/BACKLOG.md).
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Experiments and Clean-Slate Proving
 
-Method, tools, failure taxonomy, and the experiment queue. Historical Nov 2026 run logs (v8–v12, Haiku probe) are in [ARCHIVE.md](ARCHIVE.md); current engine setup is in [DEV_SETUP.md](DEV_SETUP.md) and [RESUME.md](RESUME.md).
+Method, tools, failure taxonomy, and the experiment queue. Historical Nov 2026 run logs (v8–v12, Haiku probe) are in [../ARCHIVE.md](../ARCHIVE.md); current engine setup is in [../dev/DEV_SETUP.md](../dev/DEV_SETUP.md) and [../core/RESUME.md](../core/RESUME.md).
 
 ## 1. Method Rules
 

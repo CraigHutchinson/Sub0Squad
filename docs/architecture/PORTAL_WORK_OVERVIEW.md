@@ -2,7 +2,7 @@
 
 Cross-project read-only status and evidence view (`portal_work`, built slices 1–2; slices 3–4 open).
 
-**Relationship to the front door:** [sessions/canvas-front-door.md](sessions/canvas-front-door.md) makes Sub0Canvas's viewer the primary UI shell and retires the old native portal in F1; this work-overview registry and evidence model becomes a data provider for the front door (and for optional remote summary viewing in [sessions/portal-access.md](sessions/portal-access.md)).
+**Relationship to the front door:** [../sessions/canvas-front-door.md](../sessions/canvas-front-door.md) makes Sub0Canvas's viewer the primary UI shell and retires the old native portal in F1; this work-overview registry and evidence model becomes a data provider for the front door (and for optional remote summary viewing in [../sessions/portal-access.md](../sessions/portal-access.md)).
 
 ## Launch & Registry (`out/work-overview.json`)
 
@@ -32,4 +32,4 @@ Registry keys (all paths relative to the registry file):
 - Linux browser receiving check and measured refresh cost during a live workflow.
 - Slice 3: dependency & evidence chain (`T1` → `T0`/scenario → rerun).
 - Slice 4: bounded incremental indexing, pagination, and two-home crash/delete fixtures.
-- Remote access and scheduling controls await owner decisions ([sessions/portal-access.md](sessions/portal-access.md)).
+- Remote access and scheduling controls await owner decisions ([../sessions/portal-access.md](../sessions/portal-access.md)).

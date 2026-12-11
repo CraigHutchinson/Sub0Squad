@@ -1,0 +1,36 @@
+# Resume Here
+
+Current state and immediate priorities. **Done work is in `git log`.** Direction: [PROJECT.md](PROJECT.md) · Rules & open decisions: [STATUS.md](STATUS.md) · Open work: [BACKLOG.md](BACKLOG.md).
+
+## Next Priorities
+
+1. **Canvas backbone (next milestone):** [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md) and its viewer half [../sessions/canvas-front-door.md](../sessions/canvas-front-door.md) (viewer not yet started).
+2. **Many writers on one file:** [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md) (backbone K1–K4 first; R1, S1, P1, A1-rest, D3–D6, and rating kit can proceed; 6 owner choices in [STATUS.md](STATUS.md#4-open-owner-decisions)).
+3. **Design first:** [../sessions/design-first.md](../sessions/design-first.md). Libraries/flags exist (`design.md` projection, `mock-designer`, `llm-designer`, nested claims, one-page skeleton, shared-page calls, test-name ratchet), but **no built-in process enables them yet**.
+4. **Folding & structured rows:** Sub0Canvas [FOLDING.md](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/FOLDING.md). Strict framing, nested claims, path-selected outliner, and fold echo are live; remaining: move compact fold-line parsing and `path:line` issue-focus round trip onto structured rows, plus folded API docs & small-model tool validation ([../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)).
+5. **Traceability before F1:** [../sessions/traceability-f1.md](../sessions/traceability-f1.md).
+
+*(Also check: three full-tier tests—`test_heal`, `test_nearpass`, `test_thrash`—are broken against Sub0Canvas `main` qualified C++ names; see [BACKLOG.md](BACKLOG.md).)*
+
+## Standing Test Request
+
+Verbatim request: [../requests/browser-os.txt](../requests/browser-os.txt). Run records stay outside git.
+
+- **2026-12-02 (small local model, 2 slots):** 14/14 items accepted and page opens from disk, but windows stack/cannot drag, reopened windows are empty, game 2 is a straight road, and the page carries its own `boot` while the tested module never builds the taskbar. **Takeaway:** gates do not exercise close/reopen or tie the delivered page to the tested module.
+- **2026-12-03 (4 slots, same context, canvas store + built-page check on):** failed—13 accepted, 3 failed, 8 not started (no page built). The 3 failures were test items rejected by the fixed-share tester gate ([../sessions/tester-gate.md](../sessions/tester-gate.md)).
+
+## Proving Ladder
+
+Run a rung only after the rung below passes ([../dev/DEV_SETUP.md](../dev/DEV_SETUP.md), [../sessions/tier-work-resume.md](../sessions/tier-work-resume.md)):
+
+| Rung | Scope | Status |
+|---|---|---|
+| Hello world | `sub0squad do "Write a hello world app in C++"` (`planned`) | Not yet run on local model |
+| T0 | Single worker, single seeded edit on reference calculator (`run_t0.sh`, `gate_t0.py`) | Failing in whole-engine cases |
+| T1 | Single worker builds calculator against owner's tests | Gated on T0 |
+| T2 | Same plan with forked sections | Gated on T1 |
+| Clean slate | Scientific calculator from bare request | Builds/passes; design gaps in [BACKLOG.md](BACKLOG.md) |
+
+## Engine
+
+Shared local OpenAI-compatible server on port 8092: **Basalt 0.6.2 + Inkling 2 Mini** (slots chosen per run: 6, 4, 2, or 1). Before any real run, verify `/props` slot count and per-slot context fit Squad's configured context limit, and compare 4-slot vs 6-slot speed.

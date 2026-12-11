@@ -1,6 +1,6 @@
 # Process Design (As Built)
 
-How workflows are defined as data, driven by predicates, self-mended, clarified, and launched via `wizard`. Historical Rev 2/Slice 1 design drafts are in [ARCHIVE.md](ARCHIVE.md); future unified workflow phases are in [sessions/unified-workflow.md](sessions/unified-workflow.md).
+How workflows are defined as data, driven by predicates, self-mended, clarified, and launched via `wizard`. Historical Rev 2/Slice 1 design drafts are in [../ARCHIVE.md](../ARCHIVE.md); future unified workflow phases are in [../sessions/unified-workflow.md](../sessions/unified-workflow.md).
 
 ## 1. Processes & Stages as Data
 
@@ -11,6 +11,7 @@ A workflow is a `Process` (`name`, `version`, `description`, `stages[]`) loaded 
   - `items`: executes the plan's work items (executors, escalation ladder rungs, wall-time budgets).
 - **Built-in processes:** `standard` (plan, build, integrate), `sections` (forked sections, no module division), `reviewed` (adds `review` QA stage), `planned` (bare-request `llm-planner`), `clarified` (adds `clarify` stage).
 - **CLI:** `sub0squad process list|show|add|check|tools|mends` (`--from`, `--set`, `--without`, `--file`).
+- **Action goldens:** set `SUB0SQUAD_WRITE_GOLDENS=1` when running `test_workflow` to regenerate `tests/data/actions/<scenario>.ndjson`.
 
 ## 2. Predicate Language (`predicate.hpp`)
 
@@ -48,4 +49,4 @@ Interactive onboarding over `doctorChecks()` (`src/wizard.cpp`; supports `--yes`
 
 - Plan-less processes through the daemon are untested; `silence-unused` is C/C++ only; per-workflow mend matching and portal mend badges are untested e2e; wrong-value test failures have no automatic owner.
 - Wizard lacks engine/model fetch (owner decision #3), plan preview/edit, blueprint picker, and auto-opening the browser.
-- Open owner decisions (#3, #5–#8): [STATUS.md](STATUS.md#4-open-owner-decisions).
+- Open owner decisions (#3, #5–#8): [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions).

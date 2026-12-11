@@ -8,6 +8,7 @@ Ensure every model call, tool/gate run, refused edit, and harness decision is du
 
 ## Storage & Layout (Reconciled with Opus Review)
 
+- **Built capture paths & switches:** `jobs/<id>/run-<n>/model-calls.ndjson` (schema `model-call-1`, on by default; opt out with `SUB0SQUAD_CAPTURE=0`); `SUB0SQUAD_STORE=1` enables the Sub0Canvas run store and `orchestration` layer.
 - Keep the daemon **journal** as the single truth for workflow/job state—do **not** duplicate it into a second workflow `events.ndjson`.
 - Link per-attempt store logs into the append-only `orchestration` layer (aligned with [many-writers-after-backbone.md](many-writers-after-backbone.md) K1).
 - Deduplicate repeated prompts/texts by content hash (Sub0Canvas CG11); enforce lifetime/cleanup scopes (Sub0Canvas CL1/CL2).

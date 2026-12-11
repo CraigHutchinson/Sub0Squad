@@ -1,6 +1,6 @@
 # Project: Goals, Scope, and Method
 
-One home for what Sub0Squad is trying to do and how work is done. Other documents link here and do not restate it. **Direction, not progress:** built capabilities are in [STATUS.md](STATUS.md), current state in [RESUME.md](RESUME.md), and the unbuilt design order in [sessions/unified-workflow.md](sessions/unified-workflow.md).
+One home for what Sub0Squad is trying to do and how work is done. Other documents link here and do not restate it. **Direction, not progress:** built capabilities are in [STATUS.md](STATUS.md), current state in [RESUME.md](RESUME.md), and the unbuilt design order in [../sessions/unified-workflow.md](../sessions/unified-workflow.md).
 
 ## Goal
 
@@ -15,14 +15,15 @@ Success, in priority order:
 ## Scope
 
 - **Any request, any discipline.** Planning, architecture, design, development, testing, and QA are all squad work.
-- **Generic shared harness:** no project topic, scope, or size is built in. Example projects (e.g., calculator) are fixtures routed through the same path as any other request.
+- **Generic shared harness (codified platform):** no project topic, scope, or size is built in; the harness exposes a codified, machine-checked CLI and tool surface. Example projects (e.g., calculator) are fixtures routed through the same path as any other request.
 - **Any engine.** Local engines are the default. A hosted model runs only when the owner asks for that run; every engine declares whether prompts leave the machine.
 - **Out of scope:** a second scheduler or message bus ([DECISIONS.md](DECISIONS.md)); reference answers or pre-written plans inside the harness; keeping superseded forms alive once replaced (no legacy).
 
 ## How the Squad Works
 
 - **One cycle for every discipline:** outline, fold, split/delegate, compose, check, keep coherent. Only the artefact, fold, sibling agreements, and checks differ. A plan can exceed any single reply because each worker sees the folded outline, its own part, and neighbour agreements.
-- **The canvas is the one working surface:** a worker sees whatever it asks to see on it and works through it (query, delegate, push back). The fold is what is shown unasked, not a wall; write scope is the role's own part. File, folder, view, line, and block are canvas abstractions ([Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas)); deliverable layout (single HTML file, modules, source tree) is a harness projection. Every activity is canvas-visible; temporary working docs clean up after promoting what is worth keeping. One canvas viewer is the **front door** ([sessions/canvas-front-door.md](sessions/canvas-front-door.md); next milestone: [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md)).
+- **The canvas is the one working surface:** a worker sees whatever it asks to see on it and works through it (query, delegate, push back). The fold is what is shown unasked, not a wall; write scope is the role's own part. File, folder, view, line, and block are canvas abstractions ([Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas)); deliverable layout (single HTML file, modules, source tree) is a harness projection. Every activity is canvas-visible; temporary working docs clean up after promoting what is worth keeping. One canvas viewer is the **front door** ([../sessions/canvas-front-door.md](../sessions/canvas-front-door.md); next milestone: [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md)).
+- **Folded API docs & progressive zoom-in:** a small (16k-context) worker starts with a compact folded API card summarizing capabilities within a strict token budget, and zooms into deeper sections on demand using Sub0Canvas folding (`READ ... SYMBOL`) ([../tooling/CLI_CARD.md](../tooling/CLI_CARD.md), [../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)).
 - **Every flow is two-way:** work goes down and requests come back up equally. Any role may push back and request missing observables, question a test, or question the request. Requests go to the owner of the subject and **must be answered** (included, refused with reason, or escalated); unanswered requests stay visible. No check may force a worker to choose between inventing work and failing.
 - **Planning never stops:** working code is the strongest form of the design. Plans reconcile as work lands; shared helpers or test facilities are raised to the architect to reorder or reshape work.
 - **Roles:** a SCRUM-like team of experts without token-wasting ceremony. Each part has one owner. The **architect/overseer** keeps the whole coherent; an **arbitrator** judges faults a worker cannot get past.
@@ -31,10 +32,10 @@ Success, in priority order:
 
 ## How We Develop Sub0Squad
 
-- **Proving ladder:** smallest case first (hello world down to line/slot division), then larger ones. Prove machinery with scripted agents and zero model calls before any model run ([EXPERIMENTS.md](EXPERIMENTS.md)).
+- **Proving ladder:** smallest case first (hello world down to line/slot division), then larger ones. Prove machinery with scripted agents and zero model calls before any model run ([../proving/EXPERIMENTS.md](../proving/EXPERIMENTS.md)); validate small-model tool calling directly against the codified harness.
 - **Evidence:** see tests fail before fixing; A/B workflow changes on identical seeds; one model's run proves nothing about another; state what was not verified.
-- **Every manual fix is a missing rule:** catalogue with detector, mend, and regression fixture ([INTERVENTIONS.md](INTERVENTIONS.md)).
-- **Fresh builds only:** build everything, read the build result, then test (`STALE BUILD` / `LINK WILL FAIL` guard in [DEV_SETUP.md](DEV_SETUP.md)).
+- **Every manual fix is a missing rule:** catalogue with detector, mend, and regression fixture ([../proving/INTERVENTIONS.md](../proving/INTERVENTIONS.md)).
+- **Fresh builds only:** build everything, read the build result, then test (`STALE BUILD` / `LINK WILL FAIL` guard in [../dev/DEV_SETUP.md](../dev/DEV_SETUP.md)).
 - **Shared host discipline:** one build at a time (`-j2`), none during real runs; never stop or retune the shared engine on port 8092; stop only your own processes.
 - **Sub0Canvas is ours:** fix canvas gaps there first; local builds consume the sibling checkout (`CPM_Sub0Canvas_SOURCE`).
 - **Standing rules:** complete and binding in [STATUS.md](STATUS.md#5-standing-rules).
@@ -43,7 +44,8 @@ Success, in priority order:
 
 | Need | Read |
 |---|---|
-| Current state & next steps | [RESUME.md](RESUME.md), [STATUS.md](STATUS.md) |
-| Unified design & phase order | [sessions/unified-workflow.md](sessions/unified-workflow.md), [sessions/canvas-backbone-adoption.md](sessions/canvas-backbone-adoption.md) |
-| Open work & briefs | [BACKLOG.md](BACKLOG.md), [sessions/README.md](sessions/README.md) |
-| Code layers & build/test | [COMPONENTS.md](COMPONENTS.md), [DEV_SETUP.md](DEV_SETUP.md) |
+| Current state & rules | [RESUME.md](RESUME.md), [STATUS.md](STATUS.md) |
+| Unified design & phase order | [../sessions/unified-workflow.md](../sessions/unified-workflow.md), [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md) |
+| CLI agent card & reference | [../tooling/CLI_CARD.md](../tooling/CLI_CARD.md), [../tooling/CLI_REFERENCE.md](../tooling/CLI_REFERENCE.md) |
+| Open work & briefs | [BACKLOG.md](BACKLOG.md), [../sessions/README.md](../sessions/README.md) |
+| Code layers & build/test | [../architecture/COMPONENTS.md](../architecture/COMPONENTS.md), [../dev/DEV_SETUP.md](../dev/DEV_SETUP.md) |

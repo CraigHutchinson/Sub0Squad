@@ -4,7 +4,7 @@
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
 **Next new row number: `107`.**
-Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [ARCHIVE.md](ARCHIVE.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
+Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../ARCHIVE.md](../ARCHIVE.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
 
@@ -15,6 +15,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 
 | Row | Class | Defect / Gap | Status |
 |---|---|---|---|
+| 6 | H | Context overflow on repair prompt (window built; automatic context raising not built) | Partial |
 | 14 | H | First-cause attribution across cascading gate failures | Open |
 | 18 | I | Requeue job automatically after memory-pressure shed | Unbuilt |
 | 21 | O | Automated cleanup of stale run directories | Unbuilt |

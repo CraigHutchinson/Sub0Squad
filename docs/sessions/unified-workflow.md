@@ -1,6 +1,6 @@
 # Unified Workflow: Design and Phase Order
 
-Status: active master design (consolidates `generic-harness.md`, `living-delivery.md`, `plan-decomposition.md`, and `engine-capacity-discovery.md` — all archived at `9902b38` in [../ARCHIVE.md](../ARCHIVE.md)). Open owner decisions (#11) live in [../STATUS.md](../STATUS.md#4-open-owner-decisions).
+Status: active master design (consolidates `generic-harness.md`, `living-delivery.md`, `plan-decomposition.md`, and `engine-capacity-discovery.md` — all archived at `9902b38` in [../ARCHIVE.md](../ARCHIVE.md)). Open owner decisions (#11) live in [../core/STATUS.md](../core/STATUS.md#4-open-owner-decisions).
 
 ## 1. Core Architecture
 
@@ -62,7 +62,7 @@ Each phase lands independently with tests seen failing first, new behaviour off 
 |---|---|
 | **GW5** | Remaining regression fixtures: pack-class through seam, tester read of invisible module |
 | **GW6a / GW6b** | `sub0squad run salvage <dir>` and `sub0squad plan consolidate` |
-| **GW7b / GW7d** | Add turns/calls/calls-left to compact `project status`; build `sub0squad preflight` |
+| **GW7b** | Add turns/calls/calls-left to compact `project status` *(GW7d `sub0squad preflight` is built)* |
 | **GW9** | Neutral telemetry snapshot, client floor, llama.cpp/Basalt adapter; async/canonical `/slots` probe |
 | **GW11** | Sub0Canvas CG1 and CG3 |
 | **GW12** | L2/L3 fixture data + faulted daemon runs |

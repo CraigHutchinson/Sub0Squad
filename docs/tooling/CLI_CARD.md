@@ -1,0 +1,35 @@
+# Sub0Squad CLI — API Card
+
+Compact command card for a CLI agent (16k-context friendly). Every command below is verified against `src/`.
+**Need exact flags, env vars, or failure contracts?** Zoom into [CLI_REFERENCE.md](CLI_REFERENCE.md) via `READ` (e.g. `=== READ: docs/tooling/CLI_REFERENCE.md SYMBOL Workflows and Inbox ===`).
+
+## Quick Workflow
+
+```sh
+export SUB0SQUAD_HOME="$PWD/out/home"          # isolate state/ and run/
+sub0squad preflight [--engine NAME=URL]        # doctor + build match + idle slot check
+sub0squad up [--frontier off] [--portal-port 0]# start detached daemon + portal
+sub0squad do "task..." --agent llm --engine "$ENGINE" --executor fork --process planned
+sub0squad project watch w-000001 --json        # event-driven follow (returns cursor)
+sub0squad project wait w-000001 --timeout 900  # block until terminal (0=ok, 1=fail, 124=timeout)
+sub0squad project status w-000001 --json       # works offline from journal
+sub0squad down                                 # cancel active workflows/jobs + stop daemon & portal
+```
+
+## Command Map
+
+| Task | Commands | Zoom-in section in `CLI_REFERENCE.md` |
+|---|---|---|
+| Health & daemon | `doctor`, `preflight`, `up`, `down`, `serve`, `ping`, `check`, `stop`, `portal`, `archive`, `wizard` | `Lifecycle and Daemon` |
+| Workflows & inbox | `do`, `project submit\|status\|plan\|wait\|watch\|cancel\|answers`, `request list\|raise\|answer`, `process list\|show\|tools\|check\|mends\|add` | `Workflows and Inbox` |
+| Raw process jobs | `submit`, `status`, `logs`, `wait`, `cancel`, `resume` | `Process Jobs` |
+| Analysis & proving | `replay`, `qa`, `recall`, `plan-lint`, `blueprint`, `guard`, `fetch-model`, `block list\|run`, `scenario list\|selftest\|run\|compare`, `run coverage`, `optimize-job` | `Analysis and Proving` |
+| Engine spec | `NAME=http://HOST:PORT/PATH[,model=...,ctx=...,slots=...,reply=...,offmachine=0\|1]` or profile name in `<state>/engines/NAME.profile` | `Engine Spec Format` |
+
+## Key Invariants & Exit Codes
+
+- **Exit codes:** `0` ok · `1` runtime/check failure · `2` usage/bad arg/unknown workflow ID · `3` daemon unreachable · `64` standalone usage/precondition error · `124` timeout (run keeps going).
+- **Offline-readable:** `status`, `project status`, `request list`, `logs`, and `portal` read the journal/logs directly when the daemon is stopped.
+- **Build-ID guard:** after a rebuild, run `sub0squad down && sub0squad up` (stale daemon rejects `submit`/`do`/`resume` with exit `1`).
+- **Safety:** off-machine engines require `--allow-off-machine` (owner-requested runs only); frontier stays `off` or `stub`. `stop` leaves jobs/portal running; `down` ends them.
+- **Canvas mode:** there is no `llm-canvas` subcommand—use `--executor canvas` (or `session` / `fork`).

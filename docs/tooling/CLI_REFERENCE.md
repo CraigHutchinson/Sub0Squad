@@ -1,0 +1,105 @@
+# Sub0Squad CLI — Foldable Reference
+
+Complete, concise reference verified directly from `src/` (`sub0squad.cpp`, `cli*.cpp`, `cmd_*.cpp`, `first_use.cpp`, `wizard.cpp`, `engine.cpp`, `paths.cpp`). Structured with unique headings and 1-line summaries so Sub0Canvas folding (`foldedViewFor` / `READ ... SYMBOL`) exposes a compact capability table and lets workers zoom into any section on demand. Quick card: [CLI_CARD.md](CLI_CARD.md).
+
+## Lifecycle and Daemon
+
+Health checks, detached daemon/portal lifecycle, and state archiving.
+
+- `wizard` `[--yes] [--script FILE] [--engine NAME=URL] [--portal-port 8780] [--no-portal]` — interactive checklist + `do ... --process clarified`, optional wait/down.
+- `doctor` `[--engine NAME=URL] [--portal-port 8780]` — checks binary, state dir, daemon, memory (≥2048 MiB), disk (≥1024 MiB), harnesses (`cpp-cmake`, `py-unittest`, `web-static`), portal port, engine `/models` & `/slots`.
+- `preflight` `[--engine NAME=URL] [--wait 0] [--portal-port 8780]` — runs `doctor`, verifies build-ID match, no active workflows/jobs, no hung lock, and an idle engine slot (polls every 2 s up to `--wait`).
+- `up` `[--max-jobs 4] [--frontier off|stub] [--portal-port 8780|0] [--no-portal]` — starts detached `serve` + `portal` (logs in `<state>/up/`).
+- `down` — cancels active workflows/jobs, waits up to 20 s, shuts down daemon, stops portal PID.
+- `serve` `[--max-jobs 2] [--mem-shed-mib 1536] [--frontier off|stub] [--exit-with PID]` — foreground daemon.
+- `ping` (JSON) · `check` (JSON, triggers watchers) · `stop` (shuts down daemon only; leaves jobs & portal running).
+- `portal` `[--port 8780|0] [--port-file FILE] [--engine-url URL]... [--work-registry FILE]` — loopback read-only HTTP UI.
+- `archive` `[--label TEXT]` (alnum/`-`/`_`, max 40 chars) — moves `<state>` to `<parent>/archive/<UTC>[-label]/state`, keeps `processes/`; refuses if daemon is running.
+
+## Workflows and Inbox
+
+Submitting, monitoring, and customizing multi-stage project workflows and inbox requests.
+
+- `do "<task text>"` — triages request; switches `--agent llm` (without `--blueprint`) from `standard` to `planned`. Accepts all `project submit` flags + `--allow-build-mismatch`.
+- `project submit` `[--task NAME] [--sandbox DIR] [--inject ITEM[:N]]... [--max-local 2] [--agent mock|llm] [--blueprint] [--engine SPEC|PROFILE]... [--engine-for PERSONA=NAME]... [--allow-off-machine] [--executor session|canvas|fork] [--process standard] [--mends FILE] [--treatment baseline|index|planfirst] [--stance baseline|specialist] [--repair-turns 2] [--size-budget 1800] [--max-tokens 3000] [--fallback-engine NAME] [--ask] [--defaults] [--allow-build-mismatch]`.
+- `project status [ID]` `[--detail] [--json]` — works offline from journal.
+- `project plan ID --file plan.json` — supplies deferred plan to an `awaiting-plan` workflow.
+- `project wait ID` `[--timeout 0]` — polls every 300 ms; exits `0` succeeded / `1` failed|cancelled / `2` unknown ID / `3` daemon down / `124` timeout.
+- `project watch ID` `[--since CURSOR] [--timeout 0] [--grace 300] [--json]` — returns on next milestone (`0`), terminal (`1`), daemon offline ≥ grace (`3`), or timeout (`124`), always printing `cursor`.
+- `project cancel ID` (JSON) · `project answers [--forget]`.
+- `request list [WF]` (offline-capable) · `request raise WF [--kind question] [--from user] [--title T] [--detail D] [--blocking] [--option O]... [--scope a,b]` (JSON) · `request answer WF RID --answer TEXT [--resolution retry|stop]` (JSON).
+- `process list` · `process show NAME` (JSON) · `process tools` · `process check FILE` · `process mends [--json | --check FILE]` · `process add NAME [--from standard] [--without STAGE]... [--set STAGE.PARAM=VAL]... [--describe TEXT] | [--file FILE]`.
+
+## Process Jobs
+
+Low-level durable process-job submission, logs, and lifecycle control.
+
+- `submit` `[--spec FILE | -- <cmd> args...] [--cwd DIR] [--wall 0] [--memory-mib 0] [--grace 5] [--tool process] [--tier stub|local] [--env K=V]... [--lease RES=CAP] [--service] [--resume-arg ARG]... [--state-file PATH] [--state-schema NAME] [--allow-build-mismatch]`.
+- `status [ID]` `[--json]` — works offline from journal + shim records.
+- `logs ID` `[--stderr] [--follow|-f] [--run N]` — reads `<runDir>/stdout.log|stderr.log` directly (no daemon needed).
+- `wait ID` `[--timeout 0]` — exits `0` succeeded / `1` other / `3` daemon down / `124` timeout.
+- `cancel ID` (JSON) · `resume ID` (JSON; enforces build-ID match).
+
+## Analysis and Proving
+
+Replay, quality checks, proving blocks, scenarios, coverage, and utilities.
+
+- `replay WF NODE` `[--seeds 1] [--think] [--decompose] [--fork] [--parallel 0] [--sequential-reason TEXT] [--engine PROFILE] [--max-tokens 3500] [--repair-turns 2] [--treatment baseline] [--stance baseline|specialist] [--accepted ITEM:FILE=PATH]...` — exits `0` if ≥1 variant passes, `1` if none, `2` setup error.
+- `qa DIR|WORKFLOW` — checks source tree or accepted outputs for duplication/long functions.
+- `recall WF words...` `[--item NODE] [--limit 20]` — searches conversations, replies, gate outputs, briefings.
+- `plan-lint FILE` `[--tps 5.0] [--slots 0] [--sigma 0.6]` — audits plan parallelism & critical path.
+- `blueprint NAME` (JSON: `calculator-web`, `calculator-cpp`, `calculator-py`) · `guard [--memory-mib N] [--reserve-mib 2048] [--disk-path P] [--disk-mib N]`.
+- `fetch-model --url https://... --out FILE --sha256 H [--any-host 1]` (defaults to `huggingface.co/`).
+- `block list` · `block run [--block -1] [--fixtures DIR] [--out out/scenarios] [--cases 1000] [--exe PATH]` → `block-results.json`.
+- `scenario list` · `scenario selftest [--only F]` · `scenario run --engine SPEC [--only F] [--trials 10] [--parallel 2] [--min-lower 0.6] [--executor session|canvas] [--treatment baseline] [--stance baseline|specialist] [--repair-turns 2] [--max-tokens 3500] [--seed 1000] [--out out/scenarios]` → `scenario-results.json` · `scenario compare A.json B.json`.
+- `run coverage DIR` — exits `1` if any model call is unreachable from canvas nodes.
+- `optimize-job --workflow-dir DIR --item ID --engine SPEC [--rounds 1] [--treatments baseline,index,planfirst] [--max-tokens 3500] [--repair-turns 0] [--timeout 1700]` → `optimization.json`.
+- `--version` · `--selftest`.
+
+## Internal Worker Commands
+
+Plumbing subcommands dispatched by `sub0squad.cpp` and invoked by the daemon/shims (not normal user entry points).
+
+- **LLM workers:** `llm-planner`, `llm-agent` (`--executor session|canvas`), `llm-fork` (`--attempt-wall 900`, `--section-wall 150`, `--contract-sections 1`, `--member-sections 1`, `--thrash-control 1`), `llm-designer`, `llm-architect`. *(Note: `llm-canvas` does not exist; canvas mode is `llm-agent --executor canvas`.)*
+- **Mock workers:** `mock-worker`, `mock-planner`, `mock-designer`, `mock-architect`, `mock-agent`.
+- **Planning, mends, harnesses, shim:** `plan-questions`, `mend-apply`, `harness-gate`, `harness-integrate`, `py-gate`, `py-integrate`, `cpp-gate`, `cpp-integrate`, `exec-shim <runDir>`.
+
+## Environment Variables
+
+All `SUB0SQUAD_*` runtime, experiment, and test-override variables.
+
+- **Core:** `SUB0SQUAD_HOME` (isolates `state/` & `run/`), `SUB0SQUAD_PORTAL_PORT` (`8780`), `SUB0SQUAD_REPLY_TIMEOUT` (`30` s), `SUB0SQUAD_EXIT_WITH` (`0`), `SUB0SQUAD_CAPTURE` (set `0` to disable `model-calls.ndjson`), `SUB0SQUAD_WEB_DRIVE` (`1` enables headless Chrome), `SUB0SQUAD_CHROME`.
+- **Experiment & Canvas (forwarded through `shim.cpp`):** `SUB0SQUAD_STORE` (`1` enables backbone store), `SUB0SQUAD_ISSUE_LAYER` (`0` off / `1` on / `2` adaptive default), `SUB0SQUAD_ISSUE_INLINE` (`3`), `SUB0SQUAD_FIXSITE` (`1`), `SUB0SQUAD_THINKPLAN`, `SUB0SQUAD_FOLDS`, `SUB0SQUAD_EDIT_ADDRESS` (`visible-range`), `SUB0SQUAD_T0_SIMPLE`, `SUB0SQUAD_CANVAS_TARGET` (`1`).
+- **Test overrides & internal:** `SUB0SQUAD_BUILD_ID`, `SUB0SQUAD_FAKE_MEMAVAILABLE_FILE`, `SUB0SQUAD_TEST_POLL_SHIMS`, `SUB0SQUAD_WRITE_GOLDENS=1`; internal: `SUB0SQUAD_RUN_DIR`, `SUB0SQUAD_EVENT_FD`, `SUB0SQUAD_LEASE_INDEX`, `SUB0SQUAD_IN_SHIM`, `SUB0SQUAD_UP_ACTIVE`, `SUB0SQUAD_SCENARIO_ACTIVE`.
+
+## Exit Codes and Failure Contracts
+
+Standard exit codes and daemon/safety enforcement across CLI commands.
+
+- `0` ok (or milestone in `project watch`, ≥1 pass in `replay`) · `1` runtime/check failure or `ok:false` · `2` usage/bad arg/unknown workflow ID · `3` daemon unreachable · `64` standalone usage/precondition error (`EX_USAGE`) · `124` timeout (run continues).
+- **Build-ID mismatch:** `submit`, `do`, `project submit`, `resume` send `buildId`; mismatch exits `1` (restart with `down && up`, or `--allow-build-mismatch` on submit/do).
+- **Off-machine refusal:** `offmachine=1` or non-loopback host exits `2` unless `--allow-off-machine` is passed. Built-in HTTP client enforces `http://` loopback (`127.0.0.1`, `localhost`, `::1`).
+- **Memory shedding:** `serve` sheds plain jobs below `--mem-shed-mib` (1536 MiB) and `--service` jobs below half that.
+
+## Engine Spec Format
+
+Syntax and keys parsed by `EngineProfile::parse` (`src/engine.cpp`).
+
+Syntax: `NAME=http://HOST:PORT/PATH[,key=value]...` (or profile name `PROFILE` reading `<state>/engines/PROFILE.profile`). Endpoint must be `http://`; unknown keys fail parse.
+
+| Key | Type / Default | Purpose |
+|---|---|---|
+| `model` | string (`NAME`) | OpenAI model id |
+| `kind` | string (`external-server`) | `external-server` \| `spawned-server` |
+| `ctx` | int (`4096`) | Context window tokens |
+| `slots` | int ≥1 (`1`) | Max concurrent sequences |
+| `thinking` | bool (`false`) | Enable reasoning output |
+| `temp` / `top_p` / `top_k` | float / float / int | Sampling (`-1` = mode default) |
+| `presence` / `min_p` | float (`0.0`) | Penalties / min-p |
+| `effort` | string (`""`) | Reasoning effort (`xhigh\|medium\|low`) |
+| `seed` | int64 (`-1`) | Base seed (`≥0` deterministic per item/turn) |
+| `cache` | bool (`true`) | `cache_prompt` |
+| `reply` | int >0 (`0`) | Server per-reply token cap |
+| `reasoning` | int ≥0 \| `auto` (`""`) | Reasoning token budget |
+| `offmachine` | bool (`false`) | Marks off-machine prompts (needs `--allow-off-machine`) |
+| `telemetry` | string (`""`) | Telemetry adapter name |

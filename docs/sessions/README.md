@@ -1,19 +1,19 @@
 # Session Briefs
 
-A brief is a self-contained spec for one piece of work that a fresh agent or person can pick up with: *"Read `docs/sessions/<file>.md` and do it."* Project-wide state lives in [../RESUME.md](../RESUME.md) and [../BACKLOG.md](../BACKLOG.md); a brief never duplicates run logs or evidence (link to the doc that owns them).
+A brief is a self-contained spec for one piece of work that a fresh agent or person can pick up with: *"Read `docs/sessions/<file>.md` and do it."* Project-wide state lives in [../core/RESUME.md](../core/RESUME.md) and [../core/BACKLOG.md](../core/BACKLOG.md); a brief never duplicates run logs or evidence (link to the doc that owns them).
 
 ## Workflow
 
-1. **Write:** copy the template below to `kebab-case.md`, add it to *Active Briefs*, and link it from [../BACKLOG.md](../BACKLOG.md). Keep briefs concise (< 6 KB) so small 16k workers have ample room for code.
+1. **Write:** copy the template below to `kebab-case.md`, add it to *Active Briefs*, and link it from [../core/BACKLOG.md](../core/BACKLOG.md). Keep briefs concise (< 6 KB) so small 16k workers have ample room for code.
 2. **Pick up:** set `Status: in progress (<date>, <who>)` and work from it.
-3. **Close:** move any remaining open points to [../BACKLOG.md](../BACKLOG.md), then delete the brief (`git log` is the record of done work).
+3. **Close:** move any remaining open points to [../core/BACKLOG.md](../core/BACKLOG.md), then delete the brief (`git log` is the record of done work).
 
 ## Template
 
 ```markdown
 # Follow-up Session: <task>
 
-Status: open (<date>). Backlog: [../BACKLOG.md](../BACKLOG.md).
+Status: open (<date>). Backlog: [../core/BACKLOG.md](../core/BACKLOG.md).
 
 ## Goal
 <one paragraph: what to build/prove, and what not to do>
@@ -34,6 +34,7 @@ Status: open (<date>). Backlog: [../BACKLOG.md](../BACKLOG.md).
 | [traceability-f1.md](traceability-f1.md) | Full call/gate/edit capture & cleanup before F1 | Pre-F1 |
 | [many-writers-after-backbone.md](many-writers-after-backbone.md) | Daemon-owned doc & per-section write claims (K0–K4, R1, M1) | Next |
 | [tester-gate.md](tester-gate.md) | Redesign fixed-share tester gate that blocked Browser OS run | Immediate |
+| [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md) | Codified platform, Sub0Canvas folded API docs, small-model tool validation | Foundational |
 | [unified-workflow.md](unified-workflow.md) | Master design & phase order (U0–U8 + B2–B5), CG1–CG11, open GW items | Master plan |
 | [design-first.md](design-first.md) | `design.md` in process, S1/P1/D3–D6, contradicting suites, rating kit | Next |
 | [slot-model.md](slot-model.md) | Canvas-anchor slots for L2/L3 statement/expression grain | After U2/U4 |

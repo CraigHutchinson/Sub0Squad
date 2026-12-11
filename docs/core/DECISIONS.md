@@ -1,22 +1,22 @@
 # Architectural Decisions
 
-Active technical decisions that constrain the codebase. Historical prototypes and superseded specs live in [ARCHIVE.md](ARCHIVE.md); open owner decisions live in [STATUS.md](STATUS.md#4-open-owner-decisions).
+Active technical decisions that constrain the codebase. Historical prototypes and superseded specs live in [../ARCHIVE.md](../ARCHIVE.md); open owner decisions live in [STATUS.md](STATUS.md#4-open-owner-decisions).
 
 ## Active ADRs
 
 1. **Native C++23, no second scheduler or bus:** scheduling uses `Sub0Pipeline`, in-process messaging uses `Sub0Pub`. Only the resource arbiter and durable journal are new. Running `Sub0Pipeline` graphs cannot be extended (SIGSEGV), so planners use staged pipelines.
-2. **Single multi-call binary (`sub0squad`):** one executable handles daemon (`serve`), CLI (`do`, `up`, `down`, `status`, `logs`, `cancel`, `wait`, `resume`, `project`, `process`, `archive`, `doctor`, `wizard`), and portal.
+2. **Single multi-call binary (`sub0squad`):** one executable handles daemon (`serve`), CLI (`do`, `up`, `down`, `status`, `logs`, `cancel`, `wait`, `resume`, `project`, `process`, `archive`, `doctor`, `preflight`, `wizard`), and portal.
 3. **Background durable jobs & shared resources:** jobs are delegable, checkable, cancellable, and resumable; scheduling respects cores, memory, per-engine concurrency caps, and exclusive measurement windows.
 4. **Multiple engines side by side:** OpenAI-compatible servers (`Basalt`, `llama-server`) and native `Sub0Llm` plug in with declared concurrency caps; future engines (e.g., Strata) plug in via manifest.
 5. **Mock-first control loop:** every orchestration/workflow path is proven with scripted stand-ins before real engines attach.
 6. **Frontier safety invariant:** frontier tiers are `off`/`stub` for all development. Only the owner may enable live frontier via the portal Status/Settings UI—CLI, agents, and MCP cannot flip it.
-7. **Observable & offline-readable:** loopback portal, append-only usage ledger, versioned KPI/metrics APIs (`asOf`/`source`); `doctor` and `portal --offline` work without a running daemon.
+7. **Observable & offline-readable:** loopback portal, append-only usage ledger, versioned KPI/metrics APIs (`asOf`/`source`); `doctor`, `status`, `project status`, `logs`, and `portal --offline` work without a running daemon.
 8. **Registered tool manifests & `Sub0Log`:** agents submit only registered tool manifests, never raw shell commands. Daemon diagnostics use `Sub0Log`.
-9. **Dependencies via CPM:** pinned for releases, default branch (`main`) during dev, locally overridable via `CPM_<NAME>_SOURCE` ([DEV_SETUP.md](DEV_SETUP.md)).
+9. **Dependencies via CPM:** pinned for releases, default branch (`main`) during dev, locally overridable via `CPM_<NAME>_SOURCE` ([../dev/DEV_SETUP.md](../dev/DEV_SETUP.md)).
 10. **JSON is `simdjson` 5.x:** on-demand forward reads and `builder::string_builder` writes (no `nlohmann/json`). Keep `simdjson` types out of public headers.
 11. **HTTP is Boost.Beast + Asio:** behind `IHttpFront` and `IHttpClient` seams. Asio is not the daemon's event loop.
 12. **Performance via `Sub0Perf`:** benchmarks and regression gates use `Sub0Perf` (moved out of `Sub0Math`, ADR 0004).
-13. **Linux and Windows first-class:** OS specifics live solely in `Sub0Platform` ([COMPONENTS.md](COMPONENTS.md)); done-ness is claimed per platform.
+13. **Linux and Windows first-class:** OS specifics live solely in `Sub0Platform` ([../architecture/COMPONENTS.md](../architecture/COMPONENTS.md)); done-ness is claimed per platform.
 14. **Public repo & licence:** `CraigHutchinson/Sub0Squad`, MIT licence. Engine learnings feed back to `Sub0Llm` (#100 model provider plug-ins, #101 chat template/thinking/accounting).
 15. **Formatting rule (#25):** use `std::format` / `std::print` / `std::println` (no `printf` or `libfmt`) and `contains` / `starts_with` / `ends_with`. Keep `<format>` out of public headers (compile time). When migrating legacy `printf` code, preserve output byte-for-byte (`%g`→`{:g}`, `%.2f`→`{:.2f}`, `%-12s`→`{:<12}`, `%5d`→`{:5}`; beware bare `{}` on `double`, which prints shortest round-trip).
 
