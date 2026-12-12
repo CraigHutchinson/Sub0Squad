@@ -32,20 +32,6 @@ Success, in priority order:
 
 ## How We Develop Sub0Squad
 
-- **Proving ladder:** smallest case first (hello world down to line/slot division), then larger ones. Prove machinery with scripted agents and zero model calls before any model run ([../proving/experiments.md](../proving/experiments.md)); validate small-model tool calling directly against the codified harness.
-- **Evidence:** see tests fail before fixing; A/B workflow changes on identical seeds; one model's run proves nothing about another; state what was not verified.
+- **Proving ladder & evidence:** smallest case first (hello world down to line/slot division), machinery proven with scripted agents and zero model calls before any model run, small-model tool calling validated directly against the codified harness ([../proving/experiments.md](../proving/experiments.md)). See tests fail before fixing; A/B workflow changes on identical seeds; one model's run proves nothing about another; state what was not verified.
 - **Every manual fix is a missing rule:** catalogue with detector, mend, and regression fixture ([../proving/interventions.md](../proving/interventions.md)).
-- **Fresh builds only:** build everything, read the build result, then test (`STALE BUILD` / `LINK WILL FAIL` guard in [../dev/dev-setup.md](../dev/dev-setup.md)).
-- **Shared host discipline:** one build at a time (`-j2`), none during real runs; never stop or retune the shared engine on port 8092; stop only your own processes.
-- **Sub0Canvas is ours:** fix canvas gaps there first; local builds consume the sibling checkout (`CPM_Sub0Canvas_SOURCE`).
-- **Standing rules:** complete and binding in [status.md](status.md#5-standing-rules).
-
-## Navigation
-
-| Need | Read |
-|---|---|
-| Current state & rules | [resume.md](resume.md), [status.md](status.md) |
-| Unified design & phase order | [../sessions/unified-workflow.md](../sessions/unified-workflow.md), [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md) |
-| CLI agent card & reference | [../tooling/cli-card.md](../tooling/cli-card.md), [../tooling/cli-reference.md](../tooling/cli-reference.md) |
-| Open work & briefs | [backlog.md](backlog.md), [../sessions/README.md](../sessions/README.md) |
-| Code layers & build/test | [../architecture/components.md](../architecture/components.md), [../dev/dev-setup.md](../dev/dev-setup.md) |
+- **Build, host, and standing rules** are owned elsewhere and not restated here: fresh-build discipline and toolchains in [../dev/dev-setup.md](../dev/dev-setup.md), shared-host/engine discipline and the complete binding rules in [status.md](status.md#5-standing-rules), canvas fixes in Sub0Canvas first (local builds consume the sibling checkout via `CPM_Sub0Canvas_SOURCE`).

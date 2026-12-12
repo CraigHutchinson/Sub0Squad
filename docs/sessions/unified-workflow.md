@@ -4,17 +4,13 @@ Status: active master design (consolidates `generic-harness.md`, `living-deliver
 
 ## 1. Core Architecture
 
-- **One cycle for every discipline:** outline → fold → decide/divide → compose → check → reconcile. Only the artefact, fold, sibling agreements, and checks differ across planning, architecture, test planning, development, and QA.
-- **Canvas as the one working surface:** workers edit canvas blocks (not raw files); deliverable layout (single HTML page, source tree) is a deterministic harness projection with a source map. Any role may `READ` any canvas block; write scope stays its own part.
-- **Plan as canvas documents:** prose + typed fact lines on the canvas rather than monolithic JSON, edited section-by-section via `SYMBOL` and projected to `Plan`.
-- **Two-way flow:** any role may raise `CONCERN` / requests upward; requests route to the owner and must be answered (`INCLUDE` / `DECLINE` / escalate); unanswered requests stay visible.
-- **Kept work, faults & arbitrator:**
-  - Fault classes: **I** infrastructure (retry with backoff, then pause — GW13, never spends attempts), **H** harness defect (loud failure, fixed in harness), **M** model error in own part, **C** contract/agreement mismatch.
-  - Self-healing by default: model arbitrator waives unmeetable agent-plan faults into recorded **deficiencies** (`deficiency-1`, never shown as clean pass); recurring unhealable faults escalate.
-  - Salvage: partial accepted work is kept across attempts, divisions, reshapes, and resumes.
-- **Honest derived limits:** no hard numeric bounds on plan detail or item counts; budgets derive from engine context + reply room (reasoning included); token size is a lever asking for *more division*, never shorter text. Planner reports real parallelism ceiling with reason.
+Direction is owned by [../core/project.md](../core/project.md#how-the-squad-works) and not restated here; this section records only what the unified design adds to it.
+
+- **Cycle and plan form:** outline → fold → decide/divide → compose → check → reconcile for every discipline; the plan itself is canvas documents (prose + typed fact lines, edited section-by-section via `SYMBOL`, projected to `Plan`), not monolithic JSON. Deliverable layout is a deterministic harness projection with a source map; any role may `READ` any canvas block, write scope stays its own part.
+- **Vocabulary:** upward requests are `CONCERN`s, answered `INCLUDE` / `DECLINE` / escalate; waived faults become recorded **deficiencies** (`deficiency-1`, never a clean pass); partial accepted work is salvaged across attempts, divisions, reshapes, and resumes.
+- **Fault classes:** **I** infrastructure (retry with backoff, then pause — GW13, never spends attempts), **H** harness defect (loud failure, fixed in harness), **M** model error in own part, **C** contract/agreement mismatch.
 - **Engine profiles & telemetry:** named profiles with `offMachine` flag (refused without `--allow-off-machine`); neutral telemetry snapshot + client floor + llama.cpp/Basalt adapters; async canonical `/slots` capacity discovery reconciled with planner & daemon admission.
-- **Every activity canvas-visible:** `control` (turns, decisions, verdicts), `test` (check runs), and `bench` (tokens, timings, cost) layers in the run store; `sub0squad run coverage` verifies every model call, journal record, and job is reachable from an `orchestration` part node. Scoped temporary items sweep cleanly after promoting durable records.
+- **Canvas-visible activity:** `control` (turns, decisions, verdicts), `test` (check runs), and `bench` (tokens, timings, cost) layers in the run store; `sub0squad run coverage` verifies every model call, journal record, and job is reachable from an `orchestration` part node. Scoped temporary items sweep cleanly after promoting durable records.
 
 ## 2. Sub0Canvas Gaps (CG1–CG11)
 
@@ -66,7 +62,7 @@ Each phase lands independently with tests seen failing first, new behaviour off 
 
 - **Scripted ladder (zero model calls, real daemon):** `L0` hello world `auto` (`whole, 1`, 3 calls), `L1` hello world `function`, `L2` `statement` slots, `L3` `expression` slots, `L4` web calculator `auto`, `L5` browser OS `auto` single-file projection.
 - **Injected faults (F1–F9):** F1 harness-wrong decl (H), F2 syntax error in own part (M), F3 conflicting sibling types (C), F4 concurrent same-line edit (rebased/refused), F5 engine 502 (I pause), F6 unanswered part (soft), F7 unmeetable soft check (H), F8 cut-off reply, F9 read of invisible container.
-- **A/B arms (U8, same seeds, 95% Wilson, 5 seeds look / 20 seeds decision):** A monolith vs B parallel vs C reasoned architectural blocks vs D parallel blocks; E canvas docs vs JSON; F U2 faults on vs off; G grain L0–L3.
+- **A/B arms (U8, statistical bar in [../proving/experiments.md](../proving/experiments.md#1-method-rules); 5 seeds look / 20 seeds decision):** A monolith vs B parallel vs C reasoned architectural blocks vs D parallel blocks; E canvas docs vs JSON; F U2 faults on vs off; G grain L0–L3.
 
 ## 5. Open Groundwork Items
 

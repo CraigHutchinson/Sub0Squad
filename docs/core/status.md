@@ -29,14 +29,7 @@ Mends (`undefined-contract-symbol`, `undefined-declared-member`, `unused-entity`
 
 ## 3. Build, Test, and Run Quick-Ref
 
-```sh
-. scripts/dev-env.sh
-cmake -S . -B out/build/dev -G Ninja && nice cmake --build out/build/dev -j2
-ulimit -u $(( $(ps -u $USER -L --no-headers | wc -l) + 400 ))
-ctest --test-dir out/build/dev -L smoke -j1   # routine change; drop -L smoke for full suite
-```
-
-Full toolchain, Windows MinGW-w64, Basalt engine, CI, and T0/T1 operator commands: [../dev/dev-setup.md](../dev/dev-setup.md).
+Canonical commands live in [../dev/dev-setup.md](../dev/dev-setup.md) ("Building (Linux, Windows, WSL)" and "Test Tiers & CI") and are not restated here: source `scripts/dev-env.sh`, build all of `out/build/dev` at `-j2`, read the result, then run the smoke tier (`ctest --test-dir out/build/dev -L smoke -j1`) for a routine change.
 
 ## 4. Open Owner Decisions
 
@@ -60,8 +53,6 @@ All open owner decisions live here (provisional defaults apply per "Automate wit
 | 14 | Tool surface: (a) Inkling 2 Mini `tools` template check; (b) `request` signal vs review queue; (c) 5-op grain vs narrower verbs | Check read-only first; keep 5-op grain | [../tooling/tool-surface.md](../tooling/tool-surface.md) |
 | 15 | T0 layers: (a) may a `quick` PASS unblock T1 if an earlier commit passed `release`?; (b) release leaf repeat count (1 vs 2) | (a) No (same build only); (b) TBD | [../proving/block-proving-grounds.md](../proving/block-proving-grounds.md) |
 | 16 | Remote portal access & scheduling controls (**stop** before exposing data or installing Tailscale/ngrok): allowed fields, audience allowlist, scheduling UI | Loopback read-only until approved | [../architecture/portal-work-overview.md](../architecture/portal-work-overview.md), [../sessions/portal-access.md](../sessions/portal-access.md) |
-
-*(Answered: infra faults retry with backoff then pause [GW13]; GW22 build behind off-switch; single-file web assembly `standalone.html`; `canvas-front-door.md` 8 choices all answered.)*
 
 ## 5. Standing Rules
 
@@ -88,7 +79,7 @@ This list is complete and binding. Everything needed to work here stays in this 
 ## 6. Host Safety
 
 - One build at a time at `-j2`; never build while a real model run needs the host (35B needs ~23 GB of 30 GB).
-- Run process-spawning tests/commands under `ulimit -u` and a timeout. Never re-execute `/proc/self/exe` (row 32: fork bomb); pass and verify binary paths.
+- Run process-spawning tests/commands under `ulimit -u $(( $(ps -u $USER -L --no-headers | wc -l) + 400 ))` and a timeout. Never re-execute `/proc/self/exe` (row 32: fork bomb); pass and verify binary paths.
 - Delegated agents never start, stop, or restart an engine, daemon, portal, or service that is **not their own test's**, and never run real-model runs (the main session's one exception is starting the local engine per §5).
 - Never edit source files while the compiler is reading them (`SIGBUS`).
 - Write files containing `${...}` with the file tool, not shell heredocs.

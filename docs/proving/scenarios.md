@@ -18,8 +18,7 @@ sub0squad scenario compare baseline.json treatment.json    # exits 1 on regressi
 
 ## Statistical Bar
 
-- 95% Wilson lower bound (`--min-lower 0.6`, ≥9/10 passes).
-- Paired comparisons reuse identical trial seeds across arms and require non-overlapping Wilson intervals. Results archive as `scenario-results.json`.
+- Scenario bar: 95% Wilson lower bound (`--min-lower 0.6`, ≥9/10 passes); the paired-comparison rule is in [experiments.md](experiments.md#1-method-rules). Results archive as `scenario-results.json`.
 
 ## Open
 
