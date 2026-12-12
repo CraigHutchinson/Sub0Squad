@@ -1,4 +1,4 @@
-# Follow-up session: the tester gate that failed a run
+# Follow-up Session: The Tester Gate That Failed a Run
 
 Backlog: the tester gate entry in [../core/backlog.md](../core/backlog.md). Evidence: [../core/resume.md](../core/resume.md) "Standing Test Request".
 

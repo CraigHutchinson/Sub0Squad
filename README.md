@@ -76,8 +76,9 @@ sub0squad project status                      # the workflow and each item
 * **A workflow of your own.** A workflow is a **process**: a file that lists its **stages** in order. A stage either runs one registered tool as a job (the
   planner, the final integration, a review) or runs the plan's items (which executor writes developers' and testers' items, which rungs of the escalation
   ladder exist, how long each kind of job may run). When a stage starts and when it is done are conditions, such as `stage.build.done && !requests.openBlocking`.
-  Built in: `standard` (plan, build, integrate), `sections` (the same stages; developers' items are written as forked sections and never divided into modules)
-  and `reviewed` (the standard stages and a `review` stage after integration). A new one is a copy with changes, or a file you wrote:
+  Built in: `standard` (plan, build, integrate), `sections` (the same stages; developers' items are written as forked sections and never divided into modules),
+  `reviewed` (the standard stages and a `review` stage after integration), `planned` (a bare request planned by `llm-planner`) and
+  `clarified` (adds a `clarify` stage). A new one is a copy with changes, or a file you wrote:
 
   ```sh
   sub0squad process list                        # built-in processes and the files in $SUB0SQUAD_HOME/state/processes/

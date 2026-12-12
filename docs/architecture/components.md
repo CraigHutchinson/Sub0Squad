@@ -4,7 +4,7 @@ A **unit** is one source/header pair with one responsibility. A **layer** is a s
 
 ## Layer Stack
 
-Below layer 0 sits **[Sub0Platform](https://github.com/CraigHutchinson/Sub0Platform)** (pinned in `cmake/dependencies.cmake`): the **only** code allowed to include OS headers or read `/proc`.
+Below layer 0 sits **[Sub0Platform](https://github.com/CraigHutchinson/Sub0Platform)** (fetched by `cmake/dependencies.cmake`, following `main` with `NO_CACHE` during development): the **only** code allowed to include OS headers or read `/proc`.
 
 | Layer | Library | Responsibility | Units (`cmake/Layers.cmake`) |
 |---|---|---|---|
@@ -32,6 +32,6 @@ Below layer 0 sits **[Sub0Platform](https://github.com/CraigHutchinson/Sub0Platf
 
 ## Known Shape Debts
 
-- `fork.cpp` (~1,000 lines) and `workflow.cpp` (~900 lines) combine multiple concerns.
+- `fork.cpp` (1,175 lines) and `workflow.cpp` (1,147 lines) combine multiple concerns.
 - L5 (`sub0squad_orchestration`) has no direct unit test (exercised only via binary/e2e tests).
 - `test_mends` links L4 (`agents`) instead of L2 (`domain`) because it exercises fork mend application.

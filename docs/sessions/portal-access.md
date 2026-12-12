@@ -9,7 +9,7 @@ Verify an optional Node.js 24 LTS read-only summary viewer over a field-allowlis
 ## Security & Owner Gates (Stop and Ask Before Steps 2–3)
 
 - Owner must approve which real run fields may leave the host, audience allowlists, and any provider installs (`tailscale` / `ngrok`).
-- Strictly read-only: no mutation routes, no inbox-answer controls, no raw logs or private checker artifacts.
+- Strictly read-only: no mutation routes, no inbox-answer controls, no raw logs or private checker artefacts.
 
 ## Receiving Steps
 
