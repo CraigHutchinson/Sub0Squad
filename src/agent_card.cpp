@@ -1,4 +1,4 @@
-// Shared parts of the model-driven workers (docs/COMPONENTS.md cleanup step 4): the fixed system block, the work card, the numbered draft view and the
+// Shared parts of the model-driven workers (docs/architecture/components.md cleanup step 4): the fixed system block, the work card, the numbered draft view and the
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "agent_impl.hpp"
 

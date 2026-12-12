@@ -95,7 +95,7 @@ int main()
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
         CHECK(rq.size() == 2 && rq[1].last().find("finish it with the original closing marker") != std::string::npos);
     }
-    // ---- turn control in the session loop (docs/INTERVENTIONS.md rows 34 to 36) ----
+    // ---- turn control in the session loop (docs/proving/interventions.md rows 34 to 36) ----
     {   // Row 35, as it happened: a file cut in the middle of a string, and a continuation that starts a few characters early. The splice must not duplicate.
         const fs::path d = workflow("agent-overlap");
         const std::string whole = fileBlock(ref);
@@ -144,7 +144,7 @@ int main()
         const auto rq = engine.requests();
         CHECK(rq.size() == 3 && rq[2].last().find("MUST be an edit") != std::string::npos);
     }
-    // ---- the stance and the CONCERN channel (stance.hpp, docs/EXPERIMENTS.md E1) ----
+    // ---- the stance and the CONCERN channel (stance.hpp, docs/proving/experiments.md E1) ----
     {   // Baseline: the earlier wording, and the worker is told openly how to push back (the reply format allows the block first).
         const fs::path d = workflow("agent-stance-baseline");
         fake::Engine engine({{fileBlock(ref)}});

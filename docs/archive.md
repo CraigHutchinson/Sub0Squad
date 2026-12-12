@@ -2,6 +2,19 @@
 
 Retired and superseded documents are removed from the live tree so small (16k-context) agents stay focused on current truth. Git preserves every file verbatim; code comments citing retired documents or old section numbers resolve via the permalinks below.
 
+## Renamed, Still Live
+
+Pre-consolidation flat names (all formerly directly under `docs/`) whose content is still live; cite the current path. `test_cli_docs` fails on an unqualified flat citation.
+
+| Was | Now |
+|---|---|
+| `ARCHIVE.md` | [archive.md](archive.md) |
+| `BACKLOG.md`, `DECISIONS.md`, `STATUS.md` | [core/backlog.md](core/backlog.md), [core/decisions.md](core/decisions.md), [core/status.md](core/status.md) |
+| `CANVAS.md`, `COMPONENTS.md`, `PLATFORM.md`, `PORTAL_WORK_OVERVIEW.md`, `PROCESS_DESIGN.md`, `SANDBOX.md`, `PLAN_FORMAT.md` | [architecture/canvas.md](architecture/canvas.md), [architecture/components.md](architecture/components.md) (incl. the Sub0Platform layer rule), [architecture/portal-work-overview.md](architecture/portal-work-overview.md), [architecture/process-design.md](architecture/process-design.md) |
+| `DEV_SETUP.md` | [dev/dev-setup.md](dev/dev-setup.md) |
+| `BLOCK_PROVING_GROUNDS.md`, `CLEAN_SLATE.md`, `EXPERIMENTS.md`, `INTERVENTIONS.md`, `METRICS.md`, `SCENARIOS.md`, `T0_LAYERS.md` | [proving/block-proving-grounds.md](proving/block-proving-grounds.md), [proving/experiments.md](proving/experiments.md), [proving/interventions.md](proving/interventions.md), [proving/metrics.md](proving/metrics.md), [proving/scenarios.md](proving/scenarios.md) |
+| `PROMPTS.md`, `TOOL_SURFACE.md`, `T0_ITERATIVE_SANDBOX.md` (tool-use probe) | [tooling/prompts.md](tooling/prompts.md), [tooling/tool-surface.md](tooling/tool-surface.md) |
+
 ## 2026-12-11 Consolidation (commit [`9902b38`](https://github.com/CraigHutchinson/Sub0Squad/tree/9902b38/docs))
 
 Consolidated 44 flat docs (~1.09 MB) into focused folders (`core/`, `architecture/`, `tooling/`, `dev/`, `proving/`, `sessions/`). All retired files and historical logs/tables from trimmed docs remain at commit `9902b38`:

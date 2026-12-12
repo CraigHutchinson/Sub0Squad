@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-# WORKING TITLE: the final sub0* name is pending (docs/DECISIONS.md). Keep the name in this file, cmake/, src/ and README.md only.
+# WORKING TITLE: the final sub0* name is pending (docs/core/decisions.md). Keep the name in this file, cmake/, src/ and README.md only.
 project(Sub0Squad VERSION 0.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -19,7 +19,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   list(APPEND SUB0SQUAD_STRICT -Wno-error=array-bounds -Wno-error=format-truncation)
 endif()
 
-# One static library per component layer (docs/COMPONENTS.md), made from the same lists the include check reads (cmake/Layers.cmake) and linked in
+# One static library per component layer (docs/architecture/components.md), made from the same lists the include check reads (cmake/Layers.cmake) and linked in
 # layer order: a layer links only the layers below it, so an upward CALL is an unresolved symbol exactly as an upward include fails the layering test.
 include(cmake/Layers.cmake)
 if(WIN32)
@@ -37,7 +37,7 @@ foreach(layerName ${SUB0SQUAD_LAYER_NAMES})
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/${stem}.cpp AND NOT stem STREQUAL "sub0squad")
       list(APPEND layerSources src/${stem}.cpp)
     endif()
-    # A platform stem has a backend per operating system (docs/PLATFORM.md): src/<stem>_posix.cpp or src/<stem>_win32.cpp.
+    # A platform stem has a backend per operating system (docs/architecture/components.md): src/<stem>_posix.cpp or src/<stem>_win32.cpp.
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/${stem}_${SUB0SQUAD_OS}.cpp)
       list(APPEND layerSources src/${stem}_${SUB0SQUAD_OS}.cpp)
     endif()
@@ -213,7 +213,7 @@ target_link_libraries(test_adapter PRIVATE sub0squad_kernel simdjson::simdjson)
 add_test(NAME test_adapter COMMAND test_adapter ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/optimization-run-1-stalled.json)
 set_tests_properties(test_shim PROPERTIES TIMEOUT 120)
 
-# The M0 probe forks so a crash or a hang is an answer; it answered on Linux and stays a POSIX-only record (docs/PLATFORM.md).
+# The M0 probe forks so a crash or a hang is an answer; it answered on Linux and stays a POSIX-only record (docs/architecture/components.md).
 if(NOT WIN32)
   add_executable(m0_graph_growth tests/m0_graph_growth.cpp)
   target_compile_options(m0_graph_growth PRIVATE ${SUB0SQUAD_STRICT})

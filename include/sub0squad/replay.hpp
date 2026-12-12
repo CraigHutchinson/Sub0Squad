@@ -2,7 +2,7 @@
 /// @file replay.hpp
 /// Isolate and iterate: take one node of a workflow (a failing one, usually), rebuild just its inputs (the plan, the accepted outputs of everything it
 /// depends on, its earlier failure text) in a scratch directory and run it again against the engine, several seeds side by side. Minutes instead of
-/// a whole workflow's hours, so a prompt, a setting or a strategy can be tried, compared and kept (WORK_GRAPH.md section 21 (archived: docs/ARCHIVE.md)).
+/// a whole workflow's hours, so a prompt, a setting or a strategy can be tried, compared and kept (WORK_GRAPH.md section 21 (archived: docs/archive.md)).
 
 #include <filesystem>
 #include <string>
@@ -26,7 +26,7 @@ struct ReplayOptions
     std::string treatment = "baseline";
     std::string stance = "baseline";    ///< what the worker is told it is (stance.hpp): baseline | specialist
     /// A dependency's accepted file replaced in every variant: (item, file inside its accepted/, the file to copy). One archived run then serves as
-    /// several cases (docs/EXPERIMENTS.md E1: the tests a tester actually wrote against the reference-agreeing ones).
+    /// several cases (docs/proving/experiments.md E1: the tests a tester actually wrote against the reference-agreeing ones).
     struct AcceptedOverride { std::string item, file; std::filesystem::path from; };
     std::vector<AcceptedOverride> accepted;
 };

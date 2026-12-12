@@ -1,6 +1,6 @@
 @echo off
 rem git, except that `describe` only considers semantic-version tags (v1.2.3): the Windows twin of git-semver.sh (cmake/dependencies.cmake,
-rem docs/INTERVENTIONS.md row 37). The arguments are scanned with shift, not `for`, which would expand `v[0-9]*` as a file pattern.
+rem docs/proving/interventions.md row 37). The arguments are scanned with shift, not `for`, which would expand `v[0-9]*` as a file pattern.
 setlocal
 set "s0qArgs=%*"
 :scan

@@ -1,4 +1,4 @@
-// Canvas slice 0 (docs/CANVAS.md): a single-worker canvas per attempt. The document is the state and a reply is a TRANSACTION against the revision the
+// Canvas slice 0 (docs/architecture/canvas.md): a single-worker canvas per attempt. The document is the state and a reply is a TRANSACTION against the revision the
 // worker was shown. Each turn the conversation is rebuilt from the card, the verdict of the last turn and a folded view of the current revision: it never
 // carries files or earlier replies. A transaction is applied to a scratch copy, the harness's cheapest check (compile or parse) gates the commit, and only
 // then do the item's tests run. A rejected transaction changes nothing and says why; a commit that makes the tests worse is reverted. Reads are bounded,
@@ -661,7 +661,7 @@ int runCanvasAttempt(const AttemptContext& a)
         // Reasoning that ran out before an edit is kept, not thrown away: its end comes back with this turn, which runs with thinking off so the decision
         // already reasoned out is written down (the 35B runs: 19 turns, 114k tokens of thinking that never reached an edit).
         // A loop in the thinking is the same, rolled back to where the loop began, and the decision asked for names the loop: the "change strategy"
-        // step of the loop ladder, with a fresh decoding state and no penalty (docs/BACKLOG.md, Loops).
+        // step of the loop ladder, with a fresh decoding state and no penalty (docs/core/backlog.md).
         const std::string carried = carriedReasoning.empty() ? std::string{}
             : !carriedLoop.empty()
             ? "\nYour reasoning in the last turn went round in a loop (" + carriedLoop + ") and was stopped where the loop began. What came before it is kept. Its end:\n[reasoning]\n" +
@@ -924,7 +924,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 continue;
             }
             if (asksToRead) {
-                // A read (docs/CANVAS.md (Folded views)): the first two read-only replies are answered without using a turn; after that the worker must edit.
+                // A read (docs/architecture/canvas.md (Folded views)): the first two read-only replies are answered without using a turn; after that the worker must edit.
                 std::string answer;
                 int readEarlier = -1;   // every region read before, on the same revision: the turn it was first read in; -1 when any region is new
                 std::size_t notFound = 0;

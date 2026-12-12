@@ -1,5 +1,5 @@
 #pragma once
-// A fake engine for agent tests (docs/COMPONENTS.md cleanup step 6, the fixture harness for agents): an OpenAI-compatible server on an ephemeral loopback
+// A fake engine for agent tests (docs/architecture/components.md cleanup step 6, the fixture harness for agents): an OpenAI-compatible server on an ephemeral loopback
 // port that answers every chat completion from a script of RECORDED REPLIES, streaming them as server-sent events in small pieces. No model, no process
 // spawned: one accept thread and one thread per connection, all inside the test. It records every request (parsed messages) so a test can assert what the
 // agent sent, and how many characters of a reply had been sent when the client closed the connection (an early abort).

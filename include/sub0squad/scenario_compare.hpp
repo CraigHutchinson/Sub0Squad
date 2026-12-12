@@ -1,6 +1,6 @@
 #pragma once
 /// @file scenario_compare.hpp
-/// `sub0squad scenario compare A.json B.json` (docs/SCENARIOS.md): two `scenario-results-1` files side by side, scenario by scenario, with a verdict that
+/// `sub0squad scenario compare A.json B.json` (docs/proving/scenarios.md): two `scenario-results-1` files side by side, scenario by scenario, with a verdict that
 /// does not mistake noise for change. With a handful of trials two pass counts differ by chance all the time, so a difference is only called a REGRESSION or
 /// an IMPROVEMENT when the two 95 % Wilson intervals do not overlap; anything else is "no evidence of change". Pure: text in, report out, no model, no I/O.
 

@@ -42,7 +42,7 @@ const char* const kUsage =
     "  up [--max-jobs N] [--frontier off|stub] [--portal-port N] [--no-portal]   start the daemon and the portal in the background; `down` ends every running workflow and job, then stops them\n"
     "  process list | show NAME | tools | check FILE | add NAME [--from BASE] [--without STAGE]... [--set STAGE.PARAMETER=VALUE]... | add NAME --file FILE\n"
     "                                       the workflows you can run (`do ... --process NAME`): a process is a list of stages, built-in or a file in <state>/processes/\n"
-    "  block list | run [--block N]         which building blocks are proven on this build (docs/BLOCK_PROVING_GROUNDS.md)\n"
+    "  block list | run [--block N]         which building blocks are proven on this build (docs/proving/block-proving-grounds.md)\n"
     "  run coverage DIR                     report only: the model calls of a saved run, and which a canvas node reaches (exit 1 while any is unaccounted)\n"
     "  serve [--max-jobs N] [--mem-shed-mib N]   run the daemon (foreground); sheds jobs below N MiB available memory (default 1536, 0 = off)\n"
     "  submit [opts] -- <cmd> [args...]     submit a process job; prints its id\n"

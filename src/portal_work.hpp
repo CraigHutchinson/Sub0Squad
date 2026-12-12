@@ -6,7 +6,7 @@
 
 namespace sub0squad::portal {
 
-/// Build the read-only aggregate state from the registered local sources in docs/PORTAL_WORK_OVERVIEW.md.
+/// Build the read-only aggregate state from the registered local sources in docs/architecture/portal-work-overview.md.
 /// The caller supplies the existing status reader and owns the sampler thread.
 [[nodiscard]] std::string workOverview(const std::filesystem::path& registry, std::string localState,
     const std::function<std::string(const std::filesystem::path&)>& readHome);

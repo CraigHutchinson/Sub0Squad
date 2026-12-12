@@ -1,6 +1,6 @@
 #pragma once
 /// @file scenario.hpp
-/// Capability scenarios (docs/SCENARIOS.md): each workflow element is exercised IN ISOLATION from a fixed starting state and judged by the trusted
+/// Capability scenarios (docs/proving/scenarios.md): each workflow element is exercised IN ISOLATION from a fixed starting state and judged by the trusted
 /// harness gate, never by the agent's own claim, over many trials with different seeds. The report is a pass rate with a confidence lower bound, so
 /// "it passed" is not mistaken for "it works". The same scenarios run on every platform, which is what separates a capable agent from a lucky one.
 

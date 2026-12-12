@@ -1,5 +1,5 @@
 # Every test program must report its failed checks: `CHECK` only counts, and `return finish();` turns the count into the exit code. A test that ends
-# with `return 0;` can never fail (three did: docs/INTERVENTIONS.md row 38). Run as: cmake -DSRC_DIR=<repo> -P CheckTests.cmake.
+# with `return 0;` can never fail (three did: docs/proving/interventions.md row 38). Run as: cmake -DSRC_DIR=<repo> -P CheckTests.cmake.
 file(GLOB tests "${SRC_DIR}/tests/test_*.cpp")
 set(bad "")
 foreach(t ${tests})

@@ -1,6 +1,6 @@
 #pragma once
 /// @file process.hpp
-/// A process is a workflow as DATA (docs/PROCESS_DESIGN.md, section 13): an ordered list of STAGES. The engine (`advance()`) has no stage of its own: every
+/// A process is a workflow as DATA (docs/architecture/process-design.md, section 1): an ordered list of STAGES. The engine (`advance()`) has no stage of its own: every
 /// pass it walks the process's stages, derives each one's state from the journal (never stores it), and does what the stage's KIND says. There are two kinds,
 /// because there are two things the engine can do:
 ///
@@ -49,7 +49,7 @@ struct JobParams
 /// How an `items` stage runs an item that has an agent (a developer's, a tester's).
 struct LeafParams
 {
-    std::string developerExecutor = "session";   ///< session | canvas | fork (docs/CANVAS.md)
+    std::string developerExecutor = "session";   ///< session | canvas | fork (docs/architecture/canvas.md)
     std::string testerExecutor = "session";      ///< session | canvas (a test file has no sections to fork)
     bool allowDecompose = true;                  ///< a failing developer item may be divided into modules by the architect
     bool allowSections = true;                   ///< where the platform divides by sections, the next attempt may be written as forked sections
@@ -160,7 +160,7 @@ struct StageTool
 /// questions go to the inbox as one blocking clarification, and `plan` starts when the brief is recorded.
 [[nodiscard]] const Process& clarifiedProcess();
 /// The standard stages with no blueprint: a planner model plans from the request alone (`llm-planner`), the plan checks send a refused plan back to it
-/// (docs/CLEAN_SLATE.md). The default of a real-model run.
+/// (docs/proving/experiments.md). The default of a real-model run.
 [[nodiscard]] const Process& plannedProcess();
 /// Every built-in process, in registry order.
 [[nodiscard]] const std::vector<const Process*>& builtinProcesses();

@@ -1,4 +1,4 @@
-// The stance of a worker's system block and the CONCERN channel (include/sub0squad/stance.hpp, docs/PROMPTS.md).
+// The stance of a worker's system block and the CONCERN channel (include/sub0squad/stance.hpp, docs/tooling/prompts.md).
 #include "sub0squad/stance.hpp"
 #include "json_util.hpp"
 #include "sub0platform/file.hpp"

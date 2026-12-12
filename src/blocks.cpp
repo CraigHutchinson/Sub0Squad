@@ -394,13 +394,13 @@ const BlockDef kBlocks[] = {
     {3, "single-section capability", "needs model", "sub0squad scenario run --engine ENGINE --trials 10 --out out/scenarios/NAME"},
     {4, "folded views and reads", "by ctest", "ctest -R 'test_workflow|test_canvas_agent'   (the read-then-edit scenario needs a model: sub0squad scenario run --only read-then-edit, not built)"},
     {5, "canvas transactions", "here", "sub0squad block run --block 5"},
-    {6, "parallel sections", "here", "sub0squad block run --block 6   (model-free harness; the real measurement: docs/BLOCK_PROVING_GROUNDS.md, block 6 commands)"},
-    {7, "section integration", "not built", "the seam scenario (docs/BLOCK_PROVING_GROUNDS.md)"},
+    {6, "parallel sections", "here", "sub0squad block run --block 6   (model-free harness; the real measurement: docs/proving/block-proving-grounds.md, block 6 commands)"},
+    {7, "section integration", "not built", "the seam scenario (docs/proving/block-proving-grounds.md)"},
     {8, "division", "not built", "the division validator over known divisions"},
     {9, "decision policy and the ladder", "by ctest", "ctest -R test_workflow   (golden logs: every decision of 33 scenarios is in tests/data/actions and compared byte for byte)"},
-    {10, "process as data", "by ctest", "ctest -R 'test_predicate|test_process|test_workflow'   (stages as data; the goldens of the engine before the refactor are reproduced: docs/PROCESS_DESIGN.md section 13)"},
+    {10, "process as data", "by ctest", "ctest -R 'test_predicate|test_process|test_workflow'   (stages as data; the goldens of the engine before the refactor are reproduced: docs/architecture/process-design.md section 1)"},
     {11, "the whole on a platform", "needs model", "a workflow run with --frontier off on the 35B"},
-    {12, "the whole at scale", "needs model", "KNOWLEDGE_STORE_SCOPE.md (archived: docs/ARCHIVE.md)"},
+    {12, "the whole at scale", "needs model", "KNOWLEDGE_STORE_SCOPE.md (archived: docs/archive.md)"},
 };
 
 std::string fmt(const char* f, double a, double b = 0, double c = 0) { char buf[200]; std::snprintf(buf, sizeof buf, f, a, b, c); return buf; }

@@ -1,6 +1,6 @@
 #pragma once
 /// @file supervisor.hpp
-/// Starting a run's shim and reading what the shim recorded. Process launch and identity go through the platform library (docs/PLATFORM.md).
+/// Starting a run's shim and reading what the shim recorded. Process launch and identity go through the platform library (docs/architecture/components.md).
 
 #include "sub0platform/process.hpp"
 

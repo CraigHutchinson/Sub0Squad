@@ -1,4 +1,4 @@
-// The capability scenarios' own validity (docs/SCENARIOS.md), without a model: every fixture's reference solution passes its judge and every starting
+// The capability scenarios' own validity (docs/proving/scenarios.md), without a model: every fixture's reference solution passes its judge and every starting
 // state does not, on all three platforms; and the statistic that decides "proven" is the 95 % Wilson lower bound.
 #include "check.hpp"
 #include "sub0squad/harness_registry.hpp"

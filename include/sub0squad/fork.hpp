@@ -1,6 +1,6 @@
 #pragma once
 /// @file fork.hpp
-/// Forked sections on the canvas (docs/CANVAS.md "As built" and "Assembly convergence", WORK_GRAPH.md section 23 (archived: docs/ARCHIVE.md), docs/BLOCK_PROVING_GROUNDS.md
+/// Forked sections on the canvas (docs/architecture/canvas.md, WORK_GRAPH.md section 23 (archived: docs/archive.md), docs/proving/block-proving-grounds.md
 /// block 6). A primer session DECLARES the structure (imports, types, one `@@ signature` line per function) and the HARNESS completes it into a skeleton
 /// with placeholder bodies (`expandSkeleton`), which becomes revision 1 of a canvas once it passes the compile check; every stubbed function is a SECTION
 /// owned by a session of its own; the sessions run side by side up to the idle slots (throughput by default: `planParallel`); each replies with one
@@ -73,7 +73,7 @@ struct ForkSection
     bool committed = false;
     bool removed = false;               ///< nobody called it: the harness removed it from the assembled file
     std::string lastRefusal;            ///< why its last reply was refused ("" when it was kept)
-    /// Convergence of its refused turns (catalogue row 74, docs/METRICS.md 4a): a refusal whose first error differs from the turn before is PROGRESS, one
+    /// Convergence of its refused turns (catalogue row 74, docs/proving/metrics.md): a refusal whose first error differs from the turn before is PROGRESS, one
     /// that repeats it is THRASH; `identicalReplies` counts replies that were, text for text, the reply before.
     int progress = 0, thrash = 0, identicalReplies = 0;
     bool thought = false;               ///< three refusals handed it to the `think` strategy (one more turn, reasoning on)

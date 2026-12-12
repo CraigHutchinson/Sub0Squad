@@ -1,4 +1,4 @@
-// The planning iteration (clarify.hpp; docs/BACKLOG.md "Getting started"): what a request leaves open is asked ONCE through the inbox, the defaults
+// The planning iteration (clarify.hpp; docs/architecture/process-design.md section 4): what a request leaves open is asked ONCE through the inbox, the defaults
 // first, and remembered; what the request or the harness already says is never asked.
 //   rules     the pure part: which topics a request settles and which become questions; one answer settles them; the brief; the project's record
 //   daemon    the `clarified` process through a real daemon with the mock agent (no model): a vague request shows one blocking clarification and the

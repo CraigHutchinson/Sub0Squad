@@ -4,7 +4,7 @@ Status: open — **next milestone** (includes viewer front door: [canvas-front-d
 
 ## Goal
 
-Adopt [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (`docs/BACKBONE.md`) as Sub0Squad's single working surface, event store, and viewer shell—forward-only (no legacy compatibility layers). Workers see whatever they ask to see on the canvas and query, delegate, and push back through it.
+Adopt [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (Sub0Canvas `docs/BACKBONE.md`) as Sub0Squad's single working surface, event store, and viewer shell—forward-only (no legacy compatibility layers). Workers see whatever they ask to see on the canvas and query, delegate, and push back through it.
 
 ## Open Backbone Steps (in Order)
 

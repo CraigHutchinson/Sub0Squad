@@ -1,6 +1,6 @@
-# The component layers (docs/COMPONENTS.md), one list of file stems per layer: the single source for BOTH the include check (CheckLayers.cmake) and
+# The component layers (docs/architecture/components.md), one list of file stems per layer: the single source for BOTH the include check (CheckLayers.cmake) and
 # the build (CMakeLists.txt makes one static library per list). A stem is a `src/<stem>.cpp`, an `include/sub0squad/<stem>.hpp`, or both.
-# Operating-system code is not in these layers: it is Sub0Platform, the library below layer 0 (docs/PLATFORM.md, docs/COMPONENTS.md).
+# Operating-system code is not in these layers: it is Sub0Platform, the library below layer 0 (docs/architecture/components.md, docs/architecture/components.md).
 set(SUB0SQUAD_LAYER_NAMES kernel runtime domain harnesses agents orchestration presentation)
 set(LAYER0 build_id paths frame journal job_spec job_store progress event_channel host_guard harness)
 set(LAYER1 shim supervisor status mock_worker)

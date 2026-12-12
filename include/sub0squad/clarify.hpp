@@ -1,6 +1,6 @@
 #pragma once
 /// @file clarify.hpp
-/// The planning iteration (docs/BACKLOG.md "Getting started", docs/PROCESS_DESIGN.md section 15): before any work starts, the few questions whose
+/// The planning iteration (docs/architecture/process-design.md section 4): before any work starts, the few questions whose
 /// answers CHANGE THE OUTCOME are put to the owner through the inbox, once, with the current default as the first option, so "just go" is one answer.
 ///
 /// Pure rules over data. A request is looked at topic by topic (platform, executor, scope, engine, the bar for done, frontier), and each topic is settled

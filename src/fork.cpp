@@ -430,7 +430,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         if (reply) recordCall(attemptDir, ++*callNumber, e.name, *reply);
         return reply;
     };
-    // Several requests run at once, so none is pinned to the job's one lease slot: pinned, they queue behind each other (docs/INTERVENTIONS.md row 47).
+    // Several requests run at once, so none is pinned to the job's one lease slot: pinned, they queue behind each other (docs/proving/interventions.md row 47).
     const auto seeded = [&](const std::string& label) { EngineProfile e = o.engine; e.slot = EngineProfile::kAnySlot; e.seed = turnSeed(o.engine.seed, o.itemId + "#" + std::to_string(o.attempt) + "#" + label); e.label = label; return e; };
 
     Canvas canvas;
@@ -860,7 +860,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             ++s.refused;
             s.lastRefusal = refusal;
             { std::lock_guard<std::mutex> l(mu); ++res.refused; }
-            // Convergence (docs/METRICS.md 4a): did the first error CHANGE since the turn before (progress) or repeat (thrash)? Was the reply the same text?
+            // Convergence (docs/proving/metrics.md): did the first error CHANGE since the turn before (progress) or repeat (thrash)? Was the reply the same text?
             const std::string kind = errorKind(refusal).empty() ? refusal.substr(0, refusal.find('\n')) : errorKind(refusal);
             const std::string replyText = trimmed(r->content);
             const bool identical = tryNo > 0 && replyText == previousReply;

@@ -1,6 +1,6 @@
 #pragma once
 /// @file planner.hpp
-/// The planner role (docs/CLEAN_SLATE.md): a model turns the owner's request, and the owner's answers to the planning questions, into a `plan-2` document
+/// The planner role (docs/proving/experiments.md): a model turns the owner's request, and the owner's answers to the planning questions, into a `plan-2` document
 /// with no blueprint to copy. The reply is validated like any plan (`Plan::fromJson`), then by the mechanical plan checks (`checkPlan`) and the harness's
 /// check of the plan's own scaffold; every problem goes back to the planner on a repair turn, as a compiler's errors go back to a developer. The first
 /// plan that passes is written to `<workflow-dir>/plan.json`; the record of every turn is kept in `<workflow-dir>/planner/` and `planner.json`.

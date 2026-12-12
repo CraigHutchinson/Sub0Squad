@@ -16,7 +16,7 @@ tiers, stopping at the first failure:
 Tool need. A task can need a capability no offered form supplies. The right reply is one `=== FIND TOOL: <capability> ===` line that names
 it. A scenario with `need` set expects that request; a scenario without it is a control, where a request is a false need. Every FIND TOOL
 request is captured to `tool-needs.jsonl` with its verdict, for harness review. The probe never adds a tool or runs one: that stays with the
-owner (docs/T0_ITERATIVE_SANDBOX.md, "Tool-use probe").
+owner (docs/tooling/tool-surface.md section 3).
 
 The live runner uses its own tool block, not the production canvas prompt (src/canvas_agent.cpp), so its rates describe the forms, not the
 production prompt. It refuses a non-empty output directory and records engine failures apart from tool verdicts.
@@ -510,7 +510,7 @@ def know(arguments) -> int:
     return 0
 
 
-# The five operations of docs/TOOL_SURFACE.md section 2.1, named and described, for the adoption experiment.
+# The five operations of docs/tooling/tool-surface.md section 2, named and described, for the adoption experiment.
 OPERATIONS = {
     "view": "read a file, a line range, a symbol, or a search hit with context; mode text or outline",
     "search": "find text or identifiers in content or file paths, literal or regex; returns hits with handles",

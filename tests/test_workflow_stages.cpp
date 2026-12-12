@@ -1,4 +1,4 @@
-// The workflow engine on processes other than the standard one: other parameters, other stages, the same engine (docs/PROCESS_DESIGN.md section 13).
+// The workflow engine on processes other than the standard one: other parameters, other stages, the same engine (docs/architecture/process-design.md section 1).
 #include "workflow_sim.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include <sstream>
@@ -23,7 +23,7 @@
 int main()
 {
     sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
-    {   // Processes other than the standard one: the SAME engine, different parameters, different behaviour (docs/PROCESS_DESIGN.md). The goldens above hold the
+    {   // Processes other than the standard one: the SAME engine, different parameters, different behaviour (docs/architecture/process-design.md). The goldens above hold the
         // standard process to what the engine did before processes were data; these drive the others.
         using Outcome = std::pair<JobState, std::string>;
         const auto drive = [](Sim& s, const std::function<Outcome(const JobRecord&)>& outcome) {
@@ -165,7 +165,7 @@ int main()
             }
         }
     }
-    {   // Stages as data (docs/PROCESS_DESIGN.md section 13): processes whose STAGES differ from the standard one run on the same engine, which names no stage.
+    {   // Stages as data (docs/architecture/process-design.md section 1): processes whose STAGES differ from the standard one run on the same engine, which names no stage.
         using Outcome = std::pair<JobState, std::string>;
         const auto drive = [](Sim& s, const std::function<Outcome(const JobRecord&)>& outcome) {
             for (int guard = 0; guard < 60 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {

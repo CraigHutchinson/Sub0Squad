@@ -1,6 +1,6 @@
 // `optimize-job`: take ONE job in isolation (its inputs fixed: the accepted outputs of its dependencies) and spin on the input. Each prompt
 // treatment is tried for a number of rounds; every attempt goes through the same trusted gate (without publishing), and the report compares
-// pass rate, failing tests, tokens and time, so the input that works best on the current weak model is chosen from data (OPTIMIZATION.md (archived: docs/ARCHIVE.md)).
+// pass rate, failing tests, tokens and time, so the input that works best on the current weak model is chosen from data (OPTIMIZATION.md (archived: docs/archive.md)).
 #include "json_util.hpp"
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/harness_web.hpp"

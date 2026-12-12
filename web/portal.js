@@ -274,7 +274,7 @@ function planningHtml(){
   const mendBox=mends.length?'<details><summary><b>'+mends.length+'</b> mechanical mend'+plural(mends.length)+' <span class="mute">fixed without asking the model again</span></summary><div class="fl">'+mends.map(m=>'<div><span class="mute">'+(m.turn?'turn '+m.turn:'supplied')+'</span> '+esc(m.text)+'</div>').join('')+'</div></details>':'';
   const lintBox=(rec&&rec.lint)?'<details><summary>plan-lint: how well the plan keeps the slots busy</summary><pre class="viewer" style="max-height:30vh">'+esc(rec.lint)+'</pre></details>':'';
   const slotsNote=(rec&&rec.slots)?'planned for '+rec.slots+' slots; ':'';
-  return ('<b>Planning</b> '+(status[0]?'<span class="pill '+status[1]+'">'+esc(status[0])+'</span>':'')+' <span class="mute">the layers before any item: '+slotsNote+'one reply, then edits to it (docs/PLAN_FORMAT.md)</span><div style="margin:6px 0">'+head+'</div>'+retry+table+mendBox+lintBox);
+  return ('<b>Planning</b> '+(status[0]?'<span class="pill '+status[1]+'">'+esc(status[0])+'</span>':'')+' <span class="mute">the layers before any item: '+slotsNote+'one reply, then edits to it (docs/architecture/process-design.md)</span><div style="margin:6px 0">'+head+'</div>'+retry+table+mendBox+lintBox);
 }
 function renderPlanning(){
   const card=$('planning');if(!card||!currentWf()||frozen())return;

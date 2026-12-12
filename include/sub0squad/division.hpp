@@ -1,6 +1,6 @@
 #pragma once
 /// @file division.hpp
-/// Harness-side completion of a division written by a small model (WORK_GRAPH.md section 22 (archived: docs/ARCHIVE.md)).
+/// Harness-side completion of a division written by a small model (WORK_GRAPH.md section 22 (archived: docs/archive.md)).
 
 #include "sub0squad/plan.hpp"
 

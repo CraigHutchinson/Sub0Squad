@@ -364,7 +364,7 @@ int main()
             else { bool failed = false; for (const auto& a : acts) if (a.kind == WorkflowAction::Kind::finish && a.finalState == WorkflowState::failed) failed = true; CHECK(failed); }
         }
     }
-    {   // Scenarios driven to their end by EXIT CODES, which the hand-driven ones above never produced (docs/PROCESS_DESIGN.md 1.5: a near pass, a repeated
+    {   // Scenarios driven to their end by EXIT CODES, which the hand-driven ones above never produced (docs/architecture/process-design.md section 3: a near pass, a repeated
         // failure, an oversize verdict, an interface gap): each ladder rung is reached the way the gate and the agent reach it, and every pass is traced.
         using Outcome = std::pair<JobState, std::string>;
         const auto drive = [](Sim& s, const std::function<Outcome(const JobRecord&)>& outcome) {

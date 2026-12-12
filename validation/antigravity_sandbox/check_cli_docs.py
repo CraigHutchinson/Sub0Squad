@@ -35,6 +35,15 @@ HEADING_RE = re.compile(r"^#{1,6}\s+(.*)$")
 STRCMP_CMD_RE = re.compile(r'std::strcmp\s*\(\s*argv\[1\]\s*,\s*"([^"]+)"\s*\)\s*==\s*0')
 RUN_COVERAGE_RE = re.compile(r'std::strcmp\s*\(\s*argv\[2\]\s*,\s*"coverage"\s*\)\s*==\s*0')
 SESSION_BRIEF_MAX_BYTES = 6500
+# Pre-consolidation flat citations (docs/<UPPERCASE>.md) are stale in this repo:
+# live docs live in docs/<folder>/<kebab-case>.md (rename map in docs/archive.md).
+# A citation is still legitimate when the file exists here (docs/README.md),
+# when it is a permalink to a retired version, or when it is explicitly
+# qualified with the owning repository (e.g. "Sub0Canvas docs/CANVAS.md").
+STALE_CITATION_RE = re.compile(r"docs/[A-Z][A-Z0-9_-]*\.md")
+PERMALINK_RE = re.compile(r"github\.com/[\w.-]+/[\w.-]+/blob/[\w.-]+/$")
+QUALIFIER_RE = re.compile(r"(?:Sub0Canvas|Sub0Platform|CraigHutchinson/\.github)[\s`]*$")
+SKIP_DIRS = {".git", "__pycache__", "node_modules", ".cache"}
 
 
 def _extract_subcommands(cpp_text: str) -> list[str]:
@@ -145,6 +154,32 @@ def _check_doc_hygiene() -> list[str]:
     return issues
 
 
+def _check_stale_citations() -> list[str]:
+    stale: list[str] = []
+    for path in sorted(REPO_ROOT.rglob("*")):
+        if not path.is_file() or SKIP_DIRS.intersection(path.parts):
+            continue
+        if any(part.startswith("build") for part in path.relative_to(REPO_ROOT).parts[:-1]):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for m in STALE_CITATION_RE.finditer(line):
+                if (REPO_ROOT / m.group()).is_file():
+                    continue
+                before = line[: m.start()]
+                if PERMALINK_RE.search(before) or QUALIFIER_RE.search(before):
+                    continue
+                stale.append(
+                    f"{path.relative_to(REPO_ROOT)}:{lineno}: stale pre-consolidation "
+                    f"citation {m.group()} (see rename map in docs/archive.md; "
+                    "qualify with the owning repo if it is not this repo's doc)"
+                )
+    return stale
+
+
 def main() -> int:
     errors: list[str] = []
 
@@ -167,6 +202,7 @@ def main() -> int:
     broken_links = _check_markdown_links()
     errors.extend(broken_links)
     errors.extend(_check_doc_hygiene())
+    errors.extend(_check_stale_citations())
 
     if errors:
         for err in errors:
@@ -175,7 +211,7 @@ def main() -> int:
 
     print(
         f"CLI DOCS OK: {len(commands)} subcommands verified in docs/tooling/cli-reference.md, "
-        "0 broken links/anchors, all docs indexed & sized."
+        "0 broken links/anchors, all docs indexed & sized, 0 stale doc citations."
     )
     return 0
 

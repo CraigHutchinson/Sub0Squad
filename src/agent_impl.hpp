@@ -72,7 +72,7 @@ struct AttemptContext
     std::chrono::steady_clock::time_point began;
 };
 
-/// The canvas turn loop (docs/CANVAS.md slice 0; canvas_agent.cpp): replies are transactions against a revisioned document, the harness precheck gates
+/// The canvas turn loop (docs/architecture/canvas.md slice 0; canvas_agent.cpp): replies are transactions against a revisioned document, the harness precheck gates
 /// each commit, the conversation is rebuilt each turn from the card and a folded view of the current revision. Same exit codes as the classic loop.
 [[nodiscard]] int runCanvasAttempt(const AttemptContext& a);
 /// The harness's cheapest check over the canvas's current files: "" when they pass (or the harness has no precheck).

@@ -1,4 +1,4 @@
-// End-to-end gates (M1_PLAN.md (archived: docs/ARCHIVE.md)): cancel leaves no child; a dead supervisor is `lost`, never `running`; a daemon crash leaves
+// End-to-end gates (M1_PLAN.md (archived: docs/archive.md)): cancel leaves no child; a dead supervisor is `lost`, never `running`; a daemon crash leaves
 // jobs running and the next daemon adopts them; status reports progress without parsing logs. Then the daemon's edges: a hung daemon is a clear
 // error within the reply timeout, --exit-with ends a daemon with the process it serves, and a deep home's moved socket name is removed or cleared.
 #include "e2e.hpp"
@@ -181,7 +181,7 @@ int main(int argc, char** argv)
         const std::string free = sq.submitWorker("lzfree", {"--steps", "2", "--step-ms", "50"});
         CHECK(sq.waitState(free, "succeeded"));  // finished while the leased jobs still queue or run
         // Count from ONE snapshot of all jobs per tick. Asking for each job in turn is not a snapshot: a holder can finish and the next start between two
-        // questions, so three looked "running" at once (or, on a loaded host, the two were never seen together): docs/INTERVENTIONS.md row 22.
+        // questions, so three looked "running" at once (or, on a loaded host, the two were never seen together): docs/proving/interventions.md row 22.
         int peak = 0;
         for (int tick = 0; tick < 400; ++tick) {
             const std::string snap = sq.cli({"status", "--json"}).out;

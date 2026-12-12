@@ -1,6 +1,6 @@
 #pragma once
 /// @file blocks.hpp
-/// Block proving grounds (docs/BLOCK_PROVING_GROUNDS.md): the isolated base concepts the whole is built from, each with a fixture, a trusted judge and a
+/// Block proving grounds (docs/proving/block-proving-grounds.md): the isolated base concepts the whole is built from, each with a fixture, a trusted judge and a
 /// number. This unit holds the proving grounds that need NO model (reply formats, canvas transactions, the parallel-sections harness on a slot-model
 /// engine) and the `block` command, which reports which blocks are proven on this build and archives the table next to the scenario results.
 

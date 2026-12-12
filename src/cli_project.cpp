@@ -316,7 +316,7 @@ int cmdDo(const RuntimePaths& paths, int argc, char** argv)
     WorkflowSpec spec;
     if (int rc = parseWorkflowFlags(argc, argv, 1, spec)) return rc;
     const TriageResult t = triage(text);
-    // A real-model run plans from the request alone (docs/CLEAN_SLATE.md): no blueprint, the `planned` process, unless the owner asks for a blueprint
+    // A real-model run plans from the request alone (docs/proving/experiments.md): no blueprint, the `planned` process, unless the owner asks for a blueprint
     // (`--blueprint`, a machinery test) or names a process of their own.
     const bool modelPlans = spec.agent == "llm" && !spec.useBlueprint && spec.process.name == "standard";
     if (modelPlans) spec.process = plannedProcess();
