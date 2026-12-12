@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a model tier above tier 0, only on a build whose tier 0 gate passed on the same engine (docs/BLOCK_PROVING_GROUNDS.md, "Model tiers and the tier 0 gate").
+# Run a model tier above tier 0, only on a build whose tier 0 gate passed on the same engine (docs/proving/block-proving-grounds.md, "Model tiers and the tier 0 gate").
 #   validation/tiers/run_tier.sh <repo> <tier: 1|2> <engine spec> [--force "why"]
 # TIER_WAIT_SECONDS waits, writes the run report and stops its daemon. TIER_OUT selects a fresh run directory.
 #     tier 1: one worker builds the whole calculator on the canvas (validation/tiers/t1-plan.json, process "single": no division, no forked sections)

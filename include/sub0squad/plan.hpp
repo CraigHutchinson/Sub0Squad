@@ -1,6 +1,6 @@
 #pragma once
 /// @file plan.hpp
-/// `plan-1`: the data a planner produces. A plan is validated as data and never executed on trust (DESIGN.md section 6 (archived: docs/ARCHIVE.md)).
+/// `plan-1`: the data a planner produces. A plan is validated as data and never executed on trust (DESIGN.md section 6 (archived: docs/archive.md)).
 
 #include <expected>
 #include <string>
@@ -9,7 +9,7 @@
 
 namespace sub0squad {
 
-/// The whole input of one small item (SQUAD_UX_AND_HARNESS.md section 3 (archived: docs/ARCHIVE.md)).
+/// The whole input of one small item (SQUAD_UX_AND_HARNESS.md section 3 (archived: docs/archive.md)).
 struct WorkCard
 {
     std::string context;                  ///< one or two sentences: why this item exists
@@ -18,7 +18,7 @@ struct WorkCard
     std::vector<std::string> include;     ///< files from accepted dependency outputs to inline (size capped)
     std::vector<std::string> notes;
     /// Worked examples of the contract, one per line (`2 + 3 * 4 = 14`): checkable facts the planner commits to, shown to the tester AND the developer
-    /// (docs/CLEAN_SLATE.md section 3). A real project's author can write them, which a reference implementation is not.
+    /// (docs/proving/experiments.md). A real project's author can write them, which a reference implementation is not.
     std::vector<std::string> examples;
     [[nodiscard]] int estimatedTokens() const;  ///< length/4 over every field
 };
@@ -50,7 +50,7 @@ struct WorkItem
 };
 
 /// A file the PLAN supplies to every workspace: the project's own interface (a header, the stubs of what developers will write). The harness keeps the
-/// build files and test helpers (CMakeLists.txt, tests/helpers/); the project's contract is the planner's to write (docs/CLEAN_SLATE.md).
+/// build files and test helpers (CMakeLists.txt, tests/helpers/); the project's contract is the planner's to write (docs/proving/experiments.md).
 struct PlanFile
 {
     std::string path, content;

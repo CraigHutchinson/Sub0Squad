@@ -1,6 +1,6 @@
 #pragma once
 /// @file engine.hpp
-/// Engine profiles and a blocking OpenAI-compatible chat client (DESIGN.md section 8 (archived: docs/ARCHIVE.md)). An engine is data: where it listens and
+/// Engine profiles and a blocking OpenAI-compatible chat client (DESIGN.md section 8 (archived: docs/archive.md)). An engine is data: where it listens and
 /// what it can do. Two kinds are used today and both speak the same protocol, which is the point of the seam:
 ///   - `external-server`: already running (for example the Ubuntu `qwen3-6` inference snap on 127.0.0.1:8342);
 ///   - `spawned-server`: started and torn down by the squad as a process job (llama.cpp `llama-server`).
@@ -33,7 +33,7 @@ struct EngineProfile
     /// Which server slot a request is pinned to. `kLeaseSlot` (the default): the slot of the job's lease (`SUB0SQUAD_LEASE_INDEX`), so the portal can
     /// attribute slot activity to a job. `kAnySlot`: not pinned; the server picks an idle slot (llama.cpp prefers the one whose cached prompt is most
     /// similar). A job that runs SEVERAL requests at once must use `kAnySlot`: pinned to its one lease slot they queue behind each other (run-v9: the
-    /// forked sections of one job all ran on one slot; docs/INTERVENTIONS.md row 47). A value >= 0 pins to that slot.
+    /// forked sections of one job all ran on one slot; docs/proving/interventions.md row 47). A value >= 0 pins to that slot.
     static constexpr int kLeaseSlot = -1, kAnySlot = -2;
     int slot = kLeaseSlot;
     /// What this request is for (a fork's section and try), written into its capture record only: not sent, not part of the profile's text form.
@@ -52,7 +52,7 @@ struct EngineProfile
     [[nodiscard]] int effectiveTopK() const { return topK >= 0 ? topK : 20; }
 
     /// Whether prompts sent to this engine leave the machine: `offmachine=1`, or an endpoint whose host is not loopback (127.0.0.1, localhost, ::1). A submit that
-    /// names such an engine is refused unless the owner passes `--allow-off-machine` (docs/STATUS.md 6: nothing leaves the machine by default).
+    /// names such an engine is refused unless the owner passes `--allow-off-machine` (docs/core/status.md section 5: nothing leaves the machine by default).
     [[nodiscard]] bool leavesMachine() const;
 
     [[nodiscard]] std::string toJson() const;
@@ -75,7 +75,7 @@ struct ChatResult
 struct ChatMessage { std::string role, content; };
 /// Receives the text of a streaming completion as it is generated: the answer's new characters and the reasoning's new characters (either may be empty).
 using DeltaSink = std::function<void(std::string_view content, std::string_view reasoning)>;
-/// Asked after every piece of a streaming completion whether to CANCEL the request (docs/INTERVENTIONS.md row 34, early abort): it sees the answer so
+/// Asked after every piece of a streaming completion whether to CANCEL the request (docs/proving/interventions.md row 34, early abort): it sees the answer so
 /// far and returns true to close the connection, which stops the server generating. The result then has `finishReason` "aborted" and the text so far.
 /// It is asked whenever the reply grows, reasoning included; a guard that judges the reasoning keeps its own count through the `DeltaSink`.
 using StreamGuard = std::function<bool(const std::string& contentSoFar)>;

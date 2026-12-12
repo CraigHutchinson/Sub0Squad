@@ -1,4 +1,4 @@
-// Architect jobs: the dedicated roles of the escalation ladder (OPTIMIZATION.md (archived: docs/ARCHIVE.md)). `decompose` asks the model to divide a failing work
+// Architect jobs: the dedicated roles of the escalation ladder (OPTIMIZATION.md (archived: docs/archive.md)). `decompose` asks the model to divide a failing work
 // item into smaller work packages (a plan-2 fragment); `rearchitect` rewrites the item's work card, shorter and focused on the failures; `answer` is the
 // planner answering what a tester asked for: it changes the card or declines with a reason.
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.

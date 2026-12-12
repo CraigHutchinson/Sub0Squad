@@ -658,7 +658,7 @@ const char* stateOf(const ItemView& v, const WorkflowRecord& wf)
     return v.accepted ? "accepted" : v.active ? "running" : (d && d->action == "fail") ? "failed" : "pending";
 }
 
-/// One stage as derived this pass. Nothing here is stored: it is a function of the workflow record and its jobs (docs/PROCESS_DESIGN.md 2.2), so a dispute
+/// One stage as derived this pass. Nothing here is stored: it is a function of the workflow record and its jobs (docs/architecture/process-design.md section 1), so a dispute
 /// that voids an accepted item re-opens the stage it belongs to and closes the ones that waited for it, with no bookkeeping to repair.
 struct StageView
 {
@@ -961,7 +961,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             for (const JobRecord* g : v.gates) if (g->exitJson.find("\"code\":8") != std::string::npos) { if (g->spec.attempt == n) ctx.unacceptedSection = true; else if (g->spec.attempt == n - 1) ctx.unacceptedBefore = true; }
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":6") != std::string::npos) ctx.interfaceGap = true;
             if (role == "agent" && latest->exitJson.find("\"code\":4") != std::string::npos) ctx.oversize = true;
-            if (wf.plan && !wf.plan->scaffold.empty() && !harnessWithBlueprint(wf.plan->task)) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/CLEAN_SLATE.md)
+            if (wf.plan && !wf.plan->scaffold.empty() && !harnessWithBlueprint(wf.plan->task)) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/proving/experiments.md)
             else if (const Harness* hs = wf.plan ? findHarness(wf.plan->harness) : nullptr; hs && hs->mockFile) { ctx.frontierHasReference = !v.item->files.empty(); for (const auto& f : v.item->files) if (hs->mockFile(f, false).empty()) ctx.frontierHasReference = false; }
             ctx.persona = v.item->persona;
             const LeafParams& leaf = itemsStageOf(wf).leaf;

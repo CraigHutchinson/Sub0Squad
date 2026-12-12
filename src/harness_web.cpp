@@ -485,7 +485,7 @@ await done(lines);
     }
     events::progress(3, 3, "integrated");
     // The deliverables manifest and the final report: what the run produced and how to open it. The web harness decides by rule (the page,
-    // the source tree, the report); other harnesses will have a reporter step decide (WORK_GRAPH.md section 12 (archived: docs/ARCHIVE.md)).
+    // the source tree, the report); other harnesses will have a reporter step decide (WORK_GRAPH.md section 12 (archived: docs/archive.md)).
     {
         std::vector<std::string> files;
         for (auto& e : fs::recursive_directory_iterator(project)) if (e.is_regular_file()) files.push_back(fs::relative(e.path(), project).generic_string());

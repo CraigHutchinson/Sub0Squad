@@ -1,4 +1,4 @@
-// The workflow engine's mend decisions (docs/PROCESS_DESIGN.md section 14): one mend and no rearchitect; twice, then the ladder; a mend with no model; disabled; ignored.
+// The workflow engine's mend decisions (docs/architecture/process-design.md section 3): one mend and no rearchitect; twice, then the ladder; a mend with no model; disabled; ignored.
 #include "workflow_sim.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include <sstream>

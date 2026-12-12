@@ -29,7 +29,7 @@ Implemented in `Sub0Canvas` first, consumed locally via `CPM_Sub0Canvas_SOURCE`:
 - **CG8–CG10:** viewer live-follow, generic layer rendering, deep links (CG8/CG9 superseded by [canvas-front-door.md](canvas-front-door.md); CG10 is FD13).
 - **CG11:** content-addressed text store with retention policy (keep vs reduce to id + length + tail).
 
-**Status against Sub0Canvas `a5e61d8` (2026-12-11, read from its docs and headers; Canvas does not use the CG labels, so check its `docs/INTEGRATION.md` and `docs/BACKLOG.md` before relying on a row):**
+**Status against Sub0Canvas `a5e61d8` (2026-12-11, read from its docs and headers; Canvas does not use the CG labels, so check `Sub0Canvas docs/INTEGRATION.md` and `Sub0Canvas docs/BACKLOG.md` before relying on a row):**
 
 | Gap | Status in Sub0Canvas |
 |---|---|

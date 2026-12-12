@@ -256,7 +256,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     bool barMet = minSpeedup <= 0;           // the whole job: no turn is started that cannot finish inside it
     const auto started = std::chrono::steady_clock::now();
     if (dir.empty() || request.empty()) { std::fprintf(stderr, "llm-planner: --workflow-dir and --request are required\n"); return 64; }
-    const std::string stance = arg(args, "stance", "baseline");   // stance.hpp: an arm of docs/EXPERIMENTS.md E1 for the planner
+    const std::string stance = arg(args, "stance", "baseline");   // stance.hpp: an arm of docs/proving/experiments.md E1 for the planner
     if (!isKnownStance(stance)) { std::fprintf(stderr, "llm-planner: --stance must be baseline or specialist\n"); return 64; }
     // A plan the owner supplied (`do --plan-file`): not re-planned. It still goes through the mends and the plan's checks, so a plan from any source is held to the same bar.
     if (fs::exists(dir / "plan.supplied")) {
@@ -296,7 +296,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     std::string answers = slurp(dir / "brief.json");
     std::string user = "Request: " + request + "\n";
     if (!answers.empty()) user += "\nThe owner's answers to the planning questions (settled; follow them):\n" + answers + "\n";
-    // Two disciplines, two steps (docs/CLEAN_SLATE.md section 8): the planning lead writes the plan in PROSE, a formatter turns the prose into the plan form. The
+    // Two disciplines, two steps (docs/proving/experiments.md): the planning lead writes the plan in PROSE, a formatter turns the prose into the plan form. The
     // prose is kept on disk (planner/prose.md): it is the layer a formatting or a building problem is raised to.
     std::string prose;
     if (std::find(args.begin(), args.end(), "--prose") != args.end()) {
@@ -362,7 +362,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         writeFile(dir / "planner" / "conversation.md", conversation);
     };
 
-    // The plan as a DOCUMENT (docs/BACKLOG.md "Repairs as edits"): once a first reply exists, a repair is a few edits to it, not a second plan. The document is
+    // The plan as a DOCUMENT (docs/core/backlog.md): once a first reply exists, a repair is a few edits to it, not a second plan. The document is
     // `plan.json` laid out one field per line (so a line number names a place) plus one file per scaffold file. The model is shown the numbered document and the
     // problems, and answers with EDIT transactions; nothing it got right is rewritten, and no history is carried (the conversation is rebuilt from the document).
     std::map<std::string, std::string> doc;

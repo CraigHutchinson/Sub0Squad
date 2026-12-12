@@ -1,7 +1,7 @@
 """Tier 0 plans for the C++ calculator: small, seeded tasks that each isolate one kind of work a canvas worker must do, before tier 1 (the whole program).
 
     python validation/tiers/make_t0.py <repo> [case ...]      (no case: all)  ->  out/runs/t0/<case>/plan.json
-    python validation/tiers/make_t0.py <repo> --list [smoke | rewrite | tree]      (tree: the case tree by layer, docs/T0_LAYERS.md)
+    python validation/tiers/make_t0.py <repo> --list [smoke | rewrite | tree]      (tree: the case tree by layer, docs/proving/block-proving-grounds.md)
 
 Every case seeds the reference implementation (validation/reference/calculator-cpp) with a defect, a stub or a missing part, and gives the reference
 tests as the owner's (`given`) tests. The cases are built on validation/tiers/t1-plan.json (the tier 1 plan). `--check <case> <dir>` writes the seeded
@@ -346,7 +346,7 @@ SETS = {"smoke": SMOKE, "rewrite": ["write-engine", "add-functions", "replace-fu
         "failure-modes": ["build-definition-conflict", "runtime-call-cycle", "factorial-finite-boundary"]}
 GATE = [n for n in CASES if not CASES[n].get("diagnostic")]
 
-# The case tree (docs/T0_LAYERS.md, step 1 of its migration: data only, no plan, key or gate changes). A case's children are the base requirements that
+# The case tree (docs/proving/block-proving-grounds.md, step 1 of its migration: data only, no plan, key or gate changes). A case's children are the base requirements that
 # explain it: when it fails, they localise the cause (the hand decomposition of wrong-approach on 2026-11-18 is the first branch). The layer is derived: 0 for
 # a leaf, else 1 + its highest child. The composites the design proposes (edit-mix, build-mix, files-mix, skeleton-fill) are backlog.
 REQUIRES = {

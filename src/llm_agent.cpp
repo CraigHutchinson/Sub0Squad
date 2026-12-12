@@ -43,7 +43,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     const int repairTurns = std::max(0, std::atoi(arg(args, "repair-turns", "0").c_str()));  // extra turns after the first: run the tests, feed failures back, repeat
     const long sizeBudget = std::atol(arg(args, "size-budget", "0").c_str());  // plan phase: above this estimate an item with tests is handed back to be divided
     const std::string treatment = arg(args, "treatment", "baseline");  // baseline | index | planfirst (the card's shape)
-    const std::string stance = arg(args, "stance", "baseline");        // baseline | specialist (who the worker is told it is: stance.hpp, docs/EXPERIMENTS.md E1)
+    const std::string stance = arg(args, "stance", "baseline");        // baseline | specialist (who the worker is told it is: stance.hpp, docs/proving/experiments.md E1)
     if (!isKnownStance(stance)) { std::fprintf(stderr, "llm-agent: --stance must be baseline or specialist\n"); return 64; }
     bool strategyThink = false;  // the manager's strategy for this item (written by the daemon): reasoning on and a bigger budget
     { std::ifstream sf(fs::path(arg(args, "workflow-dir")) / "items" / arg(args, "item") / "strategy.json"); std::stringstream sss; sss << sf.rdbuf(); strategyThink = sss.str().find("\"think\":true") != std::string::npos; }
@@ -148,7 +148,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     }
     const std::string executor = arg(args, "executor", "session");
     if (executor != "session" && executor != "canvas") { std::fprintf(stderr, "llm-agent: --executor must be session or canvas (forked sections are the llm-fork command)\n"); return 64; }
-    if (executor == "canvas") {   // docs/CANVAS.md slice 0: the attempt runs on a revisioned canvas
+    if (executor == "canvas") {   // docs/architecture/canvas.md slice 0: the attempt runs on a revisioned canvas
         AttemptContext ctx;
         ctx.dir = dir; ctx.itemId = itemId; ctx.tier = tier; ctx.treatment = treatment; ctx.stance = stance;
         ctx.attempt = attempt; ctx.maxTokens = maxTokens; ctx.timeoutSec = timeoutSec; ctx.repairTurns = repairTurns;

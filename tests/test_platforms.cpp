@@ -1,4 +1,4 @@
-// The calculator on three platforms (PROVING_GROUND.md (archived: docs/ARCHIVE.md)): web, native C++ and Python share ONE contract. This test pins that down (the plans
+// The calculator on three platforms (PROVING_GROUND.md (archived: docs/archive.md)): web, native C++ and Python share ONE contract. This test pins that down (the plans
 // have the same shape), then runs the real toolchains without a model: correct files pass every gate and integrate, each injected defect fails its
 // own gate with feedback that names the failing test and the values, and a file that does not compile or parse is reported with its location.
 #include "check.hpp"
@@ -296,7 +296,7 @@ int main()
         CHECK(integrate("<!doctype html><title>os</title><script type=\"module\" src=\"src/missing.js\"></script>\n") != 0);   // loads a file nobody wrote
         CHECK(integrate("<!doctype html><title>stub</title>\n") != 0);                                                          // the harness's stub is not a page
     }
-    {   // An app-only project (hello world: src/main.cpp alone) configures and builds on the harness's scaffold (docs/BACKLOG.md, the proving ladder).
+    {   // An app-only project (hello world: src/main.cpp alone) configures and builds on the harness's scaffold (docs/core/backlog.md, the proving ladder).
         const std::filesystem::path ws = makeTempDir("app-only");
         writeScaffold(Plan{}, cppScaffold(), ws);
         put(ws / "src" / "main.cpp", "#include <cstdio>\nint main() { std::puts(\"hello\"); return 0; }\n");

@@ -1,7 +1,7 @@
 #pragma once
 /// @file host_guard.hpp
 /// Explicit resource guards (the host facts come from sub0platform/host.hpp): free memory and free disk are checked BEFORE work is admitted, so a model load or a
-/// download refuses with a clear message instead of thrashing the host. This is the M1 stand-in for the arbiter's memory budget (DESIGN.md section 5 (archived: docs/ARCHIVE.md)).
+/// download refuses with a clear message instead of thrashing the host. This is the M1 stand-in for the arbiter's memory budget (DESIGN.md section 5 (archived: docs/archive.md)).
 
 #include <cstdint>
 #include <expected>

@@ -1,6 +1,6 @@
 #pragma once
 /// @file policy.hpp
-/// The decision seam (DESIGN.md section 16 (archived: docs/ARCHIVE.md)): given what is known about an item that just failed, answer retry, escalate or
+/// The decision seam (DESIGN.md section 16 (archived: docs/archive.md)): given what is known about an item that just failed, answer retry, escalate or
 /// fail, with reasons and the inputs used so the decision can be audited and replayed offline against a different policy.
 
 #include <set>
@@ -26,7 +26,7 @@ struct DecisionContext
     FrontierMode frontier = FrontierMode::stub;
     int maxLocalAttempts = 2;
     int maxFrontierAttempts = 1;
-    // The escalation ladder (OPTIMIZATION.md (archived: docs/ARCHIVE.md)): what has been tried for this item, and where it sits in the plan.
+    // The escalation ladder (OPTIMIZATION.md (archived: docs/archive.md)): what has been tried for this item, and where it sits in the plan.
     int depth = 0;                 ///< division depth of the item (dots in its id)
     int totalAttempts = 0;         ///< every attempt-like job so far: agent, decompose and rearchitect all count
     int maxTotalAttempts = 10;   // 8 plus the near-pass repair allowance, so repairs never starve the final escalation
@@ -54,8 +54,8 @@ struct DecisionContext
     bool testsNeverFailed = false;
     int maxDepth = 2;
     /// Whose work it is. Only a DEVELOPER's item is ever divided: a tester writes one test file, and an architect asked to divide it invents
-    /// implementation work (docs/INTERVENTIONS.md row 44).
-    /// The rungs of the ladder this workflow's PROCESS has (docs/PROCESS_DESIGN.md): a rung it lacks is skipped, and the ladder goes on to the next one. The
+    /// implementation work (docs/proving/interventions.md row 44).
+    /// The rungs of the ladder this workflow's PROCESS has (docs/architecture/process-design.md): a rung it lacks is skipped, and the ladder goes on to the next one. The
     /// recorded decision lists the rungs the process lacks (`processLacks`, only when there are any), so it can be explained from its own inputs.
     bool allowDecompose = true, allowSections = true, allowReviseTests = true, allowRearchitect = true, allowEscalate = true, allowThinkFirst = true;
     std::string persona = "developer";

@@ -1,6 +1,6 @@
 #pragma once
 /// @file throughput.hpp
-/// Throughput by default (docs/BLOCK_PROVING_GROUNDS.md, principle 2): work that divides into independent sections is generated in parallel up to the
+/// Throughput by default (docs/proving/block-proving-grounds.md, principle 2): work that divides into independent sections is generated in parallel up to the
 /// idle slots; a sequential path needs a stated reason; under memory pressure forks are the first thing shed. This unit holds the rule as a pure function,
 /// the model of an engine's slots (single-stream decode speed and how aggregate decode scales with concurrent sequences), a deterministic simulation of a
 /// set of sections on that engine, and the metrics of the parallel-sections proving ground (block 6): speed-up, utilisation, coordination cost.

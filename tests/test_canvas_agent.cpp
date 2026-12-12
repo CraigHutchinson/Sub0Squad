@@ -1,4 +1,4 @@
-// Canvas slice 0 (docs/CANVAS.md) and turn control (docs/INTERVENTIONS.md rows 34 to 36), end to end with recorded replies: the worker agent in canvas mode
+// Canvas slice 0 (docs/architecture/canvas.md) and turn control (docs/proving/interventions.md rows 34 to 36), end to end with recorded replies: the worker agent in canvas mode
 // against a fake streaming engine and the real Python gate. No model. Each block is one behaviour the design promises:
 // a reply is a transaction; the cheap check gates the commit; the conversation never carries files; a worse revision is undone; reads are bounded and a
 // path-only read gives the outline; a runaway reply is cancelled while it streams; a cut-off edit is continued by appending with the overlap trimmed.
@@ -754,7 +754,7 @@ int main()
         const std::string view = agent::draftView("tests/more.test.cpp", tests, gate, 2500);
         CHECK(view.find("lines folded") != std::string::npos && view.find("CHECK_EQ(f(13), 0);") != std::string::npos && view.find("CHECK_EQ(f(12), 0);") == std::string::npos);
     }
-    {   // The issues layer (docs/LAYERED_DOCUMENT.md): a failing commit's verdict is shown as a numbered summary, each issue with the function it is likely
+    {   // The issues layer (Sub0Canvas docs/LAYERED_DOCUMENT.md): a failing commit's verdict is shown as a numbered summary, each issue with the function it is likely
         // in; `=== READ: ISSUE n ===` answers with that issue in full and its function's current lines (no turn used); the layers are written per turn
         // for a viewer. With SUB0SQUAD_ISSUE_LAYER=0 the same verdict is the gate's text as before.
         const auto setLayer = [](const char* v) {
