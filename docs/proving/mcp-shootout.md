@@ -1,6 +1,6 @@
 # Sub0Canvas MCP & Multi-Agent Shootout Evidence
 
-**Baseline vs. Current** metrics, visual plots, and compatibility matrix comparing Sub0Canvas folded/section-edit views against standard whole-file reading/editing across concurrent multi-agent sandboxes.
+**Baseline vs. Current** metrics and compatibility matrix comparing Sub0Canvas folded/section-edit views against standard whole-file reading/editing across concurrent multi-agent sandboxes.
 
 - **Historical rounds (`R0`–`R5`, `M1`–`M6`) & full failure analysis (`F01`–`F18`):** [mcp-shootout-history.md](mcp-shootout-history.md)
 - **Active follow-ups:** [../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md) and [../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md)
@@ -16,7 +16,6 @@
   python3 validation/antigravity_sandbox/shootout.py replay [--filter TAG]     # 16/16 failure=>pass vectors against sub0canvas_mcp.py (0.6.2)
   python3 validation/antigravity_sandbox/shootout.py report                    # failure catalogue summary (F01-F18)
   python3 validation/antigravity_sandbox/shootout.py summary --format current  # regenerate Baseline vs Current tables below
-  python3 validation/antigravity_sandbox/shootout.py charts --format current   # regenerate Baseline vs Current Mermaid charts below
   python3 validation/antigravity_sandbox/shootout.py summary --format history  # regenerate historical progression in mcp-shootout-history.md
   python3 validation/antigravity_sandbox/shootout.py charts --format history   # regenerate historical charts in mcp-shootout-history.md
   ```
@@ -34,9 +33,7 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 
 ## Key Findings, Bias Audit & Live Failure Summary
 
-1. **Lower Turn-1 & Peak Context:** Dropping write-tool schemas cuts Turn-1 context by ~1,050 tokens (`4,819–4,886` Canvas vs `5,889–5,904` Control). On the 43-line Scenario 1 fixture, hardened Canvas arms save **10%–18% prompt tokens** and **14%–17% peak context** with byte-identical outputs across multi-file and single-file layouts.
-2. **Scaling & Neutral-Prompt Proof (Scenario 2 — Inventory & Order Ledger):** With zero prompt hints (`neutral-control` vs `neutral-canvas`) across an ~8.3 KB spec and ~160+ LOC `ledger.py`, Canvas delivered **0/19 tool failures** and **-41.7% / -50.6% total prompt tokens** (`M1` reached **-56.9%**), while Control-B Worker 3 neared the 16k cap (`14,329` peak context).
-3. **Live `0.6.2` View Parity & Open Failure Triage:** Reloaded live Antigravity MCP (`0.6.2`: `isolated: true` + `returnFold: false` default) brought clean `W2` single-file vs multi-file parity within **14 peak tokens** (`8,530` vs `8,516`, `4` turns each, `16/16` replay, `11/11` CTest). All `3` live `0.6.2` MCP tool errors in `M6` came from omitted `workspaceRoot` (`F03` -> `F18` abs-path retry against defaulted CWD), while `M6-A` missed `7/7` (`6/7`) on a non-MCP model formatting slip (`W3` literal `"\\n"` in `lines[]`); see full breakdown in [mcp-shootout-history.md](mcp-shootout-history.md#failure-analysis-f01f18-live-062-triage).
+Deltas the tables below do not show: dropping write-tool schemas cuts Turn-1 context by ~1,050 tokens, with byte-identical outputs across layouts; Scenario 2 used zero prompt hints (`neutral-control` vs `neutral-canvas`), Canvas had **0/19 tool failures**, and Control-B Worker 3 neared the 16k cap (`14,329`). In live `0.6.2` `M6`, all `3` MCP tool errors came from omitted `workspaceRoot` (`F03` -> `F18` abs-path retry against defaulted CWD) and `M6-A` missed `7/7` (`6/7`) on a non-MCP model formatting slip (`W3` literal `"\\n"` in `lines[]`); `16/16` replay, `11/11` CTest. Full breakdown: [mcp-shootout-history.md](mcp-shootout-history.md#failure-analysis-f01f18-live-062-triage).
 
 ## Baseline vs. Current Tables (`shootout.py summary --format current`)
 
@@ -78,24 +75,3 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 | `local-or-cloud-models` (`variable`) | `vscode-vsix` | `0.1.0-alpha.1 + 0.6.2` | S1-pipeline, S2-order-ledger | queued-follow-up | pending | pending | Run S1/S2 via Sub0Canvas VS Code VSIX extension to test non-Antigravity local and cloud IDE runners. |
 | `local-9b-14b-small` (`local-9b-14b`) | `sub0squad-native-harness` | `native-bridge / 0.6.2+` | S1-pipeline | queued-follow-up | pending | pending | Measure minimum viable local model size/version before schema-alias or indentation failures rise. |
 | `multi-model-suite` (`cloud + local`) | `antigravity-mcp + vscode-vsix + sub0squad` | `0.6.2+` | S3+ (multi-module) | queued-follow-up | pending | pending | Larger multi-module projects where Control exceeds 16k ctx and Canvas zoom/claims are load-bearing. |
-
-## Visual Shootout Charts (`shootout.py charts --format current`)
-
-*(Historical `R0`–`R5` and `M1`–`M6` progression charts: [mcp-shootout-history.md](mcp-shootout-history.md#historical-progression-charts-shootoutpy-charts---format-history).)*
-
-```mermaid
-xychart-beta
-    title "Scenario 2 Total Prompt Tokens (k, 3 x gemini-3.5-flash-lite)"
-    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]
-    y-axis "Prompt Tokens (k)" 0 --> 200
-    bar [123.8, 195.7, 72.1, 96.7]
-```
-
-```mermaid
-xychart-beta
-    title "Scenario 2 Peak Context vs 16k Cap (k: bars = Peak, line = 16k Cap)"
-    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]
-    y-axis "Peak Context (k)" 0 --> 18
-    bar [10.5, 14.3, 7.1, 11.3]
-    line [16.0, 16.0, 16.0, 16.0]
-```

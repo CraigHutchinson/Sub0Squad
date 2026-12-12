@@ -7,7 +7,7 @@ Design for measuring quality, efficiency, and concurrency (mostly unbuilt; raw f
 - **Optimize product quality per token**, not wall clock. Fork exists for focus and throughput.
 - **Count at source and reconcile** with engine counters within 2%.
 - **Independent oracle:** judge deliverables outside the harness.
-- **Paired non-overlapping 95% Wilson intervals** for every A/B; every metric must drive a decision.
+- **Statistical bar** for every A/B: [experiments.md](experiments.md#1-method-rules); every metric must drive a decision.
 
 ## 2. Engine Tick Model (Load-Independent Clock)
 

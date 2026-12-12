@@ -8,7 +8,7 @@ Method, tools, failure taxonomy, and the experiment queue. Historical Nov 2026 r
 - **One variable per comparison:** same seeds, pinned binary, same engine profile.
 - **Smallest proof first:** `block run`/`ctest` → `replay`/`scenario run` → single project → 20-seed campaign.
 - **Prompt discipline:** inspect/diff actual rendered system messages; use neutral examples; make ≥3 distinct paired iterations (not 3 seeds/retries) on promising prompt changes.
-- **Statistical bar:** non-overlapping 95% Wilson intervals (`scenario compare`); cost measured in tokens + engine ticks, not wall time.
+- **Statistical bar (the one home for this rule):** paired comparisons reuse identical trial seeds across arms and require non-overlapping 95% Wilson intervals (`scenario compare`); cost measured in tokens + engine ticks, not wall time. Other documents link here instead of restating it.
 - **Safety:** new behaviour stays off by default until A/B-proven; archive runs with `sub0squad archive --label NAME`.
 
 ## 2. Active Tools & Campaign Driver

@@ -1,6 +1,6 @@
 # Follow-up Session: Traceability Before F1
 
-Status: partially done (`T0`–`T4`, `T9`, and partial `T8` built 2026-12-02; remaining items below). Policy (owner, 2026-12-02): capture is **on by default**, with lifetime-scoped cleanup.
+Status: partially done; remaining items below (built items are in `git log`). Policy (owner, 2026-12-02): capture is **on by default**, with lifetime-scoped cleanup.
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Follow-up Session: Folded API Docs and Small-Model Tool-Calling Validation
 
-Status: in progress (2026-12-11 — Antigravity plugin `0.5.3`, single/multi-agent sandbox parity, `3 × gemini-3.5-flash-lite` S1/S2 shootouts, failure catalogue `sub0squad-mcp-failure-catalogue-2`, and Open VSX alpha extension scaffold complete; **cross-runner VSIX and port-8092 local-model runs queued**). Backlog: [../core/backlog.md](../core/backlog.md). Evidence, tables, and charts: [../proving/mcp-shootout.md](../proving/mcp-shootout.md). Related: [../tooling/cli-card.md](../tooling/cli-card.md), [../tooling/cli-reference.md](../tooling/cli-reference.md), [../tooling/tool-surface.md](../tooling/tool-surface.md), [unified-workflow.md](unified-workflow.md), [many-writers-after-backbone.md](many-writers-after-backbone.md).
+Status: in progress — **cross-runner VSIX and port-8092 local-model runs queued** (landed work is in `git log` and the shootout evidence). Backlog: [../core/backlog.md](../core/backlog.md). Evidence and tables: [../proving/mcp-shootout.md](../proving/mcp-shootout.md). Related: [../tooling/cli-card.md](../tooling/cli-card.md), [../tooling/cli-reference.md](../tooling/cli-reference.md), [../tooling/tool-surface.md](../tooling/tool-surface.md), [unified-workflow.md](unified-workflow.md), [many-writers-after-backbone.md](many-writers-after-backbone.md).
 
 ## Goal
 
@@ -8,13 +8,6 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 - Physical multi-file layouts and virtual multi-section single-file layouts are **synonymous flat views** over the project.
 - **Sub0Canvas owns the concurrency, transaction, and claim layer** (currently per-file lock + `claims.json` in `Sub0Canvas/antigravity/bin/sub0canvas_mcp.py`, migrating onto C++ `DocumentEditor` / `ClaimPolicy` as the backbone lands).
 - Validate small-model tool calling across model sizes and IDE/CLI runners against this folded surface.
-
-## Landed So Far
-
-- **Antigravity MCP plugin (`Sub0Canvas/antigravity/`, `sub0canvas_canvas`):** `0.5.3` with per-section locking, active claims, `"file#target"` shorthand, batched `canvas_fold`, `lines[]` edits, parameter alias normalization, and `Class.method` auto-indent (`test_sub0canvas_mcp` passing).
-- **Codified release gates (`CMakeLists.txt`, `cmake/TestTiers.cmake`):** `test_cli_docs` (`smoke`: CLI parity + doc hygiene), `test_agent_sandbox`, and `test_agent_multi_sandbox` (Scenario 1, Scenario 2 `ledger_harness`, `shootout.py` replay/summary/charts).
-- **Empirically verified shootout (`gemini-3.5-flash-lite`):** documented with all tables, provenance, failure catalogue `F01`–`F13`, and Mermaid `xychart-beta` plots in [../proving/mcp-shootout.md](../proving/mcp-shootout.md) (`0/19` S2 Canvas fails, `-41.7%` / `-50.6%` prompt tokens vs Control).
-- **Open VSX Alpha package (`Sub0Canvas/vscode-extension/`):** `0.1.0-alpha.1` (`publisher: craighutchinson`, MIT, `test_openvsx_manifest` passing, publish guide in `Sub0Canvas/vscode-extension/PUBLISH_OPENVSX.md`).
 
 ## Open Steps
 
@@ -28,7 +21,7 @@ Treat the Sub0Squad harness as a **codified platform** whose API documentation a
 4. **Cross-runner & local-model follow-up (`vscode-vsix`, `sub0squad` native harness, port 8092):**
    - Refresh the live Antigravity MCP server to `0.5.3` and re-score `S1`/`S2` with `shootout.py ingest --update-catalogue`.
    - Run `S1`/`S2` via **Sub0Canvas VS Code VSIX** (`Sub0Canvas/vscode-extension/`) across non-Antigravity local and cloud runners.
-   - Run `S1`/`S2` via **`sub0squad` native harness** against **local 27B–35B Haiku-class** and **9B–14B** models (port 8092, unavailable on 2026-12-11 dev host) plus larger `S3+` multi-module scenarios; record paired seeds and 95% Wilson intervals in [../proving/experiments.md](../proving/experiments.md).
+   - Run `S1`/`S2` via **`sub0squad` native harness** against **local 27B–35B Haiku-class** and **9B–14B** models (port 8092, unavailable on 2026-12-11 dev host) plus larger `S3+` multi-module scenarios; record results under the statistical bar in [../proving/experiments.md](../proving/experiments.md#1-method-rules).
 
 ## Done Means
 
