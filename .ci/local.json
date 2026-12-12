@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Sub0Squad local checks (CraigHutchinson/.github docs/ci-strategy.md); source scripts/dev-env.sh, then run: python <.github repo>/tools/ci/local_ci.py --level quick|full. GCC only: the supported local toolchains are GCC on Linux and MinGW-w64 GCC on Windows (LLVM clang on Windows targets the MSVC runtime, which this project does not support); Linux Clang runs in the full CI tier.",
+  "description": "Sub0Squad local checks (CraigHutchinson/.github docs/ci-strategy.md); source scripts/dev-env.sh, then run: python <.github repo>/tools/ci/local_ci.py --level quick|full. This local attestation runs the GCC leg only (GCC on Linux, MinGW-w64 GCC on Windows). Linux clang is also a documented toolchain (docs/dev/dev-setup.md) and runs in the full CI tier, but not in this local check; LLVM clang on Windows targets the MSVC runtime, which this project does not support.",
   "levels": {
     "quick": {
       "steps": [
