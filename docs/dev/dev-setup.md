@@ -4,8 +4,8 @@ Toolchain: C++23 (`std::expected`), clang 21 or GCC 15 (Linux), MinGW-w64 UCRT `
 
 ## Dependencies & CPM
 
-- `cmake/dependencies.cmake` uses `CPMAddPackage`. During dev, Sub0 libraries follow `main` (`NO_CACHE` so new build dirs fetch latest); third-party libs (`simdjson`, Boost, CPM.cmake) stay pinned; releases pin tags.
-- **Local overrides:** `CPM_<Name>_SOURCE` overrides `GIT_TAG` for sibling checkouts (`Sub0Pipeline`, `Sub0Pub`, `Sub0Log`, `Sub0ECS`, `Sub0Math`, `Sub0Perf`, `Sub0MemPage`, `Sub0TieredCache`, `Sub0HexGrid`, `Sub0Physics`, `Sub0Platform`, `Sub0Canvas`). **Keep `CPM_Sub0Canvas_SOURCE` set** so Canvas fixes apply on next build without re-tagging.
+- `cmake/dependencies.cmake` uses `CPMAddPackage`. During dev, Sub0 libraries follow `main` (`NO_CACHE` so new build dirs fetch latest); of the third-party code only `simdjson` is pinned to an exact commit and CPM.cmake itself to a version + SHA-256 (`cmake/get_cpm.cmake`); Boost is not a dependency at all (the Boost.Beast migration in [../core/backlog.md](../core/backlog.md) is unbuilt), and `Version.cmake` follows its default branch like the Sub0 libraries; releases pin tags.
+- **Local overrides:** `CPM_<Name>_SOURCE` overrides `GIT_TAG` for sibling checkouts. The list `scripts/dev-env.sh` exports (`Sub0Pipeline`, `Sub0Pub`, `Sub0Log`, `Sub0ECS`, `Sub0Math`, `Sub0Perf`, `Sub0MemPage`, `Sub0TieredCache`, `Sub0HexGrid`, `Sub0Physics`, `Sub0Platform`, `Sub0Canvas`) is the family-wide dev-env set; this repo declares only `Sub0Pipeline`, `Sub0Pub`, `Sub0Perf`, `Sub0Platform` and `Sub0Canvas` (plus `simdjson` and `Version.cmake`), so the other overrides are inert here. **Keep `CPM_Sub0Canvas_SOURCE` set** so Canvas fixes apply on next build without re-tagging.
 - Linux: `. scripts/dev-env.sh` (sets `SUB0_GITHUB_DIR` to the parent folder, overridable via `SUB0_GITHUB_DIR_OVERRIDE`; or `~/.config/sub0/cpm-env.sh`) exports `CPM_*_SOURCE` and `CPM_SOURCE_CACHE=$HOME/.cache/CPM`. Windows: user env vars `CPM_SOURCE_CACHE=%USERPROFILE%\.cache\cpm` and `CPM_<Name>_SOURCE=<GitHub>\<Name>`.
 - Clean-CI configure (fetch `main` without local overrides):
   ```sh
@@ -48,7 +48,7 @@ Tests carry one tier (`smoke`/`full`) and one area label in `cmake/TestTiers.cma
 
 Presets (`CMakePresets.json`, dir `out/build/default`): `cmake --preset default`, `cmake --build --preset default`, `ctest --preset quick` (smoke) or `ctest --preset full`. Tests bind port `0` (`SUB0SQUAD_PORTAL_PORT=0`) and private temp `SUB0SQUAD_HOME`, set `SUB0SQUAD_EXIT_WITH` for leak-free teardown, and time out CLI→daemon calls after 30 s (`SUB0SQUAD_REPLY_TIMEOUT`).
 
-- **CI:** `ci.yml` runs smoke (Linux GCC 14) on pushes/PRs (skips docs-only). `ci-full.yml` runs full (Linux GCC 14 + Clang 19, Windows MinGW-w64 UCRT) on `v*`/`milestone/*` tags, `ci:full` PRs, weekly, or dispatch. PR labels: `ci:full`, `ci:local-verified`, `ci:release`, `ci:skip`; repo var `CI_MODE` (`off`/`smoke`).
+- **CI:** `ci.yml` runs smoke (Linux GCC 14) on pushes to `main` and on PRs; docs-only changes skip the push run only (PRs have no paths-ignore, so a docs-only PR still builds). `ci-full.yml` runs full (Linux GCC 14 + Clang 19, Windows MinGW-w64 UCRT) on `v*`/`milestone/*` tags, `ci:full` PRs, weekly, or dispatch. PR labels honoured by the workflows in this repo: `ci:full`, `ci:local-verified`, `ci:skip` (`ci:release` appears in no workflow here); repo var `CI_MODE` (`off`/`smoke`/`full`).
 - **Pre-push gate:** `git config core.hooksPath .githooks` scans for private repo names (`~/.config/kismo/private-names.txt`) and runs quick tier (skipped for docs-only). Verify the hook with `python ../CraigHutchinson.github/tools/ci/hook_check.py --repo .`. Local attestation: `python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick|full`.
 
 ## Local Engine & Running a Request

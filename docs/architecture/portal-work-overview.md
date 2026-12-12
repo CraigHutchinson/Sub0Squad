@@ -25,7 +25,7 @@ Registry keys (all paths relative to the registry file):
   2. *Verdict:* `pass`, `fail`, `incomplete`, `indeterminate`, `cancelled`
   3. *Freshness:* `live`, `stale`, `offline`
 - **Evidence honesty:** diagnostic, forced, scripted, replayed, and stale evidence are visually distinct from release-gate evidence.
-- **Security & isolation:** private checker artifacts are excluded; server-side path validation enforced; per-row read errors are isolated so one bad file never breaks the page.
+- **Security & isolation:** private checker artefacts are excluded; server-side path validation enforced; per-row read errors are isolated so one bad file never breaks the page.
 
 ## Open (Slices 3–4)
 

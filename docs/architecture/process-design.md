@@ -7,7 +7,7 @@ How workflows are defined as data, driven by predicates, self-mended, clarified,
 A workflow is a `Process` (`name`, `version`, `description`, `stages[]`) loaded from `registry/processes/` or `$SUB0SQUAD_HOME/state/processes/`. The full process definition is copied into `workflowSubmitted` so running workflows are immutable.
 
 - **Two stage kinds:**
-  - `job`: runs one tool from the closed stage-tool registry (`mock-planner`, `harness:integrate`, `qa`, `plan-lint`, `plan-questions`) with `${task}`, `${sandbox}`, `${workflow}` placeholders. Stage `tier` cannot enable frontier.
+  - `job`: runs one tool from the closed stage-tool registry (`mock-designer`, `llm-designer`, `mock-planner`, `llm-planner`, `harness:integrate`, `qa`, `plan-lint`, `plan-questions`) with `${task}`, `${sandbox}`, `${workflow}`, `${engine}`, `${request}`, `${maxTokens}` placeholders. Stage `tier` cannot enable frontier.
   - `items`: executes the plan's work items (executors, escalation ladder rungs, wall-time budgets).
 - **Built-in processes:** `standard` (plan, build, integrate), `sections` (forked sections, no module division), `reviewed` (adds `review` QA stage), `planned` (bare-request `llm-planner`), `clarified` (adds `clarify` stage).
 - **CLI:** `sub0squad process list|show|add|check|tools|mends` (`--from`, `--set`, `--without`, `--file`).
@@ -22,7 +22,7 @@ Stage `startWhen` / `doneWhen` conditions use a small pure predicate language ev
 ## 3. Self-Mending, Diagnostics & Gate Exit Codes
 
 - **Mends (`registry/mends.json`, schema `mends-1`):** closed action set (`add-section`, `silence-unused`). Built-in mends: `undefined-contract-symbol`, `helper-never-defined`, `unused-entity`, `undefined-declared-member`. `contract.hpp` treats scaffold stubs as the contract. Workflows install custom tables via `project submit --mends FILE` (process files may only *disable* mends).
-- **Diagnostics (`registry/diagnostics.json`, schema `diagnostics-1`):** known compiler-diagnostic hints (currently `const-iterators` for GCC).
+- **Diagnostics (`registry/diagnostics.json`, schema `diagnostics-1`):** known compiler-diagnostic hints (currently `iterator-for-const-iterator-ref` for GCC, edit `const-iterators`).
 - **Fork resilience:** keeps best passing state across rounds; thrash detection + one `think` turn (`leaf.thrashControl`, `leaf.memberSections`, `leaf.allow.thinkFirst` are ON by default with off-switches); `attempt-N/failure.json` records `lastFailure`.
 - **Gate & agent exit codes:**
 

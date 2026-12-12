@@ -18,7 +18,7 @@ Health checks, detached daemon/portal lifecycle, and state archiving.
 
 ## Workflows and Inbox
 
-Submitting, monitoring, and customizing multi-stage project workflows and inbox requests.
+Submitting, monitoring, and customising multi-stage project workflows and inbox requests.
 
 - `do "<task text>"` — triages request; switches `--agent llm` (without `--blueprint`) from `standard` to `planned`. Accepts all `project submit` flags + `--allow-build-mismatch`.
 - `project submit` `[--task NAME] [--sandbox DIR] [--inject ITEM[:N]]... [--max-local 2] [--agent mock|llm] [--blueprint] [--engine SPEC|PROFILE]... [--engine-for PERSONA=NAME]... [--allow-off-machine] [--executor session|canvas|fork] [--process standard] [--mends FILE] [--treatment baseline|index|planfirst] [--stance baseline|specialist] [--repair-turns 2] [--size-budget 1800] [--max-tokens 3000] [--fallback-engine NAME] [--ask] [--defaults] [--allow-build-mismatch]`.
