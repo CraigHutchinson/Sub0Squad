@@ -1,5 +1,8 @@
 # Sub0Canvas MCP & Multi-Agent Shootout Evidence
 
+For the separately measured first Codex Terra Low pair, including its higher
+Canvas token use and reproduction command, see [Codex Terra Low proof](codex-terra-low-proof.md).
+
 **Baseline vs. Current** metrics, visual plots, and compatibility matrix comparing Sub0Canvas folded/section-edit views against standard whole-file reading/editing across concurrent multi-agent sandboxes.
 
 - **Historical rounds (`R0`–`R5`, `M1`–`M6`) & full failure analysis (`F01`–`F18`):** [mcp-shootout-history.md](mcp-shootout-history.md)

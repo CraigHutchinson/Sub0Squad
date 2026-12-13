@@ -1,0 +1,129 @@
+# Codex Terra Low: first S2 proof
+
+On 2026-12-12, one paired single-file order-ledger trial used three concurrent
+workers per arm, with Control followed by Canvas. Both arms passed all seven
+fixture tests, produced the same manifest and checksum, preserved protected
+files and unassigned sections, and met the tool-attribution checks. All Canvas
+MCP calls succeeded. This is one observation per arm, not a statistical proof.
+
+| Measure | Control | Canvas |
+| --- | ---: | ---: |
+| Input tokens (including cached) | 143,792 | 296,442 |
+| Cached input tokens | 122,112 | 246,144 |
+| Uncached input tokens | 21,680 | 50,298 |
+| Output tokens (including reasoning) | 1,996 | 2,360 |
+| Model requests across workers | 9 | 15 |
+| MCP calls / passes / fails | 0 / 0 / 0 | 10 / 10 / 0 |
+| Maximum input tokens in one request | 17,772 | 29,775 |
+| Arm elapsed time | 22.324 s | 33.933 s |
+
+Canvas used 106.2% more input tokens and 18.2% more output tokens in this
+trial. Its workers made two extra model requests each; their Canvas fold calls
+returned larger combined responses than the control workers' file reads. These
+observations suggest an optimization target, but do not establish the cause or
+generalize to other prompts, hosts, models, or workloads. The maximum is a
+reported request input, not peak input plus generated output. Both arms reported
+a 475,000-token context window. Cached input is already included in input;
+reasoning is already included in output. The turn totals reconciled with the
+per-request session telemetry for every worker. Independent automatic approval
+review usage may be excluded, so these figures are not total account cost.
+
+Further inspection of the matched session records found three separately
+reported automatic-review responses in the Canvas arm, totaling 34,794 input
+and 455 output tokens. No such responses were observed in the Control records.
+Their relationship to the worker totals and completeness of review telemetry
+are not established; do not add these numbers to the table as a cost total.
+The model-visible trace also shows each Canvas worker printing the whole tool
+catalogue, and some full folds returning the rendered body in both text and
+structured content. A targeted-read and compact-response profile is a separate
+experiment, not a retroactive change to this neutral-prompt proof.
+
+The requested model was `gpt-6.1-terra`, reasoning effort `low`; provider-side
+model identity was not independently attested. Both arms used Codex automatic
+approval review and `codex-cli 0.177.0-alpha.2.1`. Canvas used Sub0Canvas
+revision `4ecbc28b196136c1a9b4bc54140ab7077f42ce2d`; its executable SHA-256 was
+`88c1b79a51401a3fd2872889e4856596c69ef2a82c5c35b475094471a43d2b1b`.
+The runner SHA-256 was
+`024201a122f363b325be51b3930afb4163cb925db32154c3d7e4522b52553228`.
+The runner checkout was uncommitted at measurement time; the hash identifies
+the exact implementation. Raw prompts, streams, per-worker usage, workspace
+fixtures, verification results, and full provenance were retained in the local
+`shootout-runs/terra-low-s2-proof` output directory outside this repository.
+
+To repeat with a compatible installed Codex, authenticated access, and a built
+Sub0Canvas binary, from the Sub0Squad root (replace the example paths):
+
+```sh
+python3 validation/antigravity_sandbox/codex_ledger_shootout.py run \
+  --out /tmp/new-terra-low-s2-run \
+  --codex /path/to/codex --model gpt-6.1-terra --reasoning-effort low \
+  --mcp-script /path/to/Sub0Canvas/antigravity/bin/sub0canvas_mcp.py \
+  --canvas-exe /path/to/sub0canvas
+```
+
+The output directory must not exist. This submits up to six live model sessions;
+Codex persists their synthetic task rollouts locally. The harness extracts usage
+and content-free wrapper diagnostics from those matched rollouts. It reports
+behavioral, tool-trace, and telemetry completeness separately. Run the model-free harness checks with
+`python3 validation/antigravity_sandbox/test_codex_ledger_shootout.py`.
+
+## Compact profile iteration
+
+On 2026-12-13, a separate paired run used `--canvas-profile compact`, asking
+Canvas workers for focused reads and a single text rendering in tool wrappers.
+The control prompt remained unchanged. Both arms passed all seven checks, their
+manifests matched, all Canvas tool attribution checks passed, and token usage
+reconciled for all six workers.
+
+| Measure | Control | Compact Canvas |
+| --- | ---: | ---: |
+| Input tokens, including cached | 142,340 | 237,729 |
+| Cached input tokens | 121,216 | 213,376 |
+| Output tokens | 1,953 | 2,432 |
+| Model requests | 9 | 15 |
+| MCP calls / passes / fails | 0 / 0 / 0 | 8 / 8 / 0 |
+| Maximum input in one request | 17,596 | 18,825 |
+| Arm elapsed time | 20.057 s | 30.712 s |
+
+Compact Canvas input was 67.0% above its control, but 19.8% below the earlier
+neutral Canvas observation. Those are separate, single trials; the latter is
+not a controlled estimate of the prompt change. The measured wrapper output
+for Canvas MCP calls was 19,074 UTF-8 bytes, compared with 96,821 in the
+earlier trial; bytes are not tokens. Three reviewer responses were observed
+for compact Canvas, totaling 32,848 input and 354 output tokens, with unknown
+completeness and unknown inclusion in worker totals. The first compact attempt
+hit a usage limit before workers completed and is excluded from these figures.
+
+The [Antigravity S2 single-file results](mcp-shootout.md)
+show the opposite direction for input use. Its original Canvas B run reported
+50.6% lower prompt tokens than its Control B, with 10 MCP calls and zero
+failures. Its later M6 Canvas B run reported 10 calls and one failure. The
+Codex comparison changes the model, host, native tools, and prompt details.
+Codex also shows extra discovery requests and, in the neutral run, repeated
+response content. Compare each Canvas result with its own control. Across
+hosts, the matched scenario establishes task parity and the shared catalogue
+provides common failure labels. Request counts and context metrics retain their
+host-specific definitions.
+
+The MCP counts cover observed terminal MCP tool calls. Control uses native tools.
+Provider errors such as the quota interruption appear in worker diagnostics and
+leave the trace incomplete. A failed MCP call followed by a successful retry
+still contributes one failure, even if the fixture passes. Known errors use
+the shared Antigravity failure catalogue IDs. Unmatched errors appear as
+`NEW-THEME` for review. The offline report includes worker, server, tool,
+source line and error for each observed failure:
+
+```sh
+python3 validation/antigravity_sandbox/codex_ledger_shootout.py mcp-report /path/to/run
+```
+
+The harness now searches sibling run directories for a completed, fingerprinted
+control with matching scenario, model, engine, environment, fixture and
+implementation, verifies its saved artifacts, and reuses it by default. It
+records the historical source and excludes reused usage from current-run usage.
+The original proof predates environment fingerprinting and is not eligible for
+automatic reuse. Use a fresh output directory and add `--fresh-control` to the
+command above to recollect the complete pair; add `--canvas-profile compact`
+to reproduce the compact variant. Codex stores the synthetic worker sessions
+locally. The multi-engine extension boundary and current Codex-only limitation
+are described in [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md).
