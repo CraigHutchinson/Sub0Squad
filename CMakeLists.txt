@@ -58,14 +58,31 @@ endforeach()
 target_link_libraries(sub0squad_domain PUBLIC sub0canvas::sub0canvas)
 # The daemon's job graph and typed events are the Sub0 libraries; only the orchestration layer uses them.
 target_link_libraries(sub0squad_orchestration PUBLIC Sub0Pipeline::Sub0Pipeline Sub0Pipeline::Priority Sub0Pub::Sub0Pub)
-# The portal's page is two files of its own (web/portal.html, web/portal.js), compiled in as strings; editing either rebuilds the generated source.
+# The front door viewer shell (F1): Sub0Canvas UI assets plus Squad's extension manifest and bootstrapper, compiled in as strings.
 set(SUB0SQUAD_PORTAL_WEB ${CMAKE_CURRENT_BINARY_DIR}/portal_web.cpp)
+set(SUB0SQUAD_VIEWER_DEPENDS
+  "${Sub0Canvas_SOURCE_DIR}/index.html"
+  "${Sub0Canvas_SOURCE_DIR}/src/styles.css"
+  "${Sub0Canvas_SOURCE_DIR}/src/local-session.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/model.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/block-reference.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/fold-model.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/commands.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/markdown.js"
+  "${Sub0Canvas_SOURCE_DIR}/fixtures/demo.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/provider.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/extensions.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/graph.js"
+  "${Sub0Canvas_SOURCE_DIR}/src/view.js"
+  "${CMAKE_CURRENT_SOURCE_DIR}/web/squad-boot.js"
+  "${CMAKE_CURRENT_SOURCE_DIR}/web/squad-extension.json"
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake")
 add_custom_command(OUTPUT ${SUB0SQUAD_PORTAL_WEB}
   COMMAND ${CMAKE_COMMAND} -DOUT=${SUB0SQUAD_PORTAL_WEB} -DNAMESPACE=sub0squad::portalweb
-          "-DFILES=kPageHtml=${CMAKE_CURRENT_SOURCE_DIR}/web/portal.html|kPageScript=${CMAKE_CURRENT_SOURCE_DIR}/web/portal.js"
+          "-DFILES=kIndexHtml=${Sub0Canvas_SOURCE_DIR}/index.html|kStylesCss=${Sub0Canvas_SOURCE_DIR}/src/styles.css|kLocalSessionJs=${Sub0Canvas_SOURCE_DIR}/src/local-session.js|kModelJs=${Sub0Canvas_SOURCE_DIR}/src/model.js|kBlockReferenceJs=${Sub0Canvas_SOURCE_DIR}/src/block-reference.js|kFoldModelJs=${Sub0Canvas_SOURCE_DIR}/src/fold-model.js|kCommandsJs=${Sub0Canvas_SOURCE_DIR}/src/commands.js|kMarkdownJs=${Sub0Canvas_SOURCE_DIR}/src/markdown.js|kDemoJs=${Sub0Canvas_SOURCE_DIR}/fixtures/demo.js|kProviderJs=${Sub0Canvas_SOURCE_DIR}/src/provider.js|kExtensionsJs=${Sub0Canvas_SOURCE_DIR}/src/extensions.js|kGraphJs=${Sub0Canvas_SOURCE_DIR}/src/graph.js|kViewJs=${Sub0Canvas_SOURCE_DIR}/src/view.js|kSquadBootJs=${CMAKE_CURRENT_SOURCE_DIR}/web/squad-boot.js|kSquadExtensionJson=${CMAKE_CURRENT_SOURCE_DIR}/web/squad-extension.json"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake
-  DEPENDS web/portal.html web/portal.js cmake/EmbedText.cmake
-  COMMENT "Embedding the portal page"
+  DEPENDS ${SUB0SQUAD_VIEWER_DEPENDS}
+  COMMENT "Embedding the Sub0Canvas viewer shell and Squad extension"
   VERBATIM)
 target_sources(sub0squad_presentation PRIVATE ${SUB0SQUAD_PORTAL_WEB})
 
@@ -101,7 +118,7 @@ add_test(NAME test_reporting COMMAND ${CMAKE_COMMAND} -DSRC_DIR=${CMAKE_SOURCE_D
 # The portal page's script, rendered against a recorded state with no browser. It needs node; without it the test is registered as DISABLED so the
 # report says it did not run (it is never silently absent). test_portal checks the embedded page itself and always runs.
 find_program(SUB0SQUAD_NODE NAMES node nodejs)
-add_test(NAME test_portal_page COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/portal_page_test.js ${CMAKE_SOURCE_DIR}/web/portal.js ${CMAKE_SOURCE_DIR}/tests/data/portal/state.json)
+add_test(NAME test_portal_page COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/portal_page_test.js ${Sub0Canvas_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/web/squad-extension.json ${CMAKE_SOURCE_DIR}/web/squad-boot.js)
 if(NOT SUB0SQUAD_NODE)
   set_tests_properties(test_portal_page PROPERTIES DISABLED TRUE)
   message(STATUS "node was not found: test_portal_page is disabled (the portal page script is not rendered by any test on this machine)")

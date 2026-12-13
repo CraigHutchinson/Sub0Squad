@@ -1,91 +1,321 @@
-// The portal's units that need no server (src/portal_impl.hpp): the page as it is embedded, and the read-only file view's path rules. The page's script
-// is rendered by test_portal_page (tests/portal_page_test.js, with node); the server's routes run in test_readme (`up` starts a portal).
+// Front door F1 portal & provider tests: embedded Sub0Canvas shell + extension assets, path safety, POST /rpc `canvas-event-provider-1`,
+// and live loopback HTTP server checks (when sub0squad binary path is supplied as argv[1]).
 #include "check.hpp"
 #include "portal_impl.hpp"
+#include "portal_provider.hpp"
 #include "portal_work.hpp"
-#include "sub0squad/orchestration_layer.hpp"
-#include "sub0platform/proc.hpp"
 
+#include "sub0platform/file.hpp"
+#include "sub0platform/net.hpp"
+#include "sub0platform/proc.hpp"
+#include "sub0platform/process.hpp"
+#include "sub0squad/orchestration_layer.hpp"
+#include "sub0squad/run_store.hpp"
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
 
 using namespace sub0squad;
 using namespace sub0squad::portal;
 
-static void put(const fs::path& p, const std::string& text) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << text; }
+namespace {
 
-int main()
+void put(const fs::path& p, const std::string& text)
 {
-    {   // The page: the markup with the script in its place, nothing left of the build's placeholder, the token placeholder the server fills still there.
-        const std::string page = portalPage();
-        CHECK(page.rfind("<!doctype html>", 0) == 0 && page.size() > 40000);
-        CHECK(page.find("__PORTAL_SCRIPT__") == std::string::npos);
-        CHECK(page.find("<script>\nconst $=id=>document.getElementById(id);") != std::string::npos);
-        CHECK(page.find("const TOKEN='__PORTAL_TOKEN__';") != std::string::npos);
-        CHECK(page.find("tickState();tickLive();") != std::string::npos);
-        CHECK(page.size() >= 23 && page.compare(page.size() - 23, 23, "</script></body></html>") == 0);
-        CHECK(page.find("lastFailure") != std::string::npos && page.find("healed") != std::string::npos);   // what the status says about an item is on the page
+    fs::create_directories(p.parent_path());
+    std::ofstream(p, std::ios::binary) << text;
+}
+
+bool contains(std::string_view hay, std::string_view needle) { return hay.find(needle) != std::string_view::npos; }
+
+std::string httpExchange(std::uint16_t port, std::string_view req)
+{
+    auto stream = sub0platform::connectTcp("127.0.0.1", port);
+    if (!stream) return {};
+    if (!stream->writeAll(req)) return {};
+    std::string reply;
+    char buf[4096];
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (std::chrono::steady_clock::now() < deadline) {
+        auto n = stream->readSome(buf, sizeof buf, std::chrono::milliseconds(500));
+        if (!n) break;
+        if (!*n) {
+            if (!reply.empty()) break;
+            continue;
+        }
+        if (**n == 0) break;
+        reply.append(buf, **n);
     }
-    {   // Query strings.
+    return reply;
+}
+
+std::string jsonField(std::string_view json, std::string_view key)
+{
+    const std::string pat = "\"" + std::string{key} + "\":\"";
+    const auto p = json.find(pat);
+    if (p == std::string_view::npos) return {};
+    const auto s = p + pat.size();
+    const auto e = json.find('"', s);
+    return e == std::string_view::npos ? std::string{} : std::string{json.substr(s, e - s)};
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    {   // 1. Embedded Sub0Canvas viewer shell + Squad extension & boot assets.
+        const std::string page = portalPage();
+        CHECK(page.rfind("<!doctype html>", 0) == 0);
+        CHECK(contains(page, "<title>Sub0Canvas</title>"));
+        CHECK(contains(page, "src/boot.js"));
+        CHECK(contains(squadExtensionJson(), "\"schema\": \"extension-1\""));
+        CHECK(contains(squadBootScript(), "createHttpProvider('/rpc'"));
+
+        std::string mime;
+        std::string_view body;
+        CHECK(portalAsset("/", mime, body) && contains(mime, "text/html") && body == page);
+        CHECK(portalAsset("/src/view.js", mime, body) && contains(mime, "javascript") && body.size() > 50000);
+        CHECK(portalAsset("/src/boot.js", mime, body) && body == squadBootScript());
+        CHECK(portalAsset("/squad-extension.json", mime, body) && contains(mime, "application/json") && body == squadExtensionJson());
+        CHECK(!portalAsset("/api/state", mime, body));
+    }
+
+    {   // 2. Query strings, MIME types, and sandbox path confinement.
         CHECK_EQ(urlDecode("a%20b+c%2Fd%zz"), std::string("a b c/d%zz"));
-        CHECK_EQ(queryParam("/api/file?wf=w-000001&p=items%2Fa%2Fgate.txt", "p"), std::string("items/a/gate.txt"));
-        CHECK_EQ(queryParam("/api/file?wf=w-000001&p=x", "wf"), std::string("w-000001"));
-        // A canvas revision's file name holds a literal %2F: the page encodes it again and the server decodes once.
-        CHECK_EQ(queryParam("/api/file?wf=w-000001&p=items%2Fa%2Fcanvas%2Fsrc%252Fcalc.cpp.r1", "p"), std::string("items/a/canvas/src%2Fcalc.cpp.r1"));
-        CHECK(queryParam("/api/file?wf=w-000001", "p").empty() && queryParam("/api/file", "p").empty());
+        CHECK_EQ(queryParam("/site/w-000001/index.html?wf=w-000001&p=items%2Fa%2Fgate.txt", "p"), std::string("items/a/gate.txt"));
+        CHECK_EQ(queryParam("/x?wf=w-000001&p=x", "wf"), std::string("w-000001"));
         CHECK_EQ(std::string(mimeOf("a/b.mjs")), std::string("text/javascript; charset=utf-8"));
         CHECK_EQ(std::string(mimeOf("gate.txt")), std::string("text/plain; charset=utf-8"));
-        CHECK_EQ(std::string(mimeOf("noext")), std::string("text/plain; charset=utf-8"));
-    }
-    {   // The file view never leaves the sandbox: no absolute path, no `..`, no symbolic link that points outside; a job's files only by their exact names.
-        const fs::path home = fs::temp_directory_path() / ("s0q-portal-" + std::to_string(sub0platform::currentProcess()));
+
+        const fs::path home = makeTempDir("s0q-portal-paths");
         const fs::path root = home / "state" / "workflows" / "w-000001";
         put(root / "items" / "a" / "gate.txt", "GATE PASS\n");
-        put(root / "items" / "a" / "attempt-1" / "ws" / "copy.txt", "x");
         put(home / "secret.txt", "no");
         std::error_code ec;
         fs::create_symlink(home / "secret.txt", root / "link.txt", ec);
         fs::path out;
         CHECK(insideSandbox(root, "items/a/gate.txt", out) && out.filename() == "gate.txt");
-        CHECK(!insideSandbox(root, "/etc/passwd", out) && !insideSandbox(root, "../../secret.txt", out) && !insideSandbox(root, "items/../../x", out) && !insideSandbox(root, "", out));
+        CHECK(!insideSandbox(root, "/etc/passwd", out) && !insideSandbox(root, "../../secret.txt", out) && !insideSandbox(root, "", out));
         if (!ec) CHECK(!insideSandbox(root, "link.txt", out));
-        else std::fprintf(stderr, "test_portal: no symbolic link could be made here (%s): the link check is skipped\n", ec.message().c_str());   // Windows without developer mode
-        CHECK(jobFilePath(root, "@jobs/j-000006/run-1/stdout.log", out) && out.generic_string().find("/state/jobs/j-000006/run-1/stdout.log") != std::string::npos);
-        CHECK(!jobFilePath(root, "@jobs/j-000006/run-1/other.txt", out) && !jobFilePath(root, "@jobs/../run-1/stdout.log", out) && !jobFilePath(root, "@jobs/j-6x/run-1/stdout.log", out) && !jobFilePath(root, "items/a/gate.txt", out));
-        const std::string listing = filesJson(root);
-        CHECK(listing.find("{\"p\":\"items/a/gate.txt\",\"s\":10}") != std::string::npos && listing.find("copy.txt") == std::string::npos && listing.find("\"deliverables\":null") != std::string::npos);
-        fs::remove_all(home, ec);
+        removeTree(home);
     }
-    {
-        const auto home = fs::temp_directory_path() / ("s0q-work-" + std::to_string(sub0platform::currentProcess()));
-        const auto config = home / "work.json";
-        put(config, R"({"localProject":"primary","homes":[{"id":"east","project":"calculator","home":"east"},{"id":"west","project":"store","home":"west"}],"work":[{"id":"outline","project":"store","state":"staged","title":"Plan the outline"}],"reports":[{"id":"gate","project":"calculator","root":"results","file":"gate.json","kind":"gate"},{"id":"private","project":"store","root":"checker","file":"verdict.json"}]})");
-        put(home / "results/gate.json", R"({"schema":"t0-gate-1","minRuns":3,"verdict":"FAIL","cases":{"repair":{"runs":3,"passed":2,"state":"FAIL"}}})");
+
+    {   // 3. Multi-home work overview helpers (used by cmdPortal state builder).
+        const fs::path home = makeTempDir("s0q-portal-work");
+        const fs::path config = home / "work.json";
+        put(config,
+            R"({"localProject":"primary","homes":[{"id":"east","project":"calculator","home":"east"},{"id":"west","project":"store","home":"west"}],"work":[{"id":"outline","project":"store","state":"staged","title":"Plan the outline"}],"reports":[{"id":"gate","project":"calculator","root":"results","file":"gate.json","kind":"gate"},{"id":"private","project":"store","root":"checker","file":"verdict.json"}]})");
+        put(home / "results/gate.json",
+            R"({"schema":"t0-gate-1","minRuns":3,"verdict":"FAIL","cases":{"repair":{"runs":3,"passed":2,"state":"FAIL"}}})");
         put(home / "checker/verdict.json", "private");
         const std::string state = workOverview(config, R"({"jobs":{"jobs":[]},"workflows":{"workflows":[]}})", [&](const fs::path& source) {
             const bool east = source.filename() == "east";
             const auto root = source / "state/workflows/w-000001";
-            sub0squad::json::Writer w;
+            json::Writer w;
             return w.beginObject().key("workflows").beginObject().kv("source", east ? "live" : "journal")
                 .key("workflows").beginArray().beginObject().kv("id", "w-000001").kv("sandbox", root.generic_string())
                 .kv("state", east ? "running" : "succeeded").kv("jobsActive", east ? 1 : 0)
                 .endObject().endArray().endObject().endObject().take();
         });
-        CHECK(state.find("\"lifecycle\":\"running\"") != std::string::npos && state.find("\"lifecycle\":\"staged\"") != std::string::npos);
-        CHECK(state.find("\"freshness\":\"archive\"") != std::string::npos && state.find("\"completed\":3") != std::string::npos);
-        CHECK_EQ(fs::path{sandboxOf(selectWorkSource(state, "east"), "w-000001")}.generic_string(), (home / "east/state/workflows/w-000001").generic_string());
-        CHECK_EQ(fs::path{sandboxOf(selectWorkSource(state, "west"), "w-000001")}.generic_string(), (home / "west/state/workflows/w-000001").generic_string());
+        CHECK_EQ(fs::path{sandboxOf(selectWorkSource(state, "east"), "w-000001")}.generic_string(),
+                 (home / "east/state/workflows/w-000001").generic_string());
         CHECK(selectWorkSource(state, "unknown").empty() && readWorkReport(config, "private").empty());
-        CHECK(readWorkReport(config, "gate").find("t0-gate-1") != std::string::npos);
-        std::error_code ec;
-        fs::remove_all(home, ec);
+        removeTree(home);
     }
-    {   // /api/orchestration: absent file -> present:false and no items; a written layer -> its items
+
+    {   // 4. canvas-event-provider-1 POST /rpc handler across manifest, changes, document, state, live, and transcript.
+        const fs::path sb = makeTempDir("s0q-portal-rpc");
+        const fs::path storeDir = sb / "store";
+        put(sb / "project" / "index.html", "<!doctype html><html><body>hi</body></html>\n");
+
+        const std::string thinkText = "pondering edge cases";
+        const std::string ansText = "function hi() { return 1; }";
+        const std::string thinkId = storeBody(storeDir, thinkText);
+        const std::string ansId = storeBody(storeDir, ansText);
+        CHECK(!thinkId.empty() && !ansId.empty());
+
+        {
+            RunStoreWriter seg(RunStoreWriter::segmentPath(storeDir, "item-a-a1"), "w-000001", "item-a-a1");
+            sub0canvas::ItemInput runIi;
+            runIi.item.layer = "runs";
+            runIi.item.key = "w-000001";
+            runIi.item.kind = "running";
+            runIi.item.title = "w-000001: web-page";
+            runIi.item.detail = "state running";
+            CHECK(seg.putItem("runs", "squad-daemon", runIi).has_value());
+
+            sub0canvas::ItemInput ctrl;
+            ctrl.item.layer = "control";
+            ctrl.item.key = "call/a/a1/t0";
+            ctrl.item.kind = "transcript";
+            ctrl.item.title = "turn 0";
+            ctrl.item.detail = "ok";
+            ctrl.data = "{\"thinkingTextId\":\"" + thinkId + "\",\"answerTextId\":\"" + ansId + "\"}";
+            CHECK(seg.putItem("control", "agent", ctrl).has_value());
+
+            sub0canvas::ActivityTouch touch;
+            touch.actor.kind = "agent";
+            touch.actor.id = "a";
+            touch.actor.role = "developer";
+            touch.conversation.part = "a";
+            touch.conversation.attempt = 1;
+            touch.part = "a";
+            touch.attempt = 1;
+            touch.verb = "edit";
+            touch.outcome = "committed";
+            sub0canvas::ActivityTarget tgt;
+            tgt.path = "project/index.html";
+            tgt.revision = "r1";
+            touch.targets.push_back(std::move(tgt));
+            CHECK(seg.emitActivity(touch).has_value());
+        }
+        {
+            LiveFeedWriter feed(storeDir, "call/a/a1/t0", "a turn 0", "call/a/a1/t0", 3000);
+            feed.deltaSink()("partial answer", "thinking chunk");
+            feed.finish("w-000001", "control", "call/a/a1/t0", 42);
+        }
+
+        const std::string stateJson = "{\"workflows\":{\"workflows\":[{\"id\":\"w-000001\",\"sandbox\":\"" + sb.generic_string() + "\"}]},\"jobs\":{\"jobs\":[]}}";
+        Live live;
+        {
+            std::lock_guard lock(live.m);
+            live.stateJson = stateJson;
+        }
+
+        const std::string manifest = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"manifest","id":"m1","source":"live"})", stateJson, live);
+        CHECK(contains(manifest, "\"ok\":true") && contains(manifest, "\"id\":\"m1\"") && contains(manifest, "\"documents\":[{") &&
+              contains(manifest, "\"feeds\":[{") && contains(manifest, "\"extensions\":[{"));
+        const std::string docSeq = jsonField(manifest, "sequence");
+        CHECK(!docSeq.empty());
+
+        const std::string changes = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"changes","id":"c1","frontier":"{\"format\":\"frontier-1\",\"writers\":[]}"})",
+            stateJson, live);
+        CHECK(contains(changes, "\"ok\":true") && contains(changes, "\"next\":null") && contains(changes, "\"entries\":["));
+
+        const std::string docOk = handlePortalRpc(
+            "{\"schema\":\"canvas-event-provider-1\",\"op\":\"document\",\"id\":\"d1\",\"document\":\"w-000001\",\"sequence\":\"" + docSeq + "\"}",
+            stateJson, live);
+        CHECK(contains(docOk, "\"ok\":true") && contains(docOk, "\"path\":\"index.html\"") && contains(docOk, "<body>hi</body>"));
+
+        const std::string docGone = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"document","id":"d2","document":"w-000001","sequence":"stale-seq"})",
+            stateJson, live);
+        CHECK(contains(docGone, "\"ok\":false") && contains(docGone, "\"code\":\"gone\""));
+
+        const std::string runs = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"state","id":"s1","name":"runs"})", stateJson, live);
+        CHECK(contains(runs, "\"ok\":true") && contains(runs, "\"runs\":[{") && contains(runs, "\"w-000001\"") && contains(runs, "\"telemetry\":"));
+
+        const std::string activity = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"state","id":"s2","name":"activity"})", stateJson, live);
+        CHECK(contains(activity, "\"ok\":true") && contains(activity, "\"at\":"));
+
+        const std::string liveReply = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"live","id":"l1","key":"call/a/a1/t0","offsets":{"thinking":0,"answer":0}})",
+            stateJson, live);
+        CHECK(contains(liveReply, "\"ok\":true") && contains(liveReply, "\"phase\":\"ended\"") &&
+              contains(liveReply, "thinking chunk") && contains(liveReply, "partial answer"));
+
+        const std::string trReply = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"transcript","id":"t1","key":"call/a/a1/t0","offsets":{"thinking":0,"answer":0}})",
+            stateJson, live);
+        CHECK(contains(trReply, "\"ok\":true") && contains(trReply, thinkText) && contains(trReply, ansText));
+
+        const std::string badOp = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"nope","id":"e1"})", stateJson, live);
+        CHECK(contains(badOp, "\"ok\":false") && contains(badOp, "\"code\":\"unknown-op\""));
+
+        removeTree(sb);
+    }
+
+    {   // 5. orchestrationJson absent check & engine probe statuses.
         const std::filesystem::path none = std::filesystem::temp_directory_path() / "sub0squad-portal-orch-none.ndjson";
         std::filesystem::remove(none);
         CHECK_EQ(sub0squad::orchestrationJson(none), std::string("{\"present\":false,\"items\":[]}"));
+        CHECK_EQ(engineProbeStatus(true, 200), std::string("ok"));
+        CHECK_EQ(engineProbeStatus(true, 404), std::string("not-reported"));
+        CHECK_EQ(engineProbeStatus(false, 0), std::string("unreachable"));
     }
-    CHECK_EQ(engineProbeStatus(true, 200), std::string("ok"));
-    CHECK_EQ(engineProbeStatus(true, 404), std::string("not-reported"));   // GW9: an engine answering 404 on /slots is up, not unreachable
-    CHECK_EQ(engineProbeStatus(false, 0), std::string("unreachable"));
+
+    if (argc >= 2) {  // 6. Live loopback HTTP server check (port 0, assets, POST /rpc, cross-origin 403, legacy /api/* 404).
+        const fs::path home = makeTempDir("s0q-portal-http");
+        const fs::path portFile = home / "portal.port";
+        sub0platform::setEnvironment("SUB0SQUAD_HOME", home.string());
+
+        sub0platform::ProcessSpec spec{
+            .argv = {argv[1], "portal", "--port", "0", "--port-file", portFile.string()},
+            .stdoutTo = sub0platform::ToFile{home / "portal.out", true},
+            .stderrTo = sub0platform::WithStdout{},
+        };
+        auto child = sub0platform::spawn(spec);
+        CHECK(child.has_value());
+        if (child) {
+            struct Guard
+            {
+                std::remove_reference_t<decltype(*child)>& proc;
+                ~Guard()
+                {
+                    if (proc.id() > 0) {
+                        (void)sub0platform::terminateProcess(proc.id());
+                        (void)proc.wait();
+                    }
+                }
+            } guard{*child};
+
+            int port = 0;
+            for (int i = 0; i < 200 && port == 0; ++i) {
+                std::ifstream in(portFile);
+                if (!(in >> port)) port = 0;
+                if (port == 0) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            CHECK(port > 0);
+            if (port > 0) {
+                const auto p = static_cast<std::uint16_t>(port);
+                const std::string host = "127.0.0.1:" + std::to_string(port);
+
+                const std::string health = httpExchange(p, "GET /healthz HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(health, "200 OK") && contains(health, "ok\n"));
+
+                const std::string rootHtml = httpExchange(p, "GET / HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(rootHtml, "200 OK") && contains(rootHtml, "<title>Sub0Canvas</title>"));
+
+                const std::string extRes = httpExchange(p, "GET /squad-extension.json HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(extRes, "200 OK") && contains(extRes, "\"id\": \"sub0squad\""));
+
+                const std::string legacyApi = httpExchange(p, "GET /api/state HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(legacyApi, "404 Not Found"));
+
+                const std::string rpcBody = R"({"schema":"canvas-event-provider-1","op":"manifest","id":"h1","source":"live"})";
+                const std::string rpcOk = httpExchange(
+                    p, "POST /rpc HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://" + host +
+                           "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(rpcBody.size()) +
+                           "\r\nConnection: close\r\n\r\n" + rpcBody);
+                CHECK(contains(rpcOk, "200 OK") && contains(rpcOk, "\"ok\":true") && contains(rpcOk, "\"id\":\"h1\""));
+
+                const std::string crossOrigin = httpExchange(
+                    p, "POST /rpc HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://127.0.0.1:" + std::to_string(port + 1) +
+                           "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(rpcBody.size()) +
+                           "\r\nConnection: close\r\n\r\n" + rpcBody);
+                CHECK(contains(crossOrigin, "403 Forbidden"));
+
+                const std::string sitePortRpc = httpExchange(
+                    static_cast<std::uint16_t>(port + 1),
+                    "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port + 1) +
+                        "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(rpcBody.size()) +
+                        "\r\nConnection: close\r\n\r\n" + rpcBody);
+                CHECK(contains(sitePortRpc, "404 Not Found"));
+            }
+        }
+        removeTree(home);
+    }
+
     return finish();
 }

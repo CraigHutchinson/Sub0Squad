@@ -1,27 +1,36 @@
 #pragma once
 /// @file portal.hpp
-/// A read-only status portal: a loopback-only HTTP server (127.0.0.1, GET only) with one page and one JSON endpoint.
+/// Loopback HTTP server for the Sub0Canvas viewer shell (`/`), embedded assets, generated workflow sites (`/site/<wf>/...` on `port + 1`),
+/// `/healthz`, and the `canvas-event-provider-1` `POST /rpc` endpoint (`manifest`, `changes`, `document`, `state`, `live`, `transcript`).
 
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sub0squad {
 
-/// Serve until killed. `GET /` is the page, `GET /api/state` returns `state()`, `GET /api/live?n=N` returns the sampled system and engine
-/// series (CPU, memory, swap, GPU, and every loopback llama-server found in the workflow engine profiles or in `extraEngines`, sampled at
-/// 1 Hz from its `/slots`), anything else is 404. Returns a process exit code.
-/// The portal is read only except for two POST routes, `/api/raise` and `/api/answer` (the owner's inbox: requirements, clarifications, answers).
-/// They require the per-run token embedded in the page (`X-Portal-Token`) and a same-origin `Origin`, and call `act(command, workflow, specJson)`,
-/// which returns the daemon's JSON reply. A page the models wrote is on another origin and has neither the token nor a way to read it.
-/// Generated sites are served from the next port, `port + 1`. `port` 0 lets the system pick a free pair (parallel instances never collide);
-/// `portFile`, when given, receives the portal's port once both are held. `workRegistry` enables read-only registered report routes.
+/// Callback invoked for inbox/control requests if configured (reserved for control RPCs).
 using PortalAct = std::function<std::string(const std::string& command, const std::string& workflow, const std::string& specJson)>;
-[[nodiscard]] int servePortal(int port, const std::function<std::string()>& state, const std::vector<std::string>& extraEngines = {}, const PortalAct& act = {},
-                              const std::filesystem::path& portFile = {}, const std::filesystem::path& workRegistry = {});
 
-/// The portal page (HTML, CSS and JS in one string; no external resources).
+/// Serves the Sub0Canvas viewer shell + `POST /rpc` on loopback `port` and generated sites on `port + 1` until stopped.
+/// `port` 0 selects a free adjacent loopback pair; `portFile` receives `port` once bound.
+[[nodiscard]] int servePortal(int port, const std::function<std::string()>& state, const std::vector<std::string>& extraEngines = {},
+                              const PortalAct& act = {}, const std::filesystem::path& portFile = {},
+                              const std::filesystem::path& workRegistry = {});
+
+/// Sub0Canvas viewer shell HTML (`index.html`).
 [[nodiscard]] const char* portalPage();
+
+/// Embedded `extension-1` manifest for Sub0Squad (`web/squad-extension.json`).
+[[nodiscard]] const char* squadExtensionJson();
+
+/// Embedded viewer bootstrap script (`web/squad-boot.js`, served at `/src/boot.js`).
+[[nodiscard]] const char* squadBootScript();
+
+/// Resolves an embedded viewer asset (`/`, `/index.html`, `/src/*`, `/fixtures/demo.js`, `/squad-extension.json`) to its MIME type and body.
+/// Returns true if found.
+[[nodiscard]] bool portalAsset(std::string_view path, std::string& mimeOut, std::string_view& bodyOut);
 
 }  // namespace sub0squad

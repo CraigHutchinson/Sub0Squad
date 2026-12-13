@@ -1,0 +1,91 @@
+{
+  "schema": "extension-1",
+  "id": "sub0squad",
+  "views": [
+    {
+      "schema": "view-spec-1",
+      "id": "runs",
+      "label": "Runs",
+      "layer": "runs",
+      "renderer": "table@1",
+      "title": "title",
+      "columns": [
+        { "label": "Run", "field": "title" },
+        { "label": "State", "field": "kind" },
+        { "label": "Process", "field": "data.process" },
+        { "label": "Task", "field": "data.task" },
+        { "label": "Items", "field": "data.itemCount" }
+      ]
+    },
+    {
+      "schema": "view-spec-1",
+      "id": "orchestration",
+      "label": "Work graph",
+      "layer": "orchestration",
+      "renderer": "graph@1",
+      "title": "title",
+      "lines": ["kind", "detail"],
+      "contain": { "link": "partOf" },
+      "edges": [
+        { "link": "blocks", "direction": "source-first" }
+      ]
+    },
+    {
+      "schema": "view-spec-1",
+      "id": "workers",
+      "label": "Workers & turns",
+      "layer": "control",
+      "renderer": "list@1",
+      "title": "title",
+      "lines": ["kind", "state", "detail"]
+    },
+    {
+      "schema": "view-spec-1",
+      "id": "issues",
+      "label": "Issues",
+      "layer": "issues",
+      "renderer": "list@1",
+      "title": "title",
+      "lines": ["kind", "state", "detail"]
+    },
+    {
+      "schema": "view-spec-1",
+      "id": "bench",
+      "label": "Metrics",
+      "layer": "bench",
+      "renderer": "table@1",
+      "title": "title",
+      "columns": [
+        { "label": "Call", "field": "title" },
+        { "label": "Kind", "field": "kind" },
+        { "label": "Detail", "field": "detail" }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "runs",
+      "title": "Runs",
+      "views": ["runs", "orchestration"]
+    },
+    {
+      "id": "workers",
+      "title": "Workers",
+      "views": ["workers", "issues", "bench"]
+    }
+  ],
+  "panels": [
+    {
+      "id": "orchestration-nav",
+      "title": "Work graph",
+      "slot": "nav",
+      "view": "orchestration"
+    },
+    {
+      "id": "runs-inspector",
+      "title": "Runs",
+      "slot": "inspector",
+      "view": "runs"
+    }
+  ]
+}
