@@ -1,5 +1,7 @@
 #include "check.hpp"
+#include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
+#include "sub0platform/process.hpp"
 #include "sub0squad/cli_backend.hpp"
 
 #include <chrono>
@@ -9,7 +11,7 @@
 namespace fs = std::filesystem;
 using namespace sub0squad;
 
-int main()
+int main(int argc, char** argv)
 {
     // 1. AdapterProbe, WorkerTask, and WorkerOutcome JSON round-trips with nullopt preservation.
     {
@@ -175,6 +177,116 @@ int main()
         const std::string authStream = "{\"type\":\"result\",\"is_error\":true,\"result\":\"401 Unauthorized: invalid API key\"}\n";
         const WorkerOutcome authOut = parseClaudeStreamJson(authStream, "claude-sonnet-4-6", 1, 90);
         CHECK(!authOut.ok && authOut.failureClass == FailureClass::authRequired);
+    }
+
+    // 6. parseCodexJsonl extracts usage telemetry and classifies provider errors.
+    {
+        const std::string okJsonl =
+            "{\"type\":\"thread.started\",\"thread_id\":\"t1\"}\n"
+            "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":210,\"cached_input_tokens\":80,\"output_tokens\":64}}\n";
+        const WorkerOutcome okOut = parseCodexJsonl(okJsonl, "codex-medium", 0, 950);
+        CHECK(okOut.ok);
+        CHECK_EQ(okOut.identity.vendor, std::string{"codex"});
+        CHECK_EQ(okOut.identity.model, std::string{"codex-medium"});
+        CHECK(okOut.usage.promptTokens == std::optional<std::int64_t>{210});
+        CHECK(okOut.usage.cachedTokens == std::optional<std::int64_t>{80});
+        CHECK(okOut.usage.completionTokens == std::optional<std::int64_t>{64});
+        CHECK(!okOut.usage.costUsd.has_value());
+        CHECK(!okOut.usage.reviewerTokens.has_value());
+        CHECK(okOut.usage.wallMs == std::optional<std::int64_t>{950});
+
+        const std::string rateJsonl = "{\"type\":\"turn.failed\",\"error\":{\"message\":\"429 rate limit exceeded\"}}\n";
+        const WorkerOutcome rateOut = parseCodexJsonl(rateJsonl, "codex-medium", 1, 100);
+        CHECK(!rateOut.ok && rateOut.failureClass == FailureClass::rateLimited);
+
+        const std::string quotaJsonl = "{\"type\":\"error\",\"message\":\"Usage quota exceeded for account\"}\n";
+        const WorkerOutcome quotaOut = parseCodexJsonl(quotaJsonl, "codex-medium", 1, 100);
+        CHECK(!quotaOut.ok && quotaOut.failureClass == FailureClass::quotaExhausted);
+
+        const std::string authJsonl = "{\"type\":\"error\",\"message\":\"401 Unauthorized API key\"}\n";
+        const WorkerOutcome authOut = parseCodexJsonl(authJsonl, "codex-medium", 1, 100);
+        CHECK(!authOut.ok && authOut.failureClass == FailureClass::authRequired);
+    }
+
+    // 7. ClaudeCliBackend::probe handles missing executable gracefully.
+    {
+        ClaudeCliBackend missingClaude{"", true, "/nonexistent/sub0squad/no_claude"};
+        const AdapterProbe p = missingClaude.probe();
+        CHECK(!p.ready);
+        CHECK_EQ(p.vendor, std::string{"claude"});
+        CHECK(!p.missingPrereqs.empty());
+    }
+
+    // 8. End-to-end `sub0squad cli-agent` binary invocation (--probe, failure.json, outcome.json, clear on ok).
+    if (argc > 1) {
+        const std::string exe = argv[1];
+        const fs::path pythonExe = sub0platform::findOnPath("python3");
+        const fs::path mockScript = fs::path{SUB0SQUAD_SOURCE_DIR} / "validation" / "antigravity_sandbox" / "mock_adapter.py";
+
+        {
+            sub0platform::ProcessSpec sp;
+            sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", mockScript.string(), "--probe"};
+            sp.stderrTo = sub0platform::Piped{};
+            sp.newSession = true;
+            const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+            CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+            if (cap) {
+                const auto p = AdapterProbe::fromJson(cap->output);
+                CHECK(p.has_value() && p->ready && p->vendor == "mock");
+            }
+        }
+
+        const fs::path wfDir = fs::temp_directory_path() / ("sub0squad_cli_agent_e2e_" + std::to_string(sub0platform::currentProcess()));
+        fs::remove_all(wfDir);
+        fs::create_directories(wfDir / "project");
+        fs::create_directories(wfDir / "store");
+
+        {
+            sub0platform::ProcessSpec sp;
+            sp.argv = {
+                exe, "cli-agent",
+                "--backend", "adapter",
+                "--adapter-cmd", pythonExe.string(),
+                "--adapter-cmd", mockScript.string(),
+                "--workflow-dir", wfDir.string(),
+                "--item", "core",
+                "--attempt", "1",
+                "--model", "quota_exhausted",
+                "--prompt", "Implement add()",
+            };
+            sp.stderrTo = sub0platform::Piped{};
+            sp.newSession = true;
+            const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+            CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 1);
+            const std::string failJson = sub0platform::readFileText(wfDir / "items" / "core" / "attempt-1" / "failure.json");
+            CHECK(failJson.find("\"kind\":\"quota_exhausted\"") != std::string::npos);
+            const auto out = WorkerOutcome::fromJson(sub0platform::readFileText(wfDir / "items" / "core" / "attempt-1" / "outcome.json"));
+            CHECK(out.has_value() && !out->ok && out->failureClass == FailureClass::quotaExhausted);
+        }
+
+        {
+            sub0platform::ProcessSpec sp;
+            sp.argv = {
+                exe, "cli-agent",
+                "--backend", "adapter",
+                "--adapter-cmd", pythonExe.string(),
+                "--adapter-cmd", mockScript.string(),
+                "--workflow-dir", wfDir.string(),
+                "--item", "core",
+                "--attempt", "2",
+                "--model", "ok",
+                "--prompt", "Implement add()",
+            };
+            sp.stderrTo = sub0platform::Piped{};
+            sp.newSession = true;
+            const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+            CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+            const auto out = WorkerOutcome::fromJson(sub0platform::readFileText(wfDir / "items" / "core" / "attempt-2" / "outcome.json"));
+            CHECK(out.has_value() && out->ok && !out->failureClass.has_value());
+            CHECK(!fs::exists(wfDir / "items" / "core" / "attempt-2" / "failure.json"));
+        }
+
+        fs::remove_all(wfDir);
     }
 
     return finish();

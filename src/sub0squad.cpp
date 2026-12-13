@@ -10,6 +10,7 @@
 #include "sub0squad/designer.hpp"
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/clarify.hpp"
+#include "sub0squad/cli_backend.hpp"
 #include "sub0squad/client.hpp"
 #include "sub0squad/mock_worker.hpp"
 #include "sub0squad/harness_cpp.hpp"
@@ -130,6 +131,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "run") == 0 && argc >= 3 && std::strcmp(argv[2], "coverage") == 0) return sub0squad::runCoverageCommand(std::vector<std::string>(argv + 3, argv + argc));
         if (std::strcmp(argv[1], "optimize-job") == 0) return sub0squad::runOptimizeJob(rest);
         if (std::strcmp(argv[1], "llm-agent") == 0) return sub0squad::runLlmAgent(rest);
+        if (std::strcmp(argv[1], "cli-agent") == 0) return sub0squad::runCliAgent(rest);
         if (std::strcmp(argv[1], "llm-fork") == 0) return sub0squad::runLlmFork(rest);
         if (std::strcmp(argv[1], "mend-apply") == 0) return sub0squad::runMendApply(rest);
         if (std::strcmp(argv[1], "harness-gate") == 0) return sub0squad::runHarnessGate(rest);

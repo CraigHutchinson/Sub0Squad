@@ -1,13 +1,19 @@
 #include "sub0squad/cli_backend.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
+#include <memory>
 #include <system_error>
 #include <utility>
 
@@ -33,13 +39,98 @@ bool containsAny(std::string_view haystackLower, std::initializer_list<std::stri
     return false;
 }
 
-FailureClass classifyClaudeError(std::string_view message) noexcept
+FailureClass classifyProviderError(std::string_view message) noexcept
 {
     const std::string lower = toLowerCopy(message);
     if (containsAny(lower, {"rate_limit", "rate limit", "429", "too many requests"})) return FailureClass::rateLimited;
     if (containsAny(lower, {"quota", "credit", "usage limit", "billing"})) return FailureClass::quotaExhausted;
     if (containsAny(lower, {"auth", "401", "unauthorized", "api key", "invalid x-api-key"})) return FailureClass::authRequired;
     return FailureClass::engineUnavailable;
+}
+
+fs::path resolveExecutable(const std::string& exe)
+{
+    if (exe.empty()) return {};
+    if (exe.find('/') != std::string::npos || exe.find('\\') != std::string::npos) {
+        std::error_code ec;
+        const fs::path p{exe};
+        return fs::exists(p, ec) ? p : fs::path{};
+    }
+    return sub0platform::findOnPath(exe);
+}
+
+std::string trimWhitespace(std::string_view s)
+{
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r' || s.front() == '\n')) s.remove_prefix(1);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r' || s.back() == '\n')) s.remove_suffix(1);
+    return std::string{s};
+}
+
+void writeRunStoreRecord(const fs::path& storeDir, const std::string& item, int attempt, const WorkerOutcome& outcome)
+{
+    if (item.empty() || attempt < 1) return;
+    const std::string writerName = "cli-" + item + "-a" + std::to_string(attempt);
+    RunStoreWriter writer{RunStoreWriter::segmentPath(storeDir, writerName), "workflow", writerName};
+    const std::string keyBase = "cli-turn/" + item + "/a" + std::to_string(attempt);
+    const std::string outcomeJson = outcome.toJson();
+    const std::string outcomeBodyId = storeBody(storeDir, outcomeJson);
+
+    json::Writer cw;
+    cw.beginObject()
+        .kv("part", item)
+        .kv("attempt", attempt)
+        .kv("vendor", outcome.identity.vendor)
+        .kv("model", outcome.identity.model)
+        .kv("status", outcome.ok ? "ok" : "failed");
+    if (outcome.failureClass.has_value()) cw.kv("failureClass", toString(*outcome.failureClass));
+    if (!outcomeBodyId.empty()) cw.kv("outcomeBodyId", outcomeBodyId);
+    cw.endObject();
+
+    sub0canvas::ItemInput ctrl;
+    ctrl.item = {"control", 0, "cli-turn",
+                 item + " (" + outcome.identity.vendor + "/" + outcome.identity.model + ")",
+                 outcome.ok ? "ok" : outcome.errorDetail, {}, keyBase};
+    ctrl.data = cw.take();
+    (void)writer.putItem("control", "squad-agent", ctrl);
+
+    json::Writer bw;
+    bw.beginObject()
+        .kv("part", item)
+        .kv("attempt", attempt)
+        .kv("vendor", outcome.identity.vendor)
+        .kv("model", outcome.identity.model)
+        .key("promptTokens");
+    if (outcome.usage.promptTokens.has_value()) bw.num(*outcome.usage.promptTokens);
+    else bw.null();
+    bw.key("completionTokens");
+    if (outcome.usage.completionTokens.has_value()) bw.num(*outcome.usage.completionTokens);
+    else bw.null();
+    bw.key("wallMs");
+    if (outcome.usage.wallMs.has_value()) bw.num(*outcome.usage.wallMs);
+    else bw.null();
+    bw.endObject();
+
+    sub0canvas::ItemInput bench;
+    bench.item = {"bench", 0, "cli-bench",
+                  item + " a" + std::to_string(attempt),
+                  outcome.usage.wallMs.has_value() ? (std::to_string(*outcome.usage.wallMs) + " ms") : std::string{"unknown wallMs"},
+                  {}, "bench/" + keyBase};
+    bench.data = bw.take();
+    (void)writer.putItem("bench", "squad-agent", bench);
+
+    sub0canvas::ActivityTouch touch;
+    touch.actor = {"agent", writerName, "agent"};
+    touch.conversation = {item, "", "", attempt};
+    touch.part = item;
+    touch.call = keyBase;
+    touch.verb = outcome.ok ? "accepted" : "failed";
+    touch.outcome = outcome.ok ? "served" : "failed";
+    touch.reason = outcome.ok ? "" : outcome.errorDetail;
+    touch.attempt = attempt;
+    sub0canvas::ActivityTarget target;
+    target.item = item;
+    touch.targets.push_back(std::move(target));
+    (void)writer.emitActivity(touch);
 }
 
 void extractClaudeUsage(simdjson::ondemand::object obj, UsageTelemetry& usage)
@@ -274,12 +365,303 @@ WorkerOutcome parseClaudeStreamJson(std::string_view ndjson, std::string_view mo
     if (sawError || exitCode != 0) {
         out.ok = false;
         out.errorDetail = errorMessage.empty() ? ("claude exited with code " + std::to_string(exitCode)) : errorMessage;
-        out.failureClass = classifyClaudeError(out.errorDetail);
+        out.failureClass = classifyProviderError(out.errorDetail);
         return out;
     }
 
     out.ok = true;
     return out;
+}
+
+ClaudeCliBackend::ClaudeCliBackend(std::string mcpConfigPath, bool restricted, std::string claudeExe)
+    : mcpConfigPath_(std::move(mcpConfigPath)), restricted_(restricted), claudeExe_(std::move(claudeExe))
+{
+}
+
+AdapterProbe ClaudeCliBackend::probe() const
+{
+    AdapterProbe out;
+    out.vendor = "claude";
+    const fs::path resolved = resolveExecutable(claudeExe_);
+    if (resolved.empty()) {
+        out.ready = false;
+        out.missingPrereqs.push_back("claude CLI not found: " + claudeExe_);
+        return out;
+    }
+
+    sub0platform::ProcessSpec spec;
+    spec.argv = {resolved.string(), "--version"};
+    spec.stderrTo = sub0platform::Piped{};
+    spec.newSession = true;
+
+    const auto cap = sub0platform::runCaptured(spec, {.timeout = std::chrono::seconds{5}});
+    if (!cap) {
+        out.ready = false;
+        out.missingPrereqs.push_back(cap.error().message);
+        return out;
+    }
+    if (!cap->status.exited() || cap->status.code != 0) {
+        out.ready = false;
+        out.missingPrereqs.push_back(cap->errorOutput.empty() ? "claude --version exited non-zero" : trimWhitespace(cap->errorOutput));
+        return out;
+    }
+    out.ready = true;
+    const std::string ver = trimWhitespace(cap->output);
+    if (!ver.empty()) out.version = ver;
+    out.capabilities["mcp"] = true;
+    out.capabilities["workspaceContainment"] = true;
+    out.capabilities["structuredTelemetry"] = true;
+    return out;
+}
+
+WorkerOutcome ClaudeCliBackend::run(const WorkerTask& task) const
+{
+    WorkerOutcome out;
+    out.identity.vendor = "claude";
+    out.identity.model = task.model.empty() ? std::string{"claude"} : task.model;
+
+    const fs::path resolved = resolveExecutable(claudeExe_);
+    if (resolved.empty()) {
+        out.failureClass = FailureClass::adapterMissing;
+        out.errorDetail = "claude CLI not found: " + claudeExe_;
+        return out;
+    }
+
+    const fs::path artifactsDir{task.artifactsDir};
+    std::error_code ec;
+    fs::create_directories(artifactsDir, ec);
+    if (ec) {
+        out.failureClass = FailureClass::harnessDefect;
+        out.errorDetail = "cannot create artifactsDir: " + ec.message();
+        return out;
+    }
+
+    sub0platform::ProcessSpec spec;
+    spec.argv = buildClaudeCliArgs(task, mcpConfigPath_, restricted_);
+    spec.argv[0] = resolved.string();
+    if (!task.workspaceDir.empty() && fs::exists(task.workspaceDir, ec)) spec.cwd = task.workspaceDir;
+    spec.stderrTo = sub0platform::Piped{};
+    spec.newSession = true;
+    for (const auto& [k, v] : task.env) spec.environment.set.emplace_back(k, v);
+
+    const auto started = std::chrono::steady_clock::now();
+    const auto cap = sub0platform::runCaptured(spec, {.timeout = std::chrono::seconds{std::max(1, task.timeoutSec)}});
+    const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+
+    if (!cap) {
+        out.failureClass = FailureClass::adapterMissing;
+        out.errorDetail = cap.error().message;
+        out.usage.wallMs = elapsedMs;
+        return out;
+    }
+
+    std::vector<std::string> artifacts;
+    if (!cap->output.empty() && sub0platform::writeFile(artifactsDir / "claude-stdout.ndjson", cap->output).has_value()) {
+        artifacts.emplace_back("claude-stdout.ndjson");
+    }
+    if (!cap->errorOutput.empty() && sub0platform::writeFile(artifactsDir / "claude-stderr.log", cap->errorOutput).has_value()) {
+        artifacts.emplace_back("claude-stderr.log");
+    }
+
+    if (cap->timedOut) {
+        out.failureClass = FailureClass::engineTimeout;
+        out.errorDetail = "claude exceeded timeout (" + std::to_string(task.timeoutSec) + "s)";
+        out.usage.wallMs = elapsedMs;
+        out.nativeArtifacts = std::move(artifacts);
+        return out;
+    }
+
+    out = parseClaudeStreamJson(cap->output, task.model, cap->status.shellCode(), elapsedMs);
+    if (!out.ok && out.errorDetail.find("claude exited with code") == 0 && !cap->errorOutput.empty()) {
+        out.errorDetail = trimWhitespace(cap->errorOutput);
+        out.failureClass = classifyProviderError(out.errorDetail);
+    }
+    out.nativeArtifacts = std::move(artifacts);
+    return out;
+}
+
+WorkerOutcome parseCodexJsonl(std::string_view jsonl, std::string_view model, int exitCode, std::int64_t wallMs)
+{
+    WorkerOutcome out;
+    out.identity.vendor = "codex";
+    out.identity.model = model.empty() ? std::string{"codex"} : std::string{model};
+    out.usage.wallMs = wallMs;
+
+    bool sawError = false;
+    std::string errorMessage;
+
+    std::size_t pos = 0;
+    while (pos < jsonl.size()) {
+        const auto nl = jsonl.find('\n', pos);
+        std::string_view line = nl == std::string_view::npos ? jsonl.substr(pos) : jsonl.substr(pos, nl - pos);
+        pos = nl == std::string_view::npos ? jsonl.size() : nl + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.remove_suffix(1);
+        while (!line.empty() && line.front() == ' ') line.remove_prefix(1);
+        if (line.empty()) continue;
+
+        try {
+            json::withObject(line, [&](simdjson::ondemand::object& obj) {
+                std::string type;
+                std::string lineErr;
+                std::string msg;
+                for (auto field : obj) {
+                    const std::string_view key = field.unescaped_key();
+                    auto val = field.value();
+                    if (key == "type") {
+                        type = json::toString(val);
+                    } else if (key == "message" && val.type().value() == simdjson::ondemand::json_type::string) {
+                        msg = json::toString(val);
+                    } else if (key == "error" && val.type().value() == simdjson::ondemand::json_type::object) {
+                        for (auto ef : val.get_object()) {
+                            const std::string_view ek = ef.unescaped_key();
+                            if (ek == "message" && ef.value().type().value() == simdjson::ondemand::json_type::string) {
+                                lineErr = json::toString(ef.value());
+                            }
+                        }
+                    } else if (key == "usage" && val.type().value() == simdjson::ondemand::json_type::object) {
+                        for (auto uf : val.get_object()) {
+                            const std::string_view uk = uf.unescaped_key();
+                            auto uv = uf.value();
+                            if (uv.type().value() == simdjson::ondemand::json_type::null) continue;
+                            if (uk == "input_tokens") out.usage.promptTokens = uv.get_int64();
+                            else if (uk == "cached_input_tokens") out.usage.cachedTokens = uv.get_int64();
+                            else if (uk == "output_tokens") out.usage.completionTokens = uv.get_int64();
+                            else if (uk == "reasoning_output_tokens") out.usage.reasoningTokens = uv.get_int64();
+                        }
+                    }
+                }
+                if (type == "error" || type == "turn.failed") {
+                    sawError = true;
+                    if (!lineErr.empty()) errorMessage = lineErr;
+                    else if (!msg.empty()) errorMessage = msg;
+                }
+            });
+        } catch (const simdjson::simdjson_error&) {
+            continue;
+        }
+    }
+
+    if (sawError || exitCode != 0) {
+        out.ok = false;
+        out.errorDetail = errorMessage.empty() ? ("codex exited with code " + std::to_string(exitCode)) : errorMessage;
+        out.failureClass = classifyProviderError(out.errorDetail);
+        return out;
+    }
+
+    out.ok = true;
+    return out;
+}
+
+int runCliAgent(const std::vector<std::string>& args)
+{
+    std::string backendKind = "adapter";
+    std::vector<std::string> adapterCmd;
+    std::string claudeExe = "claude";
+    std::string mcpConfig;
+    bool restricted = true;
+    bool probeOnly = false;
+    std::string workflowDir;
+    std::string item;
+    int attempt = 1;
+    std::string workspace;
+    std::string artifacts;
+    std::string model;
+    std::string prompt;
+    std::string promptFile;
+    int timeoutSec = 300;
+
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string& flag = args[i];
+        auto need = [&](std::string& dst) -> bool {
+            if (i + 1 >= args.size()) return false;
+            dst = args[++i];
+            return true;
+        };
+        if (flag == "--probe") probeOnly = true;
+        else if (flag == "--backend") { if (!need(backendKind)) return 64; }
+        else if (flag == "--adapter-cmd") { std::string tok; if (!need(tok)) return 64; adapterCmd.push_back(std::move(tok)); }
+        else if (flag == "--claude-exe") { if (!need(claudeExe)) return 64; }
+        else if (flag == "--mcp-config") { if (!need(mcpConfig)) return 64; }
+        else if (flag == "--restricted") { std::string v; if (!need(v)) return 64; restricted = !(v == "0" || v == "false"); }
+        else if (flag == "--workflow-dir") { if (!need(workflowDir)) return 64; }
+        else if (flag == "--item") { if (!need(item)) return 64; }
+        else if (flag == "--attempt") { std::string v; if (!need(v)) return 64; attempt = std::max(1, std::atoi(v.c_str())); }
+        else if (flag == "--workspace") { if (!need(workspace)) return 64; }
+        else if (flag == "--artifacts") { if (!need(artifacts)) return 64; }
+        else if (flag == "--model") { if (!need(model)) return 64; }
+        else if (flag == "--prompt") { if (!need(prompt)) return 64; }
+        else if (flag == "--prompt-file") { if (!need(promptFile)) return 64; }
+        else if (flag == "--timeout") { std::string v; if (!need(v)) return 64; timeoutSec = std::max(1, std::atoi(v.c_str())); }
+        else {
+            std::fputs(("cli-agent: unknown flag '" + flag + "'\n").c_str(), stderr);
+            return 64;
+        }
+    }
+
+    std::unique_ptr<IWorkerBackend> backend;
+    if (backendKind == "claude") {
+        backend = std::make_unique<ClaudeCliBackend>(mcpConfig, restricted, claudeExe);
+    } else if (backendKind == "adapter") {
+        if (adapterCmd.empty()) {
+            std::fputs("cli-agent: --backend adapter requires at least one --adapter-cmd\n", stderr);
+            return 64;
+        }
+        backend = std::make_unique<ExternalAdapterBackend>("adapter", std::move(adapterCmd));
+    } else {
+        std::fputs(("cli-agent: unknown --backend '" + backendKind + "' (expected claude or adapter)\n").c_str(), stderr);
+        return 64;
+    }
+
+    if (probeOnly) {
+        const AdapterProbe p = backend->probe();
+        const std::string json = p.toJson() + "\n";
+        std::fwrite(json.data(), 1, json.size(), stdout);
+        return p.ready ? 0 : 1;
+    }
+
+    if (prompt.empty() && !promptFile.empty()) prompt = sub0platform::readFileText(promptFile);
+    if (prompt.empty()) {
+        std::fputs("cli-agent: --prompt or --prompt-file is required\n", stderr);
+        return 64;
+    }
+
+    const fs::path attemptDir = (!workflowDir.empty() && !item.empty())
+                                    ? (fs::path{workflowDir} / "items" / item / ("attempt-" + std::to_string(attempt)))
+                                    : fs::path{};
+    if (artifacts.empty() && !attemptDir.empty()) artifacts = attemptDir.string();
+    if (workspace.empty() && !workflowDir.empty()) workspace = (fs::path{workflowDir} / "project").string();
+    if (workspace.empty() || artifacts.empty()) {
+        std::fputs("cli-agent: --workspace/--artifacts (or --workflow-dir + --item) are required\n", stderr);
+        return 64;
+    }
+
+    WorkerTask task;
+    task.workspaceDir = workspace;
+    task.artifactsDir = artifacts;
+    task.promptText = prompt;
+    task.model = model;
+    task.timeoutSec = timeoutSec;
+
+    const WorkerOutcome outcome = backend->run(task);
+    (void)sub0platform::writeFile(fs::path{artifacts} / "outcome.json", outcome.toJson() + "\n");
+
+    if (!attemptDir.empty()) {
+        if (outcome.ok) {
+            clearAttemptFailure(attemptDir);
+        } else {
+            const std::string kind = outcome.failureClass.has_value()
+                                         ? std::string{toString(*outcome.failureClass)}
+                                         : std::string{"engine_unavailable"};
+            recordAttemptFailure(attemptDir, "agent", kind, outcome.errorDetail.empty() ? kind : outcome.errorDetail);
+        }
+        const fs::path storeDir = fs::path{workflowDir} / "store";
+        std::error_code ec;
+        if (fs::exists(storeDir, ec)) writeRunStoreRecord(storeDir, item, attempt, outcome);
+    }
+
+    const std::string json = outcome.toJson() + "\n";
+    std::fwrite(json.data(), 1, json.size(), stdout);
+    return outcome.ok ? 0 : 1;
 }
 
 }  // namespace sub0squad

@@ -32,10 +32,38 @@ private:
     std::vector<std::string> argvPrefix_;
 };
 
+/// Executes a Claude Code CLI worker directly in C++23 (`claude -p --bare --output-format stream-json ...`).
+class ClaudeCliBackend final : public IWorkerBackend
+{
+public:
+    /// Constructs a Claude Code CLI backend with optional MCP config path, `--restricted` scoping, and executable name/path.
+    explicit ClaudeCliBackend(std::string mcpConfigPath = {}, bool restricted = true, std::string claudeExe = "claude");
+
+    /// Returns `"claude"`.
+    [[nodiscard]] std::string_view name() const noexcept override { return "claude"; }
+
+    /// Checks if the Claude CLI executable exists and responds to `--version` without making API calls.
+    [[nodiscard]] AdapterProbe probe() const override;
+
+    /// Runs `claude -p ...` under `Sub0Platform` supervision and parses stream-json into `WorkerOutcome`.
+    [[nodiscard]] WorkerOutcome run(const WorkerTask& task) const override;
+
+private:
+    std::string mcpConfigPath_;
+    bool restricted_ = true;
+    std::string claudeExe_;
+};
+
 /// Builds a non-interactive, containment-scoped `claude` CLI argument vector (validated against Claude Code 2.1.322 flags).
 [[nodiscard]] std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_view mcpConfigPath, bool restricted = true);
 
 /// Parses `claude -p --output-format stream-json --verbose` NDJSON lines into a normalized `WorkerOutcome`.
 [[nodiscard]] WorkerOutcome parseClaudeStreamJson(std::string_view ndjson, std::string_view model, int exitCode, std::int64_t wallMs);
+
+/// Parses `codex exec --json` JSONL events into a normalized `WorkerOutcome` (keeping unknown metrics `std::nullopt`).
+[[nodiscard]] WorkerOutcome parseCodexJsonl(std::string_view jsonl, std::string_view model, int exitCode, std::int64_t wallMs);
+
+/// CLI entrypoint for `sub0squad cli-agent [--probe] --backend <claude|adapter> ...`.
+[[nodiscard]] int runCliAgent(const std::vector<std::string>& args);
 
 }  // namespace sub0squad

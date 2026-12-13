@@ -61,6 +61,7 @@ Replay, quality checks, proving blocks, scenarios, coverage, and utilities.
 Plumbing subcommands dispatched by `sub0squad.cpp` and invoked by the daemon/shims (not normal user entry points).
 
 - **LLM workers:** `llm-planner`, `llm-agent` (`--executor session|canvas`), `llm-fork` (`--attempt-wall 900`, `--section-wall 150`, `--contract-sections 1`, `--member-sections 1`, `--thrash-control 1`), `llm-designer`, `llm-architect`. *(Note: `llm-canvas` does not exist; canvas mode is `llm-agent --executor canvas`.)*
+- **CLI workers:** `cli-agent --backend <claude|adapter> [--adapter-cmd TOKEN]... [--probe] [--workflow-dir DIR --item ID --attempt N] [--workspace DIR --artifacts DIR] [--model M] [--prompt TEXT | --prompt-file PATH] [--mcp-config PATH] [--restricted 0|1] [--timeout SEC]` → `adapter-probe-1` or `agent-outcome-1`.
 - **Mock workers:** `mock-worker`, `mock-planner`, `mock-designer`, `mock-architect`, `mock-agent`.
 - **Planning, mends, harnesses, shim:** `plan-questions`, `mend-apply`, `harness-gate`, `harness-integrate`, `py-gate`, `py-integrate`, `cpp-gate`, `cpp-integrate`, `exec-shim <runDir>`.
 
