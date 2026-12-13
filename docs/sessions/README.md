@@ -29,10 +29,9 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 
 | Brief | Focus | Priority / Milestone |
 |---|---|---|
-| [canvas-backbone-adoption.md](canvas-backbone-adoption.md) | Adopt Sub0Canvas as sole store & working surface | **Next milestone** |
-| [canvas-front-door.md](canvas-front-door.md) | Sub0Canvas viewer as UI shell (F1–F5, SQ0–SQ7; deletes old portal in F1) | **Next milestone** |
-| [traceability-f1.md](traceability-f1.md) | Full call/gate/edit capture & cleanup before F1 | Pre-F1 |
-| [many-writers-after-backbone.md](many-writers-after-backbone.md) | Daemon-owned doc & per-section write claims (K0–K4, R1, M1) | Next |
+| [canvas-backbone-adoption.md](canvas-backbone-adoption.md) | Backbone remainder: Sub0Fabric log, GW22, real-model runs (core backbone landed) | **Open follow-ons** |
+| [canvas-front-door.md](canvas-front-door.md) | Sub0Canvas viewer front door F2–F5 (`SQ4`–`SQ7`; F1 shipped) | **Next UI slices** |
+| [many-writers-after-backbone.md](many-writers-after-backbone.md) | Multi-writer follow-ons (R1, K3–K4, L2-rest, M1; K0–K2 landed) | Next |
 | [tester-gate.md](tester-gate.md) | Redesign fixed-share tester gate that blocked Browser OS run | Immediate |
 | [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md) | Codified platform, Sub0Canvas folded API docs, small-model tool validation | Foundational |
 | [canvas-multi-action-and-dogfood.md](canvas-multi-action-and-dogfood.md) | `canvas_batch`, Unix-like Canvas primitives (`grep`/`ls`/`patch`), and `S3`/`S4` OSS dogfooding | Next |

@@ -4,11 +4,10 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 
 ## Now (Immediate Blockers & Active Milestone)
 
-1. **Canvas backbone & front door (next milestone):**
-   - Backbone adoption (one run store, `orchestration`/`control`/`test`/`bench` layers, scheduler subscription, `run coverage` baseline): [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md).
-   - Viewer front door (F1–F5, SQ0–SQ7, retiring old native portal in F1): [../sessions/canvas-front-door.md](../sessions/canvas-front-door.md).
-   - Traceability before F1 (T5–T8/T10, lost-data fixes): [../sessions/traceability-f1.md](../sessions/traceability-f1.md).
-2. **Many writers on one file:** K0–K4, R1, L2/M1, reconciled section write claims: [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).
+1. **Viewer front door & backbone remainder:**
+   - Viewer front door F2–F5 (SQ4–SQ7; F1 / SQ0–SQ3 shipped): [../sessions/canvas-front-door.md](../sessions/canvas-front-door.md).
+   - Backbone adoption remainder (job journal onto Sub0Fabric log, GW22 planner push-back, real-model S0–S4/T0 runs): [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md).
+2. **Many writers on one file (open follow-ons):** R1, K3–K4 cross-file acceptance, L2-rest, M1, D3–D6 (K0–K2, daemon `run_document`, and `shared_page` refactor landed): [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).
 3. **Tester gate redesign:** fixed 7/10 fail-on-stub share ended the 2026-12-03 browser-OS run: [../sessions/tester-gate.md](../sessions/tester-gate.md).
 4. **Folding structured rows & folded API docs:** move compact fold-line parsing and `path:line` issue-focus round trips onto Sub0Canvas structured rows; refresh live IDE MCP UI to `a65ed8c` and run quota-scoped (`smoke` default; `full` gate) live `canvas_batch`/`script` A/B, Codex CLI vs MCP guardian-review comparison, VSIX, and native port-8092 local-model follow-ups ([../proving/mcp-shootout.md](../proving/mcp-shootout.md), [../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)); add `canvas_patch`/`append_continue` and `S3`/`S4` OSS dogfooding ([../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md)).
    - **Context vs. visibility trade-off (`isolated` flip-side):** `isolated: true` + `returnFold: false` achieves single-file/multi-file token parity, but hiding sibling blocks, shared imports/types/constants, invariants, callers, or concurrent sibling edits can blind workers in coupled modules. Follow up with configurable visibility modes (`isolated` / `signatures` / `deps` / `neighbors` / `full`), pinned file-level imports/shared declarations, or sibling-change/drift notices, and evaluate both sides on `S3`/`S4` ([../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md)).
