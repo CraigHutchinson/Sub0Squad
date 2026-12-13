@@ -1,0 +1,93 @@
+#include "check.hpp"
+#include "sub0squad/engine_ladder.hpp"
+
+using namespace sub0squad;
+
+int main()
+{
+    CHECK_EQ(toString(OffMachinePolicy::off), std::string_view{"off"});
+    CHECK_EQ(toString(OffMachinePolicy::stub), std::string_view{"stub"});
+    CHECK_EQ(toString(OffMachinePolicy::ownerApprovedRun), std::string_view{"owner_approved_run"});
+    CHECK(parseOffMachinePolicy("off") == OffMachinePolicy::off);
+    CHECK(parseOffMachinePolicy("stub") == OffMachinePolicy::stub);
+    CHECK(parseOffMachinePolicy("owner_approved_run") == OffMachinePolicy::ownerApprovedRun);
+    CHECK(!parseOffMachinePolicy("invalid").has_value());
+
+    // Local engines are always permitted; off-machine requires explicit ownerApprovedRun + allowlists + budget.
+    OffMachineAuthorization auth;
+    CHECK(auth.permits("basalt", false, "private", 100));
+    CHECK(!auth.permits("codex-mid", true, "synthetic", 0));
+
+    auth.policy = OffMachinePolicy::stub;
+    CHECK(!auth.permits("codex-mid", true, "synthetic", 0));
+
+    auth.policy = OffMachinePolicy::ownerApprovedRun;
+    auth.allowedEngines = {"codex-mid", "claude-sonnet"};
+    auth.allowedDataClasses = {"public", "synthetic"};
+    auth.maxCalls = 2;
+    CHECK(auth.permits("codex-mid", true, "synthetic", 0));
+    CHECK(auth.permits("claude-sonnet", true, "public", 1));
+    CHECK(!auth.permits("codex-mid", true, "private", 0));      // private data class denied
+    CHECK(!auth.permits("gemini-pro", true, "synthetic", 0));   // engine not allowlisted
+    CHECK(!auth.permits("codex-mid", true, "synthetic", 2));    // budget exhausted
+
+    // defaultLocal synthesis + JSON round-trip.
+    const LadderSpec def = LadderSpec::defaultLocal("basalt-35b", 3);
+    const auto defRound = LadderSpec::fromJson(def.toJson());
+    CHECK(defRound.has_value());
+    if (defRound) {
+        const auto* rungs = defRound->rungsFor("default");
+        CHECK(rungs != nullptr && rungs->size() == 1);
+        if (rungs && !rungs->empty()) {
+            CHECK_EQ((*rungs)[0].level, 0);
+            CHECK_EQ((*rungs)[0].candidates[0], std::string{"basalt-35b"});
+            CHECK_EQ((*rungs)[0].maxTaskAttempts, 3);
+            CHECK(!(*rungs)[0].requiresOffMachine);
+        }
+    }
+
+    // Multi-rung ladder JSON round-trip.
+    const std::string sample = R"({
+        "schema": "ladder-1",
+        "defaults": {
+            "maxProviderHopsPerAttempt": 4,
+            "maxTotalProviderFaultsPerWorkflow": 10,
+            "allowDegradeOnExhaustion": false,
+            "pauseWhenAllExhausted": true
+        },
+        "roles": {
+            "developer": [
+                {"level": 0, "name": "local-fast", "requiresOffMachine": false, "candidates": ["basalt"], "selection": "ordered", "maxTaskAttempts": 2},
+                {"level": 1, "name": "frontier-mid", "requiresOffMachine": true, "candidates": ["codex", "claude"], "selection": "round-robin", "maxTaskAttempts": 1, "enterOn": ["local_exhausted"]}
+            ]
+        }
+    })";
+    const auto parsed = LadderSpec::fromJson(sample);
+    CHECK(parsed.has_value());
+    if (parsed) {
+        CHECK_EQ(parsed->maxProviderHopsPerAttempt, 4);
+        CHECK_EQ(parsed->maxTotalProviderFaultsPerWorkflow, 10);
+        CHECK(!parsed->allowDegradeOnExhaustion);
+        CHECK(parsed->pauseWhenAllExhausted);
+        const auto* dev = parsed->rungsFor("developer");
+        CHECK(dev != nullptr && dev->size() == 2);
+        if (dev && dev->size() == 2) {
+            CHECK((*dev)[1].requiresOffMachine);
+            CHECK_EQ((*dev)[1].selection, std::string{"round-robin"});
+            CHECK((*dev)[1].enterOn.size() == 1 && (*dev)[1].enterOn[0] == "local_exhausted");
+        }
+        const auto reparsed = LadderSpec::fromJson(parsed->toJson());
+        CHECK(reparsed.has_value());
+    }
+
+    // Validation failures.
+    CHECK(!LadderSpec::fromJson("not json").has_value());
+    CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-9","roles":{"d":[{"level":0,"candidates":["a"]}]}})").has_value());
+    CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{}})").has_value());
+    CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":1,"candidates":["a"]},{"level":1,"candidates":["b"]}]}})").has_value());
+    CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":[]}]}})").has_value());
+    CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"selection":"random"}]}})").has_value());
+    CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"maxTaskAttempts":0}]}})").has_value());
+
+    return finish();
+}

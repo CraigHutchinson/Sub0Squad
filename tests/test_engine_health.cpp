@@ -1,0 +1,86 @@
+#include "check.hpp"
+#include "sub0squad/engine_health.hpp"
+
+using namespace sub0squad;
+
+int main()
+{
+    EngineHealthStore health;
+    CHECK(health.isEligible("eng-a", 100.0));
+    CHECK(!health.stateOf("eng-a").has_value());
+
+    // Rate-limit exponential cooldown (15s on 1st fault, 30s on 2nd) and explicit retryAfterSec override.
+    health.apply(JournalRecord{1, 100.0, "engine.fault", enginebody::fault("eng-a", FailureClass::rateLimited, "429")});
+    auto s = health.stateOf("eng-a");
+    CHECK(s.has_value());
+    if (s) {
+        CHECK(s->status == EngineHealthStatus::cooldown);
+        CHECK_EQ(s->consecutiveFaults, 1);
+        CHECK(s->lastFault == FailureClass::rateLimited);
+    }
+    CHECK(!health.isEligible("eng-a", 110.0));
+    CHECK(health.isEligible("eng-a", 115.0));
+
+    health.apply(JournalRecord{2, 120.0, "engine.fault", enginebody::fault("eng-a", FailureClass::rateLimited, "429 again")});
+    CHECK(!health.isEligible("eng-a", 145.0));
+    CHECK(health.isEligible("eng-a", 150.0));
+
+    health.apply(JournalRecord{3, 200.0, "engine.fault", enginebody::fault("eng-a", FailureClass::rateLimited, "retry-after", 45.0)});
+    CHECK(!health.isEligible("eng-a", 240.0));
+    CHECK(health.isEligible("eng-a", 245.0));
+
+    // Recovery resets faults and cooldown.
+    health.apply(JournalRecord{4, 246.0, "engine.recovered", enginebody::recovered("eng-a")});
+    s = health.stateOf("eng-a");
+    CHECK(s.has_value() && s->status == EngineHealthStatus::healthy && s->consecutiveFaults == 0);
+    CHECK(health.isEligible("eng-a", 246.0));
+
+    // Quota exhaustion latches until reset or retryAfterSec expires.
+    health.apply(JournalRecord{5, 300.0, "engine.fault", enginebody::fault("eng-a", FailureClass::quotaExhausted, "out of quota")});
+    s = health.stateOf("eng-a");
+    CHECK(s.has_value() && s->status == EngineHealthStatus::exhausted);
+    CHECK(!health.isEligible("eng-a", 99999.0));
+
+    // Disabled stays ineligible regardless of time.
+    health.apply(JournalRecord{6, 310.0, "engine.disabled", enginebody::disabled("eng-b", "operator disabled")});
+    CHECK(!health.isEligible("eng-b", 99999.0));
+
+    // Horizontal candidate selection with health + OffMachineAuthorization.
+    LadderRung rung;
+    rung.level = 2;
+    rung.name = "frontier-mid";
+    rung.requiresOffMachine = true;
+    rung.candidates = {"eng-a", "eng-c", "eng-d"};
+
+    const std::map<std::string, bool> locality{
+        {"eng-a", true},
+        {"eng-c", true},
+        {"eng-d", true},
+    };
+
+    OffMachineAuthorization auth;
+    auth.policy = OffMachinePolicy::off;
+    CHECK(!health.selectCandidate(rung, auth, locality, "synthetic", 0, 400.0).has_value());
+
+    auth.policy = OffMachinePolicy::ownerApprovedRun;
+    auth.allowedEngines = {"eng-a", "eng-c", "eng-d"};
+    auth.allowedDataClasses = {"synthetic"};
+    auth.maxCalls = 5;
+
+    // eng-a is quota-exhausted, so horizontal failover picks eng-c.
+    const auto picked = health.selectCandidate(rung, auth, locality, "synthetic", 0, 400.0);
+    CHECK(picked.has_value() && *picked == "eng-c");
+
+    // If eng-c is disabled too, picks eng-d.
+    health.apply(JournalRecord{7, 401.0, "engine.disabled", enginebody::disabled("eng-c", "bad key")});
+    const auto picked2 = health.selectCandidate(rung, auth, locality, "synthetic", 0, 402.0);
+    CHECK(picked2.has_value() && *picked2 == "eng-d");
+
+    // If eng-d enters cooldown, none remain until cooldown expires.
+    health.apply(JournalRecord{8, 403.0, "engine.fault", enginebody::fault("eng-d", FailureClass::engineUnavailable, "503", 10.0)});
+    CHECK(!health.selectCandidate(rung, auth, locality, "synthetic", 0, 410.0).has_value());
+    const auto pickedAfter = health.selectCandidate(rung, auth, locality, "synthetic", 0, 413.0);
+    CHECK(pickedAfter.has_value() && *pickedAfter == "eng-d");
+
+    return finish();
+}
