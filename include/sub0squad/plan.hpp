@@ -62,6 +62,7 @@ struct Plan
     std::string task;
     std::string harness;               ///< project harness: "" (legacy C++ sandbox) or "web-static"
     std::string project;               ///< project name
+    std::string document = "exclusive"; ///< "exclusive" (default, disjoint files) | "shared" (one shared document with disjoint region claims)
     std::vector<WorkItem> items;
     std::vector<std::string> reasons;  ///< why the planner chose this split (or none), kept with the decision record
     std::vector<PlanFile> scaffold;    ///< the project's interface and stubs, written into every workspace over the harness's own defaults

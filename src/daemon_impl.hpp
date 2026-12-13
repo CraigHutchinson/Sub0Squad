@@ -18,6 +18,7 @@
 #include "sub0squad/orchestration_layer.hpp"
 #include "sub0squad/overseer.hpp"
 #include "sub0squad/recall.hpp"
+#include "sub0squad/run_document.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/progress.hpp"
 #include "sub0squad/workflow.hpp"
@@ -213,6 +214,10 @@ struct Daemon::Impl
         std::vector<StoreFileStamp> lastSnapshot;
     };
     std::map<std::string, DaemonWorkflowStore> wfStores;
+    std::map<std::string, std::unique_ptr<RunDocument>> wfDocs;
+    [[nodiscard]] RunDocument* docForWorkflow(const std::string& wfId, const std::string& docPath, const std::optional<std::string>& seedIfMissing,
+                                              std::string& errorOut);
+    [[nodiscard]] std::string doDocCommand(std::string_view cmd, const Request& req);
     [[nodiscard]] static std::vector<StoreFileStamp> snapshotStoreDir(const std::filesystem::path& storeDir);
     [[nodiscard]] std::string workflowIdForJournalRecord(std::string_view type, std::string_view body) const;
     void syncWorkflowProjection(const std::string& wfId, std::uint64_t seq = 0);

@@ -323,20 +323,38 @@ std::vector<CompileFinding> compileFindings(const std::string& output, const std
 {
     std::vector<CompileFinding> found;
     const auto v = linesOf(output);
-    const auto located = [&](const std::string& l) -> int {
-        const auto at = l.find(path + ":");
-        if (at == std::string::npos) return 0;
-        const std::size_t d = at + path.size() + 1;
-        return d < l.size() && std::isdigit(static_cast<unsigned char>(l[d])) ? std::atoi(l.c_str() + d) : 0;
+    const auto located = [&](const std::string& l, std::size_t& startAt) -> int {
+        const std::string colonTag = path + ":";
+        if (const auto at = l.find(colonTag); at != std::string::npos) {
+            const std::size_t d = at + colonTag.size();
+            if (d < l.size() && std::isdigit(static_cast<unsigned char>(l[d]))) {
+                startAt = at;
+                return std::atoi(l.c_str() + d);
+            }
+        }
+        const std::string scriptTag = "syntax error in " + path + ", script ";
+        if (const auto at = l.find(scriptTag); at != std::string::npos) {
+            const auto linePos = l.find(", line ", at + scriptTag.size());
+            if (linePos != std::string::npos) {
+                const std::size_t d = linePos + 7;
+                if (d < l.size() && std::isdigit(static_cast<unsigned char>(l[d]))) {
+                    startAt = at;
+                    return std::atoi(l.c_str() + d);
+                }
+            }
+        }
+        return 0;
     };
     for (std::size_t i = 0; i < v.size(); ++i) {
-        const int line = located(v[i]);
+        std::size_t startAt = 0;
+        const int line = located(v[i], startAt);
         if (line <= 0 || v[i].find("note:") != std::string::npos) continue;
         CompileFinding f;
         f.line = line;
-        std::string msg = v[i].substr(v[i].find(path + ":"));
+        const std::string msg = v[i].substr(startAt);
         f.text = msg + "\n";
-        for (std::size_t j = i + 1; j < v.size() && j <= i + 2 && located(v[j]) == 0; ++j) f.text += v[j] + "\n";
+        std::size_t dummy = 0;
+        for (std::size_t j = i + 1; j < v.size() && j <= i + 2 && located(v[j], dummy) == 0; ++j) f.text += v[j] + "\n";
         f.unusedFunction = msg.find("defined but not used") != std::string::npos || msg.find("unused function") != std::string::npos;
         found.push_back(std::move(f));
     }
@@ -763,13 +781,44 @@ ForkResult runCanvasFork(const ForkOptions& o)
             const std::string writerName = "item-" + o.itemId + "-a" + std::to_string(o.attempt) + "-sec-" + s.name;
             secStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
         }
+        const sub0canvas::ClaimPolicy claimPolicy = sub0canvas::ClaimPolicy::standard();
+        const auto nowEpochSec = []() -> sub0canvas::Instant {
+            return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        };
+        sub0canvas::ClaimRequest claimReq;
+        claimReq.kind = sub0canvas::TargetKind::region;
+        claimReq.target = s.file + "#" + s.symbol;
+        claimReq.path = s.file;
+        claimReq.mode = "write";
+        claimReq.ttl = 300;
+        std::string claimId;
+        if (secStore) {
+            if (auto taken = sub0canvas::takeClaim(secStore->store(), claimPolicy, secStore->writer(), claimReq, nowEpochSec())) {
+                claimId = taken->id;
+            }
+        }
+        struct ClaimReleaseGuard
+        {
+            RunStoreWriter* writer = nullptr;
+            std::string claimId;
+            std::function<sub0canvas::Instant()> nowFn;
+            std::string reason = "done";
+            ~ClaimReleaseGuard()
+            {
+                if (writer && !claimId.empty())
+                    (void)sub0canvas::releaseClaim(writer->store(), writer->writer(), claimId, nowFn(), reason);
+            }
+        } claimGuard{secStore.get(), claimId, nowEpochSec, "done"};
         // Three ordinary turns; then, under thrash control, ONE more with the `think` strategy (reasoning on, room for it) before the section is given
         // up (rows 74 and 75: a section the model cannot get past is the first cause of everything after it).
         const int ordinaryTries = 3;
         const bool mayThink = o.thrashControl && !o.engine.thinking && !s.thought;   // once per section and attempt
         std::string previousReply, previousKind;
         for (int tryNo = 0; tryNo < ordinaryTries + (mayThink ? 1 : 0); ++tryNo) {
-            if (remainingSec() <= 0) { std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; return; }
+            if (remainingSec() <= 0) { claimGuard.reason = "budget"; std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; return; }
+            if (tryNo > 0 && secStore && !claimId.empty()) {
+                (void)sub0canvas::renewClaim(secStore->store(), secStore->writer(), claimId, 300, nowEpochSec(), claimPolicy);
+            }
             const bool thinking = tryNo >= ordinaryTries;
             EngineProfile profile = seeded(tag + ":" + s.name + ":" + std::to_string(tryNo));
             if (thinking) {
@@ -815,6 +864,13 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     if (t.path != s.file || op.kind != CanvasOp::Kind::replaceSymbol || leaf(op.symbol) != leaf(s.symbol)) {
                         std::string holder;
                         for (const auto& other : res.sections) if (other.file == t.path && op.kind == CanvasOp::Kind::replaceSymbol && leaf(other.symbol) == leaf(op.symbol)) holder = other.name;
+                        if (holder.empty() && secStore && op.kind == CanvasOp::Kind::replaceSymbol) {
+                            if (const auto held = sub0canvas::holderOf(secStore->store(), claimPolicy, sub0canvas::TargetKind::region,
+                                                                       t.path + "#" + op.symbol, "write", nowEpochSec());
+                                held && held->holder != secStore->writer()) {
+                                holder = held->holder.writer;
+                            }
+                        }
                         refusal = "you own only `" + s.symbol + "` in " + s.file + (holder.empty() ? std::string{": that edit is outside it"} : ": `" + leaf(op.symbol) + "` is held by the worker writing " + holder) + ". Reply with your own function only";
                     } else written = op.text;
                 }
@@ -823,6 +879,13 @@ ForkResult runCanvasFork(const ForkOptions& o)
             std::string shownBack;
             // The check of one candidate text for the section; commits it when it passes. Returns true when committed. Called with `mu` held.
             const std::function<bool(const std::string&, const std::string&)> tryCommit = [&](const std::string& function, const std::string& how) -> bool {
+                if (secStore && !claimId.empty()) {
+                    if (const auto chk = sub0canvas::checkClaim(secStore->store(), claimPolicy, secStore->writer(), claimReq, nowEpochSec()); !chk) {
+                        refusal = chk.error().message;
+                        ++res.conflicts;
+                        return false;
+                    }
+                }
                 Transaction tx{s.file, base, s.name, {{CanvasOp::Kind::replaceSymbol, 0, 0, s.symbol, function}}};
                 if (base > canvas.revision(s.file)) tx.baseRevision = canvas.revision(s.file);
                 Canvas scratch = canvas;
@@ -858,6 +921,9 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     committedText[s.name] = function;
                     s.committed = true;
                     s.lastRefusal.clear();
+                    if (secStore && !claimId.empty()) {
+                        (void)sub0canvas::renewClaim(secStore->store(), secStore->writer(), claimId, 300, nowEpochSec(), claimPolicy);
+                    }
                     recordActivityTouch(secStore.get(), "agent", o.itemId + "/" + s.name, item.persona, o.itemId, s.name,
                                         o.attempt, "call/" + o.itemId + "/a" + std::to_string(o.attempt) + "/" + s.name + "/t" + std::to_string(s.calls - 1),
                                         "edit", "committed", s.file, "r" + std::to_string(applied.revision));

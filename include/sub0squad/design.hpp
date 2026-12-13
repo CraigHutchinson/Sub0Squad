@@ -20,9 +20,10 @@ struct DesignModule
 /// The levers. Crossing one never refuses the design: the module stays a leaf, or the leaf stays as it is, and a deficiency says which lever.
 struct DesignLimits
 {
-    int maxDepth = 4;      // the root is depth 0; a module at this depth is not divided
+    int maxDepth = 4;            // the root is depth 0; a module at this depth is not divided
     int maxChildren = 8;
-    int divideAt = 3500;   // a leaf estimated larger than this should have been divided
+    int divideAt = 3500;         // a leaf estimated larger than this should have been divided
+    bool sharedCanvas = false;   // design.sharedCanvas: target one shared document with region claims
 };
 
 struct DesignProjection

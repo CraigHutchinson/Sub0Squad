@@ -18,6 +18,7 @@ std::string Plan::toJson() const
 {
     json::Writer w;
     w.beginObject().kv("schema", "plan-2").kv("task", task).kv("harness", harness).kv("project", project);
+    if (document == "shared") w.kv("document", document);
     w.key("reasons").beginArray();
     for (const auto& r : reasons) w.str(r);
     w.endArray().key("scaffold").beginArray();
@@ -120,6 +121,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                 else if (k == "task") plan.task = json::toString(v);
                 else if (k == "harness") plan.harness = json::toString(v);
                 else if (k == "project") plan.project = json::toString(v);
+                else if (k == "document") plan.document = json::toString(v);
                 else if (k == "reasons") { where = "the plan: reasons"; readStrings(v.value(), plan.reasons); }
                 else if (k == "scaffold" || k == "given") {
                     where = std::string{"the plan: "} + std::string{k};
@@ -191,6 +193,8 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
 {
     const Plan& plan = *this;
     if (!findHarness(plan.harness)) return std::unexpected("unknown project harness '" + plan.harness + "' (known: " + knownHarnesses() + ")");
+    if (!plan.document.empty() && plan.document != "exclusive" && plan.document != "shared")
+        return std::unexpected("plan document mode must be 'exclusive' or 'shared', not '" + plan.document + "'");
     if (plan.items.empty()) return std::unexpected("plan has no items");
     {
         std::set<std::string> seen;
@@ -206,7 +210,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
     std::set<std::string> ids;
     std::map<std::string, std::vector<const WorkItem*>> fileOwner;
     const char* canvasTarget = std::getenv("SUB0SQUAD_CANVAS_TARGET");
-    const bool regionsShare = canvasTarget && std::string_view{canvasTarget} == "1";
+    const bool regionsShare = plan.document == "shared" || (canvasTarget && std::string_view{canvasTarget} == "1");
     const auto holds = [](const std::string& outer, const std::string& inner) { return inner == outer || inner.starts_with(outer + "."); };
     for (const auto& it : plan.items) {
         if (!validId(it.id)) return std::unexpected("invalid item id '" + it.id + "'");

@@ -145,6 +145,8 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
         send(c, doRequestAnswer(req->id, req->specJson));
     } else if (cmd == "workflowCancel") {
         send(c, doWorkflowCancel(req->id));
+    } else if (cmd == "docView" || cmd == "docClaim" || cmd == "docRenew" || cmd == "docCommit" || cmd == "docRelease") {
+        send(c, doDocCommand(cmd, *req));
     } else if (cmd == "shutdown") {
         json::Writer w;
         w.beginObject().kvBool("ok", true).kv("note", "daemon stopping; running jobs keep running").endObject();

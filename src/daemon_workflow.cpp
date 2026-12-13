@@ -418,4 +418,121 @@ void Daemon::Impl::consumeWorkflowInbox(const std::string& wfId)
     ws.lastSnapshot = snapshotStoreDir(ws.storeDir);
 }
 
+RunDocument* Daemon::Impl::docForWorkflow(const std::string& wfId, const std::string& docPath, const std::optional<std::string>& seedIfMissing,
+                                          std::string& errorOut)
+{
+    const WorkflowRecord* wf = wfStore.find(wfId);
+    if (!wf) { errorOut = "no such workflow: " + wfId; return nullptr; }
+    if (wf->spec.sandboxDir.empty()) { errorOut = "workflow " + wfId + " has no sandbox"; return nullptr; }
+
+    std::string chosen = docPath;
+    if (chosen.empty()) {
+        if (wf->plan && !wf->plan->scaffold.empty()) chosen = wf->plan->scaffold.front().path;
+        else chosen = "page";
+    }
+    const std::string key = wfId + "\n" + chosen;
+    auto it = wfDocs.find(key);
+    if (it != wfDocs.end() && it->second) return it->second.get();
+
+    const std::filesystem::path sandbox{wf->spec.sandboxDir};
+    auto opened = RunDocument::open(sandbox, wfId, chosen, sandbox / "store", seedIfMissing);
+    if (!opened) { errorOut = opened.error(); return nullptr; }
+    RunDocument* ptr = opened->get();
+    wfDocs.emplace(key, std::move(*opened));
+    return ptr;
+}
+
+std::string Daemon::Impl::doDocCommand(std::string_view cmd, const Request& req)
+{
+    if (req.id.empty()) return errorReply("document command requires workflow id");
+    std::string path, region, writer, body, text, reason;
+    std::optional<std::string> seedText;
+    std::optional<std::int64_t> ttl;
+    std::int64_t now = 0;
+    int from = 0, to = 0;
+    bool hasLines = false;
+    if (!req.specJson.empty()) {
+        try {
+            json::withObject(req.specJson, [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) {
+                    const std::string_view k = f.unescaped_key();
+                    auto v = f.value();
+                    if (k == "path") path = json::toString(v);
+                    else if (k == "region") region = json::toString(v);
+                    else if (k == "writer") writer = json::toString(v);
+                    else if (k == "body") body = json::toString(v);
+                    else if (k == "text") text = json::toString(v);
+                    else if (k == "reason") reason = json::toString(v);
+                    else if (k == "initialText") seedText = json::toString(v);
+                    else if (k == "ttl") ttl = v.get_int64();
+                    else if (k == "now") now = v.get_int64();
+                    else if (k == "from") { from = static_cast<int>(v.get_int64()); hasLines = true; }
+                    else if (k == "to") { to = static_cast<int>(v.get_int64()); hasLines = true; }
+                }
+            });
+        } catch (const simdjson::simdjson_error& e) {
+            return errorReply(std::string{"malformed document spec: "} + e.what());
+        }
+    }
+    if (now <= 0) {
+        now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    }
+
+    std::string err;
+    RunDocument* doc = docForWorkflow(req.id, path, seedText, err);
+    if (!doc) return errorReply(err);
+
+    if (cmd == "docView") {
+        const DocumentView v = doc->view(region, now);
+        json::Writer w;
+        w.beginObject().kvBool("ok", true).kv("revision", v.revision).kv("path", v.path).kv("text", v.text);
+        if (v.regionText) w.kv("regionText", *v.regionText);
+        w.key("claims").beginArray();
+        for (const auto& c : v.claims) {
+            w.beginObject().kv("id", c.id).kv("target", c.target).kv("holder", c.holder.writer)
+                .kv("expires", static_cast<std::int64_t>(c.expires)).endObject();
+        }
+        w.endArray().endObject();
+        return w.take();
+    }
+    if (writer.empty() || region.empty()) return errorReply(std::string{cmd} + " requires writer and region");
+
+    if (cmd == "docClaim") {
+        auto res = doc->claim(writer, region, now, ttl.value_or(300));
+        if (!res) return errorReply(res.error());
+        json::Writer w;
+        w.beginObject().kvBool("ok", true).kv("claimId", res->id).kv("holder", res->holder.writer)
+            .kv("expires", static_cast<std::int64_t>(res->expires)).endObject();
+        return w.take();
+    }
+    if (cmd == "docRenew") {
+        auto res = doc->renew(writer, region, now, ttl);
+        if (!res) return errorReply(res.error());
+        json::Writer w;
+        w.beginObject().kvBool("ok", true).kv("claimId", res->id).kv("expires", static_cast<std::int64_t>(res->expires)).endObject();
+        return w.take();
+    }
+    if (cmd == "docRelease") {
+        auto res = doc->release(writer, region, now, reason);
+        if (!res) return errorReply(res.error());
+        json::Writer w;
+        w.beginObject().kvBool("ok", true).endObject();
+        return w.take();
+    }
+    if (cmd == "docCommit") {
+        auto res = hasLines ? doc->commitRegionLines(writer, region, from, to, text, now) : doc->commitRegion(writer, region, body, now);
+        if (!res) return errorReply(res.error());
+        const auto lost = doc->checkNoLostCommits();
+        json::Writer w;
+        w.beginObject().kvBool("ok", true).kv("revision", res->revision)
+            .kv("blockCarries", static_cast<std::int64_t>(res->blockCarriesEmitted))
+            .kvBool("renewed", res->renewed)
+            .key("lostRegions").beginArray();
+        for (const auto& l : lost) w.str(l);
+        w.endArray().endObject();
+        return w.take();
+    }
+    return errorReply("unknown document command");
+}
+
 }  // namespace sub0squad

@@ -459,8 +459,10 @@ void rungS4()
     const int faultLine = lineOf(broken, "count += ;");
     CHECK(has(syntax, "syntax error in index.html, script 1, line " + std::to_string(faultLine)));   // the page's line, not the script's
     CHECK_EQ(blockAt(broken, faultLine), std::string("increment"));                                  // the line maps to its block, and so to the section `increment`
-    CHECK(sub0squad::compileFindings(syntax, "index.html").empty());                                // ... but the fork cannot read the page's message as a located finding
-    CHECK(!sub0squad::compileFindings("index.html:" + std::to_string(faultLine) + ": error: x\n", "index.html").empty());   // it would read the compiler's form
+    const auto syntaxFindings = sub0squad::compileFindings(syntax, "index.html");
+    CHECK(!syntaxFindings.empty() && syntaxFindings[0].line == faultLine);                           // S3/S4: late page script syntax fault parses cleanly and routes to its block
+    CHECK_EQ(blockAt(broken, syntaxFindings[0].line), std::string("increment"));
+    CHECK(!sub0squad::compileFindings("index.html:" + std::to_string(faultLine) + ": error: x\n", "index.html").empty());   // compiler's form also works
     // The block finder by PATH (the language is detected) finds the same three blocks in the page as the one the fork uses: block identity (U3, U4) has
     // something to attach to in a page.
     std::vector<std::string> byPath, byBraces;
