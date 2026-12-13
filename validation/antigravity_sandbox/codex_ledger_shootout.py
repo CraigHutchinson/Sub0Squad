@@ -307,6 +307,25 @@ def render_prompt(arm: str, root: Path, worker: str, target: str, canvas_profile
                 "wrapper, emit only the text from result.content instead of the full response or structuredContent. "
                 "Show the edit receipt or any error detail so you can verify the result."
             )
+        elif canvas_profile == "targeted":
+            read_args = {
+                "workspaceRoot": str(root),
+                "actor": worker,
+                "files": ["design.md", "ledger.py"],
+                "open": [f"design.md#{target}", f"ledger.py#{target}"],
+                "level": "context",
+                "isolated": True,
+            }
+            edit_args = {"workspaceRoot": str(root), "actor": worker, "file": "ledger.py", "target": target}
+            tool_instruction += (
+                " Start with one targeted read. In Codex's tool wrapper, call the already named tool directly "
+                "without printing or searching the tool catalogue first. Use this call:\n"
+                f"const r = await tools.mcp__canvas__canvas_fold({json.dumps(read_args)}); "
+                "for (const item of r.content) if (item.type === 'text') text(item.text);\n"
+                "After reading the contract, call tools.mcp__canvas__canvas_edit_section with "
+                f"{json.dumps(edit_args)} and a content string containing the complete replacement definition. "
+                "Print the text receipt. If the read or edit fails, inspect the error and recover as needed."
+            )
     return (
         "You are one of three concurrent workers on an order ledger task. "
         f"In workspace {root}, implement only {target} in ledger.py according to design.md, "
@@ -892,7 +911,7 @@ def main() -> int:
     run.add_argument("--canvas-exe", required=True, type=Path, help="Built Sub0Canvas executable")
     run.add_argument("--timeout", type=float, default=360, help="Per-worker timeout in seconds")
     run.add_argument("--fresh-control", action="store_true", help="Run control again even if a matching baseline exists")
-    run.add_argument("--canvas-profile", choices=("neutral", "compact"), default="neutral")
+    run.add_argument("--canvas-profile", choices=("neutral", "compact", "targeted"), default="neutral")
     run.add_argument("--compact-mcp-responses", action="store_true",
                      help="Enable compact responses in the Canvas MCP server")
     args = parser.parse_args()

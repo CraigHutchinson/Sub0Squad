@@ -174,3 +174,38 @@ directories. Add `--compact-mcp-responses` for the compact server arm.
 The local run directories are `terra-low-s2-server-default` and
 `terra-low-s2-server-compact`. The server change and result summary are in
 [Sub0Canvas PR #147](https://github.com/CraigHutchinson/Sub0Canvas/pull/147).
+
+## Targeted MCP prompt
+
+The [follow-up review](https://github.com/CraigHutchinson/Sub0Squad/pull/24#issuecomment-7669792217)
+identified tool discovery and exploratory folds as two places to save model
+requests. The opt-in `targeted` profile gives each worker the Codex MCP tool
+names and exact S2 heading and code selectors. The worker reads both sections
+in one isolated fold and calls the edit tool after reading the result.
+
+One Terra Low pair with compact server responses enabled passed all seven
+ledger checks in both arms. Manifests matched and worker usage reconciled.
+
+| Measure | Control | Targeted Canvas |
+| --- | ---: | ---: |
+| Input tokens | 143,719 | 129,261 |
+| Cached input | 121,984 | 115,328 |
+| Uncached input | 21,735 | 13,933 |
+| Output tokens | 1,886 | 2,085 |
+| Model requests | 9 | 9 |
+| Peak request input | 17,710 | 15,288 |
+| MCP calls / passes / fails | 0 / 0 / 0 | 6 / 6 / 0 |
+| Elapsed | 19.845 s | 23.945 s |
+
+All Canvas workers performed one fold and one edit, with no observed discovery
+calls. Canvas used 10.1% less worker input than its control. Three separate
+automatic-review responses in the Canvas trace reported 27,501 input and 362
+output tokens. Control had no observed reviewer events. Reviewer telemetry
+completeness and inclusion in worker totals remain unknown, so the worker
+comparison alone cannot establish lower overall cost. This is one trial, and
+the targeted prompt supplies selectors specific to S2.
+
+To reproduce, add `--canvas-profile targeted --compact-mcp-responses` to the
+command above. The local run directory is `terra-low-s2-targeted`. The CLI,
+coordinator-provided context, and larger S3/S4 comparisons remain separate
+experiments.
