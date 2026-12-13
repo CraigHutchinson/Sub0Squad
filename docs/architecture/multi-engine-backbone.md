@@ -1,6 +1,6 @@
 # Multi-Engine & Ladder Backbone Architecture
 
-**Status:** Proposed design (awaiting owner review & Opus-class architecture review per [status.md](../core/status.md#5-standing-rules)).
+**Status:** M0–M3 C++23 core landed (`b32c2fe`, `e7ecfcd`, `4ec7df0`, `295993b`, `637ed5e` + live failover loop); M4 shootout unification, M5 owner-gated live proof, and M6 portal controls remain.
 **Related:** [project.md](../core/project.md) · [decisions.md](../core/decisions.md) · [components.md](components.md) · [process-design.md](process-design.md) · [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md) · [M0 Groundwork Brief](../sessions/multi-engine-backbone.md).
 
 ---

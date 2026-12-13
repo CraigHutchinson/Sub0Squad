@@ -252,6 +252,59 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
             if (have.find("\"role\":\"" + role + "\"") == std::string::npos)
                 recordAttemptFailure(attemptDir, role, "exit", std::string{toString(state)} + (finalNote.empty() ? std::string{} : ": " + finalNote) + " (" + job->spec.tool + ")");
         }
+    if (job && job->spec.role == "agent" && !job->spec.workflow.empty() && !job->spec.item.empty() && job->spec.attempt > 0) {
+        std::string engineId;
+        if (job->spec.leaseResource.starts_with("engine:")) {
+            engineId = job->spec.leaseResource.substr(7);
+        } else {
+            for (std::size_t i = 0; i + 1 < job->spec.argv.size(); ++i) {
+                if (job->spec.argv[i] == "--engine") {
+                    engineId = job->spec.argv[i + 1].substr(0, job->spec.argv[i + 1].find('='));
+                    break;
+                }
+            }
+        }
+        if (!engineId.empty()) {
+            if (state == JobState::succeeded) {
+                if (const auto st = engineHealth.stateOf(engineId); st && st->status != EngineHealthStatus::healthy)
+                    record("engine.recovered", enginebody::recovered(engineId));
+            } else if (const WorkflowRecord* wf = wfStore.find(job->spec.workflow)) {
+                const std::filesystem::path attemptDir = std::filesystem::path{wf->spec.sandboxDir} / "items" / job->spec.item / ("attempt-" + std::to_string(job->spec.attempt));
+                std::string kind, reason;
+                double retryAfterSec = 0.0;
+                const std::string failureText = attemptFailureJson(attemptDir);
+                if (!failureText.empty()) {
+                    try {
+                        json::withObject(failureText, [&](simdjson::ondemand::object& obj) {
+                            for (auto f : obj) {
+                                const std::string_view k = f.unescaped_key();
+                                auto v = f.value();
+                                if (k == "kind" && v.type().value() == simdjson::ondemand::json_type::string) kind = json::toString(v);
+                                else if (k == "reason" && v.type().value() == simdjson::ondemand::json_type::string) reason = json::toString(v);
+                            }
+                        });
+                    } catch (const simdjson::simdjson_error&) {}
+                }
+                const std::string outcomeText = sub0platform::readFileText(attemptDir / "outcome.json");
+                if (!outcomeText.empty()) {
+                    try {
+                        json::withObject(outcomeText, [&](simdjson::ondemand::object& obj) {
+                            for (auto f : obj) {
+                                const std::string_view k = f.unescaped_key();
+                                auto v = f.value();
+                                if (kind.empty() && k == "failureClass" && v.type().value() == simdjson::ondemand::json_type::string) kind = json::toString(v);
+                                else if (k == "retryAfterSec" && v.type().value() == simdjson::ondemand::json_type::number) retryAfterSec = v.get_double();
+                            }
+                        });
+                    } catch (const simdjson::simdjson_error&) {}
+                }
+                std::optional<FailureClass> fc = parseFailureClass(kind);
+                if (!fc) fc = classifyLegacyFailureKind(kind);
+                if (fc.has_value() && failureCategory(*fc) == FailureCategory::provider)
+                    record("engine.fault", enginebody::fault(engineId, *fc, reason.empty() ? finalNote : reason, retryAfterSec));
+            }
+        }
+    }
     logf("job %s finished: %s (%s)", id.c_str(), std::string{toString(state)}.c_str(), note.c_str());
     auto it = running.find(id);
     if (it != running.end()) {

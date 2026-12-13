@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 
+#include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/predicate.hpp"
@@ -432,7 +433,7 @@ bool anyOpenBlocking(const WorkflowRecord& wf)
 }
 const RequestRecord* escalationFor(const WorkflowRecord& wf, const std::string& item, int attempt)
 {
-    for (const auto& r : wf.requests) if (r.kind == "escalation" && r.attempt == attempt && r.scope.size() == 1 && r.scope[0] == item) return &r;
+    for (const auto& r : wf.requests) if ((r.kind == "escalation" || r.kind == "blocker") && r.attempt == attempt && r.scope.size() == 1 && r.scope[0] == item) return &r;
     return nullptr;
 }
 
@@ -603,6 +604,33 @@ int mendsApplied(const WorkflowRecord& wf, const std::string& item, const std::s
     int n = 0;
     for (const auto& d : wf.decisions) if (d.item == item && d.action == "mend" && (name.empty() || d.tier == name)) ++n;
     return n;
+}
+
+int failoversApplied(const WorkflowRecord& wf, const std::string& item)
+{
+    int n = 0;
+    for (const auto& d : wf.decisions) if (d.item == item && d.action == "failover") ++n;
+    return n;
+}
+
+std::optional<FailureClass> attemptFailureClass(const std::filesystem::path& attemptDir)
+{
+    const std::string text = attemptFailureJson(attemptDir);
+    if (text.empty()) return std::nullopt;
+    std::string kind;
+    try {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) == "kind" && f.value().type().value() == simdjson::ondemand::json_type::string) {
+                    kind = json::toString(f.value());
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return std::nullopt;
+    }
+    if (const auto fc = parseFailureClass(kind)) return fc;
+    return classifyLegacyFailureKind(kind);
 }
 
 JobSpec agentJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier)
@@ -997,15 +1025,30 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             DecisionContext ctx;
             ctx.workflow = wf.id; ctx.item = v.item->id; ctx.attempt = n;
             const int mended = mendsApplied(wf, v.item->id);   // a mend's attempt is the harness's work: it counts against no budget of the ladder
+            const int failovers = failoversApplied(wf, v.item->id);   // horizontal provider failovers do not consume task attempts
             // An attempt that asked and was answered, and the planner's job on it, count against no budget either.
-            ctx.localAttempts = v.localAttempts - mended - v.answersGiven; ctx.frontierAttempts = v.frontierAttempts;
+            ctx.localAttempts = v.localAttempts - mended - v.answersGiven - failovers; ctx.frontierAttempts = v.frontierAttempts;
             ctx.failedRole = role == "agent" ? (latest->state != JobState::succeeded ? "agent" : "gate") : role;
             ctx.failure = std::string{toString(latest->state)} + (latest->note.empty() ? "" : ": " + latest->note);
             ctx.complexity = v.item->complexity;
             ctx.frontier = st.frontier;
             ctx.maxLocalAttempts = wf.spec.maxLocalAttempts;
             ctx.depth = static_cast<int>(std::count(v.item->id.begin(), v.item->id.end(), '.'));
-            ctx.totalAttempts = n - mended - v.answersGiven - v.answerJobs;
+            ctx.totalAttempts = n - mended - v.answersGiven - v.answerJobs - failovers;
+            if (wf.spec.ladder.has_value()) {
+                ctx.providerHops = failovers;
+                ctx.maxProviderHops = wf.spec.ladder->maxProviderHopsPerAttempt;
+                if (!wf.spec.sandboxDir.empty()) {
+                    const auto fc = attemptFailureClass(std::filesystem::path{wf.spec.sandboxDir} / "items" / v.item->id / ("attempt-" + std::to_string(n)));
+                    if (fc.has_value()) {
+                        ctx.failureClass = *fc;
+                        if (failureCategory(*fc) == FailureCategory::provider) {
+                            if (const auto nextEng = wf.spec.resolveEngine(v.item->persona, st.engineHealth, st.offMachine, st.nowSec))
+                                ctx.nextSiblingEngine = nextEng->name;
+                        }
+                    }
+                }
+            }
             ctx.splittable = v.item->files.size() > 1 || v.item->complexity >= 2;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":3") != std::string::npos) ctx.nearPass = true;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":5") != std::string::npos) ctx.repeatedFailure = true;

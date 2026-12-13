@@ -1,14 +1,23 @@
 #include "check.hpp"
+#include "sub0platform/proc.hpp"
+#include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/engine_health.hpp"
 #include "sub0squad/engine_ladder.hpp"
 #include "sub0squad/failure_class.hpp"
+#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/job_store.hpp"
+#include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
 #include "sub0squad/workflow.hpp"
 
+#include <filesystem>
+
 using namespace sub0squad;
+namespace fs = std::filesystem;
 
 int main()
 {
+    registerBuiltinHarnesses();
     RulePolicy policy;
 
     // 1. Provider quota exhaustion hops horizontally to sibling engine without consuming a task attempt.
@@ -146,6 +155,110 @@ int main()
         })";
         const auto bad = WorkflowSpec::fromJson(badCandidate);
         CHECK(!bad.has_value());
+    }
+
+    // 7. Full advance() loop: eng-a quota_exhausted -> horizontal failover to eng-b -> eng-b rate_limited -> pause blocker.
+    {
+        const fs::path sb = fs::temp_directory_path() / ("sub0squad_ladder_loop_" + std::to_string(sub0platform::currentProcess()));
+        fs::remove_all(sb);
+        fs::create_directories(sb);
+
+        const std::string wfSpecJson = R"({
+            "task": "custom",
+            "sandbox": ")" + sb.string() + R"(",
+            "agent": "llm",
+            "maxLocalAttempts": 2,
+            "engines": [
+                "eng-a=http://127.0.0.1:8092/v1,model=m1",
+                "eng-b=http://127.0.0.1:8093/v1,model=m2"
+            ],
+            "ladder": {
+                "schema": "ladder-1",
+                "defaults": {"maxProviderHopsPerAttempt": 3, "maxTotalProviderFaultsPerWorkflow": 12, "allowDegradeOnExhaustion": true, "pauseWhenAllExhausted": true},
+                "roles": {
+                    "developer": [
+                        {"level": 0, "name": "local-pool", "requiresOffMachine": false, "candidates": ["eng-a", "eng-b"], "selection": "ordered", "maxTaskAttempts": 2}
+                    ]
+                }
+            }
+        })";
+        const auto spec = WorkflowSpec::fromJson(wfSpecJson);
+        CHECK(spec.has_value());
+
+        Plan plan;
+        plan.task = "custom";
+        plan.harness = "web-static";
+        WorkItem core;
+        core.id = "core";
+        core.title = "Core";
+        core.goal = "Implement core";
+        core.persona = "developer";
+        core.files = {"src/core.js"};
+        core.gate.kind = "node-test";
+        core.gate.tests = {"tests/eval.test.mjs"};
+        plan.items = {core};
+
+        if (spec) {
+            JobStore jobs;
+            WorkflowStore wfs;
+            EngineHealthStore health;
+            std::uint64_t seq = 0;
+            auto feed = [&](const char* type, const std::string& body, double ts = 1000.0) {
+                JournalRecord r{++seq, ts, type, body};
+                jobs.apply(r);
+                wfs.apply(r);
+                health.apply(r);
+            };
+            feed("workflowSubmitted", wfbody::submitted("w-000001", *spec), 1000.0);
+            feed("workflowPlanned", wfbody::planned("w-000001", plan), 1001.0);
+            CHECK(wfs.find("w-000001")->plan.has_value());
+
+            WorkflowSettings st;
+            st.exe = "/bin/sub0squad";
+            st.frontier = FrontierMode::off;
+            st.engineHealth = &health;
+            st.nowSec = 1002.0;
+
+            // Step A: initial advance queues attempt 1 on eng-a.
+            auto acts = advance(*wfs.find("w-000001"), jobs, st, policy);
+            CHECK(acts.size() == 1);
+            if (!acts.empty()) {
+                CHECK(acts[0].kind == WorkflowAction::Kind::startJob);
+                CHECK_EQ(acts[0].job.leaseResource, std::string{"engine:eng-a"});
+                const std::string j1 = jobs.nextId();
+                feed("jobSubmitted", journalbody::submitted(j1, acts[0].job), 1002.0);
+                feed("jobFinished", journalbody::finished(j1, 1, JobState::failed, R"({"code":1})", "quota empty"), 1003.0);
+                recordAttemptFailure(sb / "items" / "core" / "attempt-1", "agent", "quota_exhausted", "out of quota");
+                feed("engine.fault", enginebody::fault("eng-a", FailureClass::quotaExhausted, "out of quota"), 1003.0);
+
+                // Step B: advance emits failover decision + attempt 2 on eng-b.
+                st.nowSec = 1004.0;
+                acts = advance(*wfs.find("w-000001"), jobs, st, policy);
+                CHECK(acts.size() == 2);
+                if (acts.size() == 2) {
+                    CHECK(acts[0].kind == WorkflowAction::Kind::recordDecision && acts[0].decisionAction == "failover");
+                    CHECK(acts[1].kind == WorkflowAction::Kind::startJob && acts[1].job.attempt == 2 && acts[1].job.leaseResource == "engine:eng-b");
+
+                    feed("workflowDecision", wfbody::decision("w-000001", acts[0].item, acts[0].attempt, acts[0].decisionAction, acts[0].decisionTier, acts[0].decisionJson), 1004.0);
+                    const std::string j2 = jobs.nextId();
+                    feed("jobSubmitted", journalbody::submitted(j2, acts[1].job), 1004.0);
+                    feed("jobFinished", journalbody::finished(j2, 1, JobState::failed, R"({"code":1})", "429"), 1005.0);
+                    recordAttemptFailure(sb / "items" / "core" / "attempt-2", "agent", "rate_limited", "429 rate limited");
+                    feed("engine.fault", enginebody::fault("eng-b", FailureClass::rateLimited, "429 rate limited", 30.0), 1005.0);
+
+                    // Step C: advance at t=1015 (cooldown active) emits pause decision + blocking request (no workflow fail).
+                    st.nowSec = 1015.0;
+                    acts = advance(*wfs.find("w-000001"), jobs, st, policy);
+                    CHECK(acts.size() == 2);
+                    if (acts.size() == 2) {
+                        CHECK(acts[0].kind == WorkflowAction::Kind::recordDecision && acts[0].decisionAction == "pause");
+                        CHECK(acts[1].kind == WorkflowAction::Kind::raiseRequest && acts[1].request.kind == "blocker" && acts[1].request.blocking);
+                    }
+                }
+            }
+        }
+
+        fs::remove_all(sb);
     }
 
     return finish();

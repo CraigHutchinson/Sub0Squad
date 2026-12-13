@@ -1,6 +1,6 @@
 # Follow-up Session: Multi-Engine Backbone M0 (Feasibility Probes & Adapter Protocol)
 
-Status: open (2026-12-13). Architecture: [../architecture/multi-engine-backbone.md](../architecture/multi-engine-backbone.md). Backlog: [../core/backlog.md](../core/backlog.md).
+Status: M0–M3 C++23 core landed (2026-12-13); remaining: real-host `codex`/`gemini`/`copilot` probes when installed, M4 shootout unification, and M5/M6. Architecture: [../architecture/multi-engine-backbone.md](../architecture/multi-engine-backbone.md). Backlog: [../core/backlog.md](../core/backlog.md).
 
 ## Goal
 
