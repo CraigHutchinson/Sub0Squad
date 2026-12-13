@@ -16,8 +16,13 @@ bool Daemon::Impl::record(std::string_view type, const std::string& body)
         journalOk = false;
         return false;
     }
-    store.apply(journal.records().back());
-    wfStore.apply(journal.records().back());
+    const auto& rec = journal.records().back();
+    store.apply(rec);
+    wfStore.apply(rec);
+    if (storeEnabled()) {
+        const std::string wfId = workflowIdForJournalRecord(type, body);
+        if (!wfId.empty()) syncWorkflowProjection(wfId, rec.seq);
+    }
     return true;
 }
 

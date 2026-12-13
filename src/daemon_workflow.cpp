@@ -189,12 +189,17 @@ void Daemon::Impl::advanceWorkflows()
         std::vector<std::string> ids;
         for (const auto& wf : wfStore.workflows()) if (wf.state == WorkflowState::running) ids.push_back(wf.id);
         for (const auto& id : ids) {
+            consumeWorkflowInbox(id);
             const WorkflowRecord* wf = wfStore.find(id);
             if (!wf || wf->state != WorkflowState::running) continue;
             const auto actions = advance(*wf, store, settings, policy);  // copies what it needs: the store is mutated below
             for (const auto& a : actions) { executeWorkflowAction(id, a); acted = true; }
         }
         if (!acted) break;
+    }
+    if (storeEnabled()) {
+        for (const auto& wf : wfStore.workflows())
+            if (wfStores.contains(wf.id)) consumeWorkflowInbox(wf.id);
     }
     inAdvance = false;
     scheduleQueued();
@@ -310,6 +315,107 @@ std::string Daemon::Impl::doWorkflowCancel(const std::string& id)
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("id", id).endObject();
     return w.take();
+}
+
+std::vector<Daemon::Impl::StoreFileStamp> Daemon::Impl::snapshotStoreDir(const std::filesystem::path& storeDir)
+{
+    std::vector<StoreFileStamp> out;
+    std::error_code ec;
+    auto pushFile = [&](const std::filesystem::path& p) {
+        if (!std::filesystem::is_regular_file(p, ec)) return;
+        const auto sz = std::filesystem::file_size(p, ec);
+        if (ec) return;
+        const auto mt = std::filesystem::last_write_time(p, ec);
+        if (ec) return;
+        out.push_back({p.filename().string(), sz, mt.time_since_epoch().count()});
+    };
+    pushFile(storeDir / "orchestration.ndjson");
+    const std::filesystem::path segDir = storeDir / "segments";
+    if (std::filesystem::is_directory(segDir, ec)) {
+        for (const auto& entry : std::filesystem::directory_iterator(segDir, ec)) {
+            if (!entry.is_regular_file()) continue;
+            if (entry.path().extension() != ".ndjson") continue;
+            const auto sz = entry.file_size(ec);
+            if (ec) continue;
+            const auto mt = entry.last_write_time(ec);
+            if (ec) continue;
+            out.push_back({"segments/" + entry.path().filename().string(), sz, mt.time_since_epoch().count()});
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
+    return out;
+}
+
+std::string Daemon::Impl::workflowIdForJournalRecord(std::string_view type, std::string_view body) const
+{
+    std::string id;
+    try {
+        json::withObject(body, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) == "id") { id = json::toString(f.value()); break; }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return {};
+    }
+    if (id.empty()) return {};
+    if (type.starts_with("workflow")) return id;
+    if (type.starts_with("job")) {
+        if (const JobRecord* j = store.find(id)) return j->spec.workflow;
+    }
+    return {};
+}
+
+void Daemon::Impl::syncWorkflowProjection(const std::string& wfId, std::uint64_t seq)
+{
+    if (!storeEnabled() || wfId.empty()) return;
+    const WorkflowRecord* wf = wfStore.find(wfId);
+    if (!wf || wf->spec.sandboxDir.empty()) return;
+    DaemonWorkflowStore& ws = wfStores[wfId];
+    if (!ws.orchWriter) {
+        ws.storeDir = std::filesystem::path{wf->spec.sandboxDir} / "store";
+        ws.orchWriter = std::make_unique<RunStoreWriter>(ws.storeDir / "orchestration.ndjson", wf->id, "daemon");
+        if (!sub0canvas::findSubscription(ws.orchWriter->store(), "daemon-scheduler")) {
+            sub0canvas::SubscriptionQuery q;
+            q.layers = {"orchestration", "control", "issues", "bench"};
+            q.hiddenTagPrefixes.clear();
+            (void)sub0canvas::subscribe(ws.orchWriter->store(), "daemon-scheduler", "daemon", q, 0);
+        }
+    }
+    if (seq > 0) ws.lastJournalSeq = std::max(ws.lastJournalSeq, seq);
+    else if (ws.lastJournalSeq == 0 && !journal.records().empty()) ws.lastJournalSeq = journal.records().back().seq;
+    (void)syncOrchestrationStore(*ws.orchWriter, *wf, store, ws.lastJournalSeq);
+}
+
+void Daemon::Impl::consumeWorkflowInbox(const std::string& wfId)
+{
+    if (!storeEnabled() || wfId.empty()) return;
+    if (wfStores.find(wfId) == wfStores.end()) syncWorkflowProjection(wfId, 0);
+    auto it = wfStores.find(wfId);
+    if (it == wfStores.end() || !it->second.orchWriter) return;
+    DaemonWorkflowStore& ws = it->second;
+
+    const auto snap = snapshotStoreDir(ws.storeDir);
+    if (snap.empty() || snap == ws.lastSnapshot) return;
+
+    auto loaded = loadRunStore(ws.storeDir);
+    if (!sub0canvas::findSubscription(loaded.store, "daemon-scheduler")) {
+        ws.lastSnapshot = snap;
+        return;
+    }
+    sub0canvas::InboxReader reader(loaded.store);
+    auto ib = reader.inbox("daemon-scheduler");
+    if (ib) {
+        if (auto acked = sub0canvas::acknowledge(loaded.store, "daemon-scheduler", ib->frontier); acked && *acked) {
+            if (!loaded.store.events().empty()) {
+                const auto& ackEv = loaded.store.events().back();
+                if (ackEv.kind == sub0canvas::kAckKind) {
+                    (void)ws.orchWriter->store().emit(std::string{sub0canvas::kAckKind}, "daemon-scheduler", ackEv.payload);
+                }
+            }
+        }
+    }
+    ws.lastSnapshot = snapshotStoreDir(ws.storeDir);
 }
 
 }  // namespace sub0squad

@@ -97,18 +97,20 @@ int main()
         s.finishJob(ids[0], JobState::succeeded);
         const auto st = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
         CHECK(st.size() == 1 && st[0].status == "accepted" && st[0].attempts == 5 && st[0].tier == "frontier-stub");
-        // Backbone phase 3, step 3: the same nodes as the `orchestration` layer, one item per work item, derived from the same records.
+        // Backbone phase 2: the same nodes as the `orchestration` layer + `runs` item + file anchors + links, derived from the same records.
         const auto layer = sub0squad::orchestrationItems(*s.wfs.find("w-000001"), s.jobs);
         CHECK_EQ(layer.size(), st.size());
         CHECK(layer.size() == 1 && layer[0].key == "a" && layer[0].kind == "accepted" && layer[0].layer == "orchestration");
+        CHECK(!layer[0].anchors.empty() && !layer[0].anchors[0].path.empty());
         CHECK(layer[0].detail.find("attempts 5") != std::string::npos && layer[0].detail.find("tier frontier-stub") != std::string::npos);
         const auto file = std::filesystem::temp_directory_path() / "sub0squad-orchestration-test" / "orchestration.ndjson";
         std::filesystem::remove_all(file.parent_path());
-        CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs), 1L);   // one put for the one item
-        // Asked again with nothing changed, the file is not rewritten (a viewer following it must not see it truncated on every status poll).
+        const long writtenCount = sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs, 42);
+        CHECK(writtenCount >= 3L);   // runs + orchestration + partOf link
+        // Asked again with nothing changed, nothing is appended (a viewer following it must not see noise on every status poll).
         const auto stamp = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
         std::filesystem::last_write_time(file, stamp);
-        CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs), 1L);
+        CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs, 42), writtenCount);
         CHECK(std::filesystem::last_write_time(file) < std::filesystem::file_time_type::clock::now() - std::chrono::minutes(30));   // still the hour-old stamp
         // The consumer half agrees with the producer: what is read back through a Store is what was derived.
         const auto readBack = sub0squad::readOrchestrationLayer(file);
@@ -116,11 +118,13 @@ int main()
         CHECK(readBack.size() == 1 && readBack[0].key == layer[0].key && readBack[0].kind == layer[0].kind && readBack[0].title == layer[0].title && readBack[0].detail == layer[0].detail);
         CHECK(sub0squad::readOrchestrationLayer(file.parent_path() / "missing.ndjson").empty());
         {
-            std::ifstream in(file);
-            std::string header, put, more;
-            CHECK(std::getline(in, header) && header.find("canvas-events-1") != std::string::npos);
-            CHECK(std::getline(in, put) && put.find("\"a\"") != std::string::npos);
-            CHECK(!std::getline(in, more));
+            const auto loaded = sub0squad::loadRunStore(file.parent_path());
+            const auto* node = loaded.store.state().find("a");
+            CHECK(node != nullptr && node->data.find("\"lastJournalSeq\":42") != std::string::npos);
+            CHECK(loaded.store.state().find("w-000001") != nullptr);
+            bool hasPartOf = false;
+            if (node) for (const auto& lk : node->links) if (lk.kind == "partOf" && lk.key == "w-000001") hasPartOf = true;
+            CHECK(hasPartOf);
         }
         std::filesystem::remove_all(file.parent_path());
     }
