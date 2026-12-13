@@ -50,11 +50,13 @@ def replay(case_filter: str | None = None) -> int:
     mcp_py = _find_mcp_server()
     def _want(tag: str) -> bool:
         return not case_filter or case_filter.lower() in tag.lower()
+    clean_env = {k: v for k, v in os.environ.items() if k not in ("SUB0CANVAS_WORKSPACE", "SUB0CANVAS_MCP_COMPACT_RESPONSES")}
     proc = subprocess.Popen(
         [sys.executable, str(mcp_py)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        env=clean_env,
     )
     assert proc.stdin and proc.stdout
     req_id = 0
@@ -358,6 +360,35 @@ def replay(case_filter: str | None = None) -> int:
                     {"workspaceRoot": str(root), "file": "bundle.py", "target": "Box.val", "actor": "iso-b", "lines": ["def val(self, x):", "    return x * 7"]},
                 )
                 assert not r_ed_cmp.get("isError") and r_ed_cmp["structuredContent"]["rendered"] == "", r_ed_cmp
+                passed_checks += 1
+
+            # F18: defaulted-CWD abs-path recovery hint + wildcard '*#TARGET' cross-file open + doc claim filter
+            if _want("F18-defaulted-root-abs-path"):
+                r_f18 = call_tool(
+                    "canvas_edit_section",
+                    {
+                        "file": str(code),
+                        "target": "render_report",
+                        "actor": "f18-w1",
+                        "content": "def render_report(stats):\n    return 'ok'\n",
+                    },
+                )
+                f18_txt = r_f18["content"][0]["text"]
+                assert r_f18.get("isError") and f'workspaceRoot="{root.resolve()}"' in f18_txt and "SUB0CANVAS_WORKSPACE" in f18_txt, r_f18
+                r_wild = call_tool(
+                    "canvas_fold",
+                    {
+                        "workspaceRoot": str(root),
+                        "files": ["spec.md", "pipeline.py"],
+                        "open": ["*#compute_stats"],
+                        "isolated": True,
+                        "actor": "wild-f18",
+                    },
+                )
+                assert not r_wild.get("isError"), r_wild
+                wild_txt = r_wild["content"][0]["text"]
+                assert "Group by category." in wild_txt and "def compute_stats(rows):" in wild_txt, wild_txt
+                assert "pipeline.py#compute_stats (wild-f18)" in wild_txt and "spec.md#compute_stats" not in wild_txt, wild_txt
                 passed_checks += 1
         assert passed_checks > 0, f"no replay cases matched --filter {case_filter!r}"
     finally:
