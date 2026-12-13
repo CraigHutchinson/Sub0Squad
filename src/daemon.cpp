@@ -284,7 +284,7 @@ std::expected<std::unique_ptr<Daemon>, std::string> Daemon::create(DaemonOptions
     auto journal = Journal::open(impl->opts.paths.journalDir());
     if (!journal) return std::unexpected(journal.error());
     impl->journal = std::move(*journal);
-    for (const auto& rec : impl->journal.records()) { impl->store.apply(rec); impl->wfStore.apply(rec); }
+    for (const auto& rec : impl->journal.records()) { impl->store.apply(rec); impl->wfStore.apply(rec); impl->engineHealth.apply(rec); }
 
     if (impl->opts.exitWith != 0) {
         const auto start = sub0platform::processStart(impl->opts.exitWith);

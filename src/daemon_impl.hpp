@@ -14,6 +14,7 @@
 #include "sub0squad/triage.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/build_id.hpp"
+#include "sub0squad/engine_health.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/orchestration_layer.hpp"
 #include "sub0squad/overseer.hpp"
@@ -152,6 +153,7 @@ struct Daemon::Impl
     Journal journal;
     JobStore store;
     WorkflowStore wfStore;
+    EngineHealthStore engineHealth;
     RulePolicy policy;
     bool inAdvance = false;
     bool journalOk = true;

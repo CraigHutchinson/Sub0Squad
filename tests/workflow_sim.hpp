@@ -26,7 +26,7 @@ struct Sim
     JobStore jobs;
     WorkflowStore wfs;
     std::uint64_t seq = 0;
-    WorkflowSettings settings{"/bin/sub0squad", FrontierMode::stub};
+    WorkflowSettings settings{"/bin/sub0squad", FrontierMode::stub, {}, nullptr, 0.0};
     RulePolicy policy;
     ClarifyPlan questions;   ///< what the planning job "wrote" (questions.json), for a process with a stage that accepts a brief
 

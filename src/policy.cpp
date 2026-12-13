@@ -6,14 +6,16 @@ namespace sub0squad {
 
 const char* toString(Action a)
 {
-    switch (a) { case Action::retry: return "retry"; case Action::escalate: return "escalate"; case Action::fail: return "fail"; case Action::sections: return "sections"; case Action::decompose: return "decompose"; case Action::reviseTests: return "reviseTests"; case Action::rearchitect: return "rearchitect"; case Action::think: return "think"; }
+    switch (a) { case Action::retry: return "retry"; case Action::escalate: return "escalate"; case Action::fail: return "fail"; case Action::sections: return "sections"; case Action::decompose: return "decompose"; case Action::reviseTests: return "reviseTests"; case Action::rearchitect: return "rearchitect"; case Action::think: return "think"; case Action::failover: return "failover"; case Action::pause: return "pause"; }
     return "?";
 }
 
 std::string toJson(const DecisionContext& c, const Decision& d)
 {
     json::Writer w;
-    w.beginObject().kv("action", toString(d.action)).kv("tier", d.tier).kv("confidence", d.confidence);
+    w.beginObject().kv("action", toString(d.action)).kv("tier", d.tier);
+    if (!d.targetEngine.empty()) w.kv("targetEngine", d.targetEngine);
+    w.kv("confidence", d.confidence);
     w.key("reasons").beginArray();
     for (const auto& r : d.reasons) w.str(r);
     w.endArray().key("inputs").beginObject().kv("workflow", c.workflow).kv("item", c.item).kv("attempt", c.attempt)
@@ -30,6 +32,7 @@ std::string toJson(const DecisionContext& c, const Decision& d)
     if (c.testsNeverFailed) w.kvBool("testsNeverFailed", true);
     if (c.stuckNearPass) w.kvBool("stuckNearPass", true).kvBool("thinkTried", c.thinkTried);
     if (c.unacceptedSection) w.kvBool("unacceptedSection", true).kvBool("unacceptedBefore", c.unacceptedBefore).kvBool("thinkTried", c.thinkTried);
+    if (c.failureClass.has_value()) w.kv("failureClass", toString(*c.failureClass)).kv("providerHops", c.providerHops);
     if (lacks) { w.key("processLacks").beginArray(); for (const auto& [name, allowed] : rungs) if (!allowed) w.str(name); w.endArray(); }
     w.endObject().endObject();
     return w.take();
@@ -67,6 +70,26 @@ Decision RulePolicy::decide(const DecisionContext& c) const
     Decision d;
     const std::string what = "item '" + c.item + "' attempt " + std::to_string(c.attempt) + " failed in its " + c.failedRole;
     d.reasons.push_back(what);
+    if (c.failureClass.has_value()) {
+        const FailureCategory cat = failureCategory(*c.failureClass);
+        if (cat == FailureCategory::harness) {
+            d.action = Action::pause;
+            d.reasons.push_back("harness defect (" + std::string{toString(*c.failureClass)} + "): pausing instead of retrying or escalating");
+            return d;
+        }
+        if (cat == FailureCategory::provider) {
+            if (!c.nextSiblingEngine.empty() && c.providerHops < c.maxProviderHops) {
+                d.action = Action::failover;
+                d.tier = "local";
+                d.targetEngine = c.nextSiblingEngine;
+                d.reasons.push_back("provider fault (" + std::string{toString(*c.failureClass)} + "): failing over horizontally to '" + c.nextSiblingEngine + "' without consuming a task attempt");
+                return d;
+            }
+            d.action = Action::pause;
+            d.reasons.push_back("provider fault (" + std::string{toString(*c.failureClass)} + "): " + (c.nextSiblingEngine.empty() ? "no healthy/authorized sibling engine available" : "provider hop budget exhausted") + ", pausing workflow");
+            return d;
+        }
+    }
     if (c.totalAttempts >= c.maxTotalAttempts) {
         d.action = Action::fail;
         d.reasons.push_back("attempt budget exhausted (" + std::to_string(c.maxTotalAttempts) + " attempts, divisions and rewrites included)");

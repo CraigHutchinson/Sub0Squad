@@ -184,6 +184,9 @@ void Daemon::Impl::advanceWorkflows()
     WorkflowSettings settings;
     settings.exe = opts.exe.string();
     settings.frontier = opts.frontier;
+    settings.offMachine = opts.offMachine;
+    settings.engineHealth = &engineHealth;
+    settings.nowSec = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
     for (int round = 0; round < 16; ++round) {
         bool acted = false;
         std::vector<std::string> ids;
@@ -210,6 +213,32 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     if (!journalOk) return errorReply("journal is failing: not accepting new work");
     auto spec = WorkflowSpec::fromJson(specJson);
     if (!spec) return errorReply(spec.error());
+    if (spec->agent == "llm") {
+        if (!spec->ladder.has_value()) {
+            for (const auto& rawEngine : spec->engines) {
+                if (const auto ep = EngineProfile::parse(rawEngine); ep && ep->leavesMachine() && !opts.offMachine.permits(ep->name, true, spec->dataClass, 0))
+                    return errorReply("engine '" + ep->name + "' leaves the machine and off-machine policy is '" + std::string{toString(opts.offMachine.policy)} + "'");
+            }
+        } else {
+            std::map<std::string, bool> engineOffMachine;
+            for (const auto& rawEngine : spec->engines) {
+                if (const auto ep = EngineProfile::parse(rawEngine)) engineOffMachine[ep->name] = ep->leavesMachine();
+            }
+            bool anyAuthorized = false;
+            for (const auto& [role, rungs] : spec->ladder->roles) {
+                for (const auto& rung : rungs) {
+                    if (engineHealth.selectCandidate(rung, opts.offMachine, engineOffMachine, spec->dataClass, 0,
+                                                     std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count()).has_value()) {
+                        anyAuthorized = true;
+                        break;
+                    }
+                }
+                if (anyAuthorized) break;
+            }
+            if (!anyAuthorized)
+                return errorReply("no engine in ladder is permitted under off-machine policy '" + std::string{toString(opts.offMachine.policy)} + "'");
+        }
+    }
     const std::string id = wfStore.nextId();
     if (spec->sandboxDir.empty()) spec->sandboxDir = std::filesystem::absolute(opts.paths.workflowsDir() / id).string();
     std::error_code ec;
@@ -250,6 +279,8 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         for (const auto& [persona, eng] : spec->route) mw.kv(persona, eng);
         mw.endObject();
         if (!spec->fallbackEngine.empty()) mw.kv("fallbackEngine", spec->fallbackEngine);
+        mw.kv("offMachinePolicy", toString(opts.offMachine.policy));
+        if (spec->ladder) mw.kvRaw("ladder", spec->ladder->toJson());
         mw.endObject();
         const std::filesystem::path storeDir = std::filesystem::path{spec->sandboxDir} / "store";
         std::filesystem::create_directories(storeDir, ec);

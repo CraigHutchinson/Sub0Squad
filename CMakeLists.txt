@@ -166,6 +166,7 @@ target_compile_definitions(test_process PRIVATE SUB0SQUAD_REGISTRY_DIR="${CMAKE_
 # The domain layer's tests, one program per unit; the three engine programs share tests/workflow_sim.hpp and the golden action logs in tests/data/actions.
 sub0squad_add_test(test_plan harnesses)
 sub0squad_add_test(test_policy harnesses)
+sub0squad_add_test(test_ladder_failover harnesses)
 sub0squad_add_test(test_diagnostics harnesses)
 foreach(t test_workflow test_workflow_stages test_workflow_mends)
   sub0squad_add_test(${t} harnesses)

@@ -3,6 +3,9 @@
 /// The decision seam (DESIGN.md section 16 (archived: docs/ARCHIVE.md)): given what is known about an item that just failed, answer retry, escalate or
 /// fail, with reasons and the inputs used so the decision can be audited and replayed offline against a different policy.
 
+#include "sub0squad/failure_class.hpp"
+
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -65,18 +68,28 @@ struct DecisionContext
     /// The attempt that just failed already ran as forked sections (catalogue row 73): the `sections` rung would repeat the failing attempt's own executor,
     /// so it is skipped. A rung never repeats what just failed.
     bool forked = false;
+    /// Classified failure from the execution backend or gate, if available (drives two-axis provider/harness routing).
+    std::optional<FailureClass> failureClass;
+    /// Horizontal provider failover hops taken so far on the current attempt, and the per-attempt cap.
+    int providerHops = 0;
+    int maxProviderHops = 3;
+    /// Next healthy, authorized sibling engine in the active rung (populated by workflow/health router), or empty if none.
+    std::string nextSiblingEngine;
 };
 
 /// retry: another local attempt. decompose: ask the model to divide the item. reviseTests: send back to the producer (the tester that wrote
 /// the tests this item is graded by). rearchitect: a dedicated job rewrites the work card. escalate: the frontier-stub tier. fail.
 /// sections: the next attempt writes the item as forked sections on the canvas (a skeleton, then one function per session).
 /// think: the next attempt runs under the manager's `think` strategy (reasoning on, a bigger budget); the workflow records it as that strategy.
-enum class Action { retry, escalate, fail, decompose, reviseTests, rearchitect, sections, think };
+/// failover: horizontal failover to a sibling engine on a provider fault without consuming a task attempt.
+/// pause: halt item progress on an unrecoverable harness defect or when all sibling engines in a rung are exhausted/in cooldown.
+enum class Action { retry, escalate, fail, decompose, reviseTests, rearchitect, sections, think, failover, pause };
 
 struct Decision
 {
     Action action = Action::fail;
     std::string tier;                  ///< tier for the next attempt ("local" or "frontier-stub"), empty on fail
+    std::string targetEngine;          ///< sibling engine selected when action == Action::failover
     std::vector<std::string> reasons;  ///< ordered, human readable
     double confidence = 1.0;
 };

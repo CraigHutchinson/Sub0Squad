@@ -5,6 +5,8 @@
 /// actions: it walks the STAGES of the workflow's process (process.hpp), deriving each one's state from the record, so a restarted daemon derives exactly the same next steps and needs no special recovery. No I/O happens here.
 
 #include "sub0squad/engine.hpp"
+#include "sub0squad/engine_health.hpp"
+#include "sub0squad/engine_ladder.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
@@ -52,9 +54,13 @@ struct WorkflowSpec
     bool defaults = false;                        ///< the owner asked for the defaults: a planning stage asks nothing (clarify.hpp)
     bool useBlueprint = false;                    ///< `--blueprint`: a real-model run may use a hand-written blueprint (a machinery test); by default it plans from the request alone
     bool ask = false;                             ///< governance on: an item the ladder cannot finish is deferred to the owner (a blocking request) instead of failing the workflow
+    std::optional<LadderSpec> ladder;             ///< optional configurable multi-engine ladder (`ladder-1`)
+    std::string dataClass = "private";            ///< data classification governing off-machine admission ("private", "synthetic", "public")
 
     /// The engine profile for a persona (route, else the first engine), or nullopt when none is configured.
     [[nodiscard]] std::optional<EngineProfile> engineFor(const std::string& persona) const;
+    /// Resolves the best eligible, authorized engine for `persona` using `ladder` (if set) and `health`, or falls back to `engineFor`.
+    [[nodiscard]] std::optional<EngineProfile> resolveEngine(std::string_view persona, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec = 0.0) const;
     [[nodiscard]] std::string toJson() const;
     [[nodiscard]] static std::expected<WorkflowSpec, std::string> fromJson(std::string_view text);
 };
@@ -128,6 +134,9 @@ struct WorkflowSettings
 {
     std::string exe;                                   ///< the sub0squad binary the item jobs run
     FrontierMode frontier = FrontierMode::stub;
+    OffMachineAuthorization offMachine;
+    const EngineHealthStore* engineHealth = nullptr;
+    double nowSec = 0.0;
 };
 
 /// What the engine asks the daemon to do, in order.
