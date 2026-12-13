@@ -117,6 +117,28 @@ source line and error for each observed failure:
 python3 validation/antigravity_sandbox/codex_ledger_shootout.py mcp-report /path/to/run
 ```
 
+The [PR review smoke run](https://github.com/CraigHutchinson/Sub0Squad/pull/24#issuecomment-7669283029)
+reports that three Gemini Flash-Lite workers in Antigravity passed all seven
+S2 checks with checksum `be7ad088` using the Sub0Canvas `4ecbc28` CLI and
+MCP 0.6.2. It recorded 96,183 prompt tokens and 13 turns, compared with the
+historical Antigravity control's 195,730 prompt tokens and 18 turns. Its 10
+tool calls included one `F10` wrapper failure and zero MCP server errors.
+The Codex table counts terminal MCP outcomes, so that wrapper failure belongs
+in the reviewer-reported tool count.
+
+In the Codex compact pair, 92,160 of the 95,389 additional input tokens
+(96.6%) were cached. Uncached input increased by 3,229 tokens, from 21,124
+to 24,353. The six additional model requests are consistent with repeated
+context contributing to the gap. These totals cannot isolate the effect of
+tool discovery, request count, response size, or prompt changes.
+
+The review identifies three follow-up experiments. Test a non-UI response
+mode that emits one rendered body while preserving the MCP App view. Measure
+whether direct tool binding and targeted isolated reads or batching can reduce
+Codex request counts. Then repeat the comparison on the larger S3 and S4
+fixtures. Keep the response format and prompt changes separate in the
+measurements so each effect can be checked against a matching control.
+
 The harness now searches sibling run directories for a completed, fingerprinted
 control with matching scenario, model, engine, environment, fixture and
 implementation, verifies its saved artifacts, and reuses it by default. It
