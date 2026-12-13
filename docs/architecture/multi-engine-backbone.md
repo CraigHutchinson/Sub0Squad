@@ -35,17 +35,17 @@ Before writing production integration code for any external engine (Claude, Code
 | **P4: Honest Telemetry & Provenance** | Does the adapter report identity (`vendor`, `model`, `version`, `settings`) and usage without fabricating zeroes or mixing reviewer tokens? | Unavailable metrics explicitly reported as `unknown`/`null`; native artifacts preserved untouched in attempt dir; reviewer/guardian tokens separated. | Block from benchmark/ledger comparisons; allow only with `telemetry=partial` flag. |
 | **P5: Owner-Gate & Safety Invariant** | Does the daemon enforce `offMachine` and `dataClass` boundaries so neither prompts, agents, nor MCP tools can silently send code off-machine? | Proven by L2/L5 unit tests: off-machine engines are rejected at admission unless owner-armed for that run; zero network calls in mock/local modes. | Hard blocker for the entire backbone milestone. |
 
-### Initial Vendor Feasibility Matrix (Current Knowledge — Unverified Cells Must Be Probed in M0)
+### Initial Vendor Feasibility Matrix (Probed in M0, 2026-12-13)
 
-| Engine / Family | Execution Mode | P1 Headless | P2 Containment / MCP | P3 Fault Signals | P4 Telemetry | Initial Status |
+| Engine / Family | Execution Mode | P1 Headless | P2 Containment / MCP | P3 Fault Signals | P4 Telemetry | M0 Probe Status |
 |---|---|---|---|---|---|---|
-| **Local OpenAI HTTP** (`Basalt`, `llama-server`) | `completion` (built-in C++) | Proven | Proven (native canvas/fork) | HTTP status + `/slots` | Full tokens + timings | **Tier-0 Default (Proven)** |
-| **Local Native** (`Sub0LlmEngine`) | `completion` (built-in C++) | Planned | Native canvas/fork | Direct return codes | Full tokens + KV | **Planned** ([engine-registry-integration.md](../sessions/engine-registry-integration.md)) |
-| **Codex CLI** (`codex exec`) | `cli-agent` (external adapter) | Proven in shootout (#24) | Partial (MCP + workspace sandbox; F01–F19 tracked) | JSONL rollout + stderr (needs structured fixture proofs) | Partial (`codex_rollout_metrics.py`; separates reviewer) | **Candidate #1 (Probe in M0)** |
-| **Claude Code CLI** (`claude -p`) | `cli-agent` (external adapter) | Likely (`--output-format stream-json`, `--mcp-config`) | Needs P2 check (tool allowlist + MCP) | Needs P3 check (rate-limit / quota JSON events) | Likely (JSON usage fields) | **Candidate #2 (Probe in M0)** |
-| **Gemini CLI / Antigravity** | `cli-agent` / IDE subagent | Gemini CLI: probe; Antigravity IDE: interactive-host only | Antigravity MCP proven (`M7` -67.7%); CLI needs probe | Needs P3 check | Needs P4 check | **Split: Gemini CLI (Probe) / Antigravity (IDE-host)** |
-| **GitHub Copilot CLI** | `cli-agent` (external adapter) | Unknown / high risk for autonomous MCP + non-interactive mode | Unknown | Unknown | Unknown | **Unverified (Gate P1 first)** |
-| **Direct Hosted APIs** (Anthropic/OpenAI/Gemini HTTP) | `completion` (optional adapter) | Proven protocol | Native canvas/fork | Explicit HTTP 429/401/5xx + headers | Exact API usage | **Deferred** (needs TLS/Boost.Beast + owner opt-in) |
+| **Local OpenAI HTTP** (`Basalt`, `llama-server`) | `completion` (built-in C++23) | Proven | Proven (native canvas/fork) | HTTP status + `/slots` | Full tokens + timings | **Tier-0 Default (Proven)** |
+| **Local Native** (`Sub0LlmEngine`) | `completion` (built-in C++23) | Planned | Native canvas/fork | Direct return codes | Full tokens + KV | **Planned** ([engine-registry-integration.md](../sessions/engine-registry-integration.md)) |
+| **Claude Code CLI** (`claude 2.1.322`) | `cli-agent` (native C++23 target) | **P1 Pass (`--help`)**: `-p/--print` skips trust prompt; `--bare` isolates hooks/plugins/keychain; `--no-session-persistence`, `--max-budget-usd` | **P2 Pass (`--help`)**: `--strict-mcp-config --mcp-config`, `--tools ""`, `--allowedTools` / `--disallowedTools`, `--restricted`, `--permission-mode` | Needs fixture proof (stderr + `stream-json` error/rate-limit events) | Needs fixture proof (`--output-format stream-json` / `json` usage) | **Go for M3 C++23 Backend (Pending P3/P4 fixture replay)** |
+| **Codex CLI** (`codex exec`) | `cli-agent` (native C++23 target) | Proven in shootout (#24); `not-installed` on current host | Partial (MCP + workspace sandbox; F01–F19 tracked) | JSONL rollout + stderr (needs structured fixture proofs) | Partial (`codex_rollout_metrics.py`; separates reviewer) | **Candidate #1 (Host absent; proven in PR #24)** |
+| **Gemini CLI / Antigravity** | `cli-agent` / IDE subagent | `gemini` CLI: `not-installed` on host; Antigravity IDE: interactive-host only | Antigravity MCP proven (`M7` -67.7%); `gemini` CLI unprobed | Needs P3 check | Needs P4 check | **Not-installed (`gemini`) / IDE-host (`Antigravity`)** |
+| **GitHub Copilot CLI** | `cli-agent` (gated P1) | `not-installed` on host (`gh extension list`: none) | Unknown | Unknown | Unknown | **Not-installed (Gated on P1)** |
+| **Direct Hosted APIs** (Anthropic/OpenAI/Gemini HTTP) | `completion` (optional C++23) | Proven protocol | Native canvas/fork | Explicit HTTP 429/401/5xx + headers | Exact API usage | **Deferred** (needs TLS/Boost.Beast + owner opt-in) |
 
 ---
 
