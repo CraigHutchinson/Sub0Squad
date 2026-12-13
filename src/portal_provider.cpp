@@ -2,11 +2,16 @@
 
 #include "json_util.hpp"
 #include "sub0canvas/query.hpp"
+#include "sub0squad/portal.hpp"
 #include "sub0squad/run_store.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <fstream>
+#include <map>
+#include <mutex>
+#include <random>
 #include <sstream>
 
 namespace sub0squad::portal {
@@ -32,6 +37,7 @@ struct RpcRequest
     std::string schema, op, idRaw, idStr, source;
     std::string document, sequence, frontier, cursor, layerVersion;
     std::string name, selectorRaw, key;
+    std::string command, requestId, confirmation, requestRaw;
     std::optional<std::size_t> limit;
     std::size_t thinkingOffset = 0, answerOffset = 0;
     bool hasOffsets = false;
@@ -224,6 +230,183 @@ void collectWorkflowsArray(simdjson::ondemand::value wfObjVal, std::vector<Workf
     } catch (const simdjson::simdjson_error&) {}
 }
 
+// ---- Controls (Front Door F3 / SQ5): the `commands` / `prepare` / `run` ops of the provider seam (Sub0Canvas docs/clean/provider-seam, S29/S30). ----
+// A command is prepared (validated, summarised for the reader, given a one-use confirmation), then run only with that confirmation. A request name that
+// was already run answers with the stored reply, so an answer lost on the way is asked again without doing it twice. Nothing here runs a shell: a command
+// is one of the three below, forwarded to the daemon's own control socket by the `act` callback.
+
+struct CommandInfo { std::string_view id, label; };
+constexpr CommandInfo kCommands[] = {
+    {"run.start", "Start a run"},
+    {"run.cancel", "Cancel a run"},
+    {"inbox.answer", "Answer an inbox request"},
+};
+
+struct Pending
+{
+    std::string command, request, token, reply;
+    bool done = false;
+    std::chrono::steady_clock::time_point at;
+};
+std::mutex gPendingMutex;
+std::map<std::string, Pending> gPending;
+
+bool knownCommand(std::string_view id) { return std::ranges::any_of(kCommands, [&](const CommandInfo& c) { return c.id == id; }); }
+
+bool safeName(std::string_view s)
+{
+    if (s.empty() || s.size() > 64) return false;
+    return std::ranges::all_of(s, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.'; });
+}
+
+std::string randomToken()
+{
+    std::random_device rd;
+    std::uint64_t a = (static_cast<std::uint64_t>(rd()) << 32) ^ rd(), b = (static_cast<std::uint64_t>(rd()) << 32) ^ rd();
+    return hexDigest64(a) + hexDigest64(b);
+}
+
+/// The fields of one control request, as the UI sends them (all optional here; each command checks what it needs).
+struct ControlFields { std::string workflow, rid, answer, resolution, text, agent; };
+
+std::optional<ControlFields> parseControlFields(std::string_view raw)
+{
+    ControlFields out;
+    try {
+        json::withObject(raw, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view k = json::keyOf(f);
+                if (k == "workflow") out.workflow = json::toString(f.value());
+                else if (k == "rid") out.rid = json::toString(f.value());
+                else if (k == "answer") out.answer = json::toString(f.value());
+                else if (k == "resolution") out.resolution = json::toString(f.value());
+                else if (k == "text") out.text = json::toString(f.value());
+                else if (k == "agent") out.agent = json::toString(f.value());
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    return out;
+}
+
+/// Why `f` is not a valid request for `command`, or "" when it is.
+std::string controlProblem(std::string_view command, const ControlFields& f)
+{
+    constexpr std::size_t kMaxText = 4000;
+    if (command == "run.cancel") return safeName(f.workflow) ? "" : "workflow: name the run to cancel";
+    if (command == "inbox.answer") {
+        if (!safeName(f.workflow)) return "workflow: name the run";
+        if (!safeName(f.rid)) return "rid: name the request to answer";
+        if (f.answer.empty() || f.answer.size() > kMaxText) return "answer: 1 to 4000 characters";
+        if (f.resolution.size() > kMaxText) return "resolution: at most 4000 characters";
+        return "";
+    }
+    if (command == "run.start") {
+        if (f.text.empty() || f.text.size() > kMaxText) return "text: 1 to 4000 characters";
+        if (!f.agent.empty() && f.agent != "mock" && f.agent != "llm") return "agent: mock or llm";
+        return "";
+    }
+    return "unknown command";
+}
+
+std::string commandsReply(const RpcRequest& req, bool offered)
+{
+    json::Writer w;
+    w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "commands");
+    writeIdField(w, req);
+    w.kvRaw("at", "{\"frontier\":{}}").key("commands").beginArray();
+    for (const auto& c : kCommands) w.beginObject().kv("id", c.id).kv("class", "steer").kv("label", c.label).kvBool("available", offered).endObject();
+    w.endArray().endObject();
+    return w.take();
+}
+
+std::string prepareReply(const RpcRequest& req, const PortalAct* act)
+{
+    if (!act || !*act) return rpcError(req, "not-offered", "command", "this portal has no daemon to control");
+    if (!knownCommand(req.command)) return rpcError(req, "not-found", "command", "unknown command");
+    if (!safeName(req.requestId)) return rpcError(req, "bad-request", "requestId", "a request name of 1 to 64 letters, digits, - _ .");
+    const auto fields = parseControlFields(req.requestRaw);
+    if (!fields) return rpcError(req, "bad-request", "request", "expected a request object");
+    if (const std::string why = controlProblem(req.command, *fields); !why.empty()) return rpcError(req, "bad-request", "request", why);
+
+    std::string token;
+    {
+        std::lock_guard lock(gPendingMutex);
+        const auto now = std::chrono::steady_clock::now();
+        std::erase_if(gPending, [&](const auto& kv) { return now - kv.second.at > std::chrono::minutes(10); });
+        if (gPending.size() >= 64 && !gPending.contains(req.requestId)) return rpcError(req, "busy", "requestId", "too many commands waiting; try again shortly");
+        auto& p = gPending[req.requestId];
+        if (p.done) return rpcError(req, "conflict", "requestId", "that request name was already used");
+        token = randomToken();
+        p = Pending{.command = std::string{req.command}, .request = req.requestRaw, .token = token, .reply = {}, .done = false, .at = now};
+    }
+    json::Writer show;
+    show.beginObject();
+    if (req.command == "run.start") show.kv("request", fields->text).kv("agent", fields->agent.empty() ? "mock" : fields->agent);
+    else if (req.command == "run.cancel") show.kv("run", fields->workflow);
+    else show.kv("run", fields->workflow).kv("request", fields->rid).kv("answer", fields->answer);
+    show.endObject();
+    const char* title = req.command == "run.start" ? (fields->agent == "llm" ? "Start a run on the local model?" : "Start a run?")
+                        : req.command == "run.cancel" ? "Cancel this run?" : "Send this answer?";
+    json::Writer w;
+    w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "prepare");
+    writeIdField(w, req);
+    w.kvRaw("at", "{\"frontier\":{}}").kv("confirmation", token).key("summary").beginObject().kv("title", title).kvRaw("show", show.view()).endObject().endObject();
+    return w.take();
+}
+
+std::string runReply(const RpcRequest& req, const PortalAct* act)
+{
+    if (!act || !*act) return rpcError(req, "not-offered", "command", "this portal has no daemon to control");
+    Pending job;
+    {
+        std::lock_guard lock(gPendingMutex);
+        const auto it = gPending.find(req.requestId);
+        if (it == gPending.end()) return rpcError(req, "not-found", "requestId", "nothing prepared under that name");
+        if (it->second.token != req.confirmation) return rpcError(req, "bad-confirmation", "confirmation", "not the confirmation given for this request");
+        if (it->second.done) return it->second.reply;   // asked again after a lost answer: the same answer, nothing done twice
+        job = it->second;
+    }
+    const auto fields = parseControlFields(job.request);
+    if (!fields) return rpcError(req, "bad-request", "request", "expected a request object");
+    std::string daemon;
+    if (job.command == "run.cancel") daemon = (*act)("workflowCancel", fields->workflow, "{}");
+    else if (job.command == "inbox.answer") {
+        json::Writer spec;
+        spec.beginObject().kv("rid", fields->rid).kv("answer", fields->answer).kv("resolution", fields->resolution).kv("by", "user").endObject();
+        daemon = (*act)("requestAnswer", fields->workflow, spec.take());
+    } else {
+        json::Writer spec;
+        spec.beginObject().kv("text", fields->text).kv("agent", fields->agent.empty() ? "mock" : fields->agent).endObject();
+        daemon = (*act)("start", "", spec.take());
+    }
+    bool ok = false;
+    std::string why = "the daemon did not answer";
+    try {
+        json::withObject(daemon, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view k = json::keyOf(f);
+                if (k == "ok") ok = f.value().get_bool();
+                else if (k == "error") why = json::toString(f.value());
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}
+    std::string reply;
+    if (!ok) reply = rpcError(req, "refused", "command", why);   // a refusal is not kept: the reader may correct and ask again under a new name
+    else {
+        json::Writer w;
+        w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "run");
+        writeIdField(w, req);
+        w.kvRaw("at", "{\"frontier\":{}}").kvRaw("result", daemon).endObject();
+        reply = w.take();
+    }
+    std::lock_guard lock(gPendingMutex);
+    if (const auto it = gPending.find(req.requestId); it != gPending.end()) {
+        if (ok) { it->second.done = true; it->second.reply = reply; }
+        else gPending.erase(it);
+    }
+    return reply;
+}
+
 }  // namespace
 
 std::vector<WorkflowSource> workflowSourcesFromState(std::string_view stateJson)
@@ -250,7 +433,7 @@ std::vector<WorkflowSource> workflowSourcesFromState(std::string_view stateJson)
 }
 
 std::string handlePortalRpc(std::string_view requestBody, const std::string& stateJson, Live& live, std::size_t liveSamples,
-                            const std::vector<WorkflowSource>* overrideSources)
+                            const std::vector<WorkflowSource>* overrideSources, const PortalAct* act)
 {
     RpcRequest req;
     try {
@@ -274,6 +457,10 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
                     std::string_view raw = v.raw_json();
                     req.selectorRaw.assign(raw);
                 } else if (k == "key") req.key = json::toString(v);
+                else if (k == "command") req.command = json::toString(v);
+                else if (k == "requestId") req.requestId = json::toString(v);
+                else if (k == "confirmation") req.confirmation = json::toString(v);
+                else if (k == "request") req.requestRaw = std::string{std::string_view{v.raw_json()}};
                 else if (k == "limit") req.limit = static_cast<std::size_t>(v.get_uint64());
                 else if (k == "offsets") {
                     req.hasOffsets = true;
@@ -293,9 +480,12 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         return rpcError(req, "bad-request", "schema", "expected schema 'canvas-event-provider-1'");
     }
     if (req.op != "manifest" && req.op != "changes" && req.op != "document" && req.op != "state" && req.op != "live" &&
-        req.op != "transcript") {
-        return rpcError(req, "unknown-op", "op", "unsupported operation; expected manifest, changes, document, state, live, or transcript");
+        req.op != "transcript" && req.op != "commands" && req.op != "prepare" && req.op != "run") {
+        return rpcError(req, "unknown-op", "op", "unsupported operation; expected manifest, changes, document, state, live, transcript, commands, prepare, or run");
     }
+    if (req.op == "commands") return commandsReply(req, act && *act);
+    if (req.op == "prepare") return prepareReply(req, act);
+    if (req.op == "run") return runReply(req, act);
 
     const std::vector<WorkflowSource> sources = overrideSources ? *overrideSources : workflowSourcesFromState(stateJson);
 

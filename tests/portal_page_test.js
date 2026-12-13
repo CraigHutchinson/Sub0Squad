@@ -148,5 +148,39 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
     check(tr.title === 'call t0' && tr.answer.text === 'saved answer', 'provider.transcript works');
     check(rpcCalls.every((r) => r.schema === 'canvas-event-provider-1' && r.source === 'live'), 'all /rpc requests carry canvas-event-provider-1 and source=live');
   }
+
+  // 3. Controls (F3 / SQ5): the runs a status holds, the command source over /rpc, and perform(): confirmed once, declined never.
+  const controls = require(path.resolve(bootPath));
+  const runs = controls.controlRuns({ workflows: { workflows: [
+    { id: 'w-000001', state: 'running', taskText: 'calc', requests: [{ id: 'r-1', status: 'open', kind: 'question', title: 'Which base?' }, { id: 'r-0', status: 'answered' }] },
+    { id: 'w-000002', state: 'done', requests: [] },
+  ] } });
+  check(runs.length === 2 && runs[0].active && !runs[1].active, 'controlRuns marks finished runs inactive');
+  check(runs[0].requests.length === 1 && runs[0].requests[0].id === 'r-1', 'controlRuns keeps only open requests');
+  check(controls.controlRuns({}).length === 0 && controls.controlRuns(null).length === 0, 'controlRuns reads an empty status');
+
+  const sent = [];
+  let confirmation = 0;
+  const fakeRpc = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push(body);
+    if (body.op === 'prepare') return { json: async () => ({ ok: true, op: 'prepare', id: body.id, confirmation: 'tok' + (++confirmation), summary: { title: 'Cancel this run?', show: { run: body.request.workflow } } }) };
+    if (body.op === 'run') return { json: async () => (body.confirmation === 'tok1' ? { ok: true, op: 'run', id: body.id, result: { ok: true } } : { ok: false, error: { code: 'bad-confirmation', field: 'confirmation', message: 'no' } }) };
+    return { json: async () => ({ ok: false, error: { code: 'unknown-op', message: 'x' } }) };
+  };
+  const source = controls.rpcCommandSource(fakeRpc);
+  const commandsLib = require(path.join(canvasDir, 'src', 'commands.js'));
+  const asked = [];
+  const answer = await commandsLib.perform(source, 'run.cancel', { workflow: 'w-000001' }, async (summary) => { asked.push(controls.summaryText(summary)); return true; }, 'req-a');
+  check(answer && answer.result.ok === true, 'perform runs a confirmed control');
+  check(asked.length === 1 && asked[0] === 'Cancel this run?\nrun: w-000001', 'the reader is shown what the command will do');
+  check(sent.map((b) => b.op).join() === 'prepare,run' && sent[1].requestId === 'req-a' && sent[1].confirmation === 'tok1', 'run carries the request name and the confirmation');
+  check(sent.every((b) => b.schema === 'canvas-event-provider-1'), 'controls speak canvas-event-provider-1');
+  const before = sent.length;
+  check(await commandsLib.perform(source, 'run.cancel', { workflow: 'w-000001' }, async () => false, 'req-b') === null && sent.length === before + 1, 'a declined control only prepares');
+  let refusal = null;
+  try { await commandsLib.perform(source, 'run.cancel', { workflow: 'w-000001' }, async () => true, 'req-c'); } catch (error) { refusal = error; }
+  check(refusal && refusal.code === 'bad-confirmation', 'a refusal reaches the caller with its code');
+
   if (failed > 0) process.exit(1);
 })();

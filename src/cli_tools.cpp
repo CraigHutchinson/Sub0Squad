@@ -100,6 +100,22 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
             return readStatus(RuntimePaths{home / "state", home / "run"});
         });
     }, engines, [&paths](const std::string& command, const std::string& workflow, const std::string& spec) -> std::string {
+        if (command == "start") {   // the viewer's start control: the same path as `sub0squad do TEXT --agent A --defaults`
+            std::string text, agent = "mock", reply;
+            try {
+                json::withObject(spec, [&](simdjson::ondemand::object& obj) {
+                    for (auto f : obj) {
+                        if (json::keyOf(f) == "text") text = json::toString(f.value());
+                        else if (json::keyOf(f) == "agent") agent = json::toString(f.value());
+                    }
+                });
+            } catch (const simdjson::simdjson_error&) { return "{\"ok\":false,\"error\":\"unreadable start request\"}"; }
+            std::vector<std::string> args{text, "--agent", agent, "--defaults"};
+            std::vector<char*> argv;
+            for (auto& a : args) argv.push_back(a.data());
+            if (doRequest(paths, static_cast<int>(argv.size()), argv.data(), &reply) != 0 && reply.empty()) return "{\"ok\":false,\"error\":\"the daemon refused the run\"}";
+            return reply;
+        }
         auto client = ControlClient::connect(paths);
         if (!client) return "{\"ok\":false,\"error\":\"the daemon is not running\"}";
         auto reply = client->request(command, "\"id\":\"" + workflow + "\",\"spec\":" + spec);

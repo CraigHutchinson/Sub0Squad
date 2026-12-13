@@ -56,7 +56,7 @@ bool sameLoopbackOrigin(const std::string& req, int port)
 }  // namespace
 
 int servePortal(int port, const std::function<std::string()>& state, const std::vector<std::string>& extraEngines,
-                const PortalAct& /*act*/, const std::filesystem::path& portFile, const std::filesystem::path& /*workRegistry*/)
+                const PortalAct& act, const std::filesystem::path& portFile, const std::filesystem::path& /*workRegistry*/)
 {
     // Loopback only: the viewer is never reachable from another machine. Generated sites are served from a second loopback port (port + 1),
     // a distinct origin with strict CSP and no access to the viewer's /rpc route.
@@ -160,7 +160,7 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                 std::string cached;
                 { std::lock_guard lock(live.m); cached = live.stateJson; }
                 const std::string_view body = std::string_view{req}.substr(headEnd + 4);
-                const std::string reply = handlePortalRpc(body, cached, live, 120);
+                const std::string reply = handlePortalRpc(body, cached, live, 120, nullptr, &act);
                 respond(c, 200, "application/json", reply, kViewerCsp);
             }
         } else if (req.rfind("GET ", 0) != 0) {

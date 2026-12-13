@@ -308,7 +308,8 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
     return 0;
 }
 
-int cmdDo(const RuntimePaths& paths, int argc, char** argv)
+/// `sub0squad do TEXT [flags]`. With `replyOut` set (the portal's start control) nothing is printed and the daemon's reply is returned there instead.
+int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* replyOut)
 {
     const bool allowMismatch = takeAllowMismatch(argc, argv);
     if (argc < 1 || argv[0][0] == '-') { std::fputs(kUsage, stderr); return 2; }
@@ -323,13 +324,16 @@ int cmdDo(const RuntimePaths& paths, int argc, char** argv)
     spec.task = t.blueprint.empty() || modelPlans ? "custom" : t.blueprint;
     spec.taskText = text;
     spec.triage = t.toJson();
-    std::printf("triage: %s project, complexity %d, %s, architect: %s\n", t.projectType.c_str(), t.complexity, t.split ? "split into items" : "one item", t.architect.c_str());
-    for (const auto& r : t.reasons) std::printf("  - %s\n", r.c_str());
+    if (!replyOut) {
+        std::printf("triage: %s project, complexity %d, %s, architect: %s\n", t.projectType.c_str(), t.complexity, t.split ? "split into items" : "one item", t.architect.c_str());
+        for (const auto& r : t.reasons) std::printf("  - %s\n", r.c_str());
+    }
     if (!spec.sandboxDir.empty() && std::filesystem::path(spec.sandboxDir).is_relative()) { std::error_code cwdErr; spec.sandboxDir = (std::filesystem::current_path(cwdErr) / spec.sandboxDir).string(); }
     auto client = ControlClient::connect(paths);
     if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
     auto reply = client->request("workflowSubmit", submitFields(allowMismatch) + "\"spec\":" + spec.toJson());
-    if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+    if (!reply) { if (replyOut) { *replyOut = "{\"ok\":false,\"error\":\"" + reply.error() + "\"}"; return 1; } std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+    if (replyOut) { *replyOut = *reply; return parseReply(*reply).ok ? 0 : 1; }
     const Reply r = parseReply(*reply);
     if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
     try { json::withObject(*reply, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "id") std::printf("workflow %s\n", json::toString(f.value()).c_str()); }); }
@@ -339,6 +343,8 @@ int cmdDo(const RuntimePaths& paths, int argc, char** argv)
     else if (t.blueprint.empty()) std::printf("awaiting a plan: see needs-plan.md in the workflow sandbox, then `sub0squad project plan <id> --file plan.json`\n");
     return 0;
 }
+
+int cmdDo(const RuntimePaths& paths, int argc, char** argv) { return doRequest(paths, argc, argv, nullptr); }
 
 // `sub0squad request list|raise|answer`: the inbox of a workflow (questions, clarifications, requirements, blockers, proposals, escalations).
 int cmdRequest(const RuntimePaths& paths, int argc, char** argv)

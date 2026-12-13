@@ -1,6 +1,7 @@
 // Front door F1 portal & provider tests: embedded Sub0Canvas shell + extension assets, path safety, POST /rpc `canvas-event-provider-1`,
 // and live loopback HTTP server checks (when sub0squad binary path is supplied as argv[1]).
 #include "check.hpp"
+#include "e2e.hpp"
 #include "portal_impl.hpp"
 #include "portal_provider.hpp"
 #include "portal_work.hpp"
@@ -233,6 +234,46 @@ int main(int argc, char** argv)
             R"({"schema":"canvas-event-provider-1","op":"nope","id":"e1"})", stateJson, live);
         CHECK(contains(badOp, "\"ok\":false") && contains(badOp, "\"code\":\"unknown-op\""));
 
+        {   // F3 / SQ5 controls: commands, prepare, run (confirmed, once) through an `act` standing in for the daemon.
+            std::vector<std::string> done;   // what reached the daemon: "<command>|<workflow>|<spec>"
+            const PortalAct act = [&](const std::string& command, const std::string& workflow, const std::string& spec) {
+                done.push_back(command + "|" + workflow + "|" + spec);
+                return std::string{workflow == "w-refuse" ? R"({"ok":false,"error":"no such workflow"})" : R"({"ok":true,"id":"w-000009"})"};
+            };
+            const auto rpc = [&](const std::string& body, bool withAct = true) { return handlePortalRpc(body, stateJson, live, 120, nullptr, withAct ? &act : nullptr); };
+
+            const std::string offered = rpc(R"({"schema":"canvas-event-provider-1","op":"commands","id":"k1"})");
+            CHECK(contains(offered, "\"id\":\"run.start\"") && contains(offered, "\"id\":\"run.cancel\"") && contains(offered, "\"id\":\"inbox.answer\"") && contains(offered, "\"available\":true"));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"commands","id":"k2"})", false), "\"available\":false"));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p0","command":"run.cancel","requestId":"n0","request":{"workflow":"w-000001"}})", false), "\"code\":\"not-offered\""));
+
+            // Prepare validates, shows what will happen, and runs nothing.
+            const std::string prep = rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p1","command":"run.cancel","requestId":"n1","request":{"workflow":"w-000001"}})");
+            const std::string token = jsonField(prep, "confirmation");
+            CHECK(contains(prep, "\"ok\":true") && contains(prep, "Cancel this run?") && contains(prep, "\"run\":\"w-000001\"") && token.size() == 32 && done.empty());
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p2","command":"run.cancel","requestId":"n2","request":{"workflow":"../etc"}})"), "\"code\":\"bad-request\""));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p3","command":"rm.rf","requestId":"n3","request":{}})"), "\"code\":\"not-found\""));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p4","command":"run.start","requestId":"n4","request":{"text":"x","agent":"shell"}})"), "\"field\":\"request\""));
+
+            // Run needs the confirmation given for that request name, and does it once.
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r0","requestId":"nope","confirmation":"x"})"), "\"code\":\"not-found\""));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r1","requestId":"n1","confirmation":"wrong"})"), "\"code\":\"bad-confirmation\"") && done.empty());
+            const std::string ran = rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r2","requestId":"n1","confirmation":")" + token + R"("})");
+            CHECK(contains(ran, "\"ok\":true") && contains(ran, "\"result\":{\"ok\":true,\"id\":\"w-000009\"}") && done.size() == 1 && done[0] == "workflowCancel|w-000001|{}");
+            const std::string again = rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r3","requestId":"n1","confirmation":")" + token + R"("})");
+            CHECK(contains(again, "\"ok\":true") && done.size() == 1);   // the answer was lost and asked again: same answer, nothing done twice
+
+            // Answer and start reach the daemon as the CLI would send them; a daemon refusal is reported and can be corrected under a new name.
+            const std::string ptoken = jsonField(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p5","command":"inbox.answer","requestId":"n5","request":{"workflow":"w-000001","rid":"r-1","answer":"base 10"}})"), "confirmation");
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r5","requestId":"n5","confirmation":")" + ptoken + R"("})"), "\"ok\":true") &&
+                  done.size() == 2 && done[1] == R"(requestAnswer|w-000001|{"rid":"r-1","answer":"base 10","resolution":"","by":"user"})");
+            const std::string stoken = jsonField(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p6","command":"run.start","requestId":"n6","request":{"text":"build a calculator"}})"), "confirmation");
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r6","requestId":"n6","confirmation":")" + stoken + R"("})"), "\"ok\":true") &&
+                  done.size() == 3 && done[2] == R"(start||{"text":"build a calculator","agent":"mock"})");
+            const std::string rtoken = jsonField(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p7","command":"run.cancel","requestId":"n7","request":{"workflow":"w-refuse"}})"), "confirmation");
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r7","requestId":"n7","confirmation":")" + rtoken + R"("})"), "\"code\":\"refused\""));
+        }
+
         removeTree(sb);
     }
 
@@ -315,6 +356,66 @@ int main(int argc, char** argv)
             }
         }
         removeTree(home);
+    }
+
+    if (argc >= 2) {  // 7. Controls end to end (F3 / SQ5): the viewer's POST /rpc starts a mock run and cancels it through the real daemon.
+        e2e::Squad sq(argv[1], "sub0squad-portal-controls");
+        sq.startDaemon(2);
+        const fs::path portFile = sq.home() / "portal.port";
+        sub0platform::ProcessSpec spec{
+            .argv = {argv[1], "portal", "--port", "0", "--port-file", portFile.string()},
+            .stdoutTo = sub0platform::ToFile{sq.home() / "portal.out", true},
+            .stderrTo = sub0platform::WithStdout{},
+        };
+        auto child = sub0platform::spawn(spec);
+        CHECK(child.has_value());
+        if (child) {
+            struct Guard
+            {
+                std::remove_reference_t<decltype(*child)>& proc;
+                ~Guard()
+                {
+                    if (proc.id() > 0) {
+                        (void)sub0platform::terminateProcess(proc.id());
+                        (void)proc.wait();
+                    }
+                }
+            } guard{*child};
+            int port = 0;
+            for (int i = 0; i < 200 && port == 0; ++i) {
+                std::ifstream in(portFile);
+                if (!(in >> port)) port = 0;
+                if (port == 0) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            CHECK(port > 0);
+            if (port > 0) {
+                const auto p = static_cast<std::uint16_t>(port);
+                const std::string host = "127.0.0.1:" + std::to_string(port);
+                const auto post = [&](const std::string& body) {
+                    return httpExchange(p, "POST /rpc HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://" + host + "\r\nContent-Type: application/json\r\nContent-Length: " +
+                                               std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                };
+                const auto control = [&](const std::string& command, const std::string& name, const std::string& request) {
+                    const std::string prep = post(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"a","command":")" + command + R"(","requestId":")" + name + R"(","request":)" + request + "}");
+                    const std::string token = jsonField(prep, "confirmation");
+                    CHECK(contains(prep, "\"ok\":true") && !token.empty());
+                    return post(R"({"schema":"canvas-event-provider-1","op":"run","id":"b","requestId":")" + name + R"(","confirmation":")" + token + R"("})");
+                };
+                CHECK(contains(post(R"({"schema":"canvas-event-provider-1","op":"commands","id":"c"})"), "\"available\":true"));
+
+                const std::string started = control("run.start", "start-1", R"({"text":"build a calculator","agent":"mock"})");
+                CHECK(contains(started, "\"ok\":true") && contains(started, "\"id\":\"w-000001\""));
+                const auto status = sq.cli({"project", "status", "w-000001", "--json"});
+                CHECK(contains(status.out, "w-000001"));
+
+                const std::string cancelled = control("run.cancel", "cancel-1", R"({"workflow":"w-000001"})");
+                CHECK(contains(cancelled, "\"ok\":true"));
+                // A run that does not exist is refused by the daemon and the refusal reaches the viewer.
+                const std::string missing = control("run.cancel", "cancel-2", R"({"workflow":"w-999999"})");
+                CHECK(contains(missing, "\"ok\":false") && contains(missing, "\"code\":\"refused\""));
+            }
+        }
+        sq.stopDaemon();
     }
 
     return finish();

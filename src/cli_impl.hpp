@@ -40,6 +40,8 @@ bool takeAllowMismatch(int& argc, char** argv);
 
 // Workflow commands (cli_project.cpp). `argc`/`argv` start after the command word.
 [[nodiscard]] int cmdDo(const RuntimePaths& paths, int argc, char** argv);
+/// `cmdDo` for a caller that wants the daemon's JSON reply (the portal's start control): prints nothing, returns 0 when the daemon accepted it.
+[[nodiscard]] int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* replyOut);
 [[nodiscard]] int cmdRequest(const RuntimePaths& paths, int argc, char** argv);
 [[nodiscard]] int cmdProject(const RuntimePaths& paths, int argc, char** argv);
 
