@@ -218,7 +218,7 @@ int main(int, char** argv)
         const auto fixture = sq.home() / "fixture.design.md";
         { std::ofstream f(fixture, std::ios::binary); f << "## app\n\n## app.core\nCheck: unit tests\n"; }
         sub0squad::Process p = sub0squad::standardProcess();
-        p.name = "designed";
+        p.name = "mock-designed";
         sub0squad::Stage design = p.stages.front();
         design.name = "design";
         design.exit = "job(designer).succeeded";
@@ -226,9 +226,9 @@ int main(int, char** argv)
         p.stages.front().entry = "stage.design.done";
         p.stages.insert(p.stages.begin(), design);
         std::filesystem::create_directories(sq.home() / "state" / "processes");
-        { std::ofstream f(sq.home() / "state" / "processes" / "designed.json", std::ios::binary); f << p.toJson(); }
+        { std::ofstream f(sq.home() / "state" / "processes" / "mock-designed.json", std::ios::binary); f << p.toJson(); }
         sq.startDaemon(4);
-        const Result sent = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "designed"}, true);
+        const Result sent = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "mock-designed"}, true);
         CHECK_EQ(sent.exitCode, 0);
         const std::string wf = sent.out.substr(0, 8);
         CHECK(waitWorkflow(sq, wf, "succeeded", 120000));
@@ -236,7 +236,7 @@ int main(int, char** argv)
         CHECK(written.find("## app.core") != std::string::npos);
         // A design that does not project fails the stage, and nothing is planned.
         { std::ofstream f(fixture, std::ios::binary); f << "## app\n"; }
-        const std::string bad = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "designed"}).out.substr(0, 8);
+        const std::string bad = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "mock-designed"}).out.substr(0, 8);
         CHECK(waitWorkflow(sq, bad, "failed", 60000));
         CHECK(!std::filesystem::exists(sq.home() / "state" / "workflows" / bad / "plan.json"));
     }

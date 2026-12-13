@@ -94,6 +94,7 @@ struct RunDocument::Impl
     std::unique_ptr<RunStoreWriter> brokerWriter;
     std::map<std::string, std::unique_ptr<RunStoreWriter>> writers;
     std::map<std::string, std::string> committedRegions;
+    std::map<std::string, std::string> lastRegionWriter;
 
     Impl(fs::path d, fs::path sd, fs::path fp, std::string id, std::string dp)
         : dir(std::move(d)), storeDir(std::move(sd)), filePath(std::move(fp)), docId(std::move(id)), docPath(std::move(dp)),
@@ -291,6 +292,7 @@ std::expected<DocumentCommitResult, std::string> RunDocument::commitRegion(
     }
 
     impl_->committedRegions[region] = normalizeNewlines(body);
+    impl_->lastRegionWriter[region] = writer;
 
     bool renewed = false;
     if (const std::string id = claimOf(impl_->mergedStore, impl_->docPath, writer, region, now); !id.empty()) {
@@ -346,8 +348,86 @@ std::optional<DocumentOwner> RunDocument::ownerOfFunction(const std::string& fun
         for (const Claim& c : claimsOn(impl_->mergedStore, TargetKind::region, regionTarget(impl_->docPath, *name), now)) {
             owner.writer = c.holder.writer;
         }
+        if (owner.writer.empty()) {
+            if (auto it = impl_->lastRegionWriter.find(*name); it != impl_->lastRegionWriter.end()) owner.writer = it->second;
+        }
     }
     return owner;
+}
+
+std::optional<DocumentOwner> RunDocument::ownerOfLine(int line, Instant now) const
+{
+    if (line <= 0) return std::nullopt;
+    const std::string cur = text();
+    const Outline outline = markerOutline(indexPathFor(impl_->docPath), cur);
+    std::vector<std::string> parents, around;
+    const auto locate = [&](const auto& self, const std::vector<OutlineNode>& nodes) -> void {
+        for (const auto& node : nodes) {
+            if (node.kind == "region" && line >= node.first && line <= node.last) {
+                parents.push_back(node.name);
+                around = parents;
+                self(self, node.children);
+                parents.pop_back();
+            } else {
+                self(self, node.children);
+            }
+        }
+    };
+    locate(locate, outline.nodes);
+    if (around.empty()) return std::nullopt;
+    DocumentOwner owner{around.back(), {}};
+    for (auto name = around.rbegin(); name != around.rend() && owner.writer.empty(); ++name) {
+        for (const Claim& c : claimsOn(impl_->mergedStore, TargetKind::region, regionTarget(impl_->docPath, *name), now)) {
+            owner.writer = c.holder.writer;
+        }
+        if (owner.writer.empty()) {
+            if (auto it = impl_->lastRegionWriter.find(*name); it != impl_->lastRegionWriter.end()) owner.writer = it->second;
+        }
+    }
+    return owner;
+}
+
+std::optional<DocumentOwner> RunDocument::ownerOfFault(std::string_view diagnostic, Instant now) const
+{
+    // 1. Try `:line` (e.g. `page.js:12` or `page.js:12:5`) or `line N`.
+    const auto parsePos = [](std::string_view s, std::size_t pos) -> int {
+        if (pos >= s.size() || !std::isdigit(static_cast<unsigned char>(s[pos]))) return 0;
+        int n = 0;
+        while (pos < s.size() && std::isdigit(static_cast<unsigned char>(s[pos])) && n < 1'000'000) {
+            n = n * 10 + (s[pos++] - '0');
+        }
+        return n;
+    };
+    const std::string fileMatch = indexPathFor(impl_->docPath) + ":";
+    for (std::size_t pos = diagnostic.find(fileMatch); pos != std::string_view::npos; pos = diagnostic.find(fileMatch, pos + 1)) {
+        if (const int ln = parsePos(diagnostic, pos + fileMatch.size()); ln > 0) {
+            if (auto own = ownerOfLine(ln, now)) return own;
+        }
+    }
+    for (std::size_t pos = diagnostic.find("line "); pos != std::string_view::npos; pos = diagnostic.find("line ", pos + 5)) {
+        if (const int ln = parsePos(diagnostic, pos + 5); ln > 0) {
+            if (auto own = ownerOfLine(ln, now)) return own;
+        }
+    }
+    // 2. Try stack frame `at <fn> (` or `function <fn>` or `<fn> is not defined`.
+    const auto identAt = [](std::string_view s, std::size_t pos) -> std::string {
+        std::size_t end = pos;
+        while (end < s.size() && (std::isalnum(static_cast<unsigned char>(s[end])) || s[end] == '_' || s[end] == '$')) ++end;
+        return std::string{s.substr(pos, end - pos)};
+    };
+    for (std::size_t pos = diagnostic.find("at "); pos != std::string_view::npos; pos = diagnostic.find("at ", pos + 3)) {
+        const std::string fn = identAt(diagnostic, pos + 3);
+        if (!fn.empty()) {
+            if (auto own = ownerOfFunction(fn, now)) return own;
+        }
+    }
+    for (std::size_t pos = diagnostic.find("function "); pos != std::string_view::npos; pos = diagnostic.find("function ", pos + 9)) {
+        const std::string fn = identAt(diagnostic, pos + 9);
+        if (!fn.empty()) {
+            if (auto own = ownerOfFunction(fn, now)) return own;
+        }
+    }
+    return std::nullopt;
 }
 
 std::vector<std::string> RunDocument::checkNoLostCommits() const
@@ -461,6 +541,25 @@ std::optional<DocumentOwner> ownerOfFunction(const fs::path& dir, const std::str
     return (*doc)->ownerOfFunction(function, now);
 }
 
+std::optional<DocumentOwner> ownerOfLine(const fs::path& dir, const std::string& docPath, int line, std::int64_t now)
+{
+    auto entry = entryFor(dir, docPath);
+    std::lock_guard lock(entry->mutex);
+    auto doc = ensureOpened(*entry, dir, docPath);
+    if (!doc) return std::nullopt;
+    return (*doc)->ownerOfLine(line, now);
+}
+
+std::optional<DocumentOwner> ownerOfFault(const fs::path& dir, const std::string& docPath,
+                                          std::string_view diagnostic, std::int64_t now)
+{
+    auto entry = entryFor(dir, docPath);
+    std::lock_guard lock(entry->mutex);
+    auto doc = ensureOpened(*entry, dir, docPath);
+    if (!doc) return std::nullopt;
+    return (*doc)->ownerOfFault(diagnostic, now);
+}
+
 std::expected<void, std::string> commit(const fs::path& dir, const std::string& docPath, const std::string& writer,
                                         const std::string& region, const std::string& body, std::int64_t now)
 {
@@ -501,6 +600,23 @@ std::string text(const fs::path& dir, const std::string& docPath)
     auto doc = ensureOpened(*entry, dir, docPath);
     if (!doc) return sub0platform::readFileText(dir / docPath);
     return (*doc)->text();
+}
+
+void close(const fs::path& dir, const std::string& docPath)
+{
+    const std::string k = cacheKey(dir, docPath);
+    std::shared_ptr<CacheEntry> entry;
+    {
+        std::lock_guard lock(gCacheMutex);
+        auto it = gCache.find(k);
+        if (it == gCache.end()) return;
+        entry = std::move(it->second);
+        gCache.erase(it);
+    }
+    if (entry) {
+        std::lock_guard lock(entry->mutex);
+        entry->doc.reset();
+    }
 }
 
 }  // namespace shared_doc

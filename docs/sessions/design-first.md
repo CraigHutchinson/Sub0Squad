@@ -1,6 +1,6 @@
 # Follow-up Session: Design First and Fidelity Past Green
 
-Status: partially built (`design.md` projection, `mock-designer`, `llm-designer`, nested region claims, one-page skeleton, shared-page calls, and test-name ratchet exist as libraries/flags, but **no built-in process enables them yet**). Absorbs reconciled `contradicting-suites.md` (archived at `9902b38`). Slice order for multi-writer steps is governed by [many-writers-after-backbone.md](many-writers-after-backbone.md). Open owner decisions (#12) live in [../core/status.md](../core/status.md#4-open-owner-decisions).
+Status: partially built (`design.md` projection, `mock-designer`, `llm-designer`, nested region claims, one-page skeleton, shared-page calls, test-name ratchet, and opt-in built-in `designed` process `registry/processes/designed@1.json` landed 2026-12-13; remaining slices S1, A1-rest, P1, D3–D6, and rating kit below). Absorbs reconciled `contradicting-suites.md` (archived at `9902b38`). Slice order for multi-writer steps is governed by [many-writers-after-backbone.md](many-writers-after-backbone.md). Open owner decisions (#12) live in [../core/status.md](../core/status.md#4-open-owner-decisions).
 
 ## Goal
 
@@ -8,7 +8,6 @@ Move from "tests pass" to real user-facing fidelity: design modules recursively 
 
 ## Open Slices
 
-- **Enable in a built-in process:** wire the built `design` stage into an opt-in process so real runs can exercise it.
 - **S1 (Scoping):** `scope` layer capturing explicit in/out-of-scope axes before planning.
 - **A1-rest (Core first):** `app.core` foundation items built and verified before feature leaves.
 - **P1 (Prompt lineage):** `READ PROMPT` gives workers bounded access (1 read/attempt) to the original user request so intent isn't lost in telephone-game cards.

@@ -466,9 +466,26 @@ const Process& clarifiedProcess()
     return p;
 }
 
+const Process& designedProcess()
+{
+    static const Process p = [] {
+        Process x = plannedProcess();
+        x.name = "designed";
+        x.description = "Design-first (docs/sessions/design-first.md): a designer model divides the request into modules in design.md (`llm-designer`), then `llm-planner --design` writes a plan for every leaf module, then build and integrate.";
+        x.stages.insert(x.stages.begin(), jobStage("design", "always", "job(designer).succeeded",
+                                                   {"designer", "designer", "llm-designer",
+                                                    {"--workflow-dir", "${sandbox}", "--engine", "${engine}", "--request", "${request}", "--max-tokens", "${maxTokens}"},
+                                                    "local", 3600, 1, ""}));
+        x.stages[1].entry = "stage.design.done";
+        x.stages[1].job.args.push_back("--design");
+        return x;
+    }();
+    return p;
+}
+
 const std::vector<const Process*>& builtinProcesses()
 {
-    static const std::vector<const Process*> all = {&standardProcess(), &sectionsProcess(), &reviewedProcess(), &plannedProcess(), &clarifiedProcess()};
+    static const std::vector<const Process*> all = {&standardProcess(), &sectionsProcess(), &reviewedProcess(), &plannedProcess(), &clarifiedProcess(), &designedProcess()};
     return all;
 }
 

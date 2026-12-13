@@ -1,6 +1,6 @@
 # Follow-up Session: Many Writers on One File (After Backbone)
 
-Status: in progress (K0 region folds, K1 unified store, K2 daemon `run_document` + per-section claims + `shared_page` lock-dir retirement landed 2026-12-13; remaining steps below). Six open owner choices (with defaults) are in [../core/status.md](../core/status.md#4-open-owner-decisions) (#13).
+Status: in progress (`K0`–`K4`, `R1`, `L2-rest`, `M1` `three-leaves-one-page` fixture, daemon `run_document`, per-section claims, `shared_page` lock-dir retirement, cross-writer fault mapping `ownerOfLine`/`ownerOfFault`, and revision-based acceptance in `accepted.json` landed 2026-12-13; T0 real-model regression cases & design-first follow-ons remain). Six open owner choices (with defaults) are in [../core/status.md](../core/status.md#4-open-owner-decisions) (#13).
 
 ## Goal
 
@@ -8,11 +8,8 @@ Move concurrent multi-writer editing on one file onto a daemon-owned Sub0Canvas 
 
 ## Remaining Steps
 
-1. **R1:** one writer in a claimed region + 2 T0 regression cases.
-2. **K3 (Revision acceptance):** acceptance records `{revision, region}` in `accepted.json` rather than copying files into `accepted/`.
-3. **K4 (Cross-writer fault mapping):** expand page-level compile/script fault routing across concurrent multi-item writers.
-4. **L2-rest & M1:** `three-leaves-one-page` end-to-end fixture + 2 T0 cases.
-5. **Design-first follow-ons:** S1, P1, D3, D4-rest, D5, D6 ([design-first.md](design-first.md)).
+1. **Real-model T0 regression cases:** 2 R1 + 2 M1 T0 cases on local model (port 8092).
+2. **Design-first follow-ons:** S1, P1, D3, D4-rest, D5, D6 ([design-first.md](design-first.md)).
 
 ## Done Means
 

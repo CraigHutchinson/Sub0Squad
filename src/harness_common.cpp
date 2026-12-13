@@ -628,10 +628,12 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
         }
     }
     if (publish) {
+        const bool revisionOnly = (plan->document == "shared" && !item->region.empty());
         const fs::path accDir = dir / "items" / itemId / "accepted";
         fs::remove_all(accDir, ec);
-        if (coordinator) fs::create_directories(accDir, ec); else copyTree(out, accDir);
-        // What the acceptance says about itself (GW26 item 1) plus content-addressed file provenance (traceability-f1.md).
+        if (coordinator || revisionOnly) fs::create_directories(accDir, ec); else copyTree(out, accDir);
+        // What the acceptance says about itself (GW26 item 1) plus content-addressed file provenance (traceability-f1.md)
+        // and K3 revision-based acceptance (`{revision, region, document}`) for shared-document region items.
         const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         std::map<std::string, int> fileRevs;
         if (const std::string canvasMeta = slurp(attemptDir / "canvas.json"); !canvasMeta.empty()) {
@@ -649,14 +651,16 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
         for (const auto& [p, r] : fileRevs) maxRev = std::max(maxRev, r);
         json::Writer aw;
         aw.beginObject().kv("item", itemId).kv("attempt", attempt).kv("revision", maxRev).kv("acceptedAtMs", static_cast<std::int64_t>(nowMs))
-            .kv("gate", item->gate.kind).kv("tests", tap.tests).kv("failing", tap.fail).kv("minTests", item->gate.minTests)
+            .kv("document", plan->document);
+        if (!item->region.empty()) aw.kv("region", item->region);
+        aw.kv("gate", item->gate.kind).kv("tests", tap.tests).kv("failing", tap.fail).kv("minTests", item->gate.minTests)
             .key("testFiles").beginArray();
         for (const auto& t : item->gate.tests) aw.str(t);
         aw.endArray().kv("notChecked", item->gate.mustFailOnStub
             ? "that the implementation passes these tests (this is a tester's item)"
             : "the integrated whole: this item's own tests only, in a workspace of its accepted dependencies")
             .key("files").beginArray();
-        if (!coordinator) {
+        if (!coordinator && !revisionOnly) {
             std::vector<std::string> accFiles;
             for (const auto& f : item->files) if (fs::is_regular_file(accDir / f, ec)) accFiles.push_back(f);
             std::sort(accFiles.begin(), accFiles.end());

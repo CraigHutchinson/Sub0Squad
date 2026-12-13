@@ -162,6 +162,9 @@ struct StageTool
 /// The standard stages with no blueprint: a planner model plans from the request alone (`llm-planner`), the plan checks send a refused plan back to it
 /// (docs/CLEAN_SLATE.md). The default of a real-model run.
 [[nodiscard]] const Process& plannedProcess();
+/// Design-first opt-in process (docs/sessions/design-first.md): `design` (`llm-designer`) writes `design.md`, then `plan` (`llm-planner --design`)
+/// turns its leaf modules into the plan, then `build` and `integrate`.
+[[nodiscard]] const Process& designedProcess();
 /// Every built-in process, in registry order.
 [[nodiscard]] const std::vector<const Process*>& builtinProcesses();
 

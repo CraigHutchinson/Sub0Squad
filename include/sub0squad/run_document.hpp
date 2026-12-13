@@ -88,6 +88,11 @@ public:
         const std::string& writer, const std::string& region, int from, int to, const std::string& replacement, sub0canvas::Instant now);
 
     [[nodiscard]] std::optional<DocumentOwner> ownerOfFunction(const std::string& function, sub0canvas::Instant now) const;
+    /// K4 cross-writer fault mapping: resolves a 1-based line number in the composed document to its innermost enclosing `#region`
+    /// and owning writer (live claim holder, falling back to the last committer of that region).
+    [[nodiscard]] std::optional<DocumentOwner> ownerOfLine(int line, sub0canvas::Instant now) const;
+    /// K4 cross-writer fault mapping: parses a compile/script/test diagnostic for a `:line` / `line N` or function name and maps it to `{region, writer}`.
+    [[nodiscard]] std::optional<DocumentOwner> ownerOfFault(std::string_view diagnostic, sub0canvas::Instant now) const;
 
     /// K4 invariant: returns any committed region whose latest committed body is no longer present inside its markers (empty = none lost).
     [[nodiscard]] std::vector<std::string> checkNoLostCommits() const;
@@ -112,12 +117,18 @@ namespace shared_doc {
                                                        const std::string& region, std::int64_t now);
 [[nodiscard]] std::optional<DocumentOwner> ownerOfFunction(const std::filesystem::path& dir, const std::string& docPath,
                                                            const std::string& function, std::int64_t now);
+[[nodiscard]] std::optional<DocumentOwner> ownerOfLine(const std::filesystem::path& dir, const std::string& docPath,
+                                                       int line, std::int64_t now);
+[[nodiscard]] std::optional<DocumentOwner> ownerOfFault(const std::filesystem::path& dir, const std::string& docPath,
+                                                        std::string_view diagnostic, std::int64_t now);
 [[nodiscard]] std::expected<void, std::string> commit(const std::filesystem::path& dir, const std::string& docPath, const std::string& writer,
                                                       const std::string& region, const std::string& body, std::int64_t now);
 [[nodiscard]] std::expected<void, std::string> commitLines(const std::filesystem::path& dir, const std::string& docPath, const std::string& writer,
                                                            const std::string& region, int from, int to, const std::string& text, std::int64_t now);
 [[nodiscard]] std::optional<std::string> regionText(const std::filesystem::path& dir, const std::string& docPath, const std::string& region);
 [[nodiscard]] std::string text(const std::filesystem::path& dir, const std::string& docPath);
+/// Releases the cached `RunDocument` and its open store segment handles for `<dir>/<docPath>`.
+void close(const std::filesystem::path& dir, const std::string& docPath);
 
 }  // namespace shared_doc
 

@@ -24,7 +24,7 @@ static const char* kBuild = "{\"name\":\"build\",\"kind\":\"items\",\"entry\":\"
 int main()
 {
     // The built-ins are valid, distinct, and round-trip through their own JSON.
-    CHECK_EQ(builtinProcesses().size(), static_cast<std::size_t>(5));
+    CHECK_EQ(builtinProcesses().size(), static_cast<std::size_t>(6));
     for (const Process* p : builtinProcesses()) {
         CHECK_EQ(p->validate(), std::string(""));
         auto back = Process::fromJson(p->toJson());
@@ -184,11 +184,11 @@ int main()
         { std::ofstream(dir / "broken.json") << "{\"schema\":\"process-1\",\"name\":\"broken\",\"stages\":[{\"name\":\"build\",\"kind\":\"items\",\"leaf\":{\"wat\":1}}]}"; }
         CHECK(contains(findProcess("broken", dir).error(), "unknown key 'leaf.wat'") && contains(findProcess("broken", dir).error(), "broken.json"));
         const auto none = findProcess("ghost", dir);
-        CHECK(!none.has_value() && contains(none.error(), "no process named 'ghost'") && contains(none.error(), "standard, sections, reviewed, planned, clarified"));
+        CHECK(!none.has_value() && contains(none.error(), "no process named 'ghost'") && contains(none.error(), "standard, sections, reviewed, planned, clarified, designed"));
         CHECK(!findProcess("../etc/passwd", dir).has_value());                  // a name is never a path
         const auto names = processNames(dir);
-        CHECK(names.size() == 8 && names[0] == "standard" && names[1] == "sections" && names[2] == "reviewed" && names[3] == "planned" && names[4] == "clarified");   // built-ins first, then the user's, sorted
-        if (names.size() == 8) CHECK(names[5] == "broken" && names[6] == "liar" && names[7] == "mine");
+        CHECK(names.size() == 9 && names[0] == "standard" && names[1] == "sections" && names[2] == "reviewed" && names[3] == "planned" && names[4] == "clarified" && names[5] == "designed");   // built-ins first, then the user's, sorted
+        if (names.size() == 9) CHECK(names[6] == "broken" && names[7] == "liar" && names[8] == "mine");
         removeTree(dir);
     }
     // A workflow spec carries its process through the journal: written whole, read whole; a spec without one runs the standard process; a bad one is refused.
@@ -214,5 +214,15 @@ int main()
         spec.executor = "teleport";
         CHECK(!WorkflowSpec::fromJson(spec.toJson()).has_value());
     }
+    // Design-first built-in process (`designed`): `design` (`llm-designer`) precedes `plan` (`llm-planner --design`).
+    {
+        const auto d = findProcess("designed", {});
+        CHECK(d.has_value() && d->validate().empty());
+        CHECK(d->stages.size() == 4u && d->stages[0].name == "design" && d->stages[0].job.tool == "llm-designer");
+        CHECK(d->stages[1].name == "plan" && d->stages[1].entry == "stage.design.done" && d->stages[1].job.tool == "llm-planner");
+        const auto& planArgs = d->stages[1].job.args;
+        CHECK(std::find(planArgs.begin(), planArgs.end(), "--design") != planArgs.end());
+    }
+
     return finish();
 }
