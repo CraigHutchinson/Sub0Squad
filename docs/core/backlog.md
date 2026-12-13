@@ -23,6 +23,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Proving ladder & reasoned workflow decisions:** hello world end-to-end on local model; replace hard `--min-speedup 2.0` bar with reasoned sizing; test plan before tests; fix `build/calc_cli` string in `src/harness_cpp.cpp` for app-only projects: [../sessions/tier-work-resume.md](../sessions/tier-work-resume.md).
 - **Scientific calculator clean-slate receiving case:** Issue #7 ([../proving/experiments.md](../proving/experiments.md#4-clean-slate-scientific-calculator-receiving-case-issue-7)); single scope clarification through inbox.
 - **Engine integration:** `Sub0LlmEngine` / `Sub0LlmModelRegistry` ([../sessions/engine-registry-integration.md](../sessions/engine-registry-integration.md)) and async/canonical `/slots` capacity discovery (folded into U1).
+- **Multi-engine & ladder backbone (proposed):** unify local + multi-vendor agent engines (`codex`, `claude`, `gemini`, `copilot`) behind `engine-adapter-1`, two-axis horizontal failover / vertical escalation ladders, and owner-gated `OffMachinePolicy`, gated by P1–P5 feasibility checks ([../architecture/multi-engine-backbone.md](../architecture/multi-engine-backbone.md), M0 brief: [../sessions/multi-engine-backbone.md](../sessions/multi-engine-backbone.md)).
 
 ## Experiments & Measurement Queue
 

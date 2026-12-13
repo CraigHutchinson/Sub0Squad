@@ -31,6 +31,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/process-design.md](architecture/process-design.md) | As-built workflows: stages, predicates, mends, gate exit codes, clarify, wizard |
 | [architecture/canvas.md](architecture/canvas.md) | Sub0Canvas integration, `session`/`canvas`/`fork` executors, `READ`, issues layer |
 | [architecture/portal-work-overview.md](architecture/portal-work-overview.md) | Cross-project work-overview registry, state invariants, slices 3–4 |
+| [architecture/multi-engine-backbone.md](architecture/multi-engine-backbone.md) | Unified multi-engine & ladder backbone: P1–P5 feasibility gates, two-axis failover, `engine-adapter-1`, M0–M6 milestones |
 
 ## `dev/` — Build, Engine & Operations
 
@@ -55,6 +56,6 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 
 | Document | Holds |
 |---|---|
-| [sessions/README.md](sessions/README.md) | Index of 14 active follow-up session briefs |
+| [sessions/README.md](sessions/README.md) | Index of 15 active follow-up session briefs |
 | [requests/README.md](requests/README.md) | Prompt index, starter specs (`calculator-*.txt`, [browser-os.txt](requests/browser-os.txt)), and `plans/*.plan.json` |
 | [archive.md](archive.md) | Retired documents and historical sections, by git permalink |

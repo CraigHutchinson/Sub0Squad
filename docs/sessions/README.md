@@ -41,6 +41,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [tier-work-resume.md](tier-work-resume.md) | Proving ladder (hello world → T0 → T1 → T2) & reasoned sizing | Proving |
 | [canvas-reasoning-workflow.md](canvas-reasoning-workflow.md) | T0 reasoning experiments (`#2`, `#3`, `#4`, `#6`) & async scratch checks | Proving |
 | [engine-registry-integration.md](engine-registry-integration.md) | `Sub0LlmEngine` / `Sub0LlmModelRegistry` provenance & `bench.lock` | Infra |
+| [multi-engine-backbone.md](multi-engine-backbone.md) | Multi-engine & ladder backbone M0: P1–P4 vendor probes, `engine-adapter-1` schemas, `mock-adapter` | Proposed (M0) |
 | [portal-access.md](portal-access.md) | Optional read-only Node.js remote summary viewer | After F1–F2 |
 
 Closed and superseded briefs are in git history and indexed in [../archive.md](../archive.md).
