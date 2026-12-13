@@ -405,7 +405,7 @@ def replay(case_filter: str | None = None) -> int:
     return 0
 
 
-def _classify_error(err: str, entries: list[dict[str, Any]]) -> str:
+def classify_error(err: str, entries: list[dict[str, Any]]) -> str:
     for e in entries:
         pat = e.get("errorRegex") or ""
         if pat and re.search(pat, err):
@@ -468,7 +468,7 @@ def _measure_transcript(path: Path, entries: list[dict[str, Any]]) -> dict[str, 
         elif pending_tool is not None and (rt == "TOOL_RESPONSE" or rec.get("status") in ("DONE", "ERROR", "INVALID")):
             if rec.get("status") in ("ERROR", "INVALID") or rec.get("error"):
                 err = str(rec.get("error") or rec.get("content") or "")[:200]
-                fail_details.append({"tool": pending_tool, "id": _classify_error(err, entries), "error": err})
+                fail_details.append({"tool": pending_tool, "id": classify_error(err, entries), "error": err})
             pending_tool = None
 
     t1 = turn1_ctx or 0
