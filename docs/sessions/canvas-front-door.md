@@ -1,6 +1,6 @@
 # Follow-up Session: The Canvas Is the Front Door
 
-Status: in progress (F1 / SQ0–SQ3 landed 2026-12-13, deleting legacy `web/portal.*`; **F2–F5 remain**). All 8 owner decisions were answered on 2026-12-01/02 and are folded directly into this plan. Sub0Canvas-side tasks are tracked in Sub0Canvas's `docs/sessions/canvas-front-door.md`.
+Status: in progress (F1 / SQ0–SQ3 landed 2026-12-13; F2 partly landed: `concerns` layer + Deficiencies & concerns views; **F3–F5 and the F2 link health remain**, blocked on Sub0Canvas FD6/FD9–FD11/FD13: the extension contract is data-only, with no commands, forms, presence or deep links). All 8 owner decisions were answered on 2026-12-01/02 and are folded directly into this plan. Sub0Canvas-side tasks are tracked in Sub0Canvas's `docs/sessions/canvas-front-door.md`.
 
 ## Goal
 

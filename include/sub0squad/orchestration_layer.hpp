@@ -24,10 +24,15 @@ namespace sub0squad {
 [[nodiscard]] std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord& wf, const JobStore& jobs,
                                                                          std::uint64_t lastJournalSeq = 0);
 
+/// The `concerns` layer (Front Door F2 / SQ4): one item per `## CONCERN:` an agent raised in `<sandbox>/items/<id>/attempt-N/concerns.md` (`kind = concern`)
+/// and per line of `<sandbox>/design-deficiencies.txt` (`kind = deficiency`). `detail` holds the text (clipped); `data` names the `item`, attempt and
+/// who raised it. Pure over the files; empty when there are none.
+[[nodiscard]] std::vector<sub0canvas::ItemInput> concernItemInputs(const WorkflowRecord& wf);
+
 /// Workflow-level summary item for the `runs` layer (`key = wf.id`, `kind = state`).
 [[nodiscard]] sub0canvas::ItemInput orchestrationRunItem(const WorkflowRecord& wf, const JobStore& jobs, std::uint64_t lastJournalSeq = 0);
 
-/// Incrementally synchronizes `runs`, `orchestration`, `partOf`, and `blocks` into `writer` only when state/links differ.
+/// Incrementally synchronizes `runs`, `orchestration`, `concerns`, `partOf`, `blocks`, and `about` into `writer` only when state/links differ.
 /// Returns the number of new events emitted.
 [[nodiscard]] long syncOrchestrationStore(RunStoreWriter& writer, const WorkflowRecord& wf, const JobStore& jobs,
                                           std::uint64_t lastJournalSeq = 0);

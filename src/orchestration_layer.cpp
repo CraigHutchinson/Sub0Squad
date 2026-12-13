@@ -3,7 +3,10 @@
 #include "json_util.hpp"
 
 #include <algorithm>
+#include <filesystem>
+#include <format>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 namespace sub0squad {
@@ -136,6 +139,85 @@ std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord&
     return out;
 }
 
+std::vector<sub0canvas::ItemInput> concernItemInputs(const WorkflowRecord& wf)
+{
+    namespace fs = std::filesystem;
+    constexpr std::size_t kDetail = 400;
+    std::vector<sub0canvas::ItemInput> out;
+    const fs::path root{wf.spec.sandboxDir};
+    if (wf.spec.sandboxDir.empty()) return out;
+    const auto clip = [](std::string s) {
+        if (s.size() <= kDetail) return s;
+        std::size_t n = kDetail;
+        while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;   // never inside a UTF-8 sequence
+        return s.substr(0, n) + "…";
+    };
+    const auto slurpFile = [](const fs::path& p) {
+        std::ifstream in(p, std::ios::binary);
+        return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    };
+    const auto add = [&](std::string key, std::string kind, std::string title, std::string detail, std::string item, std::string attempt, std::string who) {
+        sub0canvas::ItemInput ii;
+        ii.item.layer = "concerns";
+        ii.item.key = std::move(key);
+        ii.item.kind = std::move(kind);
+        ii.item.title = std::move(title);
+        ii.item.detail = clip(std::move(detail));
+        json::Writer w;
+        w.beginObject().kv("item", item).kv("attempt", attempt).kv("raisedBy", who).endObject();
+        ii.data = w.take();
+        out.push_back(std::move(ii));
+    };
+
+    std::error_code ec;
+    std::vector<fs::path> files;
+    for (const auto& itemDir : fs::directory_iterator(root / "items", ec)) {
+        if (!itemDir.is_directory(ec)) continue;
+        for (const auto& attemptDir : fs::directory_iterator(itemDir.path(), ec))
+            if (attemptDir.path().filename().string().starts_with("attempt-") && fs::is_regular_file(attemptDir.path() / "concerns.md", ec))
+                files.push_back(attemptDir.path() / "concerns.md");
+    }
+    std::ranges::sort(files);
+    for (const auto& file : files) {
+        const std::string attempt = file.parent_path().filename().string();
+        const std::string itemId = file.parent_path().parent_path().filename().string();
+        const std::string text = slurpFile(file);
+        // Each concern is `## CONCERN: <kind>  (<who>, turn <n>)` then its body (recordConcerns, stance.cpp).
+        std::size_t pos = 0, index = 0;
+        while ((pos = text.find("## CONCERN: ", pos)) != std::string::npos) {
+            const std::size_t headEnd = std::min(text.find('\n', pos), text.size());
+            const std::size_t next = text.find("\n## CONCERN: ", headEnd);
+            const std::string head = text.substr(pos + 12, headEnd - pos - 12);
+            std::string body = text.substr(std::min(headEnd + 1, text.size()), (next == std::string::npos ? text.size() : next) - std::min(headEnd + 1, text.size()));
+            while (!body.empty() && (body.back() == '\n' || body.back() == ' ')) body.pop_back();
+            while (!body.empty() && body.front() == '\n') body.erase(body.begin());
+            std::string kind = head, who;
+            if (const auto open = head.find("  ("); open != std::string::npos) {
+                kind = head.substr(0, open);
+                who = head.substr(open + 3, head.size() - open - 3);
+                if (!who.empty() && who.back() == ')') who.pop_back();
+            }
+            add(std::format("concern:{}:{}:{}", itemId, attempt, index), "concern", itemId + ": " + kind, std::move(body), itemId, attempt, who);
+            ++index;
+            pos = headEnd;
+        }
+    }
+
+    const std::string notes = slurpFile(root / "design-deficiencies.txt");
+    std::size_t start = 0, index = 0;
+    while (start < notes.size()) {
+        const std::size_t eol = std::min(notes.find('\n', start), notes.size());
+        const std::string line = notes.substr(start, eol - start);
+        start = eol + 1;
+        if (line.empty()) continue;
+        const auto colon = line.find(':');
+        const std::string module = colon == std::string::npos ? std::string{} : line.substr(0, colon);
+        add(std::format("deficiency:{}", index++), "deficiency", module.empty() ? line : "design " + module,
+            colon == std::string::npos ? line : line.substr(colon + 1 + (colon + 1 < line.size() && line[colon + 1] == ' ' ? 1 : 0)), module, "", "designer");
+    }
+    return out;
+}
+
 sub0canvas::ItemInput orchestrationRunItem(const WorkflowRecord& wf, const JobStore& jobs, std::uint64_t lastJournalSeq)
 {
     const auto jobIds = jobIdsForItem(wf.id, "", jobs);
@@ -202,6 +284,29 @@ long syncOrchestrationStore(RunStoreWriter& writer, const WorkflowRecord& wf, co
         if (differs && !(curItems.empty() && itemInputs.empty())) {
             (void)writer.putLayer("orchestration", "squad-daemon", itemInputs);
         }
+    }
+
+    const auto concernInputs = concernItemInputs(wf);
+    {
+        sub0canvas::Query cq;
+        cq.layers.insert("concerns");
+        cq.hiddenTagPrefixes.clear();
+        const auto curConcerns = writer.store().items(cq);
+        bool differs = curConcerns.size() != concernInputs.size();
+        for (std::size_t i = 0; !differs && i < curConcerns.size(); ++i)
+            differs = !sameStoredItem(writer.store().state(), *curConcerns[i], concernInputs[i]);
+        if (differs && !(curConcerns.empty() && concernInputs.empty())) (void)writer.putLayer("concerns", "squad-daemon", concernInputs);
+    }
+    for (const auto& ci : concernInputs) {
+        // `about` points a concern or deficiency at the work item it concerns, when the graph holds that item.
+        std::string target;
+        try {
+            json::withObject(ci.data, [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) if (json::keyOf(f) == "item") target = json::toString(f.value());
+            });
+        } catch (const simdjson::simdjson_error&) {}
+        if (target.empty() || !writer.store().state().find(target)) continue;
+        if (!hasLink(writer.store().state().find(ci.item.key), "about", target)) (void)writer.link(ci.item.key, "about", target, "squad-daemon");
     }
 
     for (const auto& ii : itemInputs) {

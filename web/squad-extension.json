@@ -50,6 +50,20 @@
     },
     {
       "schema": "view-spec-1",
+      "id": "concerns",
+      "label": "Deficiencies & concerns",
+      "layer": "concerns",
+      "renderer": "table@1",
+      "title": "title",
+      "columns": [
+        { "label": "About", "field": "title" },
+        { "label": "Kind", "field": "kind" },
+        { "label": "Raised by", "field": "data.raisedBy" },
+        { "label": "Detail", "field": "detail" }
+      ]
+    },
+    {
+      "schema": "view-spec-1",
       "id": "bench",
       "label": "Metrics",
       "layer": "bench",
@@ -72,6 +86,11 @@
       "id": "workers",
       "title": "Workers",
       "views": ["workers", "issues", "bench"]
+    },
+    {
+      "id": "attention",
+      "title": "Attention",
+      "views": ["concerns", "orchestration"]
     }
   ],
   "panels": [
@@ -80,6 +99,12 @@
       "title": "Work graph",
       "slot": "nav",
       "view": "orchestration"
+    },
+    {
+      "id": "concerns-inspector",
+      "title": "Deficiencies & concerns",
+      "slot": "inspector",
+      "view": "concerns"
     },
     {
       "id": "runs-inspector",
