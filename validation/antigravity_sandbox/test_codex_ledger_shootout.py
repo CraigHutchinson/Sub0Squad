@@ -311,7 +311,9 @@ class CodexLedgerShootoutTests(unittest.TestCase):
     def test_reuses_control_for_compact_canvas_with_historical_paths_and_usage(self):
         original, process, first = self.run_pair("original")
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        out, process, reused = self.run_pair("compact", "--canvas-profile", "compact")
+        out, process, reused = self.run_pair(
+            "compact", "--canvas-profile", "compact", "--compact-mcp-responses",
+        )
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertFalse((out / "control" / "arrivals").exists())
         self.assertFalse((out / runner.CONTROL_MANIFEST).exists())
@@ -330,6 +332,11 @@ class CodexLedgerShootoutTests(unittest.TestCase):
         self.assertEqual(reused["current_run_arm_wall_seconds"], {"canvas": reused["arms"]["canvas"]["wall_seconds"]})
         self.assertEqual(first["current_run_turn_usage"]["input_tokens"], 60)
         self.assertEqual(reused["canvas_profile"], "compact")
+        self.assertTrue(json.loads((out / "provenance.json").read_text())["compact_mcp_responses"])
+        self.assertIn(
+            'mcp_servers.canvas.env.SUB0CANVAS_MCP_COMPACT_RESPONSES="1"',
+            json.loads((out / "canvas" / "price" / "argv.json").read_text()),
+        )
         self.assertIn("result.content", (out / "canvas" / "price" / "prompt.txt").read_text())
         self.assertNotIn("result.content", (original / "canvas" / "price" / "prompt.txt").read_text())
         for file in ("prompt.txt", "argv.json", "stdout.jsonl"):

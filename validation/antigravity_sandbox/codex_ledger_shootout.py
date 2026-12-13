@@ -329,6 +329,9 @@ def command(args: argparse.Namespace, arm: str, root: Path, prompt: str) -> list
             "-c", "mcp_servers.canvas.command=" + json.dumps(sys.executable, ensure_ascii=False),
             "-c", "mcp_servers.canvas.args=" + json.dumps([str(args.mcp_script)], ensure_ascii=False),
             "-c", "mcp_servers.canvas.env.SUB0CANVAS_EXE=" + json.dumps(str(args.canvas_exe), ensure_ascii=False),
+            "-c", "mcp_servers.canvas.env.SUB0CANVAS_MCP_COMPACT_RESPONSES=" + json.dumps(
+                "1" if args.compact_mcp_responses else "0"
+            ),
             "-c", "mcp_servers.canvas.required=true",
         ]
     return [*argv, "--", prompt]
@@ -776,6 +779,7 @@ def run_pair(args: argparse.Namespace) -> bool:
         "reasoning_effort": args.reasoning_effort,
         "approval_mode": "approve-for-me",
         "canvas_profile": args.canvas_profile,
+        "compact_mcp_responses": args.compact_mcp_responses,
         "codex_version": version.stdout.decode("utf-8", errors="replace").strip(),
         "python_version": sys.version,
         "canvas_mcp_repository": git_metadata(args.mcp_script.resolve().parent),
@@ -889,6 +893,8 @@ def main() -> int:
     run.add_argument("--timeout", type=float, default=360, help="Per-worker timeout in seconds")
     run.add_argument("--fresh-control", action="store_true", help="Run control again even if a matching baseline exists")
     run.add_argument("--canvas-profile", choices=("neutral", "compact"), default="neutral")
+    run.add_argument("--compact-mcp-responses", action="store_true",
+                     help="Enable compact responses in the Canvas MCP server")
     args = parser.parse_args()
     if args.command == "mcp-report":
         try:

@@ -149,3 +149,28 @@ command above to recollect the complete pair; add `--canvas-profile compact`
 to reproduce the compact variant. Codex stores the synthetic worker sessions
 locally. The multi-engine extension boundary and current Codex-only limitation
 are described in [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md).
+
+## Compact server responses
+
+Two live Terra Low pairs used the neutral Canvas prompt on the S2 fixture and
+the Sub0Canvas server at `b022650`. Both pairs passed all seven ledger checks
+with matching manifests and reconciled token usage. The harness measured fresh
+controls because the environment fingerprints differed.
+
+| Arm | Input | Cached input | Output | Requests | Peak request input | MCP calls / passes / fails |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control for default | 143,802 | 122,112 | 1,876 | 9 | 17,746 | 0 / 0 / 0 |
+| Canvas default | 285,567 | 241,408 | 2,450 | 15 | 30,192 | 11 / 11 / 0 |
+| Control for compact | 141,696 | 120,192 | 1,913 | 9 | 17,556 | 0 / 0 / 0 |
+| Canvas compact | 258,123 | 220,416 | 2,433 | 15 | 22,757 | 10 / 10 / 0 |
+
+Compact Canvas used 9.6% less input than default Canvas and 82.2% more than
+its own control. Model-visible MCP wrapper output dropped from 80,187 to
+43,478 UTF-8 bytes. Observed duplicated rendering fell from 32,378 bytes to
+zero. Request counts held at 15. Each setting has one Canvas observation.
+
+Use the command above with the neutral prompt and separate fresh output
+directories. Add `--compact-mcp-responses` for the compact server arm.
+The local run directories are `terra-low-s2-server-default` and
+`terra-low-s2-server-compact`. The server change and result summary are in
+[Sub0Canvas PR #147](https://github.com/CraigHutchinson/Sub0Canvas/pull/147).
