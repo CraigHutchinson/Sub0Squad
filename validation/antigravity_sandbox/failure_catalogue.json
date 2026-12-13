@@ -450,15 +450,15 @@
     {
       "id": "F18-canvas_edit_section",
       "theme": "path-addressing",
-      "status": "open-consider-supporting",
+      "status": "fixed-in-server",
       "observedIn": [
         "M6-S2-Canvas-A-M6"
       ],
       "errorRegex": "file\\ must\\ resolve\\ inside\\ workspaceRoot\\ \\(/mnt/development/Git",
       "cause": "After omitting workspaceRoot (F03, defaulted to server CWD), worker retried with an absolute file path while still omitting workspaceRoot, triggering 'file must resolve inside workspaceRoot' against the server CWD.",
-      "resolution": "Open: when workspaceRoot is defaulted from CWD and file is an existing absolute path, return an explicit recovery hint naming workspaceRoot=<parent> and file=<basename> (or bind session root via MCP roots/list).",
-      "futureConsider": "Bind session workspaceRoot via MCP initialize roots/list or emit explicit workspaceRoot=<parent> recovery guidance when defaulted=True receives an absolute path.",
-      "regressionKind": "pending"
+      "resolution": "Sub0Canvas a65ed8c surfaces actionable workspaceRoot='<parent>' + file='<basename>' recovery guidance + SUB0CANVAS_WORKSPACE support when defaulted=True receives an external absolute path, adds '*#TARGET' cross-file open and SUB0CANVAS_MCP_COMPACT_RESPONSES=text, and skips auto-claiming read-only doc files in mixed doc+code folds.",
+      "futureConsider": "Also bind session workspaceRoot automatically via MCP initialize roots/list for hosts that advertise root capabilities.",
+      "regressionKind": "abs_path_defaulted_root_hint"
     }
   ],
   "rounds": [
