@@ -36,6 +36,8 @@ struct LedgerRecord
 /// Append one line (O_APPEND, one write). Returns false on failure.
 [[nodiscard]] bool appendLedger(const std::filesystem::path& file, const LedgerRecord& r);
 [[nodiscard]] std::vector<LedgerRecord> readLedger(const std::filesystem::path& file);
+/// Reads `ledger-1` records stored as `bench` items inside `<workflowDir>/store/`.
+[[nodiscard]] std::vector<LedgerRecord> readStoreLedger(const std::filesystem::path& storeDir);
 
 struct TierTotals { int attempts = 0; double tokensIn = 0, tokensOut = 0, costUnits = 0, durationSec = 0; };
 struct EngineTotals { int attempts = 0; double tokensIn = 0, tokensOut = 0, decodeTpsSum = 0; int decodeSamples = 0; bool offMachine = false; };

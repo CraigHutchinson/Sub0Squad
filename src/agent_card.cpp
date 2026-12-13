@@ -10,6 +10,7 @@
 #include "sub0platform/file.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -131,18 +132,6 @@ const char* const kEditSyntax =
     "A worked example. The draft shows\n  41|     return \"draft\";\nand line 41 must return the label ready. The whole reply is:\n"
     "=== EDIT: src/labels.cpp LINES 41 ===\n    return \"ready\";\n=== END EDIT ===\n"
     "Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.";
-
-DeltaSink liveReplySink(fs::path path, const std::string& waiting)
-{
-    writeFile(path, waiting + "\n");
-    struct State { bool started = false, thinking = false; };
-    return [path = std::move(path), state = std::make_shared<State>()](std::string_view content, std::string_view reasoning) {
-        if (!state->started) { writeFile(path, ""); state->started = true; }
-        std::ofstream o(path, std::ios::app | std::ios::binary);   // opened per piece: a reader sees what has arrived
-        if (!reasoning.empty()) { if (!state->thinking) { o << "[thinking]\n"; state->thinking = true; } o << reasoning; }
-        if (!content.empty()) { if (state->thinking) { o << "\n[answer]\n"; state->thinking = false; } o << content; }
-    };
-}
 
 // The work card as the worker reads it: the task, the files, the context, the contract, the acceptance list, the provided tests of accepted dependencies
 // (whole, or by name with the `index` treatment) and the notes. Counts the tests it showed.
@@ -301,6 +290,30 @@ void recordRefusalInStore(RunStoreWriter* writer, const fs::path& storeDir,
     (void)writer->putItem("control", "squad-agent", item);
     recordActivityTouch(writer, "harness", "squad-harness", "harness", part, section, attempt, key,
                         "refused", "refused", path, "", 0, 0, path.empty() ? part : "", reason);
+}
+
+void recordVerdictInStore(RunStoreWriter* writer, const fs::path& storeDir,
+                          const std::string& part, const std::string& section,
+                          int attempt, int turn, const std::string& verdict)
+{
+    if (!writer || verdict.empty()) return;
+    static std::atomic<unsigned long long> nextSeq{0};
+    const unsigned long long seq = ++nextSeq;
+    const std::string key = "verdict/" + part + (section.empty() ? "" : "/" + section) +
+                            "/a" + std::to_string(attempt) + "/t" + std::to_string(turn) + "/" + std::to_string(seq);
+    const std::string verdictId = storeBody(storeDir, verdict);
+    json::Writer w;
+    w.beginObject().kv("part", part).kv("attempt", attempt).kv("turn", turn).kv("verdict", verdict);
+    if (!section.empty()) w.kv("section", section);
+    if (!verdictId.empty()) w.kv("verdictTextId", verdictId);
+    w.endObject();
+
+    sub0canvas::ItemInput item;
+    item.item = {"control", 0, "verdict",
+                 part + (section.empty() ? "" : "/" + section) + " verdict t" + std::to_string(turn),
+                 verdict, {}, key};
+    item.data = w.take();
+    (void)writer->putItem("control", "squad-agent", item);
 }
 
 void recordActivityTouch(RunStoreWriter* writer, const std::string& actorKind, const std::string& actorId,

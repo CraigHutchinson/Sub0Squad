@@ -3,8 +3,12 @@
 // must be accepted on what the executor itself produced (a stub could rescue nothing), and the integrated project must run. This is the test that was missing:
 // the executors had only been driven by the agents' own unit tests, never as a workflow's jobs.
 #include "agent_bench.hpp"
+#include "sub0squad/coverage.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/ledger.hpp"
 #include "sub0squad/process.hpp"
+#include "sub0squad/recall.hpp"
+#include "sub0squad/run_store.hpp"
 #include "e2e.hpp"
 
 #include <sstream>
@@ -114,28 +118,43 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
     if (std::string(executor) == "fork") {
         const std::string stats = slurp(dev / "fork.json");
         CHECK(stats.find("\"passed\":true") != std::string::npos && stats.find("\"failure\":\"\"") != std::string::npos && stats.find("\"lostEdits\":0") != std::string::npos);
-        CHECK(stats.find("\"skeletonTokens\":") != std::string::npos && fs::exists(dev / "conversation-skeleton.md"));
+        CHECK(stats.find("\"skeletonTokens\":") != std::string::npos);
+        CHECK(!fs::exists(dev / "conversation-skeleton.md"));
+        {
+            const auto loaded = sub0squad::loadRunStore(dir / "store");
+            sub0canvas::Query cq; cq.layers.insert("control");
+            bool hasPrimer = false;
+            for (const auto* st : loaded.store.items(cq))
+                if (st->item.kind == "transcript" && st->item.key.starts_with("call/dev-engine/a1/primer/")) hasPrimer = true;
+            CHECK(hasPrimer);
+        }
         // GW26 (2): the status carries the fork's counts (sections, committed, refused turns, concerns), so a run says how many sections it had.
         const std::string forkStatus = between(status, "\"id\":\"dev-engine\"", "\"deps\"");
         CHECK(forkStatus.find("\"fork\":{\"sections\":") != std::string::npos && forkStatus.find("\"passed\":true") != std::string::npos);
         CHECK(forkStatus.find("\"skeletonFinishes\":\"stop\"") != std::string::npos);
         CHECK(slurp(dev / "calls.ndjson").find("\"schema\":\"call-1\"") != std::string::npos);   // D3: a fork attempt records its engine calls too
-        // GW26 (8): the fork attempt's decode speed reaches the ledger (it read 0 while a plain attempt's was read).
+        CHECK(sub0squad::coverageOf(dir).unaccounted.empty());
+        // GW26 (8): the fork attempt's decode speed reaches the unified store ledger (it read 0 while a plain attempt's was read).
         {
+            CHECK(!fs::exists(sq.home() / "state" / "ledger.ndjson"));
+            const auto records = sub0squad::readStoreLedger(dir / "store");
             double forkDecode = 0;
-            std::istringstream rows(slurp(sq.home() / "state" / "ledger.ndjson"));
-            for (std::string row; std::getline(rows, row);)
-                if (row.find("\"item\":\"dev-engine\"") != std::string::npos && row.find("\"decodeTps\":") != std::string::npos)
-                    forkDecode = std::max(forkDecode, std::atof(row.c_str() + row.find("\"decodeTps\":") + 12));
+            bool sawLocalOffMachine = false;
+            for (const auto& lr : records) {
+                if (lr.item == "dev-engine") forkDecode = std::max(forkDecode, lr.decodeTps);
+                if (!lr.offMachine) sawLocalOffMachine = true;
+            }
             CHECK(forkDecode > 0);
-            CHECK(slurp(sq.home() / "state" / "ledger.ndjson").find("\"offMachine\":false") != std::string::npos);   // GW8: a loopback engine is recorded as staying on the machine
+            CHECK(sawLocalOffMachine);   // GW8: a loopback engine is recorded as staying on the machine
         }
         CHECK(slurp(dev / "canvas" / "calc%2Fengine.py.r1").find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
         CHECK(fs::exists(dir / "items" / "test-engine" / "attempt-1" / "canvas.json"));                  // a tester's item runs on the canvas, not as a fork
         CHECK(!fs::exists(dir / "items" / "test-engine" / "attempt-1" / "fork.json"));
     } else {
         CHECK(fs::exists(dev / "canvas.json") && !fs::exists(dev / "fork.json"));
-        CHECK(slurp(dev / "conversation.md").find("FOLDED to `...(B5@5lines)...`") != std::string::npos);
+        CHECK(!fs::exists(dev / "conversation.md"));
+        CHECK(sub0squad::recallLastConversation(dir, "dev-engine", 200000).find("FOLDED to `...(B5@5lines)...`") != std::string::npos);
+        CHECK(sub0squad::coverageOf(dir).unaccounted.empty());
         CHECK(slurp(dev / "canvas.json").find("\"calc/engine.py\":2") != std::string::npos);            // the stub is revision 1; written whole once: revision 2
     }
     CHECK_GE(engine.requestCount(), static_cast<std::size_t>(4));

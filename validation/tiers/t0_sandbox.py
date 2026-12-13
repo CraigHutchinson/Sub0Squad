@@ -423,11 +423,16 @@ def backend_profile(target):
             "build": props.get("build_info")}
 
 
+from t0_diagnostics import attempt_conversation_text
+
+
 def continuation_evidence(trial):
     """Require the first real reply to be truncated and the next request to resume it."""
     attempt = trial / "home/state/workflows/w-000001/items/app/attempt-1"
+    trace = attempt_conversation_text(attempt)
+    if not trace:
+        return None
     try:
-        trace = (attempt / "conversation.md").read_text(encoding="utf-8")
         second = json.loads((trial / "requests/0001.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
@@ -446,6 +451,7 @@ def continuation_evidence(trial):
 def write_review(trial, identity, result):
     attempt = "home/state/workflows/w-000001/items/app/attempt-1"
     public_evidence = [f"{attempt}/{name}" for name in ("conversation.md", "gate.txt", "failures.txt", "agent.json")]
+    public_evidence.append("home/state/workflows/w-000001/store")
     save(trial / "review.json", {"trial": identity["trial"], "parent": identity.get("parent"),
                                 "public": result["public"], "systemAddition": identity["prompt"],
                                 "evidence": [name for name in public_evidence if (trial / name).is_file()]})

@@ -8,9 +8,12 @@
 #include "sub0squad/harness_cpp.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/coverage.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/planner.hpp"
+#include "sub0squad/recall.hpp"
+#include "sub0squad/run_store.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -262,7 +265,8 @@ Split: write
         const std::string record = slurp(d / "planner.json");
         CHECK(record.find("\"valid\":true") != std::string::npos && record.find("\"turns\":2") != std::string::npos);
         CHECK(record.find("\"kinds\":[\"plan\",\"edit\"]") != std::string::npos && record.find("\"mends\":[") != std::string::npos);   // what the portal shows per turn
-        CHECK(fs::exists(d / "planner" / "turn-1.txt") && fs::exists(d / "planner" / "conversation.md"));
+        CHECK(!fs::exists(d / "planner" / "turn-1.txt") && !fs::exists(d / "planner" / "conversation.md"));
+        CHECK(coverageOf(d).calls == 2 && coverageOf(d).unaccounted.empty());
     }
     {   // An edit that does not apply changes nothing and the original problems stand: the next turn is shown the same document and both messages.
         const fs::path d = makeTempDir("planner-badedit");
@@ -331,7 +335,8 @@ Split: write
         const std::string record = slurp(d / "planner.json");
         CHECK(record.find("\"turns\":2") != std::string::npos && record.find("\"reads\":2") != std::string::npos && record.find("\"readAllowanceSpent\":false") != std::string::npos);
         CHECK(record.find("no edit blocks") == std::string::npos);
-        CHECK(fs::exists(d / "planner" / "turn-2-read-1.txt") && fs::exists(d / "planner" / "turn-2-read-2.txt") && fs::exists(d / "planner" / "turn-2.txt"));
+        CHECK(!fs::exists(d / "planner" / "turn-2-read-1.txt") && !fs::exists(d / "planner" / "turn-2.txt"));
+        CHECK(coverageOf(d).calls == 4 && coverageOf(d).unaccounted.empty());
     }
     {   // Free reads are bounded (the read allowance, a cost guard: as many as the run has turns); past it a read is a turn like any reply, and it is said.
         const fs::path d = makeTempDir("planner-read-bound");
@@ -460,13 +465,14 @@ Split: write
         slow.pauseMs = 25;
         fake::Engine engine({slow});
         std::atomic<bool> done{false};
-        bool sawThinking = false, sawTranscript = false;
+        bool sawThinking = false;
         std::thread watcher([&] {
             while (!done) {
-                const std::string live = slurp(d / "planner" / "live.txt");
-                if (live.find("[thinking]") != std::string::npos && live.find("THINKING-ABOUT-THE-SPLIT") != std::string::npos) {
-                    sawThinking = true;
-                    sawTranscript = sawTranscript || slurp(d / "planner" / "conversation.md").find("## System") != std::string::npos;
+                std::error_code ec;
+                if (fs::is_directory(d / "store" / "feeds", ec)) {
+                    for (const auto& e : fs::directory_iterator(d / "store" / "feeds", ec)) {
+                        if (e.is_regular_file(ec) && slurp(e.path()).find("THINKING-ABOUT-THE-SPLIT") != std::string::npos) sawThinking = true;
+                    }
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
@@ -475,8 +481,12 @@ Split: write
         done = true;
         watcher.join();
         CHECK(sawThinking);
-        CHECK(sawTranscript);
+        const std::string convo = recallLastConversation(d, "planner", 200000);
+        CHECK(convo.find("THINKING-ABOUT-THE-SPLIT") != std::string::npos);
+        CHECK(convo.find("PLANNER") != std::string::npos);
         CHECK(!fs::exists(d / "planner" / "live.txt"));
+        CHECK(!fs::exists(d / "planner" / "conversation.md"));
+        CHECK(coverageOf(d).unaccounted.empty());
     }
     {   // A supplied plan is not re-planned (the engine is never called) but goes through the same mends and checks.
         const fs::path d = makeTempDir("planner-supplied");

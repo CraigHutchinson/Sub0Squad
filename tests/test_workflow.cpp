@@ -18,9 +18,9 @@
 #include "sub0squad/qa.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/stance.hpp"
-#include "sub0squad/trace.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/mends.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0squad/workflow.hpp"
 #include "sub0squad/orchestration_layer.hpp"
 
@@ -567,6 +567,23 @@ int main()
         CHECK(sum.byEngine.count("local") && !sum.byEngine.at("local").offMachine);
         CHECK(sum.byEngine.count("hosted") && sum.byEngine.at("hosted").offMachine);
         std::filesystem::remove(file);
+
+        // Unified store bench ledger round-trip (`readStoreLedger`).
+        const std::filesystem::path wfStore = std::filesystem::temp_directory_path() / "sub0squad-store-ledger-test";
+        std::filesystem::remove_all(wfStore);
+        {
+            RunStoreWriter w(RunStoreWriter::segmentPath(wfStore, "ledger"), "w-000001", "daemon-ledger");
+            sub0canvas::ItemInput in1, in2;
+            in1.item = {"bench", 0, "ledger", "j-1", "succeeded", {}, "ledger/j-1/r1"};
+            in1.data = toJson(near_);
+            in2.item = {"bench", 0, "ledger", "j-2", "succeeded", {}, "ledger/j-2/r1"};
+            in2.data = toJson(far_);
+            CHECK(w.putItem("bench", "daemon-ledger", in1).has_value() && w.putItem("bench", "daemon-ledger", in2).has_value());
+        }
+        const LedgerSummary storeSum = summarise(readStoreLedger(wfStore), "w-000001");
+        CHECK(storeSum.byEngine.count("local") && !storeSum.byEngine.at("local").offMachine);
+        CHECK(storeSum.byEngine.count("hosted") && storeSum.byEngine.at("hosted").offMachine);
+        std::filesystem::remove_all(wfStore);
     }
     {   // GW26 item 6: when the integrator is what failed, the note says integration cannot go back to planning in this process
         SCENARIO("integration-fails-for-good");

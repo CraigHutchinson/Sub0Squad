@@ -1,9 +1,7 @@
 #pragma once
 /// @file coverage.hpp
-/// `sub0squad run coverage DIR` (GW16, docs/sessions/unified-workflow.md 12.3): REPORT ONLY. Counts the model calls a saved run made and says how many a canvas
-/// node reaches. A call is a `reply-N.txt` (an agent's turn) or a `planner/turn-N*.txt` (a planner turn) found under DIR; it is reached when the directory that
-/// holds it also holds `store/events.ndjson` with a `control` layer in it. Nothing writes a control layer yet, so today every call is unaccounted: the count is the
-/// baseline backbone phase 5 drives to zero, and the command's exit code (1 while any is unaccounted) is the gate it will become.
+/// `sub0squad run coverage DIR` (GW16, docs/sessions/unified-workflow.md 12.3): counts the model calls a saved run made and says how many a canvas
+/// node reaches (`<wf>/store/` `control` layer items matching each recorded call or `calls.ndjson`). Returns 0 while none are unaccounted.
 
 #include <filesystem>
 #include <string>

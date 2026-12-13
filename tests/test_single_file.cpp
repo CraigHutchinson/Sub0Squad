@@ -12,10 +12,14 @@
 // resuming an attempt whose canvas holds the skeleton the library would give a `.js` file with the same text: what a mended library would give the page.
 #include "agent_bench.hpp"
 #include "sub0squad/contract.hpp"
+#include "sub0squad/coverage.hpp"
 #include "sub0squad/fork.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/harness_web.hpp"
+#include "sub0squad/ledger.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/recall.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0canvas/outline.hpp"
 #include "e2e.hpp"
@@ -306,7 +310,9 @@ void rungS1(const std::string& exe)
         CHECK(!o.succeeded());
         CHECK(has(stats, "\"failure\":\"skeleton\"") && has(stats, "\"skeletonTries\":2") && has(stats, "\"passed\":false"));
         CHECK(has(stats, "no usable skeleton: syntax error in index.html"));
-        CHECK(has(slurp(o.dir / "items" / "dev-page" / "attempt-1" / "conversation-skeleton.md"), "function render();"));   // what the library made of the outline
+        CHECK(!fs::exists(o.dir / "items" / "dev-page" / "attempt-1" / "conversation-skeleton.md"));
+        CHECK(has(sub0squad::recallLastConversation(o.dir, "dev-page", 200000), "function render();"));   // what the library made of the outline
+        CHECK(sub0squad::coverageOf(o.dir).unaccounted.empty());
     } else {
         // The library is mended: the rung as specified, through the daemon, with the clean outline and with the bare declarations.
         for (const bool withBare : {false, true}) {
@@ -524,14 +530,18 @@ void plannerLedger(const std::string& exe)
     fake::Engine engine([&](const fake::Request&, int) { return fake::Reply{plan}; });
     const Result d = sq.cli({"do", "a word counting library", "--agent", "llm", "--engine", engine.profile(8192) + ",slots=2", "--process", "planned", "--max-tokens", "3000", "--repair-turns", "2"}, true);
     CHECK_EQ(d.exitCode, 0);
-    const fs::path ledger = sq.home() / "state" / "ledger.ndjson";
-    std::string row;
-    for (int i = 0; i < 600 && row.empty(); ++i) {   // up to two minutes for the planner job to end
-        row = plannerRow(slurp(ledger));
-        if (row.empty()) sleepMs(200);
+    const fs::path storeDir = sq.home() / "state" / "workflows" / "w-000001" / "store";
+    sub0squad::LedgerRecord found;
+    bool ok = false;
+    for (int i = 0; i < 600 && !ok; ++i) {   // up to two minutes for the planner job to end
+        for (const auto& r : sub0squad::readStoreLedger(storeDir)) {
+            if (r.role == "planner") { found = r; ok = true; break; }
+        }
+        if (!ok) sleepMs(200);
     }
-    CHECK(!row.empty());
-    CHECK(has(row, "\"tokensIn\":") && !has(row, "\"tokensIn\":0.0,") && !has(row, "\"tokensOut\":0.0,"));
+    CHECK(ok);
+    CHECK(!fs::exists(sq.home() / "state" / "ledger.ndjson"));
+    CHECK(found.tokensIn > 0 && found.tokensOut > 0);
     (void)sq.cli({"project", "cancel", "w-000001"});
 }
 

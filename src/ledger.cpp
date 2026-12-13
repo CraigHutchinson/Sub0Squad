@@ -1,11 +1,13 @@
 #include "sub0squad/ledger.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/run_store.hpp"
 
 #include "sub0platform/file.hpp"
 
 #include <algorithm>
 #include <fstream>
+#include <optional>
 #include <set>
 
 namespace sub0squad {
@@ -34,44 +36,76 @@ bool appendLedger(const std::filesystem::path& file, const LedgerRecord& r)
     return sub0platform::appendToFile(file, line).has_value();
 }
 
+namespace {
+
+std::optional<LedgerRecord> parseLedgerJson(std::string_view line, bool requireLedgerSchema)
+{
+    if (line.empty()) return std::nullopt;
+    LedgerRecord r;
+    std::string schema;
+    try {
+        json::withObject(line, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view k = f.unescaped_key();
+                auto v = f.value();
+                if (k == "schema") schema = json::toString(v);
+                else if (k == "ts") r.ts = v.get_double();
+                else if (k == "workflow") r.workflow = json::toString(v);
+                else if (k == "item") r.item = json::toString(v);
+                else if (k == "role") r.role = json::toString(v);
+                else if (k == "job") r.job = json::toString(v);
+                else if (k == "tier") r.tier = json::toString(v);
+                else if (k == "outcome") r.outcome = json::toString(v);
+                else if (k == "run") r.run = static_cast<int>(v.get_int64());
+                else if (k == "attempt") r.attempt = static_cast<int>(v.get_int64());
+                else if (k == "stub") r.stub = v.get_bool();
+                else if (k == "durationSec") r.durationSec = v.get_double();
+                else if (k == "tokensIn") r.tokensIn = v.get_double();
+                else if (k == "tokensOut") r.tokensOut = v.get_double();
+                else if (k == "costUnits") r.costUnits = v.get_double();
+                else if (k == "engine") r.engine = json::toString(v);
+                else if (k == "tokensSystem") r.tokensSystem = v.get_double();
+                else if (k == "tokensCard") r.tokensCard = v.get_double();
+                else if (k == "tokensFeedback") r.tokensFeedback = v.get_double();
+                else if (k == "tokensWork") r.tokensWork = v.get_double();
+                else if (k == "harnessBytes") r.harnessBytes = v.get_double();
+                else if (k == "decodeTps") r.decodeTps = v.get_double();
+                else if (k == "offMachine") r.offMachine = v.get_bool();
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return std::nullopt;
+    }
+    if (requireLedgerSchema && schema != "ledger-1") return std::nullopt;
+    return r;
+}
+
+}  // namespace
+
+std::vector<LedgerRecord> readStoreLedger(const std::filesystem::path& storeDir)
+{
+    std::vector<LedgerRecord> out;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(storeDir, ec)) return out;
+    const LoadedRunStore loaded = loadRunStore(storeDir);
+    sub0canvas::Query q;
+    q.layers.insert("bench");
+    for (const auto* item : loaded.store.items(q)) {
+        if (item->item.kind != "ledger" && !item->item.key.starts_with("ledger/")) continue;
+        if (auto r = parseLedgerJson(item->data, true)) out.push_back(std::move(*r));
+    }
+    return out;
+}
+
 std::vector<LedgerRecord> readLedger(const std::filesystem::path& file)
 {
+    std::error_code ec;
+    if (std::filesystem::is_directory(file, ec)) return readStoreLedger(file);
     std::vector<LedgerRecord> out;
     std::ifstream in(file);
     std::string line;
     while (std::getline(in, line)) {
-        LedgerRecord r;
-        try {
-            json::withObject(line, [&](simdjson::ondemand::object& obj) {
-                for (auto f : obj) {
-                    const std::string_view k = f.unescaped_key();
-                    auto v = f.value();
-                    if (k == "ts") r.ts = v.get_double();
-                    else if (k == "workflow") r.workflow = json::toString(v);
-                    else if (k == "item") r.item = json::toString(v);
-                    else if (k == "role") r.role = json::toString(v);
-                    else if (k == "job") r.job = json::toString(v);
-                    else if (k == "tier") r.tier = json::toString(v);
-                    else if (k == "outcome") r.outcome = json::toString(v);
-                    else if (k == "run") r.run = static_cast<int>(v.get_int64());
-                    else if (k == "attempt") r.attempt = static_cast<int>(v.get_int64());
-                    else if (k == "stub") r.stub = v.get_bool();
-                    else if (k == "durationSec") r.durationSec = v.get_double();
-                    else if (k == "tokensIn") r.tokensIn = v.get_double();
-                    else if (k == "tokensOut") r.tokensOut = v.get_double();
-                    else if (k == "costUnits") r.costUnits = v.get_double();
-                    else if (k == "engine") r.engine = json::toString(v);
-                    else if (k == "tokensSystem") r.tokensSystem = v.get_double();
-                    else if (k == "tokensCard") r.tokensCard = v.get_double();
-                    else if (k == "tokensFeedback") r.tokensFeedback = v.get_double();
-                    else if (k == "tokensWork") r.tokensWork = v.get_double();
-                    else if (k == "harnessBytes") r.harnessBytes = v.get_double();
-                    else if (k == "decodeTps") r.decodeTps = v.get_double();
-                    else if (k == "offMachine") r.offMachine = v.get_bool();
-                }
-            });
-            out.push_back(std::move(r));
-        } catch (const simdjson::simdjson_error&) {}  // a torn last line is ignored
+        if (auto r = parseLedgerJson(line, false)) out.push_back(std::move(*r));  // a torn last line is ignored
     }
     return out;
 }

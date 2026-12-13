@@ -1,6 +1,7 @@
 #include "sub0squad/replay.hpp"
 
 #include "sub0squad/plan.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0platform/process.hpp"
 #include "sub0platform/file.hpp"
 
@@ -137,7 +138,16 @@ int runReplay(const ReplayOptions& o)
         const fs::path attempt = v.dir / "items" / o.node / (o.decompose ? "attempt-9" : "attempt-1");
         const std::string log = sub0platform::readFileText(v.dir / "replay.log");
         int turns = 0;
-        for (const auto& e : fs::directory_iterator(attempt, ec)) if (e.path().filename().string().starts_with("reply-")) ++turns;
+        const std::string storePrefix = "call/" + o.node + "/a" + std::to_string(o.decompose ? 9 : 1) + "/";
+        const LoadedRunStore loaded = loadRunStore(v.dir / "store");
+        sub0canvas::Query cq;
+        cq.layers.insert("control");
+        for (const auto* item : loaded.store.items(cq)) {
+            if (item->item.kind == "transcript" && item->item.key.starts_with(storePrefix)) ++turns;
+        }
+        if (turns == 0) {
+            for (const auto& e : fs::directory_iterator(attempt, ec)) if (e.path().filename().string().starts_with("reply-")) ++turns;
+        }
         long completion = 0;
         for (std::size_t at = 0; (at = log.find(" completion tokens", at)) != std::string::npos; at += 18) {
             std::size_t b = at;
@@ -163,7 +173,7 @@ int runReplay(const ReplayOptions& o)
         for (std::size_t at = raised.find("## CONCERN:"); at != std::string::npos; at = raised.find("## CONCERN:", at + 1)) ++concerns;
         std::println("{:<6} {:<8} {:5} {:12} {:7.0f} {:8}  {}", v.seed, result, turns, completion, v.seconds, concerns, note);
         if (concerns > 0) std::println("       concerns: {}", (attempt / "concerns.md").string());
-        std::println("       trace: {}", (attempt / "conversation.md").string());
+        std::println("       trace: {}", (fs::exists(v.dir / "store", ec) ? v.dir / "store" : attempt / "conversation.md").string());
     }
     std::println("{} of {} variant(s) passed", passed, vs.size());
     return passed > 0 ? 0 : 1;

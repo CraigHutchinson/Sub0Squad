@@ -9,7 +9,6 @@
 #include "sub0squad/division.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/run_store.hpp"
-#include "sub0squad/trace.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_web.hpp"
 #include "sub0squad/plan.hpp"
@@ -248,7 +247,6 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const fs::path attemptDir = dir / "items" / itemId / ("attempt-" + std::to_string(attempt));
     std::error_code made;
     fs::create_directories(attemptDir, made);
-    writeFile(attemptDir / "prompt.txt", "SYSTEM:\n" + system + "\nUSER:\n" + user);
     // Iterate: a division with one defect (a part without test files, a part graded by the parent's tests) is sent back with the reason, up to
     // two more times, instead of being thrown away: the same repair loop the workers have, applied to the architect.
     EngineProfile ep = *engine;
@@ -261,28 +259,20 @@ int runLlmArchitect(const std::vector<std::string>& args)
         runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
     }
     std::vector<ChatMessage> convo = {{"system", system}, {"user", user}};
-    const fs::path tracePath = attemptDir / "conversation.md";
-    traceBegin(tracePath, std::string{"Conversation of the "} + mode + " job for " + itemId + ", attempt " + std::to_string(attempt), ep, 4500);
-    std::size_t tracedUpTo = 0;
     constexpr int kTurns = 3;
     double tokensIn = 0, tokensOut = 0;
     std::string lastError = "no reply";
     for (int turn = 0; turn < kTurns; ++turn) {
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
-        traceSent(tracePath, turn, convo, tracedUpTo, -1);
-        tracedUpTo = convo.size();
         const std::string callKey = "call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn);
         std::unique_ptr<LiveFeedWriter> feed;
         if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, itemId + " " + mode + " t" + std::to_string(turn), "control/" + callKey, 4500);
         auto reply = chatCompleteMessages(ep, convo, 4500, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
         if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
-        if (!reply) { traceVerdict(tracePath, turn, "the engine call failed: " + reply.error()); std::fprintf(stderr, "llm-architect: engine call failed: %s\n", reply.error().c_str()); return 2; }
+        if (!reply) { agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "the engine call failed: " + reply.error()); std::fprintf(stderr, "llm-architect: engine call failed: %s\n", reply.error().c_str()); return 2; }
         agent::recordTurnInStore(runStore.get(), storeDir,
                                  {docName, itemId, "architect-" + mode, "", "architect", attempt, turn, ep, ep.seed,
                                   agent::formatMessagesForStore(convo), *reply, reply->finishReason, ""});
-        traceReply(tracePath, turn, *reply);
-        writeFile(attemptDir / ("reply-" + std::to_string(turn) + ".txt"), reply->content);
-        writeFile(attemptDir / "reply.txt", reply->content);
         tokensIn += reply->promptTokens; tokensOut += reply->completionTokens;
         events::metric("tokens.in", tokensIn);
         events::metric("tokens.out", tokensOut);
@@ -294,13 +284,13 @@ int runLlmArchitect(const std::vector<std::string>& args)
             auto fragment = Plan::fromJson(json);
             if (fragment) {
                 const auto completed = completeDivision(*fragment, it);
-                for (const auto& c : completed) { traceVerdict(tracePath, turn, "the harness completed the division: it forgot " + c); std::printf("completed the division: added a part for %s\n", c.c_str()); }
+                for (const auto& c : completed) { agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "the harness completed the division: it forgot " + c); std::printf("completed the division: added a part for %s\n", c.c_str()); }
                 if (!completed.empty()) { auto again = Plan::fromJson(fragment->toJson()); if (again) fragment = std::move(again); }   // re-validate with the added parts
             }
             if (!fragment) error = "the proposed division is invalid: " + fragment.error();
             else if (auto merged = Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
             else {
-                traceVerdict(tracePath, turn, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
+                agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
                 if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;
                 std::printf("proposed a division of '%s' into %zu items%s\n", itemId.c_str(), fragment->items.size(), turn ? (" (after " + std::to_string(turn) + " correction" + (turn > 1 ? "s" : "") + ")").c_str() : "");
                 return 0;
@@ -331,7 +321,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                     if (!writeFile(overridePath, cardJson(card))) return 1;
                     reply += "\nThe contract is now:\n" + clipped(card.contract, 2500);
                 }
-                traceVerdict(tracePath, turn, "accepted: the request is " + decision);
+                agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: the request is " + decision);
                 if (!publishAnswer(attemptDir, decision, reply)) return 1;
                 events::progress(kTurns, kTurns, "answered");
                 std::printf("answered '%s': %s\n", itemId.c_str(), decision.c_str());
@@ -349,11 +339,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 if (!dropped.empty()) {
                     const std::string report = "The new card does not keep these acceptance lines as written:\n" + dropped;
                     if (!writeFile(attemptDir / "card-changes.txt", report)) return 1;
-                    traceVerdict(tracePath, turn, report);
+                    agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, report);
                     events::note("the rewritten card of " + itemId + " does not keep every acceptance line as written");
                     std::printf("%s", report.c_str());
                 }
-                traceVerdict(tracePath, turn, "accepted: the card was rewritten");
+                agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: the card was rewritten");
                 const fs::path overridePath = dir / "items" / itemId / "card-override.json";
                 archiveExistingFile(overridePath, "card-override-prev-");
                 if (!writeFile(overridePath, cardJson(card))) return 1;
@@ -362,11 +352,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 return 0;
             }
         }
-        if (turn > 0 && reply->content == convo[convo.size() - 2].content) { lastError = error + " (the correction changed nothing, so it was not asked again)"; traceVerdict(tracePath, turn, "rejected, and identical to the previous reply: " + error); break; }
+        if (turn > 0 && reply->content == convo[convo.size() - 2].content) { lastError = error + " (the correction changed nothing, so it was not asked again)"; agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "rejected, and identical to the previous reply: " + error); break; }
         agent::recordRefusalInStore(runStore.get(), storeDir, docName, itemId, "architect-" + mode, attempt, turn,
                                     "architect-refused", error, reply->content);
         lastError = error;
-        traceVerdict(tracePath, turn, "rejected: " + error + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
+        agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "rejected: " + error + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
         std::printf("turn %d rejected: %s\n", turn, error.c_str());
         convo.push_back({"assistant", reply->content});
         convo.push_back({"user", "Your reply was rejected: " + error + ". Reply again with the corrected JSON object only, changing just what the error names."});

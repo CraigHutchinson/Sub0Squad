@@ -1,6 +1,5 @@
 #include "sub0squad/design.hpp"
 #include "sub0squad/planner.hpp"
-#include "sub0squad/trace.hpp"
 
 #include "agent_impl.hpp"
 #include "json_util.hpp"
@@ -289,7 +288,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     int callSeq = 0;
     // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
     // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
-    int freeReads = 0, readsThisTurn = 0;
+    int freeReads = 0;
     bool readAllowanceSpent = false;
     std::string readAnswers;   ///< what was read since the last turn: no history is carried, so each repair prompt holds all of it
     std::vector<std::pair<int, ReplyBudget>> budgets;   ///< by turn (0: the prose step): kept in planner.json, so a cut reply can be traced to its limit
@@ -352,7 +351,6 @@ int runLlmPlanner(const std::vector<std::string>& args)
     std::vector<std::vector<std::string>> problemsByTurn;
     std::vector<std::string> kindByTurn;                       ///< how each turn's reply was taken: "plan" (a first or whole plan), "edit" (edits to the document), "unreadable"
     std::vector<std::pair<int, std::string>> mendsMade;        ///< the mechanical mends, by turn: shown by the portal, and the evidence of what the model did not have to fix
-    std::string conversation = "# Planner conversation\n\nEngine `" + engine->name + "`, run seed " + std::to_string(engine->seed) + ".\n\n## System\n\n```\n" + messages[0].content + "\n```\n\n## User\n\n" + user + "\n";
     const auto record = [&](bool valid, int turns) {
         // The ledger reads these when the job ends: without them a planner job that ran for minutes counted 0 tokens (GW3).
         events::metric("tokens.in", static_cast<double>(promptTokens));
@@ -372,7 +370,6 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 .kv("runMaxTokens", static_cast<std::int64_t>(maxTokensArg)).kv("reasoning", engine->reasoningBudget).endObject();
         w.endArray().kv("reads", static_cast<std::int64_t>(freeReads)).kvBool("readAllowanceSpent", readAllowanceSpent).kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
         writeFile(dir / "planner.json", w.take() + "\n");
-        writeFile(dir / "planner" / "conversation.md", conversation);
     };
 
     // The plan as a DOCUMENT (docs/BACKLOG.md "Repairs as edits"): once a first reply exists, a repair is a few edits to it, not a second plan. The document is
@@ -423,23 +420,13 @@ int runLlmPlanner(const std::vector<std::string>& args)
             fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.\n\n" + documentView(lastProblems) + "\n" + agent::kEditSyntax + "\n";
             if (!readAnswers.empty()) fix += "\nThe lines you asked to read:\n" + readAnswers;
             messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", fix}};
-            conversation += "\n## Turn " + std::to_string(turn) + " (the harness: the document and the problems)\n\n" + fix.substr(0, fix.find("=== plan.json ===")) + "...\n";
         }
-        // The reply streams into planner/live.txt so a watcher can read the plan as it is written; the file goes when the turn ends.
-        const fs::path live = dir / "planner" / "live.txt";
-        std::error_code ec;
-        fs::create_directories(live.parent_path(), ec);
-        writeFile(dir / "planner" / "conversation.md", conversation);   // as it stands before the call: a watcher reads the reply under it
         const int turnBudget = budgetFor(turn, messages);
         const int callId = ++callSeq;
         const std::string callKey = "call/planner/a1/t" + std::to_string(callId);
         std::unique_ptr<LiveFeedWriter> feed;
         if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "planner turn " + std::to_string(turn), "control/" + callKey, turnBudget);
-        const DeltaSink combinedSink = agent::combineDeltaSinks(
-            agent::liveReplySink(live, "(turn " + std::to_string(turn) + " sent; waiting for the first token)"),
-            feed ? feed->deltaSink() : DeltaSink{});
-        auto reply = chatCompleteMessages(*engine, messages, turnBudget, std::min(timeoutSec, left), combinedSink);
-        fs::remove(live, ec);
+        auto reply = chatCompleteMessages(*engine, messages, turnBudget, std::min(timeoutSec, left), feed ? feed->deltaSink() : DeltaSink{});
         if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
         if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
         agent::recordTurnInStore(runStore.get(), storeDir,
@@ -449,10 +436,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const std::vector<ReadRequest> asked = haveDocument ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
         const bool freeRead = onlyReads && freeReads < maxTurns;
-        const std::string replyName = "turn-" + std::to_string(turn) + (freeRead ? "-read-" + std::to_string(++readsThisTurn) : std::string{});
-        writeFile(dir / "planner" / (replyName + ".txt"), reply->content);
         recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
-        conversation += "\n## Turn " + std::to_string(turn) + " (the planner" + (freeRead ? ", reading" : "") + ")\n\n```\n" + reply->content + "\n```\n";
         // What is read: from the document, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
         const auto answerReads = [&](const std::map<std::string, std::string>& from) {
             const std::size_t room = static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 4;
@@ -471,7 +455,6 @@ int runLlmPlanner(const std::vector<std::string>& args)
             continue;
         }
         readAnswers.clear();
-        readsThisTurn = 0;
 
         std::vector<std::string> problems;
         std::string withoutBlocks;
@@ -551,6 +534,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     const PlanLint& lint = barLint;
                     lintText = lint.toText();
                     if (!writeFile(dir / "plan.json", plan->toJson())) { std::fprintf(stderr, "llm-planner: cannot write plan.json\n"); return 1; }
+                    agent::recordVerdictInStore(runStore.get(), storeDir, "planner", "", 1, callId,
+                                                "accepted: planned " + std::to_string(plan->items.size()) + " item(s) in " + std::to_string(turn) + " turn(s)");
                     events::metric("plan.items", static_cast<double>(plan->items.size()));
                     events::metric("plan.turns", static_cast<double>(turn));
                     events::progress(maxTurns, maxTurns, "planned");
@@ -584,8 +569,6 @@ int runLlmPlanner(const std::vector<std::string>& args)
         lastProblems = problems;
         kindByTurn.push_back(edited ? "edit" : json.empty() ? "unreadable" : "plan");
         problemsByTurn.push_back(problems);
-        conversation += "\n## Turn " + std::to_string(turn) + " (the harness)\n\n";
-        for (const auto& p : problems) conversation += "- " + p + "\n";
         std::fprintf(stderr, "llm-planner: turn %d refused: %zu problem(s); first: %s\n", turn, problems.size(), problems.front().substr(0, 200).c_str());
     }
     if (!bestPlanJson.empty()) {   // valid plans exist but none reached the bar: the best one stands, and the record says the bar was not met

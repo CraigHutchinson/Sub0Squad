@@ -109,4 +109,7 @@ struct LoadedRunStore
 /// Builds a `ReducerRegistry` containing core, subscription, and claim reducers.
 [[nodiscard]] sub0canvas::ReducerRegistry fullReducerRegistry();
 
+/// Appends one `call-1` record per engine call to `<attemptDir>/calls.ndjson` (D3 audit log).
+void recordCall(const std::filesystem::path& attemptDir, int turn, const std::string& engine, const ChatResult& reply);
+
 }  // namespace sub0squad

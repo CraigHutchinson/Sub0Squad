@@ -284,7 +284,20 @@ void Daemon::Impl::ledgerFor(const std::string& id)
     r.tokensWork = metric("tokens.work"); r.harnessBytes = metric("harness.bytes"); r.decodeTps = metric("engine.decode_tps"); r.offMachine = metric("engine.off_machine") > 0;
     for (std::size_t i = 0; i + 1 < job->spec.argv.size(); ++i)
         if (job->spec.argv[i] == "--engine") r.engine = job->spec.argv[i + 1].substr(0, job->spec.argv[i + 1].find('='));
-    if (!appendLedger(opts.paths.ledgerFile(), r)) logf("cannot append to the ledger %s", opts.paths.ledgerFile().string().c_str());
+    const WorkflowRecord* wf = wfStore.find(job->spec.workflow);
+    if (!wf || wf->spec.sandboxDir.empty()) return;
+    const std::filesystem::path storeDir = std::filesystem::path{wf->spec.sandboxDir} / "store";
+    RunStoreWriter writer(RunStoreWriter::segmentPath(storeDir, "ledger"),
+                          std::filesystem::path{wf->spec.sandboxDir}.filename().string(),
+                          "daemon-ledger");
+    sub0canvas::ItemInput in;
+    in.item = {"bench", 0, "ledger",
+               r.job + ": " + r.role + (r.item.empty() ? "" : " " + r.item),
+               r.outcome + " (a" + std::to_string(r.attempt) + " r" + std::to_string(r.run) + ")",
+               {}, "ledger/" + r.job + "/r" + std::to_string(r.run)};
+    in.data = toJson(r);
+    if (auto put = writer.putItem("bench", "daemon-ledger", in); !put)
+        logf("cannot record ledger item for %s: %s", r.job.c_str(), put.error().c_str());
 }
 
 std::string Daemon::Impl::doCancel(const std::string& id)

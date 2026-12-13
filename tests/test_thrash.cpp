@@ -11,6 +11,7 @@
 //              turn is recorded as thrash (the first error repeated).
 #include "calculator_fake.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/recall.hpp"
 
 using namespace calcfake;
 
@@ -58,7 +59,8 @@ int main(int, char** argv)
         CHECK_EQ(calc.asked["src/calc.cpp#evaluate"], 1);
         const std::string written = slurp(item / "attempt-1" / "out" / "src" / "calc.cpp");
         CHECK(written.find("auto pos = text.cbegin();") != std::string::npos && written.find("auto end = text.cend();") != std::string::npos && written.find("text.begin()") == std::string::npos);
-        const std::string talk = slurp(item / "attempt-1" / "conversation-evaluate.md");
+        CHECK(!fs::exists(item / "attempt-1" / "conversation-evaluate.md"));
+        const std::string talk = sub0squad::recallLastConversation(dir, "dev-engine", 200000);
         CHECK(talk.find("after the harness applied the known fix `iterator-for-const-iterator-ref` (const-iterators)") != std::string::npos);
         CHECK(!fs::exists(item / "attempt-2"));
     }
@@ -84,10 +86,11 @@ int main(int, char** argv)
         CHECK(section.find("\"progress\":0") != std::string::npos && section.find("\"thrash\":5") != std::string::npos && section.find("\"identicalReplies\":5") != std::string::npos);   // turns 2 to 4 of the first session, 2 and 3 of the second
         CHECK(section.find("\"thought\":true") != std::string::npos);
         CHECK(fork1.find("\"thrashTurns\":5") != std::string::npos && fork1.find("\"progressTurns\":0") != std::string::npos);
-        const std::string talk = slurp(item / "attempt-1" / "conversation-evaluate.md");
+        CHECK(!fs::exists(item / "attempt-1" / "conversation-evaluate.md"));
+        const std::string talk = sub0squad::recallLastConversation(dir, "dev-engine", 200000, 1);
         CHECK(talk.find("Your reply is IDENTICAL to your previous one, so it fails in exactly the same way.") != std::string::npos);
         CHECK(talk.find("refused (thrash: the identical reply again)") != std::string::npos);
-        CHECK_EQ(occurrences(talk, "Your reply was REFUSED and nothing changed"), 2);      // only the FIRST refusal of each session is the plain one
+        CHECK_EQ(occurrences(talk, "\nrefused: "), 2);      // only the FIRST refusal of each session is the plain one
         // The gate: the first cause first, exit 8, no mend.
         CHECK(gate1.rfind("GATE FAIL: FIRST CAUSE: never accepted: evaluate", 0) == 0);
         CHECK(!fs::exists(item / "attempt-1" / "mend.json"));

@@ -5,7 +5,9 @@
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/coverage.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/recall.hpp"
 #include "sub0squad/stance.hpp"
 
 #include <cstdlib>
@@ -58,9 +60,12 @@ int main()
             CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("No prompt left this machine.") != std::string::npos);
         }
         const auto rq = engine.requests();
-        CHECK(!rq.empty() && rq[0].stream);                                        // the turn streams (live.txt)
+        CHECK(!rq.empty() && rq[0].stream);                                        // the turn streams (store/feeds)
         CHECK(!rq.empty() && rq[0].last().find("Files to write: calc/engine.py") != std::string::npos);
-        CHECK(!fs::exists(attemptDir(d, 1) / "live.txt"));                         // removed when the turn ends
+        CHECK(!fs::exists(attemptDir(d, 1) / "live.txt"));                         // retired legacy file
+        CHECK(!fs::exists(attemptDir(d, 1) / "conversation.md"));                  // retired legacy file
+        CHECK(fs::exists(d / "store" / "feeds" / "feeds.json"));                   // live feed recorded in unified store
+        CHECK(coverageOf(d).unaccounted.empty());
     }
     {   // A retry is shown the earlier draft with line numbers and repairs it with a LINES edit; nothing else changes.
         const fs::path d = workflow("agent-lines");
@@ -260,7 +265,8 @@ int main()
         const std::string changes = slurp(d / "items" / "test-games" / "attempt-3" / "card-changes.txt");
         CHECK(changes.find("tests fail against the stub") != std::string::npos);         // dropped, and said so
         CHECK(changes.find("snake and pong behave as specified") == std::string::npos);   // kept
-        CHECK(slurp(d / "items" / "test-games" / "attempt-3" / "conversation.md").find("does not keep") != std::string::npos);
+        CHECK(recallLastConversation(d, "test-games", 200000).find("does not keep") != std::string::npos);
+        CHECK(coverageOf(d).unaccounted.empty());
     }
     {   // An unknown stance is a usage error, before any engine call.
         const fs::path d = workflow("agent-stance-unknown");

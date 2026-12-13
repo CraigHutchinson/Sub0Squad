@@ -12,6 +12,8 @@
 //     prevent  the standard process: the harness makes every declared member a section in attempt 1; nothing to mend.
 #include "calculator_fake.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/recall.hpp"
+#include "sub0squad/run_store.hpp"
 
 using namespace calcfake;
 
@@ -96,8 +98,21 @@ int main(int, char** argv)
         CHECK(fork2.find("\"exitCode\":3") != std::string::npos && fork2.find("\"testsTotal\":16,\"testsFailed\":1") != std::string::npos);
         CHECK_EQ(slurp(item / "attempt-2" / "out" / "src" / "calc.cpp"), out1);                 // never a worse state than the best before it
         CHECK(!fs::exists(item / "attempt-2" / "conversation-skeleton.md"));
+        CHECK(!fs::exists(item / "attempt-2" / "conversation-term.md"));
+        {
+            const auto loaded = sub0squad::loadRunStore(dir / "store");
+            sub0canvas::Query cq; cq.layers.insert("control");
+            bool hasPrimer2 = false, hasTerm2 = false;
+            for (const auto* st : loaded.store.items(cq)) {
+                if (st->item.kind != "transcript") continue;
+                if (st->item.key.starts_with("call/dev-engine/a2/primer/")) hasPrimer2 = true;
+                if (st->item.key.starts_with("call/dev-engine/a2/term/")) hasTerm2 = true;
+            }
+            CHECK(!hasPrimer2);
+            CHECK(hasTerm2);
+        }
         // The sections that went back were shown the failing test as it is written (rows 25/26).
-        const std::string talk = slurp(item / "attempt-2" / "conversation-term.md");
+        const std::string talk = sub0squad::recallLastConversation(dir, "dev-engine", 200000);
         CHECK(talk.find("The failing tests as they are written:") != std::string::npos && talk.find("TEST(modulo) { CHECK_NEAR(ev(\"10%3\"), 1, 1e-9); }") != std::string::npos);
         // Attempt 3 started from the best state again and repaired the one function.
         const std::string fork3 = slurp(item / "attempt-3" / "fork.json");

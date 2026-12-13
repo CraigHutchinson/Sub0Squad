@@ -78,6 +78,38 @@ int main()
         CHECK_EQ(unified.reached, 2);
         CHECK(unified.unaccounted.empty());
     }
+    {   // Unified-store-only workflow (zero legacy reply-*.txt / turn-*.txt files): calls.ndjson matched one-to-one against store `control` transcript items.
+        const fs::path wf = root / "workflows/w-4";
+        put(wf / "planner/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":1}\n");
+        put(wf / "items/z/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
+        {
+            sub0squad::RunStoreWriter pw(sub0squad::RunStoreWriter::segmentPath(wf / "store", "planner"), "w-4", "planner");
+            sub0canvas::ItemInput in;
+            in.item = {"control", 0, "transcript", "planner", "ok", {}, "call/planner/a1/t1"};
+            CHECK(pw.putItem("control", "squad-agent", in).has_value());
+        }
+        {
+            sub0squad::RunStoreWriter iw(sub0squad::RunStoreWriter::segmentPath(wf / "store", "item-z-a1"), "w-4", "item-z-a1");
+            sub0canvas::ItemInput in;
+            in.item = {"control", 0, "transcript", "z t0", "ok", {}, "call/z/a1/t0"};
+            CHECK(iw.putItem("control", "squad-agent", in).has_value());
+        }
+        // Only 1 control transcript item for z while calls.ndjson has 2 calls -> 1 reached, 1 unaccounted.
+        const auto partial = sub0squad::coverageOf(wf);
+        CHECK_EQ(partial.calls, 3);
+        CHECK_EQ(partial.reached, 2);
+        CHECK_EQ(partial.unaccounted.size(), 1u);
+        {
+            sub0squad::RunStoreWriter iw(sub0squad::RunStoreWriter::segmentPath(wf / "store", "item-z-a1"), "w-4", "item-z-a1");
+            sub0canvas::ItemInput in;
+            in.item = {"control", 0, "transcript", "z t1", "ok", {}, "call/z/a1/t1"};
+            CHECK(iw.putItem("control", "squad-agent", in).has_value());
+        }
+        const auto full = sub0squad::coverageOf(wf);
+        CHECK_EQ(full.calls, 3);
+        CHECK_EQ(full.reached, 3);
+        CHECK(full.unaccounted.empty());
+    }
     CHECK_EQ(sub0squad::coverageOf(root / "missing").calls, 0);
     fs::remove_all(root);
     return finish();

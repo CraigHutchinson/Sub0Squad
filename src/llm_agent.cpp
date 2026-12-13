@@ -9,7 +9,6 @@
 #include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
-#include "sub0squad/trace.hpp"
 #include "sub0canvas/turn_control.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
@@ -179,7 +178,6 @@ int runLlmAgent(const std::vector<std::string>& args)
     std::error_code ec;
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);
-    writeFile(attemptDir / "prompt.txt", "SYSTEM:\n" + system + "\nUSER:\n" + userFinal);
     std::set<std::string> allowed(item->files.begin(), item->files.end());
 
     const fs::path storeDir = dir / "store";
@@ -193,16 +191,12 @@ int runLlmAgent(const std::vector<std::string>& args)
     // The agent checks its own work: write the files, run the item's tests (the same gate, without publishing), and on failure continue the
     // SAME conversation with the failure excerpt, up to `repairTurns` more times. Only then is it done.
     std::vector<ChatMessage> convo = {{"system", system}, {"user", userFinal}};
-    const fs::path tracePath = attemptDir / "conversation.md";
-    traceBegin(tracePath, "Conversation of " + itemId + ", attempt " + std::to_string(attempt) + " (" + tier + ")", *engine, maxTokens);
-    std::size_t tracedUpTo = 0;
     // Keep the conversation flat: the system block, the card, and only the latest reply with its feedback. Older replies are stale copies of the files, and a
     // reply cut off at the token limit is not repeated at all (the first real run overflowed its 8,192 token slot on the second turn).
     auto continueWith = [&](const std::string& assistantText, bool cutOff, const std::string& userText) {
         convo.resize(2);
         convo.push_back({"assistant", cutOff ? std::string{"[your previous reply was cut off at the token limit and is not repeated here]"} : assistantText});
         convo.push_back({"user", userText});
-        tracedUpTo = 2;
     };
     double totIn = static_cast<double>(extraIn), totOut = static_cast<double>(extraOut), lastWork = 0, decodeTps = 0, prefillTps = 0;
     int turns = 0;
@@ -224,27 +218,21 @@ int runLlmAgent(const std::vector<std::string>& args)
             turnEngine.seed = static_cast<long long>(h & 0x7fffffffull);
             std::printf("seed for turn %d: %lld (run seed %lld)\n", turn, turnEngine.seed, engine->seed);
         }
-        traceSent(tracePath, turn, convo, tracedUpTo, turnEngine.seed);
-        tracedUpTo = convo.size();
-        // The turn streams: what the model has written so far is in live.txt (the portal appends it to the transcript) until the turn ends.
-        const fs::path livePath = attemptDir / "live.txt";
-        const DeltaSink liveSink = agent::liveReplySink(livePath, "(turn " + std::to_string(turn) + " sent; waiting for the first token)");
         const std::string callKey = "call/" + itemId + "/a" + std::to_string(attempt) + "/t" + std::to_string(turn);
         std::unique_ptr<LiveFeedWriter> feed;
         if (runStore)
             feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, itemId + " a" + std::to_string(attempt) + " t" + std::to_string(turn),
                                                     "control/" + callKey, maxTokens);
-        const DeltaSink combinedSink = combineDeltaSinks(liveSink, feed ? feed->deltaSink() : DeltaSink{});
+        const DeltaSink combinedSink = feed ? feed->deltaSink() : DeltaSink{};
         // Early abort (row 34): the reply is judged while it streams and cancelled when it is going wrong in a known way (twice at most per attempt).
         Runaway runaway;
         const StreamGuard guard = [&](const std::string& soFar) { runaway = detectRunaway(partialReply + soFar, currentFiles); return static_cast<bool>(runaway); };
         auto reply = chatCompleteMessages(turnEngine, convo, maxTokens, timeoutSec, combinedSink, aborts < 2 ? guard : StreamGuard{});
-        { std::error_code lec; fs::remove(livePath, lec); }
         if (!reply) {
             if (feed) feed->finish(docName, "control", callKey, 0);
             recordActivityTouch(runStore.get(), "agent", itemId, item->persona, itemId, "", attempt, callKey,
                                 "shown", "refused", "", "", 0, 0, itemId, reply.error());
-            traceVerdict(tracePath, turn, "the engine call failed: " + reply.error());
+            recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "the engine call failed: " + reply.error());
             std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
             if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", "engine", "the engine call of turn " + std::to_string(turn) + " failed: " + reply.error()); return 2; }
             break;  // keep the files of the earlier turn
@@ -254,15 +242,12 @@ int runLlmAgent(const std::vector<std::string>& args)
                           {docName, itemId, "", "", item->persona, attempt, turn, turnEngine, turnEngine.seed,
                            formatMessagesForStore(convo), *reply, reply->finishReason, ""});
         ++turns;
-        traceReply(tracePath, turn, *reply);
-        writeFile(attemptDir / ("reply-" + std::to_string(turn) + ".txt"), reply->content);
         recordCall(attemptDir, turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
-        writeFile(attemptDir / "reply.txt", reply->content);
         if (reply->finishReason == "aborted") {
             ++aborts;
             ++turnLimit;   // nothing was applied: the re-prompt is not a repair turn
             partialReply.clear();
-            traceVerdict(tracePath, turn, "cancelled while streaming (" + runaway.kind + ") after " + std::to_string(reply->content.size()) + " characters");
+            recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "cancelled while streaming (" + runaway.kind + ") after " + std::to_string(reply->content.size()) + " characters");
             std::printf("turn %d: cancelled early (%s)\n", turn, runaway.kind.c_str());
             events::note("reply cancelled early: " + runaway.kind);
             continueWith("[your previous reply was stopped and is not repeated here]", false, runaway.instruction);
@@ -276,7 +261,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             (void)recordConcerns(attemptDir, itemId, turn, concerns);
             raised.insert(raised.end(), concerns.begin(), concerns.end());
             publishConcerns(raised);
-            traceVerdict(tracePath, turn, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
+            recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             events::note("worker raised " + std::to_string(concerns.size()) + " concern(s)");
             std::printf("turn %d: %zu concern(s) recorded\n", turn, concerns.size());
             if (reply->content.find("=== ") == std::string::npos) {   // concerns and no work: acknowledged; the first such reply costs no repair turn
@@ -291,7 +276,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             ++continuations;
             ++turnLimit;
             partialReply = reply->content;
-            traceVerdict(tracePath, turn, "continued an incomplete reply: " + replyBlocks.error);
+            recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "continued an incomplete reply: " + replyBlocks.error);
             continueWith(reply->content, true, continuationPrompt(partialReply) +
                                                 "\nContinue the open block and finish it with the original closing marker.");
             continue;
@@ -312,7 +297,7 @@ int runLlmAgent(const std::vector<std::string>& args)
                 ++reads;
                 const bool freeRead = reads <= 2;
                 if (freeRead) ++turnLimit;
-                traceVerdict(tracePath, turn, "read request: " + std::to_string(requests.size() - notFound) + " region(s) shown" + (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + (freeRead ? ", no repair turn used" : ", counted as a turn (reads are used up)"));
+                recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "read request: " + std::to_string(requests.size() - notFound) + " region(s) shown" + (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + (freeRead ? ", no repair turn used" : ", counted as a turn (reads are used up)"));
                 std::printf("turn %d: read request answered (%zu region(s))%s\n", turn, requests.size(), freeRead ? "" : ", turn spent");
                 if (turn == turnLimit) break;
                 continueWith(reply->content, false, answer + (reads >= 2 ? "You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a complete file, not another read." : "Now reply with your edits (or complete files)."));
@@ -327,7 +312,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             const auto applied = applyReply(draft, replyBlocks, {allowed, itemId, false});
             if (!applied) {
                 recordRefusalInStore(runStore.get(), storeDir, docName, itemId, "", attempt, turn, "apply-failed", applied.error(), reply->content);
-                traceVerdict(tracePath, turn, "the reply could not be applied: " + applied.error());
+                recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "the reply could not be applied: " + applied.error());
                 std::printf("turn %d: reply rejected: %s\n", turn, applied.error().c_str());
                 if (turn == turnLimit) break;
                 continueWith(reply->content, reply->finishReason == "length", "Your reply could not be applied: " + applied.error() + ". " + kFileSyntax);
@@ -350,7 +335,7 @@ int runLlmAgent(const std::vector<std::string>& args)
                     turn, engine->name.c_str(), reply->promptTokens, tSystem, tCard, tFeedback, reply->completionTokens, reply->finishReason.c_str(), files.size(), lastRejected);
         if (files.empty()) {
             recordRefusalInStore(runStore.get(), storeDir, docName, itemId, "", attempt, turn, "empty-files", "no usable files in reply", reply->content);
-            traceVerdict(tracePath, turn, "no usable files in the reply (finish " + reply->finishReason + ")");
+            recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "no usable files in the reply (finish " + reply->finishReason + ")");
             if (turn == turnLimit) break;
             continueWith(reply->content, reply->finishReason == "length", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. " + kFileSyntax);
             continue;
@@ -359,7 +344,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         for (const auto& [path, text] : files) filesKey += path + "\n" + text + "\n";
         if (turn > 0 && filesKey == previousFiles) {  // the same files again: another turn would repeat the same mistake, hand the item back to the ladder
             stagnated = true;
-            traceVerdict(tracePath, turn, "stagnated: the repair turn returned identical files, so the self-check loop stopped");
+            recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "stagnated: the repair turn returned identical files, so the self-check loop stopped");
             events::note("stagnated: the repair turn returned identical files");
             std::printf("turn %d returned files identical to the previous turn: stopping the self-check loop (stagnated)\n", turn);
             break;
@@ -378,7 +363,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         if (!hs || !hs->gate) break;
         const int rc = hs->gate({"--workflow-dir", dir.string(), "--item", itemId, "--attempt", std::to_string(attempt), "--no-publish", "1"});
         lastGate = slurp(attemptDir / "gate.txt");
-        traceVerdict(tracePath, turn, rc == 0 ? "self-check passed: the item's tests pass" : lastGate);
+        recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, rc == 0 ? "self-check passed: the item's tests pass" : lastGate);
         events::note(rc == 0 ? "self-check passed" : "self-check failed");
         if (rc == 0) { verified = true; break; }
         if (turn == turnLimit) break;

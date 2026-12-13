@@ -16,7 +16,6 @@
 #include "sub0squad/overseer.hpp"
 #include "sub0squad/qa.hpp"
 #include "sub0squad/recall.hpp"
-#include "sub0squad/trace.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/workflow.hpp"

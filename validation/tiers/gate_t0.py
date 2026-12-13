@@ -17,7 +17,7 @@ import argparse, hashlib, json, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))   # the sibling modules, also under python -I
 import quality_t0  # noqa: E402
-from t0_diagnostics import compare_golden_path, load_golden_paths, repair_diagnostics  # noqa: E402
+from t0_diagnostics import attempt_conversation_text, compare_golden_path, load_golden_paths, repair_diagnostics  # noqa: E402
 
 
 def case_key(plan):
@@ -41,9 +41,8 @@ CANDIDATE_CHECK = re.compile(
 
 def candidate_checks(attempts):
     for attempt in attempts:
-        trace = attempt / "conversation.md"
-        if trace.is_file():
-            text = trace.read_text(encoding="utf-8", errors="replace")
+        text = attempt_conversation_text(attempt)
+        if text:
             yield from ((attempt.name, verdict) for verdict in CANDIDATE_CHECK.findall(text))
 
 
@@ -95,8 +94,8 @@ TRACE_BODY = re.compile(r"^(`{3,})$\n.*?^\1(?:\n|\Z)", re.MULTILINE | re.DOTALL)
 
 
 def attempt_cost(attempt, agent):
-    trace = attempt / "conversation.md"
-    text = TRACE_BODY.sub("", trace.read_text(encoding="utf-8", errors="replace")) if trace.is_file() else ""
+    raw_trace = attempt_conversation_text(attempt)
+    text = TRACE_BODY.sub("", raw_trace) if raw_trace else ""
     replies = list(REPLY_USAGE.finditer(text))
     calls = max(agent.get("turns", 0), len(SENT_TURN.findall(text)), len(replies))
     timed = [float(time[1]) for reply in replies if (time := PROMPT_TIME.search(reply[0]))]

@@ -477,4 +477,17 @@ LoadedRunStore loadRunStore(const fs::path& storeDir)
     return loaded;
 }
 
+void recordCall(const std::filesystem::path& attemptDir, int turn, const std::string& engine, const ChatResult& reply)
+{
+    std::error_code ec;
+    fs::create_directories(attemptDir, ec);
+    std::ofstream out(attemptDir / "calls.ndjson", std::ios::binary | std::ios::app);
+    out << R"({"schema":"call-1","turn":)" << turn
+        << R"(,"engine":")" << engine
+        << R"(","finish":")" << reply.finishReason
+        << R"(","tokensIn":)" << reply.promptTokens
+        << R"(,"tokensOut":)" << reply.completionTokens << "}\n";
+    out.flush();
+}
+
 }  // namespace sub0squad

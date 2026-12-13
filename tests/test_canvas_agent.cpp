@@ -3,8 +3,10 @@
 // a reply is a transaction; the cheap check gates the commit; the conversation never carries files; a worse revision is undone; reads are bounded and a
 // path-only read gives the outline; a runaway reply is cancelled while it streams; a cut-off edit is continued by appending with the overlap trimmed.
 #include "agent_bench.hpp"
+#include "sub0squad/coverage.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/outline.hpp"
+#include "sub0squad/recall.hpp"
 #include "sub0canvas/event.hpp"
 #include "../src/agent_impl.hpp"
 
@@ -140,7 +142,9 @@ int main()
                 CHECK(requests[1].messages[0].second.find(planOnly) == std::string::npos);
                 CHECK((requests[2].messages[0].second.find(planOnly) != std::string::npos) == compileFailure);
             }
-            CHECK(slurp(attemptDir(d, 2) / "conversation.md").find("plan written (0 characters)") == std::string::npos);
+            CHECK(!fs::exists(attemptDir(d, 2) / "conversation.md"));
+            CHECK(recallLastConversation(d, kItem, 200000).find("plan written (0 characters)") == std::string::npos);
+            CHECK(coverageOf(d).unaccounted.empty());
         }
         setSimple("");
     }
@@ -178,8 +182,9 @@ int main()
         });
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 1, 5)), 0);
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(3));                                    // not the seven calls the turns allowed (the error's line number differs each time)
-        const std::string trace = slurp(attemptDir(d, 1) / "conversation.md");
+        const std::string trace = recallLastConversation(d, kItem, 200000);
         CHECK(trace.find("the same compile error three times running") != std::string::npos && trace.find("the draft is handed on") != std::string::npos);
+        CHECK(coverageOf(d).unaccounted.empty());
         CHECK(slurp(attemptDir(d, 1) / "out" / kFile).find("degrees=False:") != std::string::npos);
         CHECK(slurp(attemptDir(d, 1) / "agent.json").find("\"staged\":3") != std::string::npos);
     }
@@ -607,7 +612,7 @@ int main()
             CHECK(rq[2].last().find("the approach wrong, the complete new file") != std::string::npos);
         }
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"restructuredAt\":1") != std::string::npos);
-        CHECK(slurp(attemptDir(d, 2) / "conversation.md").find("scope widened: restructure allowed: 2 tested revisions in a row have not reduced the failing tests") != std::string::npos);
+        CHECK(recallLastConversation(d, kItem, 200000).find("scope widened: restructure allowed: 2 tested revisions in a row have not reduced the failing tests") != std::string::npos);
     }
     {   // A part on a file the item does not own is skipped and named; the valid part beside it is kept (one bad part never costs the good ones).
         const fs::path d = workflow("canvas-allow");
@@ -703,7 +708,7 @@ int main()
                 CHECK(m.find("reply with your plan only") == std::string::npos);
                 CHECK(rq[1].thinking == 0);
             }
-            CHECK(slurp(attemptDir(d, 2) / "conversation.md").find("plan written") != std::string::npos);
+            CHECK(recallLastConversation(d, kItem, 200000).find("plan written") != std::string::npos);
         }
         setPlan("");
         const fs::path d = workflow("canvas-thinkplan-read-handoff");

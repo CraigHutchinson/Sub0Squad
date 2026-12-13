@@ -29,7 +29,6 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
-#include "sub0squad/trace.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -635,12 +634,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
             for (const auto& [path, fns] : contract) for (const auto& f : fns) contractNote += "  " + path + ": " + f.signature + "\n";
         if (!contractNote.empty()) contractNote = "\nThe harness itself declares these contract functions as sections, with exactly these signatures (you may place their `@@` line; you need not):\n" + contractNote + "Declare the HELPER functions they need.\n";
         std::vector<ChatMessage> primer = {{"system", primerSystem}, {"user", card + kPrimerAsk + pagePrimerNote(allowed) + contractNote}};
-        const fs::path primerTrace = attemptDir / "conversation-skeleton.md";
         // The bound is on the skeleton's TEXT. With thinking on, the reasoning counts against the same max_tokens: the 35B run of 2026-11-17 spent all
         // 1,500 on reasoning twice (finish `length`, no skeleton), so the `think` strategy needed room for the visible declaration.
         // No limit of its own: a constant of 1,500 cut the index page's outline off in four attempts of the local2 run (the model spent most of it reasoning).
         const int skeletonTokens = o.engine.thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens;
-        traceBegin(primerTrace, "Skeleton session of " + o.itemId, o.engine, skeletonTokens);
         std::unique_ptr<RunStoreWriter> primerStore;
         if (storeOn) {
             const std::string writerName = "item-" + o.itemId + "-a" + std::to_string(o.attempt) + "-primer";
@@ -649,7 +646,6 @@ ForkResult runCanvasFork(const ForkOptions& o)
         for (int tryNo = 0; tryNo < 2; ++tryNo) {
             if (remainingSec() <= 0) { res.budgetSpent = true; res.error = "the attempt's wall budget (" + std::to_string(budget.load()) + " s) was spent before a skeleton was accepted"; return finish(2, "budget"); }
             ++res.skeletonTries;
-            traceSent(primerTrace, tryNo, primer, tryNo == 0 ? 0 : primer.size() - 2, -1);
             // The server bounds the transport. A caller can additionally set an explicit experimental line guard.
             const StreamGuard tooLong = [&](const std::string& soFar) { return o.skeletonMaxLines > 0 && std::count(soFar.begin(), soFar.end(), '\n') > o.skeletonMaxLines; };
             const EngineProfile primerEngine = seeded("skeleton" + std::to_string(tryNo));
@@ -658,7 +654,6 @@ ForkResult runCanvasFork(const ForkOptions& o)
             recordTurnInStore(primerStore.get(), storeDir,
                               {docName, o.itemId, "primer", "", item.persona, o.attempt, tryNo, primerEngine, primerEngine.seed,
                                formatMessagesForStore(primer), *r, r->finishReason, ""});
-            traceReply(primerTrace, tryNo, *r);
             res.skeletonFinishes.push_back(r->finishReason);
             res.skeletonTokens += r->promptTokens + r->completionTokens;
             res.promptTokens += r->promptTokens; res.completionTokens += r->completionTokens;
@@ -694,7 +689,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             }
             if (bad.empty()) { canvas = std::move(candidate); break; }
             recordRefusalInStore(primerStore.get(), storeDir, docName, o.itemId, "primer", o.attempt, tryNo, "skeleton-refused", bad, r->content);
-            traceVerdict(primerTrace, tryNo, "the skeleton was refused: " + bad);
+            recordVerdictInStore(primerStore.get(), storeDir, o.itemId, "primer", o.attempt, tryNo, "the skeleton was refused: " + bad);
             std::printf("fork skeleton refused: %s\n", bad.substr(0, 200).c_str());
             events::note("skeleton refused: " + bad.substr(0, 120));
             if (tryNo == 1) { res.error = "no usable skeleton: " + bad; return finish(2, "skeleton"); }
@@ -772,10 +767,6 @@ ForkResult runCanvasFork(const ForkOptions& o)
     // One section's session: ask, read the reply as its function, put the skeleton's declaration back, commit through the coordinator. `shown` is the
     // revision of each file the prompt showed.
     const auto runSection = [&](ForkSection& s, std::vector<ChatMessage> convo, int base, const std::string& tag, long& phaseTokens) {
-        std::string flat = s.name;
-        for (char& c : flat) if (c == '.' || c == '/' || c == ':') c = '_';
-        const fs::path trace = attemptDir / ("conversation-" + flat + ".md");
-        if (!fs::exists(trace)) traceBegin(trace, "Section " + s.name + " of " + o.itemId, o.engine, o.maxTokens);
         std::unique_ptr<RunStoreWriter> secStore;
         if (storeOn) {
             const std::string writerName = "item-" + o.itemId + "-a" + std::to_string(o.attempt) + "-sec-" + s.name;
@@ -827,14 +818,12 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 std::printf("section %s: three refusals: one turn under the think strategy\n", s.name.c_str());
                 events::note("section " + s.name + " handed to think");
             }
-            traceSent(trace, tryNo, convo, tryNo == 0 ? 0 : convo.size() - 2, -1);
             auto r = chat(profile, convo, thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens, remainingSec(), {});
             ++s.calls;
-            if (!r) { traceVerdict(trace, tryNo, "the engine call failed: " + r.error()); if (remainingSec() <= 0) { std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; } return; }
+            if (!r) { recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, "the engine call failed: " + r.error()); if (remainingSec() <= 0) { std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; } return; }
             recordTurnInStore(secStore.get(), storeDir,
                               {docName, o.itemId, s.name, "", item.persona, o.attempt, s.calls - 1, profile, profile.seed,
                                formatMessagesForStore(convo), *r, r->finishReason, ""});
-            traceReply(trace, tryNo, *r);
             s.promptTokens += r->promptTokens; s.completionTokens += r->completionTokens;
             { std::lock_guard<std::mutex> l(mu); phaseTokens += r->promptTokens + r->completionTokens; res.promptTokens += r->promptTokens; res.completionTokens += r->completionTokens; }
             // The reply as ONE function: a replaceSymbol block on the section's own function, or the function alone. Its declaration is then replaced by
@@ -845,7 +834,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 std::lock_guard<std::mutex> l(mu);
                 s.concerns += static_cast<int>(concerns.size());
                 (void)recordConcerns(attemptDir, s.name, tryNo, concerns);
-                traceVerdict(trace, tryNo, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
+                recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             }
             CanvasReply cr = parseCanvasReply(r->content);
             std::string refusal = cr.error, written;
@@ -927,7 +916,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     recordActivityTouch(secStore.get(), "agent", o.itemId + "/" + s.name, item.persona, o.itemId, s.name,
                                         o.attempt, "call/" + o.itemId + "/a" + std::to_string(o.attempt) + "/" + s.name + "/t" + std::to_string(s.calls - 1),
                                         "edit", "committed", s.file, "r" + std::to_string(applied.revision));
-                    traceVerdict(trace, tryNo, (unchanged ? "kept: the function is already as written (no new revision of " + s.file + ")" : "committed as revision " + std::to_string(applied.revision) + " of " + s.file) + how + (bad.empty() ? std::string{} : " (errors elsewhere in the file are for their owners)"));
+                    recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, (unchanged ? "kept: the function is already as written (no new revision of " + s.file + ")" : "committed as revision " + std::to_string(applied.revision) + " of " + s.file) + how + (bad.empty() ? std::string{} : " (errors elsewhere in the file are for their owners)"));
                     return true;
                 }
             };
@@ -966,7 +955,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (tryNo > 0) ++(repeated ? s.thrash : s.progress);
             if (identical) ++s.identicalReplies;
             previousReply = replyText; previousKind = kind;
-            traceVerdict(trace, tryNo, std::string{"refused"} + (identical ? " (thrash: the identical reply again)" : repeated ? " (thrash: the same first error again)" : tryNo > 0 ? " (progress: the first error changed)" : "") + ": " + refusal);
+            recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, std::string{"refused"} + (identical ? " (thrash: the identical reply again)" : repeated ? " (thrash: the same first error again)" : tryNo > 0 ? " (progress: the first error changed)" : "") + ": " + refusal);
             std::printf("section %s: refused%s: %s\n", s.name.c_str(), identical ? " (identical reply)" : "", refusal.substr(0, 160).c_str());
             std::string hint;
             if (known) { hint = "What this error means and how to fix it: " + known->hint + "\n"; if (std::find(s.hinted.begin(), s.hinted.end(), known->name) == s.hinted.end()) s.hinted.push_back(known->name); }

@@ -7,6 +7,9 @@
 //   prevent  the standard process: the harness declares the contract function itself, so the SAME skeleton passes in attempt 1 with no mend at all.
 #include "calculator_fake.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/recall.hpp"
+#include "sub0squad/run_store.hpp"
+#include <set>
 
 using namespace calcfake;
 
@@ -45,9 +48,22 @@ int main(int, char** argv)
         // Attempt 2 is the mend: it continued attempt 1's file, added ONE section, and held ONE conversation (no skeleton, no other section).
         const std::string fork2 = slurp(item / "attempt-2" / "fork.json");
         CHECK(fork2.find("\"passed\":true") != std::string::npos && fork2.find("\"resumedFrom\":1") != std::string::npos && fork2.find("\"contractSections\":1") != std::string::npos && fork2.find("\"skeletonTries\":0") != std::string::npos);
-        CHECK(conversations(item / "attempt-2") == std::vector<std::string>{"conversation-evaluate.md"});
-        CHECK(slurp(item / "attempt-2" / "conversation-evaluate.md").find("This function was MISSING from the file") != std::string::npos);
-        CHECK(slurp(item / "attempt-2" / "conversation-evaluate.md").find("undefined reference to") != std::string::npos);     // the failure text is the section's brief
+        CHECK(!fs::exists(item / "attempt-2" / "conversation-evaluate.md"));
+        {
+            const auto loaded = sub0squad::loadRunStore(dir / "store");
+            sub0canvas::Query cq; cq.layers.insert("control");
+            std::set<std::string> sections2;
+            for (const auto* st : loaded.store.items(cq)) {
+                if (st->item.kind == "transcript" && st->item.key.starts_with("call/dev-engine/a2/")) {
+                    const std::string rest = st->item.key.substr(std::string("call/dev-engine/a2/").size());
+                    sections2.insert(rest.substr(0, rest.find('/')));
+                }
+            }
+            CHECK(sections2 == std::set<std::string>{"evaluate"});
+        }
+        const std::string convo2 = sub0squad::recallLastConversation(dir, "dev-engine", 200000);
+        CHECK(convo2.find("This function was MISSING from the file") != std::string::npos);
+        CHECK(convo2.find("undefined reference to") != std::string::npos);     // the failure text is the section's brief
         CHECK_EQ(calc.askedCount("evaluate"), 1);
         const std::string healed = slurp(item / "attempt-2" / "out" / "src" / "calc.cpp");
         CHECK(healed.find("double evaluate(const std::string& expr, bool degrees)") != std::string::npos && healed.find("not implemented") == std::string::npos);

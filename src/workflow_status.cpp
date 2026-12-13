@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 namespace sub0squad {
@@ -109,7 +110,19 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
 {
     using namespace std::chrono;
     const double now = duration<double>(system_clock::now().time_since_epoch()).count();
-    const auto ledger = readLedger(paths.ledgerFile());
+    std::vector<LedgerRecord> ledger;
+    std::set<std::string> seenLedger;
+    for (const auto& wf : workflows.workflows()) {
+        if (!onlyId.empty() && wf.id != onlyId) continue;
+        for (auto& r : readStoreLedger(std::filesystem::path{wf.spec.sandboxDir} / "store")) {
+            seenLedger.insert(r.workflow + "#" + r.job + "#" + std::to_string(r.run));
+            ledger.push_back(std::move(r));
+        }
+    }
+    for (auto& r : readLedger(paths.ledgerFile())) {
+        const std::string k = r.workflow + "#" + r.job + "#" + std::to_string(r.run);
+        if (seenLedger.insert(k).second) ledger.push_back(std::move(r));
+    }
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("asOf", now).kv("source", source).key("workflows").beginArray();
     for (const auto& wf : workflows.workflows()) {

@@ -37,14 +37,88 @@ def classify(verdict):
     return None
 
 
+TURN = re.compile(r"^## Turn (\d+) ", re.MULTILINE)
+USAGE = re.compile(r"^### Reply, turn \d+ \([^\n]*\): (\d+) prompt tokens, (\d+) completion tokens", re.MULTILINE)
+
+
+def _read_store_body(store_dir, text_id):
+    if not text_id:
+        return ""
+    body = store_dir / ".bodies" / text_id
+    return body.read_text(encoding="utf-8", errors="replace") if body.is_file() else ""
+
+
+def attempt_conversation_text(attempt):
+    """Return legacy `conversation.md` or reconstruct the equivalent transcript from unified `store/`."""
+    path = attempt / "conversation.md"
+    if path.is_file():
+        return path.read_text(encoding="utf-8", errors="replace")
+    m = re.fullmatch(r"attempt-(\d+)", attempt.name)
+    if not m or attempt.parent.parent.name != "items":
+        return ""
+    attempt_no = int(m.group(1))
+    item_id = attempt.parent.name
+    store_dir = attempt.parent.parent.parent / "store"
+    seg_dir = store_dir / "segments"
+    if not seg_dir.is_dir():
+        return ""
+    entries = []
+    for seg in sorted(seg_dir.glob("*.ndjson")):
+        for line in seg.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not line.strip():
+                continue
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if ev.get("kind") != "item.put@1":
+                continue
+            payload = ev.get("payload") or {}
+            if payload.get("layer") != "control":
+                continue
+            data = payload.get("data") or {}
+            if not isinstance(data, dict) or data.get("part") != item_id or data.get("attempt") != attempt_no:
+                continue
+            kind = payload.get("kind", "")
+            order = 0 if kind == "transcript" else 1 if kind == "verdict" else 2
+            entries.append((int(data.get("turn", 0)), str(data.get("section", "")), order, str(ev.get("subject", "")), kind, data))
+    entries.sort()
+    lines = []
+    for turn, _sec, _order, _key, kind, data in entries:
+        if kind == "transcript":
+            lines.append(f"## Turn {turn} (00:00)\n")
+            prompt_text = _read_store_body(store_dir, data.get("promptTextId", ""))
+            if prompt_text:
+                sys_marker = "=== system ===\n"
+                if sys_marker in prompt_text:
+                    after_sys = prompt_text.split(sys_marker, 1)[1]
+                    sys_block = after_sys.split("\n=== ", 1)[0]
+                    lines.append(f"### Sent as system\n\n```\n{sys_block}\n```\n")
+            extra = ""
+            if float(data.get("promptMs", 0) or 0) > 0:
+                extra += f", {float(data['promptMs']) / 1000.0:.1f} s prompt"
+            if int(data.get("cachedTokens", 0) or 0) > 0:
+                extra += f", {int(data['cachedTokens'])} of them already cached on the slot"
+            lines.append(
+                f"### Reply, turn {turn} (00:00): {int(data.get('tokensIn', 0) or 0)} prompt tokens, "
+                f"{int(data.get('tokensOut', 0) or 0)} completion tokens, finish `{data.get('finish', '')}`{extra}\n"
+            )
+            answer_text = _read_store_body(store_dir, data.get("answerTextId", ""))
+            lines.append(f"Answer:\n\n```\n{answer_text}\n```\n")
+        elif kind == "verdict":
+            verdict_text = _read_store_body(store_dir, data.get("verdictTextId", "")) or str(data.get("verdict", ""))
+            if verdict_text:
+                lines.append(f"### Verdict, turn {turn} (00:00)\n\n```\n{verdict_text}\n```\n")
+    return "\n".join(lines)
+
+
 def repair_diagnostics(attempts):
     """Count each observed verdict class once per attempt and model call."""
     counts = Counter()
     for attempt in attempts:
-        path = attempt / "conversation.md"
-        if not path.is_file():
+        text = attempt_conversation_text(attempt)
+        if not text:
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
         seen = set()
         for fence in FENCE.finditer(text):
             # The server reply is itself fenced. Only a preceding harness verdict heading can classify a block.
@@ -57,15 +131,10 @@ def repair_diagnostics(attempts):
     return dict(sorted(counts.items()))
 
 
-TURN = re.compile(r"^## Turn (\d+) ", re.MULTILINE)
-USAGE = re.compile(r"^### Reply, turn \d+ \([^\n]*\): (\d+) prompt tokens, (\d+) completion tokens", re.MULTILINE)
-
-
 def stage_trace(attempt):
-    path = attempt / "conversation.md"
-    if not path.is_file():
+    text = attempt_conversation_text(attempt)
+    if not text:
         return []
-    text = path.read_text(encoding="utf-8", errors="replace")
     calls = []
     current = None
     previous_end = 0
