@@ -135,9 +135,9 @@
         "S2-order-ledger"
       ],
       "status": "verified-pass",
-      "callsFails": "0 fails (B-R4, A-R4, S2 19/0, M1 9/0); M6-B 10/1 PASS",
-      "peakCtx": "6,101-6,482 (S1), 7,146-11,266 (S2), 8,530-9,494 (M6)",
-      "notes": "-41.7% / -50.6% S2 prompt tokens vs Control (M1 -56.9%); live 0.6.2 isolated=true + returnFold=false brought clean W2 single-file/multi-file parity within 14 peak tokens (8,530 vs 8,516); M6-A W3 emitted \\\\n in lines[] (6/7)."
+      "callsFails": "0 fails (B-R4, A-R4, S2 19/0, M1 9/0); M6-B 10/1 PASS; M7-Prefold 7/1 PASS",
+      "peakCtx": "6,101-6,482 (S1), 7,146-11,266 (S2), 8,530-9,494 (M6), 6,068-7,245 (M7)",
+      "notes": "-41.7% / -50.6% S2 prompt tokens vs Control (M1 -56.9%; M7 pre-folded -67.7% at 63,194); live 0.6.2 isolated=true + returnFold=false gave W2 14-peak-token parity (8,530 vs 8,516); a65ed8c adds compact=text, SUB0CANVAS_WORKSPACE, *#TARGET, and F18 hint (17/17 replay)."
     },
     {
       "model": "local-27b-35b-haiku-class",
@@ -459,6 +459,19 @@
       "resolution": "Sub0Canvas a65ed8c surfaces actionable workspaceRoot='<parent>' + file='<basename>' recovery guidance + SUB0CANVAS_WORKSPACE support when defaulted=True receives an external absolute path, adds '*#TARGET' cross-file open and SUB0CANVAS_MCP_COMPACT_RESPONSES=text, and skips auto-claiming read-only doc files in mixed doc+code folds.",
       "futureConsider": "Also bind session workspaceRoot automatically via MCP initialize roots/list for hosts that advertise root capabilities.",
       "regressionKind": "abs_path_defaulted_root_hint"
+    },
+    {
+      "id": "F19-canvas_edit_section",
+      "theme": "schema-discovery",
+      "status": "mitigated-in-prompt",
+      "observedIn": [
+        "M7-S2-Canvas-B-M7-Prefold"
+      ],
+      "errorRegex": "file\\ is\\ required\\ for\\ edit\\ under\\ workspaceRoot=/mnt/developme",
+      "cause": "Model serialized call_mcp_tool Arguments so the host wrapper passed {} (omitting both workspaceRoot and file), hitting 'file is required for edit under workspaceRoot=... (defaulted from CWD)'.",
+      "resolution": "W3 recovered cleanly on turn 2 (suite PASS 7/7 in 10 turns / 63,194 prompt tokens across 3 workers; clean W1/W2 took 3 turns each with 0 fails).",
+      "futureConsider": "Keep Antigravity worker prompts showing JSON object Arguments (never stringified JSON) and monitor host wrapper parsing.",
+      "regressionKind": "host_harness_contract"
     }
   ],
   "rounds": [
@@ -943,6 +956,29 @@
       "cacheReadSum": 56652,
       "uncachedInSum": 46137,
       "outTokSum": 2777,
+      "gatePassed": false
+    },
+    {
+      "timestamp": "2026-12-13T10:16:48Z",
+      "round": "M7",
+      "arm": "S2-Canvas-B-M7-Prefold",
+      "scenario": "S2-order-ledger",
+      "model": "gemini-3.5-flash-lite",
+      "modelClass": "cloud-flash-lite",
+      "runner": "antigravity-subagent-mcp",
+      "mcpVersion": "0.6.2-a65ed8c",
+      "promptProfile": "prefold-v7-modular",
+      "verifyPassed": true,
+      "reportOutput": null,
+      "turnsSum": 10,
+      "callsSum": 7,
+      "failsSum": 1,
+      "turn1CtxAvg": 5671,
+      "peakCtxMax": 7245,
+      "promptTokSum": 63194,
+      "cacheReadSum": 26265,
+      "uncachedInSum": 36929,
+      "outTokSum": 2585,
       "gatePassed": false
     }
   ]

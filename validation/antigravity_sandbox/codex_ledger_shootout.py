@@ -36,6 +36,7 @@ import uuid
 from pathlib import Path
 
 import codex_rollout_metrics
+import canvas_prompts
 import shootout
 import ledger_harness
 import shootout_engine
@@ -296,50 +297,13 @@ def summarize_rollout(sessions: Path, thread_ids: list, cli_totals: dict) -> dic
 
 
 def render_prompt(arm: str, root: Path, worker: str, target: str, canvas_profile: str = "neutral") -> str:
-    server_workspace = arm == "canvas" and canvas_profile == "targeted-text"
-    tool_instruction = "Use ordinary file reading and editing tools."
-    if arm == "canvas":
-        tool_instruction = "Use only the canvas MCP tools to read and edit task files. "
-        if server_workspace:
-            tool_instruction += f"Use actor {worker}. The server is configured with this fixture's workspace."
-        else:
-            tool_instruction += f"Always pass workspaceRoot explicitly and use a distinct actor {worker}."
-        if canvas_profile == "compact":
-            tool_instruction += (
-                " Discover only the Canvas tools you need by name. Read the relevant design heading and code "
-                "section, using declarative batch reads when useful. When displaying a read result through a tool "
-                "wrapper, emit only the text from result.content instead of the full response or structuredContent. "
-                "Show the edit receipt or any error detail so you can verify the result."
-            )
-        elif canvas_profile in ("targeted", "targeted-text"):
-            workspace_args = {} if server_workspace else {"workspaceRoot": str(root)}
-            read_args = {
-                **workspace_args,
-                "actor": worker,
-                "files": ["design.md", "ledger.py"],
-                "open": [f"*#{target}"] if server_workspace else [f"design.md#{target}", f"ledger.py#{target}"],
-                "level": "context",
-                "isolated": True,
-            }
-            edit_args = {**workspace_args, "actor": worker, "file": "ledger.py", "target": target}
-            tool_instruction += (
-                " Start with one targeted read. In Codex's tool wrapper, call the already named tool directly "
-                "without printing or searching the tool catalogue first. Use this call:\n"
-                f"const r = await tools.mcp__canvas__canvas_fold({json.dumps(read_args)}); "
-                "for (const item of r.content) if (item.type === 'text') text(item.text);\n"
-                "After reading the contract, call tools.mcp__canvas__canvas_edit_section with "
-                f"{json.dumps(edit_args)} and a content string containing the complete replacement definition. "
-                "Print the text receipt. If the read or edit fails, inspect the error and recover as needed."
-            )
-    assignment = f"Implement only {target}" if server_workspace else f"In workspace {root}, implement only {target}"
-    return (
-        "You are one of three concurrent workers on an order ledger task. "
-        f"{assignment} in ledger.py according to design.md, "
-        "preserving all other code. Other workers are editing the other two functions in "
-        "the same file. Do not modify their sections, test_ledger.py, design.md, or ledger_base.py. "
-        "Do not run tests while the other workers are active. Work yourself without delegation. "
-        "Do not inspect the reference harness or the other arm. "
-        + tool_instruction
+    return canvas_prompts.render_canvas_prompt(
+        "codex",
+        arm,
+        root,
+        worker,
+        target,
+        profile=canvas_profile,
     )
 
 

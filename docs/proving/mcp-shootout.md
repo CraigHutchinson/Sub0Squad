@@ -5,19 +5,19 @@ Canvas token use and reproduction command, see [Codex Terra Low proof](codex-ter
 
 **Baseline vs. Current** metrics, visual plots, and compatibility matrix comparing Sub0Canvas folded/section-edit views against standard whole-file reading/editing across concurrent multi-agent sandboxes.
 
-- **Historical rounds (`R0`–`R5`, `M1`–`M6`) & full failure analysis (`F01`–`F18`):** [mcp-shootout-history.md](mcp-shootout-history.md)
+- **Historical rounds (`R0`–`R5`, `M1`–`M7`) & full failure analysis (`F01`–`F19`):** [mcp-shootout-history.md](mcp-shootout-history.md)
 - **Active follow-ups:** [../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md) and [../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md)
 
 ## Reproducibility & Failure Catalogue
 
-- **Catalogue & scorer:** [../../validation/antigravity_sandbox/failure_catalogue.json](../../validation/antigravity_sandbox/failure_catalogue.json) (`schema: "sub0squad-mcp-failure-catalogue-2"`, entries `F01`–`F18`) and [../../validation/antigravity_sandbox/shootout.py](../../validation/antigravity_sandbox/shootout.py).
+- **Catalogue & scorer:** [../../validation/antigravity_sandbox/failure_catalogue.json](../../validation/antigravity_sandbox/failure_catalogue.json) (`schema: "sub0squad-mcp-failure-catalogue-2"`, entries `F01`–`F19`), [../../validation/antigravity_sandbox/canvas_prompts.py](../../validation/antigravity_sandbox/canvas_prompts.py) (modular cross-engine prompt/pre-fold helper), and [../../validation/antigravity_sandbox/shootout.py](../../validation/antigravity_sandbox/shootout.py).
 - **Commands:**
   ```sh
   python3 validation/antigravity_sandbox/shootout.py plan                      # smoke default: S2 Canvas single-file (3w) to conserve quota
   python3 validation/antigravity_sandbox/shootout.py plan --tier full          # release gate: all 8 S1/S2 Control+Canvas arms (24w)
   python3 validation/antigravity_sandbox/multi_agent_harness.py selftest       # smoke default (--tier single-file | --tier full for CI gate)
-  python3 validation/antigravity_sandbox/shootout.py replay [--filter TAG]     # 16/16 failure=>pass vectors against sub0canvas_mcp.py (0.6.2)
-  python3 validation/antigravity_sandbox/shootout.py report                    # failure catalogue summary (F01-F18)
+  python3 validation/antigravity_sandbox/shootout.py replay [--filter TAG]     # 17/17 failure=>pass vectors against sub0canvas_mcp.py (a65ed8c)
+  python3 validation/antigravity_sandbox/shootout.py report                    # failure catalogue summary (F01-F19)
   python3 validation/antigravity_sandbox/shootout.py summary --format current  # regenerate Baseline vs Current tables below
   python3 validation/antigravity_sandbox/shootout.py charts --format current   # regenerate Baseline vs Current Mermaid charts below
   python3 validation/antigravity_sandbox/shootout.py summary --format history  # regenerate historical progression in mcp-shootout-history.md
@@ -39,7 +39,7 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 
 1. **Lower Turn-1 & Peak Context:** Dropping write-tool schemas cuts Turn-1 context by ~1,050 tokens (`4,819–4,886` Canvas vs `5,889–5,904` Control). On the 43-line Scenario 1 fixture, hardened Canvas arms save **10%–18% prompt tokens** and **14%–17% peak context** with byte-identical outputs across multi-file and single-file layouts.
 2. **Scaling & Neutral-Prompt Proof (Scenario 2 — Inventory & Order Ledger):** With zero prompt hints (`neutral-control` vs `neutral-canvas`) across an ~8.3 KB spec and ~160+ LOC `ledger.py`, Canvas delivered **0/19 tool failures** and **-41.7% / -50.6% total prompt tokens** (`M1` reached **-56.9%**), while Control-B Worker 3 neared the 16k cap (`14,329` peak context).
-3. **Live `0.6.2` View Parity & Open Failure Triage:** Reloaded live Antigravity MCP (`0.6.2`: `isolated: true` + `returnFold: false` default) brought clean `W2` single-file vs multi-file parity within **14 peak tokens** (`8,530` vs `8,516`, `4` turns each, `16/16` replay, `11/11` CTest). All `3` live `0.6.2` MCP tool errors in `M6` came from omitted `workspaceRoot` (`F03` -> `F18` abs-path retry against defaulted CWD), while `M6-A` missed `7/7` (`6/7`) on a non-MCP model formatting slip (`W3` literal `"\\n"` in `lines[]`); see full breakdown in [mcp-shootout-history.md](mcp-shootout-history.md#failure-analysis-f01f18-live-062-triage).
+3. **Live `0.6.2` View Parity & `M7` Pre-Fold Breakthrough:** Reloaded live Antigravity MCP (`0.6.2`: `isolated: true` + `returnFold: false` default) brought clean `W2` single-file vs multi-file parity within **14 peak tokens** (`8,530` vs `8,516`, `4` turns each). Follow-up **`M7-Prefold`** used the shared [canvas_prompts.py](../../validation/antigravity_sandbox/canvas_prompts.py) helper (`Sub0Canvas a65ed8c`: `*#TARGET` cross-file isolated fold, read-only `.md` claim filter, `compact=text`, `SUB0CANVAS_WORKSPACE`, `F18` hint, `17/17` replay) to inject Turn-1 context directly, cutting S2 to **`63,194` prompt tokens (`-67.7%` vs `Control B`, `-34.6%` vs `Canvas B` baseline)** and **`7,245` max peak ctx** (`W1`: `17,495` tok / `6,068` peak; `W2`: `19,254` tok / `6,749` peak, `3` turns / `0` fails each; `W3` hit `F19` wrapper `{}` once before passing `7/7`); see [mcp-shootout-history.md](mcp-shootout-history.md#failure-analysis-f01f19-live-062-triage).
 
 ## Baseline vs. Current Tables (`shootout.py summary --format current`)
 
@@ -57,7 +57,7 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 
 ### Scenario 2 — Baseline vs. Current (~8.3 KB spec, ~160+ LOC, neutral prompts)
 
-**Scenario 2 Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0`, `0.6.2` (`0.6.2` verified in `replay` & `selftest`)
+**Scenario 2 Provenance:** model `gemini-3.5-flash-lite` | runners `antigravity-subagent-builtin`, `antigravity-subagent-mcp` | live MCP `0.5.0`, `0.6.2`, `0.6.2-a65ed8c` (`0.6.2` verified in `replay` & `selftest`)
 
 | Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -65,18 +65,19 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 | Control B (`single-file`, `read_file`/`edit_file`) | 18 | 15 / 0 | 5,898 | 14,329 | 195,730 | baseline | baseline | PASS |
 | Canvas A (`multi-file`, `0.5.0` neutral) | 12 | 9 / 0 | 4,840 | 7,146 | 72,147 | -41.7% | -31.8% | PASS |
 | Canvas B (`single-file`, `0.5.0` neutral) | 13 | 10 / 0 | 4,844 | 11,266 | 96,685 | -50.6% | -21.4% | PASS |
-| Canvas B Best (`M1`, `S2-Canvas-B-M1`, `0.5.0`) | 12 | 9 / 0 | 4,926 | 9,042 | 84,354 | -56.9% | -36.9% | PASS |
+| Canvas B Best Autonomous (`M1`, `S2-Canvas-B-M1`, `0.5.0`) | 12 | 9 / 0 | 4,926 | 9,042 | 84,354 | -56.9% | -36.9% | PASS |
 | Canvas A Current (`M6`, `S2-Canvas-A-M6`, `0.6.2`) | 14 | 11 / 2 | 4,914 | 8,766 | 102,789 | -17.0% | -16.3% | FAIL |
 | Canvas B Current (`M6`, `S2-Canvas-B-M6`, `0.6.2`) | 13 | 10 / 1 | 4,913 | 9,494 | 96,499 | -50.7% | -33.7% | PASS |
+| Canvas B Pre-Folded (`M7`, `S2-Canvas-B-M7-Prefold`, `0.6.2-a65ed8c`) | 10 | 7 / 1 | 5,671 | 7,245 | 63,194 | -67.7% | -49.4% | PASS |
 
-*(Round-by-round `R0`–`R5` and `M1`–`M6` history: [mcp-shootout-history.md](mcp-shootout-history.md).)*
+*(Round-by-round `R0`–`R5` and `M1`–`M7` history: [mcp-shootout-history.md](mcp-shootout-history.md).)*
 
 ### Model × Runner Compatibility & Follow-Up Matrix
 
 | Model (`Class`) | Runner | MCP / Ext Version | Scenarios | Status | Calls / Fails | Peak Ctx | Notes |
 |---|---|---|---|---|---|---|---|
 | `gemini-3.5-flash-lite` (`cloud-flash-lite`) | `antigravity-subagent-builtin` | `none` | S1-pipeline, S2-order-ledger | verified-control | 24 / 0 (S1), 27 / 0 (S2) | 7,356-7,571 (S1), 10,474-14,329 (S2) | Baseline read_file/edit_file arms; S2 Control-B-W3 approached 16k limit (14,329). |
-| `gemini-3.5-flash-lite` (`cloud-flash-lite`) | `antigravity-subagent-mcp` | `0.5.0, 0.6.2 (live) / 0.6.2 (replay & selftest)` | S1-pipeline, S2-order-ledger | verified-pass | 0 fails (B-R4, A-R4, S2 19/0, M1 9/0); M6-B 10/1 PASS | 6,101-6,482 (S1), 7,146-11,266 (S2), 8,530-9,494 (M6) | -41.7% / -50.6% S2 prompt tokens vs Control (M1 -56.9%); live 0.6.2 isolated=true + returnFold=false brought clean W2 single-file/multi-file parity within 14 peak tokens (8,530 vs 8,516); M6-A W3 emitted \\n in lines[] (6/7). |
+| `gemini-3.5-flash-lite` (`cloud-flash-lite`) | `antigravity-subagent-mcp` | `0.5.0, 0.6.2 (live) / 0.6.2 (replay & selftest)` | S1-pipeline, S2-order-ledger | verified-pass | 0 fails (B-R4, A-R4, S2 19/0, M1 9/0); M6-B 10/1 PASS; M7-Prefold 7/1 PASS | 6,101-6,482 (S1), 7,146-11,266 (S2), 8,530-9,494 (M6), 6,068-7,245 (M7) | -41.7% / -50.6% S2 prompt tokens vs Control (M1 -56.9%; M7 pre-folded -67.7% at 63,194); live 0.6.2 isolated=true + returnFold=false gave W2 14-peak-token parity (8,530 vs 8,516); a65ed8c adds compact=text, SUB0CANVAS_WORKSPACE, *#TARGET, and F18 hint (17/17 replay). |
 | `local-27b-35b-haiku-class` (`local-27b-35b`) | `sub0squad-native-harness` | `native-bridge / 0.6.2+` | S1-pipeline, S2-order-ledger | queued-follow-up | pending | pending | Requires host with local runtime on port 8092 (e.g. Qwen/Basalt 27B-35B); unavailable on 2026-12-11 dev host. |
 | `local-or-cloud-models` (`variable`) | `vscode-vsix` | `0.1.0-alpha.1 + 0.6.2` | S1-pipeline, S2-order-ledger | queued-follow-up | pending | pending | Run S1/S2 via Sub0Canvas VS Code VSIX extension to test non-Antigravity local and cloud IDE runners. |
 | `local-9b-14b-small` (`local-9b-14b`) | `sub0squad-native-harness` | `native-bridge / 0.6.2+` | S1-pipeline | queued-follow-up | pending | pending | Measure minimum viable local model size/version before schema-alias or indentation failures rise. |
@@ -84,7 +85,7 @@ Measured on [../tooling/cli-reference.md](../tooling/cli-reference.md) (`10,234 
 
 ## Visual Shootout Charts (`shootout.py charts --format current`)
 
-*(Historical `R0`–`R5` and `M1`–`M6` progression charts: [mcp-shootout-history.md](mcp-shootout-history.md#historical-progression-charts-shootoutpy-charts---format-history).)*
+*(Historical `R0`–`R5` and `M1`–`M7` progression charts: [mcp-shootout-history.md](mcp-shootout-history.md#historical-progression-charts-shootoutpy-charts---format-history).)*
 
 ```mermaid
 xychart-beta

@@ -741,12 +741,15 @@ def render_summary(fmt: str = "full") -> str:
         if include_m_current:
             m_all = [r for r in rounds if str(r.get("arm", "")).startswith(("S2-Canvas-B-M", "S2-Canvas-A-M"))]
             m_b = [r for r in m_all if str(r.get("arm", "")).startswith("S2-Canvas-B-M")]
+            m_b_auto = [r for r in m_b if "Prefold" not in str(r.get("arm", ""))]
+            m_b_prefold = [r for r in m_b if "Prefold" in str(r.get("arm", ""))]
             m_a = [r for r in m_all if str(r.get("arm", "")).startswith("S2-Canvas-A-M")]
-            best_m_b = min((r for r in m_b if r.get("verifyPassed")), key=lambda r: r["promptTokSum"], default=None)
-            latest_m_b = m_b[-1] if m_b else None
+            best_m_b = min((r for r in m_b_auto if r.get("verifyPassed")), key=lambda r: r["promptTokSum"], default=None)
+            latest_m_b = m_b_auto[-1] if m_b_auto else None
             latest_m_a = m_a[-1] if m_a else None
+            latest_m_prefold = m_b_prefold[-1] if m_b_prefold else None
             if best_m_b is not None and best_m_b is not latest_m_b:
-                extra_rows.append((f"Canvas B Best (`{best_m_b['round']}`, `{best_m_b['arm']}`, `{best_m_b.get('mcpVersion', '-')}`)", best_m_b, s2_cb, False))
+                extra_rows.append((f"Canvas B Best Autonomous (`{best_m_b['round']}`, `{best_m_b['arm']}`, `{best_m_b.get('mcpVersion', '-')}`)", best_m_b, s2_cb, False))
                 extra_recs.append(best_m_b)
             if latest_m_a is not None:
                 extra_rows.append((f"Canvas A Current (`{latest_m_a['round']}`, `{latest_m_a['arm']}`, `{latest_m_a.get('mcpVersion', '-')}`)", latest_m_a, s2_ca, False))
@@ -754,6 +757,9 @@ def render_summary(fmt: str = "full") -> str:
             if latest_m_b is not None:
                 extra_rows.append((f"Canvas B Current (`{latest_m_b['round']}`, `{latest_m_b['arm']}`, `{latest_m_b.get('mcpVersion', '-')}`)", latest_m_b, s2_cb, False))
                 extra_recs.append(latest_m_b)
+            if latest_m_prefold is not None:
+                extra_rows.append((f"Canvas B Pre-Folded (`{latest_m_prefold['round']}`, `{latest_m_prefold['arm']}`, `{latest_m_prefold.get('mcpVersion', '-')}`)", latest_m_prefold, s2_cb, False))
+                extra_recs.append(latest_m_prefold)
 
         s2_prov = _fmt_prov([s2_ca, s2_cb, s2_xa, s2_xb, *extra_recs])
         s2_title = (

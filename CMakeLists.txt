@@ -232,8 +232,12 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(test_shootout_engine PROPERTIES TIMEOUT 120)
   add_test(NAME test_codex_rollout_metrics COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/test_codex_rollout_metrics.py)
   set_tests_properties(test_codex_rollout_metrics PROPERTIES TIMEOUT 120)
+  add_test(NAME test_canvas_prompts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/test_canvas_prompts.py)
+  set_tests_properties(test_canvas_prompts PROPERTIES TIMEOUT 120)
   if(TARGET sub0canvas_app)
     set(_s0c_mcp "${Sub0Canvas_SOURCE_DIR}/antigravity/bin/sub0canvas_mcp.py")
+    set_tests_properties(test_canvas_prompts PROPERTIES
+      ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_MCP=${_s0c_mcp}")
     add_test(NAME test_agent_sandbox COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/harness.py selftest)
     set_tests_properties(test_agent_sandbox PROPERTIES
       ENVIRONMENT "SUB0CANVAS_EXE=$<TARGET_FILE:sub0canvas_app>;SUB0CANVAS_MCP=${_s0c_mcp}"
