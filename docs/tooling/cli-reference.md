@@ -13,7 +13,7 @@ Health checks, detached daemon/portal lifecycle, and state archiving.
 - `down` — cancels active workflows/jobs, waits up to 20 s, shuts down daemon, stops portal PID.
 - `serve` `[--max-jobs 2] [--mem-shed-mib 1536] [--frontier off|stub] [--exit-with PID]` — foreground daemon.
 - `ping` (JSON) · `check` (JSON, triggers watchers) · `stop` (shuts down daemon only; leaves jobs & portal running).
-- `portal` `[--port 8780|0] [--port-file FILE] [--engine-url URL]... [--work-registry FILE]` — loopback read-only HTTP UI.
+- `portal` `[--port 8780|0] [--port-file FILE] [--engine-url URL]... [--work-registry FILE]` — loopback-only Sub0Canvas viewer shell (`/`), `/healthz`, generated workflow sites on `port + 1` (`/site/<wf>/...`, distinct origin + strict CSP), and same-origin `POST /rpc` (`canvas-event-provider-1`): read ops (`manifest`, `changes`, `document`, `state`, `live`, `transcript`, `scope`, `peers`, `resolve`), ephemeral local presence (`presence`, `presence@1`), and confirmed daemon-forwarded controls (`commands`, `prepare`, `run` for `run.start`, `run.cancel`, `inbox.answer`; no shell execution). `?archive=1` (`source: "archive"`) enforces read-only mode (disables controls, presence, and live feeds).
 - `archive` `[--label TEXT]` (alnum/`-`/`_`, max 40 chars) — moves `<state>` to `<parent>/archive/<UTC>[-label]/state`, keeps `processes/`; refuses if daemon is running.
 
 ## Workflows and Inbox
@@ -21,7 +21,7 @@ Health checks, detached daemon/portal lifecycle, and state archiving.
 Submitting, monitoring, and customizing multi-stage project workflows and inbox requests.
 
 - `do "<task text>"` — triages request; switches `--agent llm` (without `--blueprint`) from `standard` to `planned`. Accepts all `project submit` flags + `--allow-build-mismatch`.
-- `project submit` `[--task NAME] [--sandbox DIR] [--inject ITEM[:N]]... [--max-local 2] [--agent mock|llm] [--blueprint] [--engine SPEC|PROFILE]... [--engine-for PERSONA=NAME]... [--allow-off-machine] [--executor session|canvas|fork] [--process standard] [--mends FILE] [--treatment baseline|index|planfirst] [--stance baseline|specialist] [--repair-turns 2] [--size-budget 1800] [--max-tokens 3000] [--fallback-engine NAME] [--ask] [--defaults] [--allow-build-mismatch]`.
+- `project submit` `[--task NAME] [--sandbox DIR] [--inject ITEM[:N]]... [--max-local 2] [--agent mock|llm] [--blueprint] [--engine SPEC|PROFILE]... [--engine-for PERSONA=NAME]... [--allow-off-machine] [--executor session|canvas|fork] [--process standard|sections|reviewed|planned|clarified|designed] [--mends FILE] [--treatment baseline|index|planfirst] [--stance baseline|specialist|closed] [--repair-turns 2] [--size-budget 1800] [--max-tokens 3000] [--fallback-engine NAME] [--ask] [--defaults] [--allow-build-mismatch]`.
 - `project status [ID]` `[--detail] [--json]` — works offline from journal.
 - `project plan ID --file plan.json` — supplies deferred plan to an `awaiting-plan` workflow.
 - `project wait ID` `[--timeout 0]` — polls every 300 ms; exits `0` succeeded / `1` failed|cancelled / `2` unknown ID / `3` daemon down / `124` timeout.
@@ -34,7 +34,7 @@ Submitting, monitoring, and customizing multi-stage project workflows and inbox 
 
 Low-level durable process-job submission, logs, and lifecycle control.
 
-- `submit` `[--spec FILE | -- <cmd> args...] [--cwd DIR] [--wall 0] [--memory-mib 0] [--grace 5] [--tool process] [--tier stub|local] [--env K=V]... [--lease RES=CAP] [--service] [--resume-arg ARG]... [--state-file PATH] [--state-schema NAME] [--allow-build-mismatch]`.
+- `submit` `[--spec FILE | -- <cmd> args...] [--cwd DIR] [--wall 0] [--memory-mib 0] [--grace 5] [--tool process] [--tier stub|local] [--env K=V]... [--lease RES=CAP] [--machine-lease] [--service] [--resume-arg ARG]... [--state-file PATH] [--state-schema NAME] [--allow-build-mismatch]`.
 - `status [ID]` `[--json]` — works offline from journal + shim records.
 - `logs ID` `[--stderr] [--follow|-f] [--run N]` — reads `<runDir>/stdout.log|stderr.log` directly (no daemon needed).
 - `wait ID` `[--timeout 0]` — exits `0` succeeded / `1` other / `3` daemon down / `124` timeout.

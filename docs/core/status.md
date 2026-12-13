@@ -1,6 +1,6 @@
 # Status, Open Decisions, and Standing Rules
 
-One home for what is proven, what awaits the owner, and the binding standing rules. **History lives in `git log`; current focus is [resume.md](resume.md).** `Sub0Squad` is a working title; there is no release or production version.
+One home for what is proven, what awaits the owner, and the binding standing rules. **History lives in `git log` and [../../CHANGELOG.md](../../CHANGELOG.md); current focus is [resume.md](resume.md).** `Sub0Squad` is a working title; pre-1.0 milestone tags (`v0.1.0`) mark verified checkpoints (no production release yet).
 
 ## 1. Proven Without a Model
 
@@ -19,7 +19,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Clarify stage (`--process clarified`, remembered answers) & `sub0squad wizard` | `test_clarify`, `test_wizard` |
 | Stances, `CONCERN` channel, tester→planner request loop (`leaf.allow.requests`, off by default) | `test_stance`, `test_agent`, `test_workflow`, `test_executors` |
 | Portal, archive, model-free blocks, scenarios, coverage, topic guard, design, ladder, single-file | `test_portal`, `test_portal_page` (node), `test_archive`, `test_blocks`, `test_scenarios`, `test_coverage`, `test_topic`, `test_design`, `test_ladder`, `test_single_file` |
-| Unified run store (`orchestration`/`control`/`bench`/`issues`, `.bodies/`, `feeds/`), scheduler inbox (`B4`), daemon `run_document` & section claims (`B3`, `K2`), Sub0Canvas front door (`F1`), legacy side-file retirement (`B5`) | `test_run_store`, `test_backbone`, `test_run_document`, `test_coverage`, `test_portal`, `test_portal_page`, `test_single_file` |
+| Unified run store (`runs`/`orchestration`/`control`/`bench`/`issues`/`concerns`, `.bodies/`, `feeds/`), scheduler inbox (`B4`), daemon `run_document` & section claims (`B3`, `K2`–`K4`, `R1`, `M1`), Sub0Canvas front door (`F1`–`F5`: controls, scoping, `presence@1`, `resolve`, `?archive=1`), opt-in `designed` process, legacy side-file retirement (`B5`) | `test_run_store`, `test_backbone`, `test_run_document`, `test_process`, `test_coverage`, `test_portal`, `test_portal_page`, `test_single_file` |
 | Codified CLI docs parity, doc-hygiene/link guard, and MCP multi-agent sandbox/replay | `test_cli_docs`, `test_agent_sandbox`, `test_agent_multi_sandbox` |
 | Strict downward layering + OS isolation (`Sub0Platform` only) | `layering`, `link_kernel` … `link_presentation` |
 | `Sub0Platform` (process, `/proc`, host, files, sockets/locks, waits) | `Sub0Platform` tests (`test_platform_*`) |

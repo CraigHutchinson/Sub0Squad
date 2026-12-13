@@ -64,7 +64,7 @@ CPMAddPackage(NAME Sub0Canvas
 # Version.cmake (BareCpper org, same author): git describe -> version fields and a generated header, refreshed every configure.
 # Provides version::version and Version.hpp: sub0squad::version::version_sha / version_full (…-dirty when the tree has changes).
 set(VERSION_OUT_DIR "${CMAKE_BINARY_DIR}/generated/sub0squad")
-set(VERSION_FALLBACK "0.0.0")
+set(VERSION_FALLBACK "0.1.0")
 set(VERSION_H_FILENAME "Version.hpp")
 set(VERSION_NAMESPACE "sub0squad::version")
 # Version.cmake reads `describe --tags` and writes an empty header when the nearest tag is not a semantic version (the milestone tag `parked-v1`

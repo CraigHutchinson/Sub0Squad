@@ -30,13 +30,13 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | Brief | Focus | Priority / Milestone |
 |---|---|---|
 | [canvas-backbone-adoption.md](canvas-backbone-adoption.md) | Backbone remainder: Sub0Fabric log, GW22, real-model runs (core backbone landed) | **Open follow-ons** |
-| [canvas-front-door.md](canvas-front-door.md) | Sub0Canvas viewer front door F2–F5 (`SQ4`–`SQ7`; F1 shipped) | **Next UI slices** |
-| [many-writers-after-backbone.md](many-writers-after-backbone.md) | Multi-writer follow-ons (R1, K3–K4, L2-rest, M1; K0–K2 landed) | Next |
+| [canvas-front-door.md](canvas-front-door.md) | Sub0Canvas viewer front door F1–F5 (`SQ0`–`SQ7` landed on Squad; shell-side enhancements in Sub0Canvas) | **Landed (Squad)** |
+| [many-writers-after-backbone.md](many-writers-after-backbone.md) | Multi-writer follow-ons (`K0`–`K4`, `R1`, `L2-rest`, `M1` landed; real-model T0 cases remain) | Next |
 | [tester-gate.md](tester-gate.md) | Redesign fixed-share tester gate that blocked Browser OS run | Immediate |
 | [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md) | Codified platform, Sub0Canvas folded API docs, small-model tool validation | Foundational |
 | [canvas-multi-action-and-dogfood.md](canvas-multi-action-and-dogfood.md) | `canvas_batch`, Unix-like Canvas primitives (`grep`/`ls`/`patch`), and `S3`/`S4` OSS dogfooding | Next |
 | [unified-workflow.md](unified-workflow.md) | Master design & phase order (U0–U8 + B2–B5), CG1–CG11, open GW items | Master plan |
-| [design-first.md](design-first.md) | `design.md` in process, S1/P1/D3–D6, contradicting suites, rating kit | Next |
+| [design-first.md](design-first.md) | `designed` built-in process landed; S1/A1-rest/P1/D3–D6, contradicting suites, rating kit remain | Next |
 | [slot-model.md](slot-model.md) | Canvas-anchor slots for L2/L3 statement/expression grain | After U2/U4 |
 | [tier-work-resume.md](tier-work-resume.md) | Proving ladder (hello world → T0 → T1 → T2) & reasoned sizing | Proving |
 | [canvas-reasoning-workflow.md](canvas-reasoning-workflow.md) | T0 reasoning experiments (`#2`, `#3`, `#4`, `#6`) & async scratch checks | Proving |
