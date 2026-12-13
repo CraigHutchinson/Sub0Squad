@@ -182,5 +182,17 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
   try { await commandsLib.perform(source, 'run.cancel', { workflow: 'w-000001' }, async () => true, 'req-c'); } catch (error) { refusal = error; }
   check(refusal && refusal.code === 'bad-confirmation', 'a refusal reaches the caller with its code');
 
+  // 4. Scoping preview, presence/claims formatting, and cross-layer deep-link helpers (F3-F5).
+  const scText = controls.scopeSummaryText({ projectType: 'cpp', complexity: 3, split: true, architect: 'modular', reasons: ['multi-module'] });
+  check(scText.includes('cpp') && scText.includes('split into items') && scText.includes('multi-module'), 'scopeSummaryText formats triage');
+  const peerLines = controls.formatPeers([
+    { actor: 'worker-1', source: 'claim', target: 'page#calc', mode: 'write' },
+    { actor: 'person/local', source: 'presence', path: 'src/calc.cpp', from: 10, to: 20 },
+  ]);
+  check(peerLines.length === 2 && peerLines[0].includes('worker-1 editing page#calc') && peerLines[1].includes('src/calc.cpp:10-20'), 'formatPeers renders claims and presence');
+  const dl = controls.parseDeepLink('?doc=w-000001&page=sub0squad/attention&layer=concerns&key=concern:a:0&archive=1');
+  check(dl.doc === 'w-000001' && dl.page === 'sub0squad/attention' && dl.layer === 'concerns' && dl.key === 'concern:a:0' && dl.archive === true, 'parseDeepLink reads all params');
+  check(controls.buildDeepLink(dl) === '?doc=w-000001&page=sub0squad%2Fattention&layer=concerns&key=concern%3Aa%3A0&archive=1', 'buildDeepLink round-trips params');
+
   if (failed > 0) process.exit(1);
 })();

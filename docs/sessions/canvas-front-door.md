@@ -1,6 +1,6 @@
 # Follow-up Session: The Canvas Is the Front Door
 
-Status: in progress (F1 / SQ0–SQ3 landed 2026-12-13; F2 partly landed: `concerns` layer + Deficiencies & concerns views; **F3–F5 and the F2 link health remain**, blocked on Sub0Canvas FD6/FD9–FD11/FD13: the extension contract is data-only, with no commands, forms, presence or deep links). All 8 owner decisions were answered on 2026-12-01/02 and are folded directly into this plan. Sub0Canvas-side tasks are tracked in Sub0Canvas's `docs/sessions/canvas-front-door.md`.
+Status: landed on Squad (`F1`–`F5` / `SQ0`–`SQ7` shipped 2026-12-13: Sub0Canvas viewer shell, `concerns` layer + Deficiencies & concerns views, start/cancel/inbox-answer controls + scoping preview, ephemeral `presence@1` + live write claims via `peers`, cross-layer `resolve` deep links, and read-only `?archive=1` mode over `POST /rpc`). All 8 owner decisions were answered on 2026-12-01/02 and are folded directly into this plan. Remaining Sub0Canvas shell-side enhancements (e.g. declarative command forms, link-health overlays) are tracked in Sub0Canvas's `docs/sessions/canvas-front-door.md`.
 
 ## Goal
 

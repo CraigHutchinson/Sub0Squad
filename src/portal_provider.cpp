@@ -1,9 +1,13 @@
 #include "portal_provider.hpp"
 
 #include "json_util.hpp"
+#include "sub0canvas/claims.hpp"
+#include "sub0canvas/event.hpp"
+#include "sub0canvas/presence.hpp"
 #include "sub0canvas/query.hpp"
 #include "sub0squad/portal.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/triage.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -38,6 +42,9 @@ struct RpcRequest
     std::string document, sequence, frontier, cursor, layerVersion;
     std::string name, selectorRaw, key;
     std::string command, requestId, confirmation, requestRaw;
+    std::string session, actor, path, text, layer;
+    std::int64_t from = 0, to = 0, ttl = sub0canvas::PresenceTable::kMaxTtl;
+    std::optional<std::int64_t> nowOverride;
     std::optional<std::size_t> limit;
     std::size_t thinkingOffset = 0, answerOffset = 0;
     bool hasOffsets = false;
@@ -407,6 +414,107 @@ std::string runReply(const RpcRequest& req, const PortalAct* act)
     return reply;
 }
 
+// ---- Ephemeral local presence (`presence@1`, Front Door F4 / SQ6): never written to any durable store (R-PIN-13). ----
+std::mutex gPresenceMutex;
+std::map<std::string, sub0canvas::PresenceTable> gPresence;
+
+std::int64_t epochSeconds(const RpcRequest& req)
+{
+    if (req.nowOverride) return *req.nowOverride;
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::string scopeReply(const RpcRequest& req)
+{
+    constexpr std::size_t kMaxText = 4000;
+    if (req.text.empty() || req.text.size() > kMaxText) return rpcError(req, "bad-request", "text", "text: 1 to 4000 characters");
+    const TriageResult t = triage(req.text);
+    json::Writer w;
+    w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "scope");
+    writeIdField(w, req);
+    w.kvRaw("at", "{\"frontier\":{}}").kvRaw("triage", t.toJson()).endObject();
+    return w.take();
+}
+
+std::string presenceReply(const RpcRequest& req)
+{
+    if (req.source == "archive") return rpcError(req, "not-offered", "source", "presence is disabled in archive mode");
+    if (!safeName(req.session)) return rpcError(req, "bad-request", "session", "session: 1 to 64 safe characters");
+    const std::string actor = req.actor.empty() ? "person/local" : req.actor;
+    const std::string doc = req.document.empty() ? "_global" : req.document;
+    constexpr std::int64_t kMaxLine = 1 << 30;
+    if (req.from < 0 || req.from > kMaxLine || req.to < 0 || req.to > kMaxLine || (req.to != 0 && (req.from == 0 || req.to < req.from))) {
+        return rpcError(req, "bad-request", "from", "lines from 1, or neither for the whole file");
+    }
+    const std::int64_t nowSec = epochSeconds(req);
+    std::int64_t expires = 0;
+    {
+        std::lock_guard lock(gPresenceMutex);
+        auto& table = gPresence[doc];
+        if (req.path.empty()) table.withdraw(req.session);
+        else expires = table.put(req.session, {{"squad", actor}, req.path, static_cast<int>(req.from), static_cast<int>(req.to)}, req.ttl, nowSec);
+    }
+    json::Writer w;
+    w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "presence");
+    writeIdField(w, req);
+    w.kvRaw("at", "{\"frontier\":{}}").kv("kind", sub0canvas::kPresenceKind).kv("document", doc);
+    if (!req.path.empty()) w.kv("expires", expires);
+    else w.kvBool("withdrawn", true);
+    w.endObject();
+    return w.take();
+}
+
+std::string pageForLayer(std::string_view layer)
+{
+    if (layer == "runs" || layer == "orchestration") return "sub0squad/runs";
+    if (layer == "concerns") return "sub0squad/attention";
+    return "sub0squad/workers";
+}
+
+std::string resolveReply(const RpcRequest& req, const sub0canvas::Store& merged, std::string_view atRaw)
+{
+    if (req.key.empty()) return rpcError(req, "bad-request", "key", "resolve requires a key");
+    const sub0canvas::StoredItem* item = merged.state().find(req.key);
+    if (!item || (!req.layer.empty() && item->item.layer != req.layer)) {
+        return rpcError(req, "not-found", "key", "item not found in store");
+    }
+    std::string doc = req.document;
+    const auto sa = merged.state().sourceAnchors(*item);
+    if (doc.empty() && !sa.empty()) doc = sa.front().document;
+    if (doc.empty()) {
+        for (const auto& lk : item->links) {
+            if (lk.kind == "partOf") { doc = lk.key; break; }
+        }
+    }
+    if (doc.empty() && item->item.layer == "runs") doc = item->item.key;
+    const std::string page = pageForLayer(item->item.layer);
+    std::string route = "?";
+    if (!doc.empty()) route += "doc=" + doc + "&";
+    route += "page=" + page + "&layer=" + item->item.layer + "&key=" + item->item.key;
+    if (req.source == "archive") route += "&archive=1";
+
+    json::Writer w;
+    w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "resolve");
+    writeIdField(w, req);
+    w.kvRaw("at", atRaw).kv("key", item->item.key).kv("layer", item->item.layer).kv("kind", item->item.kind)
+        .kv("title", item->item.title).kv("document", doc).kv("page", page).kv("route", route);
+    w.key("anchors").beginArray();
+    for (const auto& a : item->item.anchors) {
+        w.beginObject().kv("path", a.path).kv("line", a.line).kv("blockId", a.blockId).endObject();
+    }
+    w.endArray().key("links").beginArray();
+    for (const auto& lk : item->links) {
+        const sub0canvas::StoredItem* target = merged.state().find(lk.key);
+        w.beginObject().kv("kind", lk.kind).kv("key", lk.key);
+        if (target) {
+            w.kv("layer", target->item.layer).kv("title", target->item.title).kv("page", pageForLayer(target->item.layer));
+        }
+        w.endObject();
+    }
+    w.endArray().endObject();
+    return w.take();
+}
+
 }  // namespace
 
 std::vector<WorkflowSource> workflowSourcesFromState(std::string_view stateJson)
@@ -461,6 +569,15 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
                 else if (k == "requestId") req.requestId = json::toString(v);
                 else if (k == "confirmation") req.confirmation = json::toString(v);
                 else if (k == "request") req.requestRaw = std::string{std::string_view{v.raw_json()}};
+                else if (k == "session") req.session = json::toString(v);
+                else if (k == "actor") req.actor = json::toString(v);
+                else if (k == "path") req.path = json::toString(v);
+                else if (k == "text") req.text = json::toString(v);
+                else if (k == "layer") req.layer = json::toString(v);
+                else if (k == "from") req.from = v.get_int64();
+                else if (k == "to") req.to = v.get_int64();
+                else if (k == "ttl") req.ttl = v.get_int64();
+                else if (k == "now") req.nowOverride = v.get_int64();
                 else if (k == "limit") req.limit = static_cast<std::size_t>(v.get_uint64());
                 else if (k == "offsets") {
                     req.hasOffsets = true;
@@ -480,12 +597,17 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         return rpcError(req, "bad-request", "schema", "expected schema 'canvas-event-provider-1'");
     }
     if (req.op != "manifest" && req.op != "changes" && req.op != "document" && req.op != "state" && req.op != "live" &&
-        req.op != "transcript" && req.op != "commands" && req.op != "prepare" && req.op != "run") {
-        return rpcError(req, "unknown-op", "op", "unsupported operation; expected manifest, changes, document, state, live, transcript, commands, prepare, or run");
+        req.op != "transcript" && req.op != "commands" && req.op != "prepare" && req.op != "run" && req.op != "scope" &&
+        req.op != "presence" && req.op != "peers" && req.op != "resolve") {
+        return rpcError(req, "unknown-op", "op",
+                        "unsupported operation; expected manifest, changes, document, state, live, transcript, commands, prepare, run, scope, presence, peers, or resolve");
     }
-    if (req.op == "commands") return commandsReply(req, act && *act);
-    if (req.op == "prepare") return prepareReply(req, act);
-    if (req.op == "run") return runReply(req, act);
+    const bool isArchive = (req.source == "archive");
+    if (req.op == "commands") return commandsReply(req, !isArchive && act && *act);
+    if (req.op == "prepare") return isArchive ? rpcError(req, "not-offered", "source", "archive mode is read-only") : prepareReply(req, act);
+    if (req.op == "run") return isArchive ? rpcError(req, "not-offered", "source", "archive mode is read-only") : runReply(req, act);
+    if (req.op == "scope") return scopeReply(req);
+    if (req.op == "presence") return presenceReply(req);
 
     const std::vector<WorkflowSource> sources = overrideSources ? *overrideSources : workflowSourcesFromState(stateJson);
 
@@ -509,6 +631,59 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
 
     const sub0canvas::QueryDocument qDoc(nullptr, &merged);
     const sub0canvas::QueryServer qServer(qDoc);
+
+    const auto currentAtRaw = [&]() -> std::string {
+        const std::string infoReply = qServer.handle("{\"op\":\"info\"}");
+        std::string atRaw = "{\"frontier\":{}}";
+        try {
+            json::withObject(infoReply, [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) if (json::keyOf(f) == "at") atRaw = std::string{std::string_view{f.value().raw_json()}};
+            });
+        } catch (const simdjson::simdjson_error&) {}
+        return atRaw;
+    };
+
+    // Handle `peers` (F4 / SQ6): ephemeral local presence (`presence@1`) + live write claims from the unified store.
+    if (req.op == "peers") {
+        const std::int64_t nowSec = epochSeconds(req);
+        const std::string doc = req.document.empty() ? "_global" : req.document;
+        json::Writer w;
+        w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "peers");
+        writeIdField(w, req);
+        w.kvRaw("at", currentAtRaw()).key("peers").beginArray();
+        if (!isArchive) {
+            std::lock_guard lock(gPresenceMutex);
+            auto emitPresence = [&](const std::string& docKey, sub0canvas::PresenceTable& tbl) {
+                for (const auto& entry : tbl.others(req.session, nowSec)) {
+                    if (!req.path.empty() && entry.path != req.path) continue;
+                    w.beginObject().kv("actor", entry.actor.writer).kv("source", "presence").kv("kind", sub0canvas::kPresenceKind)
+                        .kv("document", docKey).kv("path", entry.path);
+                    if (entry.from != 0) w.kv("from", entry.from).kv("to", entry.to == 0 ? entry.from : entry.to);
+                    w.kv("expires", static_cast<std::int64_t>(entry.expires)).endObject();
+                }
+            };
+            if (!req.document.empty()) {
+                if (auto it = gPresence.find(doc); it != gPresence.end()) emitPresence(it->first, it->second);
+            } else {
+                for (auto& [docKey, tbl] : gPresence) emitPresence(docKey, tbl);
+            }
+        }
+        for (const auto& claim : sub0canvas::liveClaims(merged, nowSec)) {
+            const std::string in = claim.kind == sub0canvas::TargetKind::file ? claim.target
+                                   : claim.kind == sub0canvas::TargetKind::region ? claim.target.substr(0, claim.target.find('#'))
+                                   : claim.path;
+            if (!req.path.empty() && in != req.path) continue;
+            w.beginObject().kv("actor", claim.holder.writer).kv("source", "claim")
+                .kv("kind", sub0canvas::targetKindName(claim.kind)).kv("target", claim.target);
+            if (!in.empty()) w.kv("path", in);
+            w.kv("mode", claim.mode).kv("expires", static_cast<std::int64_t>(claim.expires)).endObject();
+        }
+        w.endArray().endObject();
+        return w.take();
+    }
+
+    // Handle `resolve` (F5 / SQ7): cross-layer deep-link lookup.
+    if (req.op == "resolve") return resolveReply(req, merged, currentAtRaw());
 
     // Handle `document` snapshot requests directly against workflow sandbox/project.
     if (req.op == "document") {
@@ -536,8 +711,9 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         return w.take();
     }
 
-    // Handle `live` streaming text feeds.
+    // Handle `live` streaming text feeds (disabled in archive mode).
     if (req.op == "live") {
+        if (isArchive) return rpcError(req, "not-found", "source", "live feeds are unavailable in archive mode");
         if (req.key.empty()) return rpcError(req, "bad-request", "key", "live requires a key");
         const auto fit = std::find_if(allFeeds.begin(), allFeeds.end(), [&](const FeedEntry& e) { return e.key == req.key; });
         if (fit == allFeeds.end()) return rpcError(req, "not-found", "key", "live text feed unavailable");
@@ -736,8 +912,10 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
             if (!files.empty()) out.beginObject().kv("id", ws.id).kv("sequence", seq).endObject();
         }
         out.endArray().key("feeds").beginArray();
-        for (const auto& fe : allFeeds) {
-            out.beginObject().kv("kind", "text@1").kv("key", fe.key).kv("label", fe.label).endObject();
+        if (!isArchive) {
+            for (const auto& fe : allFeeds) {
+                out.beginObject().kv("kind", "text@1").kv("key", fe.key).kv("label", fe.label).endObject();
+            }
         }
         out.endArray().key("extensions").beginArray().raw(squadExtensionJson()).endArray();
     }

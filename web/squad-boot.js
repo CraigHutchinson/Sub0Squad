@@ -35,7 +35,53 @@
       commands: async () => (await call({ op: 'commands' })).commands,
       prepare: (command, requestId, request) => call({ op: 'prepare', command, requestId, request }),
       run: (requestId, confirmation) => call({ op: 'run', requestId, confirmation }),
+      scope: (text) => call({ op: 'scope', text }),
+      presence: (where) => call({ op: 'presence', ...where }),
+      peers: (filter = {}) => call({ op: 'peers', ...filter }),
+      resolve: (key, layer = '') => call(layer ? { op: 'resolve', key, layer } : { op: 'resolve', key }),
     };
+  }
+
+  /** Parses cross-layer deep-link query params (`?doc=...&page=...&layer=...&key=...&archive=1`). */
+  function parseDeepLink(search) {
+    const p = new URLSearchParams(search || '');
+    return {
+      doc: p.get('doc') || '',
+      page: p.get('page') || '',
+      layer: p.get('layer') || '',
+      key: p.get('key') || '',
+      archive: p.get('archive') === '1',
+    };
+  }
+
+  /** Builds a canonical cross-layer deep-link query string. */
+  function buildDeepLink({ doc = '', page = '', layer = '', key = '', archive = false } = {}) {
+    const p = new URLSearchParams();
+    if (doc) p.set('doc', doc);
+    if (page) p.set('page', page);
+    if (layer) p.set('layer', layer);
+    if (key) p.set('key', key);
+    if (archive) p.set('archive', '1');
+    const qs = p.toString();
+    return qs ? '?' + qs : '';
+  }
+
+  /** Formats triage output from `op: "scope"` as readable lines for the new-project scoping panel. */
+  function scopeSummaryText(triage) {
+    if (!triage) return '';
+    const head = `${triage.projectType || 'project'} · complexity ${triage.complexity ?? 0} · ${triage.split ? 'split into items' : 'one item'} · architect: ${triage.architect || 'default'}`;
+    const reasons = Array.isArray(triage.reasons) ? triage.reasons.map((r) => '• ' + r) : [];
+    return [head, ...reasons].join('\n');
+  }
+
+  /** Formats `op: "peers"` entries (both `presence@1` and active write claims) into concise lines. */
+  function formatPeers(peers) {
+    if (!Array.isArray(peers) || peers.length === 0) return [];
+    return peers.map((p) => {
+      if (p.source === 'claim') return `${p.actor} editing ${p.target || p.path || ''} (${p.mode || 'write'})`;
+      const range = p.from ? `:${p.from}${p.to && p.to !== p.from ? '-' + p.to : ''}` : '';
+      return `${p.actor} viewing ${p.path || p.document || ''}${range}`;
+    });
   }
 
   /** What a prepared command says it will do, as plain text for the confirm step. */
@@ -79,14 +125,38 @@
       el(doc, 'option', { value: 'mock', text: 'mock (no model)' }),
       el(doc, 'option', { value: 'llm', text: 'llm (local model)' }),
     ]);
+    const scopeOut = el(doc, 'pre', { class: 'squad-scope-preview', 'aria-live': 'polite' });
+    const preview = el(doc, 'button', {
+      type: 'button',
+      text: 'Preview scope',
+      on: {
+        click: async () => {
+          if (!text.value.trim() || !source.scope) return;
+          try {
+            const res = await source.scope(text.value.trim());
+            scopeOut.textContent = scopeSummaryText(res.triage);
+          } catch (error) {
+            scopeOut.textContent = 'Scope error: ' + (error?.message ?? String(error));
+          }
+        },
+      },
+    });
     const start = el(doc, 'button', { type: 'button', text: 'Start', on: { click: () => { if (text.value.trim()) act('run.start', { text: text.value.trim(), agent: agent.value }); } } });
-    const form = el(doc, 'div', { class: 'squad-start' }, [text, agent, start]);
+    const form = el(doc, 'div', { class: 'squad-start' }, [text, agent, preview, start, scopeOut]);
     const list = el(doc, 'div', { class: 'squad-runs' });
-    body.append(form, list);
+    const peersBox = el(doc, 'div', { class: 'squad-peers', 'aria-live': 'polite' });
+    body.append(form, peersBox, list);
 
     async function refresh() {
       const runs = controlRuns(await readStatus());
       list.replaceChildren();
+      if (source.peers) {
+        try {
+          const peerRes = await source.peers({});
+          const lines = formatPeers(peerRes.peers);
+          peersBox.textContent = lines.length ? 'Live presence & claims: ' + lines.join(' | ') : '';
+        } catch (_) {}
+      }
       for (const run of runs.filter((r) => r.active)) {
         const row = el(doc, 'div', { class: 'squad-run' }, [
           el(doc, 'strong', { text: run.id }),
@@ -107,21 +177,37 @@
     return { panel, refresh };
   }
 
-  const api = { controlRuns, rpcCommandSource, summaryText, mountControls };
+  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, mountControls };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
+  const deepLink = parseDeepLink(root.location.search);
   const params = new URLSearchParams(root.location.search);
-  const sourceMode = params.get('archive') === '1' ? 'archive' : 'live';
+  const sourceMode = deepLink.archive ? 'archive' : 'live';
 
   function startControls() {
-    if (sourceMode === 'archive') return;   // an archive is read only
-    if (!root.S0Commands || typeof root.document.createElement !== 'function') return;   // no controls where the shell has no command code or no DOM
-    const source = rpcCommandSource(root.S0Session.fetch);
+    if (typeof root.document.createElement !== 'function') return;
+    const source = rpcCommandSource(root.S0Session.fetch, { source: sourceMode });
+    if (deepLink.key && source.resolve) {
+      source.resolve(deepLink.key, deepLink.layer).catch(() => {});
+    }
+    if (sourceMode === 'archive') {
+      const badge = el(root.document, 'p', { id: 'squad-archive-banner', role: 'status', text: 'Archive mode (read-only)' });
+      root.document.body.append(badge);
+      return;   // an archive is read only: no controls, no local presence
+    }
+    if (!root.S0Commands) return;   // no controls where the shell has no command code
+    const sessionId = 'browser-' + root.S0Commands.requestName().slice(0, 12);
+    const publishPresence = () => {
+      const cur = parseDeepLink(root.location.search);
+      source.presence({ session: sessionId, actor: 'person/local', document: cur.doc || '_global', path: cur.page || 'sub0squad/runs' }).catch(() => {});
+    };
+    publishPresence();
+    root.setInterval(() => { if (!root.document.hidden) publishPresence(); }, 15000);
     const status = async () => {
       const response = await root.S0Session.fetch('/rpc', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ schema: SCHEMA, op: 'state', name: 'runs', id: 'controls' }),
+        body: JSON.stringify({ schema: SCHEMA, op: 'state', name: 'runs', id: 'controls', source: sourceMode }),
       });
       return (await response.json()).status;
     };

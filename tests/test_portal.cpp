@@ -10,6 +10,7 @@
 #include "sub0platform/net.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
+#include "sub0canvas/claims.hpp"
 #include "sub0squad/orchestration_layer.hpp"
 #include "sub0squad/run_store.hpp"
 
@@ -272,6 +273,50 @@ int main(int argc, char** argv)
                   done.size() == 3 && done[2] == R"(start||{"text":"build a calculator","agent":"mock"})");
             const std::string rtoken = jsonField(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p7","command":"run.cancel","requestId":"n7","request":{"workflow":"w-refuse"}})"), "confirmation");
             CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r7","requestId":"n7","confirmation":")" + rtoken + R"("})"), "\"code\":\"refused\""));
+
+            // F3 scoping preview (`scope` op).
+            const std::string scoped = rpc(R"({"schema":"canvas-event-provider-1","op":"scope","id":"sc1","text":"build a scientific calculator in C++"})");
+            CHECK(contains(scoped, "\"ok\":true") && contains(scoped, "\"op\":\"scope\"") && contains(scoped, "\"triage\":{") && contains(scoped, "\"projectType\":"));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"scope","id":"sc2","text":""})"), "\"code\":\"bad-request\""));
+
+            // F4 live presence (`presence@1`) & active write claims (`peers` op).
+            {
+                RunStoreWriter claimWriter(RunStoreWriter::segmentPath(storeDir, "worker-1"), "w-000001", "worker-1");
+                sub0canvas::ClaimRequest creq;
+                creq.kind = sub0canvas::TargetKind::region;
+                creq.target = "page#calc";
+                creq.path = "page";
+                creq.mode = "write";
+                creq.ttl = 120;
+                auto claimed = sub0canvas::takeClaim(claimWriter.store(), sub0canvas::ClaimPolicy::standard(), claimWriter.writer(), creq, 1000);
+                CHECK(claimed.has_value());
+            }
+            const std::string pPub = rpc(R"({"schema":"canvas-event-provider-1","op":"presence","id":"pr1","session":"s-reader-1","actor":"person/alice","document":"w-000001","path":"src/calc.cpp","from":10,"to":20,"ttl":30,"now":1010})");
+            CHECK(contains(pPub, "\"ok\":true") && contains(pPub, "\"kind\":\"presence@1\"") && contains(pPub, "\"expires\":1040"));
+            const std::string peers = rpc(R"({"schema":"canvas-event-provider-1","op":"peers","id":"pe1","session":"s-reader-2","document":"w-000001","now":1020})");
+            CHECK(contains(peers, "\"ok\":true") && contains(peers, "\"actor\":\"person/alice\"") && contains(peers, "\"source\":\"presence\"") &&
+                  contains(peers, "\"actor\":\"worker-1\"") && contains(peers, "\"source\":\"claim\"") && contains(peers, "\"target\":\"page#calc\""));
+            // Withdraw presence and confirm it disappears.
+            const std::string pWd = rpc(R"({"schema":"canvas-event-provider-1","op":"presence","id":"pr2","session":"s-reader-1","document":"w-000001","path":"","now":1021})");
+            CHECK(contains(pWd, "\"withdrawn\":true"));
+            const std::string peersAfter = rpc(R"({"schema":"canvas-event-provider-1","op":"peers","id":"pe2","session":"s-reader-2","document":"w-000001","now":1022})");
+            CHECK(!contains(peersAfter, "person/alice") && contains(peersAfter, "worker-1"));
+
+            // F5 cross-layer deep links (`resolve` op) and read-only archive mode (`source: "archive"`).
+            const std::string resolved = rpc(R"({"schema":"canvas-event-provider-1","op":"resolve","id":"rs1","key":"call/a/a1/t0"})");
+            CHECK(contains(resolved, "\"ok\":true") && contains(resolved, "\"layer\":\"control\"") && contains(resolved, "\"page\":\"sub0squad/workers\"") &&
+                  contains(resolved, "\"route\":\"?page=sub0squad/workers&layer=control&key=call/a/a1/t0\""));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"resolve","id":"rs2","key":"no-such-key"})"), "\"code\":\"not-found\""));
+
+            const std::string archCmds = rpc(R"({"schema":"canvas-event-provider-1","op":"commands","id":"a1","source":"archive"})");
+            CHECK(contains(archCmds, "\"available\":false"));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"a2","source":"archive","command":"run.cancel","requestId":"an1","request":{"workflow":"w-000001"}})"), "\"code\":\"not-offered\""));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"presence","id":"a3","source":"archive","session":"s1","path":"a.cpp"})"), "\"code\":\"not-offered\""));
+            CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"live","id":"a4","source":"archive","key":"call/a/a1/t0"})"), "\"code\":\"not-found\""));
+            const std::string archManifest = rpc(R"({"schema":"canvas-event-provider-1","op":"manifest","id":"a5","source":"archive"})");
+            CHECK(contains(archManifest, "\"ok\":true") && contains(archManifest, "\"feeds\":[]"));
+            const std::string archTr = rpc(R"({"schema":"canvas-event-provider-1","op":"transcript","id":"a6","source":"archive","key":"call/a/a1/t0","offsets":{"thinking":0,"answer":0}})");
+            CHECK(contains(archTr, "\"ok\":true") && contains(archTr, ansText));
         }
 
         removeTree(sb);
