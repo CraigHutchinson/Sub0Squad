@@ -1,0 +1,480 @@
+#include "sub0squad/run_store.hpp"
+
+#include "json_util.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0platform/file.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <format>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <sstream>
+
+namespace sub0squad {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string isoUtcNow()
+{
+    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    const auto days = std::chrono::floor<std::chrono::days>(now);
+    const std::chrono::year_month_day ymd{days};
+    const std::chrono::hh_mm_ss hms{now - days};
+    return std::format("{:04d}-{:02d}-{:02d}T{:02d}:{:02d}:{:02d}Z",
+                       static_cast<int>(ymd.year()), static_cast<unsigned>(ymd.month()), static_cast<unsigned>(ymd.day()),
+                       hms.hours().count(), hms.minutes().count(), hms.seconds().count());
+}
+
+bool isHex40(std::string_view id)
+{
+    if (id.size() != 40) return false;
+    return std::ranges::all_of(id, [](unsigned char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+}
+
+/// Reads valid `canvas-events-1` events from `file`. Discards a torn final line if it fails to parse.
+/// `rewroteTruncated` is set when the file ended with a torn final line (or lacked a header) and needs rewrite before append.
+std::vector<sub0canvas::Event> readSegmentFile(const fs::path& file, bool& hasHeader, bool& hadTornTail)
+{
+    hasHeader = false;
+    hadTornTail = false;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return {};
+    std::vector<std::string> rawLines;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty()) rawLines.push_back(std::move(line));
+    }
+    if (rawLines.empty()) return {};
+    std::size_t start = 0;
+    if (rawLines.front().contains("\"canvas-events-1\"")) {
+        hasHeader = true;
+        start = 1;
+    }
+    std::vector<sub0canvas::Event> events;
+    for (std::size_t i = start; i < rawLines.size(); ++i) {
+        if (auto ev = sub0canvas::parseEvent(rawLines[i])) {
+            events.push_back(std::move(*ev));
+        } else if (i + 1 == rawLines.size()) {
+            hadTornTail = true;
+        }
+    }
+    return events;
+}
+
+class SegmentLog final : public sub0canvas::Log
+{
+public:
+    SegmentLog(const fs::path& path, const std::string& document, const std::string& producer, bool truncateRewrite,
+               const std::vector<sub0canvas::Event>& existing)
+    {
+        for (const auto& e : existing) memory_.append(e);
+        if (path.empty()) return;
+        std::error_code ec;
+        fs::create_directories(path.parent_path(), ec);
+        if (truncateRewrite || !fs::exists(path, ec) || fs::file_size(path, ec) == 0) {
+            out_.open(path, std::ios::binary | std::ios::trunc);
+            if (out_) {
+                out_ << sub0canvas::eventsHeaderLine(document, {{"sub0squad", producer}}) << '\n';
+                for (const auto& e : existing) out_ << sub0canvas::eventJson(e) << '\n';
+                out_.flush();
+            }
+        } else {
+            out_.open(path, std::ios::binary | std::ios::app);
+        }
+    }
+
+    void append(const sub0canvas::Event& e) override
+    {
+        memory_.append(e);
+        if (out_) {
+            out_ << sub0canvas::eventJson(e) << '\n';
+            out_.flush();
+        }
+    }
+
+    [[nodiscard]] std::vector<sub0canvas::Event> since(std::uint64_t from) const override { return memory_.since(from); }
+    [[nodiscard]] std::uint64_t size() const override { return memory_.size(); }
+
+private:
+    sub0canvas::MemoryLog memory_;
+    std::ofstream out_;
+};
+
+std::string safeFeedFileBase(std::string_view key)
+{
+    std::string out;
+    out.reserve(key.size() + 2);
+    for (unsigned char c : key) {
+        if (c >= 'a' && c <= 'z') out.push_back(static_cast<char>(c));
+        else if (c >= 'A' && c <= 'Z') out.push_back(static_cast<char>(c - 'A' + 'a'));
+        else if ((c >= '0' && c <= '9') || c == '_' || c == '-') out.push_back(static_cast<char>(c));
+        else out.push_back('-');
+    }
+    if (out.empty() || out.front() == '-' || out.front() == '_') out.insert(out.begin(), 'f');
+    return out;
+}
+
+struct FeedState
+{
+    std::string key, label, subject, phase = "waiting";
+    std::string thinkingFile, answerFile;
+    long used = 0;
+    int limit = 0;
+    bool hasRecord = false;
+    std::string recordDoc, recordLayer, recordKey;
+};
+
+std::mutex& feedsMutex()
+{
+    static std::mutex m;
+    return m;
+}
+
+void writeFeedEntry(const fs::path& feedsDir, const FeedState& mine)
+{
+    const fs::path indexFile = feedsDir / "feeds.json";
+    std::lock_guard<std::mutex> lock(feedsMutex());
+    std::error_code ec;
+    fs::create_directories(feedsDir, ec);
+    std::vector<FeedState> all;
+    const std::string existing = sub0platform::readFileText(indexFile);
+    if (!existing.empty()) {
+        try {
+            simdjson::ondemand::parser parser;
+            simdjson::padded_string padded{existing};
+            auto doc = parser.iterate(padded);
+            for (auto elem : doc.get_array()) {
+                FeedState fs;
+                for (auto f : elem.get_object()) {
+                    const std::string_view k = json::keyOf(f);
+                    auto v = f.value();
+                    if (k == "key") fs.key = json::toString(v);
+                    else if (k == "label") fs.label = json::toString(v);
+                    else if (k == "subject") fs.subject = json::toString(v);
+                    else if (k == "phase") fs.phase = json::toString(v);
+                    else if (k == "thinking") {
+                        for (auto tf : v.get_object())
+                            if (json::keyOf(tf) == "file") fs.thinkingFile = json::toString(tf.value());
+                    } else if (k == "answer") {
+                        for (auto af : v.get_object())
+                            if (json::keyOf(af) == "file") fs.answerFile = json::toString(af.value());
+                    } else if (k == "usage") {
+                        for (auto uf : v.get_object()) {
+                            const auto uk = json::keyOf(uf);
+                            if (uk == "used") fs.used = static_cast<long>(uf.value().get_int64());
+                            else if (uk == "limit") fs.limit = static_cast<int>(uf.value().get_int64());
+                        }
+                    } else if (k == "record") {
+                        fs.hasRecord = true;
+                        for (auto rf : v.get_object()) {
+                            const auto rk = json::keyOf(rf);
+                            if (rk == "document") fs.recordDoc = json::toString(rf.value());
+                            else if (rk == "layer") fs.recordLayer = json::toString(rf.value());
+                            else if (rk == "key") fs.recordKey = json::toString(rf.value());
+                        }
+                    }
+                }
+                if (!fs.key.empty() && fs.key != mine.key) all.push_back(std::move(fs));
+            }
+        } catch (const simdjson::simdjson_error&) {
+            all.clear();
+        }
+    }
+    all.push_back(mine);
+    json::Writer w;
+    w.beginArray();
+    for (const auto& entry : all) {
+        w.beginObject().kv("key", entry.key).kv("label", entry.label).kv("subject", entry.subject).kv("phase", entry.phase);
+        if (!entry.thinkingFile.empty()) w.key("thinking").beginObject().kv("file", entry.thinkingFile).kv("start", 0).endObject();
+        if (!entry.answerFile.empty()) w.key("answer").beginObject().kv("file", entry.answerFile).kv("start", 0).endObject();
+        if (entry.used > 0 || entry.limit > 0) w.key("usage").beginObject().kv("used", entry.used).kv("limit", entry.limit).endObject();
+        if (entry.hasRecord) {
+            w.key("record").beginObject().kv("document", entry.recordDoc).kv("layer", entry.recordLayer).kv("key", entry.recordKey).endObject();
+        }
+        w.endObject();
+    }
+    w.endArray();
+    (void)sub0platform::writeFileAtomic(indexFile, w.take() + "\n");
+}
+
+}  // namespace
+
+bool storeEnabled()
+{
+    const char* v = std::getenv("SUB0SQUAD_STORE");
+    return !v || std::string_view{v} != "0";
+}
+
+std::string safeSegmentName(std::string_view writer)
+{
+    std::string out;
+    out.reserve(writer.size());
+    for (unsigned char c : writer) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        out.push_back(ok ? static_cast<char>(c) : '_');
+    }
+    if (out.empty()) return "writer";
+    return out;
+}
+
+std::string storeBody(const fs::path& storeDir, std::string_view text)
+{
+    const std::string id = sub0canvas::contentId(text);
+    const fs::path dir = storeDir / ".bodies";
+    const fs::path dst = dir / id;
+    std::error_code ec;
+    if (fs::is_regular_file(dst, ec)) return id;
+    fs::create_directories(dir, ec);
+    if (ec) return {};
+    if (!sub0platform::writeFileAtomic(dst, text)) return {};
+    return id;
+}
+
+std::optional<std::string> readBody(const fs::path& storeDir, std::string_view textId)
+{
+    if (!isHex40(textId)) return std::nullopt;
+    const fs::path p = storeDir / ".bodies" / std::string{textId};
+    std::error_code ec;
+    if (!fs::is_regular_file(p, ec)) return std::nullopt;
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    std::string body = ss.str();
+    if (sub0canvas::contentId(body) != textId) return std::nullopt;
+    return body;
+}
+
+void archiveExistingFile(const fs::path& path, std::string_view prefix)
+{
+    std::error_code ec;
+    if (!fs::exists(path, ec)) return;
+    const std::string ext = path.extension().string();
+    const fs::path parent = path.parent_path();
+    for (int n = 1;; ++n) {
+        const fs::path dst = parent / (std::string{prefix} + std::to_string(n) + ext);
+        if (!fs::exists(dst, ec)) {
+            fs::rename(path, dst, ec);
+            return;
+        }
+    }
+}
+
+sub0canvas::ReducerRegistry fullReducerRegistry()
+{
+    auto reg = sub0canvas::ReducerRegistry::core();
+    (void)sub0canvas::registerSubscriptionReducers(reg);
+    (void)sub0canvas::registerClaimReducers(reg, sub0canvas::ClaimPolicy::standard());
+    return reg;
+}
+
+struct RunStoreWriter::Impl
+{
+    std::unique_ptr<SegmentLog> log;
+    sub0canvas::Store store;
+
+    Impl(const fs::path& segmentPath, const std::string& document, const std::string& writerName, const std::string& writerNs)
+        : log(nullptr), store(makeOptions(segmentPath, document, writerName, writerNs))
+    {}
+
+    sub0canvas::StoreOptions makeOptions(const fs::path& segmentPath, const std::string& document, const std::string& writerName, const std::string& writerNs)
+    {
+        bool hasHeader = false, hadTornTail = false;
+        std::vector<sub0canvas::Event> existing;
+        if (!segmentPath.empty()) existing = readSegmentFile(segmentPath, hasHeader, hadTornTail);
+        log = std::make_unique<SegmentLog>(segmentPath, document, writerName, hadTornTail || (!existing.empty() && !hasHeader), existing);
+        sub0canvas::StoreOptions opts;
+        opts.writer = {writerNs, writerName};
+        opts.registry = fullReducerRegistry();
+        opts.sink = log.get();
+        opts.clock = isoUtcNow;
+        return opts;
+    }
+
+    void replayExisting()
+    {
+        if (log && log->size() > 0) store.replay(*log, 0);
+    }
+};
+
+RunStoreWriter::RunStoreWriter(const fs::path& segmentPath, std::string document, std::string writerName, std::string writerNs)
+    : impl_(std::make_unique<Impl>(segmentPath, document, writerName, writerNs))
+{
+    impl_->replayExisting();
+}
+
+RunStoreWriter::~RunStoreWriter() = default;
+RunStoreWriter::RunStoreWriter(RunStoreWriter&&) noexcept = default;
+RunStoreWriter& RunStoreWriter::operator=(RunStoreWriter&&) noexcept = default;
+
+fs::path RunStoreWriter::segmentPath(const fs::path& storeDir, std::string_view writerName)
+{
+    return storeDir / "segments" / (safeSegmentName(writerName) + ".ndjson");
+}
+
+sub0canvas::Store& RunStoreWriter::store() { return impl_->store; }
+const sub0canvas::Store& RunStoreWriter::store() const { return impl_->store; }
+const sub0canvas::WriterId& RunStoreWriter::writer() const { return impl_->store.writer(); }
+
+std::expected<sub0canvas::PutOutcome, std::string> RunStoreWriter::putItem(const std::string& layer, const std::string& source,
+                                                                           const sub0canvas::ItemInput& item)
+{
+    return impl_->store.putItem(layer, source, item);
+}
+
+sub0canvas::PutResult RunStoreWriter::putLayer(const std::string& layer, const std::string& source,
+                                               const std::vector<sub0canvas::ItemInput>& items)
+{
+    return impl_->store.putLayer(layer, source, items);
+}
+
+sub0canvas::PutResult RunStoreWriter::putLayer(const std::string& layer, const std::string& source,
+                                               const std::vector<sub0canvas::LayerItem>& items)
+{
+    return impl_->store.putLayer(layer, source, items);
+}
+
+std::expected<bool, std::string> RunStoreWriter::setState(const std::string& key, sub0canvas::ItemState state,
+                                                          const std::string& actor, const std::string& reason)
+{
+    return impl_->store.setState(key, state, actor, reason);
+}
+
+std::expected<bool, std::string> RunStoreWriter::link(const std::string& key, const std::string& kind,
+                                                      const std::string& target, const std::string& actor)
+{
+    return impl_->store.link(key, kind, target, actor);
+}
+
+std::expected<void, std::string> RunStoreWriter::emitActivity(const sub0canvas::ActivityTouch& touch)
+{
+    auto ev = sub0canvas::makeActivityEvent(impl_->store.writer(), impl_->store.head() + 1, isoUtcNow(), touch);
+    if (!ev) return std::unexpected(ev.error());
+    (void)impl_->store.append(*ev);
+    return {};
+}
+
+struct LiveFeedWriter::Impl
+{
+    fs::path feedsDir;
+    FeedState state;
+    std::ofstream thinkingOut, answerOut;
+    bool finished = false;
+    std::mutex mu;
+
+    Impl(const fs::path& storeDir, std::string key, std::string label, std::string subject, int tokenLimit)
+        : feedsDir(storeDir / "feeds")
+    {
+        const std::string base = safeFeedFileBase(key);
+        state.key = std::move(key);
+        state.label = std::move(label);
+        state.subject = std::move(subject);
+        state.phase = "waiting";
+        state.thinkingFile = base + "-thinking";
+        state.answerFile = base + "-answer";
+        state.limit = tokenLimit;
+        std::error_code ec;
+        fs::create_directories(feedsDir, ec);
+        thinkingOut.open(feedsDir / state.thinkingFile, std::ios::binary | std::ios::trunc);
+        answerOut.open(feedsDir / state.answerFile, std::ios::binary | std::ios::trunc);
+        writeFeedEntry(feedsDir, state);
+    }
+
+    ~Impl()
+    {
+        if (!finished) finish({}, {}, {}, 0);
+    }
+
+    void append(std::string_view content, std::string_view reasoning)
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        bool phaseChanged = false;
+        if (!reasoning.empty()) {
+            if (thinkingOut) { thinkingOut.write(reasoning.data(), static_cast<std::streamsize>(reasoning.size())); thinkingOut.flush(); }
+            if (state.phase == "waiting") { state.phase = "thinking"; phaseChanged = true; }
+        }
+        if (!content.empty()) {
+            if (answerOut) { answerOut.write(content.data(), static_cast<std::streamsize>(content.size())); answerOut.flush(); }
+            if (state.phase != "answering") { state.phase = "answering"; phaseChanged = true; }
+        }
+        if (phaseChanged) writeFeedEntry(feedsDir, state);
+    }
+
+    void finish(const std::string& document, const std::string& layer, const std::string& recordKey, long tokensUsed)
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        if (finished) return;
+        finished = true;
+        if (thinkingOut) thinkingOut.close();
+        if (answerOut) answerOut.close();
+        state.phase = "ended";
+        if (tokensUsed > 0) state.used = tokensUsed;
+        if (!document.empty() && !layer.empty() && !recordKey.empty()) {
+            state.hasRecord = true;
+            state.recordDoc = document;
+            state.recordLayer = layer;
+            state.recordKey = recordKey;
+        }
+        writeFeedEntry(feedsDir, state);
+    }
+};
+
+LiveFeedWriter::LiveFeedWriter(const fs::path& storeDir, std::string key, std::string label, std::string subject, int tokenLimit)
+    : impl_(std::make_shared<Impl>(storeDir, std::move(key), std::move(label), std::move(subject), tokenLimit))
+{}
+
+LiveFeedWriter::~LiveFeedWriter() = default;
+LiveFeedWriter::LiveFeedWriter(LiveFeedWriter&&) noexcept = default;
+LiveFeedWriter& LiveFeedWriter::operator=(LiveFeedWriter&&) noexcept = default;
+
+DeltaSink LiveFeedWriter::deltaSink()
+{
+    std::weak_ptr<Impl> weak = impl_;
+    return [weak](std::string_view content, std::string_view reasoning) {
+        if (auto p = weak.lock()) p->append(content, reasoning);
+    };
+}
+
+void LiveFeedWriter::finish(const std::string& document, const std::string& layer, const std::string& recordKey, long tokensUsed)
+{
+    if (impl_) impl_->finish(document, layer, recordKey, tokensUsed);
+}
+
+LoadedRunStore loadRunStore(const fs::path& storeDir)
+{
+    sub0canvas::StoreOptions opts;
+    opts.registry = fullReducerRegistry();
+    LoadedRunStore loaded{sub0canvas::Store(std::move(opts)), {}};
+    std::error_code ec;
+    if (!fs::is_directory(storeDir, ec)) return loaded;
+
+    std::vector<fs::path> files;
+    const fs::path orch = storeDir / "orchestration.ndjson";
+    if (fs::is_regular_file(orch, ec)) files.push_back(orch);
+    const fs::path segDir = storeDir / "segments";
+    if (fs::is_directory(segDir, ec)) {
+        std::vector<fs::path> segs;
+        for (const auto& e : fs::directory_iterator(segDir, ec))
+            if (e.is_regular_file(ec) && e.path().extension() == ".ndjson") segs.push_back(e.path());
+        std::sort(segs.begin(), segs.end());
+        files.insert(files.end(), segs.begin(), segs.end());
+    }
+    const fs::path legacyEvents = storeDir / "events.ndjson";
+    if (fs::is_regular_file(legacyEvents, ec)) files.push_back(legacyEvents);
+
+    for (const auto& f : files) {
+        bool hasHeader = false, hadTornTail = false;
+        auto batch = readSegmentFile(f, hasHeader, hadTornTail);
+        loaded.events.insert(loaded.events.end(), batch.begin(), batch.end());
+    }
+    loaded.store.merge(loaded.events);
+    return loaded;
+}
+
+}  // namespace sub0squad

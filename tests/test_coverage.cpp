@@ -2,6 +2,7 @@
 // unaccounted, and a run that has one in an attempt's store counts that attempt's calls as reached.
 #include "check.hpp"
 #include "sub0squad/coverage.hpp"
+#include "sub0squad/run_store.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -55,6 +56,27 @@ int main()
         const std::string ten = sub0squad::coverageText(sub0squad::coverageOf(root));
         CHECK(ten.find("reply-10.txt (no call record)") != std::string::npos && ten.find("reply-3.txt (no call record)") != std::string::npos);
         CHECK(ten.find("reply-2.txt (no call record)") == std::string::npos);
+    }
+    {   // Unified workflow store (`<wf>/store/segments/`): planner and attempt calls reached by control layer items.
+        const fs::path wf = root / "workflows/w-3";
+        put(wf / "planner/turn-1.txt", "p1");
+        put(wf / "items/x/attempt-1/reply-1.txt", "x1");
+        {
+            sub0squad::RunStoreWriter pw(sub0squad::RunStoreWriter::segmentPath(wf / "store", "planner"), "w-3", "planner");
+            sub0canvas::ItemInput in;
+            in.item = {"control", 0, "transcript", "planner", "ok", {}, "call/planner/a1/t1"};
+            CHECK(pw.putItem("control", "squad-agent", in).has_value());
+        }
+        {
+            sub0squad::RunStoreWriter iw(sub0squad::RunStoreWriter::segmentPath(wf / "store", "item-x-a1"), "w-3", "item-x-a1");
+            sub0canvas::ItemInput in;
+            in.item = {"control", 0, "transcript", "x", "ok", {}, "call/x/a1/t0"};
+            CHECK(iw.putItem("control", "squad-agent", in).has_value());
+        }
+        const auto unified = sub0squad::coverageOf(wf);
+        CHECK_EQ(unified.calls, 2);
+        CHECK_EQ(unified.reached, 2);
+        CHECK(unified.unaccounted.empty());
     }
     CHECK_EQ(sub0squad::coverageOf(root / "missing").calls, 0);
     fs::remove_all(root);

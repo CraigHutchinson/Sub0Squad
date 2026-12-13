@@ -2,6 +2,7 @@
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "agent_impl.hpp"
 
+#include "json_util.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/outline.hpp"
@@ -205,6 +206,143 @@ std::string answerProjectRead(const ReadRequest& request, const std::map<std::st
     ReadRequest asked = request;
     asked.path = path;
     return answer + answerRead(asked, file->second.text);
+}
+
+std::string formatMessagesForStore(const std::vector<ChatMessage>& messages)
+{
+    std::string out;
+    for (const auto& m : messages) {
+        out += "=== " + m.role + " ===\n" + m.content + "\n";
+    }
+    return out;
+}
+
+void recordTurnInStore(RunStoreWriter* writer, const fs::path& storeDir, const TurnRecord& tr)
+{
+    if (!writer) return;
+    const std::string keyBase = tr.section.empty()
+        ? "call/" + tr.part + "/a" + std::to_string(tr.attempt) + "/t" + std::to_string(tr.turn)
+        : "call/" + tr.part + "/a" + std::to_string(tr.attempt) + "/" + tr.section + "/t" + std::to_string(tr.turn);
+    const std::string promptId = tr.promptText.empty() ? std::string{} : storeBody(storeDir, tr.promptText);
+    const std::string thinkingId = tr.reply.reasoning.empty() ? std::string{} : storeBody(storeDir, tr.reply.reasoning);
+    const std::string answerId = storeBody(storeDir, tr.reply.content);
+    {
+        json::Writer w;
+        w.beginObject().kv("part", tr.part).kv("attempt", tr.attempt).kv("turn", tr.turn)
+            .kv("engine", tr.engine.name).kv("model", tr.engine.model).kv("seed", static_cast<std::int64_t>(tr.seed))
+            .kv("finish", tr.reply.finishReason).kv("status", tr.status)
+            .kv("tokensIn", static_cast<std::int64_t>(tr.reply.promptTokens))
+            .kv("tokensOut", static_cast<std::int64_t>(tr.reply.completionTokens))
+            .kv("cachedTokens", static_cast<std::int64_t>(tr.reply.cachedTokens))
+            .kv("promptMs", tr.reply.promptMs).kv("predictedMs", tr.reply.predictedMs);
+        if (!tr.section.empty()) w.kv("section", tr.section);
+        if (!tr.reason.empty()) w.kv("reason", tr.reason);
+        if (!promptId.empty()) w.kv("promptTextId", promptId);
+        if (!thinkingId.empty()) w.kv("thinkingTextId", thinkingId);
+        if (!answerId.empty()) w.kv("answerTextId", answerId);
+        w.endObject();
+
+        sub0canvas::ItemInput item;
+        item.item = {"control", 0, "transcript",
+                     tr.part + (tr.section.empty() ? "" : "/" + tr.section) + " a" + std::to_string(tr.attempt) +
+                         " turn " + std::to_string(tr.turn) + " (" + tr.reply.finishReason + ")",
+                     std::to_string(tr.reply.promptTokens) + " in / " + std::to_string(tr.reply.completionTokens) + " out",
+                     {}, keyBase};
+        item.data = w.take();
+        (void)writer->putItem("control", "squad-agent", item);
+    }
+    {
+        json::Writer bw;
+        bw.beginObject().kv("part", tr.part).kv("attempt", tr.attempt).kv("turn", tr.turn)
+            .kv("engine", tr.engine.name).kv("tokensIn", static_cast<std::int64_t>(tr.reply.promptTokens))
+            .kv("tokensOut", static_cast<std::int64_t>(tr.reply.completionTokens))
+            .kv("cachedTokens", static_cast<std::int64_t>(tr.reply.cachedTokens))
+            .kv("promptMs", tr.reply.promptMs).kv("predictedMs", tr.reply.predictedMs)
+            .kvBool("offMachine", tr.engine.leavesMachine());
+        if (!tr.section.empty()) bw.kv("section", tr.section);
+        bw.endObject();
+
+        sub0canvas::ItemInput bench;
+        bench.item = {"bench", 0, "turn-bench",
+                      tr.part + (tr.section.empty() ? "" : "/" + tr.section) + " t" + std::to_string(tr.turn),
+                      std::to_string(tr.reply.completionTokens) + " out, " + std::to_string(static_cast<long>(tr.reply.predictedMs)) + " ms",
+                      {}, "bench/" + keyBase};
+        bench.data = bw.take();
+        (void)writer->putItem("bench", "squad-agent", bench);
+    }
+    recordActivityTouch(writer, "agent", tr.part + (tr.section.empty() ? "" : "/" + tr.section), tr.actorRole,
+                        tr.part, tr.section, tr.attempt, keyBase, "shown", "served", "", "", 0, 0,
+                        tr.part, tr.reason);
+}
+
+void recordRefusalInStore(RunStoreWriter* writer, const fs::path& storeDir,
+                          const std::string& document, const std::string& part, const std::string& section,
+                          int attempt, int turn, const std::string& kind, const std::string& reason,
+                          const std::string& attemptedText, const std::string& path)
+{
+    (void)document;
+    if (!writer) return;
+    const std::string bodyId = attemptedText.empty() ? std::string{} : storeBody(storeDir, attemptedText);
+    const std::string key = "refusal/" + part + (section.empty() ? "" : "/" + section) +
+                            "/a" + std::to_string(attempt) + "/t" + std::to_string(turn) + "/" + kind;
+    json::Writer w;
+    w.beginObject().kv("part", part).kv("attempt", attempt).kv("turn", turn).kv("kind", kind).kv("reason", reason);
+    if (!section.empty()) w.kv("section", section);
+    if (!path.empty()) w.kv("path", path);
+    if (!bodyId.empty()) w.kv("attemptedTextId", bodyId);
+    w.endObject();
+
+    sub0canvas::ItemInput item;
+    item.item = {"control", 0, "refused-edit",
+                 part + (section.empty() ? "" : "/" + section) + ": " + kind,
+                 reason, {}, key};
+    if (!path.empty()) item.item.anchors.push_back({{}, path, 0, sub0canvas::Anchor::Confidence::none, 0, 0, 0});
+    item.data = w.take();
+    (void)writer->putItem("control", "squad-agent", item);
+    recordActivityTouch(writer, "harness", "squad-harness", "harness", part, section, attempt, key,
+                        "refused", "refused", path, "", 0, 0, path.empty() ? part : "", reason);
+}
+
+void recordActivityTouch(RunStoreWriter* writer, const std::string& actorKind, const std::string& actorId,
+                         const std::string& actorRole, const std::string& part, const std::string& section,
+                         int attempt, const std::string& callKey, const std::string& verb,
+                         const std::string& outcome, const std::string& targetPath,
+                         const std::string& revision, int from, int to,
+                         const std::string& targetItem, const std::string& reason)
+{
+    if (!writer || part.empty() || attempt < 1) return;
+    sub0canvas::ActivityTouch touch;
+    touch.actor = {actorKind, actorId, actorRole};
+    touch.conversation = {part, section, "", attempt};
+    touch.part = part;
+    touch.section = section;
+    touch.call = callKey;
+    touch.verb = verb;
+    touch.outcome = outcome;
+    touch.reason = reason;
+    touch.attempt = attempt;
+    sub0canvas::ActivityTarget target;
+    if (!targetPath.empty()) {
+        target.path = targetPath;
+        target.revision = revision;
+        if (from > 0 && to >= from) { target.from = from; target.to = to; }
+    } else if (!targetItem.empty()) {
+        target.item = targetItem;
+    } else {
+        target.item = part;
+    }
+    touch.targets.push_back(std::move(target));
+    (void)writer->emitActivity(touch);
+}
+
+DeltaSink combineDeltaSinks(DeltaSink a, DeltaSink b)
+{
+    if (!a) return b;
+    if (!b) return a;
+    return [fa = std::move(a), fb = std::move(b)](std::string_view content, std::string_view reasoning) {
+        fa(content, reasoning);
+        fb(content, reasoning);
+    };
 }
 
 }  // namespace sub0squad::agent

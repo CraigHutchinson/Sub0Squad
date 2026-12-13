@@ -1,0 +1,116 @@
+#include "check.hpp"
+#include "sub0squad/run_store.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0platform/proc.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace fs = std::filesystem;
+
+static std::string readAll(const fs::path& p)
+{
+    std::ifstream in(p, std::ios::binary);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+int main()
+{
+    const fs::path root = makeTempDir("run-store");
+    const fs::path storeDir = root / "store";
+
+    // 1. storeEnabled defaults to true and honours SUB0SQUAD_STORE=0.
+    CHECK(sub0squad::storeEnabled());
+    sub0platform::setEnvironment("SUB0SQUAD_STORE", "0");
+    CHECK(!sub0squad::storeEnabled());
+    sub0platform::setEnvironment("SUB0SQUAD_STORE", "1");
+    CHECK(sub0squad::storeEnabled());
+    sub0platform::setEnvironment("SUB0SQUAD_STORE", "");
+
+    // 2. Content-addressed body store round-trips and catches corruption.
+    const std::string bodyA = "hello run store\nline 2\n";
+    const std::string idA = sub0squad::storeBody(storeDir, bodyA);
+    CHECK_EQ(idA, sub0canvas::contentId(bodyA));
+    const auto gotA = sub0squad::readBody(storeDir, idA);
+    CHECK(gotA.has_value() && *gotA == bodyA);
+    CHECK(!sub0squad::readBody(storeDir, "not-a-sha").has_value());
+    {
+        std::ofstream corrupt(storeDir / ".bodies" / idA, std::ios::binary | std::ios::trunc);
+        corrupt << "tampered";
+    }
+    CHECK(!sub0squad::readBody(storeDir, idA).has_value());
+
+    // 3. Single-writer segments replay across reopen, discard torn final line, and merge deterministically.
+    const fs::path seg1 = sub0squad::RunStoreWriter::segmentPath(storeDir, "item/dev-a:1");
+    {
+        sub0squad::RunStoreWriter w(seg1, "w-1", "item-dev-a-1");
+        sub0canvas::ItemInput in;
+        in.item = {"control", 0, "transcript", "Turn 1", "ok", {}, "call/dev-a/1"};
+        in.data = "{\"turn\":1}";
+        CHECK(w.putItem("control", "squad-agent", in).has_value());
+        sub0canvas::ActivityTouch touch;
+        touch.actor = {"agent", "dev-a", "developer"};
+        touch.conversation = {"dev-a", "", "", 1};
+        touch.part = "dev-a";
+        touch.call = "call/dev-a/1";
+        touch.verb = "edit";
+        touch.outcome = "committed";
+        touch.attempt = 1;
+        sub0canvas::ActivityTarget target;
+        target.path = "src/calc.cpp";
+        target.revision = "r2";
+        target.from = 1;
+        target.to = 5;
+        touch.targets = {target};
+        CHECK(w.emitActivity(touch).has_value());
+    }
+    // Simulate a crash leaving a torn final line on seg1.
+    {
+        std::ofstream appendTorn(seg1, std::ios::binary | std::ios::app);
+        appendTorn << "{\"kind\":\"item.put@1\",\"torn\":";
+    }
+    {
+        sub0squad::RunStoreWriter w(seg1, "w-1", "item-dev-a-1");
+        CHECK_EQ(w.store().head(), static_cast<std::uint64_t>(2));
+        sub0canvas::ItemInput in;
+        in.item = {"bench", 0, "turn", "Turn 1 bench", "100 tok", {}, "bench/dev-a/1"};
+        in.data = "{\"tokensOut\":100}";
+        CHECK(w.putItem("bench", "squad-agent", in).has_value());
+        CHECK_EQ(w.store().head(), static_cast<std::uint64_t>(3));
+    }
+    {
+        sub0squad::RunStoreWriter orch(storeDir / "orchestration.ndjson", "w-1", "daemon");
+        sub0canvas::ItemInput node;
+        node.item = {"orchestration", 0, "running", "dev-a: impl", "status running", {}, "dev-a"};
+        CHECK(orch.putItem("orchestration", "squad-daemon", node).has_value());
+        CHECK(orch.link("dev-a", "partOf", "w-1", "daemon").has_value());
+    }
+
+    const auto loaded = sub0squad::loadRunStore(storeDir);
+    CHECK(loaded.store.item("call/dev-a/1") != nullptr);
+    CHECK(loaded.store.item("bench/dev-a/1") != nullptr);
+    CHECK(loaded.store.item("dev-a") != nullptr);
+    CHECK_EQ(loaded.events.size(), static_cast<std::size_t>(5));
+
+    // 4. LiveFeedWriter creates feeds.json and channel files, transitions phase, and closes with record.
+    {
+        sub0squad::LiveFeedWriter feed(storeDir, "call/dev-a/1", "dev-a turn 1", "control/call/dev-a/1", 3000);
+        auto sink = feed.deltaSink();
+        sink("", "thinking step 1");
+        CHECK(readAll(storeDir / "feeds" / "feeds.json").contains("\"phase\":\"thinking\""));
+        sink("answer body", "");
+        CHECK(readAll(storeDir / "feeds" / "feeds.json").contains("\"phase\":\"answering\""));
+        feed.finish("w-1", "control", "call/dev-a/1", 42);
+        const std::string idx = readAll(storeDir / "feeds" / "feeds.json");
+        CHECK(idx.contains("\"phase\":\"ended\"") && idx.contains("\"used\":42") && idx.contains("\"limit\":3000"));
+        CHECK(readAll(storeDir / "feeds" / "call-dev-a-1-thinking") == "thinking step 1");
+        CHECK(readAll(storeDir / "feeds" / "call-dev-a-1-answer") == "answer body");
+    }
+
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    return finish();
+}

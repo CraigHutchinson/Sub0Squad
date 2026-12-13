@@ -60,6 +60,22 @@ inline void logf(const char* fmt, ...)
     va_end(ap);
 }
 
+inline std::map<std::string, std::string> currentSquadSwitches()
+{
+    std::map<std::string, std::string> out;
+#ifdef _WIN32
+    for (char** v = _environ; v && *v; ++v) {
+#else
+    for (char** v = environ; v && *v; ++v) {
+#endif
+        const std::string_view entry{*v};
+        const auto eq = entry.find('=');
+        if (eq != std::string_view::npos && entry.starts_with("SUB0SQUAD_"))
+            out.emplace(std::string{entry.substr(0, eq)}, std::string{entry.substr(eq + 1)});
+    }
+    return out;
+}
+
 inline std::string errorReply(std::string_view message)
 {
     json::Writer w;

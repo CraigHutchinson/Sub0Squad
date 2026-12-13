@@ -182,6 +182,14 @@ int runLlmAgent(const std::vector<std::string>& args)
     writeFile(attemptDir / "prompt.txt", "SYSTEM:\n" + system + "\nUSER:\n" + userFinal);
     std::set<std::string> allowed(item->files.begin(), item->files.end());
 
+    const fs::path storeDir = dir / "store";
+    const std::string docName = dir.filename().string();
+    std::unique_ptr<RunStoreWriter> runStore;
+    if (storeEnabled()) {
+        const std::string writerName = "item-" + itemId + "-a" + std::to_string(attempt);
+        runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
+    }
+
     // The agent checks its own work: write the files, run the item's tests (the same gate, without publishing), and on failure continue the
     // SAME conversation with the failure excerpt, up to `repairTurns` more times. Only then is it done.
     std::vector<ChatMessage> convo = {{"system", system}, {"user", userFinal}};
@@ -221,17 +229,30 @@ int runLlmAgent(const std::vector<std::string>& args)
         // The turn streams: what the model has written so far is in live.txt (the portal appends it to the transcript) until the turn ends.
         const fs::path livePath = attemptDir / "live.txt";
         const DeltaSink liveSink = agent::liveReplySink(livePath, "(turn " + std::to_string(turn) + " sent; waiting for the first token)");
+        const std::string callKey = "call/" + itemId + "/a" + std::to_string(attempt) + "/t" + std::to_string(turn);
+        std::unique_ptr<LiveFeedWriter> feed;
+        if (runStore)
+            feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, itemId + " a" + std::to_string(attempt) + " t" + std::to_string(turn),
+                                                    "control/" + callKey, maxTokens);
+        const DeltaSink combinedSink = combineDeltaSinks(liveSink, feed ? feed->deltaSink() : DeltaSink{});
         // Early abort (row 34): the reply is judged while it streams and cancelled when it is going wrong in a known way (twice at most per attempt).
         Runaway runaway;
         const StreamGuard guard = [&](const std::string& soFar) { runaway = detectRunaway(partialReply + soFar, currentFiles); return static_cast<bool>(runaway); };
-        auto reply = chatCompleteMessages(turnEngine, convo, maxTokens, timeoutSec, liveSink, aborts < 2 ? guard : StreamGuard{});
+        auto reply = chatCompleteMessages(turnEngine, convo, maxTokens, timeoutSec, combinedSink, aborts < 2 ? guard : StreamGuard{});
         { std::error_code lec; fs::remove(livePath, lec); }
         if (!reply) {
+            if (feed) feed->finish(docName, "control", callKey, 0);
+            recordActivityTouch(runStore.get(), "agent", itemId, item->persona, itemId, "", attempt, callKey,
+                                "shown", "refused", "", "", 0, 0, itemId, reply.error());
             traceVerdict(tracePath, turn, "the engine call failed: " + reply.error());
             std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
             if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", "engine", "the engine call of turn " + std::to_string(turn) + " failed: " + reply.error()); return 2; }
             break;  // keep the files of the earlier turn
         }
+        if (feed) feed->finish(docName, "control", callKey, reply->promptTokens + reply->completionTokens);
+        recordTurnInStore(runStore.get(), storeDir,
+                          {docName, itemId, "", "", item->persona, attempt, turn, turnEngine, turnEngine.seed,
+                           formatMessagesForStore(convo), *reply, reply->finishReason, ""});
         ++turns;
         traceReply(tracePath, turn, *reply);
         writeFile(attemptDir / ("reply-" + std::to_string(turn) + ".txt"), reply->content);
@@ -305,6 +326,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             for (const auto& [path, text] : currentFiles) draft.addFile(path, text);
             const auto applied = applyReply(draft, replyBlocks, {allowed, itemId, false});
             if (!applied) {
+                recordRefusalInStore(runStore.get(), storeDir, docName, itemId, "", attempt, turn, "apply-failed", applied.error(), reply->content);
                 traceVerdict(tracePath, turn, "the reply could not be applied: " + applied.error());
                 std::printf("turn %d: reply rejected: %s\n", turn, applied.error().c_str());
                 if (turn == turnLimit) break;
@@ -327,6 +349,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         std::printf("turn %d, engine %s: %ld prompt tokens (system %ld, card %ld, feedback %ld), %ld completion tokens, finish=%s, %zu file(s), %zu rejected chars\n",
                     turn, engine->name.c_str(), reply->promptTokens, tSystem, tCard, tFeedback, reply->completionTokens, reply->finishReason.c_str(), files.size(), lastRejected);
         if (files.empty()) {
+            recordRefusalInStore(runStore.get(), storeDir, docName, itemId, "", attempt, turn, "empty-files", "no usable files in reply", reply->content);
             traceVerdict(tracePath, turn, "no usable files in the reply (finish " + reply->finishReason + ")");
             if (turn == turnLimit) break;
             continueWith(reply->content, reply->finishReason == "length", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. " + kFileSyntax);
@@ -345,6 +368,10 @@ int runLlmAgent(const std::vector<std::string>& args)
         fs::remove_all(out, ec);
         fs::create_directories(out, ec);
         for (const auto& [path, text] : files) if (!writeFile(out / path, text)) { std::fprintf(stderr, "llm-agent: cannot write %s\n", path.c_str()); return 1; }
+        for (const auto& [path, text] : files)
+            recordActivityTouch(runStore.get(), "agent", itemId, item->persona, itemId, "", attempt,
+                                "call/" + itemId + "/a" + std::to_string(attempt) + "/t" + std::to_string(turn),
+                                "edit", "committed", path);
         haveFiles = true;
         currentFiles = files;
         const Harness* hs = findHarness(plan->harness);

@@ -10,6 +10,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_lint.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/harness_common.hpp"
 
@@ -281,6 +282,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
     }
     auto engine = EngineProfile::parse(arg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-planner: %s\n", engine.error().c_str()); return 64; }
+    const fs::path storeDir = dir / "store";
+    const std::string docName = dir.filename().string();
+    std::unique_ptr<RunStoreWriter> runStore;
+    if (storeEnabled()) runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "planner"), docName, "planner");
+    int callSeq = 0;
     // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
     // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
     int freeReads = 0, readsThisTurn = 0;
@@ -305,8 +311,15 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const int configured = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
         const int available = capacity ? std::min(configured, capacity->total) : configured;
         const std::vector<ChatMessage> proseMessages = {{"system", prosePlannerPrompt(std::max(1, available))}, {"user", user + "\nWrite the plan in prose."}};
-        auto lead = chatCompleteMessages(*engine, proseMessages, budgetFor(0, proseMessages), std::min(timeoutSec, wallSec), {});
+        const int proseBudget = budgetFor(0, proseMessages);
+        std::unique_ptr<LiveFeedWriter> proseFeed;
+        if (runStore) proseFeed = std::make_unique<LiveFeedWriter>(storeDir, "call/planner/a1/prose/t0", "planner prose", "control/call/planner/a1/prose/t0", proseBudget);
+        auto lead = chatCompleteMessages(*engine, proseMessages, proseBudget, std::min(timeoutSec, wallSec), proseFeed ? proseFeed->deltaSink() : DeltaSink{});
+        if (proseFeed) proseFeed->finish(docName, "control", "call/planner/a1/prose/t0", lead ? lead->promptTokens + lead->completionTokens : 0);
         if (!lead) { std::fprintf(stderr, "llm-planner: the prose step failed: %s\n", lead.error().c_str()); return 2; }
+        agent::recordTurnInStore(runStore.get(), storeDir,
+                                 {docName, "planner", "prose", "", "planner", 1, 0, *engine, engine->seed,
+                                  agent::formatMessagesForStore(proseMessages), *lead, lead->finishReason, ""});
         prose = lead->content;
         writeFile(dir / "planner" / "prose.md", prose + "\n");
         if (prose.size() < 200) { std::fprintf(stderr, "llm-planner: the prose plan is too short (%zu characters)\n", prose.size()); return 1; }
@@ -417,9 +430,21 @@ int runLlmPlanner(const std::vector<std::string>& args)
         std::error_code ec;
         fs::create_directories(live.parent_path(), ec);
         writeFile(dir / "planner" / "conversation.md", conversation);   // as it stands before the call: a watcher reads the reply under it
-        auto reply = chatCompleteMessages(*engine, messages, budgetFor(turn, messages), std::min(timeoutSec, left), agent::liveReplySink(live, "(turn " + std::to_string(turn) + " sent; waiting for the first token)"));
+        const int turnBudget = budgetFor(turn, messages);
+        const int callId = ++callSeq;
+        const std::string callKey = "call/planner/a1/t" + std::to_string(callId);
+        std::unique_ptr<LiveFeedWriter> feed;
+        if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "planner turn " + std::to_string(turn), "control/" + callKey, turnBudget);
+        const DeltaSink combinedSink = agent::combineDeltaSinks(
+            agent::liveReplySink(live, "(turn " + std::to_string(turn) + " sent; waiting for the first token)"),
+            feed ? feed->deltaSink() : DeltaSink{});
+        auto reply = chatCompleteMessages(*engine, messages, turnBudget, std::min(timeoutSec, left), combinedSink);
         fs::remove(live, ec);
+        if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
         if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
+        agent::recordTurnInStore(runStore.get(), storeDir,
+                                 {docName, "planner", "", "", "planner", 1, callId, *engine, engine->seed,
+                                  agent::formatMessagesForStore(messages), *reply, reply->finishReason, ""});
         promptTokens += reply->promptTokens; completionTokens += reply->completionTokens;
         const std::vector<ReadRequest> asked = haveDocument ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
@@ -551,6 +576,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (!onlyReads && !asked.empty()) answerReads(doc);   // reads sent beside edits: answered from the document as it now is
         // The document is kept on disk, every turn: the planner can be resumed from it, and a reader sees what each repair changed.
         for (const auto& [path, text] : doc) writeFile(dir / "planner" / "doc" / ("turn-" + std::to_string(turn)) / path, text);
+        if (!problems.empty()) {
+            std::string joined;
+            for (const auto& p : problems) joined += (joined.empty() ? "" : "; ") + p;
+            agent::recordRefusalInStore(runStore.get(), storeDir, docName, "planner", "", 1, callId, "plan-refused", joined, reply->content);
+        }
         lastProblems = problems;
         kindByTurn.push_back(edited ? "edit" : json.empty() ? "unreadable" : "plan");
         problemsByTurn.push_back(problems);

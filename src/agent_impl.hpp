@@ -7,6 +7,7 @@
 #include "sub0squad/harness.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/run_store.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -84,5 +85,30 @@ void persistCanvas(const Canvas& canvas, const std::filesystem::path& attemptDir
 [[nodiscard]] std::string canvasSystemBlock(const std::string& persona, const std::string& brief, const std::string& stance = "baseline");
 /// A seed derived from the run's base seed and a label (item, attempt, turn), so retries differ and a rerun replays; -1 stays -1.
 [[nodiscard]] long long turnSeed(long long base, const std::string& label);
+
+/// One model turn recorded into the unified run store (`control` transcript + `bench` metrics + `activity.touch@1`).
+struct TurnRecord
+{
+    std::string document, part, section, session, actorRole = "agent";
+    int attempt = 1, turn = 0;
+    EngineProfile engine;
+    long long seed = -1;
+    std::string promptText;
+    ChatResult reply;
+    std::string status = "ok", reason;
+};
+void recordTurnInStore(RunStoreWriter* writer, const std::filesystem::path& storeDir, const TurnRecord& tr);
+void recordRefusalInStore(RunStoreWriter* writer, const std::filesystem::path& storeDir,
+                          const std::string& document, const std::string& part, const std::string& section,
+                          int attempt, int turn, const std::string& kind, const std::string& reason,
+                          const std::string& attemptedText, const std::string& path = {});
+void recordActivityTouch(RunStoreWriter* writer, const std::string& actorKind, const std::string& actorId,
+                         const std::string& actorRole, const std::string& part, const std::string& section,
+                         int attempt, const std::string& callKey, const std::string& verb,
+                         const std::string& outcome, const std::string& targetPath = {},
+                         const std::string& revision = {}, int from = 0, int to = 0,
+                         const std::string& targetItem = {}, const std::string& reason = {});
+[[nodiscard]] DeltaSink combineDeltaSinks(DeltaSink a, DeltaSink b);
+[[nodiscard]] std::string formatMessagesForStore(const std::vector<ChatMessage>& messages);
 
 }  // namespace sub0squad::agent

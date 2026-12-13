@@ -1,11 +1,14 @@
 #include "sub0squad/harness_common.hpp"
 
+#include "json_util.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0squad/attempt_failure.hpp"
 
 #include "sub0squad/contract.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/mends.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0platform/process.hpp"
 #include "sub0platform/file.hpp"
 
@@ -91,14 +94,77 @@ std::string slurp(const fs::path& p) { return sub0platform::readFileText(p); }
 bool writeFile(const fs::path& p, const std::string& text) { return sub0platform::writeFile(p, text).has_value(); }
 
 
+namespace {
+
+struct GateRunContext
+{
+    RunStoreWriter* writer = nullptr;
+    fs::path storeDir;
+    std::string itemId;
+    int attempt = 0;
+    int seq = 0;
+    bool precheck = false;
+};
+
+thread_local GateRunContext* gGateCtx = nullptr;
+
+struct ScopedGateStore
+{
+    std::unique_ptr<RunStoreWriter> writer;
+    GateRunContext ctx;
+    GateRunContext* prev = nullptr;
+
+    ScopedGateStore(const fs::path& wfDir, const std::string& itemId, int attempt, bool precheck)
+        : prev(gGateCtx)
+    {
+        if (!storeEnabled() || wfDir.empty() || itemId.empty()) return;
+        const fs::path storeDir = wfDir / "store";
+        const std::string writerName = "gate-" + itemId + "-a" + std::to_string(attempt);
+        writer = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName),
+                                                  wfDir.filename().string(), writerName);
+        ctx = {writer.get(), storeDir, itemId, attempt, 0, precheck};
+        gGateCtx = &ctx;
+    }
+
+    ~ScopedGateStore() { gGateCtx = prev; }
+};
+
+}  // namespace
+
 Cmd run(const std::vector<std::string>& argv, const fs::path& cwd, int timeoutSec)
 {
     Cmd r;
-    const auto ran = sub0platform::runCaptured({.argv = argv, .cwd = cwd}, {.timeout = std::chrono::seconds(timeoutSec), .maxBytes = 512 * 1024});
-    if (!ran) { r.exitCode = 127; r.output = ran.error().message + "\n"; return r; }   // said, so a gate shows "cannot start 'g++'" rather than nothing
-    r.timedOut = ran->timedOut;
-    r.exitCode = ran->status.exited() ? ran->status.code : -1;
-    r.output = ran->output;
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto ran = sub0platform::runCaptured({.argv = argv, .cwd = cwd}, {.timeout = std::chrono::seconds(timeoutSec), .maxBytes = 8 * 1024 * 1024});
+    const auto durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    if (!ran) {
+        r.exitCode = 127;
+        r.output = ran.error().message + "\n";
+    } else {
+        r.timedOut = ran->timedOut;
+        r.exitCode = ran->status.exited() ? ran->status.code : -1;
+        r.output = ran->output;
+    }
+    if (gGateCtx && gGateCtx->writer) {
+        const std::string outId = storeBody(gGateCtx->storeDir, r.output);
+        std::string cmdline;
+        for (const auto& arg : argv) cmdline += (cmdline.empty() ? "" : " ") + arg;
+        const std::string key = "test/" + gGateCtx->itemId + "/a" + std::to_string(gGateCtx->attempt) +
+                                (gGateCtx->precheck ? "/pre-" : "/cmd-") + std::to_string(++gGateCtx->seq);
+        json::Writer w;
+        w.beginObject().kv("item", gGateCtx->itemId).kv("attempt", gGateCtx->attempt).kvBool("precheck", gGateCtx->precheck)
+            .key("argv").beginArray();
+        for (const auto& arg : argv) w.str(arg);
+        w.endArray().kv("cwd", cwd.generic_string()).kv("exitCode", r.exitCode).kvBool("timedOut", r.timedOut)
+            .kv("durationMs", static_cast<std::int64_t>(durationMs)).kv("outputTextId", outId)
+            .kv("outputBytes", static_cast<std::int64_t>(r.output.size())).endObject();
+        sub0canvas::ItemInput in;
+        in.item = {"test", 0, gGateCtx->precheck ? "precheck" : "gate-cmd",
+                   (argv.empty() ? std::string{"cmd"} : argv.front()) + " -> exit " + std::to_string(r.exitCode),
+                   cmdline, {}, key};
+        in.data = w.take();
+        (void)gGateCtx->writer->putItem("test", "squad-gate", in);
+    }
     return r;
 }
 
@@ -360,6 +426,7 @@ std::string runPrecheckFlow(const GateHooks& hooks, const std::vector<std::strin
     for (const auto& dep : closure(*plan, itemId)) copyTree(dir / "items" / dep / "accepted", ws);
     copyTree(files, ws);
     const bool partial = one(a, "partial", "") == "1";
+    ScopedGateStore gateStore(dir, itemId, attempt, true);
     std::string bad = partial && hooks.precheckPartial ? hooks.precheckPartial(files, ws) : hooks.precheck(files, ws);
     fs::remove_all(ws, ec);
     return bad;
@@ -375,6 +442,7 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
     if (!plan) { std::printf("GATE FAIL: cannot load plan: %s\n", plan.error().c_str()); return 1; }
     const WorkItem* item = plan->find(itemId);
     if (!item) { std::printf("GATE FAIL: no item '%s'\n", itemId.c_str()); return 1; }
+    ScopedGateStore gateStore(dir, itemId, attempt, false);
     const fs::path attemptDir = dir / "items" / itemId / ("attempt-" + std::to_string(attempt));
     const fs::path out = attemptDir / "out";
     const fs::path mendFile = attemptDir / "mend.json";
@@ -560,15 +628,46 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
         }
     }
     if (publish) {
-        fs::remove_all(dir / "items" / itemId / "accepted", ec);
-        if (coordinator) fs::create_directories(dir / "items" / itemId / "accepted", ec); else copyTree(out, dir / "items" / itemId / "accepted");
-        // What the acceptance says about itself (GW26 item 1): which gate, how many tests ran and failed, and what it did NOT check. A page nobody could run was
-        // accepted once because the record only said "accepted".
-        std::string gateTests;
-        for (const auto& t : item->gate.tests) gateTests += (gateTests.empty() ? "" : ",") + std::string{"\""} + t + "\"";
-        writeFile(dir / "items" / itemId / "accepted.json", "{\"item\":\"" + itemId + "\",\"attempt\":" + std::to_string(attempt) + ",\"gate\":\"" + item->gate.kind + "\",\"tests\":" + std::to_string(tap.tests) +
-                  ",\"failing\":" + std::to_string(tap.fail) + ",\"minTests\":" + std::to_string(item->gate.minTests) + ",\"testFiles\":[" + gateTests + "],\"notChecked\":\"" +
-                  (item->gate.mustFailOnStub ? "that the implementation passes these tests (this is a tester's item)" : "the integrated whole: this item's own tests only, in a workspace of its accepted dependencies") + "\"}");
+        const fs::path accDir = dir / "items" / itemId / "accepted";
+        fs::remove_all(accDir, ec);
+        if (coordinator) fs::create_directories(accDir, ec); else copyTree(out, accDir);
+        // What the acceptance says about itself (GW26 item 1) plus content-addressed file provenance (traceability-f1.md).
+        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        std::map<std::string, int> fileRevs;
+        if (const std::string canvasMeta = slurp(attemptDir / "canvas.json"); !canvasMeta.empty()) {
+            try {
+                json::withObject(canvasMeta, [&](simdjson::ondemand::object& obj) {
+                    for (auto f : obj) {
+                        if (json::keyOf(f) != "files") continue;
+                        for (auto rf : f.value().get_object())
+                            fileRevs[std::string{json::keyOf(rf)}] = static_cast<int>(rf.value().get_int64());
+                    }
+                });
+            } catch (const simdjson::simdjson_error&) {}
+        }
+        int maxRev = 0;
+        for (const auto& [p, r] : fileRevs) maxRev = std::max(maxRev, r);
+        json::Writer aw;
+        aw.beginObject().kv("item", itemId).kv("attempt", attempt).kv("revision", maxRev).kv("acceptedAtMs", static_cast<std::int64_t>(nowMs))
+            .kv("gate", item->gate.kind).kv("tests", tap.tests).kv("failing", tap.fail).kv("minTests", item->gate.minTests)
+            .key("testFiles").beginArray();
+        for (const auto& t : item->gate.tests) aw.str(t);
+        aw.endArray().kv("notChecked", item->gate.mustFailOnStub
+            ? "that the implementation passes these tests (this is a tester's item)"
+            : "the integrated whole: this item's own tests only, in a workspace of its accepted dependencies")
+            .key("files").beginArray();
+        if (!coordinator) {
+            std::vector<std::string> accFiles;
+            for (const auto& f : item->files) if (fs::is_regular_file(accDir / f, ec)) accFiles.push_back(f);
+            std::sort(accFiles.begin(), accFiles.end());
+            for (const auto& f : accFiles) {
+                aw.beginObject().kv("path", f).kv("textId", sub0canvas::contentId(slurp(accDir / f)));
+                if (auto itRev = fileRevs.find(f); itRev != fileRevs.end()) aw.kv("revision", itRev->second);
+                aw.endObject();
+            }
+        }
+        aw.endArray().endObject();
+        writeFile(dir / "items" / itemId / "accepted.json", aw.take());
     }
     char passLine[200];
     std::snprintf(passLine, sizeof passLine, "GATE PASS: %s attempt %d (%d tests, %d failing against stubs where expected)\n", itemId.c_str(), attempt, tap.tests, tap.fail);

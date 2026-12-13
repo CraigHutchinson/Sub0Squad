@@ -4,6 +4,8 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/harness_common.hpp"
+#include "sub0squad/run_store.hpp"
+#include "agent_impl.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -230,6 +232,10 @@ int runLlmDesigner(const std::vector<std::string>& args)
     const int maxCalls = std::atoi(arg(args, "max-calls", "24").c_str());
     const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
     const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
+    const fs::path storeDir = dir / "store";
+    const std::string docName = dir.filename().string();
+    std::unique_ptr<RunStoreWriter> runStore;
+    if (storeEnabled()) runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "designer"), docName, "designer");
 
     Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .observable = {}, .needs = {}, .size = 0};
     std::string design = root.text + "\n";
@@ -253,8 +259,16 @@ int runLlmDesigner(const std::vector<std::string>& args)
             }
             if (!problem.empty()) user += "\nYour last reply was refused: " + problem + "\n";
             ++calls;
-            const auto reply = chatCompleteMessages(*engine, {{"system", kSystem}, {"user", user}}, maxTokens, timeoutSec, {});
+            const std::vector<ChatMessage> msgs{{"system", kSystem}, {"user", user}};
+            const std::string callKey = "call/designer/a1/t" + std::to_string(calls);
+            std::unique_ptr<LiveFeedWriter> feed;
+            if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "designer " + parent.id, "control/" + callKey, maxTokens);
+            const auto reply = chatCompleteMessages(*engine, msgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+            if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
             if (!reply) { std::fprintf(stderr, "llm-designer: %s: %s\n", parent.id.c_str(), reply.error().c_str()); return 2; }
+            agent::recordTurnInStore(runStore.get(), storeDir,
+                                     {docName, "designer", parent.id, "", "designer", 1, calls, *engine, engine->seed,
+                                      agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
             harnessutil::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
             children = childrenIn(reply->content, parent.id);
             problem = children.empty() ? "it has no `## " + parent.id + ".<name>` section" : "";
@@ -274,7 +288,11 @@ int runLlmDesigner(const std::vector<std::string>& args)
                         problem = "the directive `" + d + "` quotes no clause of the request: quote the request's own words, or leave the line out";
                 }
             }
-            if (!problem.empty()) children.clear();
+            if (!problem.empty()) {
+                agent::recordRefusalInStore(runStore.get(), storeDir, docName, "designer", parent.id, 1, calls,
+                                            "design-refused", problem, reply->content);
+                children.clear();
+            }
             else if (!said.empty()) {
                 directives = std::move(said);
                 std::string lines;

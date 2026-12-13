@@ -2,6 +2,7 @@
 /// Daemon: governance: guidance, the first responder, raising and answering requests.
 
 #include "daemon_impl.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0platform/file.hpp"
 
 namespace sub0squad {
@@ -17,7 +18,9 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
         if (!it || it->persona == "integrator") continue;
         std::error_code ec;
         std::filesystem::create_directories(sandbox / "items" / id, ec);
-        (void)sub0platform::writeFile(sandbox / "items" / id / "dispute.txt", source + " about your work:\n" + text + "\nTake it into account and keep what already works.\n");
+        const std::filesystem::path disputePath = sandbox / "items" / id / "dispute.txt";
+        archiveExistingFile(disputePath, "dispute-prev-");
+        (void)sub0platform::writeFile(disputePath, source + " about your work:\n" + text + "\nTake it into account and keep what already works.\n");
         if (voidAccepted && std::filesystem::exists(sandbox / "items" / id / "accepted.json")) {
             int attempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wf.id && j.spec.item == id) attempt = std::max<int>(attempt, static_cast<int>(j.spec.attempt));

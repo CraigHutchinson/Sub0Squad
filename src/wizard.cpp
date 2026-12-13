@@ -4,11 +4,13 @@
 #include "sub0squad/clarify.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/paths.hpp"
-#include "sub0platform/process.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0platform/proc.hpp"
+#include "sub0platform/process.hpp"
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -129,6 +131,13 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     const bool noPortal = flag(args, "no-portal");
     std::string engine = option(args, "engine");
     const RuntimePaths paths = RuntimePaths::fromEnvironment();
+    if (const char* runDirEnv = std::getenv("SUB0SQUAD_RUN_DIR"); !runDirEnv || !*runDirEnv) {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        const fs::path wizDir = paths.stateDir / "wizard" / ("run-" + std::to_string(ms));
+        std::error_code ec;
+        fs::create_directories(wizDir, ec);
+        if (!ec) sub0platform::setEnvironment("SUB0SQUAD_RUN_DIR", wizDir.string());
+    }
 
     std::printf("sub0squad wizard: from here to a first finished project. Nothing is started, stopped or sent without your yes;\n"
                 "nothing is downloaded or installed; the frontier tier stays off.\n");

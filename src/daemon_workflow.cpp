@@ -2,6 +2,8 @@
 /// Daemon: executing workflow actions, advancing workflows, submitting, planning and cancelling them.
 
 #include "daemon_impl.hpp"
+#include "sub0squad/engine.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0platform/file.hpp"
 
 namespace sub0squad {
@@ -104,7 +106,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             }
             const std::string quoted = failures.empty() ? std::string{"(no attempt of '" + a.fromItem + "' reached the tests: there are no failing tests to quote)\n"}
                                                         : "From attempt " + std::to_string(from) + ":\n" + failures;
-            (void)sub0platform::writeFile(sandbox / "items" / a.item / "dispute.txt",
+            const std::filesystem::path disputePath = sandbox / "items" / a.item / "dispute.txt";
+            archiveExistingFile(disputePath, "dispute-prev-");
+            (void)sub0platform::writeFile(disputePath,
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
                                           quoted + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
             break;
@@ -154,7 +158,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!pick) break;
             int childAttempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.item == pick->id) childAttempt = std::max<int>(childAttempt, static_cast<int>(j.spec.attempt));
-            (void)sub0platform::writeFile(sandbox / "items" / pick->id / "dispute.txt",
+            const std::filesystem::path disputePath = sandbox / "items" / pick->id / "dispute.txt";
+            archiveExistingFile(disputePath, "dispute-prev-");
+            (void)sub0platform::writeFile(disputePath,
                                       "Your part of '" + a.item + "' passed its own tests, but the integration of '" + a.item + "' (its tests over all the parts together) failed. Failures reported:\n" +
                                           failure + "Fix your part so the combined result passes; keep what already works.\n");
             json::Writer w;
@@ -205,6 +211,45 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     std::filesystem::create_directories(spec->sandboxDir, ec);
     if (ec) return errorReply("cannot create the sandbox " + spec->sandboxDir + ": " + ec.message());
     if (!spec->mends.empty()) (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "mends.json", spec->mends + "\n");   // the gate reads the workflow's own mends from its sandbox
+    if (storeEnabled()) {
+        // Traceability T8-rest: full engine identity, resolved defaults, and switches in `<sandbox>/store/manifest.json`.
+        using namespace std::chrono;
+        const auto nowMs = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+        json::Writer mw;
+        mw.beginObject().kv("schema", "run-manifest-1").kv("workflow", id).kv("build", buildId())
+            .kv("createdAtMs", static_cast<std::int64_t>(nowMs)).kv("task", spec->task)
+            .kv("agent", spec->agent).kv("executor", spec->executor).kv("process", spec->process.name)
+            .kv("frontier", opts.frontier == FrontierMode::off ? "off" : "stub")
+            .key("switches").beginObject();
+        for (const auto& [k, val] : currentSquadSwitches()) mw.kv(k, val);
+        mw.endObject().key("engines").beginArray();
+        for (const auto& rawEngine : spec->engines) {
+            mw.beginObject().kv("raw", rawEngine);
+            if (const auto ep = EngineProfile::parse(rawEngine)) {
+                mw.kv("name", ep->name).kv("kind", ep->kind).kv("endpoint", ep->endpoint).kv("model", ep->model)
+                    .kv("contextTokens", ep->contextTokens).kv("maxConcurrent", ep->maxConcurrent)
+                    .kvBool("thinking", ep->thinking)
+                    .kv("effectiveTemperature", ep->effectiveTemperature())
+                    .kv("effectiveTopP", ep->effectiveTopP())
+                    .kv("effectiveTopK", ep->effectiveTopK())
+                    .kv("minP", ep->minP).kv("presencePenalty", ep->presencePenalty)
+                    .kv("seed", static_cast<std::int64_t>(ep->seed))
+                    .kvBool("cachePrompt", ep->cachePrompt)
+                    .kv("replyTokens", ep->replyTokens).kv("reasoningBudget", ep->reasoningBudget)
+                    .kv("reasoningEffort", ep->reasoningEffort)
+                    .kvBool("offMachine", ep->leavesMachine());
+            }
+            mw.endObject();
+        }
+        mw.endArray().key("route").beginObject();
+        for (const auto& [persona, eng] : spec->route) mw.kv(persona, eng);
+        mw.endObject();
+        if (!spec->fallbackEngine.empty()) mw.kv("fallbackEngine", spec->fallbackEngine);
+        mw.endObject();
+        const std::filesystem::path storeDir = std::filesystem::path{spec->sandboxDir} / "store";
+        std::filesystem::create_directories(storeDir, ec);
+        (void)sub0platform::writeFileAtomic(storeDir / "manifest.json", mw.take() + "\n");
+    }
     // A process with a planning stage: what is known about the request, for its `plan-questions` job (the facts are data in the sandbox, so the job
     // is a pure function of a file; the project's remembered answers are among them).
     if (std::any_of(spec->process.stages.begin(), spec->process.stages.end(), [](const Stage& s) { return s.kind == StageKind::job && s.job.accept == "brief"; })) {

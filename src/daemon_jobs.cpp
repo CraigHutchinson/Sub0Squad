@@ -165,6 +165,17 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
     if (leaseIndex >= 0) spec.env["SUB0SQUAD_LEASE_INDEX"] = std::to_string(leaseIndex);
     if (job.run > 1 && !spec.resumeArgv.empty()) spec.argv = spec.resumeArgv;
     (void)sub0platform::writeFile(runDir / "spec.json", spec.toJson());
+    {
+        auto envMap = currentSquadSwitches();
+        envMap["SUB0SQUAD_RUN_DIR"] = runDir.string();
+        for (const auto& [k, v] : spec.env)
+            if (k.starts_with("SUB0SQUAD_")) envMap[k] = v;
+        json::Writer ew;
+        ew.beginObject().kv("schema", "job-env-1").kv("job", job.id).kv("run", job.run).key("switches").beginObject();
+        for (const auto& [k, v] : envMap) ew.kv(k, v);
+        ew.endObject().endObject();
+        (void)sub0platform::writeFileAtomic(runDir / "env.json", ew.take() + "\n");
+    }
     auto entry = std::make_unique<Running>();
     entry->id = job.id;
     entry->run = job.run;

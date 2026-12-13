@@ -1,4 +1,5 @@
 #include "sub0squad/coverage.hpp"
+#include "sub0squad/run_store.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -22,6 +23,35 @@ bool hasControlLayer(const fs::path& dir)
     std::stringstream ss;
     ss << in.rdbuf();
     return ss.str().find("\"control\"") != std::string::npos;
+}
+
+bool hasUnifiedControlLayer(const fs::path& at, std::map<fs::path, LoadedRunStore>& cache)
+{
+    const std::string leaf = at.filename().string();
+    fs::path wfDir;
+    std::string prefix;
+    if (leaf == "planner") {
+        wfDir = at.parent_path();
+        prefix = "call/planner/";
+    } else if (leaf.starts_with("attempt-") && at.parent_path().parent_path().filename() == "items") {
+        const std::string attemptNum = leaf.substr(8);
+        const std::string itemId = at.parent_path().filename().string();
+        wfDir = at.parent_path().parent_path().parent_path();
+        prefix = "call/" + itemId + "/a" + attemptNum + "/";
+    } else {
+        return false;
+    }
+    const fs::path storeDir = wfDir / "store";
+    std::error_code ec;
+    if (!fs::is_directory(storeDir, ec)) return false;
+    auto it = cache.find(storeDir);
+    if (it == cache.end()) it = cache.emplace(storeDir, loadRunStore(storeDir)).first;
+    sub0canvas::Query q;
+    q.layers.insert("control");
+    for (const auto* item : it->second.store.items(q)) {
+        if (item->item.key.starts_with(prefix)) return true;
+    }
+    return false;
 }
 
 int linesIn(const fs::path& p)
@@ -63,9 +93,10 @@ CoverageReport coverageOf(const fs::path& dir)
         else if (agentReply || plannerTurn) replyFiles[p.parent_path()].push_back(p);
         else if (parent == "journal") r.journalRecords += linesIn(p);
     }
+    std::map<fs::path, LoadedRunStore> storeCache;
     const auto countCall = [&](const fs::path& at, const std::string& label) {
         ++r.calls;
-        if (hasControlLayer(at)) ++r.reached;
+        if (hasControlLayer(at) || hasUnifiedControlLayer(at, storeCache)) ++r.reached;
         else r.unaccounted.push_back(label);
     };
     for (const auto& [at, n] : recorded)

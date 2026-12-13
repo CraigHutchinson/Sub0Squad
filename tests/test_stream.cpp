@@ -50,6 +50,12 @@ struct Fake
             // the request body is not needed; but a streaming request must say stream:true
             streamRequested = req.find("\"stream\":true") != std::string::npos;
             if (mode == 1) { sendAll(fd, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{\"error\":\"boom\"}\n"); return; }
+            if (mode == 2) {
+                const std::string big(420, 'x');
+                const std::string body = "{\"error\":\"" + big + "\"}";
+                sendAll(fd, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                return;
+            }
             sendAll(fd, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
             const auto pause = [] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); };
             sendAll(fd, chunk("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think \"},\"finish_reason\":null}]}\n\n")); pause();
@@ -99,21 +105,30 @@ int main()
         const auto dir = std::filesystem::temp_directory_path() / ("s0q-capture-" + std::to_string(Clock::now().time_since_epoch().count()));
         std::filesystem::create_directories(dir);
         setEnv("SUB0SQUAD_RUN_DIR", dir.string());
-        for (const int mode : {0, 1}) {
+        setEnv("SUB0SQUAD_CAPTURE_RAW", "1");
+        for (const int mode : {0, 1, 2}) {
             Fake fake(mode);
             auto e = EngineProfile::parse("fake=http://127.0.0.1:" + std::to_string(fake.port) + "/v1,model=m");
             e->label = "section-a";
             (void)chatCompleteMessages(*e, {{"user", "say \"hi\""}}, 100, 30, [](std::string_view, std::string_view) {});
         }
+        setEnv("SUB0SQUAD_CAPTURE_RAW", "");
         setEnv("SUB0SQUAD_RUN_DIR", "");
         std::ifstream in(dir / "model-calls.ndjson", std::ios::binary);
-        std::string first, second;
+        std::string first, second, third;
         std::getline(in, first);
         std::getline(in, second);
+        std::getline(in, third);
         CHECK(first.find("\"schema\":\"model-call-1\"") != std::string::npos && first.find("\"label\":\"section-a\"") != std::string::npos);
         CHECK(first.find("say \\\"hi\\\"") != std::string::npos && first.find("\"seed\":") != std::string::npos && first.find("\"content\":\"Hello\"") != std::string::npos);
         CHECK(second.find("\"error\":\"engine returned HTTP 500") != std::string::npos && second.find("\"request\":{") != std::string::npos);
+        CHECK(third.find("\"errorBody\":\"{\\\"error\\\":\\\"" + std::string(420, 'x')) != std::string::npos);
         in.close();
+        std::ifstream rawIn(dir / "raw-http.ndjson", std::ios::binary);
+        std::string rawFirst;
+        std::getline(rawIn, rawFirst);
+        CHECK(rawFirst.find("\"schema\":\"raw-http-1\"") != std::string::npos && rawFirst.find("\"status\":200") != std::string::npos);
+        rawIn.close();
         std::filesystem::remove_all(dir);
     }
     return finish();

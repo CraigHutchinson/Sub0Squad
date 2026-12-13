@@ -17,7 +17,7 @@
 #include "sub0squad/trace.hpp"
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/store.hpp"
-#include "sub0squad/event_log.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0canvas/turn_control.hpp"
 
 #include <algorithm>
@@ -400,15 +400,16 @@ int runCanvasAttempt(const AttemptContext& a)
     };
     const int issueMode = std::min(envInt("SUB0SQUAD_ISSUE_LAYER", 2), 2);
     const bool issueLayer = issueMode != 0;
-    // Backbone phase 3, step 1 (docs/sessions/canvas-backbone-adoption.md; off by default, SUB0SQUAD_STORE=1): the verdict's issues are put into a Sub0Canvas
-    // Store whose log is a MemoryLog, one store per attempt, and the verdict is built from the items read back. Check: the verdict is byte-identical to the
-    // option off over the recorded replies (tests/test_canvas_agent.cpp).
-    const bool storeOn = envInt("SUB0SQUAD_STORE", 0) == 1;
-    FileEventLog storeLog(storeOn ? attemptDir / "store" / "events.ndjson" : fs::path{}, a.itemId, "canvas-loop");
-    sub0canvas::StoreOptions storeOptions;
-    storeOptions.writer = {"squad", "canvas-loop"};
-    storeOptions.sink = &storeLog;
-    sub0canvas::Store store(std::move(storeOptions));
+    // Backbone phase 3 (docs/sessions/canvas-backbone-adoption.md; on by default, opt out with SUB0SQUAD_STORE=0):
+    // unified run store segment for this attempt, plus live streaming feeds and content-addressed bodies.
+    const bool storeOn = storeEnabled();
+    const fs::path storeDir = a.dir / "store";
+    const std::string docName = a.dir.filename().string();
+    std::unique_ptr<RunStoreWriter> runStore;
+    if (storeOn) {
+        const std::string writerName = "item-" + a.itemId + "-a" + std::to_string(a.attempt);
+        runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
+    }
     const auto inlineIssues = static_cast<std::size_t>(envInt("SUB0SQUAD_ISSUE_INLINE", 3));
     BlockIndex blockIndex;
     // What the attempt's earlier `layers/turn-N.json` files already hold: each file carries only the events since the one before and each text once
@@ -430,10 +431,10 @@ int runCanvasAttempt(const AttemptContext& a)
         std::map<std::string, std::string> testSources;   // the item's tests as the gate ran them: a test is localised from its own function's expressions
         for (const auto& t : a.item->gate.tests) if (const std::string src = slurp(attemptDir / "ws" / t); !src.empty()) testSources[t] = src;
         issues = parseIssues(all.empty() ? text : all, blockIndex, testSources);
-        if (storeOn) {
-            (void)store.putLayer("issues", "squad-gate", issues);
+        if (runStore) {
+            (void)runStore->putLayer("issues", "squad-gate", issues);
             for (auto& issue : issues)   // what the store holds is what the verdict is built from; an item it did not take (an empty key) stays as parsed
-                if (const auto* held = store.item(issue.key)) { const int number = issue.number; issue = held->item; issue.number = number; }
+                if (const auto* held = runStore->store().item(issue.key)) { const int number = issue.number; issue = held->item; issue.number = number; }
         }
         std::map<std::string, int> revisions;
         for (const auto& path : canvas.paths()) revisions[path] = canvas.revision(path);
@@ -726,6 +727,11 @@ int runCanvasAttempt(const AttemptContext& a)
         traceSent(tracePath, calls, convo, 0, turnEngine.seed);
         const fs::path livePath = attemptDir / "live.txt";
         (void)writeFile(livePath, "(turn " + std::to_string(calls) + " sent; waiting for the first token)\n");
+        const std::string callKey = "call/" + a.itemId + "/a" + std::to_string(a.attempt) + "/t" + std::to_string(calls);
+        std::unique_ptr<LiveFeedWriter> feed;
+        if (runStore)
+            feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, a.itemId + " a" + std::to_string(a.attempt) + " t" + std::to_string(calls),
+                                                    "control/" + callKey, a.maxTokens);
         bool liveStarted = false, inReasoning = false;
         std::size_t reasoningChars = 0, reasoningJudged = 0;
         std::string reasoningSoFar;
@@ -737,6 +743,7 @@ int runCanvasAttempt(const AttemptContext& a)
             if (!reasoning.empty()) { if (!inReasoning) { o << "[thinking]\n"; inReasoning = true; } o << reasoning; }
             if (!content.empty()) { if (inReasoning) { o << "\n[answer]\n"; inReasoning = false; } o << content; }
         };
+        const DeltaSink combinedSink = combineDeltaSinks(liveSink, feed ? feed->deltaSink() : DeltaSink{});
         // Early abort: the reply is judged while it streams and cancelled as soon as it is going wrong in a known way (twice at most per attempt). Thinking
         // that passes its share of the budget with no edit begun is stopped too, with room left: what it reasoned is carried into the next turn.
         Runaway runaway;
@@ -775,15 +782,22 @@ int runCanvasAttempt(const AttemptContext& a)
             if (runaway.kind == "repeat") loopKept = soFar.substr(0, std::min(runaway.keep, soFar.size()));
             return static_cast<bool>(runaway);
         };
-        auto reply = chatCompleteMessages(turnEngine, convo, a.maxTokens, a.timeoutSec, liveSink, guard);
+        auto reply = chatCompleteMessages(turnEngine, convo, a.maxTokens, a.timeoutSec, combinedSink, guard);
         { std::error_code lec; fs::remove(livePath, lec); }
         const int call = calls++;
         if (!reply) {
+            if (feed) feed->finish(docName, "control", callKey, 0);
+            recordActivityTouch(runStore.get(), "agent", a.itemId, a.item->persona, a.itemId, "", a.attempt, callKey,
+                                "shown", "refused", "", "", 0, 0, a.itemId, reply.error());
             traceVerdict(tracePath, call, "the engine call failed: " + reply.error());
             std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
             if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", "engine", "the engine call of turn " + std::to_string(call) + " failed: " + reply.error()); return 2; }
             break;
         }
+        if (feed) feed->finish(docName, "control", callKey, reply->promptTokens + reply->completionTokens);
+        recordTurnInStore(runStore.get(), storeDir,
+                          {docName, a.itemId, "", "", a.item->persona, a.attempt, call, turnEngine, turnEngine.seed,
+                           formatMessagesForStore(convo), *reply, reply->finishReason, ""});
         traceReply(tracePath, call, *reply);
         (void)writeFile(attemptDir / ("reply-" + std::to_string(call) + ".txt"), reply->content);
         (void)writeFile(attemptDir / "reply.txt", reply->content);
@@ -1001,6 +1015,7 @@ int runCanvasAttempt(const AttemptContext& a)
         if (refusal.empty() && scratch.files() == canvas.files())
             refusal = skipped.empty() ? "the transaction changes nothing: the files are exactly as before" : "no part of it applied:\n" + skippedNote;
         if (!refusal.empty()) {
+            recordRefusalInStore(runStore.get(), storeDir, docName, a.itemId, "", a.attempt, call, "transaction-refused", refusal, text);
             ++rejects;
             if (rejects > freeRejects) ++spent;   // the first refusals are answered in the same turn; after that each costs one
             if (refusal.rfind("the transaction changes nothing", 0) == 0 && rejects > 1) { stagnated = true; traceVerdict(tracePath, call, "stagnated: " + refusal); break; }
@@ -1021,6 +1036,7 @@ int runCanvasAttempt(const AttemptContext& a)
         canvas = std::move(scratch);
         persistCanvas(canvas, attemptDir);
         if (!bad.empty()) {
+            recordRefusalInStore(runStore.get(), storeDir, docName, a.itemId, "", a.attempt, call, "precheck-failed", bad, text);
             // Staged, not discarded (tier 1b of 2026-11-17: 54k tokens of drafts refused over compile errors and warnings, every one written again from
             // nothing). The diagnostics now name lines of the revision the worker is shown next, so it fixes them with small edits.
             headCompiles = false;
@@ -1051,6 +1067,9 @@ int runCanvasAttempt(const AttemptContext& a)
         ++commits;
         ++spent;
         if (!writeOut()) return 1;
+        for (const auto& path : canvas.paths())
+            recordActivityTouch(runStore.get(), "agent", a.itemId, a.item->persona, a.itemId, "", a.attempt, callKey,
+                                "edit", "committed", path, "r" + std::to_string(canvas.revision(path)));
         haveFiles = true;
         std::string missing;
         for (const auto& f : a.item->files) if (!canvas.has(f)) missing += (missing.empty() ? "" : ", ") + f;
@@ -1134,7 +1153,7 @@ int runCanvasAttempt(const AttemptContext& a)
         const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - a.began).count();
         std::ostringstream m;
         m << "{\"treatment\":\"" << a.treatment << "\",\"stance\":\"" << a.stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << a.engine.name << "\",\"offMachine\":" << (a.engine.leavesMachine() ? "true" : "false") << ",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut << ",\"turns\":" << calls << ",\"issueLayer\":" << (issueLayer ? "true" : "false") << ",\"issueMode\":" << issueMode
-          << ",\"issueInline\":" << inlineIssues << ",\"store\":" << (storeOn ? "true" : "false") << ",\"storeEvents\":" << storeLog.size() << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
+          << ",\"issueInline\":" << inlineIssues << ",\"store\":" << (storeOn ? "true" : "false") << ",\"storeEvents\":" << (runStore ? runStore->store().eventCount() : 0) << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
           << ",\"selfcheck\":" << (verified ? "true" : "false") << ",\"seconds\":" << secs
           << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << readReplies << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
           << ",\"reverted\":" << reverts << ",\"restructuredAt\":" << restructuredAt << ",\"staged\":" << staged << ",\"thinkingStops\":" << thinkingStops << ",\"changedLines\":" << changedLines << ",\"fileLines\":" << fileLines << "}}";

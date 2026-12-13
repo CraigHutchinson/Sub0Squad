@@ -2,11 +2,13 @@
 // item into smaller work packages (a plan-2 fragment); `rearchitect` rewrites the item's work card, shorter and focused on the failures; `answer` is the
 // planner answering what a tester asked for: it changes the card or declines with a reason.
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.
+#include "agent_impl.hpp"
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0squad/trace.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_web.hpp"
@@ -178,7 +180,9 @@ int runMockArchitect(const std::vector<std::string>& args)
         WorkCard c = it.card;
         const std::string failure = latestFailure(dir, itemId, attempt);
         c.notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + failure.substr(0, 300)});
-        if (!writeFile(dir / "items" / itemId / "card-override.json", cardJson(c))) return 1;
+        const fs::path overridePath = dir / "items" / itemId / "card-override.json";
+        archiveExistingFile(overridePath, "card-override-prev-");
+        if (!writeFile(overridePath, cardJson(c))) return 1;
         events::progress(1, 1, "rewritten");
         std::printf("rewrote the card of '%s'\n", itemId.c_str());
         return 0;
@@ -249,6 +253,13 @@ int runLlmArchitect(const std::vector<std::string>& args)
     // two more times, instead of being thrown away: the same repair loop the workers have, applied to the architect.
     EngineProfile ep = *engine;
     ep.temperature = 0.2;
+    const fs::path storeDir = dir / "store";
+    const std::string docName = dir.filename().string();
+    std::unique_ptr<RunStoreWriter> runStore;
+    if (storeEnabled()) {
+        const std::string writerName = "architect-" + itemId + "-a" + std::to_string(attempt);
+        runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
+    }
     std::vector<ChatMessage> convo = {{"system", system}, {"user", user}};
     const fs::path tracePath = attemptDir / "conversation.md";
     traceBegin(tracePath, std::string{"Conversation of the "} + mode + " job for " + itemId + ", attempt " + std::to_string(attempt), ep, 4500);
@@ -260,8 +271,15 @@ int runLlmArchitect(const std::vector<std::string>& args)
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
         traceSent(tracePath, turn, convo, tracedUpTo, -1);
         tracedUpTo = convo.size();
-        auto reply = chatCompleteMessages(ep, convo, 4500, timeoutSec);
+        const std::string callKey = "call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn);
+        std::unique_ptr<LiveFeedWriter> feed;
+        if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, itemId + " " + mode + " t" + std::to_string(turn), "control/" + callKey, 4500);
+        auto reply = chatCompleteMessages(ep, convo, 4500, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+        if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
         if (!reply) { traceVerdict(tracePath, turn, "the engine call failed: " + reply.error()); std::fprintf(stderr, "llm-architect: engine call failed: %s\n", reply.error().c_str()); return 2; }
+        agent::recordTurnInStore(runStore.get(), storeDir,
+                                 {docName, itemId, "architect-" + mode, "", "architect", attempt, turn, ep, ep.seed,
+                                  agent::formatMessagesForStore(convo), *reply, reply->finishReason, ""});
         traceReply(tracePath, turn, *reply);
         writeFile(attemptDir / ("reply-" + std::to_string(turn) + ".txt"), reply->content);
         writeFile(attemptDir / "reply.txt", reply->content);
@@ -308,7 +326,9 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 std::string reply = clipped(answer, 1200);
                 if (include) {
                     if (card.acceptance.empty()) card.acceptance = it.card.acceptance;
-                    if (!writeFile(dir / "items" / itemId / "card-override.json", cardJson(card))) return 1;
+                    const fs::path overridePath = dir / "items" / itemId / "card-override.json";
+                    archiveExistingFile(overridePath, "card-override-prev-");
+                    if (!writeFile(overridePath, cardJson(card))) return 1;
                     reply += "\nThe contract is now:\n" + clipped(card.contract, 2500);
                 }
                 traceVerdict(tracePath, turn, "accepted: the request is " + decision);
@@ -334,13 +354,17 @@ int runLlmArchitect(const std::vector<std::string>& args)
                     std::printf("%s", report.c_str());
                 }
                 traceVerdict(tracePath, turn, "accepted: the card was rewritten");
-                if (!writeFile(dir / "items" / itemId / "card-override.json", cardJson(card))) return 1;
+                const fs::path overridePath = dir / "items" / itemId / "card-override.json";
+                archiveExistingFile(overridePath, "card-override-prev-");
+                if (!writeFile(overridePath, cardJson(card))) return 1;
                 events::progress(kTurns, kTurns, "rewritten");
                 std::printf("rewrote the card of '%s' (about %d tokens)\n", itemId.c_str(), card.estimatedTokens());
                 return 0;
             }
         }
         if (turn > 0 && reply->content == convo[convo.size() - 2].content) { lastError = error + " (the correction changed nothing, so it was not asked again)"; traceVerdict(tracePath, turn, "rejected, and identical to the previous reply: " + error); break; }
+        agent::recordRefusalInStore(runStore.get(), storeDir, docName, itemId, "architect-" + mode, attempt, turn,
+                                    "architect-refused", error, reply->content);
         lastError = error;
         traceVerdict(tracePath, turn, "rejected: " + error + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
         std::printf("turn %d rejected: %s\n", turn, error.c_str());
