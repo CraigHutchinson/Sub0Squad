@@ -1,0 +1,181 @@
+#include "check.hpp"
+#include "sub0platform/proc.hpp"
+#include "sub0squad/cli_backend.hpp"
+
+#include <chrono>
+#include <filesystem>
+#include <string>
+
+namespace fs = std::filesystem;
+using namespace sub0squad;
+
+int main()
+{
+    // 1. AdapterProbe, WorkerTask, and WorkerOutcome JSON round-trips with nullopt preservation.
+    {
+        AdapterProbe p;
+        p.vendor = "claude";
+        p.ready = true;
+        p.version = "2.1.322";
+        p.capabilities["mcp"] = true;
+        const auto reparsed = AdapterProbe::fromJson(p.toJson());
+        CHECK(reparsed.has_value());
+        if (reparsed) {
+            CHECK_EQ(reparsed->vendor, std::string{"claude"});
+            CHECK(reparsed->ready);
+            CHECK(reparsed->version == std::optional<std::string>{"2.1.322"});
+            CHECK(reparsed->capabilities.at("mcp"));
+        }
+
+        WorkerTask t;
+        t.workspaceDir = "/tmp/ws";
+        t.artifactsDir = "/tmp/art";
+        t.promptText = "Fix bug";
+        t.model = "ok";
+        t.allowedWritePaths = {"src/a.cpp"};
+        t.timeoutSec = 45;
+        const auto tBack = WorkerTask::fromJson(t.toJson());
+        CHECK(tBack.has_value() && tBack->timeoutSec == 45 && tBack->model == "ok");
+
+        WorkerOutcome unknownUsage;
+        unknownUsage.ok = true;
+        unknownUsage.identity = {"mock", "1.0", "1.0", "unknown_telemetry", "fp"};
+        unknownUsage.usage.wallMs = 15;
+        const std::string json = unknownUsage.toJson();
+        CHECK(json.find("\"promptTokens\":null") != std::string::npos);
+        CHECK(json.find("\"costUsd\":null") != std::string::npos);
+        const auto oBack = WorkerOutcome::fromJson(json);
+        CHECK(oBack.has_value());
+        if (oBack) {
+            CHECK(oBack->ok);
+            CHECK(!oBack->usage.promptTokens.has_value());
+            CHECK(!oBack->usage.completionTokens.has_value());
+            CHECK(!oBack->usage.costUsd.has_value());
+            CHECK(oBack->usage.wallMs == std::optional<std::int64_t>{15});
+        }
+    }
+
+    // 2. ExternalAdapterBackend against mock_adapter.py via Sub0Platform process supervision.
+    {
+        const fs::path pythonExe = sub0platform::findOnPath("python3");
+        CHECK(!pythonExe.empty());
+        const fs::path mockScript = fs::path{SUB0SQUAD_SOURCE_DIR} / "validation" / "antigravity_sandbox" / "mock_adapter.py";
+        CHECK(fs::exists(mockScript));
+
+        ExternalAdapterBackend backend{"mock", {pythonExe.string(), mockScript.string()}};
+        const AdapterProbe probe = backend.probe();
+        CHECK(probe.ready);
+        CHECK_EQ(probe.vendor, std::string{"mock"});
+
+        const fs::path tempRoot = fs::temp_directory_path() / ("sub0squad_cli_backend_" + std::to_string(sub0platform::currentProcess()));
+        fs::remove_all(tempRoot);
+        fs::create_directories(tempRoot / "ws");
+
+        struct Case { const char* mode; bool ok; std::optional<FailureClass> fc; };
+        const Case cases[] = {
+            {"ok", true, std::nullopt},
+            {"unknown_telemetry", true, std::nullopt},
+            {"compile_error", false, FailureClass::compileError},
+            {"quota_exhausted", false, FailureClass::quotaExhausted},
+            {"rate_limited", false, FailureClass::rateLimited},
+            {"auth_required", false, FailureClass::authRequired},
+            {"engine_timeout", false, FailureClass::engineTimeout},
+        };
+        for (const auto& c : cases) {
+            WorkerTask task;
+            task.workspaceDir = (tempRoot / "ws").string();
+            task.artifactsDir = (tempRoot / c.mode / "artifacts").string();
+            task.promptText = "Implement feature";
+            task.model = c.mode;
+            task.allowedWritePaths = {"app.py"};
+            task.timeoutSec = 30;
+
+            const WorkerOutcome out = backend.run(task);
+            CHECK(out.ok == c.ok);
+            CHECK(out.failureClass == c.fc);
+            CHECK(fs::exists(fs::path{task.artifactsDir} / "native.log"));
+            if (std::string_view{c.mode} == "unknown_telemetry") {
+                CHECK(!out.usage.promptTokens.has_value());
+                CHECK(!out.usage.completionTokens.has_value());
+                CHECK(!out.usage.costUsd.has_value());
+                CHECK(out.usage.wallMs.has_value());
+            }
+            if (std::string_view{c.mode} == "rate_limited") {
+                CHECK(out.retryAfterSec == std::optional<double>{30.0});
+            }
+        }
+        fs::remove_all(tempRoot);
+    }
+
+    // 3. Missing executable reports probe.ready == false and FailureClass::adapterMissing.
+    {
+        ExternalAdapterBackend missing{"missing", {"/nonexistent/sub0squad/missing_adapter_bin"}};
+        const AdapterProbe probe = missing.probe();
+        CHECK(!probe.ready);
+        CHECK(!probe.missingPrereqs.empty());
+
+        const fs::path tempArt = fs::temp_directory_path() / ("sub0squad_missing_art_" + std::to_string(sub0platform::currentProcess()));
+        WorkerTask task;
+        task.workspaceDir = tempArt.string();
+        task.artifactsDir = tempArt.string();
+        task.promptText = "hello";
+        task.timeoutSec = 5;
+        const WorkerOutcome out = missing.run(task);
+        CHECK(!out.ok);
+        CHECK(out.failureClass == FailureClass::adapterMissing);
+        fs::remove_all(tempArt);
+    }
+
+    // 4. buildClaudeCliArgs emits M0-verified headless/containment flags.
+    {
+        WorkerTask task;
+        task.model = "claude-sonnet-4-6";
+        task.promptText = "Implement add()";
+        const auto args = buildClaudeCliArgs(task, "/tmp/mcp.json", true);
+        auto has = [&](std::string_view needle) {
+            for (const auto& a : args) if (a == needle) return true;
+            return false;
+        };
+        CHECK(!args.empty() && args[0] == "claude");
+        CHECK(has("-p"));
+        CHECK(has("--bare"));
+        CHECK(has("--no-session-persistence"));
+        CHECK(has("--restricted"));
+        CHECK(has("--strict-mcp-config"));
+        CHECK(has("--mcp-config"));
+        CHECK(has("/tmp/mcp.json"));
+        CHECK(has("--tools"));
+        CHECK(has("--model"));
+        CHECK_EQ(args.back(), std::string{"Implement add()"});
+    }
+
+    // 5. parseClaudeStreamJson extracts telemetry and classifies provider errors.
+    {
+        const std::string okStream =
+            "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":150,\"output_tokens\":45,\"cache_read_input_tokens\":100}}}\n"
+            "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"total_cost_usd\":0.0125,\"usage\":{\"input_tokens\":150,\"output_tokens\":45,\"cache_read_input_tokens\":100}}\n";
+        const WorkerOutcome okOut = parseClaudeStreamJson(okStream, "claude-sonnet-4-6", 0, 820);
+        CHECK(okOut.ok);
+        CHECK(!okOut.failureClass.has_value());
+        CHECK(okOut.usage.promptTokens == std::optional<std::int64_t>{150});
+        CHECK(okOut.usage.completionTokens == std::optional<std::int64_t>{45});
+        CHECK(okOut.usage.cachedTokens == std::optional<std::int64_t>{100});
+        CHECK(!okOut.usage.reviewerTokens.has_value());
+        CHECK(okOut.usage.wallMs == std::optional<std::int64_t>{820});
+        CHECK(okOut.usage.costUsd.has_value() && *okOut.usage.costUsd > 0.01);
+
+        const std::string rateStream = "{\"type\":\"result\",\"is_error\":true,\"result\":\"API Error: 429 Too Many Requests (rate_limit_error)\"}\n";
+        const WorkerOutcome rateOut = parseClaudeStreamJson(rateStream, "claude-sonnet-4-6", 1, 200);
+        CHECK(!rateOut.ok && rateOut.failureClass == FailureClass::rateLimited);
+
+        const std::string quotaStream = "{\"type\":\"error\",\"error\":{\"message\":\"Credit balance too low / usage quota exceeded\"}}\n";
+        const WorkerOutcome quotaOut = parseClaudeStreamJson(quotaStream, "claude-sonnet-4-6", 1, 100);
+        CHECK(!quotaOut.ok && quotaOut.failureClass == FailureClass::quotaExhausted);
+
+        const std::string authStream = "{\"type\":\"result\",\"is_error\":true,\"result\":\"401 Unauthorized: invalid API key\"}\n";
+        const WorkerOutcome authOut = parseClaudeStreamJson(authStream, "claude-sonnet-4-6", 1, 90);
+        CHECK(!authOut.ok && authOut.failureClass == FailureClass::authRequired);
+    }
+
+    return finish();
+}

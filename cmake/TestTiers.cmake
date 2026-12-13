@@ -34,7 +34,7 @@ sub0squad_label_tests(workflow  smoke test_policy test_workflow test_plan test_b
 sub0squad_label_tests(workflow  full  test_workflow_stages test_workflow_mends test_process test_predicate test_stance test_clarify test_design)
 sub0squad_label_tests(harness   smoke test_diagnostics)
 sub0squad_label_tests(harness   full  test_platforms test_project)
-sub0squad_label_tests(agents    smoke test_agent test_mends)
+sub0squad_label_tests(agents    smoke test_agent test_mends test_cli_backend)
 sub0squad_label_tests(agents    full  test_canvas_agent test_fork test_planner test_ladder test_blocks test_stream test_agent_sandbox test_agent_multi_sandbox test_codex_ledger_shootout test_shootout_engine test_engine_adapter_schema test_codex_rollout_metrics test_canvas_prompts)
 sub0squad_label_tests(portal    smoke test_portal test_portal_page)
 sub0squad_label_tests(portal    full  test_wizard)
