@@ -209,3 +209,38 @@ To reproduce, add `--canvas-profile targeted --compact-mcp-responses` to the
 command above. The local run directory is `terra-low-s2-targeted`. The CLI,
 coordinator-provided context, and larger S3/S4 comparisons remain separate
 experiments.
+
+## Text-only responses and server workspace
+
+The Antigravity follow-up landed explicit server workspace, wildcard opens,
+and text-only MCP responses in Sub0Canvas `a65ed8c`. The `targeted-text`
+profile exercises all three together. It gives each worker a wildcard selector
+for its spec heading and code section, and the harness configures the fixture
+workspace on the server. The reference uses the existing `targeted` profile
+with compact structured metadata. Both Canvas arms used the same server
+revision and the reference reused the verified control.
+
+| Measure | Control | Targeted reference | Targeted text-only |
+| --- | ---: | ---: | ---: |
+| Worker input tokens | 141,709 | 143,754 | 127,447 |
+| Uncached input tokens | 18,317 | 18,826 | 13,399 |
+| Worker output tokens | 2,022 | 2,255 | 1,747 |
+| Peak request input | 17,814 | 15,531 | 15,009 |
+| Model requests | 9 | 10 | 9 |
+| MCP calls / passes / fails | 0 / 0 / 0 | 7 / 6 / 1 | 6 / 6 / 0 |
+| MCP wrapper bytes | 0 | 7,416 | 7,261 |
+| Observed reviewer input tokens | — | 27,749 | 26,519 |
+
+All arms passed all seven ledger checks with matching manifests and reconciled
+worker usage. The reference pricing worker mistyped the absolute
+`workspaceRoot` and recovered on a second fold. The text-only variant used
+10.1% fewer worker input tokens than Control. Its 11.3% reduction relative to
+the reference includes the reference's extra request, so this trial cannot
+isolate the effect of the response format. Reviewer usage remains separately
+observed and incomplete.
+
+Use `--canvas-profile targeted-text` with Sub0Canvas `a65ed8c` or a compatible
+server. Compare with `--canvas-profile targeted --compact-mcp-responses` in a
+new sibling output directory. The captured runs are `terra-low-s2-targeted-text`
+and `terra-low-s2-targeted-upstream`. The offline MCP report can recover the
+server error from the reference worker's saved trace.

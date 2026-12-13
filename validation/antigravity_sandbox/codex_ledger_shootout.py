@@ -102,19 +102,21 @@ def summarize_usage(path: Path) -> dict:
                 item = event.get("item")
                 if isinstance(item, dict) and item.get("type") == "mcp_tool_call":
                     result = item.get("result")
+                    status = item.get("status")
+                    result_is_error = isinstance(result, dict) and (
+                        result.get("isError") is True or result.get("is_error") is True
+                    )
                     mcp_calls.append({
                         "line": lineno,
                         "server": item.get("server"),
                         "tool": item.get("tool"),
-                        "status": item.get("status"),
+                        "status": status,
                         "arguments": item.get("arguments"),
                         "error": item.get("error"),
                         "result_present": isinstance(result, dict),
-                        "result_is_error": isinstance(result, dict) and (
-                            result.get("isError") is True or result.get("is_error") is True
-                        ),
+                        "result_is_error": result_is_error,
                         "result_error": result if isinstance(result, dict) and (
-                            result.get("isError") is True or result.get("is_error") is True
+                            status != "completed" or result_is_error
                         ) else None,
                     })
                 if isinstance(item, dict) and item.get("type") in ("command_execution", "file_change"):
@@ -294,12 +296,14 @@ def summarize_rollout(sessions: Path, thread_ids: list, cli_totals: dict) -> dic
 
 
 def render_prompt(arm: str, root: Path, worker: str, target: str, canvas_profile: str = "neutral") -> str:
+    server_workspace = arm == "canvas" and canvas_profile == "targeted-text"
     tool_instruction = "Use ordinary file reading and editing tools."
     if arm == "canvas":
-        tool_instruction = (
-            "Use only the canvas MCP tools to read and edit task files. "
-            f"Always pass workspaceRoot explicitly and use a distinct actor {worker}."
-        )
+        tool_instruction = "Use only the canvas MCP tools to read and edit task files. "
+        if server_workspace:
+            tool_instruction += f"Use actor {worker}. The server is configured with this fixture's workspace."
+        else:
+            tool_instruction += f"Always pass workspaceRoot explicitly and use a distinct actor {worker}."
         if canvas_profile == "compact":
             tool_instruction += (
                 " Discover only the Canvas tools you need by name. Read the relevant design heading and code "
@@ -307,16 +311,17 @@ def render_prompt(arm: str, root: Path, worker: str, target: str, canvas_profile
                 "wrapper, emit only the text from result.content instead of the full response or structuredContent. "
                 "Show the edit receipt or any error detail so you can verify the result."
             )
-        elif canvas_profile == "targeted":
+        elif canvas_profile in ("targeted", "targeted-text"):
+            workspace_args = {} if server_workspace else {"workspaceRoot": str(root)}
             read_args = {
-                "workspaceRoot": str(root),
+                **workspace_args,
                 "actor": worker,
                 "files": ["design.md", "ledger.py"],
-                "open": [f"design.md#{target}", f"ledger.py#{target}"],
+                "open": [f"*#{target}"] if server_workspace else [f"design.md#{target}", f"ledger.py#{target}"],
                 "level": "context",
                 "isolated": True,
             }
-            edit_args = {"workspaceRoot": str(root), "actor": worker, "file": "ledger.py", "target": target}
+            edit_args = {**workspace_args, "actor": worker, "file": "ledger.py", "target": target}
             tool_instruction += (
                 " Start with one targeted read. In Codex's tool wrapper, call the already named tool directly "
                 "without printing or searching the tool catalogue first. Use this call:\n"
@@ -326,15 +331,22 @@ def render_prompt(arm: str, root: Path, worker: str, target: str, canvas_profile
                 f"{json.dumps(edit_args)} and a content string containing the complete replacement definition. "
                 "Print the text receipt. If the read or edit fails, inspect the error and recover as needed."
             )
+    assignment = f"Implement only {target}" if server_workspace else f"In workspace {root}, implement only {target}"
     return (
         "You are one of three concurrent workers on an order ledger task. "
-        f"In workspace {root}, implement only {target} in ledger.py according to design.md, "
+        f"{assignment} in ledger.py according to design.md, "
         "preserving all other code. Other workers are editing the other two functions in "
         "the same file. Do not modify their sections, test_ledger.py, design.md, or ledger_base.py. "
         "Do not run tests while the other workers are active. Work yourself without delegation. "
         "Do not inspect the reference harness or the other arm. "
         + tool_instruction
     )
+
+
+def mcp_response_mode(args: argparse.Namespace) -> str:
+    if args.canvas_profile == "targeted-text":
+        return "text"
+    return "1" if args.compact_mcp_responses else "0"
 
 
 def command(args: argparse.Namespace, arm: str, root: Path, prompt: str) -> list[str]:
@@ -349,10 +361,12 @@ def command(args: argparse.Namespace, arm: str, root: Path, prompt: str) -> list
             "-c", "mcp_servers.canvas.args=" + json.dumps([str(args.mcp_script)], ensure_ascii=False),
             "-c", "mcp_servers.canvas.env.SUB0CANVAS_EXE=" + json.dumps(str(args.canvas_exe), ensure_ascii=False),
             "-c", "mcp_servers.canvas.env.SUB0CANVAS_MCP_COMPACT_RESPONSES=" + json.dumps(
-                "1" if args.compact_mcp_responses else "0"
+                mcp_response_mode(args)
             ),
             "-c", "mcp_servers.canvas.required=true",
         ]
+        if args.canvas_profile == "targeted-text":
+            argv += ["-c", "mcp_servers.canvas.env.SUB0CANVAS_WORKSPACE=" + json.dumps(str(root), ensure_ascii=False)]
     return [*argv, "--", prompt]
 
 
@@ -460,7 +474,7 @@ def edit_matches(op: dict, root: Path, target: str) -> bool:
     )
 
 
-def audit_canvas_worker(worker: dict, root: Path) -> dict:
+def audit_canvas_worker(worker: dict, root: Path, *, server_workspace: bool = False) -> dict:
     reads = []
     assigned_edits = []
     unattributed_writes = []
@@ -470,7 +484,11 @@ def audit_canvas_worker(worker: dict, root: Path) -> dict:
         args = call["arguments"]
         tool = call["tool"]
         line = call["line"]
-        valid_receipt = isinstance(args, dict) and args.get("workspaceRoot") == str(root) and call["result_present"]
+        default_root = str(root) if server_workspace else None
+        valid_receipt = (
+            isinstance(args, dict) and args.get("workspaceRoot", default_root) == str(root)
+            and call["result_present"]
+        )
         if tool in ("canvas_fold", "canvas_zoom") and valid_receipt:
             reads.append(line)
         if tool not in ("canvas_edit_section", "canvas_batch"):
@@ -548,7 +566,8 @@ def run_arm(
     usage["complete"] = usage["complete"] and all(worker["totals"]["complete"] for worker in workers)
     request_usage_complete = all(worker["request_usage"]["complete"] for worker in workers)
     canvas_audit = {
-        worker["worker"]: audit_canvas_worker(worker, root) for worker in workers
+        worker["worker"]: audit_canvas_worker(worker, root, server_workspace=args.canvas_profile == "targeted-text")
+        for worker in workers
     } if arm == "canvas" else {}
     observed_canvas_reads = [worker for worker, audit in canvas_audit.items() if audit["read_lines"]]
     observed_canvas_edits = [worker for worker, audit in canvas_audit.items() if audit["assigned_edit_lines"]]
@@ -799,6 +818,7 @@ def run_pair(args: argparse.Namespace) -> bool:
         "approval_mode": "approve-for-me",
         "canvas_profile": args.canvas_profile,
         "compact_mcp_responses": args.compact_mcp_responses,
+        "mcp_response_mode": mcp_response_mode(args),
         "codex_version": version.stdout.decode("utf-8", errors="replace").strip(),
         "python_version": sys.version,
         "canvas_mcp_repository": git_metadata(args.mcp_script.resolve().parent),
@@ -911,7 +931,8 @@ def main() -> int:
     run.add_argument("--canvas-exe", required=True, type=Path, help="Built Sub0Canvas executable")
     run.add_argument("--timeout", type=float, default=360, help="Per-worker timeout in seconds")
     run.add_argument("--fresh-control", action="store_true", help="Run control again even if a matching baseline exists")
-    run.add_argument("--canvas-profile", choices=("neutral", "compact", "targeted"), default="neutral")
+    run.add_argument("--canvas-profile", choices=("neutral", "compact", "targeted", "targeted-text"), default="neutral",
+                     help="targeted-text requires server workspace, wildcard opens, and text response support")
     run.add_argument("--compact-mcp-responses", action="store_true",
                      help="Enable compact responses in the Canvas MCP server")
     args = parser.parse_args()

@@ -38,7 +38,7 @@ targets = {
     ),
     "build_shipment_manifest": ledger_harness.REF_MANIFEST,
 }
-target = next(target for target in targets if f"implement only {target} in ledger.py" in prompt)
+target = next(target for target in targets if f"implement only {target.lower()} in ledger.py" in prompt.lower())
 thread_id = str(uuid.uuid5(uuid.NAMESPACE_URL, str(root) + target))
 print(json.dumps({"type": "thread.started", "thread_id": thread_id}))
 markers = root.parent / "arrivals"
@@ -69,10 +69,13 @@ if target == "validate_order_lines":
 
 if arm == "canvas":
     def mcp(tool, arguments, failed=False):
+        workspace = {} if "targeted-text" in root.parent.parent.name else {"workspaceRoot": str(root)}
+        if "wrong-root" in root.parent.parent.name:
+            workspace = {"workspaceRoot": str(root.parent)}
         print(json.dumps({"type": "item.completed", "item": {
             "type": "mcp_tool_call", "server": "canvas", "tool": tool,
-            "status": "failed" if failed else "completed", "arguments": {"workspaceRoot": str(root), **arguments},
-            "result": {"isError": failed, "content": [{
+            "status": "failed" if failed else "completed", "arguments": {**workspace, **arguments},
+            "result": {"content": [{
                 "type": "text", "text": "Cannot resolve workspace file" if failed else "fixture receipt",
             }]},
         }}))
@@ -342,6 +345,21 @@ class CodexLedgerShootoutTests(unittest.TestCase):
         for file in ("prompt.txt", "argv.json", "stdout.jsonl"):
             artifact = Path("control") / "validate" / file
             self.assertEqual((original / artifact).read_bytes(), (out / artifact).read_bytes())
+
+    def test_targeted_text_uses_configured_root_and_rejects_other_roots(self):
+        out, process, result = self.run_pair("targeted-text", "--canvas-profile", "targeted-text")
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertTrue(result["canvas_tool_trace_complete"])
+        artifact = out / "canvas" / "price"
+        prompt = (artifact / "prompt.txt").read_text()
+        self.assertIn('"*#PricingEngine.price_order"', prompt)
+        self.assertNotIn("workspaceRoot", prompt)
+        argv = json.loads((artifact / "argv.json").read_text())
+        self.assertIn('mcp_servers.canvas.env.SUB0CANVAS_MCP_COMPACT_RESPONSES="text"', argv)
+        self.assertIn(f'mcp_servers.canvas.env.SUB0CANVAS_WORKSPACE="{out / "canvas" / "workspace"}"', argv)
+        _, process, result = self.run_pair("targeted-text-wrong-root", "--canvas-profile", "targeted-text")
+        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
+        self.assertFalse(result["canvas_tool_trace_complete"])
 
     def test_forced_fresh_environment_change_and_corruption_reject_reuse(self):
         original, process, initial = self.run_pair("original")
