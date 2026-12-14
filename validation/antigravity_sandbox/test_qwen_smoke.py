@@ -83,6 +83,44 @@ class Smoke(unittest.TestCase):
         for body in (b"", b"not json", b"[1]", json.dumps({"code": "sk-abcdefghijkl"}).encode()):
             self.assertEqual(self.check(lambda: (403, body)), "HTTP 403")
 
+    def test_bridge_translates_streams_and_stops_at_its_cap(self):
+        import qwen_bridge as bridge
+        import io, threading, urllib.error, urllib.request
+        from http.server import ThreadingHTTPServer
+        self.assertEqual(bridge.translate({"messages": [], "cache_prompt": True, "min_p": 0.1, "top_k": 0, "id_slot": 2,
+                                           "stream": True, "chat_template_kwargs": {"enable_thinking": False}}),
+                         {"messages": [], "stream": True, "model": smoke.MODEL, "enable_thinking": False,
+                          "stream_options": {"include_usage": True}})
+        usage = dict(prompt_tokens=10, completion_tokens=20)
+        events = b'data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: ' + json.dumps({"choices": [], "usage": usage}).encode() + b"\n\ndata: [DONE]\n\n"
+        def send(body):
+            response = io.BytesIO(events)
+            response.status = 200
+            return Mock(), response
+        meter = bridge.Meter(self.path, cap=smoke.cost(usage), max_calls=9, slots=2)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), bridge.handler(meter, send, 4096))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
+            post = lambda: urllib.request.urlopen(urllib.request.Request(url, data=b'{"messages":[],"stream":true}'), timeout=5).read()
+            self.assertEqual(post(), events)
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                post()
+            self.assertEqual(refused.exception.code, 402)
+            self.assertEqual((meter.calls, meter.tokens_out), (1, 20))
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_bucket_stops_spend(self):
+        usage = dict(prompt_tokens=1_000_000, completion_tokens=1_000_000, prompt_tokens_details=dict(cached_tokens=500_000))
+        self.assertAlmostEqual(smoke.cost(usage), 0.03 + 0.0015 + 0.36)
+        now = lambda: self.day
+        smoke.bucket(self.path, add=smoke.BUCKET_USD)
+        self.assertFalse(smoke.reserve(self.path, now))
+        self.assertEqual(smoke.bucket(self.path, new=5), (0.0, 5.0))
+        self.assertTrue(smoke.reserve(self.path, now))
+
     def test_competing_runners(self):
         with ThreadPoolExecutor(6) as pool:
             outcomes = list(pool.map(lambda _: self.check(lambda: (403, b"")), range(24)))
@@ -119,6 +157,23 @@ class Smoke(unittest.TestCase):
         call("replace_function", {"file": file.name, "target": "f", "content": "def f(): return 2"})
         self.assertEqual(file.read_text(), "def f(): return 2\n\ndef g(): pass\n")
 
+    def test_refusals_say_what_to_change_and_end_a_loop(self):
+        import matrix_tools as tools
+        from types import SimpleNamespace
+        file = self.path.parent / "stage.py"
+        file.write_text("def f(): pass\n")
+        attempts = iter(range(20))
+        def answer(body, trace):
+            content = f"import re\ndef f(): return {next(attempts)}"
+            return {"tool_calls": [{"id": "r", "function": {"name": "replace_function",
+                    "arguments": json.dumps({"file": "stage.py", "target": "f", "content": content})}}]}
+        cfg = SimpleNamespace(files={"stage.py"})
+        with self.assertRaisesRegex(tools.Rejected, "Put any import inside"):
+            tools.dispatch(cfg, file.parent, "w", "f", "stage.py", False, "replace_function",
+                           {"file": "stage.py", "target": "f", "content": "import re\ndef f(): pass"})
+        trace = tools.worker(cfg, file.parent, "control", "w", "f", "stage.py", "edit", answer, journal=state.Journal(self.path))
+        self.assertEqual((len(trace["calls"]), trace["stop"]), (tools.REFUSAL_LIMIT, "loop"))
+
     def test_read_loop_stops(self):
         import matrix_tools as tools
         from types import SimpleNamespace
@@ -128,7 +183,7 @@ class Smoke(unittest.TestCase):
         trace = tools.worker(SimpleNamespace(files=set()), self.path.parent, "control",
                              "w", "f", "stage.py", "read", answer, journal=state.Journal(self.path))
         self.assertFalse(trace["edited"])
-        self.assertEqual(len(trace["calls"]), tools.TURN_CAP)
+        self.assertEqual((len(trace["calls"]), trace["stop"]), (tools.LOOP_LIMIT, "loop"))
 
     def test_store_is_retained(self):
         parent = self.path.parent / "kept"

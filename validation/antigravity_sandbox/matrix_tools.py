@@ -15,6 +15,17 @@ import matrix_state as state
 import qwen_smoke as cloud
 
 LOCK = threading.Lock()
+LEVELS = ("line", "names", "context", "declarations", "full")
+LOOP_LIMIT = 4  # the same call with the same arguments this many times ends the worker
+REFUSAL_LIMIT = 6  # this many refused calls in a row ends it too, however they differ
+
+
+class Rejected(ValueError):
+    """The adapter's own refusal, worded so the worker can correct its call."""
+
+
+class CanvasError(ValueError):
+    """The server's own refusal, which the worker needs to correct its call."""
 
 
 def tools(canvas):
@@ -22,6 +33,8 @@ def tools(canvas):
     def tool(name, description, required, **fields):
         properties = {key: ({"type": "array", "items": {"type": "string"}} if kind == "array"
                             else {"type": kind}) for key, kind in fields.items()}
+        if "level" in properties:
+            properties["level"]["enum"] = list(LEVELS)
         return {"type": "function", "function": {"name": name, "description": description,
                 "parameters": {"type": "object", "properties": properties, "required": required,
                                "additionalProperties": False}}}
@@ -48,9 +61,10 @@ def mcp(cfg, root, name, args):
     proc = subprocess.run([sys.executable, str(cfg.mcp_script)], input=json.dumps(init)+"\n"+json.dumps(payload)+"\n",
                           text=True, capture_output=True, timeout=30, check=True, env=env, cwd=root)
     result = json.loads(proc.stdout.splitlines()[-1])["result"]
+    text = "\n".join(item["text"] for item in result["content"] if item["type"] == "text").replace(str(root), ".")
     if result.get("isError"):
-        raise ValueError("Canvas rejected arguments or syntax")
-    return "\n".join(item["text"] for item in result["content"] if item["type"] == "text").replace(str(root), ".")
+        raise CanvasError(text[:600])
+    return text
 
 
 def replace(source, target, code, js):
@@ -75,7 +89,7 @@ def dispatch(cfg, root, actor, target, file, canvas, name, args):
     if name == read:
         files = args.get("files")
         if not isinstance(files, list) or not 1 <= len(files) <= 8 or not all(f in allowed for f in files):
-            raise ValueError
+            raise Rejected(f"files must list 1 to 8 of: {', '.join(sorted(allowed))}")
         if not canvas:
             return "\n".join(f"=== {f} ===\n{(root/f).read_text()}" for f in files), False
         opened = args.get("open", [])
@@ -91,8 +105,14 @@ def dispatch(cfg, root, actor, target, file, canvas, name, args):
             return mcp(cfg, root, name, {"pattern": re.escape(pattern), "regex": True, "files": sorted(allowed)}), False
         return "\n".join(f"{f}:{line}" for f in sorted(allowed)
                          for line in (root/f).read_text().splitlines() if pattern in line), False
-    if name != edit or args.get("file") != file or args.get("target") != target:
-        raise ValueError
+    wanted = str(args.get("target"))
+    prefix, mark, symbol = wanted.rpartition("#")
+    if mark and prefix in ("", "*", file):
+        wanted = symbol
+    if name != edit:
+        raise Rejected(f"no such tool; use {read}, {search} or {edit}")
+    if args.get("file") != file or wanted != target:
+        raise Rejected(f"edit only your own definition: set file to '{file}' and target to '{target}'")
     code = args["content"]
     if not isinstance(code, str):
         raise ValueError
@@ -100,11 +120,12 @@ def dispatch(cfg, root, actor, target, file, canvas, name, args):
     js = file.endswith(".js")
     if js:
         if not code.startswith("function " + target + "(") or not code.endswith("}"):
-            raise ValueError
+            raise Rejected(f"content must be only 'function {target}(...) {{ ... }}', with nothing before or after it")
     else:
         nodes = ast.parse(code).body
         if len(nodes) != 1 or not isinstance(nodes[0], ast.FunctionDef) or nodes[0].name != target.split(".")[-1] or nodes[0].decorator_list:
-            raise ValueError
+            raise Rejected(f"content must be exactly one definition of {target.split('.')[-1]}: no imports, decorators or "
+                           "other statements outside it. Put any import inside the function.")
     with LOCK:
         if canvas:
             mcp(cfg, root, name, dict(file=file, target=target, content=code, actor=actor))
@@ -138,6 +159,7 @@ def provider(key, day, body, trace):
         result = json.loads(data)
         if result["model"] != cloud.MODEL:
             raise RuntimeError("wrong provider model")
+        cloud.bucket(Path.home()/".local/state/sub0squad/qwen-smoke.sqlite3", add=cloud.cost(result["usage"]))
         trace["usage"].append(result["usage"])
         return result["choices"][0]["message"]
     raise RuntimeError("provider unavailable")
@@ -153,6 +175,7 @@ def worker(cfg, root, arm, actor, target, file, prompt, ask, *, journal, turns=T
     messages = [{"role": "user", "content": prompt + " Workspace and actor are bound automatically. "
                  "Use the provided functions to read, then submit the complete replacement with the edit tool."}]
     trace = dict(worker=actor, target=target, calls=[], usage=[], attempts=0, edited=False, turns=[])
+    seen, refused = {}, 0
     for n in range(turns):
         body = json.dumps(dict(model=cloud.MODEL, messages=messages, tools=tools(canvas),
                                enable_thinking=False, max_completion_tokens=1536)).encode()
@@ -171,7 +194,11 @@ def worker(cfg, root, arm, actor, target, file, prompt, ask, *, journal, turns=T
                     args = json.loads(call["function"]["arguments"])
                     text, done = dispatch(cfg, root, actor, target, file, canvas, tool, args)
                     return text, done, True
-                except (ValueError, SyntaxError, KeyError, TypeError, StopIteration):
+                except SyntaxError as error:
+                    return f"Syntax error on line {error.lineno}: {error.msg}", False, False
+                except (Rejected, CanvasError) as refusal:
+                    return str(refusal), False, False
+                except (ValueError, KeyError, TypeError, StopIteration):
                     return f"Invalid arguments. Use assigned file {file} and target {target}. Check syntax.", False, False
             text, done, ok = journal.tool(prefix+f"/tool-{index}", call, root, file, invoke)
             known = {t["function"]["name"] for t in tools(canvas)}
@@ -180,6 +207,13 @@ def worker(cfg, root, arm, actor, target, file, prompt, ask, *, journal, turns=T
             if done:
                 trace.update(edited=True, stop="edit")
                 return trace
-            messages.append(dict(role="tool", tool_call_id=call["id"], content=text[:14000]))
+            key = (tool, call["function"]["arguments"])
+            seen[key] = seen.get(key, 0) + 1
+            note = "" if seen[key] == 1 else "\nYou already made this exact call and the result has not changed. Try something else."
+            messages.append(dict(role="tool", tool_call_id=call["id"], content=text[:14000] + note))
+            refused = 0 if ok else refused + 1
+            if seen[key] >= LOOP_LIMIT or refused >= REFUSAL_LIMIT:
+                trace["stop"] = "loop"
+                return trace
     trace["stop"] = "turn-limit"
     return trace

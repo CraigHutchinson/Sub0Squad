@@ -50,6 +50,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/shootout/failures.md](proving/shootout/failures.md) | Shootout failure catalogue (`F01`–`F18`) and failure layers; per-scenario history under `proving/shootout/history/` |
 | [proving/shootout/profiles.md](proving/shootout/profiles.md) | Shootout prompt profiles (`neutral`, `targeted-text`, `prefold`, ...) and server options, with sample prompts |
 | [proving/shootout/method.md](proving/shootout/method.md) | Shootout method: metric definitions, validity, versioning, frontier axes |
+| [proving/shootout/iterate.md](proving/shootout/iterate.md) | Loop for ranking, fixing and remeasuring harness faults, with measured iterations |
 | [proving/shootout/results/columns.md](proving/shootout/results/columns.md) | `arms.csv` column reference (generated) |
 | [proving/shootout/trend.md](proving/shootout/trend.md) | Shootout headline change per cell across versions (generated) |
 | [proving/shootout/overview/0.6.4.md](proving/shootout/overview/0.6.4.md) | Sub0Canvas 0.6.4 suite results (generated) |

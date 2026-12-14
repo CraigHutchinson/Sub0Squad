@@ -1,0 +1,194 @@
+{
+  "host": "qwen",
+  "canvas": {
+    "checkout": "Sub0Canvas",
+    "revision": "6544b7c",
+    "dirty": false,
+    "exe_sha256": "23472e1349474d23c30842470d346d906e1968aec4ea33951be00a34e6dc4c6c",
+    "stale": false,
+    "newest_source": "lib/src/javascript_provider.cpp",
+    "stale_override": false
+  },
+  "fixture": "507b831686121debd5c3b80f658987403bd2797fdce029cce0f72d7219e1044a",
+  "scenario": "report-pipeline",
+  "layout": "multi-file",
+  "profile": "targeted-text",
+  "date": "2026-12-14",
+  "runner": "00039fba0e0ebbd3c80d65576a2fb92f2a5bc0fe39c8e86842c7cf8eabcb66c2",
+  "adapter": "129b163dc8dc6b0bc38d9442ae72226d53c178ff0b99ea2770d1be58e0412e1f",
+  "turns": 40,
+  "arms": {
+    "canvas": {
+      "workers": [
+        {
+          "worker": "normalize",
+          "target": "normalize_records",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true,
+              "turn": 1,
+              "result_chars": 1125
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true,
+              "turn": 2,
+              "result_chars": 0
+            }
+          ],
+          "usage": [
+            {
+              "prompt_tokens": 561,
+              "total_tokens": 637,
+              "completion_tokens": 76,
+              "prompt_tokens_details": {
+                "cached_tokens": 256,
+                "text_tokens": 561
+              },
+              "completion_tokens_details": {}
+            },
+            {
+              "prompt_tokens": 1010,
+              "total_tokens": 1265,
+              "completion_tokens": 255,
+              "prompt_tokens_details": {
+                "cached_tokens": 512,
+                "text_tokens": 1010
+              },
+              "completion_tokens_details": {}
+            }
+          ],
+          "attempts": 2,
+          "edited": true,
+          "turns": [
+            {
+              "turn": 1,
+              "proposed": 1,
+              "answer_chars": 0
+            },
+            {
+              "turn": 2,
+              "proposed": 1,
+              "answer_chars": 0
+            }
+          ],
+          "stop": "edit"
+        },
+        {
+          "worker": "stats",
+          "target": "compute_stats",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true,
+              "turn": 1,
+              "result_chars": 1006
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true,
+              "turn": 2,
+              "result_chars": 0
+            }
+          ],
+          "usage": [
+            {
+              "prompt_tokens": 561,
+              "total_tokens": 646,
+              "completion_tokens": 85,
+              "prompt_tokens_details": {
+                "cached_tokens": 256,
+                "text_tokens": 561
+              },
+              "completion_tokens_details": {}
+            },
+            {
+              "prompt_tokens": 999,
+              "total_tokens": 1240,
+              "completion_tokens": 241,
+              "prompt_tokens_details": {
+                "cached_tokens": 512,
+                "text_tokens": 999
+              },
+              "completion_tokens_details": {}
+            }
+          ],
+          "attempts": 2,
+          "edited": true,
+          "turns": [
+            {
+              "turn": 1,
+              "proposed": 1,
+              "answer_chars": 0
+            },
+            {
+              "turn": 2,
+              "proposed": 1,
+              "answer_chars": 0
+            }
+          ],
+          "stop": "edit"
+        },
+        {
+          "worker": "render",
+          "target": "render_report",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true,
+              "turn": 1,
+              "result_chars": 864
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true,
+              "turn": 2,
+              "result_chars": 0
+            }
+          ],
+          "usage": [
+            {
+              "prompt_tokens": 561,
+              "total_tokens": 637,
+              "completion_tokens": 76,
+              "prompt_tokens_details": {
+                "cached_tokens": 256,
+                "text_tokens": 561
+              },
+              "completion_tokens_details": {}
+            },
+            {
+              "prompt_tokens": 944,
+              "total_tokens": 1117,
+              "completion_tokens": 173,
+              "prompt_tokens_details": {
+                "cached_tokens": 512,
+                "text_tokens": 944
+              },
+              "completion_tokens_details": {}
+            }
+          ],
+          "attempts": 2,
+          "edited": true,
+          "turns": [
+            {
+              "turn": 1,
+              "proposed": 1,
+              "answer_chars": 0
+            },
+            {
+              "turn": 2,
+              "proposed": 1,
+              "answer_chars": 0
+            }
+          ],
+          "stop": "edit"
+        }
+      ],
+      "seconds": 4.833,
+      "passed": true,
+      "integrity": true
+    }
+  }
+}

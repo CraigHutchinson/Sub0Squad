@@ -27,6 +27,19 @@ deleted state and direct API calls can bypass it. It provides no currency ceilin
    Enter the key at the hidden prompt. Check provider usage afterwards.
    Disable or delete the key when finished.
 
+## Spend cap
+
+The same ledger file holds a dollar bucket, $5 by default, charged at the model
+card's prices from each reply's usage; no call is sent once it is spent. The
+attempt limits stay as a guard against a runaway loop. When the owner adds money:
+
+```sh
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_smoke.py --new-bucket 5
+```
+
+This also clears the day's attempts. `--spend` shows the amount used. The figure
+is the harness's estimate, not the provider's bill.
+
 ## Account check
 
 When a run is refused, send the one calculator request with the stored key:
@@ -92,3 +105,10 @@ The coordinator selected context and applied edits. A single observation
 does not measure autonomous tool choice or establish repeatable speedups.
 The release checkout was clean. The Squad harness had local changes for both
 this pilot and the Luna readiness check. The default limit is back to 12.
+
+## Squad on the hosted model
+
+`validation/antigravity_sandbox/qwen_bridge.py` serves this model to Sub0Squad on `127.0.0.1`, charging the same bucket
+with its own `--cap` and `--max-calls`. Prompts and code leave the machine, so use it for an owner-requested run only:
+declare the engine `offmachine=1` and arm the daemon for that one workflow
+([cli-reference.md](../tooling/cli-reference.md)).

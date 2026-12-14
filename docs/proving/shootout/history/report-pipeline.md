@@ -82,6 +82,20 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `i3-report-pipeline-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 56,479 | 8,239 | 7,317 | pass | valid |
 | 2026-12-14 | `i3-report-pipeline-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,878 | 8,674 | 6,569 | pass | valid |
 
+## qwen-iter1
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-neutral-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 9 | 9 / 0 | 9,161 | 4,553 | 1,653 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-targeted-text-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 6 | 6 / 0 | 4,636 | 2,332 | 1,010 | pass | valid |
+
+## qwen-iter2
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-neutral-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 9 | 9 / 2 | 10,173 | 4,029 | 1,792 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-targeted-text-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 8 | 8 / 1 | 6,969 | 1,593 | 1,318 | pass | valid |
+
 ## report-pipeline-hardening
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |

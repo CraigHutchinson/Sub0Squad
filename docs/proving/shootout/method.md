@@ -211,3 +211,7 @@ Public records contain derived events and counts. They exclude private
 transcript text, session identifiers, tool arguments, returned code, keys
 and transport headers. A Control shell command can edit a file without a
 dedicated file-change event. Inspect the oracle before interpreting edit counts.
+
+## Iterating on faults
+
+The loop for finding and fixing harness faults is in [iterate.md](iterate.md).

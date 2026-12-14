@@ -16,15 +16,43 @@ MODEL = "qwen4-35b-a3b"
 HOST = "ap-southeast-1.maas.qwencloudapi.com"
 DAILY = 12
 ATTEMPTS = 3
+# USD per million tokens, from the model card. The bucket is what the owner put on the account.
+PRICE = dict(input=0.06, cached=0.003, output=0.36)
+BUCKET_USD = 5.0
 BODY = json.dumps({
     "model": MODEL, "enable_thinking": False, "max_completion_tokens": 16,
     "messages": [{"role": "user", "content": "Return only the integer value of (17 + 25) * 3 - 6."}],
 }).encode()
 
 
+def cost(usage):
+    """List price of one reply's usage."""
+    cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+    return ((usage["prompt_tokens"] - cached) * PRICE["input"] + cached * PRICE["cached"]
+            + usage["completion_tokens"] * PRICE["output"]) / 1e6
+
+
+def bucket(path, *, add=0.0, new=None):
+    """Return (spent, size) in USD after adding a charge. A new size starts a fresh bucket and clears the day's attempts."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS bucket (id INTEGER PRIMARY KEY CHECK(id=1), usd REAL, spent REAL)")
+        row = db.execute("SELECT usd, spent FROM bucket WHERE id=1").fetchone()
+        size, spent = row or (BUCKET_USD, 0.0)
+        if new is not None:
+            size, spent = float(new), 0.0
+            db.execute("DROP TABLE IF EXISTS budget")
+        spent += add
+        db.execute("INSERT OR REPLACE INTO bucket VALUES(1, ?, ?)", (size, spent))
+    return spent, size
+
+
 def reserve(path, now, *, matrix_day=None):
     """Commit before sending, serializing independent processes and rejecting clock rollback."""
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    spent, size = bucket(path)
+    if spent >= size:
+        return False
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("PRAGMA synchronous=FULL")
         db.execute("BEGIN IMMEDIATE")
@@ -87,6 +115,8 @@ def check(path, transport, now=lambda: datetime.now(timezone.utc), sleep=time.sl
                 reply = json.loads(body)
                 choice = reply["choices"][0]
                 if reply["model"] == MODEL:
+                    if "usage" in reply:
+                        bucket(path, add=cost(reply["usage"]))
                     # The model answering is what shows the account works; a wrong sum is reported, not failed.
                     answer = choice["message"]["content"].strip()
                     if choice["finish_reason"] == "stop" and answer in ("120", "**120**"):
@@ -104,7 +134,13 @@ def main():
     parser.add_argument("--send", action="store_true", help="owner-approved paid smoke check")
     parser.add_argument("--keyring", action="store_true", help="use the dedicated GNOME Keyring entry")
     parser.add_argument("--matrix-day", help="owner-authorized UTC date: count against that day's matrix ceiling")
+    parser.add_argument("--new-bucket", type=float, metavar="USD", help="owner put fresh money on the account: reset spend and today's attempts")
+    parser.add_argument("--spend", action="store_true", help="show what the harness has spent from the bucket")
     args = parser.parse_args()
+    ledger = Path.home() / ".local/state/sub0squad/qwen-smoke.sqlite3"
+    if args.new_bucket is not None or args.spend:
+        print("spent ${:.4f} of ${:.2f}".format(*bucket(ledger, new=args.new_bucket)))
+        return 0
     if not args.send:
         print(f"Offline preview: {MODEL} Singapore, {DAILY}/UTC day, {ATTEMPTS}/run", BODY.decode())
         return 0

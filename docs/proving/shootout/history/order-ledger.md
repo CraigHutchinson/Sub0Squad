@@ -135,3 +135,17 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-11 | `ag.order-ledger.single-file.canvas.M5` | canvas | 0.5.0 | antigravity-subagent / gemini-3.5-flash-lite | single-file | `multi-action-v5-budget3200` | 17 | 14 / 5 | 122,824 | 58,160 | 10,359 | FAIL | valid |
 | 2026-12-11 | `ag.order-ledger.single-file.canvas.M6` | canvas | 0.6.2 | antigravity-subagent / gemini-3.5-flash-lite | single-file | `multi-action-v6-isolated-062` | 13 | 10 / 1 | 96,499 | 51,957 | 9,494 | pass | valid |
 | 2026-12-13 | `ag.order-ledger.single-file.canvas.M7-prefold` | canvas | 0.6.3 | antigravity-subagent / gemini-3.5-flash-lite | single-file | `prefold-v7-modular` | 10 | 7 / 1 | 63,194 | 36,929 | 7,245 | pass | valid |
+
+## qwen-iter1
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-neutral-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 12 | 14 / 2 | 43,604 | 17,492 | 6,804 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-targeted-text-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 6 | 6 / 0 | 6,200 | 3,896 | 1,695 | pass | valid |
+
+## qwen-iter2
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-neutral-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 11 | 12 / 2 | 37,311 | 15,039 | 6,370 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-targeted-text-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 6 | 6 / 0 | 6,210 | 1,346 | 1,695 | pass | valid |

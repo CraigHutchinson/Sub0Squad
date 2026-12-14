@@ -173,3 +173,29 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `i3-helper-composition-spread-s4-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,713 | 19,105 | 11,473 | pass | valid |
 | 2026-12-14 | `i3-helper-composition-spread-s4-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 12 | 9 / 0 | 78,015 | 9,375 | 7,396 | pass | valid |
 | 2026-12-14 | `i3-helper-composition-spread-s4-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,960 | 19,368 | 11,555 | pass | valid |
+
+## qwen-iter1
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-helper-composition-shared-s4-neutral-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | shared | `neutral` | 12 | 15 / 0 | 33,188 | 15,780 | 5,728 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-shared-s4-targeted-text-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | shared | `targeted-text` | 11 | 17 / 2 | 15,372 | 7,436 | 5,484 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s1-neutral-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 12 | 17 / 0 | 22,899 | 11,891 | 3,971 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s1-targeted-text-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 16 | 21 / 3 | 21,560 | 7,224 | 2,383 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s16-neutral-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 11 | 19 / 0 | 53,967 | 25,295 | 8,911 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s16-targeted-text-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 15 | 22 / 4 | 16,482 | 4,450 | 1,638 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-neutral-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 14 | 24 / 1 | 47,980 | 17,004 | 5,729 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-targeted-text-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 10 | 19 / 1 | 11,130 | 4,730 | 2,044 | pass | valid |
+
+## qwen-iter2
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-helper-composition-shared-s4-neutral-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | shared | `neutral` | 11 | 15 / 2 | 31,822 | 15,694 | 5,680 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-shared-s4-targeted-text-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | shared | `targeted-text` | 13 | 19 / 1 | 15,611 | 3,579 | 2,098 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s1-neutral-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 9 | 11 / 0 | 18,105 | 6,841 | 3,971 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s1-targeted-text-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 13 | 19 / 2 | 15,960 | 4,952 | 2,499 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s16-neutral-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 13 | 19 / 0 | 80,007 | 25,735 | 14,092 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s16-targeted-text-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 12 | 20 / 2 | 13,063 | 2,823 | 2,037 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-neutral-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 11 | 12 / 0 | 52,231 | 26,119 | 11,387 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-targeted-text-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 10 | 18 / 0 | 10,697 | 2,761 | 1,913 | pass | valid |

@@ -50,3 +50,17 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `i4-cart-pricing-js-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 10 | 10 / 0 | 55,337 | 8,062 | 6,723 | pass | valid |
 | 2026-12-14 | `i4-cart-pricing-js-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 10 | 7 / 0 | 63,156 | 8,614 | 7,321 | FAIL | valid |
 | 2026-12-14 | `i4-cart-pricing-js-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 49,127 | 7,960 | 6,565 | pass | valid |
+
+## qwen-iter1
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-neutral-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 7 | 8 / 1 | 5,827 | 3,011 | 1,250 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-targeted-text-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 11 | 11 / 2 | 10,966 | 3,542 | 1,565 | FAIL | valid |
+
+## qwen-iter2
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-neutral-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 8 | 8 / 0 | 7,218 | 2,098 | 1,381 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-targeted-text-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 10 | 10 / 1 | 10,200 | 2,264 | 1,721 | FAIL | valid |

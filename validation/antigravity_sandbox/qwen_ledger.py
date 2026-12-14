@@ -44,6 +44,7 @@ def infer(key, body, path):
         result = json.loads(data)
         if result["model"] != cloud.MODEL:
             raise RuntimeError("provider model mismatch")
+        cloud.bucket(path, add=cloud.cost(result["usage"]))
         choice = result["choices"][0]
         return choice["message"]["content"], dict(attempts=attempt + 1, finish=choice["finish_reason"],
                                                   usage=result["usage"])

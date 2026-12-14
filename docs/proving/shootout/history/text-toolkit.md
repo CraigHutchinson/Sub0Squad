@@ -43,3 +43,17 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `i3-text-toolkit-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 12 | 12 / 0 | 66,495 | 11,048 | 6,574 | pass | valid |
 | 2026-12-14 | `i3-text-toolkit-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 17 | 13 / 0 | 112,979 | 14,422 | 8,040 | pass | valid |
 | 2026-12-14 | `i3-text-toolkit-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 12 | 12 / 0 | 66,064 | 10,619 | 6,458 | pass | valid |
+
+## qwen-iter1
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-neutral-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 47 | 49 / 21 | 146,072 | 14,232 | 5,680 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1-qwen-iter1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 17 | 17 / 4 | 15,565 | 6,349 | 1,621 | pass | valid |
+
+## qwen-iter2
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-neutral-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 11 | 13 / 1 | 10,908 | 3,740 | 1,715 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1-qwen-iter2.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 13 | 13 / 1 | 11,941 | 4,773 | 1,537 | pass | valid |
