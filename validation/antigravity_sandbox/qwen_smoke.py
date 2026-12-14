@@ -46,20 +46,31 @@ def reserve(path, now, *, matrix_day=None):
 
 
 def send(key, body=BODY):
-    """One direct HTTPS POST. Never follow redirects or relay provider diagnostics."""
+    """One direct HTTPS POST. Never follow redirects. A refusal body is for error_code only."""
     with closing(http.client.HTTPSConnection(HOST, timeout=20)) as conn:
         conn.request("POST", "/compatible-mode/v1/chat/completions", body,
                      {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         response = conn.getresponse()
-        return response.status, response.read(32769) if response.status == 200 else b""
+        return response.status, response.read(32769 if response.status == 200 else 4097)
 
 
-def check(path, transport, now=lambda: datetime.now(timezone.utc), sleep=time.sleep):
+def error_code(data):
+    """The provider's short error identifier, or nothing. Its message and every other field are dropped."""
+    try:
+        reply = json.loads(data)
+        code = reply.get("error", reply).get("code")
+    except (ValueError, AttributeError, RecursionError):
+        return ""
+    # No hyphen, so an echoed API key can never pass.
+    return code if isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.]{0,79}", code) else ""
+
+
+def check(path, transport, now=lambda: datetime.now(timezone.utc), sleep=time.sleep, matrix_day=None):
     """Charge all attempts, retrying only transient failures."""
     for attempt in range(ATTEMPTS):
         if attempt:
             sleep(2 ** attempt)
-        if not reserve(path, now):
+        if not reserve(path, now, matrix_day=matrix_day):
             return "daily limit reached or invalid ledger"
         try:
             status, body = transport()
@@ -70,7 +81,7 @@ def check(path, transport, now=lambda: datetime.now(timezone.utc), sleep=time.sl
         if status in (408, 429, 500, 502, 503, 504):
             continue
         if status != 200:
-            return f"HTTP {status}"
+            return f"HTTP {status} {error_code(body)}".rstrip()
         try:
             if len(body) <= 32768:
                 reply = json.loads(body)
@@ -89,6 +100,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--send", action="store_true", help="owner-approved paid smoke check")
     parser.add_argument("--keyring", action="store_true", help="use the dedicated GNOME Keyring entry")
+    parser.add_argument("--matrix-day", help="owner-authorized UTC date: count against that day's matrix ceiling")
     args = parser.parse_args()
     if not args.send:
         print(f"Offline preview: {MODEL} Singapore, {DAILY}/UTC day, {ATTEMPTS}/run", BODY.decode())
@@ -107,7 +119,7 @@ def main():
         path = Path.home() / ".local/state/sub0squad/qwen-smoke.sqlite3"
         if not path.is_absolute():
             return 1
-        result = check(path, lambda: send(key))
+        result = check(path, lambda: send(key), matrix_day=args.matrix_day)
     except (OSError, sqlite3.Error, http.client.HTTPException, getpass.GetPassWarning, EOFError):
         result = "terminal, ledger or network failure"
     print(result)

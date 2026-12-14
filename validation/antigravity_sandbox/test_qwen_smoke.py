@@ -77,6 +77,12 @@ class Smoke(unittest.TestCase):
             self.assertNotEqual(self.check(post), "pass")
             post.assert_called_once()
 
+    def test_refusal_names_only_the_code(self):
+        refusal = json.dumps({"error": {"code": "AllocationQuota.FreeTierOnly", "message": "secret text"}}).encode()
+        self.assertEqual(self.check(lambda: (403, refusal)), "HTTP 403 AllocationQuota.FreeTierOnly")
+        for body in (b"", b"not json", b"[1]", json.dumps({"code": "sk-abcdefghijkl"}).encode()):
+            self.assertEqual(self.check(lambda: (403, body)), "HTTP 403")
+
     def test_competing_runners(self):
         with ThreadPoolExecutor(6) as pool:
             outcomes = list(pool.map(lambda _: self.check(lambda: (403, b"")), range(24)))

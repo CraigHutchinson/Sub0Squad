@@ -27,6 +27,22 @@ deleted state and direct API calls can bypass it. It provides no currency ceilin
    Enter the key at the hidden prompt. Check provider usage afterwards.
    Disable or delete the key when finished.
 
+## Account check
+
+When a run is refused, send the one calculator request with the stored key:
+
+```sh
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_smoke.py --send --keyring
+```
+
+It prints `pass`, or the HTTP status with the provider's error code. The
+provider's message is never printed. On a day whose matrix run has already used
+more than 12 attempts, add `--matrix-day <today's UTC date>`, with the owner's
+approval, to count against that day's 600 ceiling. The
+[model card](https://www.qwencloud.com/models/qwen4-35b-a3b?region=ap-southeast-1)
+gives the price and free quota; usage is on the signed-in account page.
+`HTTP 403 insufficient_quota` means the account has no quota left for the model.
+
 ## Dedicated local key and ledger pilot
 
 On this Linux host, run the following from the repository root to store

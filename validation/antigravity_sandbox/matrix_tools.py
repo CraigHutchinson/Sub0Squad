@@ -131,7 +131,7 @@ def provider(key, day, body, trace):
         if status in (408, 429, 500, 502, 503, 504):
             continue
         if status != 200 or len(data) > 32768:
-            raise RuntimeError(f"provider error HTTP {status}")
+            raise RuntimeError(f"provider error HTTP {status} {cloud.error_code(data)}".rstrip())
         result = json.loads(data)
         if result["model"] != cloud.MODEL:
             raise RuntimeError("wrong provider model")
