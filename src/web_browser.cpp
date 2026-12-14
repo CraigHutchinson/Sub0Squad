@@ -237,6 +237,9 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) changed++;
     return changed / (a.length / 4);
   };
+  /** Plain answers for an element (usually a canvas): is it all one colour, and does it change over time. */
+  page.isBlank = async (selector) => (await page.colours(selector)) <= 1;
+  page.moves = async (selector, ms) => (await page.motion(selector, ms)) > 0;
   /** Frames a second the page really achieves. */
   page.fps = (ms = 500) => page.eval((span) => new Promise((r) => {
     let frames = 0; const start = performance.now();
