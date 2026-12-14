@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import sqlite3
 import threading
 
@@ -16,30 +15,21 @@ def utc_day():
 
 
 @contextmanager
-def temporary_store(version, *, parent=None, day=None):
-    """Rotate only marked, runner-owned caches. One process owns the active generation."""
+def store(version, *, parent=None):
+    """Keep a release's transcripts so a stopped run can continue later. Nothing is deleted. One process owns it."""
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("invalid release")
-    parent = parent or Path.home()/".cache/sub0squad/matrix-state"
+    parent = parent or Path.home()/".local/state/sub0squad/matrix-state"
     parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if parent.is_symlink() or parent.stat().st_uid != os.getuid():
         raise RuntimeError("invalid checkpoint owner")
     parent.chmod(0o700)
-    stamp = day or utc_day()
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", stamp):
-        raise ValueError("invalid date")
-    active = parent / f"{stamp}-v{version}"
-    marker = ".sub0squad-temporary-matrix"
+    active = parent / f"v{version}"
     with (parent/".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for old in parent.iterdir():
-            if (old != active and re.fullmatch(r"\d{4}-\d{2}-\d{2}-v\d+\.\d+\.\d+", old.name)
-                    and not old.is_symlink() and (old/marker).is_file()):
-                shutil.rmtree(old)
-        if active.is_symlink() or (active.exists() and not (active/marker).is_file()):
+        if active.is_symlink():
             raise RuntimeError("unexpected checkpoint directory")
         active.mkdir(mode=0o700, exist_ok=True)
-        (active/marker).touch(mode=0o600)
         yield active
 
 

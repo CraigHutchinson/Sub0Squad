@@ -124,18 +124,15 @@ class Smoke(unittest.TestCase):
         self.assertFalse(trace["edited"])
         self.assertEqual(len(trace["calls"]), tools.TURN_CAP)
 
-    def test_expiry(self):
-        parent = self.path.parent / "cache"
-        with state.temporary_store("0.6.4", parent=parent, day="2026-12-14") as first:
+    def test_store_is_retained(self):
+        parent = self.path.parent / "kept"
+        with state.store("0.6.4", parent=parent) as first:
             self.assertEqual(first.stat().st_mode & 0o777, 0o700)
             (first/"private").write_text("local")
-        unrelated = parent/"2020-01-01-v0.0.1"
-        unrelated.mkdir()
-        with state.temporary_store("0.6.4", parent=parent, day="2026-12-15") as second:
-            self.assertFalse(first.exists())
-        with state.temporary_store("0.6.5", parent=parent, day="2026-12-15"):
-            self.assertFalse(second.exists())
-            self.assertTrue(unrelated.exists())
+        with state.store("0.6.5", parent=parent):
+            pass
+        with state.store("0.6.4", parent=parent) as again:
+            self.assertEqual((again/"private").read_text(), "local")
 
     def test_interrupted_action_never_reissued(self):
         journal = state.Journal(self.path)

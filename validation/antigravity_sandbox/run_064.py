@@ -148,8 +148,8 @@ def main():
     parser.add_argument("--resume-control", help="reuse completed Control after a pre-launch Canvas failure")
     args = parser.parse_args()
     if args.live != "mock" and args.out:
-        parser.error("live transcripts use the private dated cache")
-    with state.temporary_store("0.6.4") as store:
+        parser.error("live transcripts use the private store")
+    with state.store("0.6.4") as store:
         args.out = args.out or store/args.live
         collect(args)
 

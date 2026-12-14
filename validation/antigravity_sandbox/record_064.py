@@ -27,25 +27,32 @@ def metrics(workers, qwen):
                 peak_request_input=max(peaks) if None not in peaks else None)
 
 
-def supersede(rows):
-    """Let each turn-limit rerun stand in for the capped arm: the cap stopped the harness's worker, so that arm is void."""
+def supersede(rows, fresh):
+    """Let each rerun stand in for the arm the turn limit stopped: that limit stopped the harness's worker, so the arm is void."""
+    ids = {r["id"] for r in fresh}
     by_id = {r["id"]: r for r in rows}
-    reruns = {r["id"].replace("-turn12.", "."): r for r in rows if "-turn12." in r["id"]}
-    for old_id, new in reruns.items():
-        old = by_id[old_id]
+    for new in fresh:
+        pair, role = new["id"].rsplit(".", 1)
+        arm, cap = pair.rsplit("-turn", 1)
+        earlier = [r for r in rows if r["id"] not in ids and r["id"].rsplit(".", 1)[1] == role
+                   and r["id"].rsplit(".", 1)[0].split("-turn")[0] == arm]
+        old = max(earlier, key=lambda r: int((r["id"].rsplit(".", 1)[0] + "-turn5").split("-turn")[1]))
+        limit = (old["id"].rsplit(".", 1)[0] + "-turn5").split("-turn")[1]
         old.update(validity="void", void_reason="harness_error",
-                   evidence="A worker used all five turns without an edit; rerun as " + new["id"])
+                   evidence=f"A worker used all {limit} turns without an edit; rerun as " + new["id"])
         new.update(profile_class=old["profile_class"], series="Qwen turn-limit rerun",
-                   notes="Rerun with 12 turns in place of the five-turn arm, which the cap stopped.")
-        if new["role"] == "canvas":
-            control = reruns.get(old["control_ref"])
-            new.update(control_ref=control["id"] if control else old["control_ref"], paired=bool(control),
-                       pair=new["pair"] if control else None)
+                   notes=f"The {limit}-turn session continued from its journal under a {cap}-turn limit." if new.get("resumed_from")
+                   else f"Rerun with {cap} turns in place of the {limit}-turn arm, which the limit stopped.")
+        if role == "canvas":
+            control = pair + ".control"
+            paired = control in ids
+            new.update(control_ref=control if paired else old["control_ref"], paired=paired, pair=pair if paired else None)
+            by_id[new["control_ref"]]  # the Control must exist
         else:
-            new.update(paired=new["pair"] is not None)
-    for r in rows:
-        if r["role"] == "canvas" and r["control_ref"] in reruns:
-            r.update(control_ref=reruns[r["control_ref"]]["id"], paired=False, pair=None)
+            new.update(paired=pair + ".canvas" in ids, pair=pair if pair + ".canvas" in ids else None)
+            for r in rows:
+                if r["role"] == "canvas" and r["control_ref"] == old["id"] and r["id"] not in ids:
+                    r.update(control_ref=new["id"], paired=False, pair=None)
 
 
 def rows_for(cfg, data, name, version):
@@ -62,6 +69,7 @@ def rows_for(cfg, data, name, version):
         row.update(metrics(workers, qwen))
         if row["cache_read"] is not None:
             row["input_uncached"] = row["input_total"] - row["cache_read"]
+        row["resumed_from"] = data.get("resumed_from")
         row.update(id=name+"."+role, date=data["date"], role=role, pair=name, paired=True,
                    scenario=cfg.scenario, layout=cfg.layout, params=params or None,
                    fixture_sha256=data["fixture"], fixture_provenance="hashed", fixture_eol="lf",
@@ -102,7 +110,7 @@ def main():
     parser.add_argument("--recheck", action="store_true")
     args = parser.parse_args()
     rows = store.load()
-    logs = {}
+    logs, reruns = {}, []
     for cfg in plan.configurations():
         if args.recheck:
             if args.host != "qwen":
@@ -113,7 +121,7 @@ def main():
             data = json.loads(paths[0].read_text())
             for path in paths[1:]:
                 extra = json.loads(path.read_text())
-                if extra["fixture"] != data["fixture"] or extra["turns"] != 12 or extra["host"] != "qwen":
+                if extra["fixture"] != data["fixture"] or extra["turns"] != data["turns"] or extra["host"] != "qwen":
                     raise ValueError("inconsistent recovery")
                 data["arms"].update(extra["arms"])
         else:
@@ -131,12 +139,13 @@ def main():
         name = ("qwen4-35b" if args.host == "qwen" else "codex-luna") + "-064-" + cfg.name
         original = name
         if args.recheck:
-            name += "-turn12"
+            name += f"-turn{data['turns']}"
         fresh = rows_for(cfg, data, name, args.version)
         rows.extend(fresh)
+        reruns.extend(fresh)
         logs[name] = data
     if args.recheck:
-        supersede(rows)
+        supersede(rows, reruns)
     errors = store.validate(rows)
     if errors:
         raise ValueError(errors[:3])

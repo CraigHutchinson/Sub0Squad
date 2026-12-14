@@ -182,18 +182,19 @@ runner's limit is now 40 (`TURN_CAP`).
 
 ### Private transcripts and reproducibility
 
-The matrix keeps its active transcript store under
-`~/.cache/sub0squad/matrix-state/<UTC-day>-v<release>/`. A process lock
-prevents overlapping writers and cleanup. Each startup removes only marked
-generations for other dates or releases. Rotation runs at startup, so an idle
-machine can retain yesterday's generation until the next launch. Budget
-reservations and the keyring are independent of this cache.
+The matrix keeps its transcripts under
+`~/.local/state/sub0squad/matrix-state/v<release>/`, readable only by the owner.
+A process lock prevents overlapping writers. Nothing is deleted automatically, so
+a stopped run can continue later; remove a release's directory by hand once its
+results are settled. Budget reservations and the keyring are independent of it.
 
 For Qwen, each arm journals the materialized original fixture, workspace,
 request messages, provider replies, usage, tool calls, results and accepted
 source changes. Each step writes intent before dispatch. Restarting the same
 collection replays completed steps without another billable call or edit.
-A changed input or unresolved intent stops automatic replay. A missing
+`recheck_064.py` uses this to raise a turn limit: it copies the recorded run's
+checkpoint and continues each stopped worker from its last turn, paying only for
+new calls. A changed input or unresolved intent stops automatic replay. A missing
 provider result cannot be reconstructed safely. The initial five-turn
 collection predates this journal and has only usage and ordered tool
 summaries. Missing conversations are not inferred.
