@@ -17,6 +17,7 @@ Verbatim request: [../requests/browser-os.txt](../requests/browser-os.txt). Run 
 
 - **2026-12-02 (small local model, 2 slots):** 14/14 items accepted and page opens from disk, but windows stack/cannot drag, reopened windows are empty, game 2 is a straight road, and the page carries its own `boot` while the tested module never builds the taskbar. **Takeaway:** gates do not exercise close/reopen or tie the delivered page to the tested module.
 - **2026-12-03 (4 slots, same context, canvas store + built-page check on):** failed—13 accepted, 3 failed, 8 not started (no page built). The 3 failures were test items rejected by the fixed-share tester gate ([../sessions/tester-gate.md](../sessions/tester-gate.md)).
+- **2026-12-14 (hosted Qwen4 35B, owner-requested; Sub0Canvas `ba426cc`):** the planner wrote 22 items in 2 calls (23,857 tokens in, 12,555 out, about $0.006), declared four blocking harness gaps (3D, moving wallpapers, layout and CSS, rendering and play feel) and is held on the owner's inbox answer; no item has run. Earlier attempts that day: the planner refused in prose, planned a thinner 10 items, then the run failed at the hosted launch lock.
 
 ## Proving Ladder
 
