@@ -131,6 +131,11 @@
             "sha256": "33fe981c7e8e94af3356eb9694c039ad0314e7e57f2141876e58771ca161b04b",
             "since": "2026-12-14",
             "note": "scenario fixture directory, LF-normalised"
+          },
+          {
+            "sha256": "9252f96ff998295a4c3d34696bd55d9f6b5dde1ff5541f73fbc3a4c54b423acc",
+            "since": "2026-12-14",
+            "note": "Spec states that amounts are integer cents"
           }
         ]
       }

@@ -13,7 +13,7 @@ Returns the subtotal after one discount code.
 
 ## addTax(amount, rate)
 
-Returns `amount` plus tax at `rate` (a fraction such as `0.2`), the tax rounded to the nearest cent with halves rounding up (`Math.round`). A `rate` of 0 or less adds nothing.
+Returns `amount` (an integer number of cents) plus tax at `rate` (a fraction such as `0.2`), the tax rounded to a whole number of cents with halves rounding up (`Math.round`). A `rate` of 0 or less adds nothing.
 
 ## formatReceipt(lines, total)
 
