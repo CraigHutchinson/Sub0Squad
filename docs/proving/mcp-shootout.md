@@ -103,3 +103,26 @@ xychart-beta
     bar [10.5, 14.3, 7.1, 11.3]
     line [16.0, 16.0, 16.0, 16.0]
 ```
+
+## M5 calculator connectivity check (2026-12-14)
+
+The owner approved one synthetic Codex call. The installed CLI was 0.177.4.
+The catalog describes Luna as a lightweight option without publishing model
+sizes. The requested model was `gpt-6-luna` with low reasoning effort.
+The worker ran under `cli-agent --supervise` with a 60-second limit in an
+empty temporary directory. Codex ran ephemeral and read-only with user
+configuration ignored, apps, plugins, web search and shell execution disabled.
+The prompt contained only an arithmetic task and response instructions.
+
+| Check | Observed |
+|---|---|
+| Expression | `(17 + 25) * 3 - 6` |
+| Exact integer answer | `120` |
+| Worker events | One assistant message, zero tool events, one completed turn |
+| Native usage | 10,782 input tokens including 7,168 cached, 5 output, 0 reasoning |
+| Supervisor wall time | 4,251 ms |
+| Reviewer tokens and cost | Unknown |
+
+This verifies CLI connectivity and outcome parsing. The single call did not
+exercise MCP, a second vendor, the daemon, provider failover or run coverage.
+The approval is spent. Any additional hosted run needs separate approval.
