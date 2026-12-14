@@ -32,6 +32,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/canvas.md](architecture/canvas.md) | Sub0Canvas integration, `session`/`canvas`/`fork` executors, `READ`, issues layer |
 | [architecture/portal-work-overview.md](architecture/portal-work-overview.md) | Cross-project work-overview registry, state invariants, slices 3–4 |
 | [architecture/multi-engine-backbone.md](architecture/multi-engine-backbone.md) | Unified multi-engine & ladder backbone: P1–P5 feasibility gates, two-axis failover, `engine-adapter-1`, M0–M6 milestones |
+| [architecture/tool-box.md](architecture/tool-box.md) | Vision: a growing, pluggable library of modules the squad plans from, and its prerequisites |
 
 ## `dev/` — Build, Engine & Operations
 

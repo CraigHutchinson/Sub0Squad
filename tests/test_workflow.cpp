@@ -766,6 +766,27 @@ int main()
             }
         }
     }
+    for (const std::string resolution : {"retry", "stop"}) {   // a blocking harness limitation holds the run until the owner accepts or rejects it
+        if (resolution == "retry") SCENARIO("harness-limitation-accepted");
+        else SCENARIO("harness-limitation-rejected");
+        Sim s = startSim();
+        auto plan = makePlan();
+        plan.limitations = {{"3D driving game", "no rendering", "add a browser check", true}};
+        const auto reread = sub0squad::Plan::fromJson(plan.toJson());
+        CHECK(reread.has_value() && reread->limitations.size() == 1 && reread->limitations[0].blocking);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", plan));
+        auto acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::raiseRequest && acts[0].request.blocking);
+        if (acts.empty()) continue;
+        auto request = acts[0].request;
+        request.id = "r-1";
+        s.feed("workflowRequestRaised", wfbody::requestRaised("w-000001", request));
+        CHECK(s.step().empty());
+        s.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", "r-1", "answered", resolution, "user"));
+        acts = s.step();
+        if (resolution == "retry") CHECK(acts.size() == 2 && acts[0].job.role == "agent");
+        else CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::finish && acts[0].finalState == WorkflowState::failed);
+    }
     checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "actions", "engine");
     return finish();
 }

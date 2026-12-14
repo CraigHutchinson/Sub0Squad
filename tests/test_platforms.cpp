@@ -44,8 +44,56 @@ static int gate(const Platform& p, const fs::path& d, const std::string& item, i
     return std::string(p.harness) == "cpp-cmake" ? runCppGate(a) : runPyGate(a);
 }
 
+/// SUB0SQUAD_TESTER_GATE for the gate processes this test starts.
+void setSwitch(const char* value)
+{
+#ifdef _WIN32
+    _putenv_s("SUB0SQUAD_TESTER_GATE", value);
+#else
+    setenv("SUB0SQUAD_TESTER_GATE", value, 1);
+#endif
+}
+
+/// The fake DOM's canvas, window and frames, as a visual request's tests use them.
+void checkVisualDomStub()
+{
+    const auto dir = std::filesystem::temp_directory_path() / "sub0squad-dom-stub";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    for (const auto& file : sub0squad::webScaffold())
+        if (std::string_view{file.path} == "tests/helpers/dom-stub.mjs") std::ofstream(dir / "dom-stub.mjs", std::ios::binary) << file.content;
+    std::ofstream(dir / "visual.test.mjs", std::ios::binary) << R"J(import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDom } from './dom-stub.mjs';
+test('a canvas records drawing across manual frames', () => {
+  const { document, window, frame } = createDom();
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  let x = 0;
+  const loop = () => { ctx.fillStyle = 'red'; ctx.fillRect(x++, 0, 1, 1); window.requestAnimationFrame(loop); };
+  window.requestAnimationFrame(loop);
+  assert.equal(frame(), 1);
+  assert.equal(frame(), 1);
+  assert.deepEqual(ctx.calls, [['fillRect', 0, 0, 1, 1], ['fillRect', 1, 0, 1, 1]]);
+  assert.equal(ctx.fillStyle, 'red');
+  assert.equal(canvas.getContext('webgl'), null);
+  assert.equal(document.createElement('div').getContext('2d'), null);
+  window.localStorage.setItem('k', 1);
+  assert.equal(window.localStorage.getItem('k'), '1');
+  let key = '';
+  window.addEventListener('keydown', (e) => { key = e.key; });
+  window.dispatch('keydown', { key: 'w' });
+  assert.equal(key, 'w');
+});
+)J";
+    const std::string command = "node --test \"" + (dir / "visual.test.mjs").string() + "\"";
+    CHECK_EQ(std::system(command.c_str()), 0);
+    std::filesystem::remove_all(dir);
+}
+
 int main()
 {
+    checkVisualDomStub();
     sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
     const Platform platforms[] = {{"calculator-cpp", "cpp-cmake", "cpp-gate", "cpp-integrate"}, {"calculator-py", "py-unittest", "py-gate", "py-integrate"}};
 
@@ -108,6 +156,19 @@ int main()
             CHECK(g.find("test_case_1") != std::string::npos && g.find("test_case_8") != std::string::npos);
             CHECK(g.find("test_case_9") == std::string::npos);                       // it failed, as it should
             CHECK(g.find("CONCERN (missing)") != std::string::npos);
+            // Behind the switch, tests that rightly pass on the stub may stay when each says why and at least half still fail.
+            std::string mixed = "import unittest\nfrom calc.engine import evaluate\n\n\nclass Eval(unittest.TestCase):\n";
+            for (int i = 1; i <= 12; ++i)
+                mixed += (i <= 5 ? "    # passes on stub: a constant of the contract\n" : "") + std::string{"    def test_case_"} + std::to_string(i) + "(self):\n        " +
+                         (i <= 5 ? "self.assertTrue(True)" : "self.assertEqual(evaluate('1+1'), 2)") + "\n\n";
+            put(vacuous, mixed);
+            CHECK(gate(p, d, "test-engine", 9) != 0);   // the switch is off
+            setSwitch("justified");
+            CHECK_EQ(gate(p, d, "test-engine", 9), 0);
+            put(vacuous, file);                          // eight pass and none says why
+            CHECK(gate(p, d, "test-engine", 9) != 0);
+            setSwitch("");
+            CHECK_EQ(gate(p, d, "test-engine", 1), 0);   // put the reference tests back as the accepted ones
         }
         CHECK_EQ(agent(d, "test-app", 1), 0);
         CHECK_EQ(gate(p, d, "test-app", 1), 0);

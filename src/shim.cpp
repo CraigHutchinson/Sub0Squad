@@ -120,7 +120,7 @@ bool Shim::start()
         if (const char* v = std::getenv(key)) env.set.emplace_back(key, v);
     // Measurement switches, set on the squad's environment to compare one build both ways (Sub0Canvas docs/LAYERED_DOCUMENT.md): passed through, or the A/B
     // silently measures the default twice.
-    for (const char* key : {"SUB0SQUAD_ISSUE_LAYER", "SUB0SQUAD_ISSUE_INLINE", "SUB0SQUAD_FIXSITE", "SUB0SQUAD_THINKPLAN", "SUB0SQUAD_FOLDS", "SUB0SQUAD_EDIT_ADDRESS", "SUB0SQUAD_T0_SIMPLE", "SUB0SQUAD_STORE", "SUB0SQUAD_CAPTURE", "SUB0SQUAD_CAPTURE_RAW", "SUB0SQUAD_WEB_DRIVE", "SUB0SQUAD_CHROME"})
+    for (const char* key : {"SUB0SQUAD_ISSUE_LAYER", "SUB0SQUAD_ISSUE_INLINE", "SUB0SQUAD_FIXSITE", "SUB0SQUAD_THINKPLAN", "SUB0SQUAD_FOLDS", "SUB0SQUAD_EDIT_ADDRESS", "SUB0SQUAD_T0_SIMPLE", "SUB0SQUAD_STORE", "SUB0SQUAD_CAPTURE", "SUB0SQUAD_CAPTURE_RAW", "SUB0SQUAD_WEB_DRIVE", "SUB0SQUAD_CHROME", "SUB0SQUAD_TESTER_GATE"})
         if (const char* v = std::getenv(key)) env.set.emplace_back(key, v);
     env.set.emplace_back("SUB0SQUAD_RUN_DIR", dir_.string());
     for (const auto& [k, v] : spec_.env) env.set.emplace_back(k, v);

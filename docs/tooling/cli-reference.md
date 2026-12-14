@@ -30,6 +30,7 @@ Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the suppli
 - `project wait ID` `[--timeout 0]` — polls every 300 ms; exits `0` succeeded / `1` failed|cancelled / `2` unknown ID / `3` daemon down / `124` timeout.
 - `project watch ID` `[--since CURSOR] [--timeout 0] [--grace 300] [--json]` — returns on next milestone (`0`), terminal (`1`), daemon offline ≥ grace (`3`), or timeout (`124`), always printing `cursor`.
 - `project cancel ID` (JSON) · `project answers [--forget]`.
+- A planner declares what its harness cannot deliver (`limitations` in `plan.json`) and raises one `requirement` request; a blocking one holds every item until `request answer … --resolution retry|stop`.
 - `request list [WF]` (offline-capable) · `request raise WF [--kind question] [--from user] [--title T] [--detail D] [--blocking] [--option O]... [--scope a,b]` (JSON) · `request answer WF RID --answer TEXT [--resolution retry|stop]` (JSON).
 - `process list` · `process show NAME` (JSON) · `process tools` · `process check FILE` · `process mends [--json | --check FILE]` · `process add NAME [--from standard] [--without STAGE]... [--set STAGE.PARAM=VAL]... [--describe TEXT] | [--file FILE]`.
 
@@ -72,7 +73,7 @@ Plumbing subcommands dispatched by `sub0squad.cpp` and invoked by the daemon/shi
 
 All `SUB0SQUAD_*` runtime, experiment, and test-override variables.
 
-- **Core:** `SUB0SQUAD_HOME` (isolates `state/` & `run/`), `SUB0SQUAD_PORTAL_PORT` (`8780`), `SUB0SQUAD_REPLY_TIMEOUT` (`30` s), `SUB0SQUAD_EXIT_WITH` (`0`), `SUB0SQUAD_CAPTURE` (set `0` to disable `model-calls.ndjson`), `SUB0SQUAD_WEB_DRIVE` (`1` enables headless Chrome), `SUB0SQUAD_CHROME`.
+- **Core:** `SUB0SQUAD_HOME` (isolates `state/` & `run/`), `SUB0SQUAD_PORTAL_PORT` (`8780`), `SUB0SQUAD_REPLY_TIMEOUT` (`30` s), `SUB0SQUAD_EXIT_WITH` (`0`), `SUB0SQUAD_CAPTURE` (set `0` to disable `model-calls.ndjson`), `SUB0SQUAD_WEB_DRIVE` (`1` enables headless Chrome), `SUB0SQUAD_TESTER_GATE` (`justified`: a test that passes on the stub may say why, at least half must fail), `SUB0SQUAD_CHROME`.
 - **Experiment & Canvas (forwarded through `shim.cpp`):** `SUB0SQUAD_STORE` (`1` enables backbone store), `SUB0SQUAD_ISSUE_LAYER` (`0` off / `1` on / `2` adaptive default), `SUB0SQUAD_ISSUE_INLINE` (`3`), `SUB0SQUAD_FIXSITE` (`1`), `SUB0SQUAD_THINKPLAN`, `SUB0SQUAD_FOLDS`, `SUB0SQUAD_EDIT_ADDRESS` (`visible-range`), `SUB0SQUAD_T0_SIMPLE`, `SUB0SQUAD_CANVAS_TARGET` (`1`).
 - **Test overrides & internal:** `SUB0SQUAD_BUILD_ID`, `SUB0SQUAD_FAKE_MEMAVAILABLE_FILE`, `SUB0SQUAD_TEST_POLL_SHIMS`, `SUB0SQUAD_WRITE_GOLDENS=1`; internal: `SUB0SQUAD_RUN_DIR`, `SUB0SQUAD_EVENT_FD`, `SUB0SQUAD_LEASE_INDEX`, `SUB0SQUAD_IN_SHIM`, `SUB0SQUAD_UP_ACTIVE`, `SUB0SQUAD_SCENARIO_ACTIVE`.
 

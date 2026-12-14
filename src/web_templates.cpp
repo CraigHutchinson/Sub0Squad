@@ -45,9 +45,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
 const char* kDomStub = R"JS(// A small fake DOM for tests (no browser, no jsdom). Provided by the harness; agents do not write it.
 // It does NOT read index.html: getElementById makes the element on first use, and a test adds anything else it needs with add().
+// Nothing is laid out or rendered. A canvas records what is drawn on it, and animation frames run only when a test calls frame().
 class Element {
   constructor(tag = 'div', id = '') {
     Object.assign(this, { tagName: tag.toUpperCase(), id, value: '', textContent: '', innerHTML: '', checked: false, className: '', dataset: {}, style: {}, attributes: {}, children: [], parentNode: null, listeners: {} });
+    if (this.tagName === 'CANVAS') Object.assign(this, { width: 300, height: 150 });
     const names = () => this.className.split(/\s+/).filter(Boolean);
     const set = (list) => { this.className = list.join(' '); };
     this.classList = {
@@ -57,6 +59,8 @@ class Element {
       toggle: (n, on = !names().includes(n)) => { if (on) this.classList.add(n); else this.classList.remove(n); return on; },
     };
   }
+  getContext(type) { return this.tagName === 'CANVAS' && type === '2d' ? (this.context ||= context2d(this)) : null; }
+  getBoundingClientRect() { const width = this.width ?? 0, height = this.height ?? 0; return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height }; }
   appendChild(child) { child.remove(); child.parentNode = this; this.children.push(child); return child; }
   append(...children) { for (const c of children) this.appendChild(c); }
   removeChild(child) { child.remove(); return child; }
@@ -79,6 +83,35 @@ class Element {
   click() { this.dispatch('click'); }
   querySelectorAll(selector) { const found = []; const walk = (e) => { for (const c of e.children) { if (matches(c, selector)) found.push(c); walk(c); } }; walk(this); return found; }
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+}
+
+// A recording 2D context: every method call lands in `calls` as [name, ...args]; a property keeps what was set.
+function context2d(canvas) {
+  const calls = [];
+  const gradient = () => ({ addColorStop() {} });
+  const image = (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
+  const results = { measureText: (text) => ({ width: String(text).length * 6 }), createLinearGradient: gradient, createRadialGradient: gradient,
+    createPattern: () => ({}), createImageData: image, getImageData: (x, y, width, height) => image(width, height) };
+  return new Proxy({ canvas, calls, fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, font: '10px sans-serif', globalAlpha: 1 }, {
+    get(target, name) {
+      if (typeof name === 'symbol' || name in target) return target[name];
+      return (target[name] = (...args) => { calls.push([name, ...args]); return results[name]?.(...args); });
+    },
+  });
+}
+
+function createWindow(document) {
+  const window = new Element('window');
+  const frames = new Map();
+  const store = new Map();
+  let next = 0;
+  let now = 0;
+  Object.assign(window, { document, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, performance: { now: () => now },
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), clear: () => store.clear() },
+    requestAnimationFrame: (fn) => (frames.set(++next, fn), next), cancelAnimationFrame: (id) => frames.delete(id) });
+  // Runs the frames queued so far, once; returns how many ran.
+  const frame = (ms = 16) => { now += ms; const due = [...frames.values()]; frames.clear(); for (const fn of due) fn(now); return due.length; };
+  return { window, frame };
 }
 
 const camel = (name) => name.replace(/-([a-z])/g, (all, c) => c.toUpperCase());
@@ -117,7 +150,7 @@ export function createDom() {
     removeEventListener: (type, fn) => root.removeEventListener(type, fn),
     dispatch: (type, extra) => root.dispatch(type, extra),
   };
-  return { document, add };
+  return { document, add, ...createWindow(document) };
 }
 )JS";
 
@@ -449,11 +482,15 @@ std::string webHarnessBrief()
 {
     return "Plain browser JavaScript: ES modules, no dependencies, no build step. Already in the workspace (do not recreate): package.json (tests run with `node --test`), serve.mjs, "
            "a stub index.html, and tests/helpers/dom-stub.mjs, a fake DOM (there is no browser and no jsdom). Its whole API: `import { createDom } from './helpers/dom-stub.mjs'`; "
-           "`const { document, add } = createDom()`; `add(tag, { id, className, dataset, value, textContent })` puts a new element in the page and returns it; "
+           "`const { document, add, window, frame } = createDom()`; `add(tag, { id, className, dataset, value, textContent })` puts a new element in the page and returns it; "
            "document.getElementById(id) returns that element, MAKING it on first use (it does not read index.html); document.querySelector/querySelectorAll take ONE simple selector "
            "(tag, #id, .class, [data-x=\"v\"], no spaces); document.createElement, document.body, document.addEventListener, document.dispatch(type, props). Elements have value, textContent, "
            "innerHTML (a plain string, never parsed), checked, className, classList, dataset, style, children, appendChild, remove, setAttribute, getAttribute, addEventListener, "
-           "click() and dispatch(type, props) (events bubble to the parents). Nothing else exists: no window, canvas, layout or localStorage, so a module takes what it needs as parameters. "
+           "click() and dispatch(type, props) (events bubble to the parents). A canvas element has width, height and getContext('2d'): a recording context whose `calls` list every "
+           "method call as [name, ...args] (any other context type is null). `window` has innerWidth, innerHeight, addEventListener, dispatch, localStorage, performance.now and "
+           "requestAnimationFrame; `frame(ms)` runs the queued frames once. Nothing is laid out or rendered, so a module takes document and window as parameters. "
+           "Tests can check state and draw calls (keep logic and drawing separate). They CANNOT check how anything looks, feels or plays, frame rate, layout or CSS, audio, "
+           "network, WebGL, or third-party libraries (there are none): declare any requested part that depends on those as a limitation. "
            "A plan gives, as a scaffold file block, a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw.";
 }
 

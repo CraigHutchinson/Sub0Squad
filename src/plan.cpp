@@ -29,6 +29,11 @@ std::string Plan::toJson() const
         for (const auto& f : given) w.beginObject().kv("path", f.path).kv("content", f.content).endObject();
         w.endArray();
     }
+    if (!limitations.empty()) {
+        w.key("limitations").beginArray();
+        for (const auto& l : limitations) w.beginObject().kv("need", l.need).kv("missing", l.missing).kv("proposal", l.proposal).kvBool("blocking", l.blocking).endObject();
+        w.endArray();
+    }
     w.key("items").beginArray();
     for (const auto& it : items) {
         w.beginObject().kv("id", it.id).kv("title", it.title).kv("persona", it.persona).kv("goal", it.goal).kv("complexity", it.complexity);
@@ -123,6 +128,21 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                 else if (k == "project") plan.project = json::toString(v);
                 else if (k == "document") plan.document = json::toString(v);
                 else if (k == "reasons") { where = "the plan: reasons"; readStrings(v.value(), plan.reasons); }
+                else if (k == "limitations") {
+                    where = "the plan: limitations";
+                    for (auto entry : v.get_array()) {
+                        PlanLimitation limit;
+                        for (auto lf : entry.get_object()) {
+                            const std::string_view lk = lf.unescaped_key();
+                            auto lv = lf.value();
+                            if (lk == "need") limit.need = json::toString(lv);
+                            else if (lk == "missing") limit.missing = json::toString(lv);
+                            else if (lk == "proposal") limit.proposal = json::toString(lv);
+                            else if (lk == "blocking") limit.blocking = lv.get_bool();
+                        }
+                        plan.limitations.push_back(std::move(limit));
+                    }
+                }
                 else if (k == "scaffold" || k == "given") {
                     where = std::string{"the plan: "} + std::string{k};
                     auto& list = k == "scaffold" ? plan.scaffold : plan.given;

@@ -91,6 +91,28 @@ std::string one(const Args& m, const std::string& k, const std::string& d)
     return it == m.end() || it->second.empty() ? d : it->second.back();
 }
 std::string slurp(const fs::path& p) { return sub0platform::readFileText(p); }
+
+/// Whether the line above the test called `name` says why it passes on the stub.
+bool passOnStubExplained(const std::string& sources, const std::string& name)
+{
+    // A runner may report `Class.method`; the source declares the method alone. A JavaScript title has spaces and stays whole.
+    const auto dot = name.find(' ') == std::string::npos ? name.rfind('.') : std::string::npos;
+    const std::string declared = dot == std::string::npos ? name : name.substr(dot + 1);
+    std::istringstream in(sources);
+    std::string previous;
+    for (std::string line; std::getline(in, line);) {
+        if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+        // the name must end where it is written, so `test_case_1` does not claim `test_case_10`
+        const auto at = line.find(declared);
+        const auto after = at == std::string::npos ? std::string::npos : at + declared.size();
+        const bool whole = at != std::string::npos && (after >= line.size() || (!std::isalnum(static_cast<unsigned char>(line[after])) && line[after] != '_'));
+        const bool declares = whole && (line.find("test(") != std::string::npos || line.find("it(") != std::string::npos ||
+                                        line.find("def " + declared) != std::string::npos || line.find("TEST") != std::string::npos);
+        if (declares && previous.find("passes on stub:") != std::string::npos) return true;
+        previous = line;
+    }
+    return false;
+}
 bool writeFile(const fs::path& p, const std::string& text) { return sub0platform::writeFile(p, text).has_value(); }
 
 
@@ -568,7 +590,18 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
                     (tap.note.empty() ? std::string{} : "The runner reported (a test file that fails while loading counts as one failed test):\n" + tap.note));
     if (item->gate.mustFailOnStub) {
         // A tester's tests must be about something real: against the stubs most of them must fail.
-        if (tap.fail * 10 < tap.tests * 7) {
+        // SUB0SQUAD_TESTER_GATE=justified (off by default; docs/sessions/tester-gate.md): a test that rightly passes on the stub may stay when the line
+        // above it says why, and at least half the tests still fail.
+        const char* mode = std::getenv("SUB0SQUAD_TESTER_GATE");
+        const bool justified = mode && std::string_view{mode} == "justified";
+        std::vector<std::string> unexplained = tap.passed;
+        if (justified) {
+            std::string sources;
+            for (const auto& t : item->gate.tests) sources += slurp(ws / t) + "\n";
+            std::erase_if(unexplained, [&](const std::string& name) { return passOnStubExplained(sources, name); });
+        }
+        const bool excused = justified && unexplained.empty() && !tap.passed.empty() && tap.fail * 2 >= tap.tests;
+        if (tap.fail * 10 < tap.tests * 7 && !excused) {
             // Name them, and say the other thing a tester may send: a refusal that is only a count leaves a worker to invent a rule or fail again.
             constexpr std::size_t kNamed = 12;
             std::string named;
@@ -576,6 +609,8 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
             if (tap.passed.size() > kNamed) named += " (and " + std::to_string(tap.passed.size() - kNamed) + " more)";
             return fail("only " + std::to_string(tap.fail) + " of " + std::to_string(tap.tests) + " tests fail against the stub: they do not exercise the contract" +
                         (named.empty() ? std::string{} : "\nThese pass against the stub, so they would pass with nothing implemented: " + named) +
+                        (justified ? "\nA test that rightly passes on the stub may stay: write `passes on stub: <reason>` in a comment on the line above it. "
+                                     "At least half the tests must still fail." : "") +
                         "\nWhere the contract gives no way to observe a fact, do not invent a rule so that a test fails: raise a CONCERN (missing) that says what a test would need.");
         }
         if (hooks.afterTesterJudged) if (const std::string bad = hooks.afterTesterJudged(GateContext{item, dir, attemptDir, out, ws, attempt}, tap); !bad.empty()) return fail(bad);

@@ -14,6 +14,11 @@ minimum count (`src/harness_common.cpp`); on 2026-12-03 those refusals ended a r
 2. Write the arms with their pros and cons: the fixed share; each test that passes on the stub must say why; a mutation check; a reviewer's judgement.
 3. Compare the arms on recorded attempts first, then on paired seeds.
 
+## So far (2026-12-14, provisional)
+
+The "each passing test says why" arm is built behind `SUB0SQUAD_TESTER_GATE=justified`, off by default, with its test.
+No comparison has been measured yet, and the decision record is still to be written.
+
 ## Done means
 
 A decision record with the numbers, the chosen rule behind a switch with its test, and this brief deleted.

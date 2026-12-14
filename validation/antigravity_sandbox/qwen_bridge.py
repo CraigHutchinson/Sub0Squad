@@ -116,7 +116,7 @@ def handler(meter, send, context):
                 return self.reply(400, {"error": "unreadable request"})
             if not meter.begin():
                 return self.reply(402, {"error": "spend cap, call limit or bucket used up"})
-            usage = None
+            usage, began = None, time.monotonic()
             try:
                 connection, response = send(json.dumps(body).encode())
                 try:
@@ -139,6 +139,8 @@ def handler(meter, send, context):
                     connection.close()
             finally:
                 meter.end(usage)
+                # A call that never returns is otherwise invisible: one line per request, no content.
+                print(f"call {time.monotonic() - began:.1f}s in={(usage or {}).get('prompt_tokens')} out={(usage or {}).get('completion_tokens')}", flush=True)
     return Bridge
 
 

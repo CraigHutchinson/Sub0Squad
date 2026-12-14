@@ -56,6 +56,15 @@ struct PlanFile
     std::string path, content;
 };
 
+/// Something the request asks for that the project harness cannot build or check. The planner declares it instead of dropping or faking the feature.
+struct PlanLimitation
+{
+    std::string need;      ///< the part of the request
+    std::string missing;   ///< what the harness lacks
+    std::string proposal;  ///< what would handle it
+    bool blocking = false; ///< the feature cannot be delivered as asked: nothing is built until the owner answers
+};
+
 struct Plan
 {
     static constexpr int kCardBudgetTokens = 1500;  ///< the size a work card is refused over: what the check enforces and what the planner is told
@@ -70,6 +79,7 @@ struct Plan
     /// written into every workspace and the integrated project, editable by no item, graded like a tester's. A model planner may not supply them: the
     /// squad's own tests come from tester items, never from the plan that is judged by them.
     std::vector<PlanFile> given;
+    std::vector<PlanLimitation> limitations;  ///< put to the owner before the items run
 
     [[nodiscard]] std::string toJson() const;
     /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), personas write only their own kind

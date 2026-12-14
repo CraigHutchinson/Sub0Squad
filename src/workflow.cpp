@@ -912,6 +912,28 @@ std::string successNote(const Process& process)
 bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, WorkflowSettings& st, const IDecisionPolicy& policy, bool anyActive, std::vector<WorkflowAction>& out)
 {
     const Plan& plan = *wf.plan;
+    // Harness limitations go to the owner before anything is built. A blocking one holds every item until answered; `stop` rejects the request.
+    if (!plan.limitations.empty()) {
+        const auto asked = std::ranges::find_if(wf.requests, [](const RequestRecord& r) { return r.kind == "requirement" && r.from == "planner"; });
+        if (asked == wf.requests.end()) {
+            WorkflowAction raise;
+            raise.kind = WorkflowAction::Kind::raiseRequest;
+            raise.request.kind = "requirement";
+            raise.request.from = "planner";
+            raise.request.blocking = std::ranges::any_of(plan.limitations, &PlanLimitation::blocking);
+            raise.request.title = "The harness cannot deliver part of this request";
+            for (const auto& l : plan.limitations)
+                raise.request.detail += std::string{l.blocking ? "[blocking] " : "[degraded] "} + l.need + ": missing " + l.missing + ". Proposal: " + l.proposal + "\n";
+            raise.request.detail += "Answer with --resolution retry to build the plan as it stands, or stop to reject the request and handle the harness first.";
+            out.push_back(std::move(raise));
+            return true;
+        }
+        if (asked->status == "answered" && asked->resolution == "stop" && !anyActive) {
+            out.push_back(finish(WorkflowState::failed, "rejected: the harness cannot deliver the request (" + asked->id + ")"));
+            return true;
+        }
+        if (asked->status == "answered" && asked->resolution == "stop") return true;
+    }
     std::string failedItem;
     auto isAccepted = [&](const std::string& id) { for (const auto& v : views) if (v.item->id == id) return v.accepted; return false; };
     for (const ItemView& v : views) {

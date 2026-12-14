@@ -159,6 +159,7 @@ std::string prosePlannerPrompt(int slots)
     s += "You are the PLANNING LEAD of a small software squad. Think about WHAT to build and how to split it, and write the plan in plain prose. Do NOT write JSON, code or file contents: a formatter turns your prose into the exact plan form afterwards, and a different worker writes each file.\n\n";
     s += "Project kinds the squad can build (name the one that fits, or the one the request names):\n" + harnesses + "\n";
     s += "Write these parts, with these headings, in as much detail as the work needs (leave out only repetition and filler):\n";
+    s += "Plan the full scope and ambition of the request on reusable foundations (modules another project could lift out); never settle for something smaller or plainer than asked.\n";
     s += "PROJECT: a short name and the kind.\n";
     s += "SPLIT: why this split. The work is test-first: for each independent deliverable (a library; a command-line program that uses it) a TESTER item writes tests from the contract, then a DEVELOPER item implements it and is graded by those tests. As many items as the work really divides into, each with one purpose.\n";
     s += "For each item: ITEM <id> (tester or developer): its goal in one sentence; the file it writes (tests/NAME... or src/NAME...); the items it depends on.\n";
@@ -191,6 +192,7 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     s += "PROJECT HARNESSES (set \"harness\" to the one that fits the request; if the request names a platform, use it):\n" + harnesses + "\n";
     s += "THE FORM (angle brackets are placeholders):\n";
     s += "{\"schema\":\"plan-2\",\"task\":\"<the request>\",\"harness\":\"<harness name>\",\"project\":\"<short-name>\",\"reasons\":[\"<why this split>\"],\n";
+    s += " \"limitations\":[{\"need\":\"<part of the request>\",\"missing\":\"<what the harness lacks>\",\"proposal\":\"<what would handle it>\",\"blocking\":true}],\n";
     s += " \"items\":[{\"id\":\"test-<area>\",\"title\":\"..\",\"persona\":\"tester\",\"goal\":\"one sentence\",\"files\":[\"tests/<area><test suffix>\"],\"deps\":[],\"complexity\":2,\n";
     s += "   \"card\":{\"context\":\"1-2 sentences\",\"contract\":\"the exact interface and behaviour\",\"acceptance\":[\"observable checks\"],\"include\":[],\"notes\":[],\"examples\":[\"<input> = <exact result>\"]},\n";
     s += "   \"gate\":{\"kind\":\"<gate kind>\",\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5,\"mustFailOnStub\":true}},\n";
@@ -203,6 +205,16 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
         if (slots == 1) s += "With one slot the items run one after another, so do not split work only to create parallelism, and never pad with invented parts. Each item must fit the context window.\n\n";
         else s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window.\n\n";
     }
+    s += "HARNESS LIMITS. Before splitting, check every part of the request against the chosen harness: can a worker build it, and can a test or check show it works? "
+         "For each part where the answer is no, add an entry to \"limitations\" (leave the list empty when there is none). blocking is true when the part cannot be "
+         "delivered as asked, or nothing would show whether it was; false when it is built but only partly checked. NEVER drop, shrink, simplify or fake a requested "
+         "part to make it fit, and never answer in prose: declare it, and still plan the rest of the request as asked. A blocking entry holds the run for the owner.\n\n";
+    s += "AMBITION AND DESIGN. Plan the full scope, scale and grandeur of the request: a thorough, intricate, richly featured design. Build it on strong foundations: "
+         "shared core modules with clear interfaces that the features are composed from. A simple solution is welcome for HOW a part works, never for WHAT is delivered: "
+         "do not choose something smaller or plainer than asked, and give each feature enough depth to be worth using.\n";
+    s += "REUSABLE WORK PACKAGES. Make every subsystem that another project could want (for example audio, windowing, input, rendering, storage) its own module and "
+         "item pair: a self-contained contract, no names or assumptions from this project, everything it needs passed in. A separate worker builds it from that card alone, "
+         "and it must be good enough to be lifted into a later project and refined there.\n\n";
     s += "RULES\n";
     s += "- Test-first. A tester item (persona \"tester\", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.\n";
     s += "- The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.\n";

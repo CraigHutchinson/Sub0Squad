@@ -19,7 +19,9 @@ LIMIT = 60000  # characters of one included file
 SYSTEM = (
     "You are one worker in a software team. Write exactly the files you are asked for, complete and working, and nothing "
     "else. Reply with each file as:\n=== FILE: path ===\n<whole file content>\n=== END ===\n"
-    "ES modules, no external dependencies, no placeholders or elided code. Tests use node:test and node:assert/strict."
+    "ES modules, no external dependencies, no placeholders or elided code. Tests use node:test and node:assert/strict.\n"
+    "Build the card's full scope with depth and polish on clean, reusable modules. Never substitute something simpler than asked; "
+    "if part of the card cannot be done, say which part and why after the files."
 )
 BLOCK = re.compile(r"^=== FILE: (\S+) ===\n(.*?)^=== END ===$", re.S | re.M)
 
