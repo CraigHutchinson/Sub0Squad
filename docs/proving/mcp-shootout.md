@@ -104,6 +104,47 @@ xychart-beta
     line [16.0, 16.0, 16.0, 16.0]
 ```
 
+## Claude Haiku 5.5, S2 single-file pair (2026-12-14)
+
+Model `claude-haiku-5-5`, effort `low`, Claude Code 2.1.312, three concurrent workers per arm, Control then Canvas, fresh sandbox per pair, Sub0Canvas
+`5507ce0` (`0.6.3` plus the Codex marketplace staging). Runner: [claude_ledger_shootout.py](../../validation/antigravity_sandbox/claude_ledger_shootout.py)
+(same fixture, integrity checks and verifier as the Codex runner). Both arms run with no user settings, skills or auto-memory, `--strict-mcp-config`
+and the same `acceptEdits` policy; Control has `Read` and `Edit` only, Canvas has no built-in tool, only `mcp__sub0canvas__*`. Every pair below passed
+7/7 tests with identical manifests and no protected-file change.
+
+| Profile (median of pairs) | Pairs | Input incl. cache | Uncached input | Output | Requests | Peak request | Cost |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `neutral` Canvas vs Control | 5 | +49.0% (0/5 lower) | -5.6% (4/5 lower) | +48.1% | +30.0% | +27.5% | +13.2% |
+| `targeted-text` Canvas vs Control | 5 | -14.0% (5/5 lower) | -63.3% (5/5 lower) | +0.8% | 0.0% | -24.2% | -39.9% |
+
+Median absolute figures, `neutral`: Control 86,740 input / 27,120 uncached / 3,655 output; Canvas 132,700 / 25,590 / 5,367. `targeted-text`: Control 86,880 /
+27,220 / 3,823; Canvas 74,710 / 9,973 / 3,874. Control's median is 9 requests and 11.3 s per arm; the Canvas arm is 12 requests and 15.5 s
+(`neutral`) or 9 requests and 11.3 s (`targeted-text`). Zero Canvas tool failures in all ten counted pairs.
+
+What this shows: Control here is a tight baseline (`Read` and `Edit` only, one read and one edit per function, about 3 requests per worker), so Canvas cannot
+save on tool schema or on re-sent context. Per worker, summed input (the Antigravity tables' own metric) is Control 29k, Canvas `neutral` 44k, Canvas `targeted-text`
+25k; the Antigravity S2 single-file arms were Control about 65k (about 6 turns, context growing to 14k and re-sent each turn) and Canvas about 32k. The Canvas arms
+are close across the two runners; the Controls are not. So the Antigravity saving is mostly a weak Control, not folding savings that fail to transfer (inferred
+from the tables; Gemini's Control transcripts were not read). Two further offline findings from the saved streams: the current MCP schema is 5 tools, about 2.1k
+tokens, against 4 tools and about 1.3k tokens at `0.5.x`, resent on every request; and under `neutral` workers call `canvas_fold` and then `canvas_zoom` about
+twice more, one extra request per worker, while tool-result size is no larger than Control's file reads (13.6k vs 14.9k characters). `targeted-text` removes the
+zoom and shrinks results to 2.3k characters, which is why it wins. On a 160-line fixture the measurement is therefore tooling overhead against a tight baseline,
+not the folding saving.
+
+Limits: one model, one effort, one scenario (the ~160 LOC ledger, below the size where Control nears a context cap), five pairs per profile, so
+medians and win counts, not a failure rate. Provider-side model identity is not attested. A first neutral pair was discarded: the Canvas CLI could not start under the
+MCP server's default `PATH` (Windows exit `0xC0000139`, the MSYS2 runtime DLLs not first), which failed every fold, zoom and info call; the runner now takes
+`--runtime-dir`. Raw prompts, streams and per-worker results are retained locally outside this repository (`shootout-runs/haiku55-*`).
+
+Repeat (from the Sub0Squad root, Windows paths as an example):
+
+```sh
+python validation/antigravity_sandbox/claude_ledger_shootout.py run --out D:/shootout-runs/new-run \
+  --model claude-haiku-5-5 --effort low --canvas-profile targeted-text \
+  --mcp-script D:/Sub0Canvas/antigravity/bin/sub0canvas_mcp.py \
+  --canvas-exe D:/Sub0Canvas/build/default/sub0canvas.exe --runtime-dir C:/msys64/ucrt64/bin
+```
+
 ## M5 calculator connectivity check (2026-12-14)
 
 The owner approved one synthetic Codex call. The installed CLI was 0.177.4.
