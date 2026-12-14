@@ -630,6 +630,8 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
             for (auto f : obj) {
                 const std::string_view k = json::keyOf(f);
                 auto v = f.value();
+                // A viewer sends null for what it does not have yet, such as the first page's cursor.
+                if (v.type().value() == simdjson::ondemand::json_type::null) continue;
                 if (k == "schema") req.schema = json::toString(v);
                 else if (k == "op") req.op = json::toString(v);
                 else if (k == "id") {

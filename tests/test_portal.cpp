@@ -383,6 +383,11 @@ int main(int argc, char** argv)
             stateJson, live);
         CHECK(contains(changes, "\"ok\":true") && contains(changes, "\"next\":null") && contains(changes, "\"entries\":["));
 
+        const std::string firstPage = handlePortalRpc(   // the viewer's first page names no cursor yet
+            R"({"schema":"canvas-event-provider-1","op":"changes","id":"c2","cursor":null,"frontier":"{\"format\":\"frontier-1\",\"writers\":[]}"})",
+            stateJson, live);
+        CHECK(contains(firstPage, "\"ok\":true") && contains(firstPage, "\"id\":\"c2\""));
+
         const std::string docOk = handlePortalRpc(
             "{\"schema\":\"canvas-event-provider-1\",\"op\":\"document\",\"id\":\"d1\",\"document\":\"w-000001\",\"sequence\":\"" + docSeq + "\"}",
             stateJson, live);
