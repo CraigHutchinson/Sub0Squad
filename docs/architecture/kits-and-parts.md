@@ -49,7 +49,7 @@ say whether it should be the next major increment. Not in scope: building any of
 
 - **No legacy** ([status.md](../core/status.md#5-standing-rules)) against "old and new harness versions coexist". Proposal: a superseded kit
   version may stay installed only while (a) a kept or resumable run pins it, or (b) it is an arm of an open A/B, and is deleted when the A/B
-  is decided, as U8 deletes losing arms ([unified-workflow.md](unified-workflow.md)). **(owner)**
+  is decided, as U8 deletes losing arms ([unified-workflow.md](../sessions/unified-workflow.md)). **(owner)**
 - **ADR 2, one binary, and static layers** ([decisions.md](../core/decisions.md), [Layers.cmake](../../cmake/Layers.cmake)) rule out loading
   C++ kits in process (`dlopen`): layers are static libraries linked in order, OS code lives only in `Sub0Platform`, a Windows DLL ABI is
   fragile, and untrusted code would share the daemon's address space.
@@ -150,7 +150,7 @@ added only when an external kit needs one. Helper files are code that runs in th
 ## 4. Alignment
 
 - **Do first, regardless:** K0 (it fixes wrong statements and a hidden coupling now); the **tester gate** decision
-  ([tester-gate.md](tester-gate.md)), since run 8 failed there and every kit inherits the gate; rerun the browser OS with the fixed
+  ([tester-gate.md](../sessions/tester-gate.md)), since run 8 failed there and every kit inherits the gate; rerun the browser OS with the fixed
   instructions before judging any kit by it (run 9 was stopped part way and reruns are parked by the owner).
 - **Tester gate:** the fixed 70 % fail-on-stub share and `minTests` belong per kit (a page test and a maths test are not judged alike).
   K2 gives them a home; the rule itself is the tester-gate brief's.
