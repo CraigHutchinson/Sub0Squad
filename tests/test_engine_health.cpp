@@ -82,5 +82,13 @@ int main()
     const auto pickedAfter = health.selectCandidate(rung, auth, locality, "synthetic", 0, 413.0);
     CHECK(pickedAfter.has_value() && *pickedAfter == "eng-d");
 
+    // A fault reported by an in-flight job preserves the operator's disable.
+    health.apply(JournalRecord{9, 420.0, "engine.fault", enginebody::fault("eng-b", FailureClass::rateLimited, "late failure", 5.0)});
+    s = health.stateOf("eng-b");
+    CHECK(s.has_value() && s->status == EngineHealthStatus::disabled && s->reason == "operator disabled" && s->updatedAt == 310.0);
+    CHECK(!health.isEligible("eng-b", 99999.0));
+    health.apply(JournalRecord{10, 426.0, "engine.recovered", enginebody::recovered("eng-b")});
+    CHECK(health.isEligible("eng-b", 426.0));
+
     return finish();
 }

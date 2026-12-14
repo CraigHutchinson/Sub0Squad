@@ -15,9 +15,18 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <functional>
 #include <string>
 
 namespace sub0squad {
+
+/// Typed proposal delivered only to an independently configured synthetic test authority.
+struct MockControl
+{
+    std::string command, workflow, engine;
+    int maxCalls = 0;
+    std::vector<std::string> affectedWorkflows;
+};
 
 struct DaemonOptions
 {
@@ -26,6 +35,8 @@ struct DaemonOptions
     int maxJobs = 2;            ///< the only M1 concurrency limit; replaced by arbiter leases in M2
     int memShedMiB = 1536;      ///< below this much available memory the daemon sheds work (newest job first, servers last) and admits nothing new; 0 = off
     OffMachineAuthorization offMachine{OffMachinePolicy::stub, {}, {}, 0};  ///< Local reference escalation only by default.
+    std::filesystem::path mockAdapter{};  ///< Pinned synthetic fixture executable. No production CLI switch.
+    std::function<bool(const MockControl&)> confirmMockControl{};  ///< Nonblocking fixture authority, absent by default.
     std::int64_t exitWith = 0;  ///< `serve --exit-with PID`: stop (as on SIGTERM) within a second of that process ending; 0 = never. A test's daemon names
                                 ///< the test, so a test killed on a timeout leaves no daemon behind holding its home or its runner
 };

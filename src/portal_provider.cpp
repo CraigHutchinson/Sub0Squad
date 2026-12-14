@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <random>
@@ -240,7 +241,7 @@ void collectWorkflowsArray(simdjson::ondemand::value wfObjVal, std::vector<Workf
 // ---- Controls (Front Door F3 / SQ5): the `commands` / `prepare` / `run` ops of the provider seam (Sub0Canvas docs/clean/provider-seam, S29/S30). ----
 // A command is prepared (validated, summarised for the reader, given a one-use confirmation), then run only with that confirmation. A request name that
 // was already run answers with the stored reply, so an answer lost on the way is asked again without doing it twice. Nothing here runs a shell: a command
-// is one of the three below, forwarded to the daemon's own control socket by the `act` callback.
+// is forwarded to the daemon's control socket by `act`. A mock engine proposal still requires independent daemon authorization.
 
 struct CommandInfo { std::string_view id, label; };
 constexpr CommandInfo kCommands[] = {
@@ -248,17 +249,58 @@ constexpr CommandInfo kCommands[] = {
     {"run.cancel", "Cancel a run"},
     {"inbox.answer", "Answer an inbox request"},
 };
+constexpr CommandInfo kMockEngineCommands[] = {
+    {"engine.arm", "Propose mock authorization for synthetic data"},
+    {"engine.disarm", "Propose disarming mock authorization"},
+    {"engine.disable", "Propose disabling a mock engine"},
+    {"engine.reset", "Propose resetting mock engine health"},
+};
+
+const CommandInfo* mockEngineCommand(std::string_view id)
+{
+    const auto* command = std::ranges::find(kMockEngineCommands, id, &CommandInfo::id);
+    return command == std::end(kMockEngineCommands) ? nullptr : command;
+}
+
+bool mockOwnerControls(std::string_view state, std::string_view workflow = {})
+{
+    bool offered = false;
+    try {
+        json::withObject(state, [&](simdjson::ondemand::object& obj) {
+            for (auto group : obj) {
+                if (json::keyOf(group) != "workflows") continue;
+                for (auto entries : group.value().get_object()) {
+                    if (json::keyOf(entries) != "workflows") continue;
+                    for (auto entry : entries.value().get_array()) {
+                        std::string id;
+                        bool enabled = false;
+                        for (auto field : entry.get_object()) {
+                            const std::string_view key = json::keyOf(field);
+                            if (key == "id") id = json::toString(field.value());
+                            else if (key == "ownerControls") enabled = field.value().get_bool();
+                        }
+                        if (enabled && !id.empty() && (workflow.empty() || id == workflow)) offered = true;
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return false; }
+    return offered;
+}
 
 struct Pending
 {
     std::string command, request, token, reply;
-    bool done = false;
+    bool done = false, executing = false;
     std::chrono::steady_clock::time_point at;
 };
 std::mutex gPendingMutex;
 std::map<std::string, Pending> gPending;
 
-bool knownCommand(std::string_view id) { return std::ranges::any_of(kCommands, [&](const CommandInfo& c) { return c.id == id; }); }
+bool knownCommand(std::string_view id)
+{
+    return mockEngineCommand(id) || std::ranges::any_of(kCommands, [&](const CommandInfo& c) { return c.id == id; });
+}
 
 bool safeName(std::string_view s)
 {
@@ -274,7 +316,11 @@ std::string randomToken()
 }
 
 /// The fields of one control request, as the UI sends them (all optional here; each command checks what it needs).
-struct ControlFields { std::string workflow, rid, answer, resolution, text, agent; };
+struct ControlFields
+{
+    std::string workflow, rid, answer, resolution, text, agent, engine;
+    std::int64_t maxCalls = 0;
+};
 
 std::optional<ControlFields> parseControlFields(std::string_view raw)
 {
@@ -289,6 +335,8 @@ std::optional<ControlFields> parseControlFields(std::string_view raw)
                 else if (k == "resolution") out.resolution = json::toString(f.value());
                 else if (k == "text") out.text = json::toString(f.value());
                 else if (k == "agent") out.agent = json::toString(f.value());
+                else if (k == "engine") out.engine = json::toString(f.value());
+                else if (k == "maxCalls") out.maxCalls = f.value().get_int64();
             }
         });
     } catch (const simdjson::simdjson_error&) { return std::nullopt; }
@@ -312,21 +360,30 @@ std::string controlProblem(std::string_view command, const ControlFields& f)
         if (!f.agent.empty() && f.agent != "mock" && f.agent != "llm") return "agent: mock or llm";
         return "";
     }
+    if (mockEngineCommand(command)) {
+        if (!safeName(f.workflow)) return "workflow: name the run";
+        if (command != "engine.disarm" && !safeName(f.engine)) return "engine: name the mock engine";
+        if (command == "engine.arm" && (f.maxCalls <= 0 || f.maxCalls > std::numeric_limits<int>::max()))
+            return "maxCalls: provide a positive integer within the call limit range";
+        return "";
+    }
     return "unknown command";
 }
 
-std::string commandsReply(const RpcRequest& req, bool offered)
+std::string commandsReply(const RpcRequest& req, bool offered, bool offerMockEngine)
 {
     json::Writer w;
     w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "commands");
     writeIdField(w, req);
     w.kvRaw("at", "{\"frontier\":{}}").key("commands").beginArray();
     for (const auto& c : kCommands) w.beginObject().kv("id", c.id).kv("class", "steer").kv("label", c.label).kvBool("available", offered).endObject();
+    if (offerMockEngine) for (const auto& c : kMockEngineCommands)
+        w.beginObject().kv("id", c.id).kv("class", "steer").kv("label", c.label).kvBool("available", true).endObject();
     w.endArray().endObject();
     return w.take();
 }
 
-std::string prepareReply(const RpcRequest& req, const PortalAct* act)
+std::string prepareReply(const RpcRequest& req, const PortalAct* act, std::string_view state)
 {
     if (!act || !*act) return rpcError(req, "not-offered", "command", "this portal has no daemon to control");
     if (!knownCommand(req.command)) return rpcError(req, "not-found", "command", "unknown command");
@@ -334,14 +391,18 @@ std::string prepareReply(const RpcRequest& req, const PortalAct* act)
     const auto fields = parseControlFields(req.requestRaw);
     if (!fields) return rpcError(req, "bad-request", "request", "expected a request object");
     if (const std::string why = controlProblem(req.command, *fields); !why.empty()) return rpcError(req, "bad-request", "request", why);
+    const auto* mock = mockEngineCommand(req.command);
+    if (mock && !mockOwnerControls(state, fields->workflow))
+        return rpcError(req, "not-offered", "workflow", "mock owner controls are unavailable for this run");
 
     std::string token;
     {
         std::lock_guard lock(gPendingMutex);
         const auto now = std::chrono::steady_clock::now();
-        std::erase_if(gPending, [&](const auto& kv) { return now - kv.second.at > std::chrono::minutes(10); });
+        std::erase_if(gPending, [&](const auto& kv) { return !kv.second.executing && now - kv.second.at > std::chrono::minutes(10); });
         if (gPending.size() >= 64 && !gPending.contains(req.requestId)) return rpcError(req, "busy", "requestId", "too many commands waiting; try again shortly");
         auto& p = gPending[req.requestId];
+        if (p.executing) return rpcError(req, "busy", "requestId", "that request is in progress");
         if (p.done) return rpcError(req, "conflict", "requestId", "that request name was already used");
         token = randomToken();
         p = Pending{.command = std::string{req.command}, .request = req.requestRaw, .token = token, .reply = {}, .done = false, .at = now};
@@ -349,10 +410,14 @@ std::string prepareReply(const RpcRequest& req, const PortalAct* act)
     json::Writer show;
     show.beginObject();
     if (req.command == "run.start") show.kv("request", fields->text).kv("agent", fields->agent.empty() ? "mock" : fields->agent);
-    else if (req.command == "run.cancel") show.kv("run", fields->workflow);
+    else if (mock) {
+        show.kv("run", fields->workflow).kv("authorization", "Separate mock daemon approval required");
+        if (req.command != "engine.disarm") show.kv("engine", fields->engine);
+        if (req.command == "engine.arm") show.kv("data class", "synthetic").kv("maximum calls", fields->maxCalls);
+    } else if (req.command == "run.cancel") show.kv("run", fields->workflow);
     else show.kv("run", fields->workflow).kv("request", fields->rid).kv("answer", fields->answer);
     show.endObject();
-    const char* title = req.command == "run.start" ? (fields->agent == "llm" ? "Start a run on the local model?" : "Start a run?")
+    const std::string title = mock ? std::string{mock->label} + "?" : req.command == "run.start" ? (fields->agent == "llm" ? "Start a run on the local model?" : "Start a run?")
                         : req.command == "run.cancel" ? "Cancel this run?" : "Send this answer?";
     json::Writer w;
     w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "prepare");
@@ -361,26 +426,42 @@ std::string prepareReply(const RpcRequest& req, const PortalAct* act)
     return w.take();
 }
 
-std::string runReply(const RpcRequest& req, const PortalAct* act)
+std::string runReply(const RpcRequest& req, const PortalAct* act, std::string_view state)
 {
     if (!act || !*act) return rpcError(req, "not-offered", "command", "this portal has no daemon to control");
     Pending job;
+    std::optional<ControlFields> fields;
     {
         std::lock_guard lock(gPendingMutex);
         const auto it = gPending.find(req.requestId);
         if (it == gPending.end()) return rpcError(req, "not-found", "requestId", "nothing prepared under that name");
         if (it->second.token != req.confirmation) return rpcError(req, "bad-confirmation", "confirmation", "not the confirmation given for this request");
         if (it->second.done) return it->second.reply;   // asked again after a lost answer: the same answer, nothing done twice
+        if (it->second.executing) return rpcError(req, "busy", "requestId", "that request is in progress");
+        if (std::chrono::steady_clock::now() - it->second.at > std::chrono::minutes(10)) {
+            gPending.erase(it);
+            return rpcError(req, "expired", "requestId", "prepare the command again");
+        }
         job = it->second;
+        fields = parseControlFields(job.request);
+        if (!fields) return rpcError(req, "bad-request", "request", "expected a request object");
+        if (mockEngineCommand(job.command) && !mockOwnerControls(state, fields->workflow))
+            return rpcError(req, "not-offered", "workflow", "mock owner controls are unavailable for this run");
+        it->second.executing = true;
     }
-    const auto fields = parseControlFields(job.request);
-    if (!fields) return rpcError(req, "bad-request", "request", "expected a request object");
     std::string daemon;
     if (job.command == "run.cancel") daemon = (*act)("workflowCancel", fields->workflow, "{}");
     else if (job.command == "inbox.answer") {
         json::Writer spec;
         spec.beginObject().kv("rid", fields->rid).kv("answer", fields->answer).kv("resolution", fields->resolution).kv("by", "user").endObject();
         daemon = (*act)("requestAnswer", fields->workflow, spec.take());
+    } else if (mockEngineCommand(job.command)) {
+        json::Writer spec;
+        spec.beginObject();
+        if (job.command != "engine.disarm") spec.kv("engine", fields->engine);
+        if (job.command == "engine.arm") spec.kv("maxCalls", fields->maxCalls);
+        spec.endObject();
+        daemon = (*act)(job.command, fields->workflow, spec.take());
     } else {
         json::Writer spec;
         spec.beginObject().kv("text", fields->text).kv("agent", fields->agent.empty() ? "mock" : fields->agent).endObject();
@@ -408,7 +489,7 @@ std::string runReply(const RpcRequest& req, const PortalAct* act)
     }
     std::lock_guard lock(gPendingMutex);
     if (const auto it = gPending.find(req.requestId); it != gPending.end()) {
-        if (ok) { it->second.done = true; it->second.reply = reply; }
+        if (ok) { it->second.executing = false; it->second.done = true; it->second.reply = reply; }
         else gPending.erase(it);
     }
     return reply;
@@ -603,9 +684,10 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
                         "unsupported operation; expected manifest, changes, document, state, live, transcript, commands, prepare, run, scope, presence, peers, or resolve");
     }
     const bool isArchive = (req.source == "archive");
-    if (req.op == "commands") return commandsReply(req, !isArchive && act && *act);
-    if (req.op == "prepare") return isArchive ? rpcError(req, "not-offered", "source", "archive mode is read-only") : prepareReply(req, act);
-    if (req.op == "run") return isArchive ? rpcError(req, "not-offered", "source", "archive mode is read-only") : runReply(req, act);
+    const bool offered = !isArchive && act && *act;
+    if (req.op == "commands") return commandsReply(req, offered, offered && mockOwnerControls(stateJson));
+    if (req.op == "prepare") return isArchive ? rpcError(req, "not-offered", "source", "archive mode is read-only") : prepareReply(req, act, stateJson);
+    if (req.op == "run") return isArchive ? rpcError(req, "not-offered", "source", "archive mode is read-only") : runReply(req, act, stateJson);
     if (req.op == "scope") return scopeReply(req);
     if (req.op == "presence") return presenceReply(req);
 

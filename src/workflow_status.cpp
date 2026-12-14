@@ -146,7 +146,8 @@ const LadderRung* activeRung(const LadderSpec& ladder, std::string_view persona,
 
 std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs,
                                const std::string& onlyId, const char* source, const EngineHealthStore* engineHealth,
-                               const OffMachineAuthorization* authorization)
+                               const OffMachineAuthorization* authorization,
+                               const std::map<std::string, OffMachineAuthorization>* mockScopes)
 {
     using namespace std::chrono;
     const double now = duration<double>(system_clock::now().time_since_epoch()).count();
@@ -201,7 +202,10 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
                 activeAgentEngines.insert_or_assign(j.spec.item, std::string_view{j.spec.leaseResource}.substr(engineLeasePrefix.size()));
         }
         if (authorization && !wf.spec.engines.empty()) {
-            const auto scope = authorization->forWorkflow(wf.id);
+            const bool mock = mockScopes && mockScopes->contains(wf.id);
+            const auto scope = (mock ? mockScopes->at(wf.id) : *authorization).forWorkflow(wf.id);
+            if (mock && !wf.cancelRequested && (wf.state == WorkflowState::running || wf.state == WorkflowState::awaitingPlan))
+                w.kvBool("ownerControls", true);
             w.key("offMachineBudget").beginObject().kv("policy", toString(scope.policy))
                 .kv("maxCalls", scope.maxCalls).kv("reservedCalls", reservedCalls).endObject();
         }

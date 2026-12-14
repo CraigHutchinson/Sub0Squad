@@ -88,6 +88,7 @@ void EngineHealthStore::apply(const JournalRecord& rec)
     if (engineId.empty()) return;
 
     auto& entry = entries_[engineId];
+    if (rec.type == "engine.fault" && entry.status == EngineHealthStatus::disabled) return;
     entry.engineId = engineId;
     entry.updatedAt = rec.ts;
 

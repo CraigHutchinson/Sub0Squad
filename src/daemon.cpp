@@ -129,6 +129,8 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
         } else {
             c.waits.insert(req->id);
         }
+    } else if (cmd == "engine.arm" || cmd == "engine.disarm" || cmd == "engine.disable" || cmd == "engine.reset") {
+        send(c, mockControl(*req));
     } else if (cmd == "workflowSubmit") {
         send(c, doWorkflowSubmit(req->specJson));
     } else if (cmd == "workflowStatus") {
@@ -137,7 +139,7 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
             for (const auto& wf : wfStore.workflows())
                 if (!wf.spec.sandboxDir.empty() && (req->id.empty() || wf.id == req->id))
                     syncWorkflowProjection(wf.id);
-        send(c, workflowStatusJson(opts.paths, wfStore, store, req->id, "live", &engineHealth, &opts.offMachine));
+        send(c, workflowStatusJson(opts.paths, wfStore, store, req->id, "live", &engineHealth, &opts.offMachine, &mockScopes));
     } else if (cmd == "workflowPlan") {
         send(c, doWorkflowPlan(req->id, req->specJson));
     } else if (cmd == "requestRaise") {
@@ -287,6 +289,7 @@ std::expected<std::unique_ptr<Daemon>, std::string> Daemon::create(DaemonOptions
     impl->journal = std::move(*journal);
     for (const auto& rec : impl->journal.records()) { impl->store.apply(rec); impl->wfStore.apply(rec); impl->engineHealth.apply(rec); }
 
+    for (const auto& wf : impl->wfStore.workflows()) impl->registerMockScope(wf);
     if (impl->opts.exitWith != 0) {
         const auto start = sub0platform::processStart(impl->opts.exitWith);
         if (!start) return std::unexpected("--exit-with " + std::to_string(impl->opts.exitWith) + ": no such process");

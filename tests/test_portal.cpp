@@ -11,13 +11,19 @@
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
 #include "sub0canvas/claims.hpp"
+#include "sub0squad/client.hpp"
+#include "sub0squad/daemon.hpp"
+#include "sub0squad/harness_registry.hpp"
+#include <print>
 #include "sub0squad/orchestration_layer.hpp"
 #include "sub0squad/run_store.hpp"
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -67,10 +73,182 @@ std::string jsonField(std::string_view json, std::string_view key)
     return e == std::string_view::npos ? std::string{} : std::string{json.substr(s, e - s)};
 }
 
+#ifndef _WIN32
+
+/// Stops the isolated fixture processes after their dependent test state has been checked.
+template<class Process>
+struct ChildGuard
+{
+    Process& process;
+    ~ChildGuard()
+    {
+        if (process.id() <= 0) return;
+        (void)sub0platform::terminateProcess(process.id());
+        (void)process.wait();
+    }
+};
+
+/// Runs the daemon with a test-owned mock adapter and a simulated owner confirmation.
+int runMockControlDaemon(char** argv)
+{
+    registerBuiltinHarnesses();
+    DaemonOptions options;
+    options.paths = RuntimePaths::fromEnvironment();
+    options.exe = fs::absolute(argv[2]);
+    options.mockAdapter = fs::absolute(argv[3]);
+    options.exitWith = std::stoll(argv[4]);
+    options.maxJobs = 1;
+    options.confirmMockControl = [](const MockControl& control) { return control.engine != "denied"; };
+    auto daemon = Daemon::create(std::move(options));
+    if (!daemon) {
+        std::fprintf(stderr, "%s\n", daemon.error().c_str());
+        return 1;
+    }
+    return (*daemon)->run();
+}
+
+/// Exercises the portal's real prepare/run RPC path against a daemon with only synthetic model dispatch.
+void checkMockOwnerControls(const std::string& testExe, const std::string& squadExe)
+{
+    e2e::Squad sq(squadExe, "sub0squad-portal-engine-control");
+    const fs::path adapter = sq.home() / "mock-adapter";
+    const fs::path models = sq.home() / "models.log";
+    const fs::path ladder = sq.home() / "ladder.json";
+    const fs::path plan = sq.home() / "plan.json";
+    std::ostringstream script;
+    script << R"(#!/usr/bin/env python3
+import json, subprocess, sys
+from pathlib import Path
+task = json.loads(Path(sys.argv[3]).read_text())
+attempt = Path(task['artifactsDir'])
+with Path(__file__).with_name('models.log').open('a') as log:
+    print(task['model'], file=log)
+subprocess.run([)" << std::quoted(squadExe) << R"(, 'mock-agent', '--workflow-dir', str(attempt.parents[2]),
+                '--item', attempt.parent.name, '--tier', 'local', '--attempt', attempt.name.split('-')[-1],
+                '--delay-ms', '0'], cwd=attempt, check=True)
+Path(sys.argv[5]).write_text(json.dumps(dict(schema='agent-outcome-1', status='ok',
+    identity=dict(vendor='fixture', model=task['model']))))
+)";
+    put(adapter, script.str());
+    fs::permissions(adapter, fs::perms::owner_exec, fs::perm_options::add);
+    put(ladder, R"({"schema":"ladder-1","roles":{"default":[{"level":0,"name":"test remote","requiresOffMachine":true,"candidates":["remote"],"maxTaskAttempts":1},{"level":1,"name":"local","candidates":["local"],"maxTaskAttempts":1}]}})");
+    const auto blueprint = sq.cli({"blueprint", "calculator-py"}, true);
+    CHECK_EQ(blueprint.exitCode, 0);
+    if (blueprint.exitCode != 0) return;
+    put(plan, blueprint.out);
+
+    auto daemon = sub0platform::spawn({
+        .argv = {testExe, "--mock-control-daemon", sq.exe(), adapter.string(), std::to_string(sub0platform::currentProcess())},
+        .stdoutTo = sub0platform::ToFile{sq.home() / "daemon.log", true},
+        .stderrTo = sub0platform::WithStdout{},
+    });
+    CHECK(daemon.has_value());
+    if (!daemon) return;
+    ChildGuard daemonGuard{*daemon};
+    bool ready = false;
+    for (int i = 0; i < 300 && !ready; ++i) {
+        ready = sq.cli({"ping"}).exitCode == 0;
+        if (!ready) e2e::sleepMs(20);
+    }
+    CHECK(ready);
+    if (!ready) return;
+
+    const std::string profile = adapter.string() + ",kind=cli-adapter";
+    const auto submitted = sq.cli({"project", "submit", "--allow-build-mismatch", "--task", "custom", "--agent", "llm", "--data-class", "synthetic",
+                                   "--allow-off-machine", "--engine", "local=" + profile + ",model=local",
+                                   "--engine", "remote=" + profile + ",model=remote,offmachine=1",
+                                   "--engine", "denied=" + profile + ",model=denied,offmachine=1", "--ladder", ladder.string()}, true);
+    CHECK_EQ(submitted.exitCode, 0);
+    if (submitted.exitCode != 0) { std::println(stderr, "fixture submission failed: {}", submitted.out); return; }
+
+    const fs::path portFile = sq.home() / "portal.port";
+    auto portal = sub0platform::spawn({
+        .argv = {sq.exe(), "portal", "--port", "0", "--port-file", portFile.string()},
+        .stdoutTo = sub0platform::ToFile{sq.home() / "portal.out", true},
+        .stderrTo = sub0platform::WithStdout{},
+    });
+    CHECK(portal.has_value());
+    if (!portal) return;
+    ChildGuard portalGuard{*portal};
+    int port = 0;
+    for (int i = 0; i < 200 && port == 0; ++i) {
+        std::ifstream in(portFile);
+        if (!(in >> port)) port = 0;
+        if (port == 0) e2e::sleepMs(20);
+    }
+    CHECK(port > 0);
+    if (port <= 0) return;
+    const std::string host = "127.0.0.1:" + std::to_string(port);
+    const auto post = [&](const std::string& body) {
+        return httpExchange(static_cast<std::uint16_t>(port),
+            "POST /rpc HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://" + host +
+            "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) +
+            "\r\nConnection: close\r\n\r\n" + body);
+    };
+    const auto control = [&](const std::string& command, const std::string& requestId, const std::string& request) {
+        const std::string prep = post(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p","command":")" +
+            command + R"(","requestId":")" + requestId + R"(","request":)" + request + "}");
+        const std::string token = jsonField(prep, "confirmation");
+        if (token.empty()) return prep;
+        return post(R"({"schema":"canvas-event-provider-1","op":"run","id":"r","requestId":")" +
+            requestId + R"(","confirmation":")" + token + "\"}");
+    };
+    std::string commands;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline) {
+        commands = post(R"({"schema":"canvas-event-provider-1","op":"commands","id":"c"})");
+        if (contains(commands, "\"engine.arm\"")) break;
+        e2e::sleepMs(20);
+    }
+    CHECK(contains(commands, "\"engine.arm\""));
+
+    const auto malformed = control("engine.arm", "malformed", R"({"workflow":"w-000001","engine":"remote","maxCalls":0})");
+    CHECK(contains(malformed, "\"ok\":false") && jsonField(malformed, "confirmation").empty());
+    const auto refused = control("engine.arm", "deny", R"({"workflow":"w-000001","engine":"denied","maxCalls":1})");
+    CHECK(contains(refused, "\"ok\":false") && contains(refused, "\"code\":\"refused\""));
+    CHECK(contains(refused, "independent mock confirmation refused"));
+    const auto initialArm = control("engine.arm", "initial-arm", R"({"workflow":"w-000001","engine":"remote","maxCalls":1})");
+    CHECK(contains(initialArm, "\"ok\":true"));
+    CHECK(contains(control("engine.disarm", "early-disarm", R"({"workflow":"w-000001"})"), "\"ok\":true"));
+    const auto disarmedStatus = sq.cli({"project", "status", "w-000001", "--json"}).out;
+    CHECK(!contains(disarmedStatus, "\"policy\":\"owner_approved_run\"") && !fs::exists(models));
+    CHECK(contains(control("engine.disable", "disable", R"({"workflow":"w-000001","engine":"remote"})"), "\"ok\":true"));
+    CHECK(contains(sq.cli({"project", "status", "w-000001", "--json"}).out, R"("remote":{"status":"disabled")"));
+    CHECK(contains(control("engine.reset", "reset", R"({"workflow":"w-000001","engine":"remote"})"), "\"ok\":true"));
+    CHECK(contains(sq.cli({"project", "status", "w-000001", "--json"}).out, R"("remote":{"status":"healthy")"));
+    const auto armed = control("engine.arm", "arm", R"({"workflow":"w-000001","engine":"remote","maxCalls":1})");
+    CHECK(contains(armed, "\"ok\":true"));
+    const auto armedStatus = sq.cli({"project", "status", "w-000001", "--json"}).out;
+    CHECK(contains(armedStatus, "\"ownerControls\":true") && contains(armedStatus, "\"policy\":\"owner_approved_run\""));
+    CHECK(contains(armedStatus, "\"maxCalls\":1") && contains(armedStatus, "\"reservedCalls\":0"));
+    const auto planned = sq.cli({"project", "plan", "w-000001", "--file", plan.string()}, true);
+    CHECK_EQ(planned.exitCode, 0);
+    if (planned.exitCode != 0) return;
+    const auto finished = sq.cli({"project", "wait", "w-000001", "--timeout", "45"}, true);
+    CHECK_EQ(finished.exitCode, 0);
+    const auto status = sq.cli({"project", "status", "w-000001", "--json"}).out;
+    CHECK(contains(status, "\"state\":\"succeeded\"") && contains(status, "\"reservedCalls\":1"));
+    std::ifstream observed(models);
+    std::string model;
+    CHECK(std::getline(observed, model) && model == "remote");
+    int localCalls = 0;
+    while (std::getline(observed, model)) {
+        CHECK_EQ(model, "local");
+        ++localCalls;
+    }
+    CHECK(localCalls > 0);
+
+}
+
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
+#ifndef _WIN32
+    if (argc == 5 && std::string_view{argv[1]} == "--mock-control-daemon") return runMockControlDaemon(argv);
+#endif
     {   // 1. Embedded Sub0Canvas viewer shell + Squad extension & boot assets.
         const std::string page = portalPage();
         CHECK(page.rfind("<!doctype html>", 0) == 0);
@@ -456,6 +634,15 @@ int main(int argc, char** argv)
                 CHECK(contains(started, "\"ok\":true") && contains(started, "\"id\":\"w-000001\""));
                 const auto status = sq.cli({"project", "status", "w-000001", "--json"});
                 CHECK(contains(status.out, "w-000001"));
+                CHECK(!contains(status.out, "\"ownerControls\":true"));
+                const auto denied = post(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"deny","command":"engine.arm","requestId":"deny-arm","request":{"workflow":"w-000001","engine":"remote","maxCalls":1}})");
+                CHECK(contains(denied, "\"ok\":false") && jsonField(denied, "confirmation").empty());
+                auto client = ControlClient::connect(RuntimePaths::fromEnvironment());
+                CHECK(client.has_value());
+                if (client) {
+                    const auto direct = client->request("engine.arm", R"("id":"w-000001","spec":{"engine":"remote","maxCalls":1})");
+                    CHECK(direct && contains(*direct, "\"ok\":false") && contains(*direct, "mock controls unavailable"));
+                }
 
                 const std::string cancelled = control("run.cancel", "cancel-1", R"({"workflow":"w-000001"})");
                 CHECK(contains(cancelled, "\"ok\":true"));
@@ -467,5 +654,8 @@ int main(int argc, char** argv)
         sq.stopDaemon();
     }
 
+#ifndef _WIN32
+    if (argc >= 2) checkMockOwnerControls(fs::absolute(argv[0]).string(), fs::absolute(argv[1]).string());
+#endif
     return finish();
 }

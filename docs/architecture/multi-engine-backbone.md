@@ -328,6 +328,8 @@ refund a reservation when provider consumption is unknown. This bounds
 worker invocations only. A vendor CLI can make several requests internally.
 Hosted completion workers cannot use this accounting model.
 
+**Mock proof.** `test_portal` embeds a daemon with a pinned fixture adapter and an independent confirmation callback for synthetic ladders. It exercises denial, arm, disarm, disable, reset and one reserved invocation followed by local fallback. Restart drops grants. Production has no switch to install the callback.
+
 **Provisional owner controls.** Keep arming, disarming, reset and disable
 unavailable on the ordinary agent-accessible command surface. Loopback,
 same-origin checks and a prepare token establish no owner identity. Before

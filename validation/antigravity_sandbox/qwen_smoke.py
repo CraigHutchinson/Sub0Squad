@@ -1,0 +1,111 @@
+"""Bounded synthetic provider check. Independent of daemon and worker credentials."""
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+import getpass
+import http.client
+import json
+from pathlib import Path
+import re
+import sqlite3
+import ssl
+import time
+import warnings
+
+MODEL = "qwen4-35b-a3b"
+HOST = "ap-southeast-1.maas.qwencloudapi.com"
+DAILY = 12
+ATTEMPTS = 3
+BODY = json.dumps({
+    "model": MODEL, "enable_thinking": False, "max_completion_tokens": 16,
+    "messages": [{"role": "user", "content": "Return only the integer value of (17 + 25) * 3 - 6."}],
+}).encode()
+
+
+def reserve(path, now):
+    """Commit before sending, serializing independent processes and rejecting clock rollback."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("PRAGMA synchronous=FULL")
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY CHECK(id=1), day TEXT, used INTEGER)")
+        day = now().astimezone(timezone.utc).date().isoformat()
+        row = db.execute("SELECT day, used FROM budget WHERE id=1").fetchone()
+        used = 0
+        if row:
+            previous, count = row
+            if previous > day or type(count) is not int or not 1 <= count <= DAILY:
+                return False
+            if previous == day:
+                used = count
+        if used >= DAILY:
+            return False
+        db.execute("INSERT OR REPLACE INTO budget VALUES(1, ?, ?)", (day, used + 1))
+        return True
+
+
+def send(key):
+    """One direct HTTPS POST. Never follow redirects or relay provider diagnostics."""
+    with closing(http.client.HTTPSConnection(HOST, timeout=20)) as conn:
+        conn.request("POST", "/compatible-mode/v1/chat/completions", BODY,
+                     {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+        response = conn.getresponse()
+        return response.status, response.read(32769) if response.status == 200 else b""
+
+
+def check(path, transport, now=lambda: datetime.now(timezone.utc), sleep=time.sleep):
+    """Charge all attempts, retrying only transient failures."""
+    for attempt in range(ATTEMPTS):
+        if attempt:
+            sleep(2 ** attempt)
+        if not reserve(path, now):
+            return "daily limit reached or invalid ledger"
+        try:
+            status, body = transport()
+        except ssl.SSLError:
+            return "TLS failure"
+        except (TimeoutError, ConnectionError, http.client.IncompleteRead):
+            continue
+        if status in (408, 429, 500, 502, 503, 504):
+            continue
+        if status != 200:
+            return f"HTTP {status}"
+        try:
+            if len(body) <= 32768:
+                reply = json.loads(body)
+                choice = reply["choices"][0]
+                if (reply["model"] == MODEL and choice["finish_reason"] == "stop"
+                        and choice["message"]["content"].strip() == "120"):
+                    return "pass"
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
+            pass
+        return "unexpected response"
+    return "retry limit reached"
+
+
+def main():
+    """Default to an offline preview. Read a dedicated key only at a hidden terminal prompt."""
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--send", action="store_true", help="owner-approved paid smoke check")
+    if not parser.parse_args().send:
+        print(f"Offline preview: {MODEL} Singapore, {DAILY}/UTC day, {ATTEMPTS}/run", BODY.decode())
+        return 0
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            key = getpass.getpass("Dedicated Singapore pay-as-you-go key: ")
+        if not re.fullmatch(r"sk-[a-zA-Z0-9_-]{10,256}", key) or key.startswith("sk-sp-"):
+            print("Invalid pay-as-you-go key format")
+            return 1
+        path = Path.home() / ".local/state/sub0squad/qwen-smoke.sqlite3"
+        if not path.is_absolute():
+            return 1
+        result = check(path, lambda: send(key))
+    except (OSError, sqlite3.Error, http.client.HTTPException, getpass.GetPassWarning, EOFError):
+        result = "terminal, ledger or network failure"
+    print(result)
+    return int(result != "pass")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

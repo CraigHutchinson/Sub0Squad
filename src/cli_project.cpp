@@ -266,6 +266,10 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--inject") spec.inject.push_back(val());
         else if (a == "--max-local") spec.maxLocalAttempts = std::atoi(val().c_str());
         else if (a == "--agent") spec.agent = val();
+        else if (a == "--data-class") {
+            spec.dataClass = val();
+            if (spec.dataClass != "private" && spec.dataClass != "synthetic" && spec.dataClass != "public") return 2;
+        }
         else if (a == "--blueprint") spec.useBlueprint = true;
         else if (a == "--engine") {
             std::string why;

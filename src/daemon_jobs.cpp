@@ -207,6 +207,21 @@ void Daemon::Impl::onShimStart(const std::string& id, int run, sub0pipeline::Com
     if (it == running.end()) { done.succeed(); return; }
     Running& r = *it->second;
     r.done = std::move(done);
+    // A queued or replayed job can outlive the engine policy under which it was submitted.
+    const JobRecord* job = store.find(id);
+    if (job && job->spec.role == "agent" && job->spec.leaseResource.starts_with("engine:")) {
+        const std::string_view engineId = std::string_view{job->spec.leaseResource}.substr(7);
+        const auto health = engineHealth.stateOf(engineId);
+        if (health && health->status == EngineHealthStatus::disabled) {
+            finalizeWith(id, JobState::failed, "", "engine " + std::string{engineId} + " is explicitly disabled");
+            return;
+        }
+    }
+    if (job && job->spec.reservesOffMachineCall && (run > 1 || !mockLaunchPermitted(*job))) {
+        finalizeWith(id, JobState::failed, "", run > 1 ? "hosted jobs cannot be resumed" :
+                     "hosted job launch requires the daemon's synthetic mock authorization");
+        return;
+    }
     const auto runDir = opts.paths.runDir(id, run);
     auto pid = spawnShim(opts.exe, runDir);
     if (!pid) {
@@ -266,7 +281,8 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
         }
         if (!engineId.empty()) {
             if (state == JobState::succeeded) {
-                if (const auto st = engineHealth.stateOf(engineId); st && st->status != EngineHealthStatus::healthy)
+                if (const auto st = engineHealth.stateOf(engineId);
+                    st && st->status != EngineHealthStatus::healthy && st->status != EngineHealthStatus::disabled)
                     record("engine.recovered", enginebody::recovered(engineId));
             } else if (const WorkflowRecord* wf = wfStore.find(job->spec.workflow)) {
                 const std::filesystem::path attemptDir = std::filesystem::path{wf->spec.sandboxDir} / "items" / job->spec.item / ("attempt-" + std::to_string(job->spec.attempt));
@@ -377,6 +393,7 @@ std::string Daemon::Impl::doResume(const std::string& id)
     if (!job) return errorReply("no such job: " + id);
     if (job->state != JobState::cancelled && job->state != JobState::lost && job->state != JobState::failed)
         return errorReply("job " + id + " is " + std::string{toString(job->state)} + "; only cancelled, lost or failed jobs can be resumed");
+    if (job->spec.reservesOffMachineCall) return errorReply("hosted jobs cannot be resumed");
     if (job->spec.resumeArgv.empty()) return errorReply("job " + id + " declares no resume command");
     if (!journalOk) return errorReply("journal is failing: not accepting work");
     record("jobResumed", journalbody::resumed(id, job->run + 1));

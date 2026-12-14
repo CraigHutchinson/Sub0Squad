@@ -174,14 +174,17 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
   check(controls.controlRuns({}).length === 0 && controls.controlRuns(null).length === 0, 'controlRuns reads an empty status');
 
   const controlsDoc = { createElement: (tag) => ({
-    tag, textContent: '', children: [],
+    tag, textContent: '', children: [], attrs: {}, events: {},
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
-    setAttribute() {},
-    addEventListener() {},
+    setAttribute(key, value) { this.attrs[key] = value; },
+    addEventListener(key, listener) { this.events[key] = listener; },
   }) };
-  let actions = 0;
-  const dock = controls.mountControls(controlsDoc, {}, () => { ++actions; }, () => true, async () => status);
+  const actions = [];
+  const dock = controls.mountControls(controlsDoc, {}, (_source, command, request) => {
+    actions.push({ command, request });
+    return {};
+  }, () => true, async () => status);
   const nodes = (node) => [node, ...node.children.flatMap(nodes)];
   await dock.refresh();
   const rendered = nodes(dock.panel);
@@ -191,12 +194,41 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
   check(panelText.includes('Active ladder rungs') && panelText.includes('work-a · level 0 local primary · local-a') && !panelText.includes('work-b'), 'Controls show only items with an active rung');
   check(panelText.includes('Off-machine budget · owner_approved_run · 2 calls reserved · limit 4'), 'Controls show off-machine policy and call accounting');
   check(!panelText.includes('w-000003'), 'a succeeded workflow has no active controls');
-  check(rendered.filter((node) => node.tag === 'button').map((node) => node.textContent).join() === 'Preview scope,Start,Cancel,Answer' && actions === 0, 'routing status adds no actions');
+  check(rendered.filter((node) => node.tag === 'button').map((node) => node.textContent).join() === 'Preview scope,Start,Cancel,Answer' && actions.length === 0, 'routing status by itself adds no actions');
+
+  const mockRun = status.workflows.workflows[0];
+  mockRun.ownerControls = true;
+  await dock.refresh();
+  const mockNodes = nodes(dock.panel);
+  const engine = mockNodes.find((node) => node.attrs['aria-label'] === 'Mock engine for w-000001');
+  const budget = mockNodes.find((node) => node.attrs['aria-label'] === 'Maximum synthetic calls for w-000001');
+  const arm = mockNodes.find((node) => node.tag === 'button' && node.textContent === 'Propose arming for synthetic data');
+  check(mockNodes.some((node) => node.tag === 'legend' && node.textContent === 'Mock owner proposals') && engine && budget && arm, 'a mock-owner workflow offers clearly labeled proposals');
+  if (engine && budget && arm) {
+    engine.value = 'local-b';
+    budget.valueAsNumber = 3;
+    budget.reportValidity = () => false;
+    await arm.events.click();
+    check(actions.length === 0, 'an invalid budget does not propose mock authorization');
+    budget.reportValidity = () => true;
+    await arm.events.click();
+    for (const label of ['Propose disabling engine', 'Propose resetting health', 'Propose disarming']) {
+      const button = mockNodes.find((node) => node.tag === 'button' && node.textContent === label);
+      check(button, 'mock-owner workflow offers ' + label);
+      if (button) await button.events.click();
+    }
+    check(JSON.stringify(actions) === JSON.stringify([
+      { command: 'engine.arm', request: { workflow: 'w-000001', engine: 'local-b', maxCalls: 3 } },
+      { command: 'engine.disable', request: { workflow: 'w-000001', engine: 'local-b' } },
+      { command: 'engine.reset', request: { workflow: 'w-000001', engine: 'local-b' } },
+      { command: 'engine.disarm', request: { workflow: 'w-000001' } },
+    ]), 'mock owner proposals use the existing confirmed command path and send only scoped fields');
+  }
 
   status = { workflows: { workflows: [{ id: 'w-000004', state: 'running' }] } };
   await dock.refresh();
   const refreshed = nodes(dock.panel).map((node) => node.textContent).join('\n');
-  check(refreshed.includes('w-000004') && !refreshed.includes('Engine health') && !refreshed.includes('Active ladder rungs') && !refreshed.includes('Off-machine budget'), 'refresh clears routing details absent from the new status');
+  check(refreshed.includes('w-000004') && !refreshed.includes('Engine health') && !refreshed.includes('Active ladder rungs') && !refreshed.includes('Off-machine budget') && !refreshed.includes('Mock owner proposals'), 'refresh clears routing details and proposals absent from the new status');
 
   const sent = [];
   let confirmation = 0;

@@ -10,6 +10,8 @@ Architecture: [../architecture/multi-engine-backbone.md](../architecture/multi-e
 
 ## M6 — Portal & Operator Ergonomics (`src/portal_provider.cpp`, `web/squad-boot.js`)
 
+The synthetic portal control path is covered by `test_portal` and `test_portal_page`. Production confirmation remains open. See the [bounded Qwen smoke procedure](../proving/qwen-smoke.md) for separate provider testing.
+
 - Follow the [operator boundary and verification plan](../architecture/multi-engine-backbone.md#m6-operator-boundary-and-verification-plan) for independent owner confirmation, trusted adapter identity and revalidation before spawn or resume.
 - Add owner-only arm, disarm, reset and disable controls after negative tests prove ordinary clients cannot authorize themselves. Verify provider request limits independently of CLI job reservations.
 - Keep the real daemon and portal health, rung and budget regressions green.

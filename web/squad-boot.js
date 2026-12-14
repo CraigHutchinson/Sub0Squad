@@ -18,6 +18,7 @@
       engineHealth: Object.entries(run.engineHealth ?? {}),
       ladderItems: (Array.isArray(run.items) ? run.items : []).filter((item) => item.activeLadderRung),
       offMachineBudget: run.offMachineBudget,
+      ownerControls: run.ownerControls === true,
     })).filter((run) => run.id);
   }
 
@@ -131,6 +132,34 @@
     }
   }
 
+  function mockOwnerControls(doc, run, act) {
+    const controls = el(doc, 'fieldset', {}, [el(doc, 'legend', { text: 'Mock owner proposals' })]);
+    const engine = el(doc, 'select', { 'aria-label': 'Mock engine for ' + run.id },
+      run.engineHealth.map(([id]) => el(doc, 'option', { value: id, text: id })));
+    const budget = el(doc, 'input', {
+      type: 'number', min: '1', max: '2147483647', step: '1', value: '1', required: '', 'aria-label': 'Maximum synthetic calls for ' + run.id,
+    });
+    const proposal = (label, command, request = () => ({})) => el(doc, 'button', {
+      type: 'button', text: label, on: { click: () => {
+        const fields = request();
+        if (fields) return act(command, { workflow: run.id, ...fields });
+      } },
+    });
+    if (run.engineHealth.length) {
+      controls.append(
+        el(doc, 'label', { text: 'Mock engine ' }, [engine]),
+        el(doc, 'label', { text: 'Maximum synthetic calls ' }, [budget]),
+        proposal('Propose arming for synthetic data', 'engine.arm', () => {
+          if (budget.reportValidity()) return { engine: engine.value, maxCalls: budget.valueAsNumber };
+        }),
+        proposal('Propose disabling engine', 'engine.disable', () => ({ engine: engine.value })),
+        proposal('Propose resetting health', 'engine.reset', () => ({ engine: engine.value })),
+      );
+    }
+    controls.append(proposal('Propose disarming', 'engine.disarm'));
+    return controls;
+  }
+
   /** The controls dock: start form, routing status and controls for active runs, refreshed from `status`. */
   function mountControls(doc, source, perform, confirm, readStatus) {
     const panel = el(doc, 'details', { id: 'squad-controls', class: 'squad-controls' });
@@ -142,7 +171,7 @@
     const act = async (command, request) => {
       try {
         const answer = await perform(source, command, request, confirm);
-        note.textContent = answer === null ? 'Not sent.' : 'Done.';
+        note.textContent = answer === null ? 'Not sent.' : command.startsWith('engine.') ? 'Mock proposal accepted.' : 'Done.';
         await refresh();
       } catch (error) {
         note.textContent = 'Refused: ' + (error?.message ?? String(error));
@@ -175,10 +204,10 @@
     const list = el(doc, 'div', { class: 'squad-runs' });
     const peersBox = el(doc, 'div', { class: 'squad-peers', 'aria-live': 'polite' });
     body.append(form, peersBox, list);
+    let displayedRuns;
 
     async function refresh() {
-      const runs = controlRuns(await readStatus());
-      list.replaceChildren();
+      const runs = controlRuns(await readStatus()).filter((run) => run.active);
       if (source.peers) {
         try {
           const peerRes = await source.peers({});
@@ -186,13 +215,18 @@
           peersBox.textContent = lines.length ? 'Live presence & claims: ' + lines.join(' | ') : '';
         } catch (_) {}
       }
-      for (const run of runs.filter((r) => r.active)) {
+      const runsJson = JSON.stringify(runs);
+      if (runsJson === displayedRuns) return;
+      displayedRuns = runsJson;
+      list.replaceChildren();
+      for (const run of runs) {
         const row = el(doc, 'div', { class: 'squad-run' }, [
           el(doc, 'strong', { text: run.id }),
           el(doc, 'span', { text: ' ' + run.state + (run.title ? ': ' + run.title.slice(0, 80) : '') + ' ' }),
           el(doc, 'button', { type: 'button', text: 'Cancel', on: { click: () => act('run.cancel', { workflow: run.id }) } }),
         ]);
         appendRoutingStatus(doc, row, run);
+        if (run.ownerControls) row.append(mockOwnerControls(doc, run, act));
         for (const request of run.requests) {
           const answer = el(doc, 'input', { type: 'text', 'aria-label': 'Answer to ' + request.id, maxlength: '4000' });
           row.append(el(doc, 'div', { class: 'squad-request' }, [

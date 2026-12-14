@@ -74,7 +74,10 @@ def setup_sandbox(spec: Spec, root: Path) -> Path:
 
 def run_oracle(spec: Spec, root: Path) -> tuple[bool, str]:
     try:
-        done = subprocess.run(list(spec.oracle), cwd=root, capture_output=True, text=True, timeout=ORACLE_TIMEOUT, check=False,
+        command = list(spec.oracle)
+        if command[0] == "python":
+            command[0] = sys.executable
+        done = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=ORACLE_TIMEOUT, check=False,
                               env={**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"})
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"oracle did not run: {exc}"

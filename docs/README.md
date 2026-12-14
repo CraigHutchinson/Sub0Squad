@@ -44,6 +44,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | Document | Holds |
 |---|---|
 | [proving/experiments.md](proving/experiments.md) | Experimental method, clean-slate invariant, Issue #7 case, campaign tools, queue E1–E10 |
+| [proving/qwen-smoke.md](proving/qwen-smoke.md) | Synthetic Singapore QwenCloud check and local daily request limits |
 | [proving/shootout/README.md](proving/shootout/README.md) | **Sub0Canvas MCP & multi-agent shootout**: per-version overview, results CSV, scenarios, runners, method |
 | [proving/shootout/runners/codex-cli.md](proving/shootout/runners/codex-cli.md) | Codex Terra Low ledger results, MCP failure accounting, and reproduction commands |
 | [proving/shootout/failures.md](proving/shootout/failures.md) | Shootout failure catalogue (`F01`–`F18`) and failure layers; per-scenario history under `proving/shootout/history/` |

@@ -90,7 +90,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
     if (s.maxLocalAttempts < 1 || s.maxLocalAttempts > 5) return std::unexpected("maxLocalAttempts must be 1..5");
     if (s.agent != "mock" && s.agent != "llm") return std::unexpected("agent must be mock or llm");
     std::set<std::string> names;
-    for (const auto& e : s.engines) { auto p = EngineProfile::parse(e); if (!p) return std::unexpected("engine '" + e + "': " + p.error()); names.insert(p->name); }
+    for (const auto& e : s.engines) { auto p = EngineProfile::parse(e); if (!p) return std::unexpected("engine '" + e + "': " + p.error()); if (!names.insert(p->name).second) return std::unexpected("duplicate engine name: " + p->name); }
     if (s.agent == "llm" && s.engines.empty()) return std::unexpected("agent llm needs at least one --engine");
     if (s.ladder.has_value() && !s.engines.empty()) {
         for (const auto& [role, rungs] : s.ladder->roles) {

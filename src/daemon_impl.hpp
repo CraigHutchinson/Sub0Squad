@@ -154,6 +154,15 @@ struct Daemon::Impl
     JobStore store;
     WorkflowStore wfStore;
     EngineHealthStore engineHealth;
+    // Entry membership is trusted configuration. Grants and launch tickets are never restored from the journal.
+    std::map<std::string, OffMachineAuthorization> mockScopes;
+    std::set<std::string> mockTickets;
+    /// Register only synthetic workflows whose entire ladder uses the pinned local fixture.
+    void registerMockScope(const WorkflowRecord& wf);
+    /// Independently authorize an operator proposal and apply it on the reactor thread.
+    [[nodiscard]] std::string mockControl(const Request& req);
+    /// Validate the reservation immediately before shim launch.
+    [[nodiscard]] bool mockLaunchPermitted(const JobRecord& job) const;
     RulePolicy policy;
     bool inAdvance = false;
     bool journalOk = true;

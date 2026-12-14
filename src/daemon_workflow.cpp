@@ -13,7 +13,8 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
     switch (a.kind) {
         case WorkflowAction::Kind::startJob: {
             const std::string id = store.nextId();
-            record("jobSubmitted", journalbody::submitted(id, a.job));
+            if (!record("jobSubmitted", journalbody::submitted(id, a.job))) break;
+            if (a.job.reservesOffMachineCall && mockScopes.contains(wfId)) mockTickets.insert(id);
             logf("workflow %s: queued %s job %s (item '%s', attempt %d, tier %s)", wfId.c_str(), a.job.role.c_str(), id.c_str(), a.job.item.c_str(), static_cast<int>(a.job.attempt), a.job.tier.c_str());
             break;
         }
@@ -183,7 +184,6 @@ void Daemon::Impl::advanceWorkflows()
     inAdvance = true;
     WorkflowSettings settings;
     settings.exe = opts.exe.string();
-    settings.offMachine = opts.offMachine;
     settings.engineHealth = &engineHealth;
     settings.nowSec = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
     for (int round = 0; round < 16; ++round) {
@@ -194,6 +194,8 @@ void Daemon::Impl::advanceWorkflows()
             consumeWorkflowInbox(id);
             const WorkflowRecord* wf = wfStore.find(id);
             if (!wf || wf->state != WorkflowState::running) continue;
+            const auto scope = mockScopes.find(id);
+            settings.offMachine = scope == mockScopes.end() ? opts.offMachine : scope->second;
             const auto actions = advance(*wf, store, settings, policy);  // copies what it needs: the store is mutated below
             for (const auto& a : actions) { executeWorkflowAction(id, a); acted = true; }
         }
@@ -297,6 +299,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "clarify-input.json", facts.toJson() + "\n");
     }
     record("workflowSubmitted", wfbody::submitted(id, *spec));
+    if (const auto* submitted = wfStore.find(id)) registerMockScope(*submitted);
     logf("workflow %s submitted: task '%s', sandbox %s", id.c_str(), spec->task.c_str(), spec->sandboxDir.c_str());
     const Stage* planStage = spec->process.stage("plan");
     const bool plannedByModel = planStage && planStage->job.tool == "llm-planner";
