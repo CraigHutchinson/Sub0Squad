@@ -44,6 +44,12 @@ These packages are called **kits**, and nest: each plan node names its own kit a
 
 **Teardown gaps (kit core step 3):** a child that starts its own session and outlives a normally exiting program is only caught by the job shim, and Ctrl+C no longer reaches the programs a run started. Both need support in Sub0Platform.
 
+**Interaction and image capture (owner, 2026-12-14; after the kit core):** the browser helper can already click, type and take screenshots from inside a test. Still to design:
+- A worker or reviewer drives the running app and looks at it, not only through tests written beforehand.
+- Screenshots and short frame sequences are kept as evidence with each verdict, and shown in the portal and the report.
+- A model that reads images judges layout, appearance and play; comparisons against accepted images catch regressions.
+- The same for terminal screens and native windows, through their kits.
+
 ## Vision: the tool box
 
 - **A growing library the squad builds from (owner, 2026-12-14):** earlier squad modules, off-the-shelf code, and plugged-in sources (registries, marketplaces, GitHub search) answer a plan's subsystem needs, then get refined. Needs its own design step; first prerequisite is a module name, contract and origin in `plan.json`. Concept and prerequisites: [../architecture/tool-box.md](../architecture/tool-box.md).
