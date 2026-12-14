@@ -18,7 +18,7 @@ The point is ambition: a request can be met with a larger, richer design when it
 
 ## Kits and parts
 
-*Names are provisional (2026-12-14).* The tool box holds two kinds of thing:
+*Names chosen by the owner (2026-12-14).* The tool box holds two kinds of thing:
 
 - A **kit** is how one kind of deliverable is planned, built and checked: its harness, workflow, tools, worker instructions and gates. The planner *kits out* each node.
 - A **part** is something already made that a plan reuses: a library, module or service with its contract and tests.
