@@ -145,6 +145,55 @@ python validation/antigravity_sandbox/claude_ledger_shootout.py run --out D:/sho
   --canvas-exe D:/Sub0Canvas/build/default/sub0canvas.exe --runtime-dir C:/msys64/ucrt64/bin
 ```
 
+## Frontier axes
+
+A token delta alone hides which axis moved. Each result in this document is a point in the space below, and a claim ("Canvas saves N%") holds only at the
+point it was measured. Report the point, and call Canvas ahead only where it is not dominated on the axes the reader cares about.
+
+| Axis | Values seen so far | Why it moves the result |
+|---|---|---|
+| Foldable headroom (code the worker need not read) | S2 about 160 lines; S3 `scale` 1 to 16 is 4.5k to 63k tokens, 21x to 292x the minimum read | A fold saves only what a worker would otherwise read. On S2 there is little. |
+| Control strength | Gemini Control: about 6 turns per worker, context re-sent to 14k; Haiku Control: about 3 requests, `Read` and `Edit` only | The Antigravity saving is mostly a weak Control. A tight Control leaves tooling overhead to measure. |
+| Tool surface | MCP schema 4 tools, about 1.3k tokens (`0.5.x`); 5 tools, about 2.1k tokens (`0.6.x`); built-in write-tool schemas on Antigravity | Resent on every request: a fixed cost per request, or a saving if Canvas replaces larger built-ins. |
+| Prompt profile | `neutral`, `targeted-text`, `prefold` | Decides zoom round trips and result size (neutral: extra `canvas_zoom` calls; targeted: one fold, one edit). |
+| Model tier and effort | `gemini-3.5-flash-lite`, Codex Terra low, Claude Haiku 5.5 low; local 27B and 9B queued | Weaker models explore more, so waste in Control and in Canvas both grow. |
+| Runner and host | Antigravity subagents, Codex CLI, Claude Code | System-prompt floor, caching, approval reviews and schema delivery differ. |
+| Metric | input including cache, uncached input, output, requests, peak request, cost, wall time | They can disagree: Haiku `targeted-text` is -14% input including cache but -63% uncached and -40% cost. |
+| Correctness and safety | pass count, manifest or oracle parity, unrelated-byte preservation, tool failures | A cheaper run that breaks other bytes is not a win. |
+| Concurrency | three workers, one module or several | Contention and claim handling only show when workers share a file. |
+
+Points so far: S2 on Antigravity (weak Control, small schema, `0.5.0`) -42% to -51%; S2 on Codex Terra low (neutral) +106% input; S2 on Haiku 5.5 low
+(tight Control) +49% neutral and -14% `targeted-text`. They are not one curve: runner, Control strength and schema size all differ between them. The next
+points should vary one axis at a time from the Haiku 5.5 baseline, starting with foldable headroom (S3 below), then tool surface, then model tier.
+
+## S3: a synthetic codebase that scales
+
+[scale_scenario.py](../../validation/antigravity_sandbox/scale_scenario.py) generates a Python library whose size is one parameter, `scale`: `4 * scale` modules
+of ten helpers each, plus a `design.md` indexing them. The assigned work is constant: three workers each implement one function that composes four helpers living
+in other modules, so a worker must locate the helpers by name through the design index and the tree. The generator, sandbox, verdict and reference solution are
+byte-deterministic from `(scale, seed, layout)` and need no model, runner or host; `layout` is `spread` (three modules) or `shared` (one module, the concurrency
+shape). Verification runs a hidden-style oracle over a grid and checks that everything outside the assigned definitions is byte-identical, with no stray file.
+
+| `scale` | Modules | Code lines | Total tokens (approx.) | Minimum read per worker | Headroom |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4 | 387 | 4.5k | 0.9 KB | 21x |
+| 2 | 8 | 759 | 8.4k | 0.9 KB | 39x |
+| 4 | 16 | 1,503 | 16.2k | 0.9 KB | 76x |
+| 8 | 32 | 2,991 | 31.8k | 0.9 KB | 149x |
+| 16 | 64 | 5,967 | 63.0k | 0.9 KB | 292x |
+
+`scale` 4 is about the 16k context cap of the Antigravity arms, so Control has to navigate rather than read everything. The minimum read is the target stub, its
+design entry and the signatures of the helpers it calls; real workers read more, and the gap to it is the saving a fold can claim. Model-free checks:
+
+```sh
+python3 validation/antigravity_sandbox/scale_scenario.py selftest
+python3 validation/antigravity_sandbox/scale_scenario.py describe --scale 4
+python3 validation/antigravity_sandbox/test_claude_ledger_shootout.py
+```
+
+A live pair (hosted model, needs an explicit owner request per run) uses the Claude runner:
+`claude_ledger_shootout.py run --scenario scale --scale 4 --layout spread ...`. In S3 Control gets `Read`, `Edit`, `Grep` and `Glob` by default (`--control-tools`), because a Control that cannot search cannot navigate the tree and the comparison would be void. No S3 pair has been run.
+
 ## M5 calculator connectivity check (2026-12-14)
 
 The owner approved one synthetic Codex call. The installed CLI was 0.177.4.

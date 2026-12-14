@@ -31,9 +31,25 @@ from pathlib import Path
 import canvas_prompts
 import codex_ledger_shootout as base
 import ledger_harness
+import scale_scenario
 
 ARMS = base.ARMS
-TASKS = base.TASKS
+
+
+def tasks(args: argparse.Namespace) -> tuple[tuple[str, str], ...]:
+    """(worker, assigned definition) per concurrent worker for the chosen scenario."""
+    if args.scenario == "scale":
+        return tuple((f"w{t['id'] + 1}", t["name"]) for t in args.fixture["targets"])
+    return base.TASKS
+
+
+def render_prompt(args: argparse.Namespace, arm: str, root: Path, worker: str, target: str) -> str:
+    if args.scenario == "ledger":
+        return canvas_prompts.render_canvas_prompt("claude", arm, root, worker, target, profile=args.canvas_profile)
+    info = next(t for t in args.fixture["targets"] if t["name"] == target)
+    clause, include_workspace = canvas_prompts._claude_tool_clause(
+        arm, root, worker, target, args.canvas_profile, prefold_text=None, target_file=info["file"])
+    return scale_scenario.render_assignment(root, info, include_workspace=include_workspace) + clause
 
 
 def summarize_stream(path: Path) -> dict:
@@ -130,7 +146,8 @@ def command(args: argparse.Namespace, arm: str, config_path: Path | None, prompt
         "--setting-sources", "project", "--disable-slash-commands", "--permission-mode", "acceptEdits", "--strict-mcp-config",
     ]
     if arm == "control":
-        argv += ["--tools", "Read,Edit", "--allowedTools", "Read", "Edit"]
+        tools = getattr(args, "control_tools", None) or "Read,Edit"
+        argv += ["--tools", tools, "--allowedTools", *tools.split(",")]
     else:
         argv += ["--tools", "", "--mcp-config", str(config_path), "--allowedTools", "mcp__sub0canvas__*"]
     return [*argv, "--", prompt]
@@ -146,7 +163,7 @@ def kill_tree(process: subprocess.Popen) -> None:
 def run_worker(args: argparse.Namespace, arm: str, root: Path, worker: str, target: str) -> dict:
     log_dir = args.out / arm / worker
     log_dir.mkdir()
-    prompt = canvas_prompts.render_canvas_prompt("claude", arm, root, worker, target, profile=args.canvas_profile)
+    prompt = render_prompt(args, arm, root, worker, target)
     config_path = None
     if arm == "canvas":
         config_path = log_dir / "mcp.json"
@@ -178,14 +195,7 @@ def run_worker(args: argparse.Namespace, arm: str, root: Path, worker: str, targ
     return summary
 
 
-def run_arm(args: argparse.Namespace, arm: str, root: Path, initial_hashes: dict[str, str], unassigned_source: list[str]) -> dict:
-    if base.fixture_hashes(root) != initial_hashes:
-        raise RuntimeError(f"{arm} fixture changed before its workers started")
-    print(f"Starting {arm} arm", flush=True)
-    started = time.monotonic()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(TASKS)) as pool:
-        workers = [job.result() for job in [pool.submit(run_worker, args, arm, root, *task) for task in TASKS]]
-    wall = round(time.monotonic() - started, 3)
+def judge_ledger(root: Path, initial_hashes: dict[str, str], unassigned_source: list[str]) -> tuple[list[str], dict]:
     protected = [
         name for name, digest in initial_hashes.items()
         if name != "ledger.py" and ((root / name).is_symlink() or not (root / name).is_file() or base.sha256(root / name) != digest)
@@ -207,6 +217,22 @@ def run_arm(args: argparse.Namespace, arm: str, root: Path, initial_hashes: dict
                 _, verdict = ledger_harness.verify_sandbox(Path(scratch))
         except (OSError, ValueError, subprocess.SubprocessError, SystemExit) as exc:
             verdict = {"passed": False, "verification_error": str(exc)}
+    return protected, verdict
+
+
+def run_arm(args: argparse.Namespace, arm: str, root: Path, initial_hashes: dict[str, str], unassigned_source: list[str]) -> dict:
+    if base.fixture_hashes(root) != initial_hashes:
+        raise RuntimeError(f"{arm} fixture changed before its workers started")
+    print(f"Starting {arm} arm", flush=True)
+    started = time.monotonic()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks(args))) as pool:
+        workers = [job.result() for job in [pool.submit(run_worker, args, arm, root, *task) for task in tasks(args)]]
+    wall = round(time.monotonic() - started, 3)
+    if args.scenario == "scale":
+        _, verdict = scale_scenario.verify_sandbox(root, args.scale, args.seed, args.layout)
+        protected = list(verdict["integrityErrors"])
+    else:
+        protected, verdict = judge_ledger(root, initial_hashes, unassigned_source)
     base.write_json(root.parent / "verdict.json", verdict)
     result = {
         "wall_seconds": wall,
@@ -227,29 +253,36 @@ def run_arm(args: argparse.Namespace, arm: str, root: Path, initial_hashes: dict
 def run_pair(args: argparse.Namespace) -> bool:
     args.out.mkdir(parents=True, exist_ok=False)
     version = subprocess.run([str(args.claude), "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
-    roots = {arm: ledger_harness.setup_sandbox(args.out / arm / "workspace", "single-file") for arm in ARMS}
+    if args.scenario == "scale":
+        args.fixture = scale_scenario.generate(args.scale, args.seed, args.layout)
+        roots = {arm: scale_scenario.setup_sandbox(args.out / arm / "workspace", args.scale, args.seed, args.layout) for arm in ARMS}
+    else:
+        args.fixture = None
+        roots = {arm: ledger_harness.setup_sandbox(args.out / arm / "workspace", "single-file") for arm in ARMS}
     hashes = {arm: base.fixture_hashes(root) for arm, root in roots.items()}
     if hashes["control"] != hashes["canvas"]:
         raise RuntimeError("The Control and Canvas fixtures differ before execution")
-    unassigned = base.unassigned_ledger_source(roots["control"] / "ledger.py")
+    unassigned = base.unassigned_ledger_source(roots["control"] / "ledger.py") if args.scenario == "ledger" else []
     provenance = {
-        "scenario": "S2-order-ledger", "fixture_mode": "single-file", "model": args.model, "effort": args.effort,
+        "scenario": "S2-order-ledger" if args.scenario == "ledger" else "S3-scale", "fixture_mode": "single-file" if args.scenario == "ledger" else args.layout,
+        "scale": args.scale if args.scenario == "scale" else None, "seed": args.seed if args.scenario == "scale" else None,
+        "fixture_size": scale_scenario.describe(args.scale, args.seed, args.layout) if args.scenario == "scale" else None, "model": args.model, "effort": args.effort,
         "claude_version": version.stdout.strip(), "python_version": sys.version, "platform": platform.platform(),
         "canvas_profile": args.canvas_profile,
-        "permission": "acceptEdits; control tools Read,Edit; canvas tools none plus mcp__sub0canvas__*",
+        "permission": f"acceptEdits; control tools {args.control_tools}; canvas tools none plus mcp__sub0canvas__*",
         "isolation": "setting-sources project, no slash commands/skills, auto-memory off, strict MCP config",
         "canvas_mcp_repository": base.git_metadata(args.mcp_script.resolve().parent),
         "runner_repository": base.git_metadata(Path(__file__).resolve().parent),
         "sources": {n: {"path": str(p), "sha256": base.sha256(p)} for n, p in
                     {"runner": Path(__file__).resolve(), "mcp_script": args.mcp_script, "canvas_exe": args.canvas_exe}.items()},
-        "workspace_sources": hashes, "execution_order": ARMS, "worker_count": len(TASKS), "trials_per_arm": 1,
+        "workspace_sources": hashes, "execution_order": ARMS, "worker_count": len(tasks(args)), "trials_per_arm": 1,
         "worker_timeout_seconds": args.timeout,
         "usage_source": "result event usage totals; per-request peak from stream assistant messages; total_cost_usd from the result event",
     }
     base.write_json(args.out / "provenance.json", provenance)
     results = {arm: run_arm(args, arm, roots[arm], hashes[arm], unassigned) for arm in ARMS}
     manifests = [r["ledger_verdict"].get("manifestOutput") for r in results.values()]
-    parity = manifests[0] is not None and manifests[0] == manifests[1]
+    parity = True if args.scenario == "scale" else manifests[0] is not None and manifests[0] == manifests[1]
     passed = parity and all(r["passed"] for r in results.values()) and not results["canvas"]["unexpected_native_workers"]
     ctl, cvs = results["control"]["usage"], results["canvas"]["usage"]
     delta = lambda key: round(100.0 * (cvs[key] - ctl[key]) / ctl[key], 1) if ctl[key] else None
@@ -275,8 +308,14 @@ def main() -> int:
     run.add_argument("--canvas-exe", required=True, type=Path, help="Built Sub0Canvas executable")
     run.add_argument("--runtime-dir", type=Path, default=None, help="Directory of the CLI's runtime DLLs, put first on PATH for the MCP server (Windows: MSYS2 ucrt64/bin)")
     run.add_argument("--timeout", type=float, default=360, help="Per-worker timeout in seconds")
+    run.add_argument("--scenario", choices=("ledger", "scale"), default="ledger", help="S2 fixed ledger, or the S3 generated codebase")
+    run.add_argument("--scale", type=int, default=4, help="S3 size: 4 * scale modules")
+    run.add_argument("--seed", type=int, default=1, help="S3 generator seed")
+    run.add_argument("--layout", choices=("spread", "shared"), default="spread", help="S3: targets in separate modules or one")
     run.add_argument("--canvas-profile", choices=("neutral", "targeted", "targeted-text"), default="neutral")
+    run.add_argument("--control-tools", default=None, help="Control's built-in tools; default Read,Edit (ledger) or Read,Edit,Grep,Glob (scale, which needs search)")
     args = parser.parse_args()
+    args.control_tools = args.control_tools or ("Read,Edit,Grep,Glob" if args.scenario == "scale" else "Read,Edit")
     if args.out.exists():
         run.error(f"output already exists: {args.out}")
     args.out = args.out.resolve()

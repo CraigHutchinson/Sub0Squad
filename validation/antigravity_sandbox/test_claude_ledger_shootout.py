@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 import claude_ledger_shootout as runner
+import scale_scenario
 
 
 def stream(*events: dict) -> Path:
@@ -60,6 +61,26 @@ class Command(unittest.TestCase):
         argv = runner.command(self.args(), "canvas", Path("c.json"), "p")
         self.assertEqual(argv[argv.index("--tools") + 1], "")
         self.assertIn("--mcp-config", argv)
+
+
+class ScaleScenario(unittest.TestCase):
+    def args(self, profile: str) -> argparse.Namespace:
+        return argparse.Namespace(scenario="scale", canvas_profile=profile, fixture=scale_scenario.generate(2, 5))
+
+    def test_one_worker_per_target_and_prompts_name_the_target_file(self) -> None:
+        for profile in ("neutral", "targeted-text"):
+            args = self.args(profile)
+            work = runner.tasks(args)
+            self.assertEqual(len(work), scale_scenario.TARGET_COUNT)
+            for arm in ("control", "canvas"):
+                for worker, target in work:
+                    info = next(t for t in args.fixture["targets"] if t["name"] == target)
+                    prompt = runner.render_prompt(args, arm, Path("/w"), worker, target)
+                    self.assertIn(target, prompt)
+                    self.assertIn(info["file"], prompt)
+
+    def test_selftest_of_the_generator_passes(self) -> None:
+        self.assertEqual(scale_scenario.selftest(), 0)
 
 
 if __name__ == "__main__":
