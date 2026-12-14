@@ -1,0 +1,136 @@
+{
+  "live": true,
+  "model": "qwen4-35b-a3b",
+  "canvas": {
+    "checkout": "Sub0Canvas",
+    "revision": "6544b7c",
+    "dirty": false,
+    "exe_sha256": "23472e1349474d23c30842470d346d906e1968aec4ea33951be00a34e6dc4c6c",
+    "stale": false,
+    "newest_source": "lib/src/javascript_provider.cpp",
+    "stale_override": false
+  },
+  "fixture": "ff4defc921ee35cd0dcac83ee42105ee1d3a05435809452b0ac1db722c090647",
+  "arms": {
+    "control": {
+      "workers": [
+        {
+          "attempts": 1,
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 3676,
+            "total_tokens": 3887,
+            "completion_tokens": 211,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "text_tokens": 3676
+            },
+            "completion_tokens_details": {}
+          },
+          "target": "validate_order_lines",
+          "input_bytes": 13084,
+          "request_sha256": "4cb94eab230a42f267c5012be7dc1b4eaee3f1a06bed45add090f47da48c7b56",
+          "edited": true
+        },
+        {
+          "attempts": 1,
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 3979,
+            "total_tokens": 4422,
+            "completion_tokens": 443,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "text_tokens": 3979
+            },
+            "completion_tokens_details": {}
+          },
+          "target": "PricingEngine.price_order",
+          "input_bytes": 14202,
+          "request_sha256": "0e0ce02afbea3e4ef3cf4596af3ce68e1b6f55213c86d33c3cc88ca5577954e1",
+          "edited": true
+        },
+        {
+          "attempts": 1,
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 3661,
+            "total_tokens": 3958,
+            "completion_tokens": 297,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "text_tokens": 3661
+            },
+            "completion_tokens_details": {}
+          },
+          "target": "build_shipment_manifest",
+          "input_bytes": 13058,
+          "request_sha256": "d96edd5e2560bdbb36c78f441263bb6f14c2fdfe411fd1c41dc73715c6d43f76",
+          "edited": true
+        }
+      ],
+      "seconds": 4.528,
+      "passed": true
+    },
+    "canvas": {
+      "workers": [
+        {
+          "attempts": 1,
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 749,
+            "total_tokens": 973,
+            "completion_tokens": 224,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "text_tokens": 749
+            },
+            "completion_tokens_details": {}
+          },
+          "target": "validate_order_lines",
+          "input_bytes": 2350,
+          "request_sha256": "623c2fb0407d56282127d0011550061e45a9220c13b31df24df342e61f709a72",
+          "edited": true
+        },
+        {
+          "attempts": 1,
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1104,
+            "total_tokens": 1539,
+            "completion_tokens": 435,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "text_tokens": 1104
+            },
+            "completion_tokens_details": {}
+          },
+          "target": "PricingEngine.price_order",
+          "input_bytes": 3376,
+          "request_sha256": "c4e618a151d1a30f328574ba83b7094aba7b3855293f455f0826b5c18b767fb2",
+          "edited": true
+        },
+        {
+          "attempts": 1,
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 876,
+            "total_tokens": 1186,
+            "completion_tokens": 310,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "text_tokens": 876
+            },
+            "completion_tokens_details": {}
+          },
+          "target": "build_shipment_manifest",
+          "input_bytes": 2601,
+          "request_sha256": "0f88555666e27a2e6ba77f8c7a1b49f8fd9721e33bf9888de76122c69b3c25d8",
+          "edited": true
+        }
+      ],
+      "seconds": 3.568,
+      "passed": true
+    }
+  }
+}

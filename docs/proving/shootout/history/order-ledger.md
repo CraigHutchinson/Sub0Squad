@@ -79,6 +79,8 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `haiku55-targeted-text-4.control` | control |  | claude-code / claude-haiku-5-5 | single-file | `neutral-control` | 10 | 10 / 0 | 100,919 | 28,414 | 14,014 | pass | valid |
 | 2026-12-14 | `haiku55-targeted-text-5.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | single-file | `targeted-text` | 9 | 6 / 0 | 75,119 | 10,073 | 9,744 | pass | valid |
 | 2026-12-14 | `haiku55-targeted-text-5.control` | control |  | claude-code / claude-haiku-5-5 | single-file | `neutral-control` | 9 | 9 / 0 | 86,878 | 27,218 | 12,849 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-prefold-pilot.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `prefold` | 3 | 6 / 0 | 2,729 | 2,729 | 1,104 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-prefold-pilot.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 3 | 0 / 0 | 11,316 | 11,316 | 3,979 | pass | valid |
 
 ## kpi-iter1
 

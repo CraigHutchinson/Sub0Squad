@@ -37,6 +37,31 @@ class Smoke(unittest.TestCase):
             "max_completion_tokens": 16, "messages": [
                 {"role": "user", "content": "Return only the integer value of (17 + 25) * 3 - 6."}]})
 
+    def test_formatted_answer_is_exact(self):
+        def answer(value):
+            return (200, json.dumps({"model": smoke.MODEL, "choices": [
+                {"message": {"content": value}, "finish_reason": "stop"}]}).encode())
+        self.assertEqual(self.check(lambda: answer("**120**")), "pass")
+        for value in ("**108**", "1200", "maybe 120"):
+            self.assertEqual(self.check(lambda: answer(value)), "unexpected response")
+
+    def test_shared_pair_budget(self):
+        import qwen_ledger as ledger
+        from datetime import datetime, timezone
+        for _ in range(11):
+            self.assertTrue(smoke.reserve(self.path, lambda: datetime.now(timezone.utc)))
+        with patch.object(smoke, "send", return_value=(503, b"")) as post, patch.object(ledger.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "daily budget"):
+                ledger.infer("fake", b"{}", self.path)
+            post.assert_called_once()
+
+    def test_single_definition(self):
+        import qwen_ledger as ledger
+        self.assertEqual(ledger.code_only("```python\ndef foo(): pass\n```", "C.foo"), "def foo(): pass\n")
+        for source in ("def bar(): pass", "def foo(): pass\nprint(0)", "@other\ndef foo(): pass"):
+            with self.assertRaises(ValueError):
+                ledger.code_only(source, "C.foo")
+
     def test_retry_and_rollover(self):
         post = Mock(side_effect=[TimeoutError(), (429, b""), (503, b"")] * 4)
         for _ in range(4):

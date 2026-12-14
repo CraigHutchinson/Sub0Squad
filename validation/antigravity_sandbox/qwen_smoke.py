@@ -44,10 +44,10 @@ def reserve(path, now):
         return True
 
 
-def send(key):
+def send(key, body=BODY):
     """One direct HTTPS POST. Never follow redirects or relay provider diagnostics."""
     with closing(http.client.HTTPSConnection(HOST, timeout=20)) as conn:
-        conn.request("POST", "/compatible-mode/v1/chat/completions", BODY,
+        conn.request("POST", "/compatible-mode/v1/chat/completions", body,
                      {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         response = conn.getresponse()
         return response.status, response.read(32769) if response.status == 200 else b""
@@ -75,7 +75,7 @@ def check(path, transport, now=lambda: datetime.now(timezone.utc), sleep=time.sl
                 reply = json.loads(body)
                 choice = reply["choices"][0]
                 if (reply["model"] == MODEL and choice["finish_reason"] == "stop"
-                        and choice["message"]["content"].strip() == "120"):
+                        and choice["message"]["content"].strip() in ("120", "**120**")):
                     return "pass"
         except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
             pass
@@ -87,14 +87,20 @@ def main():
     """Default to an offline preview. Read a dedicated key only at a hidden terminal prompt."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--send", action="store_true", help="owner-approved paid smoke check")
-    if not parser.parse_args().send:
+    parser.add_argument("--keyring", action="store_true", help="use the dedicated GNOME Keyring entry")
+    args = parser.parse_args()
+    if not args.send:
         print(f"Offline preview: {MODEL} Singapore, {DAILY}/UTC day, {ATTEMPTS}/run", BODY.decode())
         return 0
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
-            key = getpass.getpass("Dedicated Singapore pay-as-you-go key: ")
-        if not re.fullmatch(r"sk-[a-zA-Z0-9_-]{10,256}", key) or key.startswith("sk-sp-"):
+            if args.keyring:
+                import qwen_keyring
+                key = qwen_keyring.lookup() or ""
+            else:
+                key = getpass.getpass("Dedicated Singapore pay-as-you-go key: ")
+        if not re.fullmatch(r"sk-[!-~]{10,1024}", key) or key.startswith("sk-sp-"):
             print("Invalid pay-as-you-go key format")
             return 1
         path = Path.home() / ".local/state/sub0squad/qwen-smoke.sqlite3"

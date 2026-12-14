@@ -26,3 +26,52 @@ deleted state and direct API calls can bypass it. It provides no currency ceilin
    Only then append `--send` to the preview command in a trusted terminal.
    Enter the key at the hidden prompt. Check provider usage afterwards.
    Disable or delete the key when finished.
+
+## Dedicated local key and ledger pilot
+
+On this Linux host, run the following from the repository root to store
+the dedicated workspace key in GNOME Keyring. Enter it only in the masked
+desktop dialog. Existing entries are preserved. GNOME's Passwords and Keys
+application can remove the entry labelled `Sub0Squad QwenCloud Singapore shootout`.
+An unlocked desktop session is a trust boundary. Never expose its session bus
+to workers running generated code.
+
+```sh
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_keyring.py
+```
+
+After owner approval for a live calculator check, use the same interpreter
+with `validation/antigravity_sandbox/qwen_smoke.py --send --keyring`.
+The launcher reads just this entry and sends only a fixed prompt to Singapore.
+
+For the ledger rehearsal, set `SUB0CANVAS_EXE` and `SUB0CANVAS_MCP` as in
+the [first-pass guide](shootout/runners/codex-cli.md). Use a fresh directory.
+The local reference run requires Bubblewrap and the system Python.
+
+```sh
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_ledger.py --out out/runs/qwen-reference
+```
+
+Only a separately approved `--send` run reads the key and calls QwenCloud.
+The pair shares the calculator's 12-attempt daily ledger. Each of six workers
+gets a fixed synthetic task, a maximum 24,000-byte request body and 1,536
+completion tokens. Two transient retries per worker remain subject to the
+shared limit. Generated code runs in a read-only test workspace with isolated
+network and no desktop session. The pilot is separate from autonomous tools.
+
+### 2026-12-14 results on 0.6.4
+
+Three calculator attempts did not establish a clean pass. The original strict
+parser rejected two responses. One contained 120 with additional formatting.
+The third returned **108** instead of 120. The checker now accepts Markdown
+bold around the exact answer. No further calculator requests were made.
+
+The owner temporarily authorized a 48-attempt ceiling for this check.
+Six additional calls completed the [multi-file pair](shootout/history/order-ledger.md).
+Both arms passed all seven tests and produced identical sample manifests.
+Whole-file Control used 11,316 input and 951 output tokens in 4.528 seconds.
+Canvas used 2,729 input and 969 output tokens in 3.568 seconds.
+The coordinator selected context and applied edits. A single observation
+does not measure autonomous tool choice or establish repeatable speedups.
+The release checkout was clean. The Squad harness had local changes for both
+this pilot and the Luna readiness check. The default limit is back to 12.
