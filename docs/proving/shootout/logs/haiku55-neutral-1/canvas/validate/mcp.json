@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "sub0canvas": {
+      "command": "C:\\Users\\user\\scoop\\apps\\python313\\current\\python.exe",
+      "args": [
+        "D:\\Github\\Sub0Canvas\\antigravity\\bin\\sub0canvas_mcp.py"
+      ],
+      "env": {
+        "SUB0CANVAS_EXE": "D:\\Github\\Sub0Canvas\\build\\default\\sub0canvas.exe",
+        "SUB0CANVAS_MCP_COMPACT_RESPONSES": "0",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      }
+    }
+  }
+}

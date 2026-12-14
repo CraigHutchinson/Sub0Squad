@@ -44,9 +44,17 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | Document | Holds |
 |---|---|
 | [proving/experiments.md](proving/experiments.md) | Experimental method, clean-slate invariant, Issue #7 case, campaign tools, queue E1–E10 |
-| [proving/mcp-shootout.md](proving/mcp-shootout.md) | **Sub0Canvas MCP & multi-agent shootout**: baseline vs. current tables, Mermaid charts, compatibility matrix |
-| [proving/codex-terra-low-proof.md](proving/codex-terra-low-proof.md) | Codex Terra Low ledger results, MCP failure accounting, and reproduction commands |
-| [proving/mcp-shootout-history.md](proving/mcp-shootout-history.md) | Shootout history (`R0`–`R5`, `M1`–`M6` progression tables & plots) and `F01`–`F18` failure analysis |
+| [proving/shootout/README.md](proving/shootout/README.md) | **Sub0Canvas MCP & multi-agent shootout**: per-version overview, results CSV, scenarios, runners, method |
+| [proving/shootout/runners/codex-cli.md](proving/shootout/runners/codex-cli.md) | Codex Terra Low ledger results, MCP failure accounting, and reproduction commands |
+| [proving/shootout/failures.md](proving/shootout/failures.md) | Shootout failure catalogue (`F01`–`F18`) and failure layers; per-scenario history under `proving/shootout/history/` |
+| [proving/shootout/method.md](proving/shootout/method.md) | Shootout method: metric definitions, validity, versioning, frontier axes |
+| [proving/shootout/results/columns.md](proving/shootout/results/columns.md) | `arms.csv` column reference (generated) |
+| [proving/shootout/trend.md](proving/shootout/trend.md) | Shootout headline change per cell across versions (generated) |
+| [proving/shootout/overview/0.6.3.md](proving/shootout/overview/0.6.3.md) | Shootout overview of one Sub0Canvas version; `0.6.2.md` and `0.5.0.md` are the archived ones (generated) |
+| [proving/shootout/history/order-ledger.md](proving/shootout/history/order-ledger.md) | Every arm of the order-ledger scenario in date order; `history/report-pipeline.md` for report-pipeline (generated) |
+| [proving/shootout/failures-layers.md](proving/shootout/failures-layers.md) | Failure layers from the Antigravity iteration rounds |
+| [proving/shootout/scenarios/order-ledger.md](proving/shootout/scenarios/order-ledger.md) | Shootout scenario pages: `scenarios/report-pipeline.md`, `scenarios/helper-composition.md`, `scenarios/planned.md` |
+| [proving/shootout/runners/claude-code.md](proving/shootout/runners/claude-code.md) | Shootout runner pages: `runners/antigravity.md`, `runners/local-8092.md`, plus Codex above |
 | [proving/block-proving-grounds.md](proving/block-proving-grounds.md) | Blocks 0–12, T0–T5 tiers, T0 DAG layers, `t0_sandbox.py` runbook, release gate |
 | [proving/scenarios.md](proving/scenarios.md) | `sub0squad scenario` 6×3 fixture matrix & Wilson bar |
 | [proving/metrics.md](proving/metrics.md) | Engine tick model, 5-level KPIs, Craft Score, fork rule, unbuilt instrumentation |

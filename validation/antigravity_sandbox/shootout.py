@@ -490,18 +490,13 @@ def _measure_transcript(path: Path, entries: list[dict[str, Any]]) -> dict[str, 
 
 
 def ingest(args: argparse.Namespace) -> int:
+    """Measure Antigravity worker transcripts; with --record, append the arm to the results store."""
     cat = _load_catalogue()
     entries = cat.get("entries", [])
-    gates = cat.get("optimalityGates", {})
-    base_w2 = cat["baselines"]["Canvas-A-W2"]
-    base_ctrl = cat["baselines"]["Control-A-W1"]
-
     verdict_ok: bool | None = None
-    report_out: str | None = None
     if args.verdict:
         v, _ = json.JSONDecoder().raw_decode(Path(args.verdict).read_text(encoding="utf-8").lstrip())
         verdict_ok = bool(v.get("passed"))
-        report_out = v.get("reportOutput")
 
     workers: list[tuple[str, str, dict[str, Any]]] = []
     for item in args.workers:
@@ -513,539 +508,54 @@ def ingest(args: argparse.Namespace) -> int:
             raise SystemExit(f"error: transcript not found: {p}")
         workers.append((label, str(p), _measure_transcript(p, entries)))
 
-    tot_turns = sum(m["turns"] for _, _, m in workers)
-    tot_calls = sum(m["calls"] for _, _, m in workers)
-    tot_fails = sum(m["fails"] for _, _, m in workers)
-    avg_t1 = sum(m["turn1Ctx"] for _, _, m in workers) // max(1, len(workers))
-    max_peak = max((m["peakCtx"] for _, _, m in workers), default=0)
-    max_growth = max((m["growth"] for _, _, m in workers), default=0)
-    tot_prompt = sum(m["promptTok"] for _, _, m in workers)
-    tot_cache = sum(m["cacheRead"] for _, _, m in workers)
-    tot_uncached = sum(m["uncachedIn"] for _, _, m in workers)
-    tot_out = sum(m["outTok"] for _, _, m in workers)
-    avg_prompt = tot_prompt // max(1, len(workers))
-
-    detected_models = sorted({m.get("model") for _, _, m in workers if m.get("model") and m.get("model") != "unknown"})
-    model_val = args.model or (", ".join(detected_models) if detected_models else "unknown")
-    scenario_val = args.scenario or ("S2-order-ledger" if str(args.round).startswith("S2") else "S1-pipeline")
-    model_class_val = args.model_class or ("cloud-flash-lite" if "flash-lite" in model_val else "custom")
-    runner_val = args.runner or ("antigravity-subagent-builtin" if "Control" in str(args.arm) else "antigravity-subagent-mcp")
-    mcp_val = args.mcp_version or ("none" if runner_val == "antigravity-subagent-builtin" else "0.5.3")
-    profile_val = args.prompt_profile or ("neutral-control" if "Control" in str(args.arm) else args.round)
-
-    print(f"### {args.round} — {args.arm}" + (f" (verify={'PASS' if verdict_ok else 'FAIL'})" if verdict_ok is not None else ""))
-    print(f"- **Provenance:** scenario=`{scenario_val}` | model=`{model_val}` (`{model_class_val}`) | runner=`{runner_val}` | mcp=`{mcp_val}` | prompt=`{profile_val}`")
+    total = lambda key: sum(m[key] for _, _, m in workers)
+    detected = sorted({m.get("model") for _, _, m in workers if m.get("model") and m.get("model") != "unknown"})
+    model = args.model or (", ".join(detected) if detected else "unknown")
+    print(f"### {args.id}" + (f" (oracle={'PASS' if verdict_ok else 'FAIL'})" if verdict_ok is not None else ""))
     print("| Worker | Turns | Calls / Fails | Turn1 Ctx | Peak Ctx | Growth | Prompt Tok | Cache Read | Uncached | Out Tok |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for label, _, m in workers:
-        print(
-            f"| {label} | {m['turns']} | {m['calls']} / {m['fails']} | {m['turn1Ctx']:,} | {m['peakCtx']:,} | +{m['growth']:,} | "
-            f"{m['promptTok']:,} | {m['cacheRead']:,} | {m['uncachedIn']:,} | {m['outTok']:,} |"
-        )
-    print(
-        f"| **ARM TOTAL / MAX** | **{tot_turns}** | **{tot_calls} / {tot_fails}** | **{avg_t1:,}** | **{max_peak:,}** | **+{max_growth:,}** | "
-        f"**{tot_prompt:,}** | **{tot_cache:,}** | **{tot_uncached:,}** | **{tot_out:,}** |"
-    )
-    print(
-        f"Deltas vs Canvas-A W2 ({base_w2['promptTok']:,} prompt / {base_w2['peakCtx']:,} peak): "
-        f"avg_prompt={avg_prompt - base_w2['promptTok']:+,} tok/worker, max_peak={max_peak - base_w2['peakCtx']:+,} tok | "
-        f"vs Control-A W1 ({base_ctrl['promptTok']:,} / {base_ctrl['peakCtx']:,}): "
-        f"avg_prompt={avg_prompt - base_ctrl['promptTok']:+,}, max_peak={max_peak - base_ctrl['peakCtx']:+,}"
-    )
-
-    fail_reasons: list[str] = []
-    if verdict_ok is False:
-        fail_reasons.append("verify=FAIL")
-    if tot_fails > gates.get("maxFailsPerArm", 0):
-        fail_reasons.append(f"fails={tot_fails}")
-    if any(m["turns"] > gates.get("maxTurnsPerWorker", 5) for _, _, m in workers):
-        fail_reasons.append("turns>max")
-    if max_peak > gates.get("maxPeakCtxPerWorker", 6500):
-        fail_reasons.append(f"peakCtx={max_peak}>{gates['maxPeakCtxPerWorker']}")
-    if any(m["promptTok"] > gates.get("maxPromptTokPerWorker", 25000) for _, _, m in workers):
-        fail_reasons.append(f"promptTok>{gates['maxPromptTokPerWorker']}")
-
+        print(f"| {label} | {m['turns']} | {m['calls']} / {m['fails']} | {m['turn1Ctx']:,} | {m['peakCtx']:,} | +{m['growth']:,} | "
+              f"{m['promptTok']:,} | {m['cacheRead']:,} | {m['uncachedIn']:,} | {m['outTok']:,} |")
     all_fails = [(label, fd) for label, _, m in workers for fd in m["failDetails"]]
-    if all_fails:
-        print("Classified failures:")
-        for label, fd in all_fails:
-            print(f"  - {label} [{fd['id']}] {fd['tool']}: {fd['error']}")
+    for label, fd in all_fails:
+        print(f"  - {label} [{fd['id']}] {fd['tool']}: {fd['error']}")
 
-    print(f"GATE: {'PASS' if not fail_reasons else 'ITERATE (' + ', '.join(fail_reasons) + ')'}")
-
-    if args.update_catalogue:
-        new_themes = [fd for _, fd in all_fails if fd["id"] == "NEW-THEME"]
+    new_themes = [fd for _, fd in all_fails if fd["id"] == "NEW-THEME"]
+    if args.record:
+        import shootout_store
+        rows = shootout_store.load()
+        row = {c: None for c in shootout_store.COLUMNS}
+        row.update(
+            id=args.id, date=dt.date.today().isoformat(), role=args.role, control_ref=args.control_ref, paired=False, scenario=args.scenario, layout=args.layout,
+            fixture_sha256=args.fixture_sha256, fixture_provenance="hashed", runner="antigravity-subagent", model=model,
+            model_class=args.model_class or ("cloud-flash-lite" if "flash-lite" in model else "custom"), canvas_version=args.canvas_version, canvas_rev=args.canvas_rev,
+            profile=args.profile, profile_class=args.profile_class, server_options=args.server_options, series=args.series, workers=len(workers),
+            harness="shootout.py ingest", control_tools="read_file,edit_file" if args.role == "control" else None, requests=total("turns"), tool_calls=total("calls"),
+            tool_failures=total("fails"), input_total=total("promptTok"), input_uncached=total("uncachedIn"), cache_read=total("cacheRead"), output=total("outTok"),
+            peak_request_input=max((m["peakCtx"] for _, _, m in workers), default=0), turn1_input=sum(m["turn1Ctx"] for _, _, m in workers) // max(1, len(workers)),
+            tests_passed=verdict_ok, validity="valid")
+        rows.append(row)
+        errors = shootout_store.validate(rows)
+        if errors:
+            raise SystemExit("error: the new arm does not validate:\n  " + "\n  ".join(errors))
+        shootout_store.save(rows)
+        print(f"Recorded {args.id} in {shootout_store.ARMS_CSV}; run shootout_store.py render.")
+    if args.update_catalogue and new_themes:
         for nt in new_themes:
-            nid = f"F{len(cat['entries']) + 1:02d}-{nt['tool']}"
-            cat["entries"].append(
-                {
-                    "id": nid,
-                    "theme": "uncategorized-model-error",
-                    "status": "open-consider-supporting",
-                    "observedIn": [f"{args.round}-{args.arm}"],
-                    "errorRegex": re.escape(nt["error"][:60]),
-                    "cause": nt["error"],
-                    "resolution": "Pending triage.",
-                    "futureConsider": "Review failure pattern from shootout transcript.",
-                    "regressionKind": "pending",
-                }
-            )
-        cat.setdefault("rounds", []).append(
-            {
-                "timestamp": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "round": args.round,
-                "arm": args.arm,
-                "scenario": scenario_val,
-                "model": model_val,
-                "modelClass": model_class_val,
-                "runner": runner_val,
-                "mcpVersion": mcp_val,
-                "promptProfile": profile_val,
-                "verifyPassed": verdict_ok,
-                "reportOutput": report_out,
-                "turnsSum": tot_turns,
-                "callsSum": tot_calls,
-                "failsSum": tot_fails,
-                "turn1CtxAvg": avg_t1,
-                "peakCtxMax": max_peak,
-                "promptTokSum": tot_prompt,
-                "cacheReadSum": tot_cache,
-                "uncachedInSum": tot_uncached,
-                "outTokSum": tot_out,
-                "gatePassed": not fail_reasons,
-            }
-        )
+            cat["entries"].append({"id": f"F{len(cat['entries']) + 1:02d}-{nt['tool']}", "theme": "uncategorized-model-error", "status": "open-consider-supporting",
+                                   "observedIn": [args.id], "errorRegex": re.escape(nt["error"][:60]), "cause": nt["error"], "resolution": "Pending triage.",
+                                   "futureConsider": "Review failure pattern from shootout transcript.", "regressionKind": "pending"})
         _save_catalogue(cat)
-    return 0 if not fail_reasons else 2
+    return 0
 
 
 def report() -> int:
     cat = _load_catalogue()
-    print(f"# Failure Catalogue ({len(cat['entries'])} entries, {len(cat.get('rounds', []))} recorded shootout arms)")
+    print(f"# Failure Catalogue ({len(cat['entries'])} entries)")
     for e in cat["entries"]:
         print(f"- **{e['id']}** [{e['status']} | {e['theme']}]: {e['cause']} -> Future: {e['futureConsider']}")
     return 0
-
-
-def _pct_delta(val: int, ref: int) -> str:
-    if ref <= 0:
-        return "—"
-    pct = ((val - ref) / ref) * 100.0
-    if abs(pct) < 0.05:
-        return "baseline"
-    return f"{pct:+.1f}%"
-
-
-def render_summary(fmt: str = "full") -> str:
-    """Deterministically render Markdown shootout summary tables from failure_catalogue.json."""
-    cat = _load_catalogue()
-    bases = cat["baselines"]
-    ctrl_a = bases["Control-A-3x"]
-    ctrl_b = bases["Control-B-3x"]
-    canvas_a0 = bases["Canvas-A-R0-3x"]
-    canvas_b0 = bases["Canvas-B-R0-3x"]
-    rounds: list[dict[str, Any]] = list(cat.get("rounds", []))
-
-    def row_dict(label: str, mode: str, data: dict[str, Any], outcome: str) -> dict[str, Any]:
-        ref = ctrl_a if mode == "A" else ctrl_b
-        return {
-            "label": label,
-            "turns": data["turnsSum"] if "turnsSum" in data else data["turns"],
-            "calls": data["callsSum"] if "callsSum" in data else data["calls"],
-            "fails": data["failsSum"] if "failsSum" in data else data["fails"],
-            "t1": data["turn1CtxAvg"],
-            "peak": data["peakCtxMax"],
-            "prompt": data["promptTokSum"],
-            "promptPct": "baseline" if "Control-" in label else _pct_delta(data["promptTokSum"], ref["promptTokSum"]),
-            "peakPct": "baseline" if "Control-" in label else _pct_delta(data["peakCtxMax"], ref["peakCtxMax"]),
-            "outcome": outcome,
-        }
-
-    headline_rows = [
-        row_dict("Control A (`multi-file`, `read_file`/`edit_file`)", "A", ctrl_a, "PASS (control)"),
-        row_dict("Control B (`single-file`, `read_file`/`edit_file`)", "B", ctrl_b, "PASS (control)"),
-        row_dict("Canvas A R0 (`multi-file`, pre-hardening)", "A", canvas_a0, "PASS (pre-fix)"),
-        row_dict("Canvas B R0 (`single-file`, pre-hardening)", "B", canvas_b0, "PASS (pre-fix)"),
-    ]
-
-    s1_rounds = [r for r in rounds if str(r.get("arm", "")).startswith("Canvas-")]
-    s2_rounds = {str(r.get("arm", "")): r for r in rounds if str(r.get("arm", "")).startswith("S2-")}
-
-    arms_a = [r for r in s1_rounds if str(r.get("arm", "")).startswith("Canvas-A")]
-    arms_b = [r for r in s1_rounds if str(r.get("arm", "")).startswith("Canvas-B")]
-    best_b = next((r for r in reversed(arms_b) if r.get("gatePassed")), None)
-    latest_a = arms_a[-1] if arms_a else None
-    latest_b = arms_b[-1] if arms_b else None
-
-    if best_b is not None and best_b is not latest_b:
-        headline_rows.append(
-            row_dict(f"Canvas B {best_b['round']} (`single-file`, hardened 0-fail)", "B", best_b, "GATE: PASS")
-        )
-    if latest_a is not None:
-        headline_rows.append(
-            row_dict(
-                f"Canvas A {latest_a['round']} (`multi-file`, hardened)",
-                "A",
-                latest_a,
-                "GATE: PASS" if latest_a.get("gatePassed") else "verify=PASS",
-            )
-        )
-    if latest_b is not None:
-        headline_rows.append(
-            row_dict(
-                f"Canvas B {latest_b['round']} (`single-file`, hardened)",
-                "B",
-                latest_b,
-                "GATE: PASS" if latest_b.get("gatePassed") else "verify=PASS",
-            )
-        )
-
-    def _fmt_prov(recs: list[dict[str, Any]]) -> str:
-        models = sorted({str(r.get("model", "unknown")) for r in recs if r.get("model")})
-        runners = sorted({str(r.get("runner", "unknown")) for r in recs if r.get("runner")})
-        mcps = sorted({str(r.get("mcpVersion", "none")) for r in recs if r.get("mcpVersion") and r.get("mcpVersion") != "none"})
-        m_str = ", ".join(f"`{m}`" for m in models) or "`unknown`"
-        r_str = ", ".join(f"`{rn}`" for rn in runners) or "`unknown`"
-        v_str = ", ".join(f"`{v}`" for v in mcps) or "`none`"
-        return f"model {m_str} | runners {r_str} | live MCP {v_str} (`0.6.2` verified in `replay` & `selftest`)"
-
-    lines: list[str] = []
-
-    def _append_s1_headline() -> None:
-        s1_prov = _fmt_prov([ctrl_a, ctrl_b, canvas_a0, canvas_b0, *s1_rounds])
-        if lines:
-            lines.append("")
-        lines.extend(
-            [
-                f"**Scenario 1 Provenance:** {s1_prov}",
-                "",
-                "| Arm (`3 × flash_lite`, `9/9` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Gate |",
-                "|---|---:|---:|---:|---:|---:|---:|---:|---|",
-            ]
-        )
-        for r in headline_rows:
-            lines.append(
-                f"| {r['label']} | {r['turns']} | {r['calls']} / {r['fails']} | {r['t1']:,} | {r['peak']:,} | "
-                f"{r['prompt']:,} | {r['promptPct']} | {r['peakPct']} | {r['outcome']} |"
-            )
-
-    def _append_s2_summary(include_m_current: bool) -> None:
-        if not ({"S2-Control-A", "S2-Control-B", "S2-Canvas-A", "S2-Canvas-B"} <= set(s2_rounds)):
-            return
-        s2_ca = s2_rounds["S2-Control-A"]
-        s2_cb = s2_rounds["S2-Control-B"]
-        s2_xa = s2_rounds["S2-Canvas-A"]
-        s2_xb = s2_rounds["S2-Canvas-B"]
-        extra_rows: list[tuple[str, dict[str, Any], dict[str, Any], bool]] = []
-        extra_recs: list[dict[str, Any]] = []
-        if include_m_current:
-            m_all = [r for r in rounds if str(r.get("arm", "")).startswith(("S2-Canvas-B-M", "S2-Canvas-A-M"))]
-            m_b = [r for r in m_all if str(r.get("arm", "")).startswith("S2-Canvas-B-M")]
-            m_b_auto = [r for r in m_b if "Prefold" not in str(r.get("arm", ""))]
-            m_b_prefold = [r for r in m_b if "Prefold" in str(r.get("arm", ""))]
-            m_a = [r for r in m_all if str(r.get("arm", "")).startswith("S2-Canvas-A-M")]
-            best_m_b = min((r for r in m_b_auto if r.get("verifyPassed")), key=lambda r: r["promptTokSum"], default=None)
-            latest_m_b = m_b_auto[-1] if m_b_auto else None
-            latest_m_a = m_a[-1] if m_a else None
-            latest_m_prefold = m_b_prefold[-1] if m_b_prefold else None
-            if best_m_b is not None and best_m_b is not latest_m_b:
-                extra_rows.append((f"Canvas B Best Autonomous (`{best_m_b['round']}`, `{best_m_b['arm']}`, `{best_m_b.get('mcpVersion', '-')}`)", best_m_b, s2_cb, False))
-                extra_recs.append(best_m_b)
-            if latest_m_a is not None:
-                extra_rows.append((f"Canvas A Current (`{latest_m_a['round']}`, `{latest_m_a['arm']}`, `{latest_m_a.get('mcpVersion', '-')}`)", latest_m_a, s2_ca, False))
-                extra_recs.append(latest_m_a)
-            if latest_m_b is not None:
-                extra_rows.append((f"Canvas B Current (`{latest_m_b['round']}`, `{latest_m_b['arm']}`, `{latest_m_b.get('mcpVersion', '-')}`)", latest_m_b, s2_cb, False))
-                extra_recs.append(latest_m_b)
-            if latest_m_prefold is not None:
-                extra_rows.append((f"Canvas B Pre-Folded (`{latest_m_prefold['round']}`, `{latest_m_prefold['arm']}`, `{latest_m_prefold.get('mcpVersion', '-')}`)", latest_m_prefold, s2_cb, False))
-                extra_recs.append(latest_m_prefold)
-
-        s2_prov = _fmt_prov([s2_ca, s2_cb, s2_xa, s2_xb, *extra_recs])
-        s2_title = (
-            "### Scenario 2 — Baseline vs. Current (~8.3 KB spec, ~160+ LOC, neutral prompts)"
-            if include_m_current
-            else "### Scenario 2 — Inventory & Order Ledger (~8.3 KB spec, ~160+ LOC, neutral prompts)"
-        )
-        lines.extend(
-            [
-                "",
-                s2_title,
-                "",
-                f"**Scenario 2 Provenance:** {s2_prov}",
-                "",
-                "| Arm (`3 × flash_lite`, `7/7` unit tests) | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | vs Ctrl Peak | Outcome |",
-                "|---|---:|---:|---:|---:|---:|---:|---:|---|",
-            ]
-        )
-        base_rows = [
-            ("Control A (`multi-file`, `read_file`/`edit_file`)", s2_ca, s2_ca, True),
-            ("Control B (`single-file`, `read_file`/`edit_file`)", s2_cb, s2_cb, True),
-            ("Canvas A (`multi-file`, `0.5.0` neutral)" if include_m_current else "Canvas A (`multi-file`, `canvas_fold`+`edit_section`)", s2_xa, s2_ca, False),
-            ("Canvas B (`single-file`, `0.5.0` neutral)" if include_m_current else "Canvas B (`single-file`, `canvas_fold`+`edit_section`)", s2_xb, s2_cb, False),
-            *extra_rows,
-        ]
-        for lbl, rec, ref, is_ctrl in base_rows:
-            ver = "PASS" if rec.get("verifyPassed") else "FAIL"
-            ppct = "baseline" if is_ctrl else _pct_delta(rec["promptTokSum"], ref["promptTokSum"])
-            kpct = "baseline" if is_ctrl else _pct_delta(rec["peakCtxMax"], ref["peakCtxMax"])
-            lines.append(
-                f"| {lbl} | {rec['turnsSum']} | {rec['callsSum']} / {rec['failsSum']} | {rec['turn1CtxAvg']:,} | "
-                f"{rec['peakCtxMax']:,} | {rec['promptTokSum']:,} | {ppct} | {kpct} | {ver} |"
-            )
-
-    def _append_m_history(heading: str) -> None:
-        m_rounds = [r for r in rounds if str(r.get("arm", "")).startswith(("S2-Canvas-B-M", "S2-Canvas-A-M"))]
-        if not (m_rounds and {"S2-Control-B", "S2-Canvas-B"} <= set(s2_rounds)):
-            return
-        s2_ca = s2_rounds.get("S2-Control-A")
-        s2_xa = s2_rounds.get("S2-Canvas-A")
-        s2_cb = s2_rounds["S2-Control-B"]
-        s2_xb = s2_rounds["S2-Canvas-B"]
-        m_prov = _fmt_prov([s2_cb, s2_xb, *m_rounds])
-        if lines:
-            lines.append("")
-        lines.extend(
-            [
-                heading,
-                "",
-                f"**Multi-Action Provenance:** {m_prov}",
-                "",
-                "| Arm (`3 × flash_lite`, `7/7` unit tests) | Profile / MCP | Turns | Calls / Fails | Peak Ctx | Prompt Tok (sum) | vs Ctrl | vs Canvas Base | Outcome |",
-                "|---|---|---:|---:|---:|---:|---:|---:|---|",
-                (
-                    f"| Control B (minimal control baseline) | `{s2_cb.get('promptProfile', 'neutral-control')}` / `none` | "
-                    f"{s2_cb['turnsSum']} | {s2_cb['callsSum']} / {s2_cb['failsSum']} | {s2_cb['peakCtxMax']:,} | "
-                    f"{s2_cb['promptTokSum']:,} | baseline | {_pct_delta(s2_cb['promptTokSum'], s2_xb['promptTokSum'])} | PASS |"
-                ),
-                (
-                    f"| Canvas B Baseline (`S2-Canvas-B`) | `{s2_xb.get('promptProfile', 'neutral-canvas')}` / `{s2_xb.get('mcpVersion', '0.5.0')}` | "
-                    f"{s2_xb['turnsSum']} | {s2_xb['callsSum']} / {s2_xb['failsSum']} | {s2_xb['peakCtxMax']:,} | "
-                    f"{s2_xb['promptTokSum']:,} | {_pct_delta(s2_xb['promptTokSum'], s2_cb['promptTokSum'])} | baseline | PASS |"
-                ),
-            ]
-        )
-        for mr in m_rounds:
-            is_a = str(mr.get("arm", "")).startswith("S2-Canvas-A")
-            ref_ctrl = (s2_ca if is_a and s2_ca else s2_cb)
-            ref_base = (s2_xa if is_a and s2_xa else s2_xb)
-            ver = "PASS" if mr.get("verifyPassed") else "FAIL"
-            lines.append(
-                f"| {mr['round']} (`{mr['arm']}`) | `{mr.get('promptProfile', '-')}` / `{mr.get('mcpVersion', '-')}` | "
-                f"{mr['turnsSum']} | {mr['callsSum']} / {mr['failsSum']} | {mr['peakCtxMax']:,} | "
-                f"{mr['promptTokSum']:,} | {_pct_delta(mr['promptTokSum'], ref_ctrl['promptTokSum'])} | "
-                f"{_pct_delta(mr['promptTokSum'], ref_base['promptTokSum'])} | {ver} |"
-            )
-
-    def _append_s1_history() -> None:
-        if lines:
-            lines.append("")
-        lines.extend(
-            [
-                "### Full Scenario 1 Round-by-Round Progression (`R0` -> Latest)",
-                "",
-                "| Round / Arm (`3 × flash_lite`) | Verify | Turns | Calls / Fails | Turn-1 Ctx | Peak Ctx | Prompt Tok (sum) | vs Ctrl Prompt | Gate |",
-                "|---|---|---:|---:|---:|---:|---:|---:|---|",
-            ]
-        )
-        all_entries: list[tuple[str, str, str, dict[str, Any], str]] = [
-            ("Control A (`read_file`/`edit_file`)", "A", "PASS", ctrl_a, "control"),
-            ("Control B (`read_file`/`edit_file`)", "B", "PASS", ctrl_b, "control"),
-            ("R0 / Canvas A (`multi-file`)", "A", "PASS", canvas_a0, "ITERATE"),
-            ("R0 / Canvas B (`single-file`)", "B", "PASS", canvas_b0, "ITERATE"),
-        ]
-        for r in s1_rounds:
-            mode = "A" if str(r.get("arm", "")).startswith("Canvas-A") else "B"
-            ver = "PASS" if r.get("verifyPassed") else "FAIL"
-            gate = "PASS" if r.get("gatePassed") else "ITERATE"
-            all_entries.append((f"{r['round']} / {r['arm']}", mode, ver, r, gate))
-
-        for label, mode, ver, d, gate in all_entries:
-            turns = d["turnsSum"] if "turnsSum" in d else d["turns"]
-            calls = d["callsSum"] if "callsSum" in d else d["calls"]
-            fails = d["failsSum"] if "failsSum" in d else d["fails"]
-            ref = ctrl_a if mode == "A" else ctrl_b
-            pct = "baseline" if label.startswith("Control") else _pct_delta(d["promptTokSum"], ref["promptTokSum"])
-            lines.append(
-                f"| {label} | {ver} | {turns} | {calls} / {fails} | {d['turn1CtxAvg']:,} | "
-                f"{d['peakCtxMax']:,} | {d['promptTokSum']:,} | {pct} | {gate} |"
-            )
-
-    def _append_compat() -> None:
-        compat = cat.get("modelCompatibility", [])
-        if not compat:
-            return
-        lines.extend(
-            [
-                "",
-                "### Model × Runner Compatibility & Follow-Up Matrix",
-                "",
-                "| Model (`Class`) | Runner | MCP / Ext Version | Scenarios | Status | Calls / Fails | Peak Ctx | Notes |",
-                "|---|---|---|---|---|---|---|---|",
-            ]
-        )
-        for mc in compat:
-            sc_list = ", ".join(mc.get("scenarios", []))
-            lines.append(
-                f"| `{mc['model']}` (`{mc['modelClass']}`) | `{mc['runner']}` | `{mc['mcpVersion']}` | "
-                f"{sc_list} | {mc['status']} | {mc['callsFails']} | {mc['peakCtx']} | {mc['notes']} |"
-            )
-
-    if fmt == "headline":
-        _append_s1_headline()
-        _append_s2_summary(include_m_current=False)
-    elif fmt == "current":
-        _append_s1_headline()
-        _append_s2_summary(include_m_current=True)
-        _append_compat()
-    elif fmt == "history":
-        _append_s1_history()
-        _append_m_history("### Scenario 2 Multi-Action & View-Parity Progression (`M1` -> Latest)")
-    else:  # full
-        _append_s1_headline()
-        _append_s2_summary(include_m_current=False)
-        _append_m_history("### Scenario 2 Multi-Action & View-Parity Iteration (`M1` -> Latest)")
-        _append_s1_history()
-        _append_compat()
-
-    return "\n".join(lines) + "\n"
-
-
-def _ceil_step(val: float, step: int) -> int:
-    return max(step, ((int(val + 0.9999) + step - 1) // step) * step)
-
-
-def render_charts(fmt: str = "full") -> str:
-    cat = _load_catalogue()
-    bases = cat["baselines"]
-    rounds: list[dict[str, Any]] = list(cat.get("rounds", []))
-    s1_rounds = [r for r in rounds if str(r.get("arm", "")).startswith("Canvas-")]
-    s2_rounds = {str(r.get("arm", "")): r for r in rounds if str(r.get("arm", "")).startswith("S2-")}
-
-    blocks: list[str] = []
-    if fmt in ("headline", "current", "full") and {"S2-Control-A", "S2-Control-B", "S2-Canvas-A", "S2-Canvas-B"} <= set(s2_rounds):
-        s2_recs = [
-            s2_rounds["S2-Control-A"],
-            s2_rounds["S2-Control-B"],
-            s2_rounds["S2-Canvas-A"],
-            s2_rounds["S2-Canvas-B"],
-        ]
-        s2_prompts = [round(r["promptTokSum"] / 1000.0, 1) for r in s2_recs]
-        s2_peaks = [round(r["peakCtxMax"] / 1000.0, 1) for r in s2_recs]
-        p_max = _ceil_step(max(s2_prompts), 20)
-        k_max = _ceil_step(max(max(s2_peaks), 16.0) + 1.0, 2)
-        blocks.append(
-            "\n".join(
-                [
-                    "```mermaid",
-                    "xychart-beta",
-                    '    title "Scenario 2 Total Prompt Tokens (k, 3 x gemini-3.5-flash-lite)"',
-                    '    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]',
-                    f'    y-axis "Prompt Tokens (k)" 0 --> {p_max}',
-                    f"    bar [{', '.join(f'{v:.1f}' for v in s2_prompts)}]",
-                    "```",
-                ]
-            )
-        )
-        blocks.append(
-            "\n".join(
-                [
-                    "```mermaid",
-                    "xychart-beta",
-                    '    title "Scenario 2 Peak Context vs 16k Cap (k: bars = Peak, line = 16k Cap)"',
-                    '    x-axis ["Ctrl A (Multi)", "Ctrl B (Single)", "Canvas A (Multi)", "Canvas B (Single)"]',
-                    f'    y-axis "Peak Context (k)" 0 --> {k_max}',
-                    f"    bar [{', '.join(f'{v:.1f}' for v in s2_peaks)}]",
-                    "    line [16.0, 16.0, 16.0, 16.0]",
-                    "```",
-                ]
-            )
-        )
-
-    if fmt in ("history", "full"):
-        paired: dict[str, dict[str, dict[str, Any]]] = {
-            "R0": {"A": bases["Canvas-A-R0-3x"], "B": bases["Canvas-B-R0-3x"]}
-        }
-        for r in s1_rounds:
-            rname = str(r.get("round", ""))
-            mode = "A" if str(r.get("arm", "")).startswith("Canvas-A") else "B"
-            paired.setdefault(rname, {})[mode] = r
-
-        x_labels: list[str] = []
-        prompt_a: list[float] = []
-        prompt_b: list[float] = []
-        fails_a: list[int] = []
-        fails_b: list[int] = []
-        for rname, pair in paired.items():
-            if "A" in pair and "B" in pair:
-                x_labels.append(rname)
-                prompt_a.append(round(pair["A"]["promptTokSum"] / 1000.0, 1))
-                prompt_b.append(round(pair["B"]["promptTokSum"] / 1000.0, 1))
-                fails_a.append(int(pair["A"].get("failsSum", pair["A"].get("fails", 0))))
-                fails_b.append(int(pair["B"].get("failsSum", pair["B"].get("fails", 0))))
-
-        if x_labels:
-            x_str = ", ".join(f'"{lbl}"' for lbl in x_labels)
-            span = f"{x_labels[0]}-{x_labels[-1]}"
-            s1_p_max = _ceil_step(max([*prompt_a, *prompt_b]), 20)
-            s1_f_max = max(12, max([*fails_a, *fails_b]) + 2)
-            blocks.append(
-                "\n".join(
-                    [
-                        "```mermaid",
-                        "xychart-beta",
-                        f'    title "Scenario 1 Prompt Tokens {span} (k: bars = Canvas A, line = Canvas B; Ctrl ~81-83k)"',
-                        f"    x-axis [{x_str}]",
-                        f'    y-axis "Prompt Tokens (k)" 0 --> {s1_p_max}',
-                        f"    bar [{', '.join(f'{v:.1f}' for v in prompt_a)}]",
-                        f"    line [{', '.join(f'{v:.1f}' for v in prompt_b)}]",
-                        "```",
-                    ]
-                )
-            )
-            blocks.append(
-                "\n".join(
-                    [
-                        "```mermaid",
-                        "xychart-beta",
-                        f'    title "Scenario 1 Failed MCP Calls {span} (bars = Canvas A, line = Canvas B)"',
-                        f"    x-axis [{x_str}]",
-                        f'    y-axis "Failed Calls (3 workers)" 0 --> {s1_f_max}',
-                        f"    bar [{', '.join(str(v) for v in fails_a)}]",
-                        f"    line [{', '.join(str(v) for v in fails_b)}]",
-                        "```",
-                    ]
-                )
-            )
-
-        m_rounds = [r for r in rounds if str(r.get("arm", "")).startswith("S2-Canvas-B-M")]
-        if m_rounds and {"S2-Control-B", "S2-Canvas-B"} <= set(s2_rounds):
-            s2_cb = s2_rounds["S2-Control-B"]
-            s2_xb = s2_rounds["S2-Canvas-B"]
-            m_labels = ['"Ctrl B"', '"Canvas B"', *[f'"{mr["round"]}"' for mr in m_rounds]]
-            m_prompts = [
-                round(s2_cb["promptTokSum"] / 1000.0, 1),
-                round(s2_xb["promptTokSum"] / 1000.0, 1),
-                *[round(mr["promptTokSum"] / 1000.0, 1) for mr in m_rounds],
-            ]
-            m_turns = [s2_cb["turnsSum"], s2_xb["turnsSum"], *[mr["turnsSum"] for mr in m_rounds]]
-            m_p_max = _ceil_step(max(m_prompts), 20)
-            blocks.append(
-                "\n".join(
-                    [
-                        "```mermaid",
-                        "xychart-beta",
-                        '    title "S2 Single-File Multi-Action Prompt Tokens (k: bars) & Turns (line)"',
-                        f"    x-axis [{', '.join(m_labels)}]",
-                        f'    y-axis "Prompt Tokens (k)" 0 --> {m_p_max}',
-                        f"    bar [{', '.join(f'{v:.1f}' for v in m_prompts)}]",
-                        f"    line [{', '.join(str(t) for t in m_turns)}]",
-                        "```",
-                    ]
-                )
-            )
-
-    return ("\n\n".join(blocks) + "\n") if blocks else ""
 
 
 def plan_shootout(
@@ -1138,30 +648,6 @@ def plan_cmd(args: argparse.Namespace) -> int:
     return 0
 
 
-def charts(args: argparse.Namespace) -> int:
-    text = render_charts(args.format)
-    if args.out:
-        out_path = Path(args.out)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(text, encoding="utf-8")
-        print(f"Wrote charts ({args.format}) to {out_path}")
-    else:
-        sys.stdout.write(text)
-    return 0
-
-
-def summary(args: argparse.Namespace) -> int:
-    text = render_summary(args.format)
-    if args.out:
-        out_path = Path(args.out)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(text, encoding="utf-8")
-        print(f"Wrote summary table ({args.format}) to {out_path}")
-    else:
-        sys.stdout.write(text)
-    return 0
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Codified Failure=>Pass & Shootout Scorer")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1174,23 +660,24 @@ def main() -> int:
     p_plan.add_argument("--mode", choices=["auto", "single-file", "multi-file", "both"], default="auto")
     p_plan.add_argument("--include-control", action="store_true")
     p_plan.add_argument("--json", action="store_true")
-    p_sum = sub.add_parser("summary")
-    p_sum.add_argument("--format", choices=["current", "history", "headline", "full"], default="full")
-    p_sum.add_argument("--out")
-    p_chr = sub.add_parser("charts")
-    p_chr.add_argument("--format", choices=["current", "history", "headline", "full"], default="full")
-    p_chr.add_argument("--out")
     p_ing = sub.add_parser("ingest")
-    p_ing.add_argument("--round", required=True)
-    p_ing.add_argument("--arm", required=True)
+    p_ing.add_argument("--id", required=True, help="Unique arm id for the results store")
+    p_ing.add_argument("--role", choices=["control", "canvas"], default="canvas")
     p_ing.add_argument("--verdict")
-    p_ing.add_argument("--scenario")
+    p_ing.add_argument("--scenario", default="order-ledger", help="Scenario slug from docs/proving/shootout/scenarios/registry.json")
+    p_ing.add_argument("--layout", default="single-file")
+    p_ing.add_argument("--fixture-sha256")
     p_ing.add_argument("--model")
     p_ing.add_argument("--model-class")
-    p_ing.add_argument("--runner")
-    p_ing.add_argument("--mcp-version")
-    p_ing.add_argument("--prompt-profile")
-    p_ing.add_argument("--update-catalogue", action="store_true")
+    p_ing.add_argument("--canvas-version")
+    p_ing.add_argument("--canvas-rev")
+    p_ing.add_argument("--profile", default="neutral-canvas")
+    p_ing.add_argument("--profile-class", default="neutral", choices=["neutral", "tuned", "prefold", "iteration", "control"])
+    p_ing.add_argument("--server-options")
+    p_ing.add_argument("--control-ref")
+    p_ing.add_argument("--series")
+    p_ing.add_argument("--record", action="store_true", help="append the arm to docs/proving/shootout/results/arms.csv")
+    p_ing.add_argument("--update-catalogue", action="store_true", help="add unclassified failures to the failure catalogue")
     p_ing.add_argument("workers", nargs="+")
 
     args = parser.parse_args()
@@ -1200,10 +687,6 @@ def main() -> int:
         return report()
     if args.cmd == "plan":
         return plan_cmd(args)
-    if args.cmd == "summary":
-        return summary(args)
-    if args.cmd == "charts":
-        return charts(args)
     return ingest(args)
 
 

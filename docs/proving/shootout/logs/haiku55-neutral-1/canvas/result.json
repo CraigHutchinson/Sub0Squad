@@ -1,0 +1,132 @@
+{
+  "wall_seconds": 28.238,
+  "workers": [
+    {
+      "worker": "validate",
+      "target": "validate_order_lines",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 18.633,
+      "usage": {
+        "session_id": "36d03411-750d-47de-a27e-7d87dc4a9e41",
+        "requests": 8,
+        "input_tokens": 114078,
+        "uncached_input_tokens": 25614,
+        "cache_read_input_tokens": 88464,
+        "cache_creation_input_tokens": 25598,
+        "output_tokens": 89,
+        "peak_request_input_tokens": 25600,
+        "turns": 9,
+        "cost_usd": 0.0073158400000000005,
+        "tool_calls": 8,
+        "tool_failures": 3,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 8,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_info",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "price",
+      "target": "PricingEngine.price_order",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 19.33,
+      "usage": {
+        "session_id": "edf882c3-f7a7-4031-8443-011ed9ed2d7d",
+        "requests": 8,
+        "input_tokens": 72503,
+        "uncached_input_tokens": 11452,
+        "cache_read_input_tokens": 61051,
+        "cache_creation_input_tokens": 11436,
+        "output_tokens": 86,
+        "peak_request_input_tokens": 11438,
+        "turns": 9,
+        "cost_usd": 0.004158810000000001,
+        "tool_calls": 8,
+        "tool_failures": 4,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 8,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_info",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "manifest",
+      "target": "build_shipment_manifest",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 28.231,
+      "usage": {
+        "session_id": "e06a8b68-e272-439b-85b5-998a5c981a92",
+        "requests": 11,
+        "input_tokens": 162506,
+        "uncached_input_tokens": 30539,
+        "cache_read_input_tokens": 131967,
+        "cache_creation_input_tokens": 30517,
+        "output_tokens": 120,
+        "peak_request_input_tokens": 30519,
+        "turns": 14,
+        "cost_usd": 0.00962577,
+        "tool_calls": 13,
+        "tool_failures": 5,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 13,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_info",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "ledger_verdict": {
+    "mode": "single-file",
+    "passed": false,
+    "testsPassed": false,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "manifestOutput": null,
+    "testOutput": "test_helpers_and_audit_trail_untouched (test_ledger.TestOrderLedger.test_helpers_and_audit_trail_untouched) ... ok\r\ntest_manifest_empty_and_checksum (test_ledger.TestOrderLedger.test_manifest_empty_and_checksum) ... FAIL\r\ntest_pricing_discounts_tax_and_shipping (test_ledger.TestOrderLedger.test_pricing_discounts_tax_and_shipping) ... FAIL\r\ntest_pricing_empty_order (test_ledger.TestOrderLedger.test_pricing_empty_order) ... ok\r\ntest_pricing_subthreshold_adds_shipping_and_zone_error (test_ledger.TestOrderLedger.test_pricing_subthreshold_adds_shipping_and_zone_error) ... FAIL\r\ntest_validate_empty_or_all_invalid (test_ledger.TestOrderLedger.test_validate_empty_or_all_invalid) ... ok\r\ntest_validate_filters_merges_and_sorts (test_ledger.TestOrderLedger.test_validate_filters_merges_and_sorts) ... ok\r\n\r\n======================================================================\r\nFAIL: test_manifest_empty_and_checksum (test_ledger.TestOrderLedger.test_manifest_empty_and_checksum)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"<runs>\\haiku55-neutral-1\\canvas\\verify-uc_l1y7r\\test_ledger.py\", line 83, in test_manifest_empty_and_checksum\r\n    self.assertTrue(ledger_base.verify_manifest_checksum(out))\r\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\nAssertionError: False is not true\r\n\r\n======================================================================\r\nFAIL: test_pricing_discounts_tax_and_shipping (test_ledger.TestOrderLedger.test_pricing_discounts_tax_and_shipping)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"<runs>\\haiku55-neutral-1\\canvas\\verify-uc_l1y7r\\test_ledger.py\", line 47, in test_pricing_discounts_tax_and_shipping\r\n    self.assertEqual(priced[\"zone\"], \"EU\")\r\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^\r\nAssertionError: ' eu ' != 'EU'\r\n-  eu \r\n+ EU\r\n\r\n\r\n======================================================================\r\nFAIL: test_pricing_subthreshold_adds_shipping_and_zone_error (test_ledger.TestOrderLedger.test_pricing_subthreshold_adds_shipping_and_zone_error)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"<runs>\\haiku55-neutral-1\\canvas\\verify-uc_l1y7r\\test_ledger.py\", line 65, in test_pricing_subthreshold_adds_shipping_and_zone_error\r\n    self.assertEqual(priced[\"subtotalNet\"], 40.50)\r\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\nAssertionError: 0.0 != 40.5\r\n\r\n----------------------------------------------------------------------\r\nRan 7 tests in 0.003s\r\n\r\nFAILED (failures=3)\r\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 27,
+    "input_tokens": 349087,
+    "uncached_input_tokens": 67605,
+    "cache_read_input_tokens": 281482,
+    "cache_creation_input_tokens": 67551,
+    "output_tokens": 295,
+    "turns": 32,
+    "tool_calls": 29,
+    "tool_failures": 12,
+    "mcp_calls": 29,
+    "native_calls": 0,
+    "cost_usd": 0.0211,
+    "peak_request_input_tokens": 30519,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

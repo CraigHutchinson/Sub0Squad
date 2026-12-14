@@ -1,0 +1,56 @@
+{
+  "scenario": "S2-order-ledger",
+  "fixture_mode": "single-file",
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "claude_version": "2.1.312 (Claude Code)",
+  "python_version": "3.13.12 (tags/v3.13.12:1cbe481, Feb  3 2026, 18:22:25) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "canvas_profile": "neutral",
+  "permission": "acceptEdits; control tools Read,Edit; canvas tools none plus mcp__sub0canvas__*",
+  "isolation": "setting-sources project, no slash commands/skills, auto-memory off, strict MCP config",
+  "canvas_mcp_repository": {
+    "revision": "5507ce0573b26dfa4db51f6a8fc0f0d5d59ea347",
+    "dirty": true
+  },
+  "runner_repository": {
+    "revision": "e0aef676077011b4b0610a1e2a2a6393dd38b1ae",
+    "dirty": true
+  },
+  "sources": {
+    "runner": {
+      "path": "D:\\Github\\Sub0Squad\\validation\\antigravity_sandbox\\claude_ledger_shootout.py",
+      "sha256": "74131dcc36327bd694e0ebe15d0624cb7847a4ecae9b9bdd750b53934fabc4e5"
+    },
+    "mcp_script": {
+      "path": "D:\\Github\\Sub0Canvas\\antigravity\\bin\\sub0canvas_mcp.py",
+      "sha256": "26bc35cea29ae859bd3baf765881d7c4d292b5037f9bb9aa86aec304fdcc6847"
+    },
+    "canvas_exe": {
+      "path": "D:\\Github\\Sub0Canvas\\build\\default\\sub0canvas.exe",
+      "sha256": "0e75a95755faaaaefe7ebb921ece5244089c156b2efeefe365614513a9809a7c"
+    }
+  },
+  "workspace_sources": {
+    "control": {
+      "design.md": "be85786a837c47fcfc5df3a43b5262ee058277ab35667e9d534eced04d6042c8",
+      "ledger.py": "7dce3286bdc0ae7362ef526633ca29b57404a4808b0b76ac0c240d2b671a09ad",
+      "ledger_base.py": "a3a8421e5a86500d6afa9f37de6788e4a9344053f6b041ff3023fdd3bcac366d",
+      "test_ledger.py": "1974460b6468ec4cafd341e8518d2d7b77419e53214d8c07eb8ad1796c3607d7"
+    },
+    "canvas": {
+      "design.md": "be85786a837c47fcfc5df3a43b5262ee058277ab35667e9d534eced04d6042c8",
+      "ledger.py": "7dce3286bdc0ae7362ef526633ca29b57404a4808b0b76ac0c240d2b671a09ad",
+      "ledger_base.py": "a3a8421e5a86500d6afa9f37de6788e4a9344053f6b041ff3023fdd3bcac366d",
+      "test_ledger.py": "1974460b6468ec4cafd341e8518d2d7b77419e53214d8c07eb8ad1796c3607d7"
+    }
+  },
+  "execution_order": [
+    "control",
+    "canvas"
+  ],
+  "worker_count": 3,
+  "trials_per_arm": 1,
+  "worker_timeout_seconds": 360,
+  "usage_source": "stream-json assistant message usage, one entry per message id; total_cost_usd from the result event"
+}

@@ -1,6 +1,6 @@
 # Follow-up Session: Multi-Action Canvas Ops, Unix Primitives, and OSS Dogfooding
 
-Status: in progress (2026-12-13 — **`Sub0Canvas a65ed8c` (`SUB0CANVAS_WORKSPACE`, `compact=text`, `*#TARGET`, doc-claim filter, `F18` hint on top of `0.6.2`) + modular `canvas_prompts.py` landed (`17/17` replay); `M7-Prefold` hit `63,194` tok (`-67.7%` vs `Ctrl-B`, `7,245` peak)**; `S3`/`S4`, live `canvas_batch`, and port-8092 local runs queued). Backlog: [../core/backlog.md](../core/backlog.md). Shootout: [../proving/mcp-shootout.md](../proving/mcp-shootout.md). Related: `Sub0Canvas/docs/sessions/write-tooling.md`, [../tooling/tool-surface.md](../tooling/tool-surface.md), [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md).
+Status: in progress (2026-12-13 — **`Sub0Canvas a65ed8c` (`SUB0CANVAS_WORKSPACE`, `compact=text`, `*#TARGET`, doc-claim filter, `F18` hint on top of `0.6.2`) + modular `canvas_prompts.py` landed (`17/17` replay); `M7-Prefold` hit `63,194` tok (`-67.7%` vs `Ctrl-B`, `7,245` peak)**; `S3`/`S4`, live `canvas_batch`, and port-8092 local runs queued). Backlog: [../core/backlog.md](../core/backlog.md). Shootout: [../proving/shootout/README.md](../proving/shootout/README.md). Related: `Sub0Canvas/docs/sessions/write-tooling.md`, [../tooling/tool-surface.md](../tooling/tool-surface.md), [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md).
 
 ## Goal
 
@@ -12,7 +12,7 @@ Today a worker spends 3–4 turns: `canvas_fold` → `canvas_zoom` → `canvas_e
 1. **`canvas_batch` (landed in `Sub0Canvas 0.6.0`/`0.6.1`):** runs ordered read/query/atomic-write ops (`fold`, `zoom`, `grep`, `ls`, `read_near`, `edit`, `append`) OR restricted Python-AST `script=...` loops with staged `ast.parse` pre-commit checks, `F11` `\"` recovery, and all-or-nothing rollback (`F14`–`F16`, `15/15` replay).
 2. **`returnFold=false`, `edits[]`, & `read_near` (`landed 0.6.0`):** omit post-edit re-folding for 1-line receipts, batch multi-section edits atomically, and inspect `last_put` +/-N-line windows cleanly.
 3. **Directional/guarded continuations (`write-tooling.md` §1–2, remaining):** `append_continue` longest suffix/prefix seam alignment and scratch `draft` + `materialize` (`create-if-absent` with idempotent receipt).
-4. **Live `M1`–`M7` rounds:** `M1` batched `canvas_fold` cut autonomous `S2-Canvas-B` to **84,354** (**-56.9%** vs `Ctrl-B`); `M6` (`0.6.2` `isolated=true`, `returnFold=false`) matched clean `W2` single-file vs multi-file within `14` peak tokens (`8,530` vs `8,516`). `M7-Prefold` (coordinator pre-folding via modular `canvas_prompts.py` + `Sub0Canvas a65ed8c`) cut `S2-Canvas-B` to **63,194** (**-67.7%** vs `Ctrl-B`, **7,245** max peak; clean `W1`/`W2` `17,495`/`19,254` in `3` turns). Details: [../proving/mcp-shootout.md](../proving/mcp-shootout.md).
+4. **Live `M1`–`M7` rounds:** `M1` batched `canvas_fold` cut autonomous `S2-Canvas-B` to **84,354** (**-56.9%** vs `Ctrl-B`); `M6` (`0.6.2` `isolated=true`, `returnFold=false`) matched clean `W2` single-file vs multi-file within `14` peak tokens (`8,530` vs `8,516`). `M7-Prefold` (coordinator pre-folding via modular `canvas_prompts.py` + `Sub0Canvas a65ed8c`) cut `S2-Canvas-B` to **63,194** (**-67.7%** vs `Ctrl-B`, **7,245** max peak; clean `W1`/`W2` `17,495`/`19,254` in `3` turns). Details: [../proving/shootout/README.md](../proving/shootout/README.md).
 
 ## 2. Unix-Like Primitives Over Pinned Snapshots
 
@@ -38,8 +38,8 @@ Aligned with `write-tooling.md` §4 and [../tooling/tool-surface.md](../tooling/
 
 - **Default loop (`smoke`):** iterate with `shootout.py plan --tier smoke` (`S2-Canvas-B` single-file only, **3 workers** instead of 24) and deterministic `shootout.py replay` + `multi_agent_harness.py selftest --tier smoke`.
 - **Single-file sweep (`--tier single-file`):** 6 Canvas workers across S1/S2 before broad multi-arm checks.
-- **Full / Release Gate (`--tier full`):** 24 workers across S1/S2 Control + Canvas multi-file & single-file, updating `mcp-shootout.md` tables/plots — reserved for release gates or local port-8092 model runs (`27B–35B` / `9B–14B`) once available.
+- **Full / Release Gate (`--tier full`):** 24 workers across S1/S2 Control + Canvas multi-file & single-file, appending rows to `shootout/results/arms.csv` and regenerating the overviews — reserved for release gates or local port-8092 model runs (`27B–35B` / `9B–14B`) once available.
 
 ## Done Means
 
-`canvas_batch` and `canvas_grep`/`canvas_patch` prototypes exist in `Sub0Canvas`, deterministic `S3` fixture + `S4` pinned-commit dogfood harness pass model-free `selftest`, and paired local-model results on port `8092` are logged in [../proving/mcp-shootout.md](../proving/mcp-shootout.md).
+`canvas_batch` and `canvas_grep`/`canvas_patch` prototypes exist in `Sub0Canvas`, deterministic `S3` fixture + `S4` pinned-commit dogfood harness pass model-free `selftest`, and paired local-model results on port `8092` are logged in [../proving/shootout/README.md](../proving/shootout/README.md).

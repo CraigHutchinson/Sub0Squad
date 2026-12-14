@@ -98,9 +98,9 @@ def setup_sandbox(out_dir: Path, mode: str) -> Path:
         shutil.copy2(FIXTURE_DIR / name, out_dir / name)
 
     if mode == "multi-file":
-        (out_dir / "part_normalize.py").write_text(f"from __future__ import annotations\n\n{STUB_NORMALIZE}", encoding="utf-8")
-        (out_dir / "part_stats.py").write_text(f"from __future__ import annotations\n\n{STUB_STATS}", encoding="utf-8")
-        (out_dir / "part_render.py").write_text(f"from __future__ import annotations\n\n{STUB_RENDER}", encoding="utf-8")
+        (out_dir / "part_normalize.py").write_text(f"from __future__ import annotations\n\n{STUB_NORMALIZE}", encoding="utf-8", newline="\n")
+        (out_dir / "part_stats.py").write_text(f"from __future__ import annotations\n\n{STUB_STATS}", encoding="utf-8", newline="\n")
+        (out_dir / "part_render.py").write_text(f"from __future__ import annotations\n\n{STUB_RENDER}", encoding="utf-8", newline="\n")
         (out_dir / "pipeline.py").write_text(
             "from __future__ import annotations\n\n"
             "from part_normalize import normalize_records\n"
@@ -327,27 +327,14 @@ def selftest(tier: str = "smoke") -> int:
     assert smoke_plan["estimatedWorkers"] == 3 and smoke_plan["modeScope"] == ["single-file"], smoke_plan
     assert full_plan["armCount"] == 8 and full_plan["estimatedWorkers"] == 24, full_plan
 
-    head_md = shootout.render_summary("headline")
-    charts_head = shootout.render_charts("headline")
-    assert "Control A" in head_md and "Scenario 2" in head_md, "shootout headline summary incomplete"
-    assert "```mermaid" in charts_head and "xychart-beta" in charts_head and "195.7" in charts_head and "16.0" in charts_head, "headline mermaid charts incomplete"
-
+    import shootout_store
+    rows = shootout_store.load()
+    assert not shootout_store.validate(rows), shootout_store.validate(rows)
     if tier == "full":
-        full_md = shootout.render_summary("full")
-        charts_full = shootout.render_charts("full")
-        assert "Canvas-B-R4" in full_md and "S2-Canvas-B-M1" in full_md and "Model × Runner" in full_md and "vscode-vsix" in full_md, "full shootout table/matrix incomplete"
-        assert "Failed MCP Calls" in charts_full and "Multi-Action" in charts_full and "R0" in charts_full, "Scenario 1/M progression charts incomplete"
-        curr_md = shootout.render_summary("current")
-        hist_md = shootout.render_summary("history")
-        charts_curr = shootout.render_charts("current")
-        charts_hist = shootout.render_charts("history")
-        assert "Baseline vs. Current" in curr_md and "S2-Canvas-B-M6" in curr_md and "Model × Runner" in curr_md, "current shootout summary incomplete"
-        assert "Full Scenario 1 Round-by-Round" not in curr_md, "current summary should omit historical R0-R5 table"
-        assert "Full Scenario 1 Round-by-Round" in hist_md and "Progression (`M1` -> Latest)" in hist_md, "history shootout summary incomplete"
-        assert "Scenario 2 Peak Context" in charts_curr and "Failed MCP Calls" not in charts_curr, "current charts should emit S2 baseline-vs-current plots only"
-        assert "Failed MCP Calls" in charts_hist and "Multi-Action" in charts_hist and "Scenario 2 Peak Context" not in charts_hist, "history charts should emit progression plots only"
+        stale = [path for path, text in shootout_store.generated(rows).items() if not path.exists() or path.read_text(encoding="utf-8") != text]
+        assert not stale, f"generated shootout documents are stale (run shootout_store.py render): {[p.name for p in stale]}"
 
-    print(f"SELFTEST OK (tier={tier}): Scenario 1, Scenario 2 (Order Ledger), shootout planner/charts, and failure=>pass replay all passed.")
+    print(f"SELFTEST OK (tier={tier}): Scenario 1, Scenario 2 (Order Ledger), shootout planner, results store and failure=>pass replay all passed.")
     return 0
 
 

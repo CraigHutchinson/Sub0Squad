@@ -151,7 +151,8 @@ def setup_sandbox(out_dir: Path, mode: str) -> Path:
             encoding="utf-8",
         )
     else:
-        base_text = (FIXTURE_DIR / "ledger_base.py").read_text(encoding="utf-8")
+        with open(FIXTURE_DIR / "ledger_base.py", encoding="utf-8", newline="\n") as fh:
+            base_text = fh.read()
         # In single-file mode, keep ledger_base.py as a tiny re-export so test_ledger.py works identically,
         # while all ~250+ lines of helpers, class methods, and 3 stages live inside ONE shared ledger.py.
         body_without_header = "\n".join(base_text.splitlines()[6:])

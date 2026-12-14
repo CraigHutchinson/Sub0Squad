@@ -9,7 +9,7 @@
 
 Sub0Squad's core direction is **"many small minds, one whole solution"** with **local engines as the default** and hosted/frontier models strictly opt-in ([project.md](../core/project.md)). Early prototyping assumed a binary world: one local OpenAI-compatible server (`Basalt` / `llama-server`) and a single notional frontier tier (originally prototyped around Claude, now represented by `OffMachinePolicy::stub`).
 
-Recent multi-agent shootout work ([mcp-shootout.md](../proving/mcp-shootout.md), [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md)) demonstrated two things at once:
+Recent multi-agent shootout work ([shootout](../proving/shootout/README.md), [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md)) demonstrated two things at once:
 1. **Multi-vendor agentic engines are valuable** (e.g., local models, Claude Code, Codex/ChatGPT, Antigravity/Gemini, Copilot) when paired with Sub0Canvas folded views and deterministic harness gates.
 2. **Every vendor CLI/engine has sharp, incompatible edges** — different tool schemas, auth models, hidden reviewer/guardian token usage, wrapper quirks (`F01`–`F19`), rate limits, and quota exhaustion modes.
 
@@ -349,7 +349,7 @@ enabling mutations, implement and test the following sequence.
    claiming a hard provider-call limit. Exercise parallel admission, replay,
    revocation and agent impersonation with synthetic adapters first.
 
-See the [single-call evidence](../proving/mcp-shootout.md#m5-calculator-connectivity-check-2026-12-14).
+See the [single-call evidence](../proving/shootout/runners/codex-cli.md).
 It grants no further authority.
 
 ## 7. Open Owner Decisions (Stop-and-Ask)

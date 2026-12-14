@@ -1,0 +1,30 @@
+{
+  "worker": "price",
+  "target": "PricingEngine.price_order",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 11.328,
+  "usage": {
+    "session_id": "b23159b1-e434-49c6-abe4-aa4553f40fea",
+    "requests": 3,
+    "input_tokens": 29100,
+    "uncached_input_tokens": 9232,
+    "cache_read_input_tokens": 19868,
+    "cache_creation_input_tokens": 9226,
+    "output_tokens": 1369,
+    "peak_request_input_tokens": 12760,
+    "turns": 4,
+    "cost_usd": 0.0027289799999999998,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

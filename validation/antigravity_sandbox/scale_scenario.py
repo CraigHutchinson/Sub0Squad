@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""S3: a synthetic codebase whose size is one parameter, for runner- and model-agnostic folding benchmarks.
+"""helper-composition: a synthetic codebase whose size is one parameter, for runner- and model-agnostic folding benchmarks.
 
-The fixed ledger fixture (S2) is about 160 lines, so a worker can read all of it and a folded view has little to save.
+The fixed order-ledger fixture is about 160 lines, so a worker can read all of it and a folded view has little to save.
 Here the assigned work is constant (three functions, each a composition of helpers) while the code the worker need not read
 grows with ``scale``: ``4 * scale`` modules of ``FUNCTIONS_PER_MODULE`` helpers each, and a ``design.md`` that indexes them.
 A worker must find the helpers by name across the tree, so the saving a fold can offer is measurable against the minimum read.
@@ -22,6 +22,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+SLUG = "helper-composition"
 FUNCTIONS_PER_MODULE = 10
 MODULES_PER_SCALE = 4
 TARGET_COUNT = 3
@@ -162,6 +163,21 @@ def generate(scale: int, seed: int, layout: str = "spread") -> dict:
     return {"files": files, "targets": targets, "solutions": solutions}
 
 
+def instance_name(scale: int, seed: int, layout: str) -> str:
+    return f"{SLUG}+scale{scale}-{layout}-seed{seed}"
+
+
+def fixture_sha256(scale: int, seed: int, layout: str = "spread") -> str:
+    """Content identity of the generated sandbox, by the same rule as every other scenario (fixture_identity)."""
+    import fixture_identity
+    return fixture_identity.files_sha256(generate(scale, seed, layout)["files"])
+
+
+def scenario_id(scale: int, seed: int, layout: str = "spread") -> str:
+    """Unique provenance id: the meaningful instance name plus the first 12 hex digits of the content hash."""
+    return f"{instance_name(scale, seed, layout)}@{fixture_sha256(scale, seed, layout)[:12]}"
+
+
 def definition_span(source: str, name: str) -> tuple[int, int]:
     for node in ast.parse(source).body:
         if isinstance(node, ast.FunctionDef) and node.name == name:
@@ -208,7 +224,7 @@ def verify_sandbox(root: Path, scale: int, seed: int, layout: str = "spread") ->
     stray = sorted(p.name for p in root.iterdir() if p.name not in fixture["files"] and p.name not in ("__pycache__", ".sub0canvas-lock", "verdict.json"))
     run = subprocess.run([sys.executable, "-B", "-m", "unittest", "-v", "test_scale"], cwd=root, capture_output=True, text=True, timeout=120, check=False)
     tests_passed = run.returncode == 0
-    verdict = {"scenario": "S3-scale", "scale": scale, "seed": seed, "layout": layout, "passed": tests_passed and not errors and not stray,
+    verdict = {"scenario": scenario_id(scale, seed, layout), "scale": scale, "seed": seed, "layout": layout, "passed": tests_passed and not errors and not stray,
                "testsPassed": tests_passed, "integrityErrors": errors, "strayFiles": stray, "testOutput": (run.stdout + run.stderr)[-1500:]}
     return verdict["passed"], verdict
 
@@ -248,6 +264,7 @@ def selftest() -> int:
             failures.append(what)
 
     check(generate(2, 7) == generate(2, 7), "generation is not deterministic")
+    check(scenario_id(2, 7) == scenario_id(2, 7) and scenario_id(2, 7) != scenario_id(2, 8) and scenario_id(2, 7) != scenario_id(3, 7), "scenario ids do not identify fixtures")
     check(generate(2, 7)["files"] != generate(2, 8)["files"], "the seed does not change the fixture")
     sizes = [describe(s, 1)["total_bytes"] for s in (1, 2, 4, 8)]
     check(all(a < b for a, b in zip(sizes, sizes[1:])) and sizes[-1] > 6 * sizes[0], f"size does not scale: {sizes}")
@@ -276,24 +293,27 @@ def selftest() -> int:
                 check(not verify_sandbox(root, scale, 11, layout)[0], f"{layout} {scale}: an edit to an unassigned module passed")
     for f in failures:
         print("FAIL", f)
-    print("S3 SELFTEST " + ("FAILED" if failures else "OK: deterministic, scales, unsolved fails, reference passes, tampering and strays fail"))
+    print("helper-composition SELFTEST " + ("FAILED" if failures else "OK: deterministic, scales, unsolved fails, reference passes, tampering and strays fail"))
     return 1 if failures else 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("setup", "verify", "describe"):
+    for name in ("setup", "verify", "describe", "id"):
         sub = commands.add_parser(name)
         sub.add_argument("--scale", type=int, required=True)
         sub.add_argument("--seed", type=int, default=1)
         sub.add_argument("--layout", choices=("spread", "shared"), default="spread")
-        if name != "describe":
+        if name not in ("describe", "id"):
             sub.add_argument("--dir", type=Path, required=True)
     commands.add_parser("selftest")
     args = parser.parse_args()
     if args.command == "selftest":
         return selftest()
+    if args.command == "id":
+        print(scenario_id(args.scale, args.seed, args.layout))
+        return 0
     if args.command == "describe":
         print(json.dumps(describe(args.scale, args.seed, args.layout), indent=2))
         return 0

@@ -1,0 +1,80 @@
+{
+  "schema": "shootout-scenarios-1",
+  "scenarios": {
+    "report-pipeline": {
+      "title": "Report pipeline",
+      "aliases": [
+        "S1",
+        "S1-pipeline"
+      ],
+      "status": "active",
+      "summary": "Three workers each implement one stage (normalise, statistics, render) of a small report pipeline; about 43 lines. Multi-file and single-file layouts.",
+      "fixtures": {
+        "multi-file": [
+          {
+            "sha256": "507b831686121debd5c3b80f658987403bd2797fdce029cce0f72d7219e1044a",
+            "since": "2026-12-11",
+            "note": "sandbox as materialised by multi_agent_harness.setup_sandbox, LF-normalised"
+          }
+        ],
+        "single-file": [
+          {
+            "sha256": "3f3a0d15f9debb1d6614b0a71e7ddf93d4ddaee6ca3fe1b81de62033e20f1c70",
+            "since": "2026-12-11",
+            "note": "sandbox as materialised by multi_agent_harness.setup_sandbox, LF-normalised"
+          }
+        ]
+      }
+    },
+    "order-ledger": {
+      "title": "Order ledger",
+      "aliases": [
+        "S2",
+        "S2-order-ledger"
+      ],
+      "status": "active",
+      "summary": "Three workers each implement one function (validate, price, manifest) of an order ledger from an 8.3 KB spec; about 160 lines. Multi-file and single-file layouts.",
+      "fixtures": {
+        "multi-file": [
+          {
+            "sha256": "ff4defc921ee35cd0dcac83ee42105ee1d3a05435809452b0ac1db722c090647",
+            "since": "2026-12-11",
+            "note": "sandbox as materialised by ledger_harness.setup_sandbox, LF-normalised"
+          }
+        ],
+        "single-file": [
+          {
+            "sha256": "c93595b6b63d99932f262ef9c554af51cb1e6c65d64268c050dd4c20998e970a",
+            "since": "2026-12-11",
+            "note": "sandbox as materialised by ledger_harness.setup_sandbox, LF-normalised"
+          }
+        ]
+      }
+    },
+    "helper-composition": {
+      "title": "Helper composition (scaled)",
+      "aliases": [],
+      "status": "active",
+      "summary": "A generated library of 4 x scale modules of arithmetic helpers; three workers each compose four helpers that live in other modules. Size is one parameter.",
+      "fixtures": {}
+    },
+    "multi-module-refactor": {
+      "title": "Multi-module refactor",
+      "aliases": [
+        "S3"
+      ],
+      "status": "planned",
+      "summary": "Planned: 25-40 KB spec, 600-1,000 lines over 6+ files with class methods, cross-module types and a unit suite; forces Control past a 16k budget.",
+      "fixtures": {}
+    },
+    "pinned-commit-dogfood": {
+      "title": "Pinned-commit dogfood",
+      "aliases": [
+        "S4"
+      ],
+      "status": "planned",
+      "summary": "Planned: a real pinned Sub0Squad commit (std::print slice or a new CLI subcommand with docs and a unit test), gated by cmake and ctest.",
+      "fixtures": {}
+    }
+  }
+}

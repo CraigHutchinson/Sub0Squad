@@ -264,7 +264,8 @@ def run_pair(args: argparse.Namespace) -> bool:
         raise RuntimeError("The Control and Canvas fixtures differ before execution")
     unassigned = base.unassigned_ledger_source(roots["control"] / "ledger.py") if args.scenario == "ledger" else []
     provenance = {
-        "scenario": "S2-order-ledger" if args.scenario == "ledger" else "S3-scale", "fixture_mode": "single-file" if args.scenario == "ledger" else args.layout,
+        "scenario": "order-ledger" if args.scenario == "ledger" else scale_scenario.scenario_id(args.scale, args.seed, args.layout),
+        "fixture_sha256": scale_scenario.fixture_sha256(args.scale, args.seed, args.layout) if args.scenario == "scale" else None, "fixture_mode": "single-file" if args.scenario == "ledger" else args.layout,
         "scale": args.scale if args.scenario == "scale" else None, "seed": args.seed if args.scenario == "scale" else None,
         "fixture_size": scale_scenario.describe(args.scale, args.seed, args.layout) if args.scenario == "scale" else None, "model": args.model, "effort": args.effort,
         "claude_version": version.stdout.strip(), "python_version": sys.version, "platform": platform.platform(),
