@@ -27,14 +27,14 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 
 ## Pluggable harnesses (owner, 2026-12-14)
 
-Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), registered at start-up from `src/harness_registry.cpp`; some code still compares harness names (K0 below). Review and work packages: [kits-and-parts](../architecture/kits-and-parts.md), proposed as the next increment and awaiting the owner. In order:
+Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), registered at start-up from `src/harness_registry.cpp`; some code still compares harness names (K0 below). Review and work packages: [kits-and-parts](../architecture/kits-and-parts.md), three foundational increments; the first, a clean-room kit core with the tester gate inside it, is proposed next and awaits the owner. In order:
 
 1. **Plug-in harnesses:** a harness is added as a package, not compiled into Squad; an old and a new version can be installed side by side and a plan names the one it was made for. The web harness now ships both the fake DOM and the real browser; comparing them needs them split into two versions.
 2. **More web app types, as later packages:** for example bundled or framework apps, services with a front end, multiplayer and offline apps, other browser engines.
 3. **Terminal app harness:** drive a program through a pseudo-terminal; check screen contents, keys and exit.
 4. **Windowed app harness:** drive a native desktop app; check windows, input and pixels.
 
-These packages are called **kits**, and nest: each plan node names its own kit and may be planned by its own squad planner, so a library inside an application gets its own lighter workflow ([kits and parts](../architecture/tool-box.md#kits-and-parts)). Library, shared-library and module kits belong in the list above. First steps: a `kit` per node in `plan.json`, then kit detection, then asking for a missing kit.
+These packages are called **kits**, and nest: each plan node names its own kit and may be planned by its own squad planner, so a library inside an application gets its own lighter workflow ([kits and parts](../architecture/tool-box.md#kits-and-parts)). Library, shared-library and module kits belong in the list above. Next: the kit core ([increment 1](../architecture/kits-and-parts.md)).
 
 **In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.
 

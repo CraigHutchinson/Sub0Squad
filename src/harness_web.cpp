@@ -180,7 +180,7 @@ std::string webBuildAndRun(const fs::path& ws, const std::vector<std::string>& t
 {
     std::vector<std::string> cmd = {"node", "--test", "--test-reporter=tap"};
     for (const auto& t : tests) cmd.push_back(t);
-    const Cmd r = run(cmd, ws, 300);   // a real browser takes about a second a page
+    const Cmd r = run(cmd, ws, 100);   // under the gate job's own limit (process-1 leaf.wallSeconds.gate, 120 s), so a timeout is still reported
     timedOut = r.timedOut;
     tap = parseTap(r.output);
     if (r.timedOut) return {};
@@ -292,7 +292,7 @@ int runHarnessIntegrate(const std::vector<std::string>& args)
         if (e.is_regular_file() && e.path().filename().string().ends_with(".test.mjs")) testFiles.push_back("tests/" + e.path().filename().string());
     std::sort(testFiles.begin(), testFiles.end());
     suite.insert(suite.end(), testFiles.begin(), testFiles.end());
-    const Cmd t = run(suite, project, 600);
+    const Cmd t = run(suite, project, 240);   // under the integrator job's 300 s
     const Tap tap = parseTap(t.output);
     if (t.exitCode != 0 || tap.fail != 0 || tap.tests < 1) { std::printf("INTEGRATION FAIL: the whole suite: %d of %d failed\n%s\n", tap.fail, tap.tests, tap.excerpt.c_str()); return 1; }
     events::progress(2, 3, "serve");
