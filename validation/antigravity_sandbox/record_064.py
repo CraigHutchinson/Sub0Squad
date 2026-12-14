@@ -27,9 +27,31 @@ def metrics(workers, qwen):
                 peak_request_input=max(peaks) if None not in peaks else None)
 
 
+def supersede(rows):
+    """Let each turn-limit rerun stand in for the capped arm: the cap stopped the harness's worker, so that arm is void."""
+    by_id = {r["id"]: r for r in rows}
+    reruns = {r["id"].replace("-turn12.", "."): r for r in rows if "-turn12." in r["id"]}
+    for old_id, new in reruns.items():
+        old = by_id[old_id]
+        old.update(validity="void", void_reason="harness_error",
+                   evidence="A worker used all five turns without an edit; rerun as " + new["id"])
+        new.update(profile_class=old["profile_class"], series="Qwen turn-limit rerun",
+                   notes="Rerun with 12 turns in place of the five-turn arm, which the cap stopped.")
+        if new["role"] == "canvas":
+            control = reruns.get(old["control_ref"])
+            new.update(control_ref=control["id"] if control else old["control_ref"], paired=bool(control),
+                       pair=new["pair"] if control else None)
+        else:
+            new.update(paired=new["pair"] is not None)
+    for r in rows:
+        if r["role"] == "canvas" and r["control_ref"] in reruns:
+            r.update(control_ref=reruns[r["control_ref"]]["id"], paired=False, pair=None)
+
+
 def rows_for(cfg, data, name, version):
     """Record oracle failures as observations. Exclude tool isolation violations."""
     qwen = data["host"] == "qwen"
+    cap = data.get("turns", 5)  # the first pass did not record its cap
     params = f"scale={cfg.scale};seed={cfg.seed}" if cfg.scenario == "helper-composition" else ""
     rows = []
     for role, result in data["arms"].items():
@@ -52,10 +74,10 @@ def rows_for(cfg, data, name, version):
                    raw="logs/"+name+"/")
         if qwen:
             row["mcp_calls"] = sum(c["name"].startswith("canvas_") for c in calls)
-            row["notes"] = "Bounded tool loop. Five turns per worker, stop at accepted edit. Counts include rejected tool proposals."
-            unfinished = [w["worker"] for w in workers if not w["edited"] and len(w["usage"]) == 5]
+            row["notes"] = f"Bounded tool loop. {cap} turns per worker, stop at accepted edit. Counts include rejected tool proposals."
+            unfinished = [w["worker"] for w in workers if not w["edited"] and len(w["usage"]) == cap]
             if unfinished:
-                row["notes"] += " Five turns without an edit: " + ", ".join(unfinished) + "."
+                row["notes"] += f" {cap} turns without an edit: " + ", ".join(unfinished) + "."
         else:
             row["mcp_calls"] = sum(w["mcp_count"] for w in workers)
         if role == "control":
@@ -111,16 +133,10 @@ def main():
         if args.recheck:
             name += "-turn12"
         fresh = rows_for(cfg, data, name, args.version)
-        if args.recheck:
-            for row in fresh:
-                row.update(series="Qwen turn-limit sensitivity", paired=False,
-                           notes="Selective 12-turn rerun after an unfinished worker. Excluded from first-pass totals.")
-                if row["role"] == "canvas":
-                    row.update(profile_class="iteration", control_ref=(name if "control" in data["arms"] else original)+".control")
-                if len(fresh) == 1:
-                    row["pair"] = None
         rows.extend(fresh)
         logs[name] = data
+    if args.recheck:
+        supersede(rows)
     errors = store.validate(rows)
     if errors:
         raise ValueError(errors[:3])

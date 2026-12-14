@@ -122,7 +122,7 @@ class Smoke(unittest.TestCase):
         trace = tools.worker(SimpleNamespace(files=set()), self.path.parent, "control",
                              "w", "f", "stage.py", "read", answer, journal=state.Journal(self.path))
         self.assertFalse(trace["edited"])
-        self.assertEqual(len(trace["calls"]), 5)
+        self.assertEqual(len(trace["calls"]), tools.TURN_CAP)
 
     def test_expiry(self):
         parent = self.path.parent / "cache"

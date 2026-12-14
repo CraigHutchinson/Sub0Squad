@@ -162,19 +162,23 @@ paths. Live runs require separate owner approval and explicit host selection.
 /usr/bin/python3 -E -s -B validation/antigravity_sandbox/run_064.py --out out/runs/rehearsal-064
 ```
 
-### Qwen turn-limit recheck
+### Qwen turn-limit rerun
 
-Eleven Qwen arms in the first pass had a worker that used all five turns without
-an edit: nine Canvas and two Control. `recheck_064.py` reran just those arms from
-the same fixture bytes with 12 turns. Their rows are the series `Qwen turn-limit
-sensitivity`, listed in the scenario histories and left out of the first-pass
-tables. A rerun is a fresh sample chosen because the first one did not finish, so
-it shows what the cap hid and is not a replacement observation.
+The turn limit only stops a runaway loop from spending tokens. It is not part of
+the task, and finishing workers on other hosts make more calls than the first
+pass allowed. Eleven Qwen arms in that pass had a worker that used all five turns
+without an edit: nine Canvas and two Control. They are `void` (`harness_error`).
+`recheck_064.py` reran just those arms from the same fixture bytes with 12 turns,
+and the reruns stand in for them in the overview and trend (series `Qwen
+turn-limit rerun`). `n` shows the voided attempt, and `*` marks a Canvas arm whose
+Control ran in the other session. Only unfinished arms were rerun, so a wrong
+answer that finished inside five turns got no second sample.
 
-Eight of the 11 passed the oracle. Of the other three,
-`cart-pricing-js` (`neutral`, Canvas) submitted every edit and still failed,
-and two Canvas arms again had a worker reach the limit: `helper-composition`
-shared (`neutral`) and `text-toolkit` (`targeted-text`).
+Eight of the 11 passed the oracle. `cart-pricing-js` (`neutral`, Canvas)
+submitted every edit and failed it. Two Canvas arms again had a worker reach 12
+turns, `helper-composition` shared (`neutral`) and `text-toolkit`
+(`targeted-text`); they count as failures until rerun under a higher limit. The
+runner's limit is now 40 (`TURN_CAP`).
 
 ### Private transcripts and reproducibility
 

@@ -22,12 +22,12 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 12 | 12 / 0 | 66,161 | 10,592 | 6,469 | pass | valid |
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 18 | 14 / 0 | 122,128 | 12,760 | 8,388 | pass | valid |
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 12 | 12 / 0 | 65,891 | 10,324 | 6,371 | pass | valid |
-| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-neutral-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 16 | 17 / 4 | 13,433 | 6,009 | 1,672 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-neutral-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 16 | 17 / 4 | 13,433 | 6,009 | 1,672 | FAIL | void (harness_error) |
 | 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-neutral-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 11 | 11 / 1 | 9,212 | 4,604 | 1,308 | FAIL | valid |
-| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 19 | 19 / 6 | 15,959 | 5,463 | 1,520 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 19 | 19 / 6 | 15,959 | 5,463 | 1,520 | FAIL | void (harness_error) |
 | 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 11 | 11 / 1 | 9,125 | 2,469 | 1,221 | pass | valid |
 
-## Qwen turn-limit sensitivity
+## Qwen turn-limit rerun
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|

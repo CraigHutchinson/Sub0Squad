@@ -140,7 +140,11 @@ def provider(key, day, body, trace):
     raise RuntimeError("provider unavailable")
 
 
-def worker(cfg, root, arm, actor, target, file, prompt, ask, *, journal, turns=5):
+# Stops a runaway loop's token use. Set well above what a finishing worker needs; it is not part of the task.
+TURN_CAP = 40
+
+
+def worker(cfg, root, arm, actor, target, file, prompt, ask, *, journal, turns=TURN_CAP):
     """Replay a journal before requesting new work. Require a durable record for every turn and call."""
     canvas = arm == "canvas"
     messages = [{"role": "user", "content": prompt + " Workspace and actor are bound automatically. "

@@ -22,12 +22,12 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 49,528 | 8,243 | 6,851 | pass | valid |
 | 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 10 | 7 / 0 | 62,839 | 6,648 | 7,185 | FAIL | valid |
 | 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 48,859 | 7,578 | 6,108 | pass | valid |
-| 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-neutral-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 13 | 13 / 1 | 11,210 | 4,810 | 1,359 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-neutral-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 13 | 13 / 1 | 11,210 | 4,810 | 1,359 | FAIL | void (harness_error) |
 | 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-neutral-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 6 | 6 / 0 | 4,112 | 2,576 | 919 | FAIL | valid |
 | 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 7 | 7 / 1 | 5,414 | 2,342 | 1,132 | FAIL | valid |
 | 2026-12-14 | `qwen4-35b-064-cart-pricing-js-multi-file-targeted-text-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 7 | 7 / 0 | 5,110 | 2,806 | 1,014 | FAIL | valid |
 
-## Qwen turn-limit sensitivity
+## Qwen turn-limit rerun
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|

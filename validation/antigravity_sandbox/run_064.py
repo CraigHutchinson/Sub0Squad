@@ -75,7 +75,7 @@ def run_worker(cfg, arm, root, actor, target, ask):
     prompt, file, design = plan.assignment(cfg, root, arm, actor, target, qwen=cfg.host != "codex")
     if cfg.host != "codex":
         request = ask or reference(cfg, actor, target, file, design)
-        return tools.worker(cfg, root, arm, actor, target, file, prompt, request, journal=cfg.journal, turns=getattr(cfg, "turns", 5))
+        return tools.worker(cfg, root, arm, actor, target, file, prompt, request, journal=cfg.journal, turns=getattr(cfg, "turns", tools.TURN_CAP))
     worker = base.run_worker(cfg, arm, root, actor, target, prompt=prompt)
     events = state.codex_events(cfg.out/arm/actor/"stdout.jsonl")
     trace = worker["request_usage"]
@@ -213,7 +213,7 @@ def collect(args):
             raise RuntimeError("fixture mismatch")
         data = dict(host=args.live, canvas=identity, fixture=digest, layout=cfg.layout, scenario=cfg.scenario,
                     profile=cfg.canvas_profile, params=params, date=datetime.date.today().isoformat(),
-                    runner=base.sha256(Path(__file__)), adapter=base.sha256(Path(tools.__file__)), arms={})
+                    runner=base.sha256(Path(__file__)), adapter=base.sha256(Path(tools.__file__)), turns=tools.TURN_CAP, arms={})
         for arm, root in roots.items():
             if (resume and arm == "control") or (recovering and (root.parent/"arm.json").exists()):
                 result = json.loads((root.parent / "arm.json").read_text())

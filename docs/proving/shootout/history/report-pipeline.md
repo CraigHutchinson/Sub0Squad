@@ -47,9 +47,9 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-neutral-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 9 | 9 / 0 | 9,128 | 4,776 | 1,745 | pass | valid |
 | 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-neutral-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 8 | 8 / 1 | 7,463 | 3,623 | 1,475 | pass | valid |
 | 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 6 | 6 / 0 | 4,507 | 2,203 | 990 | pass | valid |
-| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-targeted-text-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 9 | 9 / 2 | 9,033 | 2,633 | 1,748 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-targeted-text-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 9 | 9 / 2 | 9,033 | 2,633 | 1,748 | FAIL | void (harness_error) |
 
-## Qwen turn-limit sensitivity
+## Qwen turn-limit rerun
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
