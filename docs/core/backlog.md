@@ -36,7 +36,7 @@ Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), e
 
 These packages are called **kits** (provisional), and nest: each plan node names its own kit and may be planned by its own squad planner, so a library inside an application gets its own lighter workflow ([kits and parts](../architecture/tool-box.md#kits-and-parts)). Library, shared-library and module kits belong in the list above. First steps: a `kit` per node in `plan.json`, then kit detection, then asking for a missing kit.
 
-Kits from elsewhere run code, so the [tool box](../architecture/tool-box.md) rules on trust, pinning and licences apply.
+**In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.
 
 ## Vision: the tool box
 

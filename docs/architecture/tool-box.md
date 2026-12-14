@@ -10,7 +10,7 @@ writing one. The box is a package repository shaped for the harness:
 
 - **Its own work:** modules from earlier squad projects. Using one again is a chance to improve or re-architect it, so
   the set of tools grows and gets better.
-- **Off the shelf:** existing projects and libraries, ready for reuse.
+- **Off the shelf:** existing projects and libraries, ready for reuse once trusted.
 - **Plugged-in sources:** a module request can be answered from elsewhere, such as a package registry, a marketplace or
   a repository search on GitHub.
 
@@ -48,6 +48,16 @@ Every plan node names a kit, not only the project. A node may be handed to its o
 | Planner | States each subsystem need as a contract, then chooses: reuse, adapt, re-architect or build, and records why |
 | Acceptance | A package from anywhere passes this project's gates before it is used |
 | Publishing back | An accepted improvement becomes a new version with its history; earlier users keep the version they pinned |
+
+## In house first *(owner, 2026-12-14)*
+
+- Kits and parts made in house are looked at first, and are the only ones used by default.
+- An external one, from any source, needs both an explicit flag and trust the user has defined for it. Either alone is not enough.
+- Without the flag, nothing outside is searched, fetched or loaded.
+- Trust is the user's to give: a planner, a worker or a package's own description cannot grant or widen it.
+- Where nothing trusted fits, the squad builds it, or asks through the owner's inbox.
+
+To design: what trust names (a source, publisher, package or exact version), where it is kept, how it is withdrawn, and whether it covers a package's own dependencies.
 
 ## Rules to settle in the design
 
