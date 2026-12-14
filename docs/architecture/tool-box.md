@@ -44,7 +44,7 @@ Every plan node names a kit, not only the project. A node may be handed to its o
 | Piece | What it must hold or do |
 |---|---|
 | Package | Name, purpose, interface contract, files, tests, harness, version and content hash, origin, licence, known limits |
-| Source plugin | `probe`, `search` (a need in words and a contract), `fetch` (one version); the same shape as `engine-adapter-1` |
+| Source plugin | `probe`, `search` (a need in words and a contract), `fetch` (one version); a sibling of `engine-adapter-1`, in the same style |
 | Planner | States each subsystem need as a contract, then chooses: reuse, adapt, re-architect or build, and records why |
 | Acceptance | A package from anywhere passes this project's gates before it is used |
 | Publishing back | An accepted improvement becomes a new version with its history; earlier users keep the version they pinned |
@@ -74,7 +74,7 @@ To design: what trust names (a source, publisher, package or exact version), whe
 |---|---|---|
 | Plans split work into self-contained, reusable modules | Planner prompt | Asked for now; not checked |
 | Harness gaps are declared, so a package or harness change can answer one | GW22, [unified workflow](../sessions/unified-workflow.md) | Built; re-planning from the answer is open |
-| A module name, contract and origin in `plan.json` | `plan-2` form | Missing: the first step |
+| A module name and origin in `plan.json` (items already carry a contract) | `plan-2` form | Missing: the first step |
 | Tests that travel with a module and mean something | [Tester gate](../sessions/tester-gate.md) | Open decision |
 | Kept work and run records that a package can be cut from | [Unified workflow](../sessions/unified-workflow.md) | Open |
 | Checks that drive what was built | Built-page gates (backlog) | Report only |

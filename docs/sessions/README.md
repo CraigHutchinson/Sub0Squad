@@ -32,6 +32,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [canvas-backbone-adoption.md](canvas-backbone-adoption.md) | Backbone remainder: Sub0Fabric log, GW22, real-model runs (core backbone landed) | **Open follow-ons** |
 | [canvas-front-door.md](canvas-front-door.md) | Sub0Canvas viewer front door F1–F5 (`SQ0`–`SQ7` landed on Squad; shell-side enhancements in Sub0Canvas) | **Landed (Squad)** |
 | [many-writers-after-backbone.md](many-writers-after-backbone.md) | Multi-writer follow-ons (`K0`–`K4`, `R1`, `L2-rest`, `M1` landed; real-model T0 cases remain) | Next |
+| [kits-and-parts.md](kits-and-parts.md) | Design review and work packages K0–K11 for kits and parts | Proposed next increment |
 | [tester-gate.md](tester-gate.md) | Redesign fixed-share tester gate that blocked Browser OS run | Immediate |
 | [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md) | Codified platform, Sub0Canvas folded API docs, small-model tool validation | Foundational |
 | [canvas-multi-action-and-dogfood.md](canvas-multi-action-and-dogfood.md) | `canvas_batch`, Unix-like Canvas primitives (`grep`/`ls`/`patch`), and `S3`/`S4` OSS dogfooding | Next |

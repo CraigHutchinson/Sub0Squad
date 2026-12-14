@@ -27,9 +27,9 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 
 ## Pluggable harnesses (owner, 2026-12-14)
 
-Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), each one entry in `include/sub0squad/harness.hpp`, registered at start-up. In order:
+Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), registered at start-up from `src/harness_registry.cpp`; some code still compares harness names (K0 below). Review and work packages: [kits-and-parts](../sessions/kits-and-parts.md), proposed as the next increment and awaiting the owner. In order:
 
-1. **Plug-in harnesses:** a harness is added as a package, not compiled into Squad; an old and a new version can be installed side by side and a plan names the one it was made for. Keep the current web harness runnable beside its successor (fake DOM and real browser) so they can be compared.
+1. **Plug-in harnesses:** a harness is added as a package, not compiled into Squad; an old and a new version can be installed side by side and a plan names the one it was made for. The web harness now ships both the fake DOM and the real browser; comparing them needs them split into two versions.
 2. **More web app types, as later packages:** for example bundled or framework apps, services with a front end, multiplayer and offline apps, other browser engines.
 3. **Terminal app harness:** drive a program through a pseudo-terminal; check screen contents, keys and exit.
 4. **Windowed app harness:** drive a native desktop app; check windows, input and pixels.
