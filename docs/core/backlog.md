@@ -25,6 +25,17 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Engine integration:** `Sub0LlmEngine` / `Sub0LlmModelRegistry` ([../sessions/engine-registry-integration.md](../sessions/engine-registry-integration.md)) and async/canonical `/slots` capacity discovery (folded into U1).
 - **Multi-engine ladder** — owner-approved hosted launch is built; each live run still needs the owner's request. Open: count planning calls, bind adapter content. M6 needs independent owner confirmation, revocation and provider request limits ([design](../architecture/multi-engine-backbone.md), [brief](../sessions/multi-engine-backbone.md)).
 
+## Pluggable harnesses (owner, 2026-12-14)
+
+Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), each one entry in `include/sub0squad/harness.hpp`, registered at start-up. In order:
+
+1. **Plug-in harnesses:** a harness is added as a package, not compiled into Squad; an old and a new version can be installed side by side and a plan names the one it was made for. Keep the current web harness runnable beside its successor (fake DOM and real browser) so they can be compared.
+2. **More web app types, as later packages:** for example bundled or framework apps, services with a front end, multiplayer and offline apps, other browser engines.
+3. **Terminal app harness:** drive a program through a pseudo-terminal; check screen contents, keys and exit.
+4. **Windowed app harness:** drive a native desktop app; check windows, input and pixels.
+
+Packages from elsewhere run code, so the [tool box](../architecture/tool-box.md) rules on trust, pinning and licences apply.
+
 ## Vision: the tool box
 
 - **A growing library the squad builds from (owner, 2026-12-14):** earlier squad modules, off-the-shelf code, and plugged-in sources (registries, marketplaces, GitHub search) answer a plan's subsystem needs, then get refined. Needs its own design step; first prerequisite is a module name, contract and origin in `plan.json`. Concept and prerequisites: [../architecture/tool-box.md](../architecture/tool-box.md).
