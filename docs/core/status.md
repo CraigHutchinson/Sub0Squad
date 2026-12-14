@@ -70,6 +70,7 @@ This list is complete and binding. Everything needed to work here stays in this 
 
 - **Work to [project.md](project.md)** *(owner, 2026-12-01)*: update it in the same change if direction changes.
 - **No legacy** *(owner, 2026-12-02)*: remove dead code, compatibility shims, and retired docs (git + [../archive.md](../archive.md) keep them). Keep single-file and multi-file canvas views closely aligned.
+- **Strong foundational increments** *(owner, 2026-12-14)*: plan work as a few solid, whole increments, not long chains of small ones; where a class or module clearly needs rework, rewrite it clean-room.
 - **Leave it better than you found it** *(owner, 2026-12-03, boy-scout rule)*: fix stale statements, wrong statuses, obsolete paths, or concrete cleanup/dedup opportunities met in passing, or log the owning backlog item/brief.
 - **Automate with best judgement** *(owner, 2026-12-02)*: take the recommended option and mark it provisional instead of blocking on questions (in the squad's own design, settle clarifications the same way with justification recorded), except for **Stop and ask** items below.
 - **Strong model for plans/reviews** *(owner, 2026-12-02)*: a new decision or out-of-plan design is planned or reviewed by an Opus-class agent before treating it as settled (standing permission).
