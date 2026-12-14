@@ -7,7 +7,7 @@ using namespace sub0squad;
 
 int main()
 {
-    constexpr std::array<FailureClass, 18> kAllClasses{{
+    constexpr std::array<FailureClass, 21> kAllClasses{{
         FailureClass::quotaExhausted,
         FailureClass::rateLimited,
         FailureClass::authRequired,
@@ -26,6 +26,9 @@ int main()
         FailureClass::unacceptedSection,
         FailureClass::harnessDefect,
         FailureClass::workspaceCorrupt,
+        FailureClass::sameFailures,
+        FailureClass::toolMissing,
+        FailureClass::gateLost,
     }};
 
     for (const FailureClass fc : kAllClasses) {
@@ -60,6 +63,13 @@ int main()
     CHECK(failureCategory(FailureClass::harnessDefect) == FailureCategory::harness);
     CHECK(!burnsTaskAttempt(FailureClass::harnessDefect));
     CHECK(!triggersCircuitBreaker(FailureClass::harnessDefect));
+
+    // What the kit core adds: the same tests again is the worker's; a missing tool or a lost gate is never charged to it.
+    CHECK(burnsTaskAttempt(FailureClass::sameFailures));
+    CHECK(failureCategory(FailureClass::toolMissing) == FailureCategory::harness);
+    CHECK(failureCategory(FailureClass::gateLost) == FailureCategory::harness);
+    CHECK(!burnsTaskAttempt(FailureClass::toolMissing) && !burnsTaskAttempt(FailureClass::gateLost));
+    CHECK(!triggersCircuitBreaker(FailureClass::toolMissing) && !triggersCircuitBreaker(FailureClass::gateLost));
 
     CHECK(classifyLegacyFailureKind("engine") == FailureClass::engineUnavailable);
     CHECK(classifyLegacyFailureKind("oversize") == FailureClass::oversize);

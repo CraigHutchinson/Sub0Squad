@@ -1,0 +1,6 @@
+GATE FAIL: only 1 test(s) ran, at least 3 are required
+FAIL 1 - procedural wallpaper renders animated visuals on a canvas: canvas must show non-blank procedural content | 1 !== 0
+  the test expected 0 but the code gave 1 (wallpaper.test.mjs:7:1)
+The runner reported (a test file that fails while loading counts as one failed test):
+    name: 'AssertionError'
+

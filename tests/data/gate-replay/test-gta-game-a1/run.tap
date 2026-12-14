@@ -1,0 +1,148 @@
+TAP version 13
+# Subtest: GTA Clone Game
+    # Subtest: loads without errors and renders a 3D city scene
+    not ok 1 - loads without errors and renders a 3D city scene
+      ---
+      duration_ms: 182.817524
+      type: 'test'
+      location: '/ws/tests/gta-game.test.mjs:32:3'
+      failureType: 'testCodeFailure'
+      error: 'Canvas element should exist inside game container'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (file:///ws/tests/gta-game.test.mjs:46:14)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1905:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: canvas animates continuously (game loop running)
+    not ok 2 - canvas animates continuously (game loop running)
+      ---
+      duration_ms: 3173.849735
+      type: 'test'
+      location: '/ws/tests/gta-game.test.mjs:65:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        not true within 3000 ms: () => {
+                const c = document.querySelector('#game-container canvas');
+                return c && c.width > 0;
+              }
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        page.waitFor (file:///ws/tests/helpers/browser.mjs:132:38)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async TestContext.<anonymous> (file:///ws/tests/gta-game.test.mjs:71:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+      ...
+    # Subtest: WASD keys cause car/camera movement detected as motion
+    not ok 3 - WASD keys cause car/camera movement detected as motion
+      ---
+      duration_ms: 3195.24833
+      type: 'test'
+      location: '/ws/tests/gta-game.test.mjs:84:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        not true within 3000 ms: () => {
+                const c = document.querySelector('#game-container canvas');
+                return c && c.width > 0;
+              }
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        page.waitFor (file:///ws/tests/helpers/browser.mjs:132:38)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async TestContext.<anonymous> (file:///ws/tests/gta-game.test.mjs:88:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+      ...
+    # Subtest: maintains framerate above 10fps
+    not ok 4 - maintains framerate above 10fps
+      ---
+      duration_ms: 3199.331273
+      type: 'test'
+      location: '/ws/tests/gta-game.test.mjs:112:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        not true within 3000 ms: () => {
+                const c = document.querySelector('#game-container canvas');
+                return c && c.width > 0;
+              }
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        page.waitFor (file:///ws/tests/helpers/browser.mjs:132:38)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async TestContext.<anonymous> (file:///ws/tests/gta-game.test.mjs:116:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+      ...
+    # Subtest: HUD elements exist (wanted level stars and health bar)
+    not ok 5 - HUD elements exist (wanted level stars and health bar)
+      ---
+      duration_ms: 3202.463566
+      type: 'test'
+      location: '/ws/tests/gta-game.test.mjs:129:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        not true within 3000 ms: () => {
+                const c = document.querySelector('#game-container canvas');
+                return c && c.width > 0;
+              }
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        page.waitFor (file:///ws/tests/helpers/browser.mjs:132:38)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async TestContext.<anonymous> (file:///ws/tests/gta-game.test.mjs:133:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+      ...
+    # Subtest: spacebar shooting does not crash the game
+    not ok 6 - spacebar shooting does not crash the game
+      ---
+      duration_ms: 3197.381079
+      type: 'test'
+      location: '/ws/tests/gta-game.test.mjs:217:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        not true within 3000 ms: () => {
+                const c = document.querySelector('#game-container canvas');
+                return c && c.width > 0;
+              }
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        page.waitFor (file:///ws/tests/helpers/browser.mjs:132:38)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async TestContext.<anonymous> (file:///ws/tests/gta-game.test.mjs:221:7)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+      ...
+    # Subtest: destroy() cleans up canvas and resources
+    ok 7 - destroy() cleans up canvas and resources
+      ---
+      duration_ms: 168.522156
+      type: 'test'
+      ...
+    1..7
+not ok 1 - GTA Clone Game
+  ---
+  duration_ms: 16320.715424
+  type: 'suite'
+  location: '/ws/tests/gta-game.test.mjs:29:1'
+  failureType: 'subtestsFailed'
+  error: '6 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 7
+# suites 1
+# pass 1
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16371.205054

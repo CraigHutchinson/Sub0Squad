@@ -83,7 +83,7 @@ struct KitFile
 /// What the judge needs per role; a rule set is named so a run records which one judged it.
 struct JudgeRules
 {
-    std::string testerRule = "share-70";     ///< "share-70" | "justified" | "one-fails" (section 7.3)
+    std::string testerRule = "share-70";     ///< "share-70" | "justified" (section 7.3; "one-fails" arrives with step 8)
     int defaultMinTests = 1;                 ///< used when an item gives none
     int nearPassMinTests = 10;               ///< a near pass needs at least this many tests ...
     int nearPassMaxFailPercent = 15;         ///< ... and at most this share failing
@@ -110,14 +110,18 @@ struct KitManifest
     std::vector<std::string> requestWords;    ///< detection hints for triage (replaces claimsTask)
     JudgeRules judge;
     std::vector<KitFile> files;               ///< loaded from the kit directory, sorted by path
-    std::string contentHash;                  ///< sub0canvas::contentId over kit.json and every file, in path order
+    std::string contentHash;                  ///< sub0canvas::contentId over toJson(*this) and every file (path, role, content), in path order
 
     [[nodiscard]] const KitFile* file(std::string_view path) const;
     [[nodiscard]] std::vector<std::string> instrumentPaths() const;
 };
 
-/// Parse `kit.json` text plus the files beside it. Refuses unknown fields, a missing runner name, duplicate paths, absolute or `..` paths.
-[[nodiscard]] std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files);
+/// The canonical kit.json: every field in one order, long texts inline. The hash is over this, so layout, `@file:` or a snapshot do not change it.
+[[nodiscard]] std::string toJson(const KitManifest& kit);
+/// Parse `kit.json` text plus the files beside it; `texts` holds the side files named by "@file:". Refuses unknown or repeated fields, a missing
+/// runner name, an unknown tester rule, duplicate paths, absolute or `..` paths.
+[[nodiscard]] std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files,
+                                                              const std::map<std::string, std::string>& texts = {});
 /// Write a kit directory (manifest and files) and read one back: the snapshot taken at submit, and user kits.
 [[nodiscard]] std::expected<void, std::string> writeKitDir(const KitManifest& kit, const std::filesystem::path& dir);
 [[nodiscard]] std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& dir);
@@ -143,6 +147,16 @@ private:
 ### 3.2 `test_report.hpp` (L2 domain): one parser for every runner
 
 ```cpp
+/// One located finding a worker can act on (here, not in verdict.hpp: a run report holds them, and verdict.hpp includes this header).
+struct Diagnostic
+{
+    FailureClass cls = FailureClass::testFailure;
+    std::string file;  int line = 0, column = 0;
+    std::string test;                          ///< the test's name, when the finding is a test
+    std::string message, expected, actual;
+    std::string hint;                          ///< one next step in plain words
+};
+
 /// How one test ended.
 enum class TestOutcome { passed, failed, skipped, todo };
 
@@ -150,6 +164,8 @@ enum class TestOutcome { passed, failed, skipped, todo };
 struct TestResult
 {
     std::string name, parent;                  ///< parent: "" for a top-level test
+    int number = 0;                            ///< the runner's number (`not ok 3`): the worker-facing line is "FAIL 3 - name"
+    bool leaf = true;                          ///< no subtests, or a parent that failed of its own (a hook); a suite is never a leaf
     TestOutcome outcome = TestOutcome::passed;
     std::string message, expected, actual;     ///< the assertion's own text and values, clipped to 300 / 120 characters
     std::string file;                          ///< workspace-relative, from the runner's location
@@ -165,46 +181,40 @@ struct RunReport
     std::vector<Diagnostic> loadErrors;        ///< a test file that failed before any test ran (import, syntax, top-level throw)
     std::vector<Diagnostic> buildErrors;       ///< a build that failed (C++), with located diagnostics
     std::optional<Diagnostic> infra;           ///< the run could not happen (tool missing, browser failed to start)
+    bool complete = true;                      ///< the report reached its own summary; false after a crash, a kill or no output
+    std::string note;                          ///< the end of the raw output of an incomplete report
     bool timedOut = false;
     std::string slowest;                       ///< the test running when time ran out, if known
     std::string rawId;                         ///< content id of the raw output in the run store's bodies
     std::chrono::milliseconds took{};
 
-    [[nodiscard]] int leafCount() const;
+    [[nodiscard]] int leafCount() const;       ///< leaves that ran (passed or failed); skipped and todo tests did not
     [[nodiscard]] int leafFailed() const;
     [[nodiscard]] std::vector<const TestResult*> leaves() const;
 };
 
 /// Parse TAP 13/14 as written by `node --test --test-reporter=tap`, the C++ kit's `tests/helpers/main.cpp` and the Python kit's
 /// `tests/helpers/tap.py`: nesting by indentation, YAML diagnostic blocks (`error`, `expected`, `actual`, `location`, `duration_ms`).
-/// A file-level failure with no subtests and a load-time error message becomes a `loadErrors` entry, not a test.
-[[nodiscard]] RunReport parseTap(std::string_view output);
+/// A file-level failure (node 22+ reports it as a test named after the file, with `exitCode`; the reason is in the `#` comment lines before it)
+/// becomes a `loadErrors` entry, not a test. Locations are made relative to `root`; without it, to the last `tests/` or `src/`.
+[[nodiscard]] RunReport parseTap(std::string_view output, std::string_view root = {});
 [[nodiscard]] std::string toJson(const RunReport&);
 [[nodiscard]] std::expected<RunReport, std::string> runReportFromJson(std::string_view);
 ```
 
-`Diagnostic` lives in `verdict.hpp` (3.3); both headers are L2.
+`failure_class.hpp`, `test_report.hpp` and `verdict.hpp` are all L2.
 
 ### 3.3 `verdict.hpp` (L2 domain): the pure judgement
 
 ```cpp
-/// One located finding a worker can act on.
-struct Diagnostic
-{
-    FailureClass cls = FailureClass::testFailure;
-    std::string file;  int line = 0, column = 0;
-    std::string test;                          ///< the test's name, when the finding is a test
-    std::string message, expected, actual;
-    std::string hint;                          ///< one next step in plain words
-};
-
 enum class Role { developer, tester, coordinator };
 
 /// What the judge reads. Built by kit_gate from files; built by `kit replay` from recorded runs.
 struct GateObservation
 {
+    std::string item;  int attempt = 1;        ///< named in the pass line
     Role role = Role::developer;
-    int minTests = 1;
+    int minTests = 0;                          ///< 0: the item gives none (JudgeRules::defaultMinTests); at least 1 test is always required
     std::vector<Diagnostic> scope;             ///< allowlist and missing-file findings (scopeViolation, formatError)
     std::vector<Diagnostic> precheck;          ///< compileError findings from the runner's precheck
     std::optional<RunReport> run;              ///< absent when scope or precheck failed
@@ -230,6 +240,8 @@ struct Verdict
 
 /// Pure: no clock, no file, no environment. The same observation and rules give the same verdict on every machine.
 [[nodiscard]] Verdict judge(const GateObservation& seen, const JudgeRules& rules);
+/// The failed leaves as sorted `parent > name`: what `Previous::failingTests` holds.
+[[nodiscard]] std::vector<std::string> failingTestNames(const RunReport& report);
 [[nodiscard]] std::string toJson(const Verdict&);
 [[nodiscard]] std::expected<Verdict, std::string> verdictFromJson(std::string_view);
 ```
@@ -354,7 +366,7 @@ registry/kits/<family>/<kind>@<n>/files/<path>     every KitFile, at its workspa
 registry/kits/<family>/<kind>@<n>/roles.json       {"stub": ["index.html", ...]}  (absent: every file is an instrument)
 ```
 
-Long text fields (`brief`, `facts`, `ownScaffoldBrief`) may be given as `"@file:brief.md"`, read from the kit directory; this keeps the
+Long text fields (`brief`, `facts`, `ownScaffoldBrief`) may be given as `"@file:brief.md"`, read from the kit directory (`readKitDir` hands those files to `parseKit`; `writeKitDir` writes the canonical `toJson`, texts inline); this keeps the
 manifest small and the prose editable. The same layout serves the user's kits directory (`<state>/kits/`) and the snapshot
 (`<workflow>/kits/`).
 
@@ -504,19 +516,25 @@ Process files: the stage tool `harness:integrate` becomes `kit:integrate` in all
 | # | Condition | Class | `forWorker` says |
 |---|---|---|---|
 | 1 | `scope` findings | `scopeViolation` / `formatError` | which file is outside the allowlist or missing |
-| 2 | `unacceptedSections` | `unacceptedSection` | "FIRST CAUSE: never accepted: ..." (today's text) |
-| 3 | `run.infra`, or any test with `infra` | outcome `infra`, `toolMissing` / `harnessDefect` | the tool and how to provide it; the worker is not blamed |
-| 4 | `precheck` findings | `compileError` (or `interfaceGap` when a missing name) | file:line and the compiler's words; "fix the syntax first" |
+| 2 | `unacceptedSections` **and** one of rows 4 to 13 refused | `unacceptedSection` | "FIRST CAUSE: never accepted: ..." before that row's text; a gate that passes is not refused |
+| 3 | `run.infra`, a harness-class precheck finding, or any test with `infra`; also no run at all, or an unknown tester rule | outcome `infra`, `toolMissing` / `harnessDefect` | the tool and how to provide it; the worker is not blamed |
+| 4 | `precheck` findings | `compileError` (or `interfaceGap` when a missing name) | file:line and the compiler's words; "fix the first error" |
 | 5 | `run.buildErrors` | `compileError` / `interfaceGap` | located errors; for an interface gap, the names the tests import |
-| 6 | `run.loadErrors` | `formatError` (tester) / `interfaceGap` (developer, missing export) | "tests/x.test.mjs failed while loading: <error>"; never counted as a test |
+| 6 | `run.loadErrors`, or a report that is not `complete` and not `timedOut` | missing export: `interfaceGap` (any role); else `formatError` (tester) / `compileError` (developer, `SyntaxError`) / `testFailure` | "a file failed while loading", file:line, the error; never counted as a test |
 | 7 | `run.timedOut` | `testFailure` | "time ran out in <slowest>: look for a loop or a wait that never ends" |
-| 8 | leaves < `minTests` | `formatError` (tester) / `testFailure` (developer) | "N tests ran, M are required: write M separate `test()` calls; you wrote: <names>" |
-| 9 | tester rule fails (7.3) | `testFailure` | the passing-on-stub tests by name, the rule, and the CONCERN option (today's text) |
-| 10 | developer leaves failed, same failing set as previous, files differ, counts within `sameFailures*` | `sameFailures` | failures, "the same tests fail again: they may be wrong" |
-| 11 | developer, files same as previous, near-pass counts | `stuckNearPass` | failures |
-| 12 | developer, near-pass counts | `nearPass` | failures |
-| 13 | developer, any failure | `testFailure` (or `interfaceGap` by the existing `interfaceGap` text test) | up to 6 failures with expected, actual, file:line |
+| 8 | tests < minimum (leaves, or top-level tests without `countSubtests`) | `formatError` (tester) / `testFailure` (developer), `interfaceGap` when a failure names a missing symbol | "only N test(s) ran, at least M are required", "you wrote: <names>", "write M separate tests" |
+| 9 | tester rule fails (7.3) | `testFailure` | the passing-on-stub tests by name, and the CONCERN option (today's text) |
+| 10 | developer failures that name a missing symbol (the existing `interfaceGap` text test, first) | `interfaceGap` | the names the tests import |
+| 11 | developer leaves failed, same failing set as previous, files differ, counts within `sameFailures*` | `sameFailures` | failures, "the same tests fail again: they may be wrong" |
+| 12 | developer, files same as previous, near-pass counts | `stuckNearPass` | failures |
+| 13 | developer, near-pass counts; then any other failure | `nearPass`; `testFailure` | up to 6 failures with expected, actual, file:line |
 | 14 | otherwise | pass | "GATE PASS: <item> attempt N (T tests, F failing against stubs where expected)" |
+
+Three differences from the order first written here, each keeping what the code does today: a missing name is asked before the near-pass rows
+(today's exit 6 comes before 5, 7 and 3); a missing export sends a tester up a scope too (it cannot add an export to a stub); and an unaccepted
+section only explains a failure. One difference from today: an unaccepted section is the class even when the counts alone would say near pass or
+same failures (today's exits 3, 5 and 7 overrode 8). The headlines ("GATE FAIL: N of M tests failed", "FAIL n - name: ...", "does not compile:
+file", "INTERFACE MISMATCH: ...") stay as today's, because `briefing`, `fork`, `overseer`, the canvas agent and the mends read them.
 
 Coordinators (today's `integrator` persona) follow rows 3 to 13 as developers do, with no scope check. The ratchet (`--ratchet 1`,
 `suite.txt`) stays in `kit_gate` after a pass, as a check of files, not of the judge.
@@ -531,10 +549,11 @@ The worker-facing gate rules (the "Tester gate: ..." and "Developer gate: ..." l
 | Rule | Accepts a tester's suite when |
 |---|---|
 | `share-70` | at least 70 % of leaves fail on the stub (today) |
-| `justified` | at least half fail, and every leaf that passes on the stub has a `passes on stub: <reason>` comment on the line above it (today's switch) |
+| `justified` | `share-70` accepts, or at least half fail and every leaf that passes on the stub has a `passes on stub: <reason>` comment on the line above it (today's switch, unchanged) |
 | `one-fails` | at least one leaf fails; passing leaves are listed as a warning in `gate.txt`, never a refusal |
 
-All rules first require rows 6 and 8 (loads, enough leaves). The environment variable `SUB0SQUAD_TESTER_GATE` is deleted in step 8;
+All rules first require rows 6 and 8 (loads, enough leaves). Skipped and todo tests did not run: they count neither way. Step 1 built `share-70` and
+`justified`; step 8 adds `one-fails` to `judge` and `parseKit` (which refuses it until then). The environment variable `SUB0SQUAD_TESTER_GATE` is deleted in step 8;
 the rule is the kit's, recorded in every verdict.
 
 ### 7.4 Replay and the rule decision
@@ -598,7 +617,8 @@ fault (GW13's pause, when built, replaces the request); **provider** classes do 
   keeps its dead-proxy flags. Python and C++ tests get no guard in this increment (stated in their `cannot`); the OS sandbox is
   increment 3.
 - **Missing tools:** `hostTool` probes once per process; a missing tool is `toolMissing`. The browser helper throws
-  `S0Q-INFRA: no Chrome or Chromium found ...` and `parseTap` marks such a test `infra` (row 3).
+  `S0Q-INFRA: no Chrome or Chromium found ...` and `parseTap` marks such a test `infra` (row 3). Convention: a message that starts
+  `S0Q-INFRA: no ` is `toolMissing`, any other `S0Q-INFRA:` is `harnessDefect`.
 - **Killed jobs:** a gate killed from outside leaves no `result.json` → `gateLost` (harness category). The next gate's sweep removes
   its `.s0q/`.
 
@@ -682,7 +702,8 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
    `net-guard.mjs` file (not yet installed by the old path). Tests: `test_kit_process` (a child that starts a sleeping grandchild is
    ended entirely on timeout, Linux and Windows; output cap; missing tool gives `toolMissing`).
 4. **Runners.** `IRunner`, `runner_node`, `runner_ctest`, `runner_unittest` with probe, precheck, run, deliver; per-test limits; network
-   guard installed by `runner_node`. The old `GateHooks` of the three harnesses call the runners (DRY now; old path still the one in
+   guard installed by `runner_node`. A runner sets `timedOut`, `rawId` and `took` on the parsed report, passes the workspace root to `parseTap`, merges
+   per-file reports, and turns a non-zero exit with no failure into a `loadErrors` entry. The old `GateHooks` of the three harnesses call the runners (DRY now; old path still the one in
    use). Tests: `test_runner_*` on tiny workspaces built from the kits (a pass, a fail with expected/actual, a load error, a hang, a
    non-loopback connect refused, a C++ build error located).
 5. **One gate, plan-3, side by side.** `kit_gate` (`runGate`, `runPrecheck`, `runIntegrate`, `writeReport`, workspace, reuse),

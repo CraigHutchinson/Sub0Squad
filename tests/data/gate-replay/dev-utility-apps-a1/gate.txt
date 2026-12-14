@@ -1,0 +1,4 @@
+GATE FAIL: 1 of 3 tests failed
+FAIL 1 - File Manager renders with expandable folders: 'Clicking a .folder should expand it'
+  the test expected true but the code gave false (utility-apps.test.mjs:25:1)
+

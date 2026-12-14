@@ -1,0 +1,72 @@
+#pragma once
+/// @file test_report.hpp
+/// What a runner saw, and the one TAP parser for every runner (docs/architecture/kit-core.md). Pure: text in, data out.
+
+#include "sub0squad/failure_class.hpp"
+
+#include <chrono>
+#include <expected>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sub0squad {
+
+/// One located finding a worker can act on.
+struct Diagnostic
+{
+    FailureClass cls = FailureClass::testFailure;
+    std::string file;
+    int line = 0, column = 0;
+    std::string test;     ///< the test's name, when the finding is a test
+    std::string message, expected, actual;
+    std::string hint;     ///< one next step in plain words
+};
+
+/// How one test ended.
+enum class TestOutcome { passed, failed, skipped, todo };
+
+/// One test as the runner reported it, leaf or parent.
+struct TestResult
+{
+    std::string name, parent;               ///< parent: "" for a top-level test
+    int number = 0;                         ///< the runner's number among its siblings (`not ok 3 - name`)
+    bool leaf = true;                       ///< no subtests, or a parent that failed of its own (a hook); a suite is never a leaf
+    TestOutcome outcome = TestOutcome::passed;
+    std::string message, expected, actual;  ///< the assertion's own text and values, clipped to 300 / 120 characters (a line diff: 2000)
+    std::string file;                       ///< workspace-relative, from the runner's location
+    int line = 0;
+    std::chrono::milliseconds took{};
+    bool infra = false;                     ///< the failure message starts with "S0Q-INFRA:" (a helper's infrastructure fault)
+};
+
+/// What one run of a runner saw. Plain data: written to and read from `observation.json`, so a judgement can be replayed.
+struct RunReport
+{
+    std::vector<TestResult> tests;          ///< every test, leaves and parents, in report order
+    std::vector<Diagnostic> loadErrors;     ///< a test file that failed before any test ran (import, syntax, top-level throw)
+    std::vector<Diagnostic> buildErrors;    ///< a build that failed (C++), with located diagnostics
+    std::optional<Diagnostic> infra;        ///< the run could not happen (tool missing, browser failed to start)
+    bool complete = true;                   ///< the report reached its own summary; false after a crash, a kill or no output
+    std::string note;                       ///< the end of the raw output of an incomplete report
+    bool timedOut = false;
+    std::string slowest;                    ///< the test running when time ran out, if known
+    std::string rawId;                      ///< content id of the raw output in the run store's bodies
+    std::chrono::milliseconds took{};
+
+    [[nodiscard]] int leafCount() const;    ///< leaf tests that ran (passed or failed); skipped and todo tests did not
+    [[nodiscard]] int leafFailed() const;
+    [[nodiscard]] std::vector<const TestResult*> leaves() const;  ///< every leaf, whatever its outcome
+};
+
+/// Parse TAP 13/14 as written by `node --test --test-reporter=tap`, the C++ kit's `tests/helpers/main.cpp` and the Python kit's
+/// `tests/helpers/tap.py`: nesting by indentation, YAML diagnostic blocks. A test file that fails while loading becomes a `loadErrors`
+/// entry, not a test. Locations are made relative to `root` (the workspace the run used); without it, to the last `tests/` or `src/`.
+/// The caller sets `timedOut`, `rawId` and `took`.
+[[nodiscard]] RunReport parseTap(std::string_view output, std::string_view root = {});
+
+[[nodiscard]] std::string toJson(const RunReport& report);
+[[nodiscard]] std::expected<RunReport, std::string> runReportFromJson(std::string_view text);
+
+}  // namespace sub0squad

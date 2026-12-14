@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: GTA Clone Game
+    # Subtest: loads without errors and renders a 3D city scene
+    not ok 1 - loads without errors and renders a 3D city scene
+      ---
+      duration_ms: 543.256926
+      type: 'test'
+      location: '/ws/tests/gta-game.test.mjs:32:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Canvas should render non-blank 3D scene
+        
+        139 !== 0
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 0
+      actual: 139
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///ws/tests/gta-game.test.mjs:59:14)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async Test.run (node:internal/test_runner/test:1409:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1905:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+      ...
+    # Subtest: canvas animates continuously (game loop running)
+    ok 2 - canvas animates continuously (game loop running)
+      ---
+      duration_ms: 1840.591782
+      type: 'test'
+      ...
+    # Subtest: WASD keys cause car/camera movement detected as motion
+    ok 3 - WASD keys cause car/camera movement detected as motion
+      ---
+      duration_ms: 4232.20108
+      type: 'test'
+      ...
+    # Subtest: maintains framerate above 10fps
+    ok 4 - maintains framerate above 10fps
+      ---
+      duration_ms: 1203.680171
+      type: 'test'
+      ...
+    # Subtest: HUD elements exist (wanted level stars and health bar)
+    ok 5 - HUD elements exist (wanted level stars and health bar)
+      ---
+      duration_ms: 209.112507
+      type: 'test'
+      ...
+    # Subtest: spacebar shooting does not crash the game
+    ok 6 - spacebar shooting does not crash the game
+      ---
+      duration_ms: 1341.092216
+      type: 'test'
+      ...
+    # Subtest: destroy() cleans up canvas and resources
+    ok 7 - destroy() cleans up canvas and resources
+      ---
+      duration_ms: 201.803129
+      type: 'test'
+      ...
+    1..7
+not ok 1 - GTA Clone Game
+  ---
+  duration_ms: 9572.928455
+  type: 'suite'
+  location: '/ws/tests/gta-game.test.mjs:29:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 7
+# suites 1
+# pass 6
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9628.253905

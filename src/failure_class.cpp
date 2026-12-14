@@ -14,7 +14,7 @@ struct FailureClassMeta
     bool circuitBreaker;
 };
 
-constexpr std::array<FailureClassMeta, 18> kFailureTable{{
+constexpr std::array<FailureClassMeta, 21> kFailureTable{{
     {FailureClass::quotaExhausted, "quota_exhausted", FailureCategory::provider, true},
     {FailureClass::rateLimited, "rate_limited", FailureCategory::provider, true},
     {FailureClass::authRequired, "auth_required", FailureCategory::provider, true},
@@ -27,12 +27,15 @@ constexpr std::array<FailureClassMeta, 18> kFailureTable{{
     {FailureClass::interfaceGap, "interface_gap", FailureCategory::task, false},
     {FailureClass::nearPass, "near_pass", FailureCategory::task, false},
     {FailureClass::stuckNearPass, "stuck_near_pass", FailureCategory::task, false},
+    {FailureClass::sameFailures, "same_failures", FailureCategory::task, false},
     {FailureClass::oversize, "oversize", FailureCategory::task, false},
     {FailureClass::formatError, "format_error", FailureCategory::task, false},
     {FailureClass::scopeViolation, "scope_violation", FailureCategory::task, false},
     {FailureClass::unacceptedSection, "unaccepted_section", FailureCategory::task, false},
     {FailureClass::harnessDefect, "harness_defect", FailureCategory::harness, false},
     {FailureClass::workspaceCorrupt, "workspace_corrupt", FailureCategory::harness, false},
+    {FailureClass::toolMissing, "tool_missing", FailureCategory::harness, false},
+    {FailureClass::gateLost, "gate_lost", FailureCategory::harness, false},
 }};
 
 struct LegacyFailureMapping

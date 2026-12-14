@@ -30,12 +30,15 @@ enum class FailureClass
     interfaceGap,
     nearPass,
     stuckNearPass,
+    sameFailures,
     oversize,
     formatError,
     scopeViolation,
     unacceptedSection,
     harnessDefect,
     workspaceCorrupt,
+    toolMissing,
+    gateLost,
 };
 
 /// Maps a failure class to its broad routing axis.
