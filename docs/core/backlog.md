@@ -54,11 +54,7 @@ These packages are called **kits**, and nest: each plan node names its own kit a
 - The same for terminal screens and native windows, through their kits.
 - Review and testing through capture and control: scripted control of a running app, and a dry run that exercises it before anything is judged.
 
-**Planning, implementing and testing interleaved (owner, 2026-12-14; parked for the next major planning session):** that session designs it clean-room, as a big foundation.
-- Seen in the browser-OS runs, "testing paralysis": tests written first held implementations to a narrow, inelegant minimum, instead of edges being found and widened while the code was written.
-- Test becomes iterative, after a plan or a spike: guided by the design, covering what is of real value, not limiting it.
-- The usual shapes are plan, implement, then test what is needed; or test when something depends on the result, such as a refactor or a fix.
-- Planning, implementation and testing run in parallel and iterate at a finer grain. This reopens the tester-first gate, so the kit core's tester rule is only an interim.
+**One iterative workflow at every level (owner, 2026-12-14; next major planning session):** plan, critique and delegate at every depth, with tests arising from the work instead of gating it from the start, and a review that asks what is missing or could be richer: [brief](../sessions/iterative-workflow.md). The kit core's tester rule is only an interim.
 
 ## Vision: the tool box
 
