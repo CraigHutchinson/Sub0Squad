@@ -90,6 +90,12 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `qwen4-35b-064-prefold-pilot.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `prefold` | 3 | 6 / 0 | 2,729 | 2,729 | 1,104 | pass | valid |
 | 2026-12-14 | `qwen4-35b-064-prefold-pilot.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 3 | 0 / 0 | 11,316 | 11,316 | 3,979 | pass | valid |
 
+## Qwen turn-limit sensitivity
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 12 | 12 / 1 | 27,422 | 13,854 | 5,730 | pass | valid |
+
 ## kpi-iter1
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |

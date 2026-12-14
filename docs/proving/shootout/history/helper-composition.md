@@ -135,6 +135,17 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-targeted-text-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 13 | 13 / 3 | 12,888 | 4,184 | 1,271 | FAIL | valid |
 | 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-targeted-text-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | spread | `neutral-control` | 11 | 14 / 0 | 46,489 | 14,489 | 8,079 | FAIL | valid |
 
+## Qwen turn-limit sensitivity
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `qwen4-35b-064-helper-composition-shared-s4-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | shared | `neutral` | 19 | 26 / 6 | 30,529 | 8,257 | 3,771 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s16-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 13 | 25 / 1 | 63,766 | 26,902 | 15,646 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s16-targeted-text-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 14 | 20 / 2 | 16,132 | 3,332 | 2,079 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 20 | 27 / 3 | 45,001 | 18,633 | 10,398 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-targeted-text-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 10 | 19 / 1 | 10,543 | 3,375 | 1,886 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-targeted-text-1-turn12.control` | control |  | qwencloud-api / qwen4-35b-a3b | spread | `neutral-control` | 9 | 12 / 0 | 29,934 | 15,342 | 7,999 | pass | valid |
+
 ## kpi-iter1
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |

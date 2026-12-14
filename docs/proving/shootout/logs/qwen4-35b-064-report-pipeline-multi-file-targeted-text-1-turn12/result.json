@@ -1,0 +1,215 @@
+{
+  "host": "qwen",
+  "canvas": {
+    "checkout": "Sub0Canvas",
+    "revision": "6544b7c",
+    "dirty": false,
+    "exe_sha256": "23472e1349474d23c30842470d346d906e1968aec4ea33951be00a34e6dc4c6c",
+    "stale": false,
+    "newest_source": "lib/src/javascript_provider.cpp",
+    "stale_override": false
+  },
+  "fixture": "507b831686121debd5c3b80f658987403bd2797fdce029cce0f72d7219e1044a",
+  "scenario": "report-pipeline",
+  "layout": "multi-file",
+  "profile": "targeted-text",
+  "date": "2026-12-14",
+  "runner": "a5c6b2d9781852dfed00c9c413cc31f14b705cbaf5080d0e1481eb49f2f5607b",
+  "adapter": "ab9325ceba7953b247af9db3c9b0203fb827156a83c78997f9f00ea95913ece1",
+  "turns": 12,
+  "arms": {
+    "control": {
+      "workers": [
+        {
+          "worker": "normalize",
+          "target": "normalize_records",
+          "calls": [
+            {
+              "name": "read_files",
+              "ok": true,
+              "turn": 1,
+              "result_chars": 2201
+            },
+            {
+              "name": "replace_function",
+              "ok": true,
+              "turn": 2,
+              "result_chars": 0
+            }
+          ],
+          "usage": [
+            {
+              "prompt_tokens": 458,
+              "total_tokens": 492,
+              "completion_tokens": 34,
+              "prompt_tokens_details": {
+                "cached_tokens": 256,
+                "text_tokens": 458
+              },
+              "completion_tokens_details": {}
+            },
+            {
+              "prompt_tokens": 1078,
+              "total_tokens": 1334,
+              "completion_tokens": 256,
+              "prompt_tokens_details": {
+                "cached_tokens": 1024,
+                "text_tokens": 1078
+              },
+              "completion_tokens_details": {}
+            }
+          ],
+          "attempts": 2,
+          "edited": true,
+          "turns": [
+            {
+              "turn": 1,
+              "proposed": 1,
+              "answer_chars": 0
+            },
+            {
+              "turn": 2,
+              "proposed": 1,
+              "answer_chars": 0
+            }
+          ],
+          "stop": "edit"
+        },
+        {
+          "worker": "stats",
+          "target": "compute_stats",
+          "calls": [
+            {
+              "name": "read_files",
+              "ok": true,
+              "turn": 1,
+              "result_chars": 2206
+            },
+            {
+              "name": "read_files",
+              "ok": true,
+              "turn": 2,
+              "result_chars": 212
+            },
+            {
+              "name": "replace_function",
+              "ok": true,
+              "turn": 3,
+              "result_chars": 0
+            }
+          ],
+          "usage": [
+            {
+              "prompt_tokens": 458,
+              "total_tokens": 504,
+              "completion_tokens": 46,
+              "prompt_tokens_details": {
+                "cached_tokens": 256,
+                "text_tokens": 458
+              },
+              "completion_tokens_details": {}
+            },
+            {
+              "prompt_tokens": 1091,
+              "total_tokens": 1132,
+              "completion_tokens": 41,
+              "prompt_tokens_details": {
+                "cached_tokens": 256,
+                "text_tokens": 1091
+              },
+              "completion_tokens_details": {}
+            },
+            {
+              "prompt_tokens": 1196,
+              "total_tokens": 1504,
+              "completion_tokens": 308,
+              "prompt_tokens_details": {
+                "cached_tokens": 1024,
+                "text_tokens": 1196
+              },
+              "completion_tokens_details": {}
+            }
+          ],
+          "attempts": 3,
+          "edited": true,
+          "turns": [
+            {
+              "turn": 1,
+              "proposed": 1,
+              "answer_chars": 52
+            },
+            {
+              "turn": 2,
+              "proposed": 1,
+              "answer_chars": 56
+            },
+            {
+              "turn": 3,
+              "proposed": 1,
+              "answer_chars": 57
+            }
+          ],
+          "stop": "edit"
+        },
+        {
+          "worker": "render",
+          "target": "render_report",
+          "calls": [
+            {
+              "name": "read_files",
+              "ok": true,
+              "turn": 1,
+              "result_chars": 2196
+            },
+            {
+              "name": "replace_function",
+              "ok": true,
+              "turn": 2,
+              "result_chars": 0
+            }
+          ],
+          "usage": [
+            {
+              "prompt_tokens": 458,
+              "total_tokens": 492,
+              "completion_tokens": 34,
+              "prompt_tokens_details": {
+                "cached_tokens": 256,
+                "text_tokens": 458
+              },
+              "completion_tokens_details": {}
+            },
+            {
+              "prompt_tokens": 1076,
+              "total_tokens": 1236,
+              "completion_tokens": 160,
+              "prompt_tokens_details": {
+                "cached_tokens": 1024,
+                "text_tokens": 1076
+              },
+              "completion_tokens_details": {}
+            }
+          ],
+          "attempts": 2,
+          "edited": true,
+          "turns": [
+            {
+              "turn": 1,
+              "proposed": 1,
+              "answer_chars": 0
+            },
+            {
+              "turn": 2,
+              "proposed": 1,
+              "answer_chars": 0
+            }
+          ],
+          "stop": "edit"
+        }
+      ],
+      "seconds": 6.706,
+      "passed": true,
+      "integrity": true
+    }
+  }
+}
