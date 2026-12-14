@@ -1,7 +1,8 @@
 #pragma once
 /// @file engine.hpp
 /// Engine profiles and a blocking OpenAI-compatible chat client (DESIGN.md section 8 (archived: docs/ARCHIVE.md)). An engine is data: where it listens and
-/// what it can do. Two kinds are used today and both speak the same protocol, which is the point of the seam:
+/// what it can do. CLI kinds use an absolute executable path. Server kinds speak HTTP.
+///   - `cli-claude` always leaves the machine. `cli-adapter` declares hosted execution with offmachine=1.
 ///   - `external-server`: already running (for example the Ubuntu `qwen3-6` inference snap on 127.0.0.1:8342);
 ///   - `spawned-server`: started and torn down by the squad as a process job (llama.cpp `llama-server`).
 /// The HTTP client is deliberately tiny (loopback only, Connection: close, no TLS); it sits behind this header so the Boost.Beast
@@ -20,6 +21,8 @@ namespace sub0squad {
 struct EngineProfile
 {
     std::string name;                 ///< e.g. "qwen3-6" or "qwen27-iq1s"
+    /// CLI profiles hold an executable path in endpoint.
+    [[nodiscard]] bool isCli() const { return kind == "cli-adapter" || kind == "cli-claude"; }
     std::string kind = "external-server";
     std::string endpoint;             ///< base URL ending before /chat/completions, e.g. http://127.0.0.1:8342/v1
     std::string model;                ///< model id sent in requests

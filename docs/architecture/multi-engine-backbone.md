@@ -1,13 +1,13 @@
 # Multi-Engine & Ladder Backbone Architecture
 
-**Status:** M0–M3 C++23 core landed (`b32c2fe`, `e7ecfcd`, `4ec7df0`, `295993b`, `637ed5e` + live failover loop); M4 shootout unification, M5 owner-gated live proof, and M6 portal controls remain.
+**Status:** M5 requires owner approval for a specific synthetic run. M6 portal controls remain open.
 **Related:** [project.md](../core/project.md) · [decisions.md](../core/decisions.md) · [components.md](components.md) · [process-design.md](process-design.md) · [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md) · [M0 Groundwork Brief](../sessions/multi-engine-backbone.md).
 
 ---
 
 ## 1. Purpose & Humble Engineering Stance
 
-Sub0Squad's core direction is **"many small minds, one whole solution"** with **local engines as the default** and hosted/frontier models strictly opt-in ([project.md](../core/project.md)). Early prototyping assumed a binary world: one local OpenAI-compatible server (`Basalt` / `llama-server`) and a single notional frontier tier (originally prototyped around Claude, currently `FrontierMode::stub`).
+Sub0Squad's core direction is **"many small minds, one whole solution"** with **local engines as the default** and hosted/frontier models strictly opt-in ([project.md](../core/project.md)). Early prototyping assumed a binary world: one local OpenAI-compatible server (`Basalt` / `llama-server`) and a single notional frontier tier (originally prototyped around Claude, now represented by `OffMachinePolicy::stub`).
 
 Recent multi-agent shootout work ([mcp-shootout.md](../proving/mcp-shootout.md), [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md)) demonstrated two things at once:
 1. **Multi-vendor agentic engines are valuable** (e.g., local models, Claude Code, Codex/ChatGPT, Antigravity/Gemini, Copilot) when paired with Sub0Canvas folded views and deterministic harness gates.
@@ -49,27 +49,20 @@ Before writing production integration code for any external engine (Claude, Code
 
 ---
 
-## 3. Current-State Diagnosis & Why Foundational Change Beats Incremental Patching
+## 3. Original constraints
 
-Inspecting the current codebase reveals four structural couplings that make bolting on multi-vendor support directly onto existing types fragile:
+The original design had four constraints that motivated the shared worker contract.
 
 1. **`EngineProfile` (`include/sub0squad/engine.hpp`, `src/engine.cpp`) conflates four concerns:**
    - Transport (`http://` loopback only — `parseUrl` hard-rejects anything else),
    - Model sampling knobs (Qwen-specific `topK`, `minP`, `presencePenalty`, `reasoningEffort`),
    - Local server slot leasing (`slot`, `kLeaseSlot`, `/slots`),
    - Data-boundary policy (`offMachine`, `leavesMachine()`).
-2. **Binary tier model + bolted-on fallback (`policy.hpp`, `workflow.hpp`, `job_spec.hpp`):**
-   - `FrontierMode { off, stub }` and `tier = "local" | "frontier-stub"` hardcode a two-tier world.
-   - `WorkflowSpec::fallbackEngine` is a single string override checked ad-hoc in `src/workflow.cpp` (`agentJob()`), with no concept of ordered levels, sibling pools, per-role ladders, or quota-driven fallback.
-3. **Unclassified failures (`attempt_failure.hpp`, `policy.cpp`):**
-   - `attempt-N/failure.json` stores free-form `kind` strings (`engine | format | oversize | ...`).
-   - `RulePolicy::decide()` treats engine/provider outages and quota failures the same as code/test failures, either burning task attempts or prematurely climbing into `decompose` / `rearchitect` / `fail`.
-4. **Split execution worlds & shape debt:**
-   - `src/llm_agent.cpp`, `src/canvas_agent.cpp`, and `src/fork.cpp` (~220 KB combined) each own turn loops, store logging, and engine calls directly.
-   - `validation/antigravity_sandbox/` (`shootout_engine.py`, `codex_ledger_shootout.py`, `canvas_prompts.py`) is growing a parallel Python runner stack with POSIX-only `os.killpg` process control.
-   - `src/workflow.cpp` (~74 KB) mixes workflow stage state, engine selection, and job argv construction.
+2. The original single fallback engine could not express sibling pools or role-specific ladders.
+3. Provider outages consumed task attempts because the policy had no separate provider failure class.
+4. The Python shootout runner duplicated process supervision and lacked a shared outcome schema.
 
-**Foundational choice:** Rather than adding `--claude-engine`, `--codex-engine`, and special-case `if` branches across `workflow.cpp`, `policy.cpp`, and `llm_agent.cpp`, we introduce **one clean backbone** with clear module boundaries in L2 (`domain`), L4 (`agents`), and L5 (`orchestration`), and **delete** the superseded single-fallback and binary-tier scaffolding once replaced (standing rule: **No legacy**).
+The manager now chooses from per-role ladders. The reference stub stays local. CLI adapters use the same attempt directories and gates as completion workers. Shootout workers run through `cli-agent --supervise` with Sub0Platform managing the process group. The scenario runner retains the native output streams and validates the deliverable independently of the worker exit status.
 
 ---
 
@@ -274,13 +267,12 @@ Each milestone is independently testable, lands with **tests seen failing first*
 - **Proof:** `test_engine_spec`, `test_failure_class`, `test_engine_ladder`, `test_engine_health` passing in `smoke` tier; `layering` and `link_domain` clean.
 
 ### Milestone M2 — Two-Axis Router & Off-Machine Safety Gate (L2 `policy` + L5 `daemon`)
-- **Goal:** Replace binary `FrontierMode` + `fallbackEngine` with the two-axis router and enforce `OffMachinePolicy` at daemon admission.
+- **Goal:** Replace the binary tier and single fallback with the two-axis router and enforce `OffMachinePolicy` at daemon admission.
 - **Building Blocks:**
   1. Refactor `RulePolicy::decide()` and `WorkflowStore` to route across `LadderSpec` + `EngineHealthStore`:
      - Provider faults hop horizontally to sibling engines without spending task attempts; all-exhausted pauses cleanly (GW13).
      - Task faults follow the existing self-healing ladder and climb vertically when permitted.
   2. Add `engine.fault` / `engine.recovered` journal records and daemon admission checks for `OffMachinePolicy` (`off` | `stub` | `owner_approved_run`).
-  3. **Simplification / Cleanup (No Legacy):** Delete `WorkflowSpec::fallbackEngine` and binary `FrontierMode` scaffolding once golden tests migrate to `LadderSpec` + `OffMachinePolicy`.
 - **Proof:** Deterministic fault-injection CTest suite (`test_ladder_failover`):
   - Quota exhaustion on Engine A → automatic horizontal failover to Engine B → passes gate with 0 wasted task attempts.
   - All engines in rung rate-limited → workflow pauses cleanly and resumes when cooldown expires.
@@ -327,4 +319,3 @@ Per [status.md](../core/status.md#5-standing-rules), the following decisions req
 1. **Architecture Review Gate:** Treat this design as provisional until reviewed by an Opus-class agent and approved by the owner.
 2. **Backbone & Adapter Implementation Language *(Settled by owner, 2026-12-13)*:** Prefer **C++23** for the performance backbone and viable native CLI adapters (`NativeCliBackend` using `Sub0Platform` + `simdjson` + in-process `sub0canvas::`), keeping the `engine-adapter-1` subprocess seam only for M0 prototyping, shootout unification, and third-party extensibility, with a promotion path to native C++23 once a vendor CLI stabilizes.
 3. **Live Off-Machine Opt-In (Stop-and-Ask):** No live cloud/frontier calls will be enabled or executed in M0–M4. Enabling M5 requires explicit owner approval for that specific run and synthetic fixture.
-4. **Priority Relative to Active Backlog:** Confirm whether M0–M2 should run before or in parallel with the remaining Canvas Backbone / Many-Writers / Unified Workflow U0–U2 items in [backlog.md](../core/backlog.md). *(Recommended: Run M0 feasibility probes first—cheap, high-signal, de-risks everything before committing to M1/M2 C++ refactors.)*

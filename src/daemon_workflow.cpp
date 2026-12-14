@@ -183,7 +183,6 @@ void Daemon::Impl::advanceWorkflows()
     inAdvance = true;
     WorkflowSettings settings;
     settings.exe = opts.exe.string();
-    settings.frontier = opts.frontier;
     settings.offMachine = opts.offMachine;
     settings.engineHealth = &engineHealth;
     settings.nowSec = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -253,7 +252,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         mw.beginObject().kv("schema", "run-manifest-1").kv("workflow", id).kv("build", buildId())
             .kv("createdAtMs", static_cast<std::int64_t>(nowMs)).kv("task", spec->task)
             .kv("agent", spec->agent).kv("executor", spec->executor).kv("process", spec->process.name)
-            .kv("frontier", opts.frontier == FrontierMode::off ? "off" : "stub")
+            .kv("frontier", toString(opts.offMachine.policy))
             .key("switches").beginObject();
         for (const auto& [k, val] : currentSquadSwitches()) mw.kv(k, val);
         mw.endObject().key("engines").beginArray();
@@ -278,7 +277,6 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         mw.endArray().key("route").beginObject();
         for (const auto& [persona, eng] : spec->route) mw.kv(persona, eng);
         mw.endObject();
-        if (!spec->fallbackEngine.empty()) mw.kv("fallbackEngine", spec->fallbackEngine);
         mw.kv("offMachinePolicy", toString(opts.offMachine.policy));
         if (spec->ladder) mw.kvRaw("ladder", spec->ladder->toJson());
         mw.endObject();

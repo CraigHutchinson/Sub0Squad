@@ -306,7 +306,7 @@ std::expected<std::unique_ptr<Daemon>, std::string> Daemon::create(DaemonOptions
         json::Writer w;
         w.beginObject().kv("schema", "run-info-1").kv("build", buildId()).kv("pid", sub0platform::currentProcess()).kv("exe", impl->opts.exe.string())
             .kv("startedAt", duration<double>(system_clock::now().time_since_epoch()).count()).kv("maxJobs", impl->opts.maxJobs).kv("memShedMiB", impl->opts.memShedMiB)
-            .kv("frontier", impl->opts.frontier == FrontierMode::off ? "off" : "stub").key("switches").beginObject();
+            .kv("frontier", toString(impl->opts.offMachine.policy)).key("switches").beginObject();
         // The run's switches, so two runs can be compared (traceability T8). Only the squad's own names: the rest of the environment is not recorded.
         for (const auto& [k, val] : currentSquadSwitches()) w.kv(k, val);
         w.endObject().endObject();

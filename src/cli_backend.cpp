@@ -554,6 +554,42 @@ WorkerOutcome parseCodexJsonl(std::string_view jsonl, std::string_view model, in
 
 int runCliAgent(const std::vector<std::string>& args)
 {
+    // Preserve native event streams for scenario-specific replay. The command follows -- verbatim.
+    if (!args.empty() && args.front() == "--supervise") {
+        if (args.size() < 7 || args[5] != "--") return 64;
+        const auto limit = std::chrono::milliseconds{std::max(1, std::atoi(args[1].c_str()))};
+        sub0platform::ProcessSpec spec;
+        spec.argv.assign(args.begin() + 6, args.end());
+        spec.stdoutTo = sub0platform::ToFile{args[2]};
+        spec.stderrTo = sub0platform::ToFile{args[3]};
+        spec.newSession = true;
+        WorkerOutcome result;
+        result.identity.vendor = "process";
+        result.identity.model = "unspecified";
+        result.identity.adapterVersion = "1";
+        const auto start = std::chrono::steady_clock::now();
+        auto child = sub0platform::spawn(spec);
+        int code = 127;
+        if (!child) {
+            result.failureClass = FailureClass::adapterMissing;
+            result.errorDetail = child.error().message;
+        } else {
+            auto status = child->wait(limit);
+            if (!status) {
+                child->kill();
+                status = child->wait();
+                result.failureClass = FailureClass::engineTimeout;
+            } else if (status->shellCode() != 0) result.failureClass = FailureClass::engineUnavailable;
+            code = status->shellCode();
+            result.ok = !result.failureClass;
+        }
+        result.usage.wallMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+        if (!args[4].empty() && child && result.failureClass != FailureClass::engineTimeout)
+            result = parseCodexJsonl(sub0platform::readFileText(args[2]), args[4], code, *result.usage.wallMs);
+        const auto line = result.toJson() + "\n";
+        std::fwrite(line.data(), 1, line.size(), stdout);
+        return code;
+    }
     std::string backendKind = "adapter";
     std::vector<std::string> adapterCmd;
     std::string claudeExe = "claude";
@@ -568,6 +604,7 @@ int runCliAgent(const std::vector<std::string>& args)
     std::string model;
     std::string prompt;
     std::string promptFile;
+    std::vector<std::string> allowed;
     int timeoutSec = 300;
 
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -590,6 +627,7 @@ int runCliAgent(const std::vector<std::string>& args)
         else if (flag == "--artifacts") { if (!need(artifacts)) return 64; }
         else if (flag == "--model") { if (!need(model)) return 64; }
         else if (flag == "--prompt") { if (!need(prompt)) return 64; }
+        else if (flag == "--allow-write") { if (!need(allowed.emplace_back())) return 64; }
         else if (flag == "--prompt-file") { if (!need(promptFile)) return 64; }
         else if (flag == "--timeout") { std::string v; if (!need(v)) return 64; timeoutSec = std::max(1, std::atoi(v.c_str())); }
         else {
@@ -629,7 +667,12 @@ int runCliAgent(const std::vector<std::string>& args)
                                     ? (fs::path{workflowDir} / "items" / item / ("attempt-" + std::to_string(attempt)))
                                     : fs::path{};
     if (artifacts.empty() && !attemptDir.empty()) artifacts = attemptDir.string();
-    if (workspace.empty() && !workflowDir.empty()) workspace = (fs::path{workflowDir} / "project").string();
+    if (workspace.empty() && !attemptDir.empty()) {
+        workspace = (attemptDir / "out").string();
+        std::error_code ec;
+        fs::create_directories(workspace, ec);
+        if (ec) return 1;
+    }
     if (workspace.empty() || artifacts.empty()) {
         std::fputs("cli-agent: --workspace/--artifacts (or --workflow-dir + --item) are required\n", stderr);
         return 64;
@@ -639,6 +682,7 @@ int runCliAgent(const std::vector<std::string>& args)
     task.workspaceDir = workspace;
     task.artifactsDir = artifacts;
     task.promptText = prompt;
+    task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;
 

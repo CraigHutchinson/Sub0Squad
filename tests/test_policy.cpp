@@ -33,7 +33,7 @@ int main()
         CHECK(policy.decide(c).action == Action::decompose);
     }
     { RulePolicy policy; // Row 44: only a developer's item is ever divided. A tester that fails goes retry, then the card is rewritten, then escalation or fail.
-        DecisionContext c; c.persona = "tester"; c.localAttempts = 2; c.maxLocalAttempts = 2; c.totalAttempts = 2; c.splittable = true; c.frontier = FrontierMode::off;
+        DecisionContext c; c.persona = "tester"; c.localAttempts = 2; c.maxLocalAttempts = 2; c.totalAttempts = 2; c.splittable = true; c.frontier = OffMachinePolicy::off;
         CHECK(policy.decide(c).action == Action::rearchitect);
         c.oversize = true;
         CHECK(policy.decide(c).action == Action::rearchitect);

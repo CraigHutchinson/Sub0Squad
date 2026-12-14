@@ -26,7 +26,7 @@ struct Sim
     JobStore jobs;
     WorkflowStore wfs;
     std::uint64_t seq = 0;
-    WorkflowSettings settings{"/bin/sub0squad", FrontierMode::stub, {}, nullptr, 0.0};
+    WorkflowSettings settings{.exe = "/bin/sub0squad"};
     RulePolicy policy;
     ClarifyPlan questions;   ///< what the planning job "wrote" (questions.json), for a process with a stage that accepts a brief
 
@@ -101,10 +101,10 @@ inline Plan simPlan(std::vector<WorkItem> items)
 inline Plan makePlan() { return simPlan({{"a", "A", "goal a", {"src/calc.js"}, {}, 1}, {"b", "B", "goal b", {"src/ui.js"}, {"a"}, 2}, {"c", "C", "goal c", {"style.css"}, {}, 1}}); }
 inline Plan onePlan() { return simPlan({{"a", "A", "g", {"src/calc.js"}, {}, 1}}); }
 
-inline Sim startSim(int maxLocal = 2, FrontierMode fm = FrontierMode::stub, bool ask = false, const Process& process = standardProcess(), bool llm = false)
+inline Sim startSim(int maxLocal = 2, OffMachinePolicy fm = OffMachinePolicy::stub, bool ask = false, const Process& process = standardProcess(), bool llm = false)
 {
     Sim s;
-    s.settings.frontier = fm;
+    s.settings.offMachine.policy = fm;
     WorkflowSpec spec;
     spec.task = "t";
     spec.sandboxDir = "/sb";

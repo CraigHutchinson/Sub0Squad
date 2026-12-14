@@ -11,6 +11,9 @@
 
 namespace sub0squad::cli {
 
+/// Resolve a named engine profile or pass through an inline specification.
+[[nodiscard]] std::string resolveEngineArg(const std::string& text, const std::filesystem::path& stateDir, std::string& error);
+
 /// The usage text printed for an unknown or incomplete command.
 extern const char* const kUsage;
 

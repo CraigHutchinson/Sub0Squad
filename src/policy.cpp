@@ -20,7 +20,7 @@ std::string toJson(const DecisionContext& c, const Decision& d)
     for (const auto& r : d.reasons) w.str(r);
     w.endArray().key("inputs").beginObject().kv("workflow", c.workflow).kv("item", c.item).kv("attempt", c.attempt)
         .kv("localAttempts", c.localAttempts).kv("frontierAttempts", c.frontierAttempts).kv("failedRole", c.failedRole)
-        .kv("failure", c.failure).kv("complexity", c.complexity).kv("frontier", c.frontier == FrontierMode::stub ? "stub" : "off")
+        .kv("failure", c.failure).kv("complexity", c.complexity).kv("frontier", toString(c.frontier))
         .kv("maxLocalAttempts", c.maxLocalAttempts).kv("maxFrontierAttempts", c.maxFrontierAttempts).kv("depth", c.depth).kv("totalAttempts", c.totalAttempts)
         .kv("persona", c.persona).kvBool("divideBySections", c.divideBySections).kvBool("sectionsTried", c.sectionsTried).kvBool("splittable", c.splittable).kvBool("hasTesterDep", c.hasTesterDep).kvBool("decomposeTried", c.decomposeTried).kvBool("reviseTried", c.reviseTried)
         .kvBool("rearchitectTried", c.rearchitectTried);
@@ -189,14 +189,14 @@ Decision RulePolicy::decide(const DecisionContext& c) const
         d.reasons.push_back("a dedicated job rewrites the work card, shorter and focused on the failures");
         return d;
     }
-    if (c.frontier != FrontierMode::off && c.frontierAttempts < c.maxFrontierAttempts && c.frontierHasReference && c.allowEscalate) {
+    if (c.frontier == OffMachinePolicy::stub && c.frontierAttempts < c.maxFrontierAttempts && c.frontierHasReference && c.allowEscalate) {
         d.action = Action::escalate;
         d.tier = "frontier-stub";
         d.reasons.push_back("every local rung was tried: escalate once to the frontier tier (stub: nothing leaves the machine)");
         return d;
     }
     d.action = Action::fail;
-    d.reasons.push_back(c.frontier == FrontierMode::off ? "frontier mode is off: no escalation allowed" : !c.allowEscalate ? "this process has no escalation rung" : !c.frontierHasReference ? "the frontier stub has no reference for this item, so escalating would only repeat the failure" : "frontier attempts exhausted");
+    d.reasons.push_back(c.frontier == OffMachinePolicy::off ? "frontier mode is off: no escalation allowed" : !c.allowEscalate ? "this process has no escalation rung" : !c.frontierHasReference ? "the frontier stub has no reference for this item, so escalating would only repeat the failure" : "frontier attempts exhausted");
     return d;
 }
 

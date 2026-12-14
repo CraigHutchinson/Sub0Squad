@@ -23,7 +23,7 @@ const char* toString(WorkflowState s)
 std::string WorkflowSpec::toJson() const
 {
     json::Writer w;
-    w.beginObject().kv("task", task).kv("taskText", taskText).kv("triage", triage).kv("sandbox", sandboxDir).kv("maxLocalAttempts", maxLocalAttempts).kv("agent", agent).kv("treatment", treatment).kv("executor", executor).kvRaw("process", process.toJson()).kv("repairTurns", repairTurns).kv("sizeBudget", sizeBudget).kv("maxTokens", maxTokens).kvBool("ask", ask).kv("fallbackEngine", fallbackEngine).key("inject").beginArray();
+    w.beginObject().kv("task", task).kv("taskText", taskText).kv("triage", triage).kv("sandbox", sandboxDir).kv("maxLocalAttempts", maxLocalAttempts).kv("agent", agent).kv("treatment", treatment).kv("executor", executor).kvRaw("process", process.toJson()).kv("repairTurns", repairTurns).kv("sizeBudget", sizeBudget).kv("maxTokens", maxTokens).kvBool("ask", ask).key("inject").beginArray();
     for (const auto& i : inject) w.str(i);
     w.endArray().key("engines").beginArray();
     for (const auto& e : engines) w.str(e);
@@ -71,7 +71,6 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 else if (k == "ask") s.ask = v.get_bool();
                 else if (k == "defaults") s.defaults = v.get_bool();
                 else if (k == "maxTokensGiven") s.maxTokensGiven = v.get_bool();
-                else if (k == "fallbackEngine") s.fallbackEngine = json::toString(v);
                 else if (k == "dataClass") s.dataClass = json::toString(v);
                 else if (k == "ladder") {
                     std::string_view r = v.raw_json();
@@ -93,7 +92,6 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
     std::set<std::string> names;
     for (const auto& e : s.engines) { auto p = EngineProfile::parse(e); if (!p) return std::unexpected("engine '" + e + "': " + p.error()); names.insert(p->name); }
     if (s.agent == "llm" && s.engines.empty()) return std::unexpected("agent llm needs at least one --engine");
-    if (!s.fallbackEngine.empty() && !names.count(s.fallbackEngine)) return std::unexpected("fallback engine '" + s.fallbackEngine + "' names an unknown engine");
     if (s.ladder.has_value() && !s.engines.empty()) {
         for (const auto& [role, rungs] : s.ladder->roles) {
             for (const auto& rung : rungs) {
@@ -440,11 +438,15 @@ const RequestRecord* escalationFor(const WorkflowRecord& wf, const std::string& 
 // The manager's strategies, tried in order when an item's ladder is spent, before anything reaches the owner: think (reasoning on, a bigger
 // budget), then a stronger local engine when one is configured. The owner decides intent and permissions, never how to solve a task.
 const Stage& itemsStageOf(const WorkflowRecord& wf);
-std::vector<std::string> strategyOrder(const WorkflowRecord& wf)
+std::vector<std::string> strategyOrder(const WorkflowRecord& wf, const std::string& persona)
 {
     if (!itemsStageOf(wf).leaf.allowStrategies) return {};   // the process turns the manager's strategies off (tier 0)
     std::vector<std::string> o{"think"};
-    if (!wf.spec.fallbackEngine.empty()) o.push_back("engine");
+    if (wf.spec.ladder) {
+        const auto* rungs = wf.spec.ladder->rungsFor(persona);
+        if (!rungs) rungs = wf.spec.ladder->rungsFor("default");
+        if (rungs && rungs->size() > 1) o.push_back("engine");
+    }
     return o;
 }
 int strategiesUsed(const WorkflowRecord& wf, const std::string& item)
@@ -633,16 +635,22 @@ std::optional<FailureClass> attemptFailureClass(const std::filesystem::path& att
     return classifyLegacyFailureKind(kind);
 }
 
-JobSpec agentJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier)
+std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier)
 {
     std::optional<EngineProfile> engine;
     if (wf.spec.ladder.has_value()) {
         engine = wf.spec.resolveEngine(it.persona, st.engineHealth, st.offMachine, st.nowSec);
+        if (hasStrategy(wf, it.id, "engine")) {
+            auto promoted = wf.spec;
+            for (auto& [role, rungs] : promoted.ladder->roles)
+                if (!rungs.empty()) rungs.erase(rungs.begin());
+            if (auto next = promoted.resolveEngine(it.persona, st.engineHealth, st.offMachine, st.nowSec)) engine = next;
+        }
     } else {
         engine = wf.spec.engineFor(it.persona);
-        if (!wf.spec.fallbackEngine.empty() && hasStrategy(wf, it.id, "engine"))   // the manager moved this item to the stronger engine
-            for (const auto& e : wf.spec.engines) if (auto p = EngineProfile::parse(e); p && p->name == wf.spec.fallbackEngine) engine = *p;
     }
+    if (wf.spec.agent == "llm" && !engine)
+        return std::unexpected("no healthy authorized engine for " + it.persona + " on item " + it.id);
     const bool llm = wf.spec.agent == "llm" && engine.has_value();
     const LeafParams& leaf = itemsStageOf(wf).leaf;
     JobSpec s = baseJob(wf, st, "agent", llm ? "llm-agent" : "mock-agent", tier, llm && tier == "local" ? leaf.agentWallLlmSeconds : leaf.agentWallOtherSeconds);
@@ -656,6 +664,19 @@ JobSpec agentJob(const WorkflowRecord& wf, const WorkflowSettings& st, const Wor
         s.argv = {st.exe, "mend-apply", "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt), "--action", mend->action, "--file", mend->file,
                   "--line", std::to_string(mend->line), "--column", std::to_string(mend->column), "--symbol", mend->symbol};
         s.wallSeconds = leaf.agentWallOtherSeconds;
+        return s;
+    }
+    if (llm && engine->isCli()) {
+        const bool claude = engine->kind == "cli-claude";
+        s.tool = "cli-agent";
+        s.leaseResource = "engine:" + engine->name;
+        s.leaseCap = engine->maxConcurrent;
+        std::string prompt = it.title + "\n" + it.goal + "\nEditable files:";
+        for (const auto& file : it.files) prompt += "\n" + file;
+        s.argv = {st.exe, s.tool, "--backend", claude ? "claude" : "adapter", claude ? "--claude-exe" : "--adapter-cmd",
+                  engine->endpoint, "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt),
+                  "--model", engine->model, "--prompt", prompt};
+        for (const auto& file : it.files) s.argv.insert(s.argv.end(), {"--allow-write", file});
         return s;
     }
     if (llm) { s.leaseResource = wf.spec.ladder.has_value() ? ("engine:" + engine->name) : engine->endpoint; s.leaseCap = std::max(1, engine->maxConcurrent); }
@@ -710,6 +731,13 @@ JobSpec architectJob(const WorkflowRecord& wf, const WorkflowSettings& st, const
 
 WorkflowAction start(JobSpec spec) { WorkflowAction a; a.kind = WorkflowAction::Kind::startJob; a.job = std::move(spec); return a; }
 WorkflowAction finish(WorkflowState s, std::string note) { WorkflowAction a; a.kind = WorkflowAction::Kind::finish; a.finalState = s; a.note = std::move(note); return a; }
+/// Fail closed when a role has no eligible engine. A mock result would hide a routing failure.
+WorkflowAction start(std::expected<JobSpec, std::string> job)
+{
+    if (!job) return finish(WorkflowState::failed, job.error());
+    return start(std::move(*job));
+}
+
 
 }  // namespace
 
@@ -1031,7 +1059,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             ctx.failedRole = role == "agent" ? (latest->state != JobState::succeeded ? "agent" : "gate") : role;
             ctx.failure = std::string{toString(latest->state)} + (latest->note.empty() ? "" : ": " + latest->note);
             ctx.complexity = v.item->complexity;
-            ctx.frontier = st.frontier;
+            ctx.frontier = st.offMachine.policy;
             ctx.maxLocalAttempts = wf.spec.maxLocalAttempts;
             ctx.depth = static_cast<int>(std::count(v.item->id.begin(), v.item->id.end(), '.'));
             ctx.totalAttempts = n - mended - v.answersGiven - v.answerJobs - failovers;
@@ -1082,7 +1110,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             if (tester && role == "agent" && itemsStageOf(wf).leaf.allowRequests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
             Decision dec = policy.decide(ctx);
             const bool restore = dec.action == Action::fail && v.restorable;  // fall back to the accepted version from before the dispute
-            const auto order = strategyOrder(wf);
+            const auto order = strategyOrder(wf, v.item->persona);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
             const bool thinkFirst = dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy
             const bool strategy = thinkFirst || (dec.action == Action::fail && !restore && usedStrategies < static_cast<int>(order.size()));  // the manager acts before anyone is asked

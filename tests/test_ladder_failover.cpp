@@ -215,7 +215,7 @@ int main()
 
             WorkflowSettings st;
             st.exe = "/bin/sub0squad";
-            st.frontier = FrontierMode::off;
+            st.offMachine.policy = OffMachinePolicy::off;
             st.engineHealth = &health;
             st.nowSec = 1002.0;
 

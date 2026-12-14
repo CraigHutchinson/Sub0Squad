@@ -69,7 +69,7 @@ int main()
     }
     { // the ladder for a small item (one file, complexity 1, no tester): retry, rearchitect (a dedicated job), then escalate once
         SCENARIO("ladder-small-item");
-        Sim s = startSim(2, FrontierMode::stub);
+        Sim s = startSim(2, OffMachinePolicy::stub);
         s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
         auto ids = s.run(s.step());                                              // agent a attempt 1 local
         s.finishJob(ids[0], JobState::succeeded);
@@ -130,7 +130,7 @@ int main()
     }
     { // frontier off: the ladder still runs locally, then fails; no frontier job is ever created
         SCENARIO("frontier-off");
-        Sim s = startSim(2, FrontierMode::off);
+        Sim s = startSim(2, OffMachinePolicy::off);
         s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
         bool sawFrontier = false, sawFail = false;
         for (int guard = 0; guard < 12 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
@@ -158,7 +158,7 @@ int main()
             WorkItem w; w.id = id; w.title = id; w.goal = "g"; w.persona = persona; w.files = {file}; w.deps = std::move(deps); w.gate = gate("tests/f.test.mjs", stub);
             return w;
         };
-        Sim s = startSim(2, FrontierMode::stub);
+        Sim s = startSim(2, OffMachinePolicy::stub);
         s.feed("workflowPlanned", wfbody::planned("w-000001", base));
         s.fragment.task = "frag";
         s.fragment.harness = "web-static";
@@ -190,7 +190,7 @@ int main()
         acts = s.step();                                                         // the first part starts at once
         CHECK(acts.size() == 1 && acts[0].job.item == "a.tf" && acts[0].job.role == "agent" && acts[0].job.attempt == 1);
         // an invalid division is rejected, counts as a failed attempt, and the ladder moves on: send back to the producer
-        Sim r = startSim(2, FrontierMode::stub);
+        Sim r = startSim(2, OffMachinePolicy::stub);
         r.feed("workflowPlanned", wfbody::planned("w-000001", base));
         r.fragment.task = "frag";
         r.fragment.harness = "web-static";
@@ -230,7 +230,7 @@ int main()
     }
     { // GW26 (10): cancelled while the integrator runs, the status says integration HAD started (a stage whose job exists is active, not waiting).
         SCENARIO("cancel-during-integration");
-        Sim s = startSim(2, FrontierMode::off, false);
+        Sim s = startSim(2, OffMachinePolicy::off, false);
         s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
         for (int guard = 0; guard < 20; ++guard) {
             const auto acts = s.step();
@@ -248,7 +248,7 @@ int main()
     { // Row 45 through the engine: on the C++ platform a spent developer item gets a `sections` decision and its next attempt IS the fork executor.
         SCENARIO("sections-on-cpp");
         Sim s;
-        s.settings.frontier = FrontierMode::off;
+        s.settings.offMachine.policy = OffMachinePolicy::off;
         WorkflowSpec spec;
         spec.task = "t"; spec.sandboxDir = "/sb"; spec.maxLocalAttempts = 1; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"};
         s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
@@ -346,7 +346,7 @@ int main()
     { // Governance on: an item the ladder cannot finish is deferred to the owner (a blocking request), not failed; the owner decides.
         SCENARIO("governance-defer");
         for (const char* resolution : {"retry", "stop"}) {
-            Sim s = startSim(2, FrontierMode::off, true);
+            Sim s = startSim(2, OffMachinePolicy::off, true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             bool deferred = false, raised = false;
             for (int guard = 0; guard < 14 && !raised; ++guard) {
@@ -382,7 +382,7 @@ int main()
         const auto ok = Outcome{JobState::succeeded, ""};
         {   // gate exit 3 (at least 10 tests, at most 15 % failing): repaired by extra local attempts, never divided
             SCENARIO("near-pass-repairs");
-            Sim s = startSim(1, FrontierMode::off);
+            Sim s = startSim(1, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt < 3 ? Outcome{JobState::failed, "{\"code\":3}"} : ok; });
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
@@ -394,7 +394,7 @@ int main()
             CHECK(process.set("build.leaf.allow.nearPassRepair", "false").has_value());
             CHECK(process.set("build.leaf.allow.rearchitect", "false").has_value());
             CHECK(process.set("build.leaf.allow.strategies", "false").has_value());
-            Sim s = startSim(1, FrontierMode::off, false, process);
+            Sim s = startSim(1, OffMachinePolicy::off, false, process);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             const auto next = [&] { return advance(*s.wfs.find("w-000001"), s.jobs, s.settings, s.policy); };
             const auto agents = s.run(next());
@@ -416,7 +416,7 @@ int main()
             WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs", true);
             WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs", false);
             p.items = {t, a};
-            Sim s = startSim(2, FrontierMode::off);
+            Sim s = startSim(2, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", p));
             drive(s, [&](const JobRecord& j) {
                 if (j.spec.role != "gate" || j.spec.item != "a") return ok;
@@ -432,7 +432,7 @@ int main()
         {   // gate exit 8 (a fork attempt left a section unaccepted: the first cause, row 75): a retry, then `think` when the next attempt ends the
             // same way, then the item passes; no mend, no whole-file rung
             SCENARIO("unaccepted-section-is-first-cause");
-            Sim s = startSim(2, FrontierMode::off);
+            Sim s = startSim(2, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt <= 2 ? Outcome{JobState::failed, "{\"code\":8,\"result\":{\"mend\":{\"name\":\"unused-entity\",\"action\":\"silence-unused\",\"requires\":\"location\",\"symbol\":\"hasExp\",\"file\":\"src/calc.js\",\"line\":3,\"column\":4,\"error\":\"e\",\"maxPerItem\":2}}}"} : ok; });
             const WorkflowRecord& wf = *s.wfs.find("w-000001");
@@ -450,7 +450,7 @@ int main()
                 WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs", true);
                 WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs", false);
                 p.items = {t, a};
-                Sim s = startSim(2, FrontierMode::off);
+                Sim s = startSim(2, OffMachinePolicy::off);
                 s.feed("workflowPlanned", wfbody::planned("w-000001", p));
                 const std::string exit = testsFailed ? "{\"code\":1,\"result\":{\"testsRan\":true,\"tests\":10,\"failed\":4}}" : "{\"code\":1,\"result\":{\"testsRan\":false}}";
                 drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.item == "a" ? Outcome{JobState::failed, exit} : ok; });
@@ -469,7 +469,7 @@ int main()
             WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs", true);
             WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs", false);
             p.items = {t, a};
-            Sim s = startSim(2, FrontierMode::off);
+            Sim s = startSim(2, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", p));
             drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.item == "a" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":5}"} : ok; });
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
@@ -485,7 +485,7 @@ int main()
             p.items = {t, a};
             Process withRequests = standardProcess();
             for (Stage& st : withRequests.stages) if (st.kind == StageKind::items) st.leaf.allowRequests = true;
-            Sim s = startSim(2, FrontierMode::off, false, withRequests);
+            Sim s = startSim(2, OffMachinePolicy::off, false, withRequests);
             s.feed("workflowPlanned", wfbody::planned("w-000001", p));
             const std::string concern = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":{\"concerns\":[{\"kind\":\"wrong\",\"text\":\"tests/e.test.mjs builds a RegExp that throws\"}]}}";
             drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.item == "a" && j.spec.attempt == 1 ? Outcome{JobState::failed, concern} : ok; });
@@ -505,7 +505,7 @@ int main()
                 WorkItem w; w.id = id; w.title = id; w.goal = "g"; w.persona = persona; w.files = {file}; w.deps = std::move(deps); w.gate = gate("tests/f.test.mjs", stub);
                 return w;
             };
-            Sim s = startSim(2, FrontierMode::off);
+            Sim s = startSim(2, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", base));
             s.fragment.task = "frag";
             s.fragment.harness = "web-static";
@@ -518,7 +518,7 @@ int main()
         {   // GW5: an engine failure mid-ladder (the agent exits 2: "engine call failed", a 502 or a dropped connection). Today it is an ordinary failed attempt: the ladder retries
             // and spends an attempt on it. A pause-and-resume for engine trouble (the I class, GW13) would change this: then the attempt count must not grow. Pinned as it is.
             SCENARIO("engine-failure-mid-ladder");
-            Sim s = startSim(2, FrontierMode::off);
+            Sim s = startSim(2, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":2}"} : ok; });
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
@@ -527,7 +527,7 @@ int main()
         }
         {   // gate exit 6 (an interface gap): the next scope up at once, the card is rewritten, then the attempt passes
             SCENARIO("interface-gap-rearchitects");
-            Sim s = startSim(2, FrontierMode::off);
+            Sim s = startSim(2, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":6}"} : ok; });
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
@@ -543,7 +543,7 @@ int main()
         WorkItem a; a.id = "a"; a.title = "A"; a.goal = "g"; a.files = {"src/calc.js"}; a.gate.kind = "node-test"; a.gate.tests = {"tests/eval.test.mjs"};
         WorkItem c; c.id = "c"; c.title = "C"; c.goal = "g"; c.files = {"style.css"}; c.gate = a.gate;
         p.items = {a, c};
-        Sim s = startSim(1, FrontierMode::off);
+        Sim s = startSim(1, OffMachinePolicy::off);
         s.feed("workflowPlanned", wfbody::planned("w-000001", p));
         for (int guard = 0; guard < 80 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
             const auto acts = s.step();
@@ -613,11 +613,18 @@ int main()
       // only then does the item fail (or, with --ask, go to the owner). The stronger engine is what the next attempt's job is built with.
         for (const bool withFallback : {false, true}) {
             Sim s;
-            s.settings.frontier = FrontierMode::off;
+            s.settings.offMachine.policy = OffMachinePolicy::off;
             WorkflowSpec spec;
             spec.task = "t"; spec.sandboxDir = "/sb"; spec.maxLocalAttempts = 1; spec.agent = "llm";
             spec.engines = {"small=http://127.0.0.1:8091/v1,model=m,slots=2", "big=http://127.0.0.1:8092/v1,model=m,slots=2"};
-            if (withFallback) spec.fallbackEngine = "big";
+            if (withFallback) {
+                auto& rungs = spec.ladder.emplace().roles["default"];
+                rungs.emplace_back().candidates = {"small"};
+                rungs.emplace_back().candidates = {"big"};
+                rungs.back().level = 1;
+                rungs.front().name = "small";
+                rungs.back().name = "big";
+            }
             s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             std::vector<std::string> strategies, engineOfAgent;
@@ -656,7 +663,7 @@ int main()
         Process twoWay = standardProcess();
         for (Stage& st : twoWay.stages) if (st.kind == StageKind::items) st.leaf.allowRequests = true;
         const auto begin = [&](const Process& process) {
-            Sim s = startSim(2, FrontierMode::stub, false, process);
+            Sim s = startSim(2, OffMachinePolicy::stub, false, process);
             s.feed("workflowPlanned", wfbody::planned("w-000001", *games));
             return s;
         };
@@ -677,7 +684,7 @@ int main()
             {   // GW25: with requests on, a developer's concern goes to the planner like a tester's request (an answer job, no rung spent). Once the answers are used up (two), the
                 // same concern is put in the inbox as a non-blocking proposal, once per attempt, and the ladder goes on.
                 SCENARIO("developer-concern-answered");
-                Sim s = startSim(2, FrontierMode::stub, false, twoWay);
+                Sim s = startSim(2, OffMachinePolicy::stub, false, twoWay);
                 s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
                 int questions = 0, proposals = 0, answers = 0;
                 for (int guard = 0; guard < 60 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {

@@ -3,6 +3,7 @@
 // error within the reply timeout, --exit-with ends a daemon with the process it serves, and a deep home's moved socket name is removed or cleared.
 #include "e2e.hpp"
 #include <fstream>
+#include <iomanip>
 #include "fake_engine.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/ipc.hpp"
@@ -31,6 +32,42 @@ int main(int argc, char** argv)
         return finish();
     }
 
+#ifndef _WIN32
+    {   // Real adapter processes, daemon journal and gates. Only the successful sibling writes deliverables.
+        Squad sq(exe, "cli-ladder");
+        const auto adapter = sq.home() / "adapter";
+        const auto ladder = sq.home() / "ladder.json";
+        std::ofstream(ladder) << R"({"schema":"ladder-1","roles":{"default":[{"level":0,"name":"local","candidates":["empty","ready"],"maxTaskAttempts":1}]}})";
+        std::ofstream(adapter) << R"(#!/usr/bin/env python3
+import json, subprocess, sys
+from pathlib import Path
+if sys.argv[1] == 'probe':
+    print(json.dumps(dict(schema='adapter-probe-1', vendor='fixture', ready=True, missingPrereqs=[], capabilities={})))
+    sys.exit(0)
+task = json.loads(Path(sys.argv[3]).read_text())
+attempt = Path(task['artifactsDir'])
+failed = task['model'] == 'empty'
+if not failed:
+    subprocess.run([)" << std::quoted(exe) << R"(, 'mock-agent', '--workflow-dir', str(attempt.parents[2]),
+                    '--item', attempt.parent.name, '--tier', 'local', '--attempt', attempt.name.split('-')[-1],
+                    '--delay-ms', '0'], cwd=attempt, check=True)
+Path(sys.argv[5]).write_text(json.dumps(dict(schema='agent-outcome-1', status='failed' if failed else 'ok',
+    failureClass='quota_exhausted' if failed else None, identity=dict(vendor='fixture', model=task['model']))))
+sys.exit(int(failed))
+)";
+        std::filesystem::permissions(adapter, std::filesystem::perms::owner_exec, std::filesystem::perm_options::add);
+        const auto profile = adapter.string() + ",kind=cli-adapter";
+        CHECK(sq.cli({"doctor", "--engine", "ready=" + profile}).out.contains("adapter-probe-1"));
+        sq.startDaemon(1, {"--frontier", "off"});
+        CHECK_EQ(sq.cli({"project", "submit", "--task", "calculator-py", "--agent", "llm", "--max-local", "1",
+                         "--engine", "empty=" + profile, "--engine", "ready=" + profile, "--ladder", ladder.string()}).exitCode, 0);
+        const auto result = sq.cli({"project", "wait", "w-000001", "--timeout", "45"});
+        CHECK_EQ(result.exitCode, 0);
+        const auto journal = slurp(sq.home() / "state/journal/journal-000001.ndjson");
+        CHECK(journal.contains("engine.fault") && journal.contains("failover") && journal.contains("engine:ready"));
+        CHECK(sq.cli({"project", "status", "w-000001", "--json"}).out.contains("\"state\":\"succeeded\""));
+    }
+#endif
     { // Gate: cancel leaves no child (worker + stubborn server + setsid escapee), released, cancelled not failed. Repeated.
         Squad sq(exe, "cancel");
         sq.startDaemon();

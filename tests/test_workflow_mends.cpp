@@ -44,7 +44,7 @@ int main()
         };
         {   // run-v10's defect: the entry point is undefined. ONE mend decision, the next attempt writes only that section, the gate passes: no rearchitect.
             SCENARIO("mend-add-section");
-            Sim s = startSim(2, FrontierMode::off, false, standardProcess(), true);
+            Sim s = startSim(2, OffMachinePolicy::off, false, standardProcess(), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             auto acts = s.step();
             auto ids = s.run(acts);
@@ -75,7 +75,7 @@ int main()
         {   // The same signature again and again: mended twice, and the THIRD time the ladder decides (the interface-gap rule: rearchitect), with the two
             // mended attempts not counted against it.
             SCENARIO("mend-recurs-then-ladder");
-            Sim s = startSim(2, FrontierMode::off, false, standardProcess(), true);
+            Sim s = startSim(2, OffMachinePolicy::off, false, standardProcess(), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             const std::string same = gateResult(6, "undefined-contract-symbol", "add-section", "calc::evaluate");
             std::vector<std::string> order;
@@ -95,7 +95,7 @@ int main()
         {   // A different signature has its own two: run-v10 attempts 3 to 5 (an unused variable) after an undefined entry point. The unused-name mend needs no
             // model: its job is `mend-apply`, with no engine lease, even for the mock agent.
             SCENARIO("mend-silence-unused");
-            Sim s = startSim(2, FrontierMode::off);                          // the mock agent: no engine at all
+            Sim s = startSim(2, OffMachinePolicy::off);                          // the mock agent: no engine at all
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             auto ids = s.run(s.step());
             s.finishJob(ids[0], JobState::succeeded);
@@ -119,7 +119,7 @@ int main()
             SCENARIO("mend-not-applied");
             const std::string gap = gateResult(6, "undefined-contract-symbol", "add-section", "calc::evaluate");
             const auto firstDecision = [&](const Process& p, bool llm) {
-                Sim s = startSim(2, FrontierMode::off, false, p, llm);
+                Sim s = startSim(2, OffMachinePolicy::off, false, p, llm);
                 s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
                 for (int guard = 0; guard < 6 && s.wfs.find("w-000001")->decisions.empty(); ++guard) {
                     const auto acts = s.step();
@@ -147,7 +147,7 @@ int main()
         }
         {   // A gate result that is not a mend, or is malformed, changes nothing: the exit code alone is read, as before.
             SCENARIO("mend-result-ignored");
-            Sim s = startSim(2, FrontierMode::off, false, standardProcess(), true);
+            Sim s = startSim(2, OffMachinePolicy::off, false, standardProcess(), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             auto ids = s.run(s.step());
             s.finishJob(ids[0], JobState::succeeded);

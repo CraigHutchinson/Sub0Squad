@@ -27,6 +27,7 @@ std::string EngineProfile::toJson() const
 
 bool EngineProfile::leavesMachine() const
 {
+    if (isCli()) return offMachine || kind == "cli-claude";
     if (offMachine) return true;
     const auto scheme = endpoint.find("://");
     const std::string rest = endpoint.substr(scheme == std::string::npos ? 0 : scheme + 3);
@@ -77,7 +78,8 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
         if (comma == std::string::npos) break;
         pos = comma + 1;
     }
-    if (p.endpoint.rfind("http://", 0) != 0) return std::unexpected("only http:// loopback endpoints are supported");
+    if (p.isCli() && !std::filesystem::path{p.endpoint}.is_absolute()) return std::unexpected("CLI engines require an absolute executable path");
+    if (!p.isCli() && p.endpoint.rfind("http://", 0) != 0) return std::unexpected("only http:// loopback endpoints are supported");
     if (p.model.empty()) p.model = p.name;
     if (p.maxConcurrent < 1) p.maxConcurrent = 1;
     return p;

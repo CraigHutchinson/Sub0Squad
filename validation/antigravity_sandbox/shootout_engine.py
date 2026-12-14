@@ -10,9 +10,9 @@ all behavior-affecting settings for conservative baseline matching.
 from __future__ import annotations
 
 import os
-import signal
+import json
+import shutil
 import subprocess
-import time
 from pathlib import Path
 from typing import Mapping, Protocol, Sequence, TypedDict
 
@@ -51,41 +51,27 @@ def run_process(
     stderr_path: Path,
     timeout: float,
     env: Mapping[str, str],
+    codex_model: str = "",
 ) -> ProcessResult:
-    """Run one POSIX agent process and retain unmodified output streams.
-
-    A timed-out process group is killed and reaped so its children cannot keep
-    mutating the fixture. No shell is used, and execution is explicitly limited
-    to POSIX until an equivalent safe Windows job-object backend is implemented.
-    """
-    if os.name != "posix":
-        raise NotImplementedError("process-group execution requires POSIX")
-    started = time.monotonic()
-    exit_code = None
-    timed_out = False
-    launch_error = None
-    with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
-        try:
-            process = subprocess.Popen(
-                list(argv), cwd=cwd, stdin=subprocess.DEVNULL, stdout=stdout,
-                stderr=stderr, env=dict(env), start_new_session=True,
-            )
-        except OSError as exc:
-            launch_error = str(exc)
-        else:
-            try:
-                exit_code = process.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                # The child is not reaped, so its process group ID is reserved.
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                exit_code = process.wait()
+    """Delegate process-tree lifetime to cli-agent and retain both native streams."""
+    binary = (os.environ.get("SUB0SQUAD_EXE") or shutil.which("sub0squad")
+              or Path(__file__).resolve().parents[2] / "out/build/dev/sub0squad")
+    command = [str(Path(binary).resolve()), "cli-agent", "--supervise",
+               str(max(1, round(timeout * 1000))), str(stdout_path.resolve()),
+               str(stderr_path.resolve()), codex_model, "--", *argv]
+    result = subprocess.run(command, cwd=cwd, env=dict(env), stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, check=False)
+    if not result.stdout:
+        raise RuntimeError(f"cli-agent exited {result.returncode}: {result.stderr}")
+    outcome = json.loads(result.stdout)
+    if outcome.get("schema") != "agent-outcome-1":
+        raise ValueError("expected agent-outcome-1 from cli-agent")
+    stdout_path.with_suffix(".outcome.json").write_text(result.stdout, encoding="utf-8")
+    failure = outcome["failureClass"]
+    missing = failure == "adapter_missing"
     return {
-        "exit_code": exit_code,
-        "timed_out": timed_out,
-        "launch_error": launch_error,
-        "wall_seconds": round(time.monotonic() - started, 3),
+        "exit_code": None if missing else result.returncode,
+        "timed_out": failure == "engine_timeout",
+        "launch_error": outcome.get("errorDetail") if missing else None,
+        "wall_seconds": outcome["usage"]["wallMs"] / 1000,
     }

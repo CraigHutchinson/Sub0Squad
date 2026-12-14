@@ -1,10 +1,12 @@
 #include "first_use.hpp"
+#include "cli_impl.hpp"
 
 #include "json_util.hpp"
 #include "sub0squad/build_id.hpp"
 
 #include "sub0squad/client.hpp"
 #include "sub0squad/engine.hpp"
+#include "sub0squad/cli_backend.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/host_guard.hpp"
 #include "sub0squad/paths.hpp"
@@ -35,6 +37,20 @@ std::string option(const std::vector<std::string>& a, const std::string& key, co
     return d;
 }
 bool flag(const std::vector<std::string>& a, const std::string& key) { for (const auto& x : a) if (x == "--" + key) return true; return false; }
+
+/// Collect every requested profile for both readiness and slot checks.
+std::vector<std::string> engineArgs(const std::vector<std::string>& args)
+{
+    std::vector<std::string> engines;
+    for (std::size_t i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "--engine") continue;
+        const auto& raw = args[++i];
+        std::string why;
+        engines.push_back(raw.starts_with("http://") ? "engine=" + raw
+            : cli::resolveEngineArg(raw, RuntimePaths::fromEnvironment().stateDir, why));
+    }
+    return engines;
+}
 
 /// The directory of a program on PATH ("" when it is not there).
 std::string onPath(const std::string& program) { return sub0platform::findOnPath(program).string(); }
@@ -308,14 +324,21 @@ std::vector<DoctorCheck> doctorChecks(const std::vector<std::string>& args, cons
     else if (portInUse(port)) note("ports", "port " + std::to_string(port) + " is in use (a portal is probably running: http://127.0.0.1:" + std::to_string(port) + "/)");
     else ok("ports", "portal port " + std::to_string(port) + " is free");
 
-    if (const std::string engine = option(args, "engine"); !engine.empty()) {
-        auto profile = EngineProfile::parse(engine.find('=') == std::string::npos ? "engine=" + engine : engine);
+    for (const auto& engine : engineArgs(args)) {
+        auto profile = EngineProfile::parse(engine);
         if (!profile) fix("engine", "--engine: " + profile.error());
+        else if (profile->isCli()) {
+            const auto probe = profile->kind == "cli-claude" ? ClaudeCliBackend("", true, profile->endpoint).probe()
+                : ExternalAdapterBackend(profile->name, {profile->endpoint}).probe();
+            if (probe.ready) ok("engine", probe.toJson());
+            else fix("engine", probe.toJson());
+        }
         else if (const auto r = httpRequest("GET", profile->endpoint + "/models", "", 5); r && r->status == 200) {
             const auto slots = engineSlots(*profile);
             ok("engine", "the engine at " + profile->endpoint + " answers" + (slots ? " (" + std::to_string(slots->idle) + " of " + std::to_string(slots->total) + " slots idle)" : std::string{}));
         } else fix("engine", "the engine at " + profile->endpoint + " does not answer (" + (r ? "HTTP " + std::to_string(r->status) : r.error()) + "): start the model server, or use the mock agent (the default)");
-    } else note("engine", "no --engine given: projects run with the mock agent (reference deliverables, no model); pass --engine NAME=http://127.0.0.1:PORT/v1 to check a model server");
+    }
+    if (!flag(args, "engine")) note("engine", "no --engine given: projects run with the mock agent (reference deliverables, no model); pass --engine NAME=http://127.0.0.1:PORT/v1 to check a model server");
     return checks;
 }
 
@@ -358,9 +381,9 @@ int runPreflight(const std::vector<std::string>& args, const std::string& exe, c
     } else show("ok", "no daemon holds " + paths.stateDir.string());
     for (const std::string& other : otherLiveDaemons())
         show("note", "another state directory has a live daemon: " + other + " (it may hold the engine or the machine)");
-    if (const std::string engine = option(args, "engine"); !engine.empty()) {
-        auto profile = EngineProfile::parse(engine.find('=') == std::string::npos ? "engine=" + engine : engine);
-        if (profile) {
+    for (const auto& engine : engineArgs(args)) {
+        auto profile = EngineProfile::parse(engine);
+        if (profile && !profile->isCli()) {
             const int waitSec = std::atoi(option(args, "wait", "0").c_str());
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(waitSec);
             auto slots = engineSlots(*profile);

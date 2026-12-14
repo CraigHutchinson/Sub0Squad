@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Model-free tests for shared agent-process execution."""
 
+import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+from engine_adapter_schema import validate_agent_outcome
 from shootout_engine import run_process
 
 
@@ -25,6 +27,10 @@ class ProcessTests(unittest.TestCase):
 
     def test_streams_and_exit_are_preserved(self):
         result = self.run_child([sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(7)"])
+        outcome = json.loads(self.stdout.with_suffix(".outcome.json").read_text())
+        self.assertEqual(validate_agent_outcome(outcome), [])
+        self.assertEqual(outcome["status"], "failed")
+        self.assertIsNone(outcome["usage"]["promptTokens"])
         self.assertEqual(result["exit_code"], 7)
         self.assertFalse(result["timed_out"])
         self.assertEqual(self.stdout.read_text(), "out\n")

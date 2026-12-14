@@ -344,7 +344,7 @@ def run_worker(args: argparse.Namespace, arm: str, root: Path, worker: str, targ
     stderr_path = log_dir / "stderr.txt"
     stdout_path = log_dir / "stdout.jsonl"
     process_result = shootout_engine.run_process(
-        argv, cwd=root, stdout_path=stdout_path, stderr_path=stderr_path, timeout=args.timeout,
+        argv, cwd=root, stdout_path=stdout_path, stderr_path=stderr_path, timeout=args.timeout, codex_model=args.model,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
     events = summarize_usage(stdout_path)
@@ -357,6 +357,7 @@ def run_worker(args: argparse.Namespace, arm: str, root: Path, worker: str, targ
     summary = {
         "worker": worker,
         "target": target,
+        "outcome": json.loads(stdout_path.with_suffix(".outcome.json").read_text(encoding="utf-8")),
         **process_result,
         "request_usage": request_usage,
         **events,

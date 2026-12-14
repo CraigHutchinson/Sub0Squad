@@ -32,6 +32,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <thread>
 
@@ -278,7 +279,12 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--size-budget") spec.sizeBudget = std::atoi(val().c_str());
         else if (a == "--ask") spec.ask = true;
         else if (a == "--defaults") spec.defaults = true;
-        else if (a == "--fallback-engine") spec.fallbackEngine = val();
+        else if (a == "--ladder") {
+            std::ifstream file(val());
+            auto ladder = LadderSpec::fromJson(std::string(std::istreambuf_iterator<char>(file), {}));
+            if (!ladder) { std::cerr << "--ladder: " << ladder.error() << '\n'; return 2; }
+            spec.ladder = std::move(*ladder);
+        }
         else if (a == "--max-tokens") { spec.maxTokens = std::atoi(val().c_str()); spec.maxTokensGiven = true; }
         else if (a == "--mends") {
             const std::string file = val();

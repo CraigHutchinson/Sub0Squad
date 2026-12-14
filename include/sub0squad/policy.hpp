@@ -4,6 +4,7 @@
 /// fail, with reasons and the inputs used so the decision can be audited and replayed offline against a different policy.
 
 #include "sub0squad/failure_class.hpp"
+#include "sub0squad/engine_ladder.hpp"
 
 #include <optional>
 #include <set>
@@ -12,10 +13,6 @@
 #include <vector>
 
 namespace sub0squad {
-
-/// "off": no frontier tier at all. "stub": the full escalation path runs, nothing is sent (the development default).
-/// There is no "live" in this build; it exists only as an owner switch in a later milestone.
-enum class FrontierMode { off, stub };
 
 struct DecisionContext
 {
@@ -26,7 +23,7 @@ struct DecisionContext
     std::string failedRole;        ///< "agent" or "gate"
     std::string failure;           ///< short description (exit code, gate output tail)
     int complexity = 1;            ///< planner estimate 1..5
-    FrontierMode frontier = FrontierMode::stub;
+    OffMachinePolicy frontier = OffMachinePolicy::stub;
     int maxLocalAttempts = 2;
     int maxFrontierAttempts = 1;
     // The escalation ladder (OPTIMIZATION.md (archived: docs/ARCHIVE.md)): what has been tried for this item, and where it sits in the plan.

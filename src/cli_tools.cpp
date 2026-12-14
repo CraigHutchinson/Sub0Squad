@@ -48,8 +48,8 @@ int cmdServe(const RuntimePaths& paths, int argc, char** argv)
         if (std::string_view{argv[i]} == "--exit-with") opts.exitWith = std::atoll(argv[i + 1]);
         if (std::string_view{argv[i]} == "--frontier") {
             const std::string_view m = argv[i + 1];
-            if (m == "off") opts.frontier = FrontierMode::off;
-            else if (m == "stub") opts.frontier = FrontierMode::stub;
+            if (m == "off") opts.offMachine.policy = OffMachinePolicy::off;
+            else if (m == "stub") opts.offMachine.policy = OffMachinePolicy::stub;
             else { std::fprintf(stderr, "serve: --frontier takes off or stub (there is no live mode in this build)\n"); return 2; }
         }
     }
