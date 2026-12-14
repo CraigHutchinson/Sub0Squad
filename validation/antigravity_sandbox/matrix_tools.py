@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import matrix_state as state
 import qwen_smoke as cloud
 
 LOCK = threading.Lock()
@@ -122,7 +123,8 @@ def provider(key, day, body, trace):
             time.sleep(2 ** attempt)
         if not cloud.reserve(Path.home()/".local/state/sub0squad/qwen-smoke.sqlite3",
                              lambda: datetime.now(timezone.utc), matrix_day=day):
-            raise RuntimeError("daily limit reached")
+            # Only a first attempt is certain: an earlier one may have reached the provider.
+            raise (RuntimeError if attempt else state.Refused)("daily limit reached")
         trace["attempts"] += 1
         try:
             status, data = cloud.send(key, body)
@@ -131,7 +133,8 @@ def provider(key, day, body, trace):
         if status in (408, 429, 500, 502, 503, 504):
             continue
         if status != 200 or len(data) > 32768:
-            raise RuntimeError(f"provider error HTTP {status} {cloud.error_code(data)}".rstrip())
+            error = state.Refused if 400 <= status < 500 else RuntimeError
+            raise error(f"provider error HTTP {status} {cloud.error_code(data)}".rstrip())
         result = json.loads(data)
         if result["model"] != cloud.MODEL:
             raise RuntimeError("wrong provider model")

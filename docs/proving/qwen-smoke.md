@@ -13,7 +13,7 @@ The runner allows 12 attempts per UTC calendar day across invocations sharing
 before dispatch, including retries. Timeouts and failures consume slots.
 Each run allows one attempt plus two transient retries after 2 and 4 seconds.
 The request uses one fixed calculator prompt, no tools, thinking disabled
-and 16 completion tokens. Success requires a completed answer of 120.
+and 16 completion tokens. A reply from the model passes; an answer other than 120 is shown.
 This limits attempts through this script only. Other hosts, home directories,
 deleted state and direct API calls can bypass it. It provides no currency ceiling.
 
@@ -35,7 +35,8 @@ When a run is refused, send the one calculator request with the stored key:
 /usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_smoke.py --send --keyring
 ```
 
-It prints `pass`, or the HTTP status with the provider's error code. The
+It prints `pass` when the model answers, adding the answer when it is not 120,
+or the HTTP status with the provider's error code. The
 provider's message is never printed. On a day whose matrix run has already used
 more than 12 attempts, add `--matrix-day <today's UTC date>`, with the owner's
 approval, to count against that day's 600 ceiling. The

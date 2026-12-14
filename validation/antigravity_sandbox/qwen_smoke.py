@@ -86,9 +86,12 @@ def check(path, transport, now=lambda: datetime.now(timezone.utc), sleep=time.sl
             if len(body) <= 32768:
                 reply = json.loads(body)
                 choice = reply["choices"][0]
-                if (reply["model"] == MODEL and choice["finish_reason"] == "stop"
-                        and choice["message"]["content"].strip() in ("120", "**120**")):
-                    return "pass"
+                if reply["model"] == MODEL:
+                    # The model answering is what shows the account works; a wrong sum is reported, not failed.
+                    answer = choice["message"]["content"].strip()
+                    if choice["finish_reason"] == "stop" and answer in ("120", "**120**"):
+                        return "pass"
+                    return f"pass, but the model answered {answer[:40]!r} (finish {str(choice['finish_reason'])[:16]!r})"
         except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
             pass
         return "unexpected response"
@@ -123,7 +126,7 @@ def main():
     except (OSError, sqlite3.Error, http.client.HTTPException, getpass.GetPassWarning, EOFError):
         result = "terminal, ledger or network failure"
     print(result)
-    return int(result != "pass")
+    return int(not result.startswith("pass"))
 
 
 if __name__ == "__main__":

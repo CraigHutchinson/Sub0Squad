@@ -15,7 +15,7 @@ Median change in input tokens (including cache) of Canvas against its own Contro
 | helper-composition | shared | claude-code / claude-haiku-5-5 low | `targeted-text` `compact=text;workspace=server` |  |  | +7.8% (3) | -10.5% (3) |
 | helper-composition | shared | codex-cli / gpt-6-luna low | `neutral` `compact=default` |  |  |  | -19.4% (1) |
 | helper-composition | shared | codex-cli / gpt-6-luna low | `targeted-text` `compact=text;workspace=server` |  |  |  | -41.4% (1) |
-| helper-composition | shared | qwencloud-api / qwen4-35b-a3b thinking-off | `neutral` `compact=default` |  |  |  | +13.1% (1) |
+| helper-composition | shared | qwencloud-api / qwen4-35b-a3b thinking-off | `neutral` `compact=default` |  |  |  | +28.0% (1) |
 | helper-composition | shared | qwencloud-api / qwen4-35b-a3b thinking-off | `targeted-text` `compact=text;workspace=server` |  |  |  | +2.0% (1) |
 | helper-composition | spread | claude-code / claude-haiku-5-5 low | `neutral` `compact=0` |  |  | +4.0% (3) |  |
 | helper-composition | spread | claude-code / claude-haiku-5-5 low | `neutral` `compact=default` |  |  |  | -38.4% (3) |
@@ -70,4 +70,4 @@ Median change in input tokens (including cache) of Canvas against its own Contro
 | text-toolkit | multi-file | codex-cli / gpt-6-luna low | `neutral` `compact=default` |  |  |  | +92.7% (1) |
 | text-toolkit | multi-file | codex-cli / gpt-6-luna low | `targeted-text` `compact=text;workspace=server` |  |  |  | +133.4% (1) |
 | text-toolkit | multi-file | qwencloud-api / qwen4-35b-a3b thinking-off | `neutral` `compact=default` |  |  |  | +145.0% (1) |
-| text-toolkit | multi-file | qwencloud-api / qwen4-35b-a3b thinking-off | `targeted-text` `compact=text;workspace=server` |  |  |  | +179.4% (1) |
+| text-toolkit | multi-file | qwencloud-api / qwen4-35b-a3b thinking-off | `targeted-text` `compact=text;workspace=server` |  |  |  | +289.8% (1) |

@@ -32,7 +32,8 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
 | 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 20 | 21 / 4 | 22,573 | 7,213 | 2,245 | pass | valid |
-| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 24 | 24 / 4 | 25,492 | 5,780 | 1,667 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 24 | 24 / 4 | 25,492 | 5,780 | 1,667 | FAIL | void (harness_error) |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1-turn40.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 29 | 29 / 4 | 35,571 | 7,411 | 2,477 | pass | valid |
 
 ## kpi-iter3
 

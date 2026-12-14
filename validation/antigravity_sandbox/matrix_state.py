@@ -33,6 +33,10 @@ def store(version, *, parent=None):
         yield active
 
 
+class Refused(RuntimeError):
+    """The action certainly did not happen: not dispatched, or turned down by the provider."""
+
+
 class Journal:
     """Commit intent before each action, then save its result for deterministic replay."""
     def __init__(self, path):
@@ -55,7 +59,12 @@ class Journal:
                         raise RuntimeError("uncertain prior action, inspect locally before retry")
                     return json.loads(row[1])
                 db.execute("INSERT INTO events VALUES(?,?,NULL)", (name, encoded))
-            result = action()
+            try:
+                result = action()
+            except Refused:
+                with db:
+                    db.execute("DELETE FROM events WHERE id=?", (name,))
+                raise
             with db:
                 db.execute("UPDATE events SET result=? WHERE id=?", (json.dumps(result), name))
             return result

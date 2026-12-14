@@ -169,16 +169,18 @@ the task, and finishing workers on other hosts make more calls than the first
 pass allowed. Eleven Qwen arms in that pass had a worker that used all five turns
 without an edit: nine Canvas and two Control. They are `void` (`harness_error`).
 `recheck_064.py` reran just those arms from the same fixture bytes with 12 turns,
-and the reruns stand in for them in the overview and trend (series `Qwen
+and the reruns stand in for them in the overview and trend (a second
+rerun replaces the first the same way) (series `Qwen
 turn-limit rerun`). `n` shows the voided attempt, and `*` marks a Canvas arm whose
 Control ran in the other session. Only unfinished arms were rerun, so a wrong
 answer that finished inside five turns got no second sample.
 
-Eight of the 11 passed the oracle. `cart-pricing-js` (`neutral`, Canvas)
-submitted every edit and failed it. Two Canvas arms again had a worker reach 12
-turns, `helper-composition` shared (`neutral`) and `text-toolkit`
-(`targeted-text`); they count as failures until rerun under a higher limit. The
-runner's limit is now 40 (`TURN_CAP`).
+Eight of the 11 passed the oracle and `cart-pricing-js` (`neutral`, Canvas)
+submitted every edit and failed it. Two Canvas arms still had a worker reach 12
+turns. Their sessions were continued from the journal under the 40-turn limit
+(`TURN_CAP`), and each stuck worker then edited within five more turns:
+`text-toolkit` (`targeted-text`) passed and `helper-composition` shared
+(`neutral`) failed the oracle.
 
 ### Private transcripts and reproducibility
 

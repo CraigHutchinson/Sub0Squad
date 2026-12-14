@@ -139,7 +139,8 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
-| 2026-12-14 | `qwen4-35b-064-helper-composition-shared-s4-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | shared | `neutral` | 19 | 26 / 6 | 30,529 | 8,257 | 3,771 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-shared-s4-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | shared | `neutral` | 19 | 26 / 6 | 30,529 | 8,257 | 3,771 | FAIL | void (harness_error) |
+| 2026-12-14 | `qwen4-35b-064-helper-composition-shared-s4-neutral-1-turn40.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | shared | `neutral` | 20 | 27 / 6 | 34,557 | 9,725 | 4,028 | FAIL | valid |
 | 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s16-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 13 | 25 / 1 | 63,766 | 26,902 | 15,646 | pass | valid |
 | 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s16-targeted-text-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `targeted-text` | 14 | 20 / 2 | 16,132 | 3,332 | 2,079 | pass | valid |
 | 2026-12-14 | `qwen4-35b-064-helper-composition-spread-s4-neutral-1-turn12.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | spread | `neutral` | 20 | 27 / 3 | 45,001 | 18,633 | 10,398 | pass | valid |

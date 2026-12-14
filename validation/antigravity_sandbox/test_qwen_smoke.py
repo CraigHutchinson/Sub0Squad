@@ -44,7 +44,7 @@ class Smoke(unittest.TestCase):
                 {"message": {"content": value}, "finish_reason": "stop"}]}).encode())
         self.assertEqual(self.check(lambda: answer("**120**")), "pass")
         for value in ("**108**", "1200", "maybe 120"):
-            self.assertEqual(self.check(lambda: answer(value)), "unexpected response")
+            self.assertEqual(self.check(lambda: answer(value)), f"pass, but the model answered {value!r} (finish 'stop')")
 
     def test_shared_pair_budget(self):
         import qwen_ledger as ledger
@@ -139,6 +139,12 @@ class Smoke(unittest.TestCase):
             pass
         with state.store("0.6.4", parent=parent) as again:
             self.assertEqual((again/"private").read_text(), "local")
+
+    def test_refused_action_can_run_later(self):
+        journal = state.Journal(self.path)
+        with self.assertRaises(state.Refused):
+            journal.step("a", {}, Mock(side_effect=state.Refused("no quota")))
+        self.assertEqual(journal.step("a", {}, lambda: 1), 1)
 
     def test_interrupted_action_never_reissued(self):
         journal = state.Journal(self.path)
