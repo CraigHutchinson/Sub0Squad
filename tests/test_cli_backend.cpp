@@ -13,6 +13,42 @@ using namespace sub0squad;
 
 int main(int argc, char** argv)
 {
+    // The hosted adapter's real outcome is one this contract accepts (it once reported `ok` where `status` is required, so no hosted result was ever used).
+    {
+        const fs::path dir = fs::temp_directory_path() / "sub0squad-hosted-adapter";
+        fs::remove_all(dir);
+        fs::create_directories(dir / "items" / "dev-a" / "attempt-1" / "out");
+        const fs::path wrapper = dir / "fake_provider.py";
+        (void)sub0platform::writeFile(wrapper,
+            "import sys\n"
+            "sys.path.insert(0, sys.argv.pop(1))\n"
+            "import squad_adapter as adapter\n"
+            "adapter.PROVIDERS['fake'] = lambda model, prompt: ('=== FILE: a.txt ===\\nhi\\n=== END ===\\n', {'promptTokens': 3, 'completionTokens': 2})\n"
+            "sys.exit(adapter.main(sys.argv[1:]))\n");
+#ifdef _WIN32
+        const char* python = "python";
+#else
+        const char* python = "python3";
+#endif
+        ExternalAdapterBackend backend("adapter", {python, wrapper.string(), std::string{SUB0SQUAD_SOURCE_DIR} + "/validation/antigravity_sandbox"});
+        WorkerTask task;
+        task.artifactsDir = (dir / "items" / "dev-a" / "attempt-1").string();
+        task.workspaceDir = task.artifactsDir + "/out";
+        task.promptText = "write a.txt";
+        task.allowedWritePaths = {"a.txt"};
+        task.model = "fake-model";
+        task.timeoutSec = 60;
+        const WorkerOutcome done = backend.run(task);
+        CHECK(done.ok);
+        CHECK_EQ(done.errorDetail, std::string{});
+        task.allowedWritePaths = {"a.txt", "b.txt"};
+        const WorkerOutcome short_ = backend.run(task);
+        CHECK(!short_.ok);
+        CHECK(short_.failureClass == std::optional<FailureClass>{FailureClass::protocolError});
+        CHECK(short_.errorDetail.find("b.txt") != std::string::npos);
+        fs::remove_all(dir);
+    }
+
     // 1. AdapterProbe, WorkerTask, and WorkerOutcome JSON round-trips with nullopt preservation.
     {
         AdapterProbe p;

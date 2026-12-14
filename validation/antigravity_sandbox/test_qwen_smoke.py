@@ -124,7 +124,7 @@ class Smoke(unittest.TestCase):
             seen.append(prompt)
             return "=== FILE: src/a.mjs ===\n```js\nexport const a = 1;\n```\n=== END ===\n=== FILE: /etc/x ===\nno\n=== END ===\n", {}
         out = adapter.run(dict(artifactsDir=str(attempt), workspaceDir=str(attempt/"out"), promptText="title", model="qwen4"), ask)
-        self.assertTrue(out["ok"])
+        self.assertEqual(out["status"], "ok")
         self.assertEqual((attempt/"out/src/a.mjs").read_text(), "export const a = 1;\n")
         self.assertEqual(out["nativeArtifacts"], ["src/a.mjs"])
         self.assertIn("export a", seen[0])

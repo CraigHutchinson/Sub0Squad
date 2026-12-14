@@ -116,16 +116,19 @@ def provider(model):
 
 def run(task, ask=None):
     model = task.get("model") or "qwen4-35b-a3b"
-    outcome = dict(schema="agent-outcome-1", ok=False, identity=dict(vendor=model.split("-")[0], model=model))
+    outcome = dict(schema="agent-outcome-1", status="failed", identity=dict(vendor=model.split("-")[0], model=model))
     try:
         prompt, allowed = prompt_for(task)
-        allowed = allowed or re.findall(r"^\S+\.\w+$", task["promptText"], re.M)
+        allowed = allowed or task.get("allowedWritePaths") or re.findall(r"^\S+\.\w+$", task["promptText"], re.M)
+        if not allowed:
+            return dict(outcome, failureClass="protocol_error", errorDetail="the task names no file to write")
         reply, outcome["usage"] = (ask or provider(model))(model, prompt + "\n\nWrite these files: " + ", ".join(allowed))
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
         written = write_files(reply, allowed, Path(task["workspaceDir"]))
         outcome["nativeArtifacts"] = written
-        outcome["ok"] = sorted(written) == sorted(allowed)
-        if not outcome["ok"]:
+        if sorted(written) == sorted(allowed):
+            outcome["status"] = "ok"
+        else:
             outcome.update(failureClass="protocol_error",
                            errorDetail="reply lacked: " + ", ".join(sorted(set(allowed) - set(written))))
     except Exception as error:
@@ -141,7 +144,7 @@ def main(argv):
         return 64
     outcome = run(json.loads(Path(argv[2]).read_text()))
     Path(argv[4]).write_text(json.dumps(outcome))
-    return 0 if outcome["ok"] else 1
+    return 0 if outcome["status"] == "ok" else 1
 
 
 if __name__ == "__main__":
