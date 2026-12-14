@@ -1,0 +1,15 @@
+{
+  "slug": "text-toolkit",
+  "title": "Text toolkit",
+  "summary": "Four workers each implement one small text utility (whitespace, wrapping, title case, slugs) in its own module from a prose design document whose headings do not carry the function names. Python.",
+  "layout": "multi-file",
+  "design_file": "design.md",
+  "oracle": ["python", "-m", "unittest", "-q", "test_text"],
+  "tasks": [
+    {"worker": "w1", "target": "collapse_whitespace", "file": "collapse.py"},
+    {"worker": "w2", "target": "wrap_words", "file": "wrap.py"},
+    {"worker": "w3", "target": "title_case", "file": "titlecase.py"},
+    {"worker": "w4", "target": "slugify", "file": "slug.py"}
+  ],
+  "task_noun": "text utilities"
+}

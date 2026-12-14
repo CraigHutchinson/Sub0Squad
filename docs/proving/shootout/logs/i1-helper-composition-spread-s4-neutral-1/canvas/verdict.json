@@ -1,0 +1,11 @@
+{
+  "scenario": "helper-composition+scale4-spread-seed1@9e8f5af59829",
+  "scale": 4,
+  "seed": 1,
+  "layout": "spread",
+  "passed": false,
+  "testsPassed": false,
+  "integrityErrors": [],
+  "strayFiles": [],
+  "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\i1-helper-composition-spread-s4-neutral-1\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\i1-helper-composition-spread-s4-neutral-1\\canvas\\workspace\\m015.py\", line 98, in clip_lantern_ember\n    raise NotImplementedError(\"clip_lantern_ember\")\nNotImplementedError: clip_lantern_ember\n\n----------------------------------------------------------------------\nRan 1 test in 0.017s\n\nFAILED (errors=1)\n"
+}

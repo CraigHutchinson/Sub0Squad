@@ -1,0 +1,30 @@
+{
+  "worker": "w4",
+  "target": "slugify",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 8.031,
+  "usage": {
+    "session_id": "ff8d14a2-0617-4b06-9aef-c17de65e9401",
+    "requests": 3,
+    "input_tokens": 16479,
+    "uncached_input_tokens": 2640,
+    "cache_read_input_tokens": 13839,
+    "cache_creation_input_tokens": 2634,
+    "output_tokens": 723,
+    "peak_request_input_tokens": 6168,
+    "turns": 4,
+    "cost_usd": 0.0010272900000000001,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

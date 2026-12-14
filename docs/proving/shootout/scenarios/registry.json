@@ -104,6 +104,36 @@
       "status": "planned",
       "summary": "Planned: a real pinned Sub0Squad commit (std::print slice or a new CLI subcommand with docs and a unit test), gated by cmake and ctest.",
       "fixtures": {}
+    },
+    "text-toolkit": {
+      "title": "Text toolkit",
+      "aliases": [],
+      "status": "active",
+      "summary": "Four workers each implement one small text utility (whitespace, wrapping, title case, slugs) in its own module from a prose design document whose headings do not carry the function names. Python.",
+      "fixtures": {
+        "multi-file": [
+          {
+            "sha256": "bd5773721f24f3b8f520041dceaaf0e37d11a466b14946d549f1a17482f2c5d9",
+            "since": "2026-12-14",
+            "note": "scenario fixture directory, LF-normalised"
+          }
+        ]
+      }
+    },
+    "cart-pricing-js": {
+      "title": "Cart pricing (JavaScript)",
+      "aliases": [],
+      "status": "active",
+      "summary": "Three workers each implement one function of a shopping-cart pricing module (discounts, tax, receipt formatting) in its own JavaScript file from a design document whose headings carry the call signatures. Node, no dependencies.",
+      "fixtures": {
+        "multi-file": [
+          {
+            "sha256": "33fe981c7e8e94af3356eb9694c039ad0314e7e57f2141876e58771ca161b04b",
+            "since": "2026-12-14",
+            "note": "scenario fixture directory, LF-normalised"
+          }
+        ]
+      }
     }
   }
 }

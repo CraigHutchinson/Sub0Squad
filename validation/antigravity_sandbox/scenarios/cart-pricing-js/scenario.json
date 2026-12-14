@@ -1,0 +1,14 @@
+{
+  "slug": "cart-pricing-js",
+  "title": "Cart pricing (JavaScript)",
+  "summary": "Three workers each implement one function of a shopping-cart pricing module (discounts, tax, receipt formatting) in its own JavaScript file from a design document whose headings carry the call signatures. Node, no dependencies.",
+  "layout": "multi-file",
+  "design_file": "design.md",
+  "oracle": ["node", "test.js"],
+  "tasks": [
+    {"worker": "w1", "target": "applyDiscount", "file": "discount.js"},
+    {"worker": "w2", "target": "addTax", "file": "tax.js"},
+    {"worker": "w3", "target": "formatReceipt", "file": "receipt.js"}
+  ],
+  "task_noun": "cart pricing functions"
+}

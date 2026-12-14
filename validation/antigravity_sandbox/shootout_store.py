@@ -65,7 +65,10 @@ COLUMN_DOCS: dict[str, tuple[str, str]] = {
     "cache_creation": ("int", "Tokens written to cache (Claude only)."),
     "output": ("int", "Output tokens including reasoning."),
     "peak_request_input": ("int", "Largest input of any single request (Antigravity: peak context)."),
-    "turn1_input": ("int", "Input of the first request."),
+    "turn1_input": ("int", "Mean input of each worker's first request: the fixed floor of system prompt, tool schemas and task."),
+    "result_chars": ("int", "Characters of tool results returned to the workers (trace_analysis.py)."),
+    "wasted_calls": ("int", "Calls flagged by the generic waste rules: error, repeat, reread, postedit (trace_analysis.py)."),
+    "calls_by_tool": ("str", "Tool call counts, Tool:n separated by semicolons."),
     "cost_usd": ("float", "Provider-reported cost of the arm."),
     "wall_s": ("float", "Arm wall-clock seconds."),
     "tests_passed": ("bool", "The independent oracle passed."),
@@ -80,7 +83,7 @@ COLUMNS = list(COLUMN_DOCS)
 INT_COLS = {c for c, (t, _) in COLUMN_DOCS.items() if t == "int"}
 FLOAT_COLS = {c for c, (t, _) in COLUMN_DOCS.items() if t == "float"}
 BOOL_COLS = {c for c, (t, _) in COLUMN_DOCS.items() if t == "bool"}
-METRICS = ("requests", "tool_calls", "tool_failures", "mcp_calls", "input_total", "input_uncached", "cache_read", "cache_creation", "output",
+METRICS = ("requests", "tool_calls", "tool_failures", "mcp_calls", "wasted_calls", "result_chars", "input_total", "input_uncached", "cache_read", "cache_creation", "output",
            "peak_request_input", "turn1_input", "cost_usd", "wall_s")
 HEADLINE_CLASSES = ("neutral", "tuned", "prefold")
 
@@ -213,7 +216,7 @@ def cell_summary(canvas_arms: list[dict], by_id: dict[str, dict], attempted: int
 
 
 def versions(rows: list[dict]) -> list[str]:
-    found = {r["canvas_version"] for r in rows if r["role"] == "canvas" and r["canvas_version"]}
+    found = {r["canvas_version"] for r in rows if r["role"] == "canvas" and r["canvas_version"] and r["profile_class"] in HEADLINE_CLASSES}
     return sorted(found, key=lambda v: tuple(int(p) for p in v.split(".")))
 
 
@@ -344,7 +347,7 @@ def generated(rows: list[dict]) -> dict[Path, str]:
     return docs
 
 
-SERVER_OPTIONS = {"neutral": "compact=0", "targeted": "compact=0", "targeted-text": "compact=text;workspace=server"}
+SERVER_OPTIONS = {"neutral": "compact=default", "targeted": "compact=0", "targeted-text": "compact=text;workspace=server"}
 MODEL_CLASS = {"claude-haiku-5-5": "cloud-haiku"}
 RETAINED = ("provenance.json", "result.json", "control/result.json", "canvas/result.json", "control/verdict.json", "canvas/verdict.json")
 RETAINED_WORKER = ("result.json", "prompt.txt", "argv.json", "mcp.json")
@@ -363,6 +366,10 @@ def register_fixture(slug: str, layout: str, params: str, note: str, today: str 
     import fixture_identity
     digest = fixture_identity.materialised_sha256(slug, layout, params_dict(params))
     reg = registry()
+    if slug not in reg["scenarios"]:
+        import scenario_spec
+        spec = scenario_spec.discover()[slug]
+        reg["scenarios"][slug] = {"title": spec.title, "aliases": [], "status": "active", "summary": spec.summary, "fixtures": {}}
     versions_ = reg["scenarios"][slug]["fixtures"].setdefault(fixture_key(layout, params), [])
     if digest not in {v["sha256"] for v in versions_}:
         versions_.append({"sha256": digest, "since": today or datetime.date.today().isoformat(), "note": note})
@@ -388,7 +395,30 @@ def retain_logs(run: Path, name: str) -> None:
                     shutil.copyfileobj(src, out)
 
 
-def claude_code_rows(run: Path, name: str, canvas_version: str, series: str, notes: str) -> list[dict]:
+def trace_columns(arm_dir: Path) -> dict:
+    """Tool-call columns of one arm from its worker streams (plain or gzipped)."""
+    import trace_analysis
+    streams = trace_analysis.stream_files(arm_dir)
+    if not streams:
+        return {}
+    summary = trace_analysis.summarise([trace_analysis.analyse(p) for p in streams])
+    return {"turn1_input": summary["first_request_input"], "result_chars": summary["result_chars"], "wasted_calls": summary["wasted_calls"],
+            "calls_by_tool": summary["calls_by_tool"]}
+
+
+def retrace(rows: list[dict]) -> int:
+    """Recompute the trace columns of every Claude Code arm whose compact logs are retained."""
+    changed = 0
+    for r in rows:
+        if r["runner"] == "claude-code" and r["raw"]:
+            update = trace_columns(ROOT / r["raw"] / r["role"])
+            if update and any(r[k] != v for k, v in update.items()):
+                r.update(update)
+                changed += 1
+    return changed
+
+
+def claude_code_rows(run: Path, name: str, canvas_version: str, series: str, notes: str, profile_class: str = "") -> list[dict]:
     """The control and canvas rows of one claude_shootout.py run directory."""
     prov = json.loads((run / "provenance.json").read_text(encoding="utf-8"))
     runner_sha = prov["sources"]["runner"]["sha256"][:8]
@@ -408,13 +438,15 @@ def claude_code_rows(run: Path, name: str, canvas_version: str, series: str, not
             output=us["output_tokens"], peak_request_input=us["peak_request_input_tokens"], cost_usd=us["cost_usd"], wall_s=res["wall_seconds"],
             tests_passed=bool(res["verdict"].get("passed")), validity="valid", raw=f"logs/{name}/", notes=notes or None)
         summary = json.loads((run / "result.json").read_text(encoding="utf-8")) if (run / "result.json").exists() else None
+        row.update(trace_columns(run / arm))
         row["parity"] = summary["manifest_parity"] if summary and prov["scenario"] != "helper-composition" else None
         if arm == "control":
             row.update(profile="neutral-control", profile_class="control", control_tools=prov["permission"].split("control tools ")[1].split(";")[0])
         else:
             rev = prov["canvas_mcp_repository"]
             row.update(control_ref=f"{name}.control", canvas_version=canvas_version, canvas_rev=rev["revision"][:7], canvas_dirty=rev["dirty"], profile=profile,
-                       profile_class="neutral" if profile == "neutral" else "tuned", server_options=SERVER_OPTIONS[profile])
+                       profile_class=profile_class or ("neutral" if profile == "neutral" else "tuned"),
+                       server_options=SERVER_OPTIONS[profile] + (f";tools={prov['server_tools']}" if prov.get("server_tools") else ""))
         bad = [w for w in workers if w["launch_error"] or w["timed_out"] or not w["usage"]["complete"]]
         if bad:
             w = bad[0]
@@ -436,11 +468,13 @@ def main() -> int:
     add.add_argument("--canvas-version", required=True, help="Sub0Canvas release the server belongs to")
     add.add_argument("--series", default="")
     add.add_argument("--notes", default="")
+    add.add_argument("--profile-class", default="", choices=("", "neutral", "tuned", "prefold", "iteration"))
     reg = commands.add_parser("register-fixture", help="register the current materialised hash of a scenario layout")
     reg.add_argument("slug")
     reg.add_argument("layout")
     reg.add_argument("--params", default="")
     reg.add_argument("--note", required=True)
+    commands.add_parser("retrace", help="recompute tool-call columns from the retained logs")
     render = commands.add_parser("render")
     render.add_argument("--check", action="store_true", help="fail if a generated document differs from its generator")
     args = parser.parse_args()
@@ -453,7 +487,7 @@ def main() -> int:
         if any(r["pair"] == name for r in rows):
             print(f"ERROR pair {name} is already recorded")
             return 1
-        new = claude_code_rows(args.run_dir, name, args.canvas_version, args.series, args.notes)
+        new = claude_code_rows(args.run_dir, name, args.canvas_version, args.series, args.notes, args.profile_class)
         errors = validate(rows + new)
         for e in errors:
             print("ERROR", e)
@@ -462,6 +496,11 @@ def main() -> int:
         save(rows + new)
         retain_logs(args.run_dir, name)
         print(f"added {len(new)} arms for {name}; run `render` and commit the CSV, logs/{name} and generated pages")
+        return 0
+    if args.command == "retrace":
+        changed = retrace(rows)
+        save(rows)
+        print(f"retraced {changed} arms")
         return 0
     errors = validate(rows)
     for e in errors:

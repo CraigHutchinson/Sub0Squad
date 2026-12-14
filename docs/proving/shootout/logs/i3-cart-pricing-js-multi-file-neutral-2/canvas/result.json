@@ -1,0 +1,124 @@
+{
+  "wall_seconds": 27.171,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "applyDiscount",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 22.296,
+      "usage": {
+        "session_id": "fd3f2728-ab96-4aec-b408-786335325272",
+        "requests": 7,
+        "input_tokens": 51892,
+        "uncached_input_tokens": 4951,
+        "cache_read_input_tokens": 46941,
+        "cache_creation_input_tokens": 4937,
+        "output_tokens": 3334,
+        "peak_request_input_tokens": 9151,
+        "turns": 7,
+        "cost_usd": 0.0031252100000000002,
+        "tool_calls": 6,
+        "tool_failures": 4,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 6,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "addTax",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 22.75,
+      "usage": {
+        "session_id": "e1fb867f-2daa-4ad7-bf2f-01ad400aebf1",
+        "requests": 9,
+        "input_tokens": 68862,
+        "uncached_input_tokens": 5353,
+        "cache_read_input_tokens": 63509,
+        "cache_creation_input_tokens": 5335,
+        "output_tokens": 3217,
+        "peak_request_input_tokens": 9549,
+        "turns": 10,
+        "cost_usd": 0.00331239,
+        "tool_calls": 9,
+        "tool_failures": 6,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 9,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "formatReceipt",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 27.171,
+      "usage": {
+        "session_id": "0e68ac2b-d253-4199-af03-a73155931fca",
+        "requests": 10,
+        "input_tokens": 79053,
+        "uncached_input_tokens": 6088,
+        "cache_read_input_tokens": 72965,
+        "cache_creation_input_tokens": 6068,
+        "output_tokens": 3988,
+        "peak_request_input_tokens": 10282,
+        "turns": 10,
+        "cost_usd": 0.00393925,
+        "tool_calls": 9,
+        "tool_failures": 6,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 9,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "passed": false,
+    "testOutput": "D:\\Github\\shootout-runs\\i3-cart-pricing-js-multi-file-neutral-2\\canvas\\verify-jlj85_w9\\discount.js:2\n  throw new Error(\"applyDiscount not implemented\");\n  ^\n\nError: applyDiscount not implemented\n    at applyDiscount (D:\\Github\\shootout-runs\\i3-cart-pricing-js-multi-file-neutral-2\\canvas\\verify-jlj85_w9\\discount.js:2:9)\n    at Object.<anonymous> (D:\\Github\\shootout-runs\\i3-cart-pricing-js-multi-file-neutral-2\\canvas\\verify-jlj85_w9\\test.js:6:20)\n    at Module._compile (node:internal/modules/cjs/loader:1812:14)\n    at Object..js (node:internal/modules/cjs/loader:1943:10)\n    at Module.load (node:internal/modules/cjs/loader:1533:32)\n    at Module._load (node:internal/modules/cjs/loader:1335:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:255:19)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47\n\nNode.js v24.14.1\n",
+    "scenario": "cart-pricing-js"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 26,
+    "input_tokens": 199807,
+    "uncached_input_tokens": 16392,
+    "cache_read_input_tokens": 183415,
+    "cache_creation_input_tokens": 16340,
+    "output_tokens": 10539,
+    "turns": 27,
+    "tool_calls": 24,
+    "tool_failures": 16,
+    "mcp_calls": 24,
+    "native_calls": 0,
+    "cost_usd": 0.010377,
+    "peak_request_input_tokens": 10282,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

@@ -12,6 +12,8 @@ import hashlib
 import tempfile
 from pathlib import Path
 
+import scenario_spec
+
 DEBRIS = {"__pycache__", ".sub0canvas-lock", "verdict.json"}
 
 
@@ -43,6 +45,8 @@ def materialised_sha256(slug: str, layout: str, params: dict | None = None) -> s
         elif slug == "helper-composition":
             import scale_scenario
             scale_scenario.setup_sandbox(root, int(params["scale"]), int(params["seed"]), layout)
+        elif slug in scenario_spec.discover():
+            scenario_spec.setup_sandbox(scenario_spec.discover()[slug], root)
         else:
             raise ValueError(f"unknown scenario slug: {slug}")
         return tree_sha256(root)

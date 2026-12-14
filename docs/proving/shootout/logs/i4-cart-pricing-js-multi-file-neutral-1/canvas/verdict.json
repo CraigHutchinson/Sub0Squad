@@ -1,0 +1,5 @@
+{
+  "passed": false,
+  "testOutput": "node:assert:152\n  throw new AssertionError(obj);\n  ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1105.5 !== 1106\n\n    at Object.<anonymous> (D:\\Github\\shootout-runs\\i4-cart-pricing-js-multi-file-neutral-1\\canvas\\verify-vue9f18r\\test.js:14:8)\n    at Module._compile (node:internal/modules/cjs/loader:1812:14)\n    at Object..js (node:internal/modules/cjs/loader:1943:10)\n    at Module.load (node:internal/modules/cjs/loader:1533:32)\n    at Module._load (node:internal/modules/cjs/loader:1335:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:255:19)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47 {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: 1105.5,\n  expected: 1106,\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n\nNode.js v24.14.1\n",
+  "scenario": "cart-pricing-js"
+}

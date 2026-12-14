@@ -1,0 +1,30 @@
+{
+  "worker": "w2",
+  "target": "addTax",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 9.294,
+  "usage": {
+    "session_id": "20160e0a-dd4a-4cc4-bedb-d2eb5ae904fe",
+    "requests": 3,
+    "input_tokens": 16124,
+    "uncached_input_tokens": 2410,
+    "cache_read_input_tokens": 13714,
+    "cache_creation_input_tokens": 2404,
+    "output_tokens": 710,
+    "peak_request_input_tokens": 5938,
+    "turns": 4,
+    "cost_usd": 0.0009735400000000001,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

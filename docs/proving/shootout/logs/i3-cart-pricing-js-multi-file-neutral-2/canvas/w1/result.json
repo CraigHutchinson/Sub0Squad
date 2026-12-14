@@ -1,0 +1,31 @@
+{
+  "worker": "w1",
+  "target": "applyDiscount",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 22.296,
+  "usage": {
+    "session_id": "fd3f2728-ab96-4aec-b408-786335325272",
+    "requests": 7,
+    "input_tokens": 51892,
+    "uncached_input_tokens": 4951,
+    "cache_read_input_tokens": 46941,
+    "cache_creation_input_tokens": 4937,
+    "output_tokens": 3334,
+    "peak_request_input_tokens": 9151,
+    "turns": 7,
+    "cost_usd": 0.0031252100000000002,
+    "tool_calls": 6,
+    "tool_failures": 4,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 6,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold",
+      "mcp__sub0canvas__canvas_zoom"
+    ],
+    "complete": true
+  }
+}

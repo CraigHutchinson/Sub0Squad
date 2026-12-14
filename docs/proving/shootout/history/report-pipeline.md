@@ -29,6 +29,33 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-5.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 13 | 11 / 0 | 110,760 | 11,790 | 10,136 | pass | valid |
 | 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-5.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,808 | 8,518 | 6,426 | pass | valid |
 
+## kpi-iter1
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i1-report-pipeline-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 11 | 8 / 1 | 75,055 | 9,983 | 7,985 | pass | valid |
+| 2026-12-14 | `i1-report-pipeline-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 10 | 10 / 0 | 57,713 | 9,114 | 6,991 | pass | valid |
+| 2026-12-14 | `i1-report-pipeline-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 10 | 7 / 0 | 67,720 | 9,634 | 8,448 | pass | valid |
+| 2026-12-14 | `i1-report-pipeline-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 10 | 10 / 0 | 57,569 | 8,965 | 6,919 | pass | valid |
+
+## kpi-iter2
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i2-report-pipeline-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 56,959 | 7,742 | 7,035 | pass | valid |
+| 2026-12-14 | `i2-report-pipeline-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,644 | 8,440 | 6,394 | pass | valid |
+| 2026-12-14 | `i2-report-pipeline-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 57,371 | 8,164 | 7,304 | pass | valid |
+| 2026-12-14 | `i2-report-pipeline-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 10 | 10 / 0 | 57,725 | 9,133 | 7,095 | pass | valid |
+
+## kpi-iter3
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i3-report-pipeline-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 56,533 | 8,281 | 7,161 | pass | valid |
+| 2026-12-14 | `i3-report-pipeline-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,628 | 8,428 | 6,393 | pass | valid |
+| 2026-12-14 | `i3-report-pipeline-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 56,479 | 8,239 | 7,317 | pass | valid |
+| 2026-12-14 | `i3-report-pipeline-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,878 | 8,674 | 6,569 | pass | valid |
+
 ## report-pipeline-hardening
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |

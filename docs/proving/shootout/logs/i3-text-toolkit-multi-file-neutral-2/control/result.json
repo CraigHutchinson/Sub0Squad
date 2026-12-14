@@ -1,0 +1,150 @@
+{
+  "wall_seconds": 10.75,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "collapse_whitespace",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.547,
+      "usage": {
+        "session_id": "2f902e43-247f-4a66-b77e-e93b23e94d77",
+        "requests": 3,
+        "input_tokens": 16569,
+        "uncached_input_tokens": 2709,
+        "cache_read_input_tokens": 13860,
+        "cache_creation_input_tokens": 2703,
+        "output_tokens": 803,
+        "peak_request_input_tokens": 6237,
+        "turns": 4,
+        "cost_usd": 0.0010812999999999999,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "wrap_words",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.188,
+      "usage": {
+        "session_id": "2c0770db-cf9b-4f13-9e12-c60c21e3863d",
+        "requests": 3,
+        "input_tokens": 16370,
+        "uncached_input_tokens": 2514,
+        "cache_read_input_tokens": 13856,
+        "cache_creation_input_tokens": 2508,
+        "output_tokens": 641,
+        "peak_request_input_tokens": 6042,
+        "turns": 4,
+        "cost_usd": 0.00096126,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "title_case",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 10.734,
+      "usage": {
+        "session_id": "b9c775e7-d362-4c65-8abc-80e6bb54bda2",
+        "requests": 3,
+        "input_tokens": 16818,
+        "uncached_input_tokens": 2930,
+        "cache_read_input_tokens": 13888,
+        "cache_creation_input_tokens": 2924,
+        "output_tokens": 1145,
+        "peak_request_input_tokens": 6458,
+        "turns": 4,
+        "cost_usd": 0.00129678,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w4",
+      "target": "slugify",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 7.719,
+      "usage": {
+        "session_id": "541bacb0-da9c-461f-bc35-2e63a1c55b2c",
+        "requests": 3,
+        "input_tokens": 16307,
+        "uncached_input_tokens": 2466,
+        "cache_read_input_tokens": 13841,
+        "cache_creation_input_tokens": 2460,
+        "output_tokens": 581,
+        "peak_request_input_tokens": 5994,
+        "turns": 4,
+        "cost_usd": 0.0009215100000000001,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "passed": true,
+    "testOutput": "----------------------------------------------------------------------\nRan 4 tests in 0.000s\n\nOK\n",
+    "scenario": "text-toolkit"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 12,
+    "input_tokens": 66064,
+    "uncached_input_tokens": 10619,
+    "cache_read_input_tokens": 55445,
+    "cache_creation_input_tokens": 10595,
+    "output_tokens": 3170,
+    "turns": 16,
+    "tool_calls": 12,
+    "tool_failures": 0,
+    "mcp_calls": 0,
+    "native_calls": 12,
+    "cost_usd": 0.004261,
+    "peak_request_input_tokens": 6458,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

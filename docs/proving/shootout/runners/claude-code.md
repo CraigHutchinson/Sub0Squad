@@ -13,6 +13,7 @@ claude -p --output-format stream-json --verbose --no-session-persistence --setti
 - **Windows:** the Canvas CLI exits `0xC0000139` unless the MinGW runtime directory leads PATH in the MCP child; pass `--runtime-dir` (a run without it is `runtime_fault`).
 - **Profiles:** `--canvas-profile neutral|targeted|targeted-text`; server options (`compact`, `isolated`) are recorded in the row.
 - **Tests:** `test_claude_shootout.py` (CTest) covers command construction and stream summarisation without a model.
+- **Scenarios by data:** any directory under `scenarios/` (see method.md) is a valid `--scenario`.
 - **Layouts:** `order-ledger` single-file and multi-file, `report-pipeline` multi-file only (its single-file layout has no check that unassigned definitions are untouched), `helper-composition` spread and shared. Multi-file arms are judged by file: only the assigned stage files may differ, nothing may be added, and the oracle runs on a copy.
 - **Adapter:** `shootout_store.py add RUN_DIR --from claude-code --canvas-version X` appends both arms (void on a launch error, timeout or missing result event) and keeps the compact logs under `logs/<run>/`. `register-fixture` records a fixture hash before its first run. The first eleven Haiku pairs were migrated by hand.
 - **Suite:** `claude_suite.py --out-root DIR --canvas-version X --canvas-root CHECKOUT --exe CLI --pairs N [--only LABEL]` runs pairs sequentially, skips a pair whose directory exists, and calls `add` after each. Run only on an explicit owner request.

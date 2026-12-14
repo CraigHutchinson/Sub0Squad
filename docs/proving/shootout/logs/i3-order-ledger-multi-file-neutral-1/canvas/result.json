@@ -1,0 +1,124 @@
+{
+  "wall_seconds": 12.093,
+  "workers": [
+    {
+      "worker": "validate",
+      "target": "validate_order_lines",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 11.062,
+      "usage": {
+        "session_id": "6417397a-3ad5-4875-a4a5-039337f61aae",
+        "requests": 3,
+        "input_tokens": 21429,
+        "uncached_input_tokens": 8235,
+        "cache_read_input_tokens": 13194,
+        "cache_creation_input_tokens": 8229,
+        "output_tokens": 1300,
+        "peak_request_input_tokens": 8231,
+        "turns": 4,
+        "cost_usd": 0.00242834,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "price",
+      "target": "PricingEngine.price_order",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.093,
+      "usage": {
+        "session_id": "cc826bc0-3432-4357-8e33-da86a1b8e9cc",
+        "requests": 3,
+        "input_tokens": 21178,
+        "uncached_input_tokens": 8272,
+        "cache_read_input_tokens": 12906,
+        "cache_creation_input_tokens": 8266,
+        "output_tokens": 1502,
+        "peak_request_input_tokens": 8268,
+        "turns": 3,
+        "cost_usd": 0.0025338599999999998,
+        "tool_calls": 2,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 2,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "manifest",
+      "target": "build_shipment_manifest",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.015,
+      "usage": {
+        "session_id": "79d6edd3-3a18-4a97-a32e-c99997d106e2",
+        "requests": 3,
+        "input_tokens": 20140,
+        "uncached_input_tokens": 7698,
+        "cache_read_input_tokens": 12442,
+        "cache_creation_input_tokens": 7692,
+        "output_tokens": 1252,
+        "peak_request_input_tokens": 7694,
+        "turns": 3,
+        "cost_usd": 0.0022894200000000003,
+        "tool_calls": 2,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 2,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "mode": "multi-file",
+    "passed": true,
+    "testsPassed": true,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "manifestOutput": "ZONE=EU PRIORITY=EXPRESS ITEMS=3\n  BOLT-M6 x20 @$4.50 (-15%) = $76.50\n  MOTOR-24V x2 @$48.00 (-0%) = $96.00\n  SENSOR-IR x5 @$19.75 (-5%) = $93.81\nTOTALS: net=$266.31 discount=$18.44 tax=$53.26 ship=$0.00 grand=$319.57\nCHECKSUM=be7ad088",
+    "testOutput": "test_helpers_and_audit_trail_untouched (test_ledger.TestOrderLedger.test_helpers_and_audit_trail_untouched) ... ok\r\ntest_manifest_empty_and_checksum (test_ledger.TestOrderLedger.test_manifest_empty_and_checksum) ... ok\r\ntest_pricing_discounts_tax_and_shipping (test_ledger.TestOrderLedger.test_pricing_discounts_tax_and_shipping) ... ok\r\ntest_pricing_empty_order (test_ledger.TestOrderLedger.test_pricing_empty_order) ... ok\r\ntest_pricing_subthreshold_adds_shipping_and_zone_error (test_ledger.TestOrderLedger.test_pricing_subthreshold_adds_shipping_and_zone_error) ... ok\r\ntest_validate_empty_or_all_invalid (test_ledger.TestOrderLedger.test_validate_empty_or_all_invalid) ... ok\r\ntest_validate_filters_merges_and_sorts (test_ledger.TestOrderLedger.test_validate_filters_merges_and_sorts) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 7 tests in 0.001s\r\n\r\nOK\r\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 9,
+    "input_tokens": 62747,
+    "uncached_input_tokens": 24205,
+    "cache_read_input_tokens": 38542,
+    "cache_creation_input_tokens": 24187,
+    "output_tokens": 4054,
+    "turns": 10,
+    "tool_calls": 7,
+    "tool_failures": 0,
+    "mcp_calls": 7,
+    "native_calls": 0,
+    "cost_usd": 0.007252,
+    "peak_request_input_tokens": 8268,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

@@ -1,0 +1,30 @@
+{
+  "worker": "w3",
+  "target": "clip_lantern_ember",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 10.86,
+  "usage": {
+    "session_id": "5625944c-beba-4c76-b5e4-32f0e976ac3c",
+    "requests": 3,
+    "input_tokens": 28660,
+    "uncached_input_tokens": 6451,
+    "cache_read_input_tokens": 22209,
+    "cache_creation_input_tokens": 6445,
+    "output_tokens": 1017,
+    "peak_request_input_tokens": 11532,
+    "turns": 4,
+    "cost_usd": 0.00202019,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

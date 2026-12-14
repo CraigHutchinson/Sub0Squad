@@ -1,0 +1,132 @@
+{
+  "wall_seconds": 13.031,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "stir_badge_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.788,
+      "usage": {
+        "session_id": "0c5088e0-f553-4fcd-b464-e2a526a15a78",
+        "requests": 5,
+        "input_tokens": 33938,
+        "uncached_input_tokens": 3475,
+        "cache_read_input_tokens": 30463,
+        "cache_creation_input_tokens": 3465,
+        "output_tokens": 1549,
+        "peak_request_input_tokens": 7807,
+        "turns": 5,
+        "cost_usd": 0.0017731300000000001,
+        "tool_calls": 4,
+        "tool_failures": 1,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 4,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "mix_island_fjord",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 13.022,
+      "usage": {
+        "session_id": "c709a94d-bd46-4903-a954-172f85af86d6",
+        "requests": 5,
+        "input_tokens": 34861,
+        "uncached_input_tokens": 4367,
+        "cache_read_input_tokens": 30494,
+        "cache_creation_input_tokens": 4357,
+        "output_tokens": 1535,
+        "peak_request_input_tokens": 8699,
+        "turns": 5,
+        "cost_usd": 0.0019448400000000002,
+        "tool_calls": 4,
+        "tool_failures": 1,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 4,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "clip_lantern_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.93,
+      "usage": {
+        "session_id": "82c4f734-c253-49bf-84c7-f93a30187a56",
+        "requests": 5,
+        "input_tokens": 34608,
+        "uncached_input_tokens": 3919,
+        "cache_read_input_tokens": 30689,
+        "cache_creation_input_tokens": 3909,
+        "output_tokens": 1475,
+        "peak_request_input_tokens": 8251,
+        "turns": 5,
+        "cost_usd": 0.0018271899999999998,
+        "tool_calls": 4,
+        "tool_failures": 1,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 4,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale4-spread-seed1@9e8f5af59829",
+    "scale": 4,
+    "seed": 1,
+    "layout": "spread",
+    "passed": true,
+    "testsPassed": true,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.016s\n\nOK\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 15,
+    "input_tokens": 103407,
+    "uncached_input_tokens": 11761,
+    "cache_read_input_tokens": 91646,
+    "cache_creation_input_tokens": 11731,
+    "output_tokens": 4559,
+    "turns": 15,
+    "tool_calls": 12,
+    "tool_failures": 3,
+    "mcp_calls": 12,
+    "native_calls": 0,
+    "cost_usd": 0.005545,
+    "peak_request_input_tokens": 8699,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

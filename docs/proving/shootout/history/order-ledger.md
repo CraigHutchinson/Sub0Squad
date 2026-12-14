@@ -66,6 +66,33 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `haiku55-targeted-text-5.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | single-file | `targeted-text` | 9 | 6 / 0 | 75,119 | 10,073 | 9,744 | pass | valid |
 | 2026-12-14 | `haiku55-targeted-text-5.control` | control |  | claude-code / claude-haiku-5-5 | single-file | `neutral-control` | 9 | 9 / 0 | 86,878 | 27,218 | 12,849 | pass | valid |
 
+## kpi-iter1
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i1-order-ledger-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 12 | 9 / 1 | 94,297 | 29,259 | 11,308 | pass | valid |
+| 2026-12-14 | `i1-order-ledger-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 12 / 0 | 84,299 | 25,773 | 12,729 | pass | valid |
+| 2026-12-14 | `i1-order-ledger-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 11 | 10 / 0 | 83,198 | 13,969 | 9,331 | pass | valid |
+| 2026-12-14 | `i1-order-ledger-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 12 / 0 | 84,296 | 25,752 | 12,646 | pass | valid |
+
+## kpi-iter2
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i2-order-ledger-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 13 | 10 / 1 | 96,852 | 26,083 | 10,069 | pass | valid |
+| 2026-12-14 | `i2-order-ledger-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 12 / 0 | 85,313 | 29,081 | 12,844 | pass | valid |
+| 2026-12-14 | `i2-order-ledger-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 12 | 10 / 1 | 97,649 | 17,726 | 13,008 | pass | valid |
+| 2026-12-14 | `i2-order-ledger-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 12 / 0 | 84,230 | 25,712 | 12,667 | pass | valid |
+
+## kpi-iter3
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i3-order-ledger-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 7 / 0 | 62,747 | 24,205 | 8,268 | pass | valid |
+| 2026-12-14 | `i3-order-ledger-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 11 / 0 | 80,120 | 23,632 | 12,694 | pass | valid |
+| 2026-12-14 | `i3-order-ledger-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 60,689 | 10,476 | 8,151 | pass | valid |
+| 2026-12-14 | `i3-order-ledger-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 71,869 | 19,459 | 10,565 | pass | valid |
+
 ## order-ledger-multi-action
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |

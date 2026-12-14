@@ -36,6 +36,8 @@ import fixture_identity
 import ledger_harness
 import multi_agent_harness
 import scale_scenario
+import cli_identity
+import scenario_spec
 
 ARMS = base.ARMS
 
@@ -45,12 +47,16 @@ STAGE_FILES = {
     "validate_order_lines": "stage_validate.py", "PricingEngine.price_order": "stage_pricing.py", "build_shipment_manifest": "stage_manifest.py",
     "normalize_records": "part_normalize.py", "compute_stats": "part_stats.py", "render_report": "part_render.py",
 }
-DEFAULT_LAYOUT = {"order-ledger": "single-file", "report-pipeline": "multi-file", "helper-composition": "spread"}
-LAYOUTS = {"order-ledger": ("single-file", "multi-file"), "report-pipeline": ("multi-file",), "helper-composition": ("spread", "shared")}
+SPECS = scenario_spec.discover()
+DEFAULT_LAYOUT = {"order-ledger": "single-file", "report-pipeline": "multi-file", "helper-composition": "spread", **{k: v.layout for k, v in SPECS.items()}}
+LAYOUTS = {"order-ledger": ("single-file", "multi-file"), "report-pipeline": ("multi-file",), "helper-composition": ("spread", "shared"),
+           **{k: (v.layout,) for k, v in SPECS.items()}}
 
 
 def tasks(args: argparse.Namespace) -> tuple[tuple[str, str], ...]:
     """(worker, assigned definition) per concurrent worker for the chosen scenario."""
+    if args.scenario in SPECS:
+        return tuple((worker, target) for worker, target, _ in SPECS[args.scenario].tasks)
     if args.scenario == "helper-composition":
         return tuple((f"w{t['id'] + 1}", t["name"]) for t in args.fixture["targets"])
     return PIPELINE_TASKS if args.scenario == "report-pipeline" else base.TASKS
@@ -58,6 +64,8 @@ def tasks(args: argparse.Namespace) -> tuple[tuple[str, str], ...]:
 
 def target_file(args: argparse.Namespace, target: str) -> str:
     """The file a worker edits: one shared file in single-file layouts, otherwise its stage file."""
+    if args.scenario in SPECS:
+        return next(file for _, name, file in SPECS[args.scenario].tasks if name == target)
     if args.scenario == "helper-composition":
         return next(t for t in args.fixture["targets"] if t["name"] == target)["file"]
     if args.layout == "single-file":
@@ -66,6 +74,11 @@ def target_file(args: argparse.Namespace, target: str) -> str:
 
 
 def render_prompt(args: argparse.Namespace, arm: str, root: Path, worker: str, target: str) -> str:
+    if args.scenario in SPECS:
+        spec, file = SPECS[args.scenario], target_file(args, target)
+        clause, include_workspace = canvas_prompts._claude_tool_clause(
+            arm, root, worker, target, args.canvas_profile, prefold_text=None, target_file=file, design_file=spec.design_file)
+        return scenario_spec.render_assignment(spec, root, target, file, include_workspace=include_workspace) + clause
     if args.scenario == "helper-composition":
         info = next(t for t in args.fixture["targets"] if t["name"] == target)
         clause, include_workspace = canvas_prompts._claude_tool_clause(
@@ -154,9 +167,13 @@ def aggregate(workers: list[dict]) -> dict:
 def mcp_config(args: argparse.Namespace, root: Path) -> dict:
     env = {
         "SUB0CANVAS_EXE": str(args.canvas_exe),
-        "SUB0CANVAS_MCP_COMPACT_RESPONSES": "text" if args.canvas_profile == "targeted-text" else "0",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
+    # neutral leaves the server's own defaults in force, so a change of default is measured as it ships
+    if args.server_tools:
+        env["SUB0CANVAS_MCP_TOOLS"] = args.server_tools
+    if args.canvas_profile != "neutral":
+        env["SUB0CANVAS_MCP_COMPACT_RESPONSES"] = "text" if args.canvas_profile == "targeted-text" else "0"
     if args.canvas_profile == "targeted-text":
         env["SUB0CANVAS_WORKSPACE"] = str(root)
     if args.runtime_dir:  # the CLI's own compiler runtime must win over any other libstdc++ on PATH
@@ -253,7 +270,10 @@ def judge_stage_files(args: argparse.Namespace, root: Path, initial_hashes: dict
     stray = sorted(p.name for p in root.iterdir() if p.name not in initial_hashes and p.name not in ("__pycache__", ".sub0canvas-lock"))
     if protected or stray:
         return protected, {"passed": False, "verification_skipped": "workspace integrity check failed", "strayFiles": stray}
-    verify = ledger_harness.verify_sandbox if args.scenario == "order-ledger" else multi_agent_harness.verify_sandbox
+    if args.scenario in SPECS:
+        verify = lambda scratch: scenario_spec.verify_sandbox(SPECS[args.scenario], scratch)
+    else:
+        verify = ledger_harness.verify_sandbox if args.scenario == "order-ledger" else multi_agent_harness.verify_sandbox
     try:
         with tempfile.TemporaryDirectory(prefix="verify-", dir=root.parent) as scratch:
             for name in initial_hashes:
@@ -297,6 +317,7 @@ def run_arm(args: argparse.Namespace, arm: str, root: Path, initial_hashes: dict
 
 
 def run_pair(args: argparse.Namespace) -> bool:
+    cli_record = cli_identity.check(args.canvas_exe, args.mcp_script, args.runtime_dir, args.allow_stale_cli)
     args.out.mkdir(parents=True, exist_ok=False)
     version = subprocess.run([str(args.claude), "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
     helper = args.scenario == "helper-composition"
@@ -305,8 +326,11 @@ def run_pair(args: argparse.Namespace) -> bool:
         roots = {arm: scale_scenario.setup_sandbox(args.out / arm / "workspace", args.scale, args.seed, args.layout) for arm in ARMS}
     else:
         args.fixture = None
-        harness = ledger_harness if args.scenario == "order-ledger" else multi_agent_harness
-        roots = {arm: harness.setup_sandbox(args.out / arm / "workspace", args.layout) for arm in ARMS}
+        if args.scenario in SPECS:
+            roots = {arm: scenario_spec.setup_sandbox(SPECS[args.scenario], args.out / arm / "workspace") for arm in ARMS}
+        else:
+            harness = ledger_harness if args.scenario == "order-ledger" else multi_agent_harness
+            roots = {arm: harness.setup_sandbox(args.out / arm / "workspace", args.layout) for arm in ARMS}
     hashes = {arm: base.fixture_hashes(root) for arm, root in roots.items()}
     if hashes["control"] != hashes["canvas"]:
         raise RuntimeError("The Control and Canvas fixtures differ before execution")
@@ -319,7 +343,7 @@ def run_pair(args: argparse.Namespace) -> bool:
         "scale": args.scale if helper else None, "seed": args.seed if helper else None,
         "fixture_size": scale_scenario.describe(args.scale, args.seed, args.layout) if helper else None, "model": args.model, "effort": args.effort,
         "claude_version": version.stdout.strip(), "python_version": sys.version, "platform": platform.platform(),
-        "canvas_profile": args.canvas_profile,
+        "canvas_cli": cli_record, "canvas_profile": args.canvas_profile, "server_tools": args.server_tools,
         "permission": f"acceptEdits; control tools {args.control_tools}; canvas tools none plus mcp__sub0canvas__*",
         "isolation": "setting-sources project, no slash commands/skills, auto-memory off, strict MCP config",
         "canvas_mcp_repository": base.git_metadata(args.mcp_script.resolve().parent),
@@ -359,12 +383,14 @@ def main() -> int:
     run.add_argument("--mcp-script", required=True, type=Path, help="Local sub0canvas_mcp.py")
     run.add_argument("--canvas-exe", required=True, type=Path, help="Built Sub0Canvas executable")
     run.add_argument("--runtime-dir", type=Path, default=None, help="Directory of the CLI's runtime DLLs, put first on PATH for the MCP server (Windows: MSYS2 ucrt64/bin)")
+    run.add_argument("--allow-stale-cli", action="store_true", help="Run although a CLI source is newer than the executable; recorded in provenance")
     run.add_argument("--timeout", type=float, default=360, help="Per-worker timeout in seconds")
     run.add_argument("--scenario", choices=tuple(LAYOUTS), default="order-ledger", help="Scenario slug from scenarios/registry.json")
     run.add_argument("--scale", type=int, default=4, help="helper-composition size: 4 * scale modules")
     run.add_argument("--seed", type=int, default=1, help="helper-composition generator seed")
     run.add_argument("--layout", choices=("single-file", "multi-file", "spread", "shared"), default=None, help="Fixture layout; default per scenario (order-ledger single-file, report-pipeline multi-file, helper-composition spread)")
     run.add_argument("--canvas-profile", choices=("neutral", "targeted", "targeted-text"), default="neutral")
+    run.add_argument("--server-tools", default=None, help="SUB0CANVAS_MCP_TOOLS for the Canvas arm: core, default, all or a comma list (server default when omitted)")
     run.add_argument("--control-tools", default=None, help="Control's built-in tools; default Read,Edit (file-named scenarios) or Read,Edit,Grep,Glob (helper-composition, which needs search)")
     args = parser.parse_args()
     args.layout = args.layout or DEFAULT_LAYOUT[args.scenario]

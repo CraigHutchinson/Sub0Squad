@@ -1,0 +1,32 @@
+{
+  "worker": "w2",
+  "target": "addTax",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 22.75,
+  "usage": {
+    "session_id": "e1fb867f-2daa-4ad7-bf2f-01ad400aebf1",
+    "requests": 9,
+    "input_tokens": 68862,
+    "uncached_input_tokens": 5353,
+    "cache_read_input_tokens": 63509,
+    "cache_creation_input_tokens": 5335,
+    "output_tokens": 3217,
+    "peak_request_input_tokens": 9549,
+    "turns": 10,
+    "cost_usd": 0.00331239,
+    "tool_calls": 9,
+    "tool_failures": 6,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 9,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold",
+      "mcp__sub0canvas__canvas_grep",
+      "mcp__sub0canvas__canvas_zoom"
+    ],
+    "complete": true
+  }
+}

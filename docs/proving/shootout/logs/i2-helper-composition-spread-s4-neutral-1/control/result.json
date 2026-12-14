@@ -1,0 +1,126 @@
+{
+  "wall_seconds": 10.049,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "stir_badge_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 10.037,
+      "usage": {
+        "session_id": "4dd58d9a-d7e5-4d10-934e-1e48c327381f",
+        "requests": 3,
+        "input_tokens": 28631,
+        "uncached_input_tokens": 6440,
+        "cache_read_input_tokens": 22191,
+        "cache_creation_input_tokens": 6434,
+        "output_tokens": 980,
+        "peak_request_input_tokens": 11521,
+        "turns": 4,
+        "cost_usd": 0.00199931,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "mix_island_fjord",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.512,
+      "usage": {
+        "session_id": "92469f52-b1c6-4cd8-a03d-e169d5999771",
+        "requests": 3,
+        "input_tokens": 28644,
+        "uncached_input_tokens": 6444,
+        "cache_read_input_tokens": 22200,
+        "cache_creation_input_tokens": 6438,
+        "output_tokens": 1014,
+        "peak_request_input_tokens": 11525,
+        "turns": 4,
+        "cost_usd": 0.0020172000000000002,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "clip_lantern_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.154,
+      "usage": {
+        "session_id": "5f140b3b-be43-4e1b-afe3-38ac5282eda0",
+        "requests": 3,
+        "input_tokens": 28519,
+        "uncached_input_tokens": 6308,
+        "cache_read_input_tokens": 22211,
+        "cache_creation_input_tokens": 6302,
+        "output_tokens": 772,
+        "peak_request_input_tokens": 11389,
+        "turns": 4,
+        "cost_usd": 0.0018691100000000002,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale4-spread-seed1@9e8f5af59829",
+    "scale": 4,
+    "seed": 1,
+    "layout": "spread",
+    "passed": true,
+    "testsPassed": true,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.017s\n\nOK\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 9,
+    "input_tokens": 85794,
+    "uncached_input_tokens": 19192,
+    "cache_read_input_tokens": 66602,
+    "cache_creation_input_tokens": 19174,
+    "output_tokens": 2766,
+    "turns": 12,
+    "tool_calls": 9,
+    "tool_failures": 0,
+    "mcp_calls": 0,
+    "native_calls": 9,
+    "cost_usd": 0.005886,
+    "peak_request_input_tokens": 11525,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

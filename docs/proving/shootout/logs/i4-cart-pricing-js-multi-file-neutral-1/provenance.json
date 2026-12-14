@@ -1,0 +1,76 @@
+{
+  "date": "2026-12-14",
+  "scenario": "cart-pricing-js",
+  "scenario_id": "cart-pricing-js+multi-file",
+  "layout": "multi-file",
+  "params": "",
+  "fixture_sha256": "33fe981c7e8e94af3356eb9694c039ad0314e7e57f2141876e58771ca161b04b",
+  "fixture_eol": "lf",
+  "scale": null,
+  "seed": null,
+  "fixture_size": null,
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "claude_version": "2.1.312 (Claude Code)",
+  "python_version": "3.13.12 (tags/v3.13.12:1cbe481, Feb  3 2026, 18:22:25) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "canvas_cli": {
+    "checkout": "Sub0Canvas",
+    "revision": "6080bde",
+    "dirty": true,
+    "exe_sha256": "e5042d1188b7bf4f27d729d25ac65745b643445a04f67aa73541e9cfae55bbf4",
+    "stale": false,
+    "newest_source": "lib\\src\\javascript_provider.cpp",
+    "stale_override": false
+  },
+  "canvas_profile": "neutral",
+  "server_tools": null,
+  "permission": "acceptEdits; control tools Read,Edit; canvas tools none plus mcp__sub0canvas__*",
+  "isolation": "setting-sources project, no slash commands/skills, auto-memory off, strict MCP config",
+  "canvas_mcp_repository": {
+    "revision": "6080bde5bfcdab95cdeded89abe08f96e28d4e00",
+    "dirty": true
+  },
+  "runner_repository": {
+    "revision": "6e9277d7f04c93d0a4623cb5ee50d929601502d3",
+    "dirty": true
+  },
+  "sources": {
+    "runner": {
+      "path": "D:\\Github\\Sub0Squad\\validation\\antigravity_sandbox\\claude_shootout.py",
+      "sha256": "c152d88f53b8a0e878e7d34daac8f427686d8b9618111be161326737a1f4f7f1"
+    },
+    "mcp_script": {
+      "path": "D:\\Github\\Sub0Canvas\\antigravity\\bin\\sub0canvas_mcp.py",
+      "sha256": "889634281b88a29fcf9ae8f601746eb5d8e8c534e9781ed194b0ebda24ebeb97"
+    },
+    "canvas_exe": {
+      "path": "D:\\Github\\Sub0Canvas\\build\\default\\sub0canvas.exe",
+      "sha256": "e5042d1188b7bf4f27d729d25ac65745b643445a04f67aa73541e9cfae55bbf4"
+    }
+  },
+  "workspace_sources": {
+    "control": {
+      "design.md": "e518a86c464146ab035b9a3242ec55681a43639b1c13c490f8766d53c73bd5bc",
+      "discount.js": "2216ecabaef6c13757be39064faf73d58d16b0ee9623c14acfdc2414f3a5645c",
+      "receipt.js": "e323b2e943a665715963c730efc6dbc6b0f916af890ba446ff59a4079e5dcc4a",
+      "tax.js": "6f7bd0910c44c227cf7fa0d8ca49ff15e588bc2729529544ed3a2bfecf3361bc",
+      "test.js": "988a82790b862051052bcbf2c1d74997d39b4c0e15cfd29289e6bd702f9013c0"
+    },
+    "canvas": {
+      "design.md": "e518a86c464146ab035b9a3242ec55681a43639b1c13c490f8766d53c73bd5bc",
+      "discount.js": "2216ecabaef6c13757be39064faf73d58d16b0ee9623c14acfdc2414f3a5645c",
+      "receipt.js": "e323b2e943a665715963c730efc6dbc6b0f916af890ba446ff59a4079e5dcc4a",
+      "tax.js": "6f7bd0910c44c227cf7fa0d8ca49ff15e588bc2729529544ed3a2bfecf3361bc",
+      "test.js": "988a82790b862051052bcbf2c1d74997d39b4c0e15cfd29289e6bd702f9013c0"
+    }
+  },
+  "execution_order": [
+    "control",
+    "canvas"
+  ],
+  "worker_count": 3,
+  "trials_per_arm": 1,
+  "worker_timeout_seconds": 360,
+  "usage_source": "result event usage totals; per-request peak from stream assistant messages; total_cost_usd from the result event"
+}

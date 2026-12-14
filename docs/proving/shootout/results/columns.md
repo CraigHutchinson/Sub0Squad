@@ -41,7 +41,10 @@ Generated from `COLUMN_DOCS` in [shootout_store.py](../../../../validation/antig
 | `cache_creation` | int | Tokens written to cache (Claude only). |
 | `output` | int | Output tokens including reasoning. |
 | `peak_request_input` | int | Largest input of any single request (Antigravity: peak context). |
-| `turn1_input` | int | Input of the first request. |
+| `turn1_input` | int | Mean input of each worker's first request: the fixed floor of system prompt, tool schemas and task. |
+| `result_chars` | int | Characters of tool results returned to the workers (trace_analysis.py). |
+| `wasted_calls` | int | Calls flagged by the generic waste rules: error, repeat, reread, postedit (trace_analysis.py). |
+| `calls_by_tool` | str | Tool call counts, Tool:n separated by semicolons. |
 | `cost_usd` | float | Provider-reported cost of the arm. |
 | `wall_s` | float | Arm wall-clock seconds. |
 | `tests_passed` | bool | The independent oracle passed. |

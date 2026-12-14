@@ -54,7 +54,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/shootout/overview/0.6.3.md](proving/shootout/overview/0.6.3.md) | Shootout overview of one Sub0Canvas version; `0.6.2.md` and `0.5.0.md` are the archived ones (generated) |
 | [proving/shootout/history/order-ledger.md](proving/shootout/history/order-ledger.md) | Every arm of the order-ledger scenario in date order; `history/report-pipeline.md` for report-pipeline (generated) |
 | [proving/shootout/failures-layers.md](proving/shootout/failures-layers.md) | Failure layers from the Antigravity iteration rounds |
-| [proving/shootout/scenarios/order-ledger.md](proving/shootout/scenarios/order-ledger.md) | Shootout scenario pages: `scenarios/report-pipeline.md`, `scenarios/helper-composition.md`, `scenarios/planned.md` |
+| [proving/shootout/scenarios/order-ledger.md](proving/shootout/scenarios/order-ledger.md) | Shootout scenario pages: `scenarios/report-pipeline.md`, `scenarios/helper-composition.md`, `scenarios/text-toolkit.md`, `scenarios/cart-pricing-js.md`, `scenarios/planned.md` |
 | [proving/shootout/runners/claude-code.md](proving/shootout/runners/claude-code.md) | Shootout runner pages: `runners/antigravity.md`, `runners/local-8092.md`, plus Codex above |
 | [proving/block-proving-grounds.md](proving/block-proving-grounds.md) | Blocks 0–12, T0–T5 tiers, T0 DAG layers, `t0_sandbox.py` runbook, release gate |
 | [proving/scenarios.md](proving/scenarios.md) | `sub0squad scenario` 6×3 fixture matrix & Wilson bar |

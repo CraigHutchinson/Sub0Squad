@@ -34,6 +34,44 @@ Absent means unavailable, never zero. Definitions apply to the arm total.
 
 Side channels not in the totals (Codex automatic-review tokens, a coordinator's pre-fold) are named in the row's notes.
 
+## Tool-call evidence
+
+Totals say that an arm cost more; the call trace says why. Each Claude Code arm records `calls_by_tool`, `result_chars` (tool output returned to the workers),
+`turn1_input` (the first request of a worker: system prompt, tool schemas and task, the fixed floor every later request resends) and `wasted_calls`,
+computed by `trace_analysis.py` from the worker streams with scenario-independent rules:
+
+| Rule | A call is wasted when |
+|---|---|
+| `error` | it returned an error, so its request bought nothing |
+| `repeat` | the same tool was called with identical arguments before |
+| `reread` | a native `Read` re-read a file already read whole |
+| `outline` | a fold opened nothing and a later call read sections: the first call cost a request the second would have served alone |
+| `postedit` | a read followed the worker's last edit |
+
+`python3 validation/antigravity_sandbox/trace_analysis.py show LOG...` prints one worker's sequence with the flags, which is how a miss is diagnosed.
+`shootout_store.py retrace` recomputes the columns of every arm whose compact logs are retained.
+
+## CLI identity gate
+
+The Canvas CLI has no version command, so a run could silently measure a stale binary. Before any paid run, `cli_identity.py` checks that no CLI source under `lib/`, `apps/` or `cmake/` is newer than the executable, and that the executable folds a one-function file. A failure stops the run; `--allow-stale-cli` overrides the staleness check only, and the override is recorded. Each arm's provenance stores `canvas_cli`: checkout, revision, dirty flag, executable SHA-256, and the override flag. `claude_suite.py` runs the gate once up front and prints the identity line.
+
+## Spot checks and gates
+
+`shootout_spot.py --where series=NAME [--compare series=OTHER]` evaluates a selection per cell against each arm's own Control and exits with the number of failed
+gates, so an iteration loop can run a few pairs and stop on the result:
+
+| Gate | Passes when (median over the cell's pairs) |
+|---|---|
+| `oracle` | every Canvas arm passed its tests |
+| `input`, `cost` | input including cache, and cost, are no higher than the Control's |
+| `waste` | no wasted calls in any Canvas arm |
+| `requests`, `calls` | no more requests, and no more tool calls per worker, than the Control |
+| `floor` | first-request input is at most 1,000 tokens above the Control's |
+| `results` | tool results are no larger than the Control's |
+
+`oracle`, `input` and `cost` are the outcome; the rest are the mechanism, which names the cause of an outcome miss before another model run is spent.
+A spot check uses the profile class `iteration` and a `series` name, so it stays in the history pages and out of the version overviews.
+
 ## Validity
 
 A run is `void` only for a closed set of reasons with evidence: `launch_error`, `runtime_fault`, `timeout`, `quota_interrupt`, `harness_error`. A model that fails the oracle
@@ -44,6 +82,19 @@ is a valid arm with `tests_passed` false. The overview shows valid over attempte
 A scenario has a meaningful slug ([registry](scenarios/registry.json)). Its fixture identity is the SHA-256 over the LF-normalised, materialised sandbox a worker is handed
 (`fixture_identity.py`), so a result is traceable to exact bytes. The registry lists every known hash per layout with the reason it changed; CTest fails when a fixture changes
 without a registered hash. Rows measured before hashes were recorded say `inferred`. `fixture_eol` records the line endings served, since CRLF changes token counts.
+
+## Adding a scenario
+
+A scenario needs no runner code. Create `validation/antigravity_sandbox/scenarios/<slug>/` with:
+
+- `fixture/`: the sandbox a worker is handed, stubs included (LF line endings; the runner normalises).
+- `scenario.json`: `slug` (equal to the directory name), `title`, `summary`, `layout`, `design_file`, `oracle` (an argv list run inside a copy of the finished sandbox), `tasks` (`worker`, `target`, `file`, one file per worker), `task_noun`.
+- `solution/` (optional): files that overwrite the stubs and make the oracle pass.
+
+`python3 validation/antigravity_sandbox/scenario_spec.py` proves that every fixture fails its oracle untouched and passes with its solution (CTest `test_scenario_specs`).
+`shootout_store.py register-fixture <slug> <layout> --note ...` registers its hash and creates the registry entry; `claude_shootout.py run --scenario <slug>` and `claude_suite.py`
+(add the scenario to `MATRIX`) then run it. The generic waste rules and gates apply unchanged. Unassigned files are checked byte for byte; several workers sharing one file are not supported
+by this route because their unassigned code cannot be checked generically.
 
 ## Frontier axes
 

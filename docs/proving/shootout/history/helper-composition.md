@@ -54,3 +54,30 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `haiku55-helper-composition-spread-s4-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,860 | 19,172 | 11,522 | pass | valid |
 | 2026-12-14 | `haiku55-helper-composition-spread-s4-targeted-text-3.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 16 | 13 / 0 | 139,967 | 12,721 | 11,430 | pass | valid |
 | 2026-12-14 | `haiku55-helper-composition-spread-s4-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,972 | 19,272 | 11,598 | pass | valid |
+
+## kpi-iter1
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i1-helper-composition-spread-s4-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 16 | 14 / 1 | 123,225 | 15,942 | 11,285 | FAIL | valid |
+| 2026-12-14 | `i1-helper-composition-spread-s4-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,822 | 19,220 | 11,546 | pass | valid |
+| 2026-12-14 | `i1-helper-composition-spread-s4-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 11 | 9 / 0 | 75,175 | 9,469 | 8,206 | FAIL | valid |
+| 2026-12-14 | `i1-helper-composition-spread-s4-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,959 | 19,347 | 11,666 | pass | valid |
+
+## kpi-iter2
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i2-helper-composition-spread-s4-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 14 | 11 / 2 | 95,280 | 10,719 | 8,319 | pass | valid |
+| 2026-12-14 | `i2-helper-composition-spread-s4-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,794 | 19,192 | 11,525 | pass | valid |
+| 2026-12-14 | `i2-helper-composition-spread-s4-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 15 | 12 / 3 | 103,407 | 11,761 | 8,699 | pass | valid |
+| 2026-12-14 | `i2-helper-composition-spread-s4-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,912 | 19,302 | 11,519 | pass | valid |
+
+## kpi-iter3
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `i3-helper-composition-spread-s4-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 12 | 10 / 0 | 79,926 | 10,360 | 8,351 | pass | valid |
+| 2026-12-14 | `i3-helper-composition-spread-s4-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,713 | 19,105 | 11,473 | pass | valid |
+| 2026-12-14 | `i3-helper-composition-spread-s4-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 12 | 9 / 0 | 78,015 | 9,375 | 7,396 | pass | valid |
+| 2026-12-14 | `i3-helper-composition-spread-s4-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,960 | 19,368 | 11,555 | pass | valid |

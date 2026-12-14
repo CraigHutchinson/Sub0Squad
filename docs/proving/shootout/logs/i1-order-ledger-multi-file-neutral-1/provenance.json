@@ -1,0 +1,70 @@
+{
+  "date": "2026-12-14",
+  "scenario": "order-ledger",
+  "scenario_id": "order-ledger+multi-file",
+  "layout": "multi-file",
+  "params": "",
+  "fixture_sha256": "ff4defc921ee35cd0dcac83ee42105ee1d3a05435809452b0ac1db722c090647",
+  "fixture_eol": "lf",
+  "scale": null,
+  "seed": null,
+  "fixture_size": null,
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "claude_version": "2.1.312 (Claude Code)",
+  "python_version": "3.13.12 (tags/v3.13.12:1cbe481, Feb  3 2026, 18:22:25) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "canvas_profile": "neutral",
+  "permission": "acceptEdits; control tools Read,Edit; canvas tools none plus mcp__sub0canvas__*",
+  "isolation": "setting-sources project, no slash commands/skills, auto-memory off, strict MCP config",
+  "canvas_mcp_repository": {
+    "revision": "6080bde5bfcdab95cdeded89abe08f96e28d4e00",
+    "dirty": true
+  },
+  "runner_repository": {
+    "revision": "6e9277d7f04c93d0a4623cb5ee50d929601502d3",
+    "dirty": true
+  },
+  "sources": {
+    "runner": {
+      "path": "D:\\Github\\Sub0Squad\\validation\\antigravity_sandbox\\claude_shootout.py",
+      "sha256": "5c643ee54d6c0bb097ce378e45601e3bb8e387368b2ad6bd605210bd94531258"
+    },
+    "mcp_script": {
+      "path": "D:\\Github\\Sub0Canvas\\antigravity\\bin\\sub0canvas_mcp.py",
+      "sha256": "8b78bb6cfeffde8423e96444506bbec100efed20c974dc0894d239658aaae4c5"
+    },
+    "canvas_exe": {
+      "path": "D:\\Github\\Sub0Canvas\\build\\default\\sub0canvas.exe",
+      "sha256": "0e75a95755faaaaefe7ebb921ece5244089c156b2efeefe365614513a9809a7c"
+    }
+  },
+  "workspace_sources": {
+    "control": {
+      "design.md": "be85786a837c47fcfc5df3a43b5262ee058277ab35667e9d534eced04d6042c8",
+      "ledger.py": "148771c2f65f8699a0066fc99d318831ac12a51c150d7a359da4b618fc9f81eb",
+      "ledger_base.py": "94aafd7d89abfbab5d33172c8c3fd30c49ef7fe315376fbec8cd8d1ba8053a02",
+      "stage_manifest.py": "27c1cf8716fde413dd3693941cc1280e388b794a9deea0b3a5ba5aa5ff5e02de",
+      "stage_pricing.py": "c65e9dd13611219e42d78d48b3987ce24a305f7b30c82bffc8bc0ded31219e25",
+      "stage_validate.py": "b43763ad94236101d8c5949a25e5124520dd5d37930eb372ed81565f2cfee24d",
+      "test_ledger.py": "1974460b6468ec4cafd341e8518d2d7b77419e53214d8c07eb8ad1796c3607d7"
+    },
+    "canvas": {
+      "design.md": "be85786a837c47fcfc5df3a43b5262ee058277ab35667e9d534eced04d6042c8",
+      "ledger.py": "148771c2f65f8699a0066fc99d318831ac12a51c150d7a359da4b618fc9f81eb",
+      "ledger_base.py": "94aafd7d89abfbab5d33172c8c3fd30c49ef7fe315376fbec8cd8d1ba8053a02",
+      "stage_manifest.py": "27c1cf8716fde413dd3693941cc1280e388b794a9deea0b3a5ba5aa5ff5e02de",
+      "stage_pricing.py": "c65e9dd13611219e42d78d48b3987ce24a305f7b30c82bffc8bc0ded31219e25",
+      "stage_validate.py": "b43763ad94236101d8c5949a25e5124520dd5d37930eb372ed81565f2cfee24d",
+      "test_ledger.py": "1974460b6468ec4cafd341e8518d2d7b77419e53214d8c07eb8ad1796c3607d7"
+    }
+  },
+  "execution_order": [
+    "control",
+    "canvas"
+  ],
+  "worker_count": 3,
+  "trials_per_arm": 1,
+  "worker_timeout_seconds": 360,
+  "usage_source": "result event usage totals; per-request peak from stream assistant messages; total_cost_usd from the result event"
+}

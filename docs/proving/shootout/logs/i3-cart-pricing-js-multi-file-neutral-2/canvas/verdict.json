@@ -1,0 +1,5 @@
+{
+  "passed": false,
+  "testOutput": "D:\\Github\\shootout-runs\\i3-cart-pricing-js-multi-file-neutral-2\\canvas\\verify-jlj85_w9\\discount.js:2\n  throw new Error(\"applyDiscount not implemented\");\n  ^\n\nError: applyDiscount not implemented\n    at applyDiscount (D:\\Github\\shootout-runs\\i3-cart-pricing-js-multi-file-neutral-2\\canvas\\verify-jlj85_w9\\discount.js:2:9)\n    at Object.<anonymous> (D:\\Github\\shootout-runs\\i3-cart-pricing-js-multi-file-neutral-2\\canvas\\verify-jlj85_w9\\test.js:6:20)\n    at Module._compile (node:internal/modules/cjs/loader:1812:14)\n    at Object..js (node:internal/modules/cjs/loader:1943:10)\n    at Module.load (node:internal/modules/cjs/loader:1533:32)\n    at Module._load (node:internal/modules/cjs/loader:1335:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:255:19)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47\n\nNode.js v24.14.1\n",
+  "scenario": "cart-pricing-js"
+}
