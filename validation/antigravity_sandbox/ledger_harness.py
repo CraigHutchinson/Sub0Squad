@@ -127,19 +127,19 @@ def setup_sandbox(out_dir: Path, mode: str) -> Path:
             "from __future__ import annotations\n\n"
             "from ledger_base import SkuItem, normalize_sku\n\n"
             f"{STUB_VALIDATE}",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         (out_dir / "stage_pricing.py").write_text(
             "from __future__ import annotations\n\n"
             "from ledger_base import BULK_TIERS, SHIPPING_RATES, TAX_RATES, SkuItem, zone_priority\n\n"
             f"{CLASS_PRICING_HEADER}",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         (out_dir / "stage_manifest.py").write_text(
             "from __future__ import annotations\n\n"
             "from ledger_base import compute_checksum, format_money\n\n"
             f"{STUB_MANIFEST}",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         (out_dir / "ledger.py").write_text(
             "from __future__ import annotations\n\n"
@@ -148,7 +148,7 @@ def setup_sandbox(out_dir: Path, mode: str) -> Path:
             "from stage_pricing import PricingEngine\n"
             "from stage_validate import validate_order_lines\n\n"
             f"{PROCESS_ORDER_FN}",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
     else:
         with open(FIXTURE_DIR / "ledger_base.py", encoding="utf-8", newline="\n") as fh:
@@ -165,7 +165,7 @@ def setup_sandbox(out_dir: Path, mode: str) -> Path:
             f"{CLASS_PRICING_HEADER}\n\n"
             f"{STUB_MANIFEST}\n\n"
             f"{PROCESS_ORDER_FN}",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         (out_dir / "ledger_base.py").write_text(
             "from ledger import (\n"
@@ -173,7 +173,7 @@ def setup_sandbox(out_dir: Path, mode: str) -> Path:
             "    AuditTrail, SkuItem, compute_checksum, estimate_weight, format_money,\n"
             "    is_hazmat_sku, normalize_sku, summarize_catalog, verify_manifest_checksum, zone_priority,\n"
             ")\n",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
 
     passed, out, _ = _run_unittest(out_dir)
@@ -229,7 +229,7 @@ def verify_sandbox(sandbox_dir: Path) -> tuple[bool, dict[str, Any]]:
         "manifestOutput": manifest_output,
         "testOutput": test_output,
     }
-    (sandbox_dir / "verdict.json").write_text(json.dumps(verdict, indent=2) + "\n", encoding="utf-8")
+    (sandbox_dir / "verdict.json").write_text(json.dumps(verdict, indent=2) + "\n", encoding="utf-8", newline="\n")
     return passed, verdict
 
 
@@ -398,7 +398,7 @@ def selftest(single_file_only: bool = False) -> int:
             assert ok_a, f"multi-file verify failed: A={v_a}"
             assert v_a["manifestOutput"] == v_b["manifestOutput"] and v_a["manifestOutput"] is not None
 
-        (sb_single / "design.md").write_text("# tampered\n", encoding="utf-8")
+        (sb_single / "design.md").write_text("# tampered\n", encoding="utf-8", newline="\n")
         ok_tamper, v_tamper = verify_sandbox(sb_single)
         assert not ok_tamper and v_tamper["integrityErrors"]
 

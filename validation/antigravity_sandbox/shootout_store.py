@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime
+import gzip
 import json
+import shutil
 import statistics
 import sys
 from collections import defaultdict
@@ -45,9 +48,9 @@ COLUMN_DOCS: dict[str, tuple[str, str]] = {
     "canvas_version": ("str", "Sub0Canvas release the server belongs to; a development revision keys to the release it precedes. Empty for control."),
     "canvas_rev": ("str", "Sub0Canvas git revision, if known."),
     "canvas_dirty": ("bool", "The Sub0Canvas or harness checkout had uncommitted changes."),
-    "profile": ("str", "Prompt profile name (control: neutral-control)."),
+    "profile": ("str", "Prompt profile name (control: neutral-control); defined in profiles.md."),
     "profile_class": ("enum:neutral|tuned|prefold|iteration|control", "Headline classes appear in overviews; iteration rounds only in history."),
-    "server_options": ("str", "Server options that change the result, key=value separated by semicolons."),
+    "server_options": ("str", "Server options that change the result, key=value separated by semicolons; defined in profiles.md."),
     "control_tools": ("str", "Control: the built-in tools it had."),
     "harness": ("str", "Runner script and revision or sha."),
     "workers": ("int", "Concurrent workers summed into the metrics."),
@@ -341,14 +344,125 @@ def generated(rows: list[dict]) -> dict[Path, str]:
     return docs
 
 
+SERVER_OPTIONS = {"neutral": "compact=0", "targeted": "compact=0", "targeted-text": "compact=text;workspace=server"}
+MODEL_CLASS = {"claude-haiku-5-5": "cloud-haiku"}
+RETAINED = ("provenance.json", "result.json", "control/result.json", "canvas/result.json", "control/verdict.json", "canvas/verdict.json")
+RETAINED_WORKER = ("result.json", "prompt.txt", "argv.json", "mcp.json")
+
+
+def fixture_key(layout: str, params: str) -> str:
+    return layout + (";" + params if params else "")
+
+
+def params_dict(params: str) -> dict[str, str]:
+    return dict(p.split("=", 1) for p in params.split(";") if p)
+
+
+def register_fixture(slug: str, layout: str, params: str, note: str, today: str | None = None) -> str:
+    """Add the current materialised fixture hash to the registry unless known; returns the hash."""
+    import fixture_identity
+    digest = fixture_identity.materialised_sha256(slug, layout, params_dict(params))
+    reg = registry()
+    versions_ = reg["scenarios"][slug]["fixtures"].setdefault(fixture_key(layout, params), [])
+    if digest not in {v["sha256"] for v in versions_}:
+        versions_.append({"sha256": digest, "since": today or datetime.date.today().isoformat(), "note": note})
+        REGISTRY.write_text(json.dumps(reg, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return digest
+
+
+def retain_logs(run: Path, name: str) -> None:
+    """Copy the compact artefacts of a run (not the raw stream, which is gzipped) under logs/."""
+    dest = ROOT / "logs" / name
+    for rel in RETAINED:
+        if (run / rel).exists():
+            (dest / Path(rel).parent).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(run / rel, dest / rel)
+    for arm in ("control", "canvas"):
+        for worker in sorted((run / arm).glob("*/")):
+            if (worker / "stdout.jsonl").exists():
+                (dest / arm / worker.name).mkdir(parents=True, exist_ok=True)
+                for fname in RETAINED_WORKER:
+                    if (worker / fname).exists():
+                        shutil.copyfile(worker / fname, dest / arm / worker.name / fname)
+                with (worker / "stdout.jsonl").open("rb") as src, gzip.GzipFile(dest / arm / worker.name / "stdout.jsonl.gz", "wb", mtime=0) as out:
+                    shutil.copyfileobj(src, out)
+
+
+def claude_code_rows(run: Path, name: str, canvas_version: str, series: str, notes: str) -> list[dict]:
+    """The control and canvas rows of one claude_shootout.py run directory."""
+    prov = json.loads((run / "provenance.json").read_text(encoding="utf-8"))
+    runner_sha = prov["sources"]["runner"]["sha256"][:8]
+    profile = prov["canvas_profile"]
+    rows = []
+    for arm in ("control", "canvas"):
+        res = json.loads((run / arm / "result.json").read_text(encoding="utf-8"))
+        us, workers = res["usage"], res["workers"]
+        row = {c: None for c in COLUMNS}
+        row.update(
+            id=f"{name}.{arm}", date=prov["date"], role=arm, pair=name, paired=True, scenario=prov["scenario"], layout=prov["layout"], params=prov["params"] or None,
+            fixture_sha256=prov["fixture_sha256"], fixture_provenance="hashed", fixture_eol=prov["fixture_eol"], runner="claude-code",
+            runner_version=prov["claude_version"].split()[0], model=prov["model"], model_class=MODEL_CLASS.get(prov["model"], "cloud-" + prov["model"]),
+            effort=prov["effort"], harness=f"claude_shootout.py@{runner_sha}", workers=len(workers), series=series or None,
+            requests=us["requests"], tool_calls=us["tool_calls"], tool_failures=us["tool_failures"], mcp_calls=us["mcp_calls"], input_total=us["input_tokens"],
+            input_uncached=us["uncached_input_tokens"], cache_read=us["cache_read_input_tokens"], cache_creation=us["cache_creation_input_tokens"],
+            output=us["output_tokens"], peak_request_input=us["peak_request_input_tokens"], cost_usd=us["cost_usd"], wall_s=res["wall_seconds"],
+            tests_passed=bool(res["verdict"].get("passed")), validity="valid", raw=f"logs/{name}/", notes=notes or None)
+        summary = json.loads((run / "result.json").read_text(encoding="utf-8")) if (run / "result.json").exists() else None
+        row["parity"] = summary["manifest_parity"] if summary and prov["scenario"] != "helper-composition" else None
+        if arm == "control":
+            row.update(profile="neutral-control", profile_class="control", control_tools=prov["permission"].split("control tools ")[1].split(";")[0])
+        else:
+            rev = prov["canvas_mcp_repository"]
+            row.update(control_ref=f"{name}.control", canvas_version=canvas_version, canvas_rev=rev["revision"][:7], canvas_dirty=rev["dirty"], profile=profile,
+                       profile_class="neutral" if profile == "neutral" else "tuned", server_options=SERVER_OPTIONS[profile])
+        bad = [w for w in workers if w["launch_error"] or w["timed_out"] or not w["usage"]["complete"]]
+        if bad:
+            w = bad[0]
+            reason = "launch_error" if w["launch_error"] else "timeout" if w["timed_out"] else "harness_error"
+            row.update(validity="void", void_reason=reason, tests_passed=False,
+                       evidence=f"worker {w['worker']}: " + (w["launch_error"] or ("timed out" if w["timed_out"] else f"no successful result event, exit {w['exit_code']}")))
+        rows.append(row)
+    return rows
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate")
+    add = commands.add_parser("add", help="append the arms of a finished run and keep its compact logs")
+    add.add_argument("run_dir", type=Path)
+    add.add_argument("--from", dest="source", choices=("claude-code",), required=True)
+    add.add_argument("--name", help="Pair id; default is the run directory name")
+    add.add_argument("--canvas-version", required=True, help="Sub0Canvas release the server belongs to")
+    add.add_argument("--series", default="")
+    add.add_argument("--notes", default="")
+    reg = commands.add_parser("register-fixture", help="register the current materialised hash of a scenario layout")
+    reg.add_argument("slug")
+    reg.add_argument("layout")
+    reg.add_argument("--params", default="")
+    reg.add_argument("--note", required=True)
     render = commands.add_parser("render")
     render.add_argument("--check", action="store_true", help="fail if a generated document differs from its generator")
     args = parser.parse_args()
+    if args.command == "register-fixture":
+        print(register_fixture(args.slug, args.layout, args.params, args.note))
+        return 0
     rows = load()
+    if args.command == "add":
+        name = args.name or args.run_dir.name
+        if any(r["pair"] == name for r in rows):
+            print(f"ERROR pair {name} is already recorded")
+            return 1
+        new = claude_code_rows(args.run_dir, name, args.canvas_version, args.series, args.notes)
+        errors = validate(rows + new)
+        for e in errors:
+            print("ERROR", e)
+        if errors:
+            return 1
+        save(rows + new)
+        retain_logs(args.run_dir, name)
+        print(f"added {len(new)} arms for {name}; run `render` and commit the CSV, logs/{name} and generated pages")
+        return 0
     errors = validate(rows)
     for e in errors:
         print("ERROR", e)

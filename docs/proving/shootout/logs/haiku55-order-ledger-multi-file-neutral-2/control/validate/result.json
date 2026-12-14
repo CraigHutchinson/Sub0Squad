@@ -1,0 +1,30 @@
+{
+  "worker": "validate",
+  "target": "validate_order_lines",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 8.432,
+  "usage": {
+    "session_id": "9eb81269-c1d0-43b7-a303-7e8d7f35bf29",
+    "requests": 3,
+    "input_tokens": 23483,
+    "uncached_input_tokens": 6156,
+    "cache_read_input_tokens": 17327,
+    "cache_creation_input_tokens": 6150,
+    "output_tokens": 908,
+    "peak_request_input_tokens": 9684,
+    "turns": 4,
+    "cost_usd": 0.0018578700000000002,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

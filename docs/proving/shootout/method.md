@@ -15,6 +15,8 @@ arm at V and the profile classes `neutral`, `tuned` and `prefold`; `iteration` r
 When an overview covers more than one revision it says so, and the revision is part of each cell. Controls carry no Canvas version; they match on fixture, host,
 model and effort, and a Control run under another harness revision is a different row.
 
+The prompt profiles (`neutral`, `targeted`, `targeted-text`, `compact`, `prefold`) and server options (`compact`, `workspace`, `isolated`, `returnFold`) are defined, with sample prompts, in [profiles.md](profiles.md).
+
 ## Metrics
 
 Absent means unavailable, never zero. Definitions apply to the arm total.
@@ -52,7 +54,7 @@ A token delta alone hides which axis moved. Each result is a point in this space
 | Foldable headroom (code a worker need not read) | `order-ledger` about 160 lines; `helper-composition` 4.5k to 63k tokens | A fold saves only what would otherwise be read. |
 | Control strength | Antigravity Control re-sends a growing context for about 6 turns per worker; Haiku Control reads once, edits once (3 requests) | A weak Control inflates any saving; a tight one leaves tooling overhead to measure. |
 | Tool surface | Canvas MCP schema 4 tools about 1.3k tokens (0.5.x), 5 tools about 2.1k tokens (0.6.x); host built-in tool schemas | Resent each request: a fixed cost, or a saving where Canvas replaces larger built-ins. |
-| Prompt profile and server options | `neutral`, `compact`, `targeted`, `targeted-text`, `prefold`; `compact`, `isolated`, `returnFold`, workspace | Decide zoom round trips and result size. |
+| Prompt profile and server options | `neutral`, `compact`, `targeted`, `targeted-text`, `prefold`; `compact`, `isolated`, `returnFold`, workspace | Decide zoom round trips and result size; see [profiles.md](profiles.md). |
 | Model tier and effort | gemini-3.5-flash-lite, Claude Haiku 5.5 low, gpt-6.1-terra low; local 27B and 9B queued | Weaker models explore more, in both arms. |
 | Host | Antigravity subagents, Codex CLI, Claude Code, local runtime | System-prompt floor, caching, approval reviews and schema delivery differ. |
 | Metric | input incl. cache, uncached, output, requests, peak, cost, wall time | They disagree: Haiku `targeted-text` is lower on input incl. cache, much lower uncached, lower cost. |

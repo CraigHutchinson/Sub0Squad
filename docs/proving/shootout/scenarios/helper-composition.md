@@ -23,7 +23,7 @@ context of the Antigravity arms.
 ```sh
 python3 validation/antigravity_sandbox/scale_scenario.py selftest
 python3 validation/antigravity_sandbox/scale_scenario.py describe --scale 4
-python3 validation/antigravity_sandbox/claude_ledger_shootout.py run --scenario scale --scale 4 --layout spread ...   # hosted model: needs an explicit owner request per run
+python3 validation/antigravity_sandbox/claude_shootout.py run --scenario helper-composition --scale 4 --layout spread ...   # hosted model: needs an explicit owner request per run
 ```
 
 In this scenario Control gets `Read`, `Edit`, `Grep` and `Glob` by default (`--control-tools`), because a Control that cannot search cannot navigate the tree and the

@@ -107,7 +107,7 @@ def setup_sandbox(out_dir: Path, mode: str) -> Path:
             "from part_stats import compute_stats\n"
             "from part_render import render_report\n\n"
             f"{RUN_PIPELINE_FN}",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
     else:
         (out_dir / "pipeline.py").write_text(
@@ -116,7 +116,7 @@ def setup_sandbox(out_dir: Path, mode: str) -> Path:
             f"{STUB_STATS}\n\n"
             f"{STUB_RENDER}\n\n"
             f"{RUN_PIPELINE_FN}",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
 
     passed, out, _ = run_unittest(out_dir)
@@ -163,7 +163,7 @@ def verify_sandbox(sandbox_dir: Path) -> tuple[bool, dict[str, Any]]:
         "reportOutput": report_output,
         "testOutput": test_output,
     }
-    (sandbox_dir / "verdict.json").write_text(json.dumps(verdict, indent=2) + "\n", encoding="utf-8")
+    (sandbox_dir / "verdict.json").write_text(json.dumps(verdict, indent=2) + "\n", encoding="utf-8", newline="\n")
     return passed, verdict
 
 
@@ -309,7 +309,7 @@ def selftest(tier: str = "smoke") -> int:
             assert v_a["reportOutput"] == v_b["reportOutput"] and v_a["reportOutput"] is not None
 
         # Tamper guard
-        (sb_single / "test_pipeline.py").write_text("# tampered\n", encoding="utf-8")
+        (sb_single / "test_pipeline.py").write_text("# tampered\n", encoding="utf-8", newline="\n")
         ok_tamper, v_tamper = verify_sandbox(sb_single)
         assert not ok_tamper and v_tamper["integrityErrors"]
 

@@ -1,0 +1,128 @@
+{
+  "wall_seconds": 12.88,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "stir_badge_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 10.973,
+      "usage": {
+        "session_id": "89c35bc6-c0c6-4b43-b2a3-23b2087c80b8",
+        "requests": 3,
+        "input_tokens": 25747,
+        "uncached_input_tokens": 4056,
+        "cache_read_input_tokens": 21691,
+        "cache_creation_input_tokens": 4050,
+        "output_tokens": 1160,
+        "peak_request_input_tokens": 9562,
+        "turns": 3,
+        "cost_usd": 0.0016075100000000001,
+        "tool_calls": 2,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 2,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "mix_island_fjord",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.874,
+      "usage": {
+        "session_id": "f53fb552-8571-45d0-8706-5c62add361b1",
+        "requests": 4,
+        "input_tokens": 37455,
+        "uncached_input_tokens": 5864,
+        "cache_read_input_tokens": 31591,
+        "cache_creation_input_tokens": 5856,
+        "output_tokens": 1557,
+        "peak_request_input_tokens": 11368,
+        "turns": 4,
+        "cost_usd": 0.00226641,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "clip_lantern_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.214,
+      "usage": {
+        "session_id": "6b3ff164-42a0-4bf2-8c01-16b61791f032",
+        "requests": 4,
+        "input_tokens": 37206,
+        "uncached_input_tokens": 5775,
+        "cache_read_input_tokens": 31431,
+        "cache_creation_input_tokens": 5767,
+        "output_tokens": 1469,
+        "peak_request_input_tokens": 11279,
+        "turns": 4,
+        "cost_usd": 0.00220301,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale4-shared-seed1@e935678adf05",
+    "scale": 4,
+    "seed": 1,
+    "layout": "shared",
+    "passed": false,
+    "testsPassed": false,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-neutral-3\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-neutral-3\\canvas\\workspace\\m008.py\", line 97, in stir_badge_birch\n    from m008 import twist_anchor_fjord, weigh_ladder_birch, press_keypad_grove, clip_kettle_hazel\nImportError: cannot import name 'twist_anchor_fjord' from 'm008' (D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-neutral-3\\canvas\\workspace\\m008.py). Did you mean: 'mix_anchor_fjord'?\n\n----------------------------------------------------------------------\nRan 1 test in 0.014s\n\nFAILED (errors=1)\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 11,
+    "input_tokens": 100408,
+    "uncached_input_tokens": 15695,
+    "cache_read_input_tokens": 84713,
+    "cache_creation_input_tokens": 15673,
+    "output_tokens": 4186,
+    "turns": 11,
+    "tool_calls": 8,
+    "tool_failures": 0,
+    "mcp_calls": 8,
+    "native_calls": 0,
+    "cost_usd": 0.006077,
+    "peak_request_input_tokens": 11368,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

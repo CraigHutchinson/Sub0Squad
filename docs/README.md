@@ -47,6 +47,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/shootout/README.md](proving/shootout/README.md) | **Sub0Canvas MCP & multi-agent shootout**: per-version overview, results CSV, scenarios, runners, method |
 | [proving/shootout/runners/codex-cli.md](proving/shootout/runners/codex-cli.md) | Codex Terra Low ledger results, MCP failure accounting, and reproduction commands |
 | [proving/shootout/failures.md](proving/shootout/failures.md) | Shootout failure catalogue (`F01`–`F18`) and failure layers; per-scenario history under `proving/shootout/history/` |
+| [proving/shootout/profiles.md](proving/shootout/profiles.md) | Shootout prompt profiles (`neutral`, `targeted-text`, `prefold`, ...) and server options, with sample prompts |
 | [proving/shootout/method.md](proving/shootout/method.md) | Shootout method: metric definitions, validity, versioning, frontier axes |
 | [proving/shootout/results/columns.md](proving/shootout/results/columns.md) | `arms.csv` column reference (generated) |
 | [proving/shootout/trend.md](proving/shootout/trend.md) | Shootout headline change per cell across versions (generated) |

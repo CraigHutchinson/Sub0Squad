@@ -1,0 +1,131 @@
+{
+  "wall_seconds": 17.33,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "stir_badge_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 14.586,
+      "usage": {
+        "session_id": "f10128c6-124b-46af-9efa-0b52d288479c",
+        "requests": 5,
+        "input_tokens": 42853,
+        "uncached_input_tokens": 4015,
+        "cache_read_input_tokens": 38838,
+        "cache_creation_input_tokens": 4005,
+        "output_tokens": 1720,
+        "peak_request_input_tokens": 10068,
+        "turns": 5,
+        "cost_usd": 0.00205038,
+        "tool_calls": 4,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 4,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "mix_island_fjord",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 17.322,
+      "usage": {
+        "session_id": "c6d9ba63-289e-4013-b026-7b2f0335803d",
+        "requests": 6,
+        "input_tokens": 52066,
+        "uncached_input_tokens": 4012,
+        "cache_read_input_tokens": 48054,
+        "cache_creation_input_tokens": 4000,
+        "output_tokens": 2185,
+        "peak_request_input_tokens": 10063,
+        "turns": 6,
+        "cost_usd": 0.0023742400000000006,
+        "tool_calls": 5,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 5,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "clip_lantern_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 16.51,
+      "usage": {
+        "session_id": "f1c294ab-b71f-48ef-af59-031aeb35e7ea",
+        "requests": 6,
+        "input_tokens": 52061,
+        "uncached_input_tokens": 4060,
+        "cache_read_input_tokens": 48001,
+        "cache_creation_input_tokens": 4048,
+        "output_tokens": 2262,
+        "peak_request_input_tokens": 10114,
+        "turns": 6,
+        "cost_usd": 0.00242181,
+        "tool_calls": 5,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 5,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale4-spread-seed1@9e8f5af59829",
+    "scale": 4,
+    "seed": 1,
+    "layout": "spread",
+    "passed": false,
+    "testsPassed": false,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-spread-s4-targeted-text-2\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-spread-s4-targeted-text-2\\canvas\\workspace\\m008.py\", line 98, in mix_island_fjord\n    raise NotImplementedError(\"mix_island_fjord\")\nNotImplementedError: mix_island_fjord\n\n----------------------------------------------------------------------\nRan 1 test in 0.014s\n\nFAILED (errors=1)\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 17,
+    "input_tokens": 146980,
+    "uncached_input_tokens": 12087,
+    "cache_read_input_tokens": 134893,
+    "cache_creation_input_tokens": 12053,
+    "output_tokens": 6167,
+    "turns": 17,
+    "tool_calls": 14,
+    "tool_failures": 0,
+    "mcp_calls": 14,
+    "native_calls": 0,
+    "cost_usd": 0.006846,
+    "peak_request_input_tokens": 10114,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

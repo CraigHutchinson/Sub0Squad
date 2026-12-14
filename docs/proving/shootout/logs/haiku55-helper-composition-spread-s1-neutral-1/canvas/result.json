@@ -1,0 +1,132 @@
+{
+  "wall_seconds": 17.385,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "rotate_jacket_cobalt",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.927,
+      "usage": {
+        "session_id": "cf3700b7-c982-48d2-b812-4f590ece9a0c",
+        "requests": 4,
+        "input_tokens": 36604,
+        "uncached_input_tokens": 5464,
+        "cache_read_input_tokens": 31140,
+        "cache_creation_input_tokens": 5456,
+        "output_tokens": 1519,
+        "peak_request_input_tokens": 10968,
+        "turns": 4,
+        "cost_usd": 0.0021628999999999997,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "bend_garden_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 17.378,
+      "usage": {
+        "session_id": "b81aef09-1126-4e89-bd2a-adb3c8271335",
+        "requests": 6,
+        "input_tokens": 61336,
+        "uncached_input_tokens": 7560,
+        "cache_read_input_tokens": 53776,
+        "cache_creation_input_tokens": 7548,
+        "output_tokens": 2060,
+        "peak_request_input_tokens": 13060,
+        "turns": 7,
+        "cost_usd": 0.00307856,
+        "tool_calls": 6,
+        "tool_failures": 1,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 6,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "drop_orchard_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 16.007,
+      "usage": {
+        "session_id": "8fa46fdf-f81f-4ad6-9dcd-a8d8c0cd0aea",
+        "requests": 5,
+        "input_tokens": 50206,
+        "uncached_input_tokens": 7479,
+        "cache_read_input_tokens": 42727,
+        "cache_creation_input_tokens": 7469,
+        "output_tokens": 2061,
+        "peak_request_input_tokens": 12981,
+        "turns": 6,
+        "cost_usd": 0.0029525700000000003,
+        "tool_calls": 5,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 5,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale1-spread-seed1@b807f175f677",
+    "scale": 1,
+    "seed": 1,
+    "layout": "spread",
+    "passed": true,
+    "testsPassed": true,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.007s\n\nOK\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 15,
+    "input_tokens": 148146,
+    "uncached_input_tokens": 20503,
+    "cache_read_input_tokens": 127643,
+    "cache_creation_input_tokens": 20473,
+    "output_tokens": 5640,
+    "turns": 17,
+    "tool_calls": 14,
+    "tool_failures": 1,
+    "mcp_calls": 14,
+    "native_calls": 0,
+    "cost_usd": 0.008194,
+    "peak_request_input_tokens": 13060,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

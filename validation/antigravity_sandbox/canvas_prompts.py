@@ -48,6 +48,19 @@ def render_ledger_assignment(
     )
 
 
+def render_pipeline_assignment(root: Path, target: str, *, include_workspace: bool = True, target_file: str = "pipeline.py") -> str:
+    """Assignment clause of the report-pipeline scenario (one stage per worker)."""
+    assignment = f"Implement only {target}" if not include_workspace else f"In workspace {root}, implement only {target}"
+    return (
+        "You are one of three concurrent workers on a three-stage report pipeline. "
+        f"{assignment} in {target_file} according to spec.md, preserving all other code. "
+        "Other workers are editing the other two stages. "
+        "Do not modify their files, test_pipeline.py or spec.md. "
+        "Do not run tests while the other workers are active. Work yourself without delegation. "
+        "Do not inspect the reference harness or the other arm. "
+    )
+
+
 def _discover_sub0canvas_paths(
     mcp_script: Path | None = None,
     canvas_exe: Path | None = None,
@@ -296,6 +309,7 @@ def _claude_tool_clause(
     *,
     prefold_text: str | None,
     target_file: str,
+    design_file: str = "design.md",
 ) -> tuple[str, bool]:
     if arm == "control":
         return "Use ordinary file reading and editing tools.", True
@@ -311,7 +325,7 @@ def _claude_tool_clause(
             not server_workspace,
         )
     if profile in ("targeted", "targeted-text"):
-        fold_ex = json.dumps({**ws_obj, "files": ["design.md", target_file], "open": [f"*#{target}"], "level": "context", "isolated": True, "actor": worker})
+        fold_ex = json.dumps({**ws_obj, "files": [design_file, target_file], "open": [f"*#{target}"], "level": "context", "isolated": True, "actor": worker})
         edit_ex = json.dumps({**ws_obj, "file": target_file, "target": target, "actor": worker, "returnFold": False})
         return (
             f"Read via `mcp__sub0canvas__canvas_fold` ({fold_ex}), then edit via `mcp__sub0canvas__canvas_edit_section` ({edit_ex}).",
@@ -358,6 +372,8 @@ def render_canvas_prompt(
     prefold_text: str | None = None,
     mode: str = "single-file",
     target_file: str = "ledger.py",
+    scenario: str = "ledger",
+    design_file: str = "design.md",
 ) -> str:
     """Compose assignment + engine-specific Canvas tool clause for any supported harness."""
     if engine not in SUPPORTED_ENGINES:
@@ -373,6 +389,7 @@ def render_canvas_prompt(
         "claude": _claude_tool_clause,
         "squad": _squad_tool_clause,
     }
+    extra = {"design_file": design_file} if engine == "claude" else {}
     tool_clause, include_workspace = builders[engine](
         arm,
         root,
@@ -381,16 +398,14 @@ def render_canvas_prompt(
         profile,
         prefold_text=prefold_text,
         target_file=target_file,
+        **extra,
     )
     if engine == "codex" and arm == "control":
         include_workspace = True
-    assignment = render_ledger_assignment(
-        root,
-        target,
-        include_workspace=include_workspace,
-        mode=mode,
-        target_file=target_file,
-    )
+    if scenario == "pipeline":
+        assignment = render_pipeline_assignment(root, target, include_workspace=include_workspace, target_file=target_file)
+    else:
+        assignment = render_ledger_assignment(root, target, include_workspace=include_workspace, mode=mode, target_file=target_file)
     return assignment + tool_clause
 
 

@@ -1,0 +1,263 @@
+{
+  "passed": true,
+  "manifest_parity": true,
+  "canvas_vs_control_pct": {
+    "input_tokens": 25.0,
+    "uncached_input_tokens": -46.2,
+    "output_tokens": 31.3,
+    "requests": 22.2,
+    "peak_request_input_tokens": -11.6
+  },
+  "arms": {
+    "control": {
+      "wall_seconds": 10.907,
+      "workers": [
+        {
+          "worker": "validate",
+          "target": "validate_order_lines",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 9.076,
+          "usage": {
+            "session_id": "eab19777-8154-4a79-bf75-0effeb7eb3cd",
+            "requests": 3,
+            "input_tokens": 23507,
+            "uncached_input_tokens": 6168,
+            "cache_read_input_tokens": 17339,
+            "cache_creation_input_tokens": 6162,
+            "output_tokens": 913,
+            "peak_request_input_tokens": 9696,
+            "turns": 4,
+            "cost_usd": 0.00186289,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "price",
+          "target": "PricingEngine.price_order",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 10.895,
+          "usage": {
+            "session_id": "1e4b8d54-5216-4a82-906f-7e3453ba0cdc",
+            "requests": 3,
+            "input_tokens": 24979,
+            "uncached_input_tokens": 7139,
+            "cache_read_input_tokens": 17840,
+            "cache_creation_input_tokens": 7133,
+            "output_tokens": 1583,
+            "peak_request_input_tokens": 10667,
+            "turns": 4,
+            "cost_usd": 0.0023971,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "manifest",
+          "target": "build_shipment_manifest",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 9.276,
+          "usage": {
+            "session_id": "b8619502-9fbb-427a-81dd-62cce63ce4e5",
+            "requests": 3,
+            "input_tokens": 27728,
+            "uncached_input_tokens": 8357,
+            "cache_read_input_tokens": 19371,
+            "cache_creation_input_tokens": 8351,
+            "output_tokens": 1115,
+            "peak_request_input_tokens": 11885,
+            "turns": 5,
+            "cost_usd": 0.00242201,
+            "tool_calls": 4,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 4,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        }
+      ],
+      "verdict": {
+        "mode": "multi-file",
+        "passed": true,
+        "testsPassed": true,
+        "integrityErrors": [],
+        "strayFiles": [],
+        "manifestOutput": "ZONE=EU PRIORITY=EXPRESS ITEMS=3\n  BOLT-M6 x20 @$4.50 (-15%) = $76.50\n  MOTOR-24V x2 @$48.00 (-0%) = $96.00\n  SENSOR-IR x5 @$19.75 (-5%) = $93.81\nTOTALS: net=$266.31 discount=$18.44 tax=$53.26 ship=$0.00 grand=$319.57\nCHECKSUM=be7ad088",
+        "testOutput": "test_helpers_and_audit_trail_untouched (test_ledger.TestOrderLedger.test_helpers_and_audit_trail_untouched) ... ok\r\ntest_manifest_empty_and_checksum (test_ledger.TestOrderLedger.test_manifest_empty_and_checksum) ... ok\r\ntest_pricing_discounts_tax_and_shipping (test_ledger.TestOrderLedger.test_pricing_discounts_tax_and_shipping) ... ok\r\ntest_pricing_empty_order (test_ledger.TestOrderLedger.test_pricing_empty_order) ... ok\r\ntest_pricing_subthreshold_adds_shipping_and_zone_error (test_ledger.TestOrderLedger.test_pricing_subthreshold_adds_shipping_and_zone_error) ... ok\r\ntest_validate_empty_or_all_invalid (test_ledger.TestOrderLedger.test_validate_empty_or_all_invalid) ... ok\r\ntest_validate_filters_merges_and_sorts (test_ledger.TestOrderLedger.test_validate_filters_merges_and_sorts) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 7 tests in 0.001s\r\n\r\nOK\r\n"
+      },
+      "protected_changes": [],
+      "usage": {
+        "requests": 9,
+        "input_tokens": 76214,
+        "uncached_input_tokens": 21664,
+        "cache_read_input_tokens": 54550,
+        "cache_creation_input_tokens": 21646,
+        "output_tokens": 3611,
+        "turns": 13,
+        "tool_calls": 10,
+        "tool_failures": 0,
+        "mcp_calls": 0,
+        "native_calls": 10,
+        "cost_usd": 0.006682,
+        "peak_request_input_tokens": 11885,
+        "complete": true
+      },
+      "unexpected_native_workers": [],
+      "unexpected_mcp_workers": [],
+      "passed": true
+    },
+    "canvas": {
+      "wall_seconds": 13.739,
+      "workers": [
+        {
+          "worker": "validate",
+          "target": "validate_order_lines",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 13.691,
+          "usage": {
+            "session_id": "44aa5849-916f-4f33-8ace-28cd27eed691",
+            "requests": 4,
+            "input_tokens": 33719,
+            "uncached_input_tokens": 3467,
+            "cache_read_input_tokens": 30252,
+            "cache_creation_input_tokens": 3459,
+            "output_tokens": 1469,
+            "peak_request_input_tokens": 9505,
+            "turns": 4,
+            "cost_usd": 0.00172962,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 3,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold",
+              "mcp__sub0canvas__canvas_zoom"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "price",
+          "target": "PricingEngine.price_order",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 12.336,
+          "usage": {
+            "session_id": "0ee6e1b3-a841-469c-9e2b-67d5a95fe1d8",
+            "requests": 3,
+            "input_tokens": 25713,
+            "uncached_input_tokens": 3736,
+            "cache_read_input_tokens": 21977,
+            "cache_creation_input_tokens": 3730,
+            "output_tokens": 1559,
+            "peak_request_input_tokens": 9786,
+            "turns": 3,
+            "cost_usd": 0.00174587,
+            "tool_calls": 2,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 2,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "manifest",
+          "target": "build_shipment_manifest",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 13.732,
+          "usage": {
+            "session_id": "15d1eb78-9e2e-40e0-8783-f32780a5b2c6",
+            "requests": 4,
+            "input_tokens": 35815,
+            "uncached_input_tokens": 4461,
+            "cache_read_input_tokens": 31354,
+            "cache_creation_input_tokens": 4453,
+            "output_tokens": 1713,
+            "peak_request_input_tokens": 10510,
+            "turns": 5,
+            "cost_usd": 0.00206144,
+            "tool_calls": 4,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 4,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold",
+              "mcp__sub0canvas__canvas_zoom"
+            ],
+            "complete": true
+          }
+        }
+      ],
+      "verdict": {
+        "mode": "multi-file",
+        "passed": true,
+        "testsPassed": true,
+        "integrityErrors": [],
+        "strayFiles": [],
+        "manifestOutput": "ZONE=EU PRIORITY=EXPRESS ITEMS=3\n  BOLT-M6 x20 @$4.50 (-15%) = $76.50\n  MOTOR-24V x2 @$48.00 (-0%) = $96.00\n  SENSOR-IR x5 @$19.75 (-5%) = $93.81\nTOTALS: net=$266.31 discount=$18.44 tax=$53.26 ship=$0.00 grand=$319.57\nCHECKSUM=be7ad088",
+        "testOutput": "test_helpers_and_audit_trail_untouched (test_ledger.TestOrderLedger.test_helpers_and_audit_trail_untouched) ... ok\r\ntest_manifest_empty_and_checksum (test_ledger.TestOrderLedger.test_manifest_empty_and_checksum) ... ok\r\ntest_pricing_discounts_tax_and_shipping (test_ledger.TestOrderLedger.test_pricing_discounts_tax_and_shipping) ... ok\r\ntest_pricing_empty_order (test_ledger.TestOrderLedger.test_pricing_empty_order) ... ok\r\ntest_pricing_subthreshold_adds_shipping_and_zone_error (test_ledger.TestOrderLedger.test_pricing_subthreshold_adds_shipping_and_zone_error) ... ok\r\ntest_validate_empty_or_all_invalid (test_ledger.TestOrderLedger.test_validate_empty_or_all_invalid) ... ok\r\ntest_validate_filters_merges_and_sorts (test_ledger.TestOrderLedger.test_validate_filters_merges_and_sorts) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 7 tests in 0.001s\r\n\r\nOK\r\n"
+      },
+      "protected_changes": [],
+      "usage": {
+        "requests": 11,
+        "input_tokens": 95247,
+        "uncached_input_tokens": 11664,
+        "cache_read_input_tokens": 83583,
+        "cache_creation_input_tokens": 11642,
+        "output_tokens": 4741,
+        "turns": 12,
+        "tool_calls": 9,
+        "tool_failures": 0,
+        "mcp_calls": 9,
+        "native_calls": 0,
+        "cost_usd": 0.005537,
+        "peak_request_input_tokens": 10510,
+        "complete": true
+      },
+      "unexpected_native_workers": [],
+      "unexpected_mcp_workers": [],
+      "passed": true
+    }
+  }
+}

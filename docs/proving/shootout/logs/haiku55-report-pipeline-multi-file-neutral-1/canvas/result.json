@@ -1,0 +1,127 @@
+{
+  "wall_seconds": 13.968,
+  "workers": [
+    {
+      "worker": "normalize",
+      "target": "normalize_records",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 13.962,
+      "usage": {
+        "session_id": "b567f932-7e57-4df1-96d9-39ad5ecfa9f1",
+        "requests": 4,
+        "input_tokens": 33768,
+        "uncached_input_tokens": 4031,
+        "cache_read_input_tokens": 29737,
+        "cache_creation_input_tokens": 4023,
+        "output_tokens": 1731,
+        "peak_request_input_tokens": 10043,
+        "turns": 5,
+        "cost_usd": 0.00196827,
+        "tool_calls": 4,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 4,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "stats",
+      "target": "compute_stats",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.379,
+      "usage": {
+        "session_id": "5fe38237-392d-4eed-83b7-5bc255362d8e",
+        "requests": 4,
+        "input_tokens": 34246,
+        "uncached_input_tokens": 4161,
+        "cache_read_input_tokens": 30085,
+        "cache_creation_input_tokens": 4153,
+        "output_tokens": 1365,
+        "peak_request_input_tokens": 10171,
+        "turns": 4,
+        "cost_usd": 0.0018147500000000002,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "render",
+      "target": "render_report",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.59,
+      "usage": {
+        "session_id": "71f71260-11bd-4b22-9f25-9c8dc88998eb",
+        "requests": 5,
+        "input_tokens": 45073,
+        "uncached_input_tokens": 4727,
+        "cache_read_input_tokens": 40346,
+        "cache_creation_input_tokens": 4717,
+        "output_tokens": 1506,
+        "peak_request_input_tokens": 10731,
+        "turns": 6,
+        "cost_usd": 0.00210086,
+        "tool_calls": 5,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 5,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "mode": "multi-file",
+    "passed": true,
+    "testsPassed": true,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+    "testOutput": "test_compute_stats_empty (test_pipeline.TestPipeline.test_compute_stats_empty) ... ok\r\ntest_compute_stats_groups_and_rounds (test_pipeline.TestPipeline.test_compute_stats_groups_and_rounds) ... ok\r\ntest_end_to_end_pipeline_all_filtered (test_pipeline.TestPipeline.test_end_to_end_pipeline_all_filtered) ... ok\r\ntest_end_to_end_pipeline_empty (test_pipeline.TestPipeline.test_end_to_end_pipeline_empty) ... ok\r\ntest_end_to_end_pipeline_sample (test_pipeline.TestPipeline.test_end_to_end_pipeline_sample) ... ok\r\ntest_normalize_empty (test_pipeline.TestPipeline.test_normalize_empty) ... ok\r\ntest_normalize_filters_and_sorts (test_pipeline.TestPipeline.test_normalize_filters_and_sorts) ... ok\r\ntest_render_report_empty (test_pipeline.TestPipeline.test_render_report_empty) ... ok\r\ntest_render_report_formatting (test_pipeline.TestPipeline.test_render_report_formatting) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 9 tests in 0.000s\r\n\r\nOK\r\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 13,
+    "input_tokens": 113087,
+    "uncached_input_tokens": 12919,
+    "cache_read_input_tokens": 100168,
+    "cache_creation_input_tokens": 12893,
+    "output_tokens": 4602,
+    "turns": 15,
+    "tool_calls": 12,
+    "tool_failures": 0,
+    "mcp_calls": 12,
+    "native_calls": 0,
+    "cost_usd": 0.005884,
+    "peak_request_input_tokens": 10731,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

@@ -8,6 +8,26 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
 | 2026-12-11 | `ag.report-pipeline.multi-file.control` | control |  | antigravity-subagent / gemini-3.5-flash-lite | multi-file | `neutral-control` | 12 | 12 / 0 | 81,230 | 44,925 | 7,356 | pass | valid |
 | 2026-12-11 | `ag.report-pipeline.single-file.control` | control |  | antigravity-subagent / gemini-3.5-flash-lite | single-file | `neutral-control` | 12 | 12 / 0 | 83,107 | 46,786 | 7,571 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-1.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 13 | 12 / 0 | 113,087 | 12,919 | 10,731 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,867 | 7,303 | 6,486 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-2.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 12 | 12 / 0 | 103,016 | 13,938 | 10,411 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,745 | 8,489 | 6,412 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-3.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 11 | 11 / 0 | 94,237 | 13,466 | 10,505 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 10 | 10 / 0 | 57,623 | 8,961 | 6,896 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-4.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 12 | 12 / 0 | 104,058 | 14,558 | 10,503 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-4.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,719 | 8,475 | 6,404 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-5.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 12 | 10 / 0 | 102,021 | 12,859 | 10,928 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-neutral-5.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 10 | 10 / 0 | 57,703 | 9,041 | 6,966 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-1.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 15 | 12 / 1 | 125,899 | 12,965 | 9,968 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 10 | 10 / 0 | 57,979 | 9,261 | 7,165 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-2.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 13 | 10 / 0 | 110,160 | 11,357 | 10,549 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 51,007 | 8,703 | 6,597 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-3.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 13 | 10 / 0 | 108,791 | 11,052 | 10,299 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,826 | 8,528 | 6,428 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-4.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 13 | 11 / 1 | 109,842 | 11,730 | 10,114 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-4.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,842 | 8,542 | 6,430 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-5.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 13 | 11 / 0 | 110,760 | 11,790 | 10,136 | pass | valid |
+| 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-5.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,808 | 8,518 | 6,426 | pass | valid |
 
 ## report-pipeline-hardening
 

@@ -1,0 +1,30 @@
+{
+  "worker": "price",
+  "target": "PricingEngine.price_order",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 11.726,
+  "usage": {
+    "session_id": "c53a9a48-7bb2-4a92-8b6b-55a176eb653f",
+    "requests": 3,
+    "input_tokens": 25682,
+    "uncached_input_tokens": 4293,
+    "cache_read_input_tokens": 21389,
+    "cache_creation_input_tokens": 4287,
+    "output_tokens": 1487,
+    "peak_request_input_tokens": 9799,
+    "turns": 3,
+    "cost_usd": 0.00181539,
+    "tool_calls": 2,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 2,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold"
+    ],
+    "complete": true
+  }
+}

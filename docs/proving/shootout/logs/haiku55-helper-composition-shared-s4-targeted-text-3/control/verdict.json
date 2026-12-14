@@ -1,0 +1,11 @@
+{
+  "scenario": "helper-composition+scale4-shared-seed1@e935678adf05",
+  "scale": 4,
+  "seed": 1,
+  "layout": "shared",
+  "passed": false,
+  "testsPassed": false,
+  "integrityErrors": [],
+  "strayFiles": [],
+  "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-targeted-text-3\\control\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-targeted-text-3\\control\\workspace\\m008.py\", line 117, in clip_lantern_ember\n    raise NotImplementedError(\"clip_lantern_ember\")\nNotImplementedError: clip_lantern_ember\n\n----------------------------------------------------------------------\nRan 1 test in 0.020s\n\nFAILED (errors=1)\n"
+}

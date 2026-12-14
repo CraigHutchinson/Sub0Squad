@@ -1,0 +1,129 @@
+{
+  "wall_seconds": 16.195,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "stir_badge_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 16.188,
+      "usage": {
+        "session_id": "af872537-ec3a-4d39-be0d-06f704d5699f",
+        "requests": 6,
+        "input_tokens": 63305,
+        "uncached_input_tokens": 8132,
+        "cache_read_input_tokens": 55173,
+        "cache_creation_input_tokens": 8120,
+        "output_tokens": 2294,
+        "peak_request_input_tokens": 13632,
+        "turns": 7,
+        "cost_usd": 0.00332393,
+        "tool_calls": 6,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 6,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "mix_island_fjord",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 11.576,
+      "usage": {
+        "session_id": "d5707849-7350-4211-b858-20201ec61921",
+        "requests": 3,
+        "input_tokens": 26528,
+        "uncached_input_tokens": 4900,
+        "cache_read_input_tokens": 21628,
+        "cache_creation_input_tokens": 4894,
+        "output_tokens": 1255,
+        "peak_request_input_tokens": 10406,
+        "turns": 3,
+        "cost_usd": 0.00182318,
+        "tool_calls": 2,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 2,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "clip_lantern_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.673,
+      "usage": {
+        "session_id": "8fe61934-5734-4b3f-939d-6c8b625220cc",
+        "requests": 4,
+        "input_tokens": 37267,
+        "uncached_input_tokens": 5751,
+        "cache_read_input_tokens": 31516,
+        "cache_creation_input_tokens": 5743,
+        "output_tokens": 1489,
+        "peak_request_input_tokens": 11255,
+        "turns": 4,
+        "cost_usd": 0.00220906,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale4-shared-seed1@e935678adf05",
+    "scale": 4,
+    "seed": 1,
+    "layout": "shared",
+    "passed": false,
+    "testsPassed": false,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-neutral-1\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-neutral-1\\canvas\\workspace\\m008.py\", line 106, in mix_island_fjord\n    from m008 import clip_ribbon_hazel, scale_jacket_amber, shift_saddle_birch, twist_quarry_cobalt\nImportError: cannot import name 'clip_ribbon_hazel' from 'm008' (D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-neutral-1\\canvas\\workspace\\m008.py)\n\n----------------------------------------------------------------------\nRan 1 test in 0.016s\n\nFAILED (errors=1)\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 13,
+    "input_tokens": 127100,
+    "uncached_input_tokens": 18783,
+    "cache_read_input_tokens": 108317,
+    "cache_creation_input_tokens": 18757,
+    "output_tokens": 5038,
+    "turns": 14,
+    "tool_calls": 11,
+    "tool_failures": 0,
+    "mcp_calls": 11,
+    "native_calls": 0,
+    "cost_usd": 0.007356,
+    "peak_request_input_tokens": 13632,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

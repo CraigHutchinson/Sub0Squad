@@ -1,0 +1,30 @@
+{
+  "worker": "w1",
+  "target": "stir_badge_birch",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 9.09,
+  "usage": {
+    "session_id": "aa293238-7ddc-4f19-9b68-e66928f9f121",
+    "requests": 3,
+    "input_tokens": 28535,
+    "uncached_input_tokens": 6332,
+    "cache_read_input_tokens": 22203,
+    "cache_creation_input_tokens": 6326,
+    "output_tokens": 856,
+    "peak_request_input_tokens": 11413,
+    "turns": 4,
+    "cost_usd": 0.0019158300000000003,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

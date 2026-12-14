@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import copy
+import json
+import tempfile
+from pathlib import Path
 import unittest
 
 import fixture_identity
@@ -31,11 +34,42 @@ class RealStore(unittest.TestCase):
         self.assertEqual(stale, [], "run: python3 validation/antigravity_sandbox/shootout_store.py render")
 
     def test_registered_fixtures_match_the_current_sandboxes(self) -> None:
-        reg = store.registry()["scenarios"]
-        for slug in ("report-pipeline", "order-ledger"):
-            for layout in ("multi-file", "single-file"):
-                known = {v["sha256"] for v in reg[slug]["fixtures"][layout]}
-                self.assertIn(fixture_identity.materialised_sha256(slug, layout), known, f"{slug}/{layout} changed: register the new hash with the reason")
+        for slug, scenario in store.registry()["scenarios"].items():
+            for key, versions in scenario["fixtures"].items():
+                layout, _, params = key.partition(";")
+                current = fixture_identity.materialised_sha256(slug, layout, store.params_dict(params))
+                self.assertIn(current, {v["sha256"] for v in versions}, f"{slug}/{key} changed: register the new hash with the reason")
+
+
+class ClaudeCodeAdapter(unittest.TestCase):
+    def run_dir(self, root: Path, *, timed_out: bool = False) -> Path:
+        digest = fixture_identity.materialised_sha256("report-pipeline", "multi-file")
+        usage = dict(requests=3, tool_calls=4, tool_failures=0, mcp_calls=0, input_tokens=100, uncached_input_tokens=40, cache_read_input_tokens=60,
+                     cache_creation_input_tokens=30, output_tokens=10, peak_request_input_tokens=50, cost_usd=0.01, complete=True)
+        for arm in ("control", "canvas"):
+            worker = {"worker": "w1", "launch_error": None, "timed_out": timed_out and arm == "canvas", "exit_code": 0, "usage": usage}
+            (root / arm).mkdir(parents=True)
+            (root / arm / "result.json").write_text(json.dumps({"usage": usage, "workers": [worker], "wall_seconds": 5.0, "verdict": {"passed": True}}), encoding="utf-8")
+        (root / "result.json").write_text(json.dumps({"manifest_parity": True}), encoding="utf-8")
+        (root / "provenance.json").write_text(json.dumps({
+            "date": "2026-12-14", "scenario": "report-pipeline", "layout": "multi-file", "params": "", "fixture_sha256": digest, "fixture_eol": "lf",
+            "model": "claude-haiku-5-5", "effort": "low", "claude_version": "2.1.312 (Claude Code)", "canvas_profile": "targeted-text",
+            "permission": "acceptEdits; control tools Read,Edit; canvas tools none", "sources": {"runner": {"sha256": "ab" * 32}},
+            "canvas_mcp_repository": {"revision": "1234567890abcdef", "dirty": False}}), encoding="utf-8")
+        return root
+
+    def test_a_run_becomes_a_valid_pair(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            new = store.claude_code_rows(self.run_dir(Path(tmp)), "run1", "0.6.3", "", "")
+        self.assertEqual([r["role"] for r in new], ["control", "canvas"])
+        self.assertEqual(store.validate(new), [])
+        self.assertEqual((new[1]["control_ref"], new[1]["profile_class"], new[1]["server_options"]), ("run1.control", "tuned", "compact=text;workspace=server"))
+
+    def test_a_timed_out_worker_voids_its_arm_with_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            new = store.claude_code_rows(self.run_dir(Path(tmp), timed_out=True), "run2", "0.6.3", "", "")
+        self.assertEqual((new[1]["validity"], new[1]["void_reason"]), ("void", "timeout"))
+        self.assertEqual(store.validate(new), [])
 
 
 class Rules(unittest.TestCase):

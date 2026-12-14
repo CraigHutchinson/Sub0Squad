@@ -1,0 +1,11 @@
+{
+  "scenario": "helper-composition+scale4-spread-seed1@9e8f5af59829",
+  "scale": 4,
+  "seed": 1,
+  "layout": "spread",
+  "passed": false,
+  "testsPassed": false,
+  "integrityErrors": [],
+  "strayFiles": [],
+  "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-spread-s4-targeted-text-2\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-spread-s4-targeted-text-2\\canvas\\workspace\\m008.py\", line 98, in mix_island_fjord\n    raise NotImplementedError(\"mix_island_fjord\")\nNotImplementedError: mix_island_fjord\n\n----------------------------------------------------------------------\nRan 1 test in 0.014s\n\nFAILED (errors=1)\n"
+}

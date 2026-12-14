@@ -1,0 +1,131 @@
+{
+  "wall_seconds": 16.767,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "swap_ledger_grove",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 16.761,
+      "usage": {
+        "session_id": "58a578f8-ac81-4bfe-b61b-5d66108bd9f1",
+        "requests": 6,
+        "input_tokens": 54121,
+        "uncached_input_tokens": 4797,
+        "cache_read_input_tokens": 49324,
+        "cache_creation_input_tokens": 4785,
+        "output_tokens": 2109,
+        "peak_request_input_tokens": 10851,
+        "turns": 6,
+        "cost_usd": 0.00250594,
+        "tool_calls": 5,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 5,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "stir_keypad_grove",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 13.259,
+      "usage": {
+        "session_id": "4d4e6435-3812-4889-8cbf-5eda2e1f59ac",
+        "requests": 4,
+        "input_tokens": 32630,
+        "uncached_input_tokens": 3130,
+        "cache_read_input_tokens": 29500,
+        "cache_creation_input_tokens": 3122,
+        "output_tokens": 1563,
+        "peak_request_input_tokens": 9188,
+        "turns": 4,
+        "cost_usd": 0.0017017,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "weigh_anchor_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 16.458,
+      "usage": {
+        "session_id": "1570d449-f575-40ca-b450-094bb4bb6148",
+        "requests": 6,
+        "input_tokens": 52458,
+        "uncached_input_tokens": 4209,
+        "cache_read_input_tokens": 48249,
+        "cache_creation_input_tokens": 4197,
+        "output_tokens": 2211,
+        "peak_request_input_tokens": 10266,
+        "turns": 6,
+        "cost_usd": 0.00242859,
+        "tool_calls": 5,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 5,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_batch",
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale16-spread-seed1@39b6396405f0",
+    "scale": 16,
+    "seed": 1,
+    "layout": "spread",
+    "passed": false,
+    "testsPassed": false,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-spread-s16-targeted-text-2\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-spread-s16-targeted-text-2\\canvas\\workspace\\m032.py\", line 98, in stir_keypad_grove\n    from m032 import press_ledger_amber, trim_needle_dune, split_needle_dune, press_jacket_birch\nImportError: cannot import name 'press_ledger_amber' from 'm032' (D:\\Github\\shootout-runs\\haiku55-helper-composition-spread-s16-targeted-text-2\\canvas\\workspace\\m032.py). Did you mean: 'twist_ledger_amber'?\n\n----------------------------------------------------------------------\nRan 1 test in 0.045s\n\nFAILED (errors=1)\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 16,
+    "input_tokens": 139209,
+    "uncached_input_tokens": 12136,
+    "cache_read_input_tokens": 127073,
+    "cache_creation_input_tokens": 12104,
+    "output_tokens": 5883,
+    "turns": 16,
+    "tool_calls": 13,
+    "tool_failures": 0,
+    "mcp_calls": 13,
+    "native_calls": 0,
+    "cost_usd": 0.006636,
+    "peak_request_input_tokens": 10851,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

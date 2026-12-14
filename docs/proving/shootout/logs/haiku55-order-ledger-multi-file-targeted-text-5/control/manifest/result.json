@@ -1,0 +1,30 @@
+{
+  "worker": "manifest",
+  "target": "build_shipment_manifest",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 9.276,
+  "usage": {
+    "session_id": "b8619502-9fbb-427a-81dd-62cce63ce4e5",
+    "requests": 3,
+    "input_tokens": 27728,
+    "uncached_input_tokens": 8357,
+    "cache_read_input_tokens": 19371,
+    "cache_creation_input_tokens": 8351,
+    "output_tokens": 1115,
+    "peak_request_input_tokens": 11885,
+    "turns": 5,
+    "cost_usd": 0.00242201,
+    "tool_calls": 4,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 4,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

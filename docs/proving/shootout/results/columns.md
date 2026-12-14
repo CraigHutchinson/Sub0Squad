@@ -24,9 +24,9 @@ Generated from `COLUMN_DOCS` in [shootout_store.py](../../../../validation/antig
 | `canvas_version` | str | Sub0Canvas release the server belongs to; a development revision keys to the release it precedes. Empty for control. |
 | `canvas_rev` | str | Sub0Canvas git revision, if known. |
 | `canvas_dirty` | bool | The Sub0Canvas or harness checkout had uncommitted changes. |
-| `profile` | str | Prompt profile name (control: neutral-control). |
+| `profile` | str | Prompt profile name (control: neutral-control); defined in profiles.md. |
 | `profile_class` | enum:neutral|tuned|prefold|iteration|control | Headline classes appear in overviews; iteration rounds only in history. |
-| `server_options` | str | Server options that change the result, key=value separated by semicolons. |
+| `server_options` | str | Server options that change the result, key=value separated by semicolons; defined in profiles.md. |
 | `control_tools` | str | Control: the built-in tools it had. |
 | `harness` | str | Runner script and revision or sha. |
 | `workers` | int | Concurrent workers summed into the metrics. |

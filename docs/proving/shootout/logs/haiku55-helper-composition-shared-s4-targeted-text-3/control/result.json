@@ -1,0 +1,127 @@
+{
+  "wall_seconds": 13.603,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "stir_badge_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 10.22,
+      "usage": {
+        "session_id": "f151c89b-f622-44af-9cda-b49fbd7ade87",
+        "requests": 3,
+        "input_tokens": 29032,
+        "uncached_input_tokens": 6653,
+        "cache_read_input_tokens": 22379,
+        "cache_creation_input_tokens": 6647,
+        "output_tokens": 1037,
+        "peak_request_input_tokens": 11734,
+        "turns": 4,
+        "cost_usd": 0.00207229,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "mix_island_fjord",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 13.589,
+      "usage": {
+        "session_id": "4ecdbef4-bb1a-40d8-a265-4199a52d258e",
+        "requests": 4,
+        "input_tokens": 41342,
+        "uncached_input_tokens": 7175,
+        "cache_read_input_tokens": 34167,
+        "cache_creation_input_tokens": 7167,
+        "output_tokens": 1345,
+        "peak_request_input_tokens": 12254,
+        "turns": 5,
+        "cost_usd": 0.00244837,
+        "tool_calls": 4,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 4,
+        "tool_names": [
+          "Edit",
+          "Grep",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "clip_lantern_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 11.045,
+      "usage": {
+        "session_id": "962d8f10-6fe3-42a6-9bf4-0d4be9ef0329",
+        "requests": 3,
+        "input_tokens": 29097,
+        "uncached_input_tokens": 6708,
+        "cache_read_input_tokens": 22389,
+        "cache_creation_input_tokens": 6702,
+        "output_tokens": 1092,
+        "peak_request_input_tokens": 11789,
+        "turns": 4,
+        "cost_usd": 0.0021108900000000002,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale4-shared-seed1@e935678adf05",
+    "scale": 4,
+    "seed": 1,
+    "layout": "shared",
+    "passed": false,
+    "testsPassed": false,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-targeted-text-3\\control\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\haiku55-helper-composition-shared-s4-targeted-text-3\\control\\workspace\\m008.py\", line 117, in clip_lantern_ember\n    raise NotImplementedError(\"clip_lantern_ember\")\nNotImplementedError: clip_lantern_ember\n\n----------------------------------------------------------------------\nRan 1 test in 0.020s\n\nFAILED (errors=1)\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 10,
+    "input_tokens": 99471,
+    "uncached_input_tokens": 20536,
+    "cache_read_input_tokens": 78935,
+    "cache_creation_input_tokens": 20516,
+    "output_tokens": 3474,
+    "turns": 13,
+    "tool_calls": 10,
+    "tool_failures": 0,
+    "mcp_calls": 0,
+    "native_calls": 10,
+    "cost_usd": 0.006632,
+    "peak_request_input_tokens": 12254,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

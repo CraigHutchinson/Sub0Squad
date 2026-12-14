@@ -1,0 +1,30 @@
+{
+  "worker": "w2",
+  "target": "stir_keypad_grove",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 9.601,
+  "usage": {
+    "session_id": "f3856219-087f-469c-891d-64afd8ab01c2",
+    "requests": 3,
+    "input_tokens": 42320,
+    "uncached_input_tokens": 13265,
+    "cache_read_input_tokens": 29055,
+    "cache_creation_input_tokens": 13259,
+    "output_tokens": 954,
+    "peak_request_input_tokens": 18346,
+    "turns": 4,
+    "cost_usd": 0.00341995,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

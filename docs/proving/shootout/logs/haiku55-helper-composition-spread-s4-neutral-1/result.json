@@ -1,0 +1,270 @@
+{
+  "passed": true,
+  "manifest_parity": true,
+  "canvas_vs_control_pct": {
+    "input_tokens": 58.6,
+    "uncached_input_tokens": 3.1,
+    "output_tokens": 90.0,
+    "requests": 55.6,
+    "peak_request_input_tokens": 13.0
+  },
+  "arms": {
+    "control": {
+      "wall_seconds": 9.771,
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "stir_badge_birch",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 9.085,
+          "usage": {
+            "session_id": "601f8119-f52d-42ff-8531-7979794ad451",
+            "requests": 3,
+            "input_tokens": 28537,
+            "uncached_input_tokens": 6340,
+            "cache_read_input_tokens": 22197,
+            "cache_creation_input_tokens": 6334,
+            "output_tokens": 874,
+            "peak_request_input_tokens": 11421,
+            "turns": 4,
+            "cost_usd": 0.0019263700000000002,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w2",
+          "target": "mix_island_fjord",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 8.9,
+          "usage": {
+            "session_id": "d8dc3d73-1d5a-42fc-be16-0e2099716964",
+            "requests": 3,
+            "input_tokens": 28589,
+            "uncached_input_tokens": 6371,
+            "cache_read_input_tokens": 22218,
+            "cache_creation_input_tokens": 6365,
+            "output_tokens": 904,
+            "peak_request_input_tokens": 11452,
+            "turns": 4,
+            "cost_usd": 0.0019477800000000003,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w3",
+          "target": "clip_lantern_ember",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 9.757,
+          "usage": {
+            "session_id": "5cc5f7ce-7ac1-4314-9dbd-126976b55e98",
+            "requests": 3,
+            "input_tokens": 28652,
+            "uncached_input_tokens": 6423,
+            "cache_read_input_tokens": 22229,
+            "cache_creation_input_tokens": 6417,
+            "output_tokens": 953,
+            "peak_request_input_tokens": 11504,
+            "turns": 4,
+            "cost_usd": 0.00198279,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        }
+      ],
+      "verdict": {
+        "scenario": "helper-composition+scale4-spread-seed1@9e8f5af59829",
+        "scale": 4,
+        "seed": 1,
+        "layout": "spread",
+        "passed": true,
+        "testsPassed": true,
+        "integrityErrors": [],
+        "strayFiles": [],
+        "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.022s\n\nOK\n"
+      },
+      "protected_changes": [],
+      "usage": {
+        "requests": 9,
+        "input_tokens": 85778,
+        "uncached_input_tokens": 19134,
+        "cache_read_input_tokens": 66644,
+        "cache_creation_input_tokens": 19116,
+        "output_tokens": 2731,
+        "turns": 12,
+        "tool_calls": 9,
+        "tool_failures": 0,
+        "mcp_calls": 0,
+        "native_calls": 9,
+        "cost_usd": 0.005857,
+        "peak_request_input_tokens": 11504,
+        "complete": true
+      },
+      "unexpected_native_workers": [],
+      "unexpected_mcp_workers": [],
+      "passed": true
+    },
+    "canvas": {
+      "wall_seconds": 15.51,
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "stir_badge_birch",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 15.504,
+          "usage": {
+            "session_id": "6d9fad1d-fbf6-45b1-b158-c4e6a03d44e9",
+            "requests": 5,
+            "input_tokens": 50189,
+            "uncached_input_tokens": 7496,
+            "cache_read_input_tokens": 42693,
+            "cache_creation_input_tokens": 7486,
+            "output_tokens": 2239,
+            "peak_request_input_tokens": 12998,
+            "turns": 6,
+            "cost_usd": 0.0030446300000000004,
+            "tool_calls": 5,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 5,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_batch",
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold",
+              "mcp__sub0canvas__canvas_zoom"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w2",
+          "target": "mix_island_fjord",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 14.308,
+          "usage": {
+            "session_id": "9d69132b-e0f1-4cb1-b598-cf9bef1272b8",
+            "requests": 5,
+            "input_tokens": 49265,
+            "uncached_input_tokens": 6840,
+            "cache_read_input_tokens": 42425,
+            "cache_creation_input_tokens": 6830,
+            "output_tokens": 1626,
+            "peak_request_input_tokens": 12342,
+            "turns": 6,
+            "cost_usd": 0.00260425,
+            "tool_calls": 5,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 5,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_batch",
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold",
+              "mcp__sub0canvas__canvas_zoom"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w3",
+          "target": "clip_lantern_ember",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 12.124,
+          "usage": {
+            "session_id": "fcb90c6d-8df0-4d33-a4cd-4948a14ae18c",
+            "requests": 4,
+            "input_tokens": 36565,
+            "uncached_input_tokens": 5384,
+            "cache_read_input_tokens": 31181,
+            "cache_creation_input_tokens": 5376,
+            "output_tokens": 1325,
+            "peak_request_input_tokens": 10888,
+            "turns": 4,
+            "cost_usd": 0.00205031,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 3,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_batch",
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold"
+            ],
+            "complete": true
+          }
+        }
+      ],
+      "verdict": {
+        "scenario": "helper-composition+scale4-spread-seed1@9e8f5af59829",
+        "scale": 4,
+        "seed": 1,
+        "layout": "spread",
+        "passed": true,
+        "testsPassed": true,
+        "integrityErrors": [],
+        "strayFiles": [],
+        "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.016s\n\nOK\n"
+      },
+      "protected_changes": [],
+      "usage": {
+        "requests": 14,
+        "input_tokens": 136019,
+        "uncached_input_tokens": 19720,
+        "cache_read_input_tokens": 116299,
+        "cache_creation_input_tokens": 19692,
+        "output_tokens": 5190,
+        "turns": 16,
+        "tool_calls": 13,
+        "tool_failures": 0,
+        "mcp_calls": 13,
+        "native_calls": 0,
+        "cost_usd": 0.007699,
+        "peak_request_input_tokens": 12998,
+        "complete": true
+      },
+      "unexpected_native_workers": [],
+      "unexpected_mcp_workers": [],
+      "passed": true
+    }
+  }
+}

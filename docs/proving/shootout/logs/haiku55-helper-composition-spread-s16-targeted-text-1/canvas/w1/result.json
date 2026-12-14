@@ -1,0 +1,32 @@
+{
+  "worker": "w1",
+  "target": "swap_ledger_grove",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 17.02,
+  "usage": {
+    "session_id": "d269bfae-5d93-4546-ac91-49081c8e1d47",
+    "requests": 6,
+    "input_tokens": 52841,
+    "uncached_input_tokens": 4875,
+    "cache_read_input_tokens": 47966,
+    "cache_creation_input_tokens": 4863,
+    "output_tokens": 2286,
+    "peak_request_input_tokens": 10375,
+    "turns": 6,
+    "cost_usd": 0.0025964599999999997,
+    "tool_calls": 5,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 5,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_batch",
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold",
+      "mcp__sub0canvas__canvas_zoom"
+    ],
+    "complete": true
+  }
+}

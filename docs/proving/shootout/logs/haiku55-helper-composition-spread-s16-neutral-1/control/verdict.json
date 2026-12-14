@@ -1,0 +1,11 @@
+{
+  "scenario": "helper-composition+scale16-spread-seed1@39b6396405f0",
+  "scale": 16,
+  "seed": 1,
+  "layout": "spread",
+  "passed": true,
+  "testsPassed": true,
+  "integrityErrors": [],
+  "strayFiles": [],
+  "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.060s\n\nOK\n"
+}

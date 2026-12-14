@@ -1,0 +1,124 @@
+{
+  "wall_seconds": 11.178,
+  "workers": [
+    {
+      "worker": "normalize",
+      "target": "normalize_records",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 11.164,
+      "usage": {
+        "session_id": "33e525ef-21f4-4c6c-ac98-0d072453902f",
+        "requests": 4,
+        "input_tokens": 23938,
+        "uncached_input_tokens": 3440,
+        "cache_read_input_tokens": 20498,
+        "cache_creation_input_tokens": 3432,
+        "output_tokens": 1362,
+        "peak_request_input_tokens": 6966,
+        "turns": 5,
+        "cost_usd": 0.0015731800000000002,
+        "tool_calls": 4,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 4,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "stats",
+      "target": "compute_stats",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 8.805,
+      "usage": {
+        "session_id": "633cf730-7187-4dfb-98b7-b8c927f579b1",
+        "requests": 3,
+        "input_tokens": 16903,
+        "uncached_input_tokens": 2821,
+        "cache_read_input_tokens": 14082,
+        "cache_creation_input_tokens": 2815,
+        "output_tokens": 727,
+        "peak_request_input_tokens": 6349,
+        "turns": 4,
+        "cost_usd": 0.00106792,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "render",
+      "target": "render_report",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 7.544,
+      "usage": {
+        "session_id": "cadcee1c-6fbc-4147-8274-d4e4e9e19862",
+        "requests": 3,
+        "input_tokens": 16862,
+        "uncached_input_tokens": 2780,
+        "cache_read_input_tokens": 14082,
+        "cache_creation_input_tokens": 2774,
+        "output_tokens": 657,
+        "peak_request_input_tokens": 6308,
+        "turns": 4,
+        "cost_usd": 0.00102472,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "mode": "multi-file",
+    "passed": true,
+    "testsPassed": true,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "reportOutput": "hardware: count=3 total=12.50 avg=4.17\nsoftware: count=1 total=99.99 avg=99.99",
+    "testOutput": "test_compute_stats_empty (test_pipeline.TestPipeline.test_compute_stats_empty) ... ok\r\ntest_compute_stats_groups_and_rounds (test_pipeline.TestPipeline.test_compute_stats_groups_and_rounds) ... ok\r\ntest_end_to_end_pipeline_all_filtered (test_pipeline.TestPipeline.test_end_to_end_pipeline_all_filtered) ... ok\r\ntest_end_to_end_pipeline_empty (test_pipeline.TestPipeline.test_end_to_end_pipeline_empty) ... ok\r\ntest_end_to_end_pipeline_sample (test_pipeline.TestPipeline.test_end_to_end_pipeline_sample) ... ok\r\ntest_normalize_empty (test_pipeline.TestPipeline.test_normalize_empty) ... ok\r\ntest_normalize_filters_and_sorts (test_pipeline.TestPipeline.test_normalize_filters_and_sorts) ... ok\r\ntest_render_report_empty (test_pipeline.TestPipeline.test_render_report_empty) ... ok\r\ntest_render_report_formatting (test_pipeline.TestPipeline.test_render_report_formatting) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 9 tests in 0.000s\r\n\r\nOK\r\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 10,
+    "input_tokens": 57703,
+    "uncached_input_tokens": 9041,
+    "cache_read_input_tokens": 48662,
+    "cache_creation_input_tokens": 9021,
+    "output_tokens": 2746,
+    "turns": 13,
+    "tool_calls": 10,
+    "tool_failures": 0,
+    "mcp_calls": 0,
+    "native_calls": 10,
+    "cost_usd": 0.003666,
+    "peak_request_input_tokens": 6966,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

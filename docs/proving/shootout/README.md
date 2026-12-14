@@ -11,7 +11,22 @@ its evidence and is counted as attempted. Nothing is carried over from another v
 
 <!-- shootout:overview:start -->
 ## Latest: Sub0Canvas 0.6.3
-One Sub0Canvas version, so every row compares like with like. Revisions covered: `4ecbc28`, `5507ce0`, `a65ed8c`, `b022650` (**more than one revision**: read rows with their revision in `results/arms.csv`). Runs dated 2026-12-12 to 2026-12-14. Each row is a cell: one scenario fixture, host, model, effort, prompt profile and server options. Deltas are Canvas against its own Control, per arm, then the median (range when n > 1). `n` is valid arms / attempted arms. Iteration rounds and other versions are in the history of [order-ledger](history/order-ledger.md) and the [trend](trend.md).
+One Sub0Canvas version, so every row compares like with like. Revisions covered: `4ecbc28`, `5507ce0`, `6080bde`, `a65ed8c`, `b022650` (**more than one revision**: read rows with their revision in `results/arms.csv`). Runs dated 2026-12-12 to 2026-12-14. Each row is a cell: one scenario fixture, host, model, effort, prompt profile and server options. Deltas are Canvas against its own Control, per arm, then the median (range when n > 1). `n` is valid arms / attempted arms. Iteration rounds and other versions are in the history of [helper-composition](history/helper-composition.md), [order-ledger](history/order-ledger.md), [report-pipeline](history/report-pipeline.md) and the [trend](trend.md).
+
+## helper-composition
+
+A generated library of 4 x scale modules of arithmetic helpers; three workers each compose four helpers that live in other modules. Size is one parameter.
+
+| Host / model | Layout | Profile | n | Control input | Canvas input | vs Control: input | uncached | requests | peak request | cost | Canvas wins | Tool fails | Oracle |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| claude-code / claude-haiku-5-5 low | shared scale=4;seed=1 | `neutral` `compact=0` @6080bde | 3/3 | 86,861 | 118,606 | +36.2% (+16..+46) | -6.2% (-21..-5) | +33.3% (+22..+44) | +9.8% (-3..+17) | +16.4% (-2..+19) | 0/3 | 0 | 0/3 |
+| claude-code / claude-haiku-5-5 low | shared scale=4;seed=1 | `targeted-text` `compact=text;workspace=server` @6080bde | 3/3 | 99,471 | 107,973 | +7.8% (-11..+18) | -52.9% (-53..-45) | +30.0% (+8..+40) | -19.4% (-20..-17) | -20.7% (-26..-10) | 1/3 | 1 | 0/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=16;seed=1 | `neutral` `compact=0` @6080bde | 3/3 | 127,167 | 132,358 | +4.0% (-5..+26) | -56.3% (-58..-51) | +55.6% (+44..+78) | -30.2% (-36..-23) | -31.6% (-35..-19) | 1/3 | 1 | 3/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=16;seed=1 | `targeted-text` `compact=text;workspace=server` @6080bde | 3/3 | 127,390 | 168,496 | +15.1% (+9..+39) | -63.0% (-70..-59) | +90.0% (+78..+111) | -41.7% (-44..-35) | -25.4% (-37..-14) | 0/3 | 0 | 2/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=1;seed=1 | `neutral` `compact=0` @6080bde | 3/3 | 75,982 | 148,146 | +95.2% (+60..+113) | +17.6% (+9..+53) | +66.7% (+44..+78) | +31.1% (+25..+34) | +39.4% (+34..+73) | 0/3 | 2 | 2/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=1;seed=1 | `targeted-text` `compact=text;workspace=server` @6080bde | 3/3 | 75,962 | 223,006 | +193.0% (+126..+234) | +10.3% (+9..+21) | +166.7% (+111..+189) | +24.4% (+21..+47) | +89.1% (+64..+115) | 0/3 | 0 | 2/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=4;seed=1 | `neutral` `compact=0` @6080bde | 3/3 | 85,833 | 136,019 | +58.6% (+44..+68) | -0.5% (-7..+3) | +55.6% (+44..+67) | +8.6% (+8..+13) | +31.4% (+17..+32) | 0/3 | 0 | 3/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=4;seed=1 | `targeted-text` `compact=text;workspace=server` @6080bde | 3/3 | 85,972 | 146,980 | +71.2% (+63..+88) | -34.0% (-37..-18) | +88.9% (+78..+100) | -1.4% (-12..-1) | +15.2% (+12..+35) | 0/3 | 0 | 2/3 |
 
 ## order-ledger
 
@@ -19,6 +34,8 @@ Three workers each implement one function (validate, price, manifest) of an orde
 
 | Host / model | Layout | Profile | n | Control input | Canvas input | vs Control: input | uncached | requests | peak request | cost | Canvas wins | Tool fails | Oracle |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| claude-code / claude-haiku-5-5 low | multi-file | `neutral` `compact=0` @6080bde | 5/5 | 80,276 | 100,667 | +30.2% (+25..+39) | -25.3% (-30..-7) | +22.2% (+22..+22) | -1.3% (-5..+9) | -4.0% (-8..+11) | 0/5 | 0 | 5/5 |
+| claude-code / claude-haiku-5-5 low | multi-file | `targeted-text` `compact=text;workspace=server` @6080bde | 5/5 | 72,213 | 84,164 | +10.5% (+4..+25) | -46.2% (-53..-40) | +11.1% (+0..+22) | -8.0% (-18..+0) | -17.6% (-27..-12) | 0/5 | 0 | 5/5 |
 | antigravity-subagent / gemini-3.5-flash-lite | single-file | `prefold-v7-modular` `isolated=true;returnFold=false;compact=text;workspace=server;prefold=coordinator` @a65ed8c | 1/1 * | 195,730 | 63,194 | -67.7% | -45.6% | -44.4% | -49.4% | n/a | 1/1 | 1 | 1/1 |
 | claude-code / claude-haiku-5-5 low | single-file | `neutral` `compact=0` @5507ce0 | 5/6 | 86,736 | 132,709 | +49.0% (+41..+53) | -5.6% (-12..+8) | +30.0% (+22..+33) | +27.5% (+23..+41) | +13.2% (+8..+21) | 0/5 | 0 | 5/5 |
 | claude-code / claude-haiku-5-5 low | single-file | `targeted-text` `compact=text;workspace=server` @5507ce0 | 5/5 | 86,878 | 74,711 | -14.0% (-26..-14) | -63.3% (-65..-58) | +0.0% (-10..+0) | -24.2% (-31..-24) | -39.9% (-47..-39) | 5/5 | 0 | 5/5 |
@@ -28,6 +45,15 @@ Three workers each implement one function (validate, price, manifest) of an orde
 | codex-cli / gpt-6.1-terra low | single-file | `targeted` `compact=1` @a65ed8c | 1/1 | 141,709 | 143,754 | +1.4% | +2.8% | +11.1% | -12.8% | n/a | 0/1 | 1 | 1/1 |
 | codex-cli / gpt-6.1-terra low | single-file | `targeted` `compact=1` @b022650 | 1/1 | 143,719 | 129,261 | -10.1% | -35.9% | +0.0% | -13.7% | n/a | 1/1 | 0 | 1/1 |
 | codex-cli / gpt-6.1-terra low | single-file | `targeted-text` `compact=text;workspace=server` @a65ed8c | 1/1 | 141,709 | 127,447 | -10.1% | -26.8% | +0.0% | -15.7% | n/a | 1/1 | 0 | 1/1 |
+
+## report-pipeline
+
+Three workers each implement one stage (normalise, statistics, render) of a small report pipeline; about 43 lines. Multi-file and single-file layouts.
+
+| Host / model | Layout | Profile | n | Control input | Canvas input | vs Control: input | uncached | requests | peak request | cost | Canvas wins | Tool fails | Oracle |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| claude-code / claude-haiku-5-5 low | multi-file | `neutral` `compact=0` @6080bde | 5/5 | 50,867 | 103,016 | +103.0% (+64..+122) | +64.2% (+42..+77) | +33.3% (+10..+44) | +62.4% (+52..+65) | +74.9% (+53..+91) | 0/5 | 0 | 5/5 |
+| claude-code / claude-haiku-5-5 low | multi-file | `targeted-text` `compact=text;workspace=server` @6080bde | 5/5 | 50,842 | 110,160 | +116.0% (+114..+118) | +37.3% (+30..+40) | +44.4% (+44..+50) | +57.7% (+39..+60) | +64.8% (+61..+77) | 0/5 | 2 | 5/5 |
 
 `*` the Control was measured in a different session than the Canvas arm (`paired` is false in the table).
 
@@ -50,6 +76,7 @@ Three workers each implement one function (validate, price, manifest) of an orde
 | [history/](history/) | Every arm of each scenario in date order, with iteration rounds and void runs: development detail. |
 | [failures.md](failures.md) | The tool and protocol failure catalogue and the failure layers. |
 | [method.md](method.md) | Metric definitions, validity, pairing, versioning and the frontier axes. |
+| [profiles.md](profiles.md) | What each prompt profile and server option means, with sample prompts. |
 | [scenarios/](scenarios/) | One page per scenario: task, oracle, size, provenance. The registry holds the fixture hashes. |
 | [runners/](runners/) | One page per host: how it is run, how usage is measured, its caveats. |
 | [logs/](logs/) | Compact retained artefacts of runs, linked from the `raw` column. |

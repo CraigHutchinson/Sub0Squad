@@ -1,0 +1,30 @@
+{
+  "worker": "w2",
+  "target": "mix_island_fjord",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 10.759,
+  "usage": {
+    "session_id": "f9157177-746a-41d4-8f95-d5838fa93660",
+    "requests": 3,
+    "input_tokens": 29091,
+    "uncached_input_tokens": 6732,
+    "cache_read_input_tokens": 22359,
+    "cache_creation_input_tokens": 6726,
+    "output_tokens": 1315,
+    "peak_request_input_tokens": 11813,
+    "turns": 4,
+    "cost_usd": 0.00222689,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}
