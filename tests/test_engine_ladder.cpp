@@ -95,5 +95,25 @@ int main()
     CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"selection":"random"}]}})").has_value());
     CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"maxTaskAttempts":0}]}})").has_value());
 
+    // Owner consent for one hosted run: complete or refused, never private data, and off unless asked for.
+    const auto consent = parseOffMachineConsent({"--frontier", "owner_approved_run", "--approve-workflow", "w-000001", "--approve-engine", "qwen=/opt/adapter",
+                                                 "--approve-data", "public", "--approve-calls", "5"});
+    CHECK(consent.has_value());
+    if (consent) {
+        CHECK(consent->forWorkflow("w-000001").permits("qwen", true, "public", 4));
+        CHECK(!consent->forWorkflow("w-000001").permits("qwen", true, "public", 5));
+        CHECK(!consent->forWorkflow("w-000001").permits("other", true, "public", 0));
+        CHECK(!consent->forWorkflow("w-000001").permits("qwen", true, "private", 0));
+        CHECK(!consent->forWorkflow("w-000002").permits("qwen", true, "public", 0));
+        CHECK(consent->bindsTo("qwen", "/opt/adapter"));
+        CHECK(!consent->bindsTo("qwen", "/opt/other") && !consent->bindsTo("other", "/opt/adapter"));
+    }
+    CHECK(!parseOffMachineConsent({"--frontier", "owner_approved_run"}).has_value());
+    CHECK(!parseOffMachineConsent({"--frontier", "owner_approved_run", "--approve-data", "private"}).has_value());
+    CHECK(!parseOffMachineConsent({"--approve-engine", "qwen"}).has_value());
+    CHECK(!parseOffMachineConsent({"--frontier", "owner_approved_run", "--approve-engine", "qwen"}).has_value());
+    CHECK(!parseOffMachineConsent({"--frontier", "live"}).has_value());
+    CHECK(!parseOffMachineConsent({"--frontier", "off"})->permits("qwen", true, "public", 0));
+
     return finish();
 }

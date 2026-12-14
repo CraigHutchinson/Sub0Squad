@@ -162,7 +162,9 @@ struct Daemon::Impl
     /// Independently authorize an operator proposal and apply it on the reactor thread.
     [[nodiscard]] std::string mockControl(const Request& req);
     /// Validate the reservation immediately before shim launch.
-    [[nodiscard]] bool mockLaunchPermitted(const JobRecord& job) const;
+    /// Whether a hosted worker may start now: a CLI engine job, approved for this workflow by the owner (or inside the mock
+    /// fixture), running the approved program, within the approved data class and call count.
+    [[nodiscard]] bool hostedLaunchPermitted(const JobRecord& job) const;
     RulePolicy policy;
     bool inAdvance = false;
     bool journalOk = true;

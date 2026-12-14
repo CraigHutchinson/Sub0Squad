@@ -31,5 +31,5 @@ sub0squad down                                 # cancel active workflows/jobs + 
 - **Exit codes:** `0` ok · `1` runtime/check failure · `2` usage/bad arg/unknown workflow ID · `3` daemon unreachable · `64` standalone usage/precondition error · `124` timeout (run keeps going).
 - **Offline-readable:** `status`, `project status`, `request list`, `logs`, and `portal` read the journal/logs directly when the daemon is stopped.
 - **Build-ID guard:** after a rebuild, run `sub0squad down && sub0squad up` (stale daemon rejects `submit`/`do`/`resume` with exit `1`).
-- **Safety:** off-machine engines require `--allow-off-machine` (owner-requested runs only); frontier stays `off` or `stub`. `stop` leaves jobs/portal running; `down` ends them.
+- **Safety:** off-machine engines require `--allow-off-machine` (owner-requested runs only); frontier stays `off` or `stub` unless the owner requests one hosted run (`owner_approved_run`, [cli-reference.md](cli-reference.md)). `stop` leaves jobs/portal running; `down` ends them.
 - **Canvas mode:** there is no `llm-canvas` subcommand—use `--executor canvas` (or `session` / `fork`).

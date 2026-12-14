@@ -8,6 +8,8 @@ Architecture: [../architecture/multi-engine-backbone.md](../architecture/multi-e
 - On a host where `codex`, `gemini`, and/or `copilot` are installed, run read-only M0 probes to complete P1–P4 in [../architecture/multi-engine-backbone.md](../architecture/multi-engine-backbone.md#initial-vendor-feasibility-matrix-probed-in-m0-2026-12-13); promote P1–P4-passing parsers (`parseCodexJsonl` → `CodexCliBackend`, etc.) into native C++23 L4 units.
 - Execute a 2- or 3-rung multi-vendor ladder (local Basalt → Claude/Codex) and record tokens, wall time, failover latency, and `run coverage` evidence in `docs/proving/`.
 
+The launch path for an approved run is built ([design](../architecture/multi-engine-backbone.md#owner-approved-hosted-launch-owner-2026-12-14)).
+
 ## M6 — Portal & Operator Ergonomics (`src/portal_provider.cpp`, `web/squad-boot.js`)
 
 The synthetic portal control path is covered by `test_portal` and `test_portal_page`. Production confirmation remains open. See the [bounded Qwen smoke procedure](../proving/qwen-smoke.md) for separate provider testing.

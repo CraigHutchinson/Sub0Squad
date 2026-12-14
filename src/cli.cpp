@@ -39,7 +39,7 @@ const char* const kUsage =
     "  FIRST USE:  doctor  |  up  |  do \"write a calculator in C++\"  |  project wait w-000001  |  down      (README.md, \"First use\")\n"
     "  doctor [--engine NAME=URL]           check what a first run needs (memory, tools, ports, the engine) and say what to fix\n"
     "  preflight [--engine NAME=URL] [--wait SEC]   doctor, then: is the machine free for a run? (this build's daemon, nothing running, an idle engine slot); exit 1 when something holds it\n"
-    "  up [--max-jobs N] [--frontier off|stub] [--portal-port N] [--no-portal]   start the daemon and the portal in the background; `down` ends every running workflow and job, then stops them\n"
+    "  up [--max-jobs N] [--frontier off|stub|owner_approved_run] [--approve-*] [--portal-port N] [--no-portal]   start the daemon and the portal in the background; `down` ends every running workflow and job, then stops them\n"
     "  process list | show NAME | tools | check FILE | add NAME [--from BASE] [--without STAGE]... [--set STAGE.PARAMETER=VALUE]... | add NAME --file FILE\n"
     "                                       the workflows you can run (`do ... --process NAME`): a process is a list of stages, built-in or a file in <state>/processes/\n"
     "  block list | run [--block N]         which building blocks are proven on this build (docs/BLOCK_PROVING_GROUNDS.md)\n"

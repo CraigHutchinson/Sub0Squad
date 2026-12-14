@@ -33,6 +33,10 @@ struct OffMachineAuthorization
     std::vector<std::string> allowedDataClasses;
     int maxCalls = 0;
     std::string workflowId{};  ///< Owner-selected workflow. Empty never arms a live run.
+    std::map<std::string, std::string, std::less<>> engineEndpoints{};  ///< Engine name to the program or URL the owner approved for it.
+
+    /// Whether the owner approved exactly this program or URL under this engine name: a name alone confers nothing.
+    [[nodiscard]] bool bindsTo(std::string_view engineId, std::string_view endpoint) const;
 
     /// Return a local-only policy outside the owner-selected run.
     [[nodiscard]] OffMachineAuthorization forWorkflow(std::string_view id) const;
@@ -40,6 +44,11 @@ struct OffMachineAuthorization
     /// Returns true if an engine call is permitted under the active off-machine policy, allowlists, and call budget.
     [[nodiscard]] bool permits(std::string_view engineId, bool offMachine, std::string_view dataClass, int callsUsed) const noexcept;
 };
+
+/// Parse the owner's consent for one run from a daemon's arguments: `--frontier off|stub|owner_approved_run`, and for the last
+/// `--approve-workflow ID`, `--approve-engine NAME=ENDPOINT` (repeatable: the engine and the exact program or URL), `--approve-data public|synthetic` and `--approve-calls N`.
+/// Private data is never accepted here, and an incomplete consent is an error rather than a narrower one.
+[[nodiscard]] std::expected<OffMachineAuthorization, std::string> parseOffMachineConsent(const std::vector<std::string>& args);
 
 /// One capability level in a role's ladder, holding ordered or round-robin sibling engine candidates.
 struct LadderRung

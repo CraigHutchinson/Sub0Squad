@@ -112,6 +112,25 @@ class Smoke(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_adapter_sends_one_card_and_writes_only_allowed_files(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent/"wf"
+        attempt = workflow/"items/dev-a/attempt-1"
+        attempt.mkdir(parents=True)
+        (workflow/"plan.json").write_text(json.dumps(dict(task="an OS", scaffold=[dict(path="src/a.mjs", content="stub")],
+            items=[dict(id="dev-a", files=["src/a.mjs"], card=dict(contract="export a", include=[]))])))
+        seen = []
+        def ask(model, prompt):
+            seen.append(prompt)
+            return "=== FILE: src/a.mjs ===\n```js\nexport const a = 1;\n```\n=== END ===\n=== FILE: /etc/x ===\nno\n=== END ===\n", {}
+        out = adapter.run(dict(artifactsDir=str(attempt), workspaceDir=str(attempt/"out"), promptText="title", model="qwen4"), ask)
+        self.assertTrue(out["ok"])
+        self.assertEqual((attempt/"out/src/a.mjs").read_text(), "export const a = 1;\n")
+        self.assertEqual(out["nativeArtifacts"], ["src/a.mjs"])
+        self.assertIn("export a", seen[0])
+        self.assertIn("stub", seen[0])
+        self.assertEqual(len(seen), 1)
+
     def test_bucket_stops_spend(self):
         usage = dict(prompt_tokens=1_000_000, completion_tokens=1_000_000, prompt_tokens_details=dict(cached_tokens=500_000))
         self.assertAlmostEqual(smoke.cost(usage), 0.03 + 0.0015 + 0.36)

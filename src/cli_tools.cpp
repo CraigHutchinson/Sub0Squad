@@ -46,13 +46,10 @@ int cmdServe(const RuntimePaths& paths, int argc, char** argv)
         if (std::string_view{argv[i]} == "--mem-shed-mib") opts.memShedMiB = std::max(0, std::atoi(argv[i + 1]));
         if (std::string_view{argv[i]} == "--max-jobs") opts.maxJobs = std::max(1, std::atoi(argv[i + 1]));
         if (std::string_view{argv[i]} == "--exit-with") opts.exitWith = std::atoll(argv[i + 1]);
-        if (std::string_view{argv[i]} == "--frontier") {
-            const std::string_view m = argv[i + 1];
-            if (m == "off") opts.offMachine.policy = OffMachinePolicy::off;
-            else if (m == "stub") opts.offMachine.policy = OffMachinePolicy::stub;
-            else { std::fprintf(stderr, "serve: --frontier takes off or stub (there is no live mode in this build)\n"); return 2; }
-        }
     }
+    const auto consent = parseOffMachineConsent({argv + 2, argv + argc});
+    if (!consent) { std::fprintf(stderr, "serve: %s\n", consent.error().c_str()); return 2; }
+    opts.offMachine = *consent;
     auto daemon = Daemon::create(std::move(opts));
     if (!daemon) { std::fprintf(stderr, "sub0squad serve: %s\n", daemon.error().c_str()); return 1; }
     return (*daemon)->run();

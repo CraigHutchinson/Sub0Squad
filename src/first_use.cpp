@@ -1,5 +1,6 @@
 #include "first_use.hpp"
 #include "cli_impl.hpp"
+#include "sub0squad/engine_ladder.hpp"
 
 #include "json_util.hpp"
 #include "sub0squad/build_id.hpp"
@@ -144,6 +145,10 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
     std::error_code ec;
     fs::create_directories(upDir, ec);
 
+    const auto consent = parseOffMachineConsent(args);
+    if (!consent) { std::fprintf(stderr, "up: %s\n", consent.error().c_str()); return 2; }
+    if (consent->policy == OffMachinePolicy::ownerApprovedRun && daemonAnswers(paths)) { std::fprintf(stderr, "up: a daemon is already running and keeps its own policy: `sub0squad down` first\n"); return 1; }
+
     if (daemonAnswers(paths)) {
         // A daemon keeps running the program it was started from (catalogue row 20): after a rebuild it is an OLDER build than this command, and every
         // submit would be refused. `up` says so here, where the fix is one command away, instead of at the first submit.
@@ -153,6 +158,8 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
     }
     else {
         std::vector<std::string> argv = {exe, "serve", "--max-jobs", option(args, "max-jobs", "4"), "--frontier", option(args, "frontier", "stub")};
+        for (std::size_t i = 0; i + 1 < args.size(); ++i)
+            if (args[i].starts_with("--approve-")) argv.insert(argv.end(), {args[i], args[i + 1]});
         if (const auto started = startDetached(argv, upDir / "daemon.log"); !started) { std::fprintf(stderr, "up: %s\n", started.error().c_str()); return 1; }
         bool up = false;
         for (int i = 0; i < kStartTenths && !up; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); up = daemonAnswers(paths); }

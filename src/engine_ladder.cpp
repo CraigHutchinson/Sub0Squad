@@ -3,6 +3,7 @@
 #include "json_util.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <utility>
 
 namespace sub0squad {
@@ -78,10 +79,57 @@ std::optional<OffMachinePolicy> parseOffMachinePolicy(std::string_view text) noe
     return std::nullopt;
 }
 
+std::expected<OffMachineAuthorization, std::string> parseOffMachineConsent(const std::vector<std::string>& args)
+{
+    OffMachineAuthorization auth{OffMachinePolicy::stub, {}, {}, 0};
+    bool approvals = false;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string& name = args[i];
+        const bool approval = name.starts_with("--approve-");
+        if (!approval && name != "--frontier") continue;
+        if (i + 1 >= args.size()) return std::unexpected(name + " takes a value");
+        const std::string& value = args[++i];
+        approvals = approvals || approval;
+        if (name == "--frontier") {
+            const auto policy = parseOffMachinePolicy(value);
+            if (!policy) return std::unexpected("--frontier takes off, stub or owner_approved_run");
+            auth.policy = *policy;
+        }
+        else if (name == "--approve-workflow") auth.workflowId = value;
+        else if (name == "--approve-engine") {
+            const auto equals = value.find('=');
+            if (equals == std::string::npos || equals == 0 || equals + 1 == value.size()) return std::unexpected("--approve-engine takes NAME=PROGRAM or NAME=URL");
+            auth.allowedEngines.push_back(value.substr(0, equals));
+            auth.engineEndpoints[value.substr(0, equals)] = value.substr(equals + 1);
+        }
+        else if (name == "--approve-data") {
+            if (value != "public" && value != "synthetic") return std::unexpected("--approve-data takes public or synthetic; private data stays on this machine");
+            auth.allowedDataClasses.push_back(value);
+        }
+        else if (name == "--approve-calls") {
+            const auto end = value.data() + value.size();
+            if (const auto parsed = std::from_chars(value.data(), end, auth.maxCalls); parsed.ec != std::errc{} || parsed.ptr != end || auth.maxCalls <= 0)
+                return std::unexpected("--approve-calls takes a positive number");
+        }
+        else return std::unexpected("unknown approval: " + name);
+    }
+    const bool live = auth.policy == OffMachinePolicy::ownerApprovedRun;
+    if (live && (auth.workflowId.empty() || auth.allowedEngines.empty() || auth.allowedDataClasses.empty() || auth.maxCalls <= 0))
+        return std::unexpected("owner_approved_run needs --approve-workflow, --approve-engine, --approve-data and --approve-calls");
+    if (!live && approvals) return std::unexpected("--approve-* needs --frontier owner_approved_run");
+    return auth;
+}
+
 OffMachineAuthorization OffMachineAuthorization::forWorkflow(std::string_view id) const
 {
     if (policy == OffMachinePolicy::ownerApprovedRun && (id.empty() || id != workflowId)) return {};
     return *this;
+}
+
+bool OffMachineAuthorization::bindsTo(std::string_view engineId, std::string_view endpoint) const
+{
+    const auto found = engineEndpoints.find(engineId);
+    return found != engineEndpoints.end() && found->second == endpoint;
 }
 
 bool OffMachineAuthorization::permits(std::string_view engineId, bool offMachine, std::string_view dataClass, int callsUsed) const noexcept

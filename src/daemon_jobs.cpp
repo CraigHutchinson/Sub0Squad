@@ -201,6 +201,33 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
     running[job.id] = std::move(entry);
 }
 
+bool Daemon::Impl::hostedLaunchPermitted(const JobRecord& job) const
+{
+    const auto& spec = job.spec;
+    const auto* wf = wfStore.find(spec.workflow);
+    // One launch shape for every hosted worker: `cli-agent`, which speaks engine-adapter-1 or drives a known vendor CLI.
+    if (!journalOk || !wf || wf->state != WorkflowState::running || wf->cancelRequested || !spec.leaseResource.starts_with("engine:") ||
+        spec.role != "agent" || spec.tool != "cli-agent" || spec.argv.size() < 6 || spec.argv[0] != opts.exe.string() ||
+        spec.argv[1] != "cli-agent" || spec.argv[2] != "--backend" ||
+        !((spec.argv[3] == "adapter" && spec.argv[4] == "--adapter-cmd") || (spec.argv[3] == "claude" && spec.argv[4] == "--claude-exe"))) return false;
+    const auto engine = std::string_view{spec.leaseResource}.substr(7);
+    const std::string& program = spec.argv[5];
+    OffMachineAuthorization auth;
+    if (const auto scope = mockScopes.find(spec.workflow); scope != mockScopes.end()) {
+        if (!mockTickets.contains(job.id) || spec.argv[3] != "adapter" || program != opts.mockAdapter.string()) return false;
+        auth = scope->second;
+    } else {
+        auth = opts.offMachine.forWorkflow(spec.workflow);
+        if (!auth.bindsTo(engine, program)) return false;
+    }
+    int prior = 0;
+    for (const auto& submitted : store.jobs()) {
+        if (submitted.id == job.id) return auth.permits(engine, true, wf->spec.dataClass, prior);
+        if (submitted.spec.workflow == spec.workflow && submitted.spec.reservesOffMachineCall) ++prior;
+    }
+    return false;
+}
+
 void Daemon::Impl::onShimStart(const std::string& id, int run, sub0pipeline::Completion done)
 {
     auto it = running.find(id);
@@ -217,9 +244,9 @@ void Daemon::Impl::onShimStart(const std::string& id, int run, sub0pipeline::Com
             return;
         }
     }
-    if (job && job->spec.reservesOffMachineCall && (run > 1 || !mockLaunchPermitted(*job))) {
+    if (job && job->spec.reservesOffMachineCall && (run > 1 || !hostedLaunchPermitted(*job))) {
         finalizeWith(id, JobState::failed, "", run > 1 ? "hosted jobs cannot be resumed" :
-                     "hosted job launch requires the daemon's synthetic mock authorization");
+                     "hosted job launch is not approved for this workflow, engine, program, data class or call count");
         return;
     }
     const auto runDir = opts.paths.runDir(id, run);

@@ -237,7 +237,56 @@ Path(sys.argv[5]).write_text(json.dumps(dict(schema='agent-outcome-1', status='o
         ++localCalls;
     }
     CHECK(localCalls > 0);
+}
 
+/// An owner-approved run on the real daemon: the named program runs a hosted worker once; any other program is refused.
+void checkOwnerApprovedRun(const std::string& squadExe)
+{
+    for (const bool approved : {true, false}) {
+        e2e::Squad sq(squadExe, approved ? "sub0squad-hosted-approved" : "sub0squad-hosted-other");
+        const fs::path adapter = sq.home() / "adapter";
+        const fs::path models = sq.home() / "models.log";
+        put(sq.home() / "ladder.json", R"({"schema":"ladder-1","roles":{"default":[{"level":0,"name":"remote","requiresOffMachine":true,"candidates":["remote"],"maxTaskAttempts":1},{"level":1,"name":"local","candidates":["local"],"maxTaskAttempts":1}]}})");
+        std::ostringstream script;
+        script << R"(#!/usr/bin/env python3
+import json, subprocess, sys
+from pathlib import Path
+task = json.loads(Path(sys.argv[3]).read_text())
+attempt = Path(task['artifactsDir'])
+with Path(__file__).with_name('models.log').open('a') as log:
+    print(task['model'], file=log)
+subprocess.run([)" << std::quoted(squadExe) << R"(, 'mock-agent', '--workflow-dir', str(attempt.parents[2]),
+                '--item', attempt.parent.name, '--tier', 'local', '--attempt', attempt.name.split('-')[-1],
+                '--delay-ms', '0'], cwd=attempt, check=True)
+Path(sys.argv[5]).write_text(json.dumps(dict(schema='agent-outcome-1', status='ok',
+    identity=dict(vendor='fixture', model=task['model']))))
+)";
+        put(adapter, script.str());
+        fs::permissions(adapter, fs::perms::owner_exec, fs::perm_options::add);
+        const auto blueprint = sq.cli({"blueprint", "calculator-py"}, true);
+        CHECK_EQ(blueprint.exitCode, 0);
+        put(sq.home() / "plan.json", blueprint.out);
+        const std::string binding = "remote=" + (approved ? adapter.string() : std::string{"/bin/false"});
+        CHECK_EQ(sq.cli({"up", "--no-portal", "--frontier", "owner_approved_run", "--approve-workflow", "w-000001", "--approve-engine", binding,
+                         "--approve-data", "public", "--approve-calls", "1"}, true).exitCode, 0);
+        const std::string profile = adapter.string() + ",kind=cli-adapter";
+        const auto submitted = sq.cli({"project", "submit", "--task", "custom", "--agent", "llm", "--data-class", "public", "--allow-off-machine",
+                                       "--engine", "local=" + profile + ",model=local", "--engine", "remote=" + profile + ",model=remote,offmachine=1",
+                                       "--ladder", (sq.home() / "ladder.json").string()}, true);
+        if (!approved) {
+            CHECK(submitted.exitCode != 0 && !fs::exists(models));
+        } else {
+            CHECK_EQ(submitted.exitCode, 0);
+            CHECK_EQ(sq.cli({"project", "plan", "w-000001", "--file", (sq.home() / "plan.json").string()}, true).exitCode, 0);
+            CHECK_EQ(sq.cli({"project", "wait", "w-000001", "--timeout", "45"}, true).exitCode, 0);
+            std::ifstream observed(models);
+            std::string model;
+            int remote = 0;
+            while (std::getline(observed, model)) remote += model == "remote";
+            CHECK_EQ(remote, 1);
+        }
+        CHECK_EQ(sq.cli({"down"}, true).exitCode, 0);
+    }
 }
 
 #endif
@@ -661,6 +710,7 @@ int main(int argc, char** argv)
 
 #ifndef _WIN32
     if (argc >= 2) checkMockOwnerControls(fs::absolute(argv[0]).string(), fs::absolute(argv[1]).string());
+    if (argc >= 2) checkOwnerApprovedRun(fs::absolute(argv[1]).string());
 #endif
     return finish();
 }

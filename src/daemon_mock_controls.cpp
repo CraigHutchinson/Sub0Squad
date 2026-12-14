@@ -86,23 +86,4 @@ std::string Daemon::Impl::mockControl(const Request& req)
     return R"({"ok":true,"synthetic":true})";
 }
 
-bool Daemon::Impl::mockLaunchPermitted(const JobRecord& job) const
-{
-    const auto& spec = job.spec;
-    const auto scope = mockScopes.find(spec.workflow);
-    const auto* wf = wfStore.find(spec.workflow);
-    if (!journalOk || !wf || wf->state != WorkflowState::running || wf->cancelRequested ||
-        scope == mockScopes.end() || !mockTickets.contains(job.id) || !spec.leaseResource.starts_with("engine:") ||
-        spec.role != "agent" || spec.tool != "cli-agent" || spec.argv.size() < 6 ||
-        spec.argv[0] != opts.exe.string() || spec.argv[1] != "cli-agent" || spec.argv[2] != "--backend" ||
-        spec.argv[3] != "adapter" || spec.argv[4] != "--adapter-cmd" || spec.argv[5] != opts.mockAdapter.string()) return false;
-    const auto engine = std::string_view{spec.leaseResource}.substr(7);
-    int prior = 0;
-    for (const auto& submitted : store.jobs()) {
-        if (submitted.id == job.id) return scope->second.permits(engine, true, wf->spec.dataClass, prior);
-        if (submitted.spec.workflow == spec.workflow && submitted.spec.reservesOffMachineCall) ++prior;
-    }
-    return false;
-}
-
 }  // namespace sub0squad

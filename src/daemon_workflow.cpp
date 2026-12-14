@@ -217,6 +217,13 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     const std::string id = wfStore.nextId();
     const auto authorization = opts.offMachine.forWorkflow(id);
     if (spec->agent == "llm") {
+        if (authorization.policy == OffMachinePolicy::ownerApprovedRun) {
+            for (const auto& rawEngine : spec->engines) {
+                const auto ep = EngineProfile::parse(rawEngine);
+                if (ep && ep->leavesMachine() && authorization.engineEndpoints.contains(ep->name) && !authorization.bindsTo(ep->name, ep->endpoint))
+                    return errorReply("engine '" + ep->name + "' was approved for a different program or URL");
+            }
+        }
         if (!spec->ladder.has_value()) {
             for (const auto& rawEngine : spec->engines) {
                 if (const auto ep = EngineProfile::parse(rawEngine); ep && ep->leavesMachine() && !authorization.permits(ep->name, true, spec->dataClass, 0))

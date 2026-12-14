@@ -1,6 +1,6 @@
 # Multi-Engine & Ladder Backbone Architecture
 
-**Status:** M5 requires owner approval for a specific synthetic run. M6 owner-only mutations remain open.
+**Status:** the owner-approved launch path is built (below). M5 evidence is per approved run. M6 owner-only portal mutations remain open.
 **Related:** [project.md](../core/project.md) · [decisions.md](../core/decisions.md) · [components.md](components.md) · [process-design.md](process-design.md) · [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md) · [M0 Groundwork Brief](../sessions/multi-engine-backbone.md).
 
 ---
@@ -311,6 +311,24 @@ Each milestone is independently testable, lands with **tests seen failing first*
 - **Proof:** `test_portal` and `test_portal_page` (Node) passing.
 
 ---
+
+### Owner-approved hosted launch *(owner, 2026-12-14)*
+
+The owner approved hosted workers for the ladder, with an extensible worker engine. One gate, `hostedLaunchPermitted`,
+decides every hosted worker launch, in the mock fixture and in a live run:
+
+- The job is a `cli-agent` job: `engine-adapter-1` (any program speaking `probe` and `run`) or a known vendor CLI. A new
+  vendor is a new adapter or backend, not a new gate.
+- The daemon was started with `--frontier owner_approved_run` for this workflow ID, naming each engine **and its exact
+  program or URL**, the data class (never `private`) and a call limit. Restarting needs the owner's flags again.
+- Each launch reserves one of those calls, counted from the journal. Hosted completion workers stay refused.
+
+[squad_adapter.py](../../validation/antigravity_sandbox/squad_adapter.py) is the first live adapter: one request per job,
+Qwen through the metered bridge or Claude through `claude -p` with no tools.
+
+Still open: these flags are on the ordinary command line, so they state the owner's consent but cannot prove who typed it
+(the plan below); planning jobs on a hosted completion engine are not counted against the call limit (meter them, as the
+Qwen bridge does); an approved program is bound by path, not content.
 
 ### M6 operator boundary and verification plan
 
