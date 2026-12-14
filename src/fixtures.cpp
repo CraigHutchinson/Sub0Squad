@@ -35,6 +35,24 @@ struct Refusal
     return bug;
 }
 
+[[nodiscard]] AcceptanceRun parseRun(simdjson::ondemand::object obj)
+{
+    AcceptanceRun run;
+    std::set<std::string> seen;
+    for (auto f : obj) {
+        const std::string key{json::keyOf(f)};
+        if (!seen.insert(key).second) throw Refusal{std::format("an acceptance run gives '{}' twice", key)};
+        simdjson::ondemand::value v = f.value();
+        if (key == "args")
+            for (auto a : v.get_array()) run.args.push_back(json::toString(a.value()));
+        else if (key == "contains") run.contains = json::toString(v);
+        else if (key == "capture") run.capture = v.get_bool();
+        else throw Refusal{std::format("an acceptance run has the unknown field '{}'", key)};
+    }
+    if (run.args.empty() || (run.contains.empty() && !run.capture)) throw Refusal{"an acceptance run needs args, and contains or capture"};
+    return run;
+}
+
 }  // namespace
 
 std::string KitFixture::file(std::string_view path, bool buggy) const
@@ -84,6 +102,8 @@ std::expected<KitFixture, std::string> parseFixture(std::string_view name, const
                 else if (key == "default") fixture.isDefault = v.get_bool();
                 else if (key == "bugs")
                     for (auto entry : v.get_array()) fixture.bugs.push_back(parseBug(entry.get_object()));
+                else if (key == "acceptance")
+                    for (auto entry : v.get_array()) fixture.acceptance.push_back(parseRun(entry.get_object()));
                 else throw Refusal{std::format("unknown field '{}'", key)};
             }
         });

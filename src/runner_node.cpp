@@ -298,6 +298,21 @@ public:
         return kTools;
     }
 
+    [[nodiscard]] std::string faultText(std::span<const CheckFault> faults) const override
+    {
+        std::string text;
+        for (const CheckFault& f : faults) {
+            text += "syntax error in " + f.file;
+            if (f.script > 0) {
+                const int line = f.findings.front().line;
+                text += ", script " + std::to_string(f.script) + (line > 0 ? ", line " + std::to_string(line) : std::string{});
+            }
+            text += ":\n" + f.excerpt;
+        }
+        return text;
+    }
+    [[nodiscard]] std::string_view faultSummary() const override { return "The code does not parse, so no test could run. Fix the syntax first."; }
+
     [[nodiscard]] std::vector<CheckFault> check(const RunRequest& req, std::span<const std::string> files, bool) const override
     {
         std::vector<CheckFault> faults;
@@ -343,6 +358,7 @@ public:
             const ScratchDir scratch{req.ws};
             if (!checkProject(req, scratch.path(), d)) return d;
         }   // the scratch directory is gone before the project's files are counted
+        if (!runAcceptance(req, {}, d)) return d;   // a page has no program to run: a fixture that declares runs for one is refused here
         d.ok = true;
         describe(req, d);
         return d;

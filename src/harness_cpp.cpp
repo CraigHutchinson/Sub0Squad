@@ -61,9 +61,7 @@ std::string cppCheck(const fs::path& out, const fs::path& ws, bool partial)
     // The cheapest check that names a file and a line: does every translation unit the attempt wrote compile on its own?
     RunRequest req = requestFor(kKit, ws);
     req.perCheck = std::chrono::seconds(60);
-    std::string syntax;
-    for (const CheckFault& f : runnerOf(kKit).check(req, filesUnder(out), partial)) syntax += "does not compile: " + f.file + "\n" + f.excerpt;
-    return syntax.empty() ? syntax : syntax + "The code does not compile, so no test could run. Fix the errors first.";
+    return runnerOf(kKit).checkText(runnerOf(kKit).check(req, filesUnder(out), partial));
 }
 
 std::string cppBuildAndRun(const fs::path& ws, const std::vector<std::string>& tests, Tap& total, bool& timedOut)

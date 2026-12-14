@@ -250,6 +250,7 @@ int main()
         Sim s;
         s.settings.offMachine.policy = OffMachinePolicy::off;
         WorkflowSpec spec;
+        spec.kitCore = kitCoreRun();
         spec.task = "t"; spec.sandboxDir = "/sb"; spec.maxLocalAttempts = 1; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"};
         s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
         Plan p = Plan::fromJson(findHarness("cpp-cmake")->blueprint("calculator-cpp")).value();
@@ -276,6 +277,7 @@ int main()
         for (const bool given : {true, false}) {
             Sim s;
             WorkflowSpec spec;
+            spec.kitCore = kitCoreRun();
             spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; spec.process = plannedProcess();
             if (given) { spec.maxTokens = 24000; spec.maxTokensGiven = true; }
             const auto back = WorkflowSpec::fromJson(spec.toJson());
@@ -615,6 +617,7 @@ int main()
             Sim s;
             s.settings.offMachine.policy = OffMachinePolicy::off;
             WorkflowSpec spec;
+            spec.kitCore = kitCoreRun();
             spec.task = "t"; spec.sandboxDir = "/sb"; spec.maxLocalAttempts = 1; spec.agent = "llm";
             spec.engines = {"small=http://127.0.0.1:8091/v1,model=m,slots=2", "big=http://127.0.0.1:8092/v1,model=m,slots=2"};
             if (withFallback) {

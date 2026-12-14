@@ -156,18 +156,6 @@ void writeSeen(json::Writer& w, const Seen& seen)
     return !seen.run->timedOut && !seen.run->infra && std::ranges::none_of(seen.run->tests, &TestResult::infra);
 }
 
-[[nodiscard]] std::string failuresList(const Verdict& v)
-{
-    std::string out = std::format("{} of {} tests failed\n", v.failed, v.tests);
-    for (const auto& d : v.findings) {
-        if (d.test.empty()) continue;
-        out += "FAIL " + d.test + (d.message.empty() ? std::string{} : ": " + d.message) + "\n";
-        if (!d.expected.empty() || !d.actual.empty())
-            out += "  the test expected " + d.expected + " but the code gave " + d.actual + (d.file.empty() ? "" : std::format(" ({}:{})", d.file, d.line)) + "\n";
-    }
-    return out;
-}
-
 struct Timings { std::int64_t prepare = 0, precheck = 0, run = 0; };
 
 /// Everything a verdict leaves behind: verdict.json, gate.txt, failures.txt, the mend, the accepted outputs and the job's result.
@@ -212,7 +200,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
         writeFile(out.verdictFile, text + "\n");
     }
     writeFile(attemptDir / "gate.txt", v.forWorker);
-    if (v.outcome == Outcome::fail && developer && v.failed != 0 && v.cls != FailureClass::interfaceGap) writeFile(attemptDir / "failures.txt", failuresList(v));
+    if (v.outcome == Outcome::fail && developer && v.failed != 0 && v.cls != FailureClass::interfaceGap && seen.run) writeFile(attemptDir / "failures.txt", std::format("{} of {} tests failed\n{}", v.failed, v.tests, allFailuresText(*seen.run)));
 
     if (!req.publish) return;
     if (v.outcome == Outcome::pass && l) {
@@ -423,27 +411,48 @@ GateOutcome runGate(const GateRequest& req)
     return out;
 }
 
-std::vector<Diagnostic> runPrecheck(const GateRequest& req)
+namespace {
+
+/// The scratch workspace of a commit check, with `check(loaded, request, files)` run over it. A check that cannot be set up gives `refused(finding)`.
+template <class Check, class Refused>
+[[nodiscard]] auto checkedWorkspace(const GateRequest& req, Check&& check, Refused&& refused)
 {
     auto loaded = load(req.workflowDir, req.itemId);
-    if (!loaded || !(*loaded)->item) return {finding(FailureClass::workspaceCorrupt, loaded ? std::string{"no item is named"} : loaded.error())};
+    if (!loaded || !(*loaded)->item) return refused(finding(FailureClass::workspaceCorrupt, loaded ? std::string{"no item is named"} : loaded.error()));
     const Loaded& l = **loaded;
     const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
     const fs::path files = req.candidateDir.value_or(attemptDir / "out");
     std::error_code ec;
-    if (!fs::exists(files, ec)) return {finding(FailureClass::formatError, "there are no files to check")};
+    if (!fs::exists(files, ec)) return refused(finding(FailureClass::formatError, "there are no files to check"));
     const Workspace ws{attemptDir / "ws-pre", {}};
     fs::remove_all(ws.root, ec);
     const RemovedAtEnd scratchWorkspace{ws.root};
-    if (const auto built = buildWorkspace(l.kit, l.plan, req.itemId, req.workflowDir, ws); !built) return {finding(FailureClass::workspaceCorrupt, built.error())};
+    if (const auto built = buildWorkspace(l.kit, l.plan, req.itemId, req.workflowDir, ws); !built) return refused(finding(FailureClass::workspaceCorrupt, built.error()));
     copyTree(files, ws.root);
     ScopedRunStore store(req.workflowDir, req.itemId, req.attempt, true);
     RunRequest run;
     run.kit = &l.kit;
     run.ws = ws;
     run.deadline = Deadline{req.budget};
+    run.perCheck = std::chrono::seconds(60);
     run.network = networkAllowed();
-    return l.runner->precheck(run, sortedFilesUnder(files), req.partial);
+    return check(l, run, sortedFilesUnder(files));
+}
+
+}  // namespace
+
+std::vector<Diagnostic> runPrecheck(const GateRequest& req)
+{
+    return checkedWorkspace(
+        req, [&](const Loaded& l, const RunRequest& run, const std::vector<std::string>& files) { return l.runner->precheck(run, files, req.partial); },
+        [](Diagnostic refused) { return std::vector<Diagnostic>{std::move(refused)}; });
+}
+
+std::string runPrecheckText(const GateRequest& req)
+{
+    return checkedWorkspace(
+        req, [&](const Loaded& l, const RunRequest& run, const std::vector<std::string>& files) { return l.runner->checkText(l.runner->check(run, files, req.partial)); },
+        [](const Diagnostic& refused) { return "the check could not run: " + refused.message; });
 }
 
 std::map<std::string, std::string> startingFiles(const KitManifest& kit, const Plan& plan)
@@ -567,6 +576,12 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     req.perStep = budget * 4 / 5;
     req.perTest = std::min<milliseconds>(std::chrono::seconds(120), budget / 2);
     req.perCheck = std::min<milliseconds>(std::chrono::seconds(30), budget / 4);
+    // A plan that brought no scaffold took the default fixture's stubs (startingFiles), so the integrated project is that fixture's and must do what
+    // it declares; its program then needs no bare start.
+    if (l.plan.scaffold.empty())
+        for (const KitFixture& fixture : builtinFixtures())
+            if (fixture.isDefault && fixture.kit == l.kit.id) req.acceptance = fixture.acceptance;
+    req.startProgram = req.acceptance.empty();
     req.network = networkAllowed();
     req.drive = drive;
     req.onPhase = [](std::string_view phase) { events::progress(phase == "build" || phase == "test" ? 1 : 2, 3, phase); };

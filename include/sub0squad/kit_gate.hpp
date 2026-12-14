@@ -51,6 +51,9 @@ struct GateOutcome
 /// judged or written; the scratch workspace (`attempt-N/ws-pre`) is removed. A gate that cannot be set up gives a finding of the harness category.
 [[nodiscard]] std::vector<Diagnostic> runPrecheck(const GateRequest& req);
 
+/// runPrecheck as the worker reads it, in the runner's own words (IRunner::checkText): "" when the candidate files pass.
+[[nodiscard]] std::string runPrecheckText(const GateRequest& req);
+
 /// The integrator: every accepted output merged over the root kit's files into `<workflow>/project/`, delivered by the runner, then the report.
 /// Prints "INTEGRATION PASS: ..." or "INTEGRATION FAIL: ..." and returns 0 or 1.
 [[nodiscard]] int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::milliseconds budget, bool drive = false);

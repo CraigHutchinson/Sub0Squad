@@ -55,7 +55,7 @@ Replay, quality checks, proving blocks, scenarios, coverage, and utilities.
 - `blueprint NAME` (JSON: `calculator-web`, `calculator-cpp`, `calculator-py`) · `guard [--memory-mib N] [--reserve-mib 2048] [--disk-path P] [--disk-mib N]`.
 - `fetch-model --url https://... --out FILE --sha256 H [--any-host 1]` (defaults to `huggingface.co/`).
 - `block list` · `block run [--block -1] [--fixtures DIR] [--out out/scenarios] [--cases 1000] [--exe PATH]` → `block-results.json`.
-- `scenario list` · `scenario selftest [--only F]` · `scenario run --engine SPEC [--only F] [--trials 10] [--parallel 2] [--min-lower 0.6] [--executor session|canvas] [--treatment baseline] [--stance baseline|specialist] [--repair-turns 2] [--max-tokens 3500] [--seed 1000] [--out out/scenarios]` → `scenario-results.json` · `scenario compare A.json B.json`.
+- `scenario list` · `scenario selftest [--only F]` · `scenario run --engine SPEC [--only F] [--trials 10] [--parallel 2] [--min-lower 0.6] [--executor session|canvas] [--treatment baseline] [--stance baseline|specialist] [--repair-turns 2] [--max-tokens 3500] [--seed 1000] [--out out/scenarios] [--kit-core 1]` → `scenario-results.json` · `scenario compare A.json B.json`.
 - `run coverage DIR` — exits `1` if any model call is unreachable from canvas nodes.
 - `optimize-job --workflow-dir DIR --item ID --engine SPEC [--rounds 1] [--treatments baseline,index,planfirst] [--max-tokens 3500] [--repair-turns 0] [--timeout 1700]` → `optimization.json`.
 - `--version` · `--selftest`.

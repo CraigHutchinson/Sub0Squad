@@ -58,6 +58,9 @@ struct Verdict
 /// The failed leaf tests of a run, as `parent > name`, sorted and without repeats: what "the same tests fail again" compares.
 [[nodiscard]] std::vector<std::string> failingTestNames(const RunReport& report);
 
+/// Every failed leaf test of a run, unclipped and numbered as `FAIL n - name: message`, in the run's order (what `failures.txt` carries).
+[[nodiscard]] std::string allFailuresText(const RunReport& report);
+
 /// The worker-facing gate rules ("- Tester gate: ...", "- Developer gate: ..."), rendered from the rules the judge applies.
 [[nodiscard]] std::string describeRules(const JudgeRules& rules);
 

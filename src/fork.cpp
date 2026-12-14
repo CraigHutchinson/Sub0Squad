@@ -23,7 +23,6 @@
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/event_channel.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/host_guard.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/run_store.hpp"
@@ -432,7 +431,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     if (!plan || !plan->find(o.itemId)) { res.exitCode = 2; res.failure = "skeleton"; res.error = "cannot load the plan or the item"; return res; }
     WorkItem item = *plan->find(o.itemId);
     (void)readCardOverride(o.dir / "items" / o.itemId / "card-override.json", item.card);
-    const Harness* harness = findHarness(plan->harness);
+    const ItemChecks checks{o.dir, *plan, o.itemId};
     const fs::path itemDir = o.dir / "items" / o.itemId, attemptDir = itemDir / ("attempt-" + std::to_string(o.attempt)), out = attemptDir / "out";
     std::error_code ec;
     fs::remove_all(out, ec);
@@ -469,7 +468,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         fs::remove_all(out, ec);
         fs::create_directories(out, ec);
         for (const auto& [path, text] : canvas.files()) (void)writeFile(out / path, text);
-        const int rc = harness && harness->gate ? harness->gate({"--workflow-dir", o.dir.string(), "--item", o.itemId, "--attempt", std::to_string(o.attempt), "--no-publish", "1"}) : 1;
+        const int rc = checks.gate(o.attempt);
         gateText = slurp(attemptDir / "gate.txt");
         return rc == 0;
     };
@@ -516,7 +515,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
 
     // The contract of each file (contract.hpp): the functions the harness's own stub defines. They are sections whatever the model declares.
     std::map<std::string, std::vector<ContractFunction>> contract;
-    for (const auto& f : item.files) if (auto c = contractOf(harness, &*plan, f); !c.empty()) contract[f] = std::move(c);
+    for (const auto& f : item.files) if (auto c = checks.contract(f); !c.empty()) contract[f] = std::move(c);
     /// Add `signature` to the canvas as a stubbed section of `path` (a harness transaction, a new revision), with `restored` functions put back before it.
     const auto addSection = [&](const std::string& path, const std::string& name, const std::string& signature, const std::string& scope, const std::string& brief, const std::vector<std::string>& restored, bool member = false) {
         if (!canvas.replaceText(path, withStubFunction(canvas.text(path), path, signature, scope, restored), "harness").ok) return false;
@@ -615,7 +614,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             const fs::path before = itemDir / ("attempt-" + std::to_string(from));
             Canvas candidate;
             for (const auto& f : item.files) if (const std::string text = slurp(before / "out" / f); !text.empty()) candidate.addFile(f, text);
-            if (!candidate.paths().empty() && precheckCanvas(candidate, harness, o.dir, o.itemId, o.attempt, attemptDir, true).empty()) {
+            if (!candidate.paths().empty() && precheckCanvas(candidate, checks, o.attempt, attemptDir, true).empty()) {
                 canvas = std::move(candidate);
                 res.sections = e.sections;
                 res.resumedFrom = from;
@@ -628,7 +627,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         }
     }
     if (canvas.paths().empty()) {
-        const std::string primerSystem = "You plan the structure of source files for a small software squad. " + harnessBrief(*plan) + "\n";
+        const std::string primerSystem = "You plan the structure of source files for a small software squad. " + checks.brief() + "\n";
         std::string contractNote;
         if (o.contractSections)
             for (const auto& [path, fns] : contract) for (const auto& f : fns) contractNote += "  " + path + ": " + f.signature + "\n";
@@ -685,7 +684,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     // And a class whose member has no section is refused: nobody would write it, and the link fails (row 71).
                     if (bad.empty() && o.memberSections) if (const auto missing = undefinedMembers(sk.text, path); !missing.empty()) bad = path + ": the class `" + missing.front().className + "` declares the member function `" + missing.front().name + "` and no section defines it; write `@@ " + missing.front().signature + "` after the class";
                 }
-                if (bad.empty()) bad = precheckCanvas(candidate, harness, o.dir, o.itemId, o.attempt, attemptDir, true);
+                if (bad.empty()) bad = precheckCanvas(candidate, checks, o.attempt, attemptDir, true);
             }
             if (bad.empty()) { canvas = std::move(candidate); break; }
             recordRefusalInStore(primerStore.get(), storeDir, docName, o.itemId, "primer", o.attempt, tryNo, "skeleton-refused", bad, r->content);
@@ -741,7 +740,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     std::printf("fork width: %d of %zu section(s) at once (%s)\n", res.width, res.sections.size(), width.reason.c_str());
     events::note("forked sections: " + std::to_string(res.sections.size()) + ", " + std::to_string(res.width) + " at once (" + width.reason + ")");
 
-    const std::string system = forkSystemBlock(item.persona, harnessBrief(*plan), o.stance);
+    const std::string system = forkSystemBlock(item.persona, checks.brief(), o.stance);
     std::map<std::string, std::string> committedText;   // section name -> the function text it committed
     /// A stub's marker is still in the file: the section was never written.
     const auto unwritten = [&](const ForkSection& s) {
@@ -885,7 +884,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     // even surface late: a function whose callee was still a stub looked complete to the compiler until the callee was written), and
                     // blocking this section for it would spend its retries on a defect it cannot touch (run-v9: `evaluate`, refused six times). Such
                     // findings are routed to their owners in assembly.
-                    const std::string bad = precheckCanvas(scratch, harness, o.dir, o.itemId, o.attempt, attemptDir, true);
+                    const std::string bad = precheckCanvas(scratch, checks, o.attempt, attemptDir, true);
                     const auto found = compileFindings(bad, s.file);
                     std::string mine;
                     int from = 0, to = 0;
@@ -1059,7 +1058,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         }
         // (b) the whole file under the STRICT check. A function nobody calls is removed by the harness, with its prototype: the section that wrote it
         // could only delete it, so no session is spent on it; if it WAS needed, the tests say so next.
-        std::string strict = precheckCanvas(canvas, harness, o.dir, o.itemId, o.attempt, attemptDir, false);
+        std::string strict = precheckCanvas(canvas, checks, o.attempt, attemptDir, false);
         for (int mend = 0; mend < 16 && !strict.empty(); ++mend) {
             bool removedOne = false;
             for (const auto& path : canvas.paths()) {
@@ -1088,7 +1087,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             }
             if (!removedOne) break;
             persistCanvas(canvas, attemptDir);
-            strict = precheckCanvas(canvas, harness, o.dir, o.itemId, o.attempt, attemptDir, false);
+            strict = precheckCanvas(canvas, checks, o.attempt, attemptDir, false);
         }
         // A name the compiler calls unused is marked `[[maybe_unused]]` by the harness (the mend `silence-unused`, mends.hpp): run-v10 sent one such error to
         // its section three times and the model did not clear it once. No session is spent on it.
@@ -1101,7 +1100,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             persistCanvas(canvas, attemptDir);
             std::printf("assembly: `%s` at %s:%d is unused: marked [[maybe_unused]] by the harness\n", m->symbol.c_str(), m->file.c_str(), m->line);
             events::note("assembly: marked the unused name " + m->symbol + " [[maybe_unused]]");
-            strict = precheckCanvas(canvas, harness, o.dir, o.itemId, o.attempt, attemptDir, false);
+            strict = precheckCanvas(canvas, checks, o.attempt, attemptDir, false);
         }
         bool undone = false;
         if (!strict.empty() && best) {   // the round's edits broke a file the tests had already judged: they are undone, never carried on (row 70)

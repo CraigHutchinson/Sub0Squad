@@ -14,6 +14,47 @@
 
 using namespace sub0squad;
 
+// In a kit core run (check.hpp) the same scenarios are fed the same journal, said the kit core's way, and compared with the same goldens: a failed gate
+// reports a verdict where the project harness gave an exit code, and the gate and integrator commands are named back before the line is compared.
+
+/// The verdict class that says what the project harnesses' exit code `code` said.
+inline std::string classOfGateCode(int code)
+{
+    switch (code) {
+    case 3: return "near_pass";
+    case 5: return "same_failures";
+    case 6: return "interface_gap";
+    case 7: return "stuck_near_pass";
+    case 8: return "unaccepted_section";
+    default: return "test_failure";
+    }
+}
+
+/// `exitJson` of a failed `kit-gate` job: the same record, with the verdict in its result.
+inline std::string withVerdict(std::string exitJson)
+{
+    int code = 1;
+    if (const auto at = exitJson.find("\"code\":"); at != std::string::npos) code = std::stoi(exitJson.substr(at + 7));
+    if (exitJson.empty()) exitJson = "{\"code\":1}";
+    const std::string verdict = "\"verdict\":{\"outcome\":\"fail\",\"class\":\"" + classOfGateCode(code) + "\"}";
+    if (const auto at = exitJson.find("\"result\":{"); at != std::string::npos) {
+        const bool empty = exitJson[at + 10] == '}';
+        return exitJson.insert(at + 10, verdict + (empty ? "" : ","));
+    }
+    return exitJson.insert(exitJson.rfind('}'), ",\"result\":{" + verdict + "}");
+}
+
+/// A trace line of a kit core run in the goldens' words: the harness's commands, and no `--budget-ms` argument.
+inline std::string asHarnessLine(std::string line, const Harness* harness)
+{
+    const auto replace = [&](const std::string& from, const std::string& to) {
+        for (std::size_t at = 0; (at = line.find(from, at)) != std::string::npos; at += to.size()) line.replace(at, from.size(), to);
+    };
+    if (harness) { replace("\"kit-gate\"", std::string{"\""} + harness->gateCommand + "\""); replace("\"kit-integrate\"", std::string{"\""} + harness->integrateCommand + "\""); }
+    for (std::size_t at = 0; (at = line.find(",\"--budget-ms\",\"", at)) != std::string::npos;) line.erase(at, line.find('"', at + 16) + 1 - at);
+    return line;
+}
+
 // Golden action logs (docs/PROCESS_DESIGN.md section 5): every pass of the engine in a scenario is traced as one JSON line (the actions it returned and the
 // state of every item), and the trace of each scenario is compared with tests/data/actions/<scenario>.ndjson. The goldens were recorded from the engine as it
 // was BEFORE the process-as-data refactor; the refactor must reproduce them byte for byte. SUB0SQUAD_WRITE_GOLDENS=1 rewrites them (a deliberate act: review the diff).
@@ -47,6 +88,7 @@ struct Sim
         const auto items = itemStatuses(wf, jobs);
         for (std::size_t i = 0; i < items.size(); ++i) line += std::string{i ? "," : ""} + "{\"id\":\"" + items[i].id + "\",\"status\":\"" + items[i].status + "\",\"attempts\":" + std::to_string(items[i].attempts) + ",\"tier\":\"" + items[i].tier + "\"}";
         line += "],\"state\":\"" + std::string{toString(wf.state)} + "\"}";
+        if (kitCoreRun()) line = asHarnessLine(std::move(line), wf.plan ? findHarness(wf.plan->harness) : nullptr);
         gTrace[gScenario].push_back(std::move(line));
         return acts;
     }
@@ -83,7 +125,12 @@ struct Sim
         }
         return started;
     }
-    void finishJob(const std::string& id, JobState s, const std::string& exitJson = "") { feed("jobFinished", journalbody::finished(id, jobs.find(id)->run, s, exitJson, "")); }
+    void finishJob(const std::string& id, JobState s, const std::string& exitJson = "")
+    {
+        const JobRecord& job = *jobs.find(id);
+        const bool failedKitGate = kitCoreRun() && s == JobState::failed && job.spec.argv.size() > 1 && job.spec.argv[1] == "kit-gate";   // a test of the kit core itself says its own
+        feed("jobFinished", journalbody::finished(id, job.run, s, failedKitGate ? withVerdict(exitJson) : exitJson, ""));
+    }
     const JobRecord* job(const std::string& id) { return jobs.find(id); }
 };
 
@@ -108,6 +155,7 @@ inline Sim startSim(int maxLocal = 2, OffMachinePolicy fm = OffMachinePolicy::st
     WorkflowSpec spec;
     spec.task = "t";
     spec.sandboxDir = "/sb";
+    spec.kitCore = kitCoreRun();
     spec.maxLocalAttempts = maxLocal;
     spec.ask = ask;
     spec.process = process;

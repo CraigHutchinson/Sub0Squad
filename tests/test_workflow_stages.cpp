@@ -39,6 +39,7 @@ int main()
             if (process) {
                 Sim s;
                 WorkflowSpec spec;
+                spec.kitCore = kitCoreRun();
                 spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm";
                 spec.engines = {"e=http://127.0.0.1:9/v1,slots=4"}; spec.process = *process;
                 s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
@@ -148,6 +149,7 @@ int main()
             Sim s;
             s.settings.offMachine.policy = OffMachinePolicy::off;
             WorkflowSpec spec;
+            spec.kitCore = kitCoreRun();
             spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; spec.executor = "fork";
             s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
             Plan p;

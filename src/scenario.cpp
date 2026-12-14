@@ -114,6 +114,8 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
     std::error_code ec;
     fs::remove_all(dir, ec);
     writeFile(dir / "plan.json", fx.plan.toJson());
+    if (fx.gates.kitCore)
+        if (const auto taken = snapshotKits(builtinKits(), dir); !taken) { err = "kits: " + taken.error(); return false; }
     for (const char* key : def.acceptedKeys) {   // the reference outputs of the items this one depends on, as if already accepted
         const WorkItem* it = fx.plan.find(itemId(pd, key));
         if (!it) { err = std::string("no item ") + itemId(pd, key); return false; }
@@ -227,8 +229,6 @@ std::vector<std::string> scenarioSelfTest(const std::string& only, const std::st
             std::string err;
             const fs::path dir = fs::temp_directory_path() / ("s0q-scenario-" + std::string(pd.harness) + "-" + d.element + "-" + std::to_string(sub0platform::currentProcess()));
             if (!makeFixture(pd, d, dir, fx, err)) { problems.push_back(name + ": fixture: " + err); continue; }
-            if (gates.kitCore)
-                if (const auto taken = snapshotKits(builtinKits(), dir); !taken) { problems.push_back(name + ": kits: " + taken.error()); continue; }
             const std::string item = itemId(pd, d.itemKey);
             const WorkItem* it = fx.plan.find(item);
             if (!it) { problems.push_back(name + ": no item " + item); continue; }
@@ -278,6 +278,7 @@ int runScenarioCommand(const std::vector<std::string>& args)
         return problems.empty() ? 0 : 1;
     }
     if (args[0] != "run") { std::fprintf(stderr, "scenario: list | selftest | run | compare A.json B.json\n"); return 64; }
+    const ScenarioGates gates{.kitCore = one(a, "kit-core", "") == "1"};
     const std::string engine = one(a, "engine", "");
     if (engine.empty()) { std::fprintf(stderr, "scenario run: --engine is required\n"); return 64; }
     const int trials = std::max(1, std::atoi(one(a, "trials", "10").c_str()));
@@ -312,6 +313,7 @@ int runScenarioCommand(const std::vector<std::string>& args)
                     if (i >= trials) return;
                     Trial& t = results[static_cast<std::size_t>(i)];
                     Fixture fx;
+                    fx.gates = gates;
                     std::string err;
                     const fs::path dir = outDir / "work" / (std::string(pd.harness) + "-" + d.element + "-" + std::to_string(i));
                     if (!makeFixture(pd, d, dir, fx, err)) continue;

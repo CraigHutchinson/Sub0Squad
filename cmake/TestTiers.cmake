@@ -41,6 +41,13 @@ sub0squad_label_tests(portal    full  test_wizard)
 sub0squad_label_tests(e2e       smoke test_e2e)
 sub0squad_label_tests(e2e       full  test_kit_parity test_readme test_scenarios test_executors test_single_file test_heal test_nearpass test_thrash)
 
+# The kit core runs: the area of the program they run again, and always the full tier.
+foreach(t ${SUB0SQUAD_KIT_VARIANTS})
+  get_property(labels TEST ${t} PROPERTY LABELS)
+  list(FILTER labels INCLUDE REGEX "^(structure|kernel|workflow|harness|agents|portal|e2e)$")
+  sub0squad_label_tests(${labels} full ${t}_kit)
+endforeach()
+
 # Every test has exactly one tier and exactly one area.
 get_property(allTests DIRECTORY PROPERTY TESTS)
 set(unlabelled "")

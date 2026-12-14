@@ -225,6 +225,15 @@ void checkFixtures()
     refusedWith(with("fixture.json", R"J({"schema":"fixture-2","kit":"web/app@1"})J"), "unsupported schema");
     refusedWith(with("fixture.json", R"J({"schema":"fixture-1","kit":"web"})J"), "not a kit id");
     refusedWith(with("fixture.json", R"J({"schema":"fixture-1","kit":"web/app@1","run":"rm"})J"), "unknown field");
+    // Acceptance runs: what a fixture's integrated project must do. Each needs arguments and something to check.
+    const auto accepting = [&](const std::string& runs) {
+        return with("fixture.json", R"J({"schema":"fixture-1","kit":"web/app@1","acceptance":)J" + runs + "}");
+    };
+    const auto run = accepting(R"J([{"args":["1"],"contains":"2"},{"args":["--screen"],"capture":true}])J");
+    CHECK(run.has_value() && run->acceptance.size() == 2 && run->acceptance[0].contains == "2" && run->acceptance[1].capture);
+    refusedWith(accepting(R"J([{"contains":"2"}])J"), "needs args");
+    refusedWith(accepting(R"J([{"args":["1"]}])J"), "contains or capture");
+    refusedWith(accepting(R"J([{"args":["1"],"contains":"2","shell":"x"}])J"), "unknown field");
     refusedWith(with("fixture.json", R"J({"schema":"fixture-1","kit":"web/app@1","bugs":[{"item":"i","file":"a","from":""}]})J"), "needs item");
     refusedWith(with("fixture.json", R"J({"schema":"fixture-1","kit":"web/app@1","bugs":[{"item":"i","file":"a","from":"x"},{"item":"j","file":"a","from":"x"}]})J"), "second defect");
 }

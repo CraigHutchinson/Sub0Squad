@@ -21,15 +21,6 @@ namespace sub0squad::agent {
 
 namespace fs = std::filesystem;
 
-std::string harnessBrief(const Plan& plan)
-{
-    const Harness* h = findHarness(plan.harness);
-    if (!h) return {};
-    // A plan that carries its own interface is told what the harness provides without any project's files named (the default brief names the calculator's).
-    if (!plan.scaffold.empty() && h->ownScaffoldBrief) return h->ownScaffoldBrief();
-    return h->brief ? h->brief() : std::string{};
-}
-
 std::string slurp(const fs::path& p) { return sub0platform::readFileText(p); }
 bool writeFile(const fs::path& p, const std::string& text) { return sub0platform::writeFile(p, text).has_value(); }
 std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d)
@@ -166,10 +157,10 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
     return card.str();
 }
 
-std::map<std::string, ProjectFile> projectFiles(const Harness* harness, const Plan& plan, const fs::path& dir)
+std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir)
 {
     std::map<std::string, ProjectFile> files;
-    for (auto& [path, text] : startingFiles(harness, plan)) files[path] = {std::move(text), "the project's starting file"};
+    for (const auto& [path, text] : starting) files[path] = {text, "the project's starting file"};
     for (const auto& item : plan.items) {   // plan order, so the answer is the same on every machine
         const fs::path accepted = dir / "items" / item.id / "accepted";
         std::error_code ec;

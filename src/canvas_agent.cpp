@@ -11,7 +11,6 @@
 #include "sub0squad/doc_layers.hpp"
 #include "sub0squad/edits.hpp"
 #include "sub0squad/event_channel.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0canvas/event.hpp"
@@ -230,14 +229,22 @@ int failingTests(const std::string& gateText)
     return gateText.rfind("GATE FAIL: ", 0) == 0 ? failed : -1;
 }
 
-std::string precheckCanvas(const Canvas& canvas, const Harness* harness, const fs::path& dir, const std::string& itemId, int attempt, const fs::path& attemptDir, bool partial)
+/// Whether the gate's text says a test program crashed before it could report: the project harness leads with it, the kit gate lists it under the files
+/// that did not load.
+bool gateSaysCrashed(const std::string& gateText)
 {
-    if (!harness || !harness->precheck) return {};
+    const bool leads = gateText.starts_with("GATE FAIL: the test program ") || gateText.starts_with("GATE FAIL: a file failed while loading");
+    const auto at = leads ? gateText.find("the test program ") : std::string::npos;
+    return at != std::string::npos && gateText.find(" crashed ", at) != std::string::npos;
+}
+
+std::string precheckCanvas(const Canvas& canvas, const ItemChecks& checks, int attempt, const fs::path& attemptDir, bool partial)
+{
     const fs::path candidate = attemptDir / "candidate";
     std::error_code ec;
     fs::remove_all(candidate, ec);
     for (const auto& [path, text] : canvas.files()) (void)writeFile(candidate / path, text);
-    std::string bad = harness->precheck({"--workflow-dir", dir.string(), "--item", itemId, "--attempt", std::to_string(attempt), "--files-dir", candidate.string(), "--partial", partial ? "1" : "0"});
+    std::string bad = checks.precheck(attempt, candidate, partial);
     fs::remove_all(candidate, ec);
     return bad;
 }
@@ -261,8 +268,8 @@ int runCanvasAttempt(const AttemptContext& a)
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);
     const std::set<std::string> allowed(a.item->files.begin(), a.item->files.end());
-    const Harness* harness = findHarness(a.plan->harness);
-    std::string system = canvasSystemBlock(a.item->persona, harnessBrief(*a.plan), a.stance);
+    const ItemChecks checks{a.dir, *a.plan, a.itemId};
+    std::string system = canvasSystemBlock(a.item->persona, checks.brief(), a.stance);
     const char* const rangeMode = std::getenv("SUB0SQUAD_EDIT_ADDRESS");
     const bool visibleRanges = rangeMode != nullptr && std::string_view{rangeMode} == "visible-range";
     if (visibleRanges) useVisibleRangePrompt(system);
@@ -273,7 +280,7 @@ int runCanvasAttempt(const AttemptContext& a)
     // compiles instead of writing every file from nothing in one reply (tier 1 of 2026-11-17: an 11k-character first draft, cut off three times, refused).
     std::vector<std::string> seeded;
     if (a.baselineFiles.empty())
-        for (const auto& [path, text] : startingFiles(harness, *a.plan))
+        for (const auto& [path, text] : checks.startingFiles())
             if (allowed.count(path) && !text.empty()) { canvas.addFile(path, text); seeded.push_back(path); }
     persistCanvas(canvas, attemptDir);
 
@@ -311,7 +318,7 @@ int runCanvasAttempt(const AttemptContext& a)
     // after it: the completion stopped as a big edit over and over). It is named as cut off, with the form that finishes it (the A/B of 2026-11-18 on
     // the 35B, 5 runs an arm: the hint 2/5 in 4-7 turns; treating it as a stub 0/5; lifting the edit size limits 0/5; neither 4/19).
     const auto cutOff = [&](const std::string& path, const std::string& text) { return endsInsideBlock(path, text); };
-    const auto starting = startingFiles(harness, *a.plan);
+    const auto starting = checks.startingFiles();
     const auto isStub = [&](const std::string& path, const std::string& text) {   // the stub a workspace starts with (the harness's or the plan's), or a skeleton's `not implemented` bodies
         if (text.find("not implemented") != std::string::npos) return true;
         const auto stub = starting.find(path);
@@ -370,7 +377,7 @@ int runCanvasAttempt(const AttemptContext& a)
     };
     const auto selfCheck = [&] {   // the item's gate over out/, not published; afterwards gate.txt (and lastGate) describe out/
         fs::remove(attemptDir / "failures.txt", ec);   // written by a gate whose tests fail: never one of an earlier check
-        const int rc = harness->gate({"--workflow-dir", a.dir.string(), "--item", a.itemId, "--attempt", std::to_string(a.attempt), "--no-publish", "1"});
+        const int rc = checks.gate(a.attempt);
         lastGate = slurp(attemptDir / "gate.txt");
         return rc;
     };
@@ -491,15 +498,15 @@ int runCanvasAttempt(const AttemptContext& a)
     // Starting files that do not compile say so with their errors, in the numbering the worker is shown (else its first sight of the problem is a
     // refusal of its own edit).
     bool headCompiles = true;
-    const bool seedComplete = !seeded.empty() && harness && seeded.size() == a.item->files.size();
-    const std::string seedBad = seedComplete ? precheckCanvas(canvas, harness, a.dir, a.itemId, a.attempt, attemptDir) : std::string{};
+    const bool seedComplete = !seeded.empty() && seeded.size() == a.item->files.size();
+    const std::string seedBad = seedComplete ? precheckCanvas(canvas, checks, a.attempt, attemptDir) : std::string{};
     if (!seedBad.empty()) {
         headCompiles = false;
         verdict += "\nThey do not compile as they stand:\n" + layeredVerdict(seedBad, false, 1500, focus);
         if (fixSite) verdict += "\n" + causeNote;
         recordVerdictInStore(runStore.get(), storeDir, a.itemId, "", a.attempt, -1, "the starting files were checked before the first turn and do not compile: " + clip(seedBad, 600));
     }
-    if (seedComplete && seedBad.empty() && harness->gate) {
+    if (seedComplete && seedBad.empty() && checks.canGate()) {
         (void)writeOut();
         const int rc = selfCheck();
         recordVerdictInStore(runStore.get(), storeDir, a.itemId, "", a.attempt, -1, "the starting files were checked before the first turn: " + (rc == 0 ? std::string{"the item's tests pass"} : lastGate));
@@ -925,7 +932,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 std::string answer;
                 int readEarlier = -1;   // every region read before, on the same revision: the turn it was first read in; -1 when any region is new
                 std::size_t notFound = 0;
-                const auto project = projectFiles(harness, *a.plan, a.dir);   // read now: another item's work may have landed since the last turn
+                const auto project = projectFiles(checks.startingFiles(), *a.plan, a.dir);   // read now: another item's work may have landed since the last turn
                 for (const auto& rq : parsed.reads) {
                     if (!canvas.has(rq.path)) {
                         bool found = false;
@@ -1015,7 +1022,7 @@ int runCanvasAttempt(const AttemptContext& a)
             continue;
         }
         for (std::size_t i = canvas.log().size(); i < scratch.log().size(); ++i) { const auto& e = scratch.log()[i]; changedLines += std::max(e.to - e.from + 1, e.to - e.from + 1 + e.delta); }
-        const std::string bad = precheckCanvas(scratch, harness, a.dir, a.itemId, a.attempt, attemptDir);
+        const std::string bad = precheckCanvas(scratch, checks, a.attempt, attemptDir);
         canvas = std::move(scratch);
         persistCanvas(canvas, attemptDir);
         if (!bad.empty()) {
@@ -1061,7 +1068,7 @@ int runCanvasAttempt(const AttemptContext& a)
             recordVerdictInStore(runStore.get(), storeDir, a.itemId, "", a.attempt, call, "committed; missing " + missing);
             continue;
         }
-        if (!harness || !harness->gate) break;
+        if (!checks.canGate()) break;
         const auto priorBehaviorKey = simpleT0 ? errorKey(lastGate) : std::string{};
         const int rc = selfCheck();
         evidenceNeedsPlan = rc != 0 && (priorBehaviorKey != errorKey(lastGate));
@@ -1071,7 +1078,7 @@ int runCanvasAttempt(const AttemptContext& a)
         if (rc == 0) { verified = true; break; }
         // Keep the best measured revision when more tests fail or a crashing program cannot report results.
         const auto [failing, total] = harnessutil::gateTestCounts(lastGate);
-        const bool crashed = lastGate.starts_with("GATE FAIL: the test program ") && lastGate.find(" crashed ") != std::string::npos;
+        const bool crashed = gateSaysCrashed(lastGate);
         if (bestFailing >= 0 && (failing > bestFailing || crashed)) {
             const std::string broke = layeredVerdict(lastGate, true, 1200, focus);   // what the worse revision broke, before it is undone
             const std::string undone = restoreBest();   // the worse revisions are not lost: they stay in the history, and the worker is told where

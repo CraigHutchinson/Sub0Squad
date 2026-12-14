@@ -26,7 +26,10 @@ fails; do not add features.
    `<workflow>/kits/`; the workspace and its `.s0q` scratch are removed although a killed program may still hold a file;
    the missing-tool case empties `PATH`, which on Windows also decides how DLLs of the toolchain are found; the
    `cli-ladder` comparison is POSIX only (its adapter is a script).
-8. Run the Windows job of the full CI workflow and record the result.
+8. The agents on the kit core (the `<name>_kit` tests): `test_fork_kit` and `test_canvas_agent_kit` (compiler findings with
+   drive letters parsed by the fork), and the fixtures' `acceptance` runs (arguments with `^` reach the program unchanged; the
+   program found as `calc_cli.exe`; the Python frame's line endings).
+9. Run the Windows job of the full CI workflow and record the result.
 
 ## Done Means
 

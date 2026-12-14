@@ -2,6 +2,7 @@
 // have the same shape), then runs the real toolchains without a model: correct files pass every gate and integrate, each injected defect fails its
 // own gate with feedback that names the failing test and the values, and a file that does not compile or parse is reported with its location.
 #include "check.hpp"
+#include "kit_run.hpp"
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/harness.hpp"
@@ -41,7 +42,13 @@ static int agent(const fs::path& d, const std::string& item, int attempt, std::v
 static int gate(const Platform& p, const fs::path& d, const std::string& item, int attempt)
 {
     const std::vector<std::string> a = {"--workflow-dir", d.string(), "--item", item, "--attempt", std::to_string(attempt)};
-    return std::string(p.harness) == "cpp-cmake" ? runCppGate(a) : runPyGate(a);
+    return pathGate(std::string(p.harness) == "cpp-cmake" ? &runCppGate : &runPyGate, a);
+}
+/// The integrator of the path under test over `d`.
+static int integrated(int (*harness)(const std::vector<std::string>&), const std::filesystem::path& d)
+{
+    const std::vector<std::string> a = {"--workflow-dir", d.string()};
+    return kitCoreRun() ? runKitIntegrate(a) : harness(a);
 }
 
 /// The real browser a web workspace ships (tests/helpers/browser.mjs): layout, WebGL, input, sound, storage, and no way out to the network. Where no Chrome
@@ -180,6 +187,7 @@ int main()
     for (const auto& p : platforms) {
         const fs::path d = makeTempDir(p.harness);
         CHECK_EQ(runMockPlanner({"--task", p.task, "--out", (d / "plan.json").string()}), 0);
+        adoptPath(d);
 
         // Every defect still matches its template.
         for (const char* item : {"dev-engine", "dev-app"}) {
@@ -247,7 +255,8 @@ int main()
         CHECK(gate(p, d, "dev-app", 2) != 0);
         const std::string g2 = slurp(d / "items" / "dev-app" / "attempt-2" / "gate.txt");
         CHECK(g2.find(appFile) != std::string::npos);
-        CHECK(g2.find(std::string(p.harness) == "cpp-cmake" ? "does not compile" : "syntax error") != std::string::npos);
+        // The harness names a Python syntax error in its own words; the kit gate's verdict names the file and quotes the compiler's.
+        CHECK(g2.find(std::string(p.harness) == "cpp-cmake" ? "does not compile" : kitCoreRun() ? "SyntaxError" : "syntax error") != std::string::npos);
         // An interface mismatch (the engine does not provide the name the tests import) exits 6 and lists the names the tests need.
         {
             const std::string engineFile = h->mockBugTarget("dev-engine");
@@ -272,7 +281,7 @@ int main()
             reply = reply.substr(reply.find('\n') + 1);
             reply = reply.substr(0, reply.find("=== END FILE ==="));
             put(d / "items" / "test-app" / "attempt-7" / "out" / "tests/cli.test.cpp", reply);
-            const int tester = runCppGate({"--workflow-dir", d.string(), "--item", "test-app", "--attempt", "7", "--no-publish", "1"});
+            const int tester = pathGate(&runCppGate, {"--workflow-dir", d.string(), "--item", "test-app", "--attempt", "7", "--no-publish", "1"});
             const std::string said = slurp(d / "items" / "test-app" / "attempt-7" / "gate.txt");
             if (tester != 0) std::fprintf(stderr, "the run-v11 tester reply: gate %d: %.600s\n", tester, said.c_str());
             CHECK(said.find("does not compile") == std::string::npos && said.find("too many arguments") == std::string::npos);
@@ -287,7 +296,7 @@ int main()
         // The correct app passes, and the accepted items integrate into a working program with a capture.
         CHECK_EQ(agent(d, "dev-app", 4), 0);
         CHECK_EQ(gate(p, d, "dev-app", 4), 0);
-        const int integ = std::string(p.harness) == "cpp-cmake" ? runCppIntegrate({"--workflow-dir", d.string()}) : runPyIntegrate({"--workflow-dir", d.string()});
+        const int integ = integrated(std::string(p.harness) == "cpp-cmake" ? &runCppIntegrate : &runPyIntegrate, d);
         CHECK_EQ(integ, 0);
         CHECK(slurp(d / "capture.txt").find("= 512") != std::string::npos);
         CHECK(fs::exists(d / "report.md"));
@@ -298,10 +307,11 @@ int main()
     {
         const fs::path d = makeTempDir("platform-web");
         CHECK_EQ(runMockPlanner({"--task", "calculator-web", "--out", (d / "plan.json").string()}), 0);
+        adoptPath(d);
         CHECK_EQ(agent(d, "test-engine", 1), 0);
-        CHECK_EQ(runHarnessGate({"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
+        CHECK_EQ(pathGate(&runHarnessGate, {"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
         put(d / "items" / "dev-engine" / "attempt-1" / "out" / "src" / "calc.js", "export function calculate(expr) { return 0; }\n");
-        CHECK_EQ(runHarnessGate({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1"}), 6);
+        CHECK_EQ(pathGate(&runHarnessGate, {"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1"}), 6);
         const std::string g = slurp(d / "items" / "dev-engine" / "attempt-1" / "gate.txt");
         CHECK(g.find("INTERFACE MISMATCH") != std::string::npos);
         CHECK(g.find("evaluate") != std::string::npos);
@@ -317,10 +327,11 @@ int main()
         const auto integrate = [&](const std::string& page) {
             const fs::path d = makeTempDir("platform-web-page");
             put(d / "plan.json", planJson);
+            adoptPath(d);
             put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
             put(d / "items" / "dev-page" / "accepted" / "index.html", page);
             put(d / "items" / "dev-page" / "accepted" / "style.css", "body {}\n");
-            return runHarnessIntegrate({"--workflow-dir", d.string()});
+            return integrated(&runHarnessIntegrate, d);
         };
         CHECK(Plan::fromJson(planJson).has_value());
         {   // A module a developer writes needs the plan's stub (the harness has none of another project's names), and the stub must parse.
@@ -364,12 +375,13 @@ int main()
         {   // A page and its modules open from disk as ONE file: the integrator inlines them (a browser refuses a module loaded from file://).
             const fs::path d = makeTempDir("platform-web-one-file");
             put(d / "plan.json", planJson);
+            adoptPath(d);
             put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
             put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><script type=\"module\">import { a } from './src/a.js'; a();</script>\n");
             put(d / "items" / "dev-page" / "accepted" / "style.css", "body { color: red }\n");
             put(d / "items" / "dev-page" / "accepted" / "src" / "a.js", "import { b } from './b.js';\nexport function a() { b(); }\n");
             put(d / "items" / "dev-page" / "accepted" / "src" / "b.js", "export function b() {}\n");
-            CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+            CHECK_EQ(integrated(&runHarnessIntegrate, d), 0);
             const std::string one = slurp(d / "project" / "standalone.html");
             CHECK(one.find("importmap") != std::string::npos && one.find("s0q/src/b.js") != std::string::npos && one.find("color: red") != std::string::npos);
             CHECK(one.find("./src/a.js") == std::string::npos && one.find("href=\"style.css\"") == std::string::npos);
@@ -379,10 +391,11 @@ int main()
         {   // defer keeps its meaning only on a script with a src.
             const fs::path d = makeTempDir("platform-web-defer");
             put(d / "plan.json", planJson);
+            adoptPath(d);
             put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
             put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><script defer src=\"late.js\"></script>\n");
             put(d / "items" / "dev-page" / "accepted" / "late.js", "document.title = 'late';\n");
-            CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+            CHECK_EQ(integrated(&runHarnessIntegrate, d), 0);
             CHECK(slurp(d / "project" / "standalone.html").find("<script defer src=\"data:text/javascript;base64,") != std::string::npos);
         }
         {   // web.drive, report only (BACKLOG, fidelity): with SUB0SQUAD_WEB_DRIVE=1 the built page is driven in headless Chrome. A canvas that never changes
@@ -390,9 +403,10 @@ int main()
             const auto driven = [&](const std::string& script) {
                 const fs::path d = makeTempDir("platform-web-drive");
                 put(d / "plan.json", planJson);
+                adoptPath(d);
                 put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
                 put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><canvas width=50 height=50></canvas><script>const c = document.querySelector('canvas').getContext('2d'); c.fillRect(0, 0, 10, 10); " + script + "</script>\n");
-                CHECK_EQ(runHarnessIntegrate({"--workflow-dir", d.string()}), 0);
+                CHECK_EQ(integrated(&runHarnessIntegrate, d), 0);
                 return slurp(d / "drive.txt");
             };
             CHECK_EQ(driven(""), std::string{});   // off by default

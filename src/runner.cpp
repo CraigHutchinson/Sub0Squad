@@ -155,6 +155,35 @@ const Program* Delivery::program(std::string_view name) const
     return it == programs.end() ? nullptr : &*it;
 }
 
+bool runAcceptance(const RunRequest& req, std::vector<std::string> program, Delivery& delivery)
+{
+    const auto stop = [&](std::string message) {
+        delivery.failed = "acceptance";
+        Diagnostic problem;
+        problem.cls = FailureClass::testFailure;
+        problem.message = std::move(message);
+        delivery.problems.push_back(std::move(problem));
+        return false;
+    };
+    if (req.acceptance.empty()) return true;
+    if (program.empty()) return stop("there is no program to run");
+    for (const AcceptanceRun& check : req.acceptance) {
+        std::vector<std::string> argv = program;
+        argv.insert(argv.end(), check.args.begin(), check.args.end());
+        std::string said;
+        for (const auto& arg : check.args) said += (said.empty() ? "" : " ") + arg;
+        delivery.programs.push_back({"acceptance", {}, runTree(argv, req.ws.root, within(req, req.perCheck)), std::nullopt});
+        const ProcResult& ran = delivery.programs.back().proc;
+        if (ran.exitCode != 0 || !ran.output.contains(check.contains))
+            return stop(std::format("the app gave '{}' for {} (exit {})", ran.output.substr(0, 200), said, ran.exitCode));
+        if (check.capture) {
+            if (ran.output.empty()) return stop(std::format("the app's output for {} is empty (exit {})", said, ran.exitCode));
+            delivery.capture = ran.output;
+        }
+    }
+    return true;
+}
+
 std::vector<Diagnostic> IRunner::probe(const KitManifest& kit) const
 {
     std::vector<std::string_view> needed;
@@ -172,6 +201,13 @@ std::vector<Diagnostic> IRunner::precheck(const RunRequest& req, std::span<const
     std::vector<Diagnostic> findings;
     for (auto& fault : check(req, files, partial)) std::ranges::move(fault.findings, std::back_inserter(findings));
     return findings;
+}
+
+std::string IRunner::checkText(std::span<const CheckFault> faults) const
+{
+    std::string text = faultText(faults);
+    if (!text.empty()) text += faultSummary();
+    return text;
 }
 
 RunReport IRunner::run(const RunRequest& req) const

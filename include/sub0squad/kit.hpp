@@ -43,6 +43,15 @@ struct KitFile
     Role role = Role::instrument;
 };
 
+/// One run of the delivered program that an integration must pass: it exits 0, writes `contains` when that is given, and, when it is the capture, writes
+/// something, which becomes the screen capture of the report.
+struct AcceptanceRun
+{
+    std::vector<std::string> args{};
+    std::string contains{};
+    bool capture = false;
+};
+
 /// What the judge needs; a rule set is named so a run records which one judged it.
 struct JudgeRules
 {

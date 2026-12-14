@@ -63,6 +63,7 @@ struct RunRequest
     bool network = false;                           ///< false: the network guard is installed (node-test)
     bool startProgram = true;                       ///< delivery: start the built program with no arguments (ctest)
     bool drive = false;                             ///< delivery: drive the page in the browser and report what was seen (node-test)
+    std::vector<AcceptanceRun> acceptance;          ///< delivery: runs of the program that must pass, after the tests
     std::function<void(std::string_view)> onPhase;  ///< told as delivery goes from one phase to the next; may be empty
 };
 
@@ -143,6 +144,10 @@ struct Delivery
     [[nodiscard]] const Program* program(std::string_view name) const;
 };
 
+/// The acceptance runs of `req` over `program` (the words that start the delivered program; empty: there is none), after the tests. Each is recorded in
+/// `delivery.programs`; a capture run fills `delivery.capture`. False, with `failed` and `problems` set, at the first that does not pass.
+[[nodiscard]] bool runAcceptance(const RunRequest& req, std::vector<std::string> program, Delivery& delivery);
+
 /// One kind of check.
 class IRunner
 {
@@ -155,6 +160,10 @@ public:
     /// The cheapest check of those of `files` the runner can judge (parse a script, compile one unit). `partial`: a file still written in sections
     /// (unused-code warnings off).
     [[nodiscard]] virtual std::vector<CheckFault> check(const RunRequest& req, std::span<const std::string> files, bool partial) const = 0;
+    /// The faults of a check as a worker reads them, in the language's own words, one passage per file.
+    [[nodiscard]] virtual std::string faultText(std::span<const CheckFault> faults) const = 0;
+    /// What faultText ends with when a commit is refused: that no test could run.
+    [[nodiscard]] virtual std::string_view faultSummary() const = 0;
     /// Build what the tests need and run them.
     [[nodiscard]] virtual Execution execute(const RunRequest& req) const = 0;
     /// Integration: every test of `req.tests` over the merged project in `req.ws.root`, then the kit's delivery checks. Stops at the first failure.
@@ -164,6 +173,8 @@ public:
     [[nodiscard]] std::vector<Diagnostic> probe(const KitManifest& kit) const;
     /// check(), as findings.
     [[nodiscard]] std::vector<Diagnostic> precheck(const RunRequest& req, std::span<const std::string> files, bool partial) const;
+    /// What a commit check says about `faults`: faultText then faultSummary; "" when there are none.
+    [[nodiscard]] std::string checkText(std::span<const CheckFault> faults) const;
     /// execute(), as a report.
     [[nodiscard]] RunReport run(const RunRequest& req) const;
 };

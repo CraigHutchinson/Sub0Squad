@@ -2,6 +2,10 @@
   "schema": "fixture-1",
   "kit": "cpp/app@1",
   "default": true,
+  "acceptance": [
+    {"args": ["2^3^2"], "contains": "512"},
+    {"args": ["--screen", "2^3^2"], "capture": true}
+  ],
   "bugs": [
     {"item": "dev-engine", "file": "src/calc.cpp", "from": "v = std::fmod(v, d);", "to": "v = v / d;"},
     {"item": "dev-app", "file": "src/main.cpp", "from": "\"%.12g\"", "to": "\"%.2f\""}

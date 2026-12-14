@@ -460,7 +460,8 @@ The blueprint plans (`calculator-web`, `calculator-cpp`, `calculator-py`), their
 calculator stubs of the C++ and Python harnesses are **fixtures**, named for their task:
 
 ```
-registry/fixtures/<name>/fixture.json    {"schema": "fixture-1", "kit": "<id>", "default": true, "bugs": [{"item", "file", "from", "to"}]}
+registry/fixtures/<name>/fixture.json    {"schema": "fixture-1", "kit": "<id>", "default": true, "bugs": [{"item", "file", "from", "to"}],
+                                         "acceptance": [{"args": [...], "contains": "...", "capture": true}]}
 registry/fixtures/<name>/plan.json       the plan
 registry/fixtures/<name>/files/<path>    reference deliverables
 registry/fixtures/<name>/stubs/<path>    laid over the kit's files by the OLD path only
@@ -468,8 +469,9 @@ registry/fixtures/<name>/stubs/<path>    laid over the kit's files by the OLD pa
 
 They are embedded with the kits and read by the L3 unit `fixtures` (`findFixture(name)`, `defaultFixture(kitId)`,
 `builtinFixtures()`); `parseFixture` refuses a defect that no longer matches its file. A kit has at most one `default` fixture: its
-mock project, which the old harnesses use, so no code names a project. The old `2^3^2` and `--screen` checks are still in the
-integrators; they become a given acceptance test in the fixture when `runIntegrate` replaces them (step 5). Until then the new path
+mock project, which the old harnesses use, so no code names a project. The old `2^3^2` and `--screen` checks are the default
+fixture's `acceptance` runs: the delivered program is run with those arguments after the merged tests, and a `capture` run's output is
+the report's screen capture (step 6). The old integrators keep their own copy until step 9. The new path
 must give a fixture's workspaces its stubs too: its plan has no scaffold of its own. Kits stay generic, as
 [project.md](../core/project.md) asks. (`sci-calc-cpp`, listed here before, is a project name inside a plan, not a blueprint.)
 
@@ -764,8 +766,7 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
      `retry` answer runs it once, `stop` fails the item.
    - A scope refusal is not prefixed with an unaccepted section (row 1 comes before row 2), and a developer's failure with an
      unaccepted section is `unaccepted_section` even where the harness gate's near-pass, same-failures or stuck codes overrode its 8.
-   - **Open:** the calculator's smoke check (`512`, the `--screen` frame) is in the harness integrators only. `kit-integrate` runs every
-     test and the runner's delivery checks; the fixtures' given acceptance tests are still to be written.
+   - The calculator's smoke check (`512`, the `--screen` frame) was left in the harness integrators only until step 6.
    - Parity (`test_kit_parity`) compares the near pass, same failures, interface gap, stuck near pass and unaccepted section by name;
      the harness gates have one exit code for every other failure, so those compare as "fail". The scripted scenarios exercise pass,
      fail, near pass and stuck near pass; the other classes are held by `test_judge`.
@@ -774,6 +775,29 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
    `runPrecheck` and read `Verdict` under `kitCore`; `plan_checks`, `division`, `agent_card`, `sandbox`, `contractOf`,
    `startingFiles` read the manifest. Parity extended to `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors`,
    `test_platforms`, `test_project`, the workflow action goldens and ladder fixtures L0 to L5.
+   **As built (step 6)**, where it differs from the text above:
+   - One L3 unit, `item_checks`, answers for both paths (starting files, brief, scaffold bytes, contract, commit check, self-check);
+     the agents, the canvas and the fork ask it and nothing else, so step 9 removes the harness branch there. A workflow is a kit core
+     one when it holds the kit snapshot; no job argument says so. `replay` copies the snapshot into each variant.
+   - The self-check is `kit-gate --no-publish`, and the agents read `gate.txt` (the verdict's `forWorker`), not the `Verdict`: its
+     headlines are the contract the canvas, the fork and the mends already read. The commit check is `runPrecheckText`, which words a
+     fault as the harness did (`IRunner::faultText` and `faultSummary`, used by both paths). `failures.txt` numbers every failure.
+   - A crashed test program is listed by the kit gate under the files that did not load; the canvas reads both wordings.
+   - The calculator's checks are `acceptance` runs in the fixtures (section 4.5), not given test files: the captured frame is part of
+     the delivery, and a test file would have joined every workspace and the counts. A plan with its own scaffold has none, as before.
+   - `blocks`' parallel-sections proof takes the path as a parameter (`block run` itself stays on the harness); `scenario run` takes
+     `--kit-core 1`.
+   - `plan_checks`, `division` and the mock worker still ask the harness registry for values the registry reads from the kits
+     (`testSuffix`, `gateKind`, `divideBySections`, the fixture's files); they, and the registry questions in `workflow.cpp`, move when
+     the registry goes (step 9). The C++ rules for a plan's own interface still test the harness name: the manifest has no field for them.
+   - Tests: `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors`, `test_platforms`, `test_project` and the three workflow
+     golden programs run a second time as `<name>_kit` (`SUB0SQUAD_TEST_KIT_CORE`, read only by the tests' helpers) with the same
+     assertions; the one that differs is the wording of a Python syntax error (`syntax error` there, `SyntaxError` here). The sim
+     says a failed gate as a verdict and names the kit commands back before comparing with the same goldens.
+   - `test_kit_parity` adds scripted cases on the three platforms: same failures, interface gap, stuck near pass, unaccepted section,
+     near pass, a tester's empty suite, scope, empty file, compile error, both integrators (equal captures; an app that gets `2^3^2`
+     wrong is refused by both) and ladder rung L0. L1 is pending data and L2 to L5 are not written. `test_fork`, `test_canvas_agent`
+     and `test_agent` hold the agents' side; a recorded difference remains the unaccepted-section one of step 5.
 7. **Planner, triage, doctor.** `planner.cpp` and `architect.cpp` list kits from the catalogue (names, briefs, limits) and, under
    `kitCore`, write `plan-3` with the root `kit`; `triage` uses `requestWords`; `doctor`/`preflight` report each kit's `needs`.
    Tests: `test_planner` recorded replies for plan-3; `test_wizard`, `test_topic` unchanged.

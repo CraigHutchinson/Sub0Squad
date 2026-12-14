@@ -24,9 +24,7 @@ std::string precheck(const fs::path& out, const fs::path& ws)
     // The cheapest check that names a file and a line: does every Python file the attempt wrote compile?
     RunRequest req = requestFor(kKit, ws);
     req.perCheck = std::chrono::seconds(30);
-    std::string syntax;
-    for (const CheckFault& f : runnerOf(kKit).check(req, filesUnder(out), false)) syntax += "syntax error in " + f.excerpt;
-    return syntax.empty() ? syntax : syntax + "The code does not parse, so no test could run. Fix the syntax first.";
+    return runnerOf(kKit).checkText(runnerOf(kKit).check(req, filesUnder(out), false));
 }
 
 std::string buildAndRun(const fs::path& ws, const std::vector<std::string>& tests, Tap& total, bool& timedOut)

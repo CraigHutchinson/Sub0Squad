@@ -1,3 +1,5 @@
+#include "sub0squad/item_checks.hpp"
+#include "sub0squad/kit_gate.hpp"
 #include "sub0squad/replay.hpp"
 
 #include "sub0squad/plan.hpp"
@@ -92,6 +94,8 @@ int runReplay(const ReplayOptions& o)
         v.dir = base / ("s" + std::to_string(seed));
         fs::create_directories(v.dir / "items" / o.node, ec);
         fs::copy_file(o.sandbox / "plan.json", v.dir / "plan.json", fs::copy_options::overwrite_existing, ec);
+        if (kitCoreWorkflow(o.sandbox))   // the variant is judged by the same kits, so it takes the same path
+            fs::copy(kitSnapshotDir(o.sandbox), kitSnapshotDir(v.dir), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         for (const auto& dep : closureOf(*plan, o.node)) {   // what the node is given: the accepted outputs of everything it depends on
             const fs::path acc = o.sandbox / "items" / dep / "accepted";
             if (fs::exists(acc, ec)) fs::copy(acc, v.dir / "items" / dep / "accepted", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);

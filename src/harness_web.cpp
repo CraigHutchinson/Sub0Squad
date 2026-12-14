@@ -31,25 +31,6 @@ constexpr std::string_view kKit = "web/app@1";
 
 std::string webFailureExcerpt(const std::string& tapOutput) { return parseTap(tapOutput).excerpt; }
 
-namespace {
-
-/// The syntax faults of a check as a worker has always read them.
-std::string syntaxText(const std::vector<CheckFault>& faults)
-{
-    std::string text;
-    for (const CheckFault& f : faults) {
-        text += "syntax error in " + f.file;
-        if (f.script > 0) {
-            const int line = f.findings.front().line;
-            text += ", script " + std::to_string(f.script) + (line > 0 ? ", line " + std::to_string(line) : std::string{});
-        }
-        text += ":\n" + f.excerpt;
-    }
-    return text;
-}
-
-}  // namespace
-
 std::string pageScriptSyntax(const fs::path& root, const std::string& rel)
 {
     if (!rel.ends_with(".html") && !rel.ends_with(".htm")) return {};
@@ -57,7 +38,7 @@ std::string pageScriptSyntax(const fs::path& root, const std::string& rel)
     RunRequest req = requestFor(kKit, root);
     req.ws.scratch = scratch.path();
     req.perCheck = std::chrono::seconds(15);
-    return syntaxText(runnerOf(kKit).check(req, std::vector<std::string>{rel}, false));
+    return runnerOf(kKit).faultText(runnerOf(kKit).check(req, std::vector<std::string>{rel}, false));
 }
 
 // ---- what the kit and its default fixture supply (nothing here names a project: a plan supplies the stubs of its own modules) ----------
@@ -89,8 +70,7 @@ std::string webPrecheck(const fs::path& out, const fs::path& ws)
     // "1 test ran" (the first real failures were truncated and mixed-format files that no test could load).
     RunRequest req = requestFor(kKit, ws);
     req.perCheck = std::chrono::seconds(15);
-    const std::string syntax = syntaxText(runnerOf(kKit).check(req, filesUnder(out), false));
-    return syntax.empty() ? syntax : syntax + "The code does not parse, so no test could run. Fix the syntax first.";
+    return runnerOf(kKit).checkText(runnerOf(kKit).check(req, filesUnder(out), false));
 }
 
 std::string webBuildAndRun(const fs::path& ws, const std::vector<std::string>& tests, Tap& tap, bool& timedOut)

@@ -3,6 +3,7 @@
 // developer item `dev-engine` (one file, calc/engine.py) can be attempted by an agent whose "model" is tests/fake_engine.hpp. The reference engine and its
 // one-line defect (modulo computed as a division) come from the harness's own mock templates.
 #include "check.hpp"
+#include "kit_run.hpp"
 #include "fake_engine.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_py.hpp"
@@ -81,7 +82,8 @@ inline fs::path workflow(const char* tag)
     const fs::path d = makeTempDir(tag);
     CHECK_EQ(sub0squad::runMockPlanner({"--task", "calculator-py", "--out", (d / "plan.json").string()}), 0);
     CHECK_EQ(sub0squad::runMockAgent({"--workflow-dir", d.string(), "--item", "test-engine", "--tier", "local", "--attempt", "1", "--delay-ms", "0"}), 0);
-    CHECK_EQ(sub0squad::runPyGate({"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
+    adoptPath(d);
+    CHECK_EQ(pathGate(&sub0squad::runPyGate, {"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
     return d;
 }
 
@@ -89,7 +91,7 @@ inline fs::path workflow(const char* tag)
 inline void failedAttempt(const fs::path& d, int attempt, const std::string& text)
 {
     put(d / "items" / kItem / ("attempt-" + std::to_string(attempt)) / "out" / kFile, text);
-    CHECK(sub0squad::runPyGate({"--workflow-dir", d.string(), "--item", kItem, "--attempt", std::to_string(attempt), "--no-publish", "1"}) != 0);
+    CHECK(pathGate(&sub0squad::runPyGate, {"--workflow-dir", d.string(), "--item", kItem, "--attempt", std::to_string(attempt), "--no-publish", "1"}) != 0);
 }
 
 /// The arguments of an `llm-agent` job for dev-engine against a fake engine.

@@ -4,9 +4,11 @@
 // are told apart by both paths and compared as such; the harness gates have one exit code for every other failure, so those compare as "fail".
 // argv[1] is the program, argv[2] the README.
 #include "e2e.hpp"
+#include "kit_run.hpp"
 #include "ladder_fixture.hpp"
 #include "readme_commands.hpp"
 
+#include "sub0squad/harness.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/journal.hpp"
 #include "sub0squad/scenario.hpp"
@@ -183,6 +185,183 @@ Sequences readme(const std::string& exe, const std::string& text, bool kitCore)
     return out;
 }
 
+// ---- scripted cases: the ways of ending the recorded runs above do not reach ------------------------------------------------
+
+struct CasePlatform
+{
+    const char* blueprint;
+    const char* harness;
+    const char* engine;        ///< the engine item's file
+    const char* syntaxError;   ///< a text of that file that does not compile
+    const char* other;         ///< one that compiles and provides none of the names the tests import
+    const char* comment;       ///< a line comment's opening
+};
+
+const CasePlatform kCasePlatforms[] = {
+    {"calculator-py", "py-unittest", "calc/engine.py", "def broken(:\n", "def other(expr, degrees=False):\n    return 0\n", "#"},
+    {"calculator-cpp", "cpp-cmake", "src/calc.cpp", "int broken( {\n", "int unrelated() { return 1; }\n", "//"},
+    {"calculator-web", "web-static", "src/calc.js", "export function calculate( {\n", "export function other() { return 0; }\n", "//"},
+};
+
+void put(const fs::path& path, const std::string& text) { CHECK(sub0platform::writeFile(path, text).has_value()); }
+
+/// One workflow directory per path, given the same files: a gate run is recorded under both and must give the same answer.
+struct Pair
+{
+    fs::path harnessDir, kitDir;
+    const Harness* harness = nullptr;
+    Sequences said, kitSaid;
+
+    Pair(const Harness* h, const std::string& planJson, const char* tag) : harnessDir(makeTempDir(tag)), kitDir(makeTempDir(tag)), harness(h)
+    {
+        write("plan.json", planJson);
+        CHECK(snapshotKits(builtinKits(), kitDir).has_value());
+    }
+    ~Pair()
+    {
+        removeTree(harnessDir);
+        removeTree(kitDir);
+    }
+    void write(const std::string& file, const std::string& text) const
+    {
+        put(harnessDir / file, text);
+        put(kitDir / file, text);
+    }
+    void attempt(const std::string& item, int n, const std::map<std::string, std::string>& files) const
+    {
+        for (const auto& [path, text] : files) write("items/" + item + "/attempt-" + std::to_string(n) + "/out/" + path, text);
+    }
+    /// Run both gates; `expected` is what each must say (bucket()'s words).
+    void gate(const std::string& item, int n, const std::string& expected, const std::string& what)
+    {
+        const auto args = [&](const fs::path& dir) {
+            return std::vector<std::string>{"--workflow-dir", dir.string(), "--item", item, "--attempt", std::to_string(n)};
+        };
+        const std::string old = bucket(std::to_string(harness->gate(args(harnessDir))));
+        const std::string kit = bucket(std::to_string(kitGateCode(args(kitDir))));
+        said[item].push_back(old);
+        kitSaid[item].push_back(kit);
+        if (old != expected || kit != expected) {
+            std::fprintf(stderr, "case '%s' (%s): expected %s, the harness said %s and the kit core %s\n", what.c_str(), harness->name, expected.c_str(), old.c_str(), kit.c_str());
+            CHECK(false);
+        }
+    }
+    /// Integrate both; they must agree, pass as `passes` says, and capture the same screen.
+    void integrate(bool passes, const std::string& what)
+    {
+        const std::string name = harness->integrateCommand;
+        const bool old = e2eIntegrate({name, "--workflow-dir", harnessDir.string()});
+        const bool kit = runKitIntegrate({"--workflow-dir", kitDir.string()}) == 0;
+        said["(integrate)"].push_back(old ? "pass" : "fail");
+        kitSaid["(integrate)"].push_back(kit ? "pass" : "fail");
+        if (old != passes || kit != passes) {
+            std::fprintf(stderr, "integration '%s' (%s): the harness %s, the kit core %s\n", what.c_str(), harness->name, old ? "passed" : "failed", kit ? "passed" : "failed");
+            CHECK(false);
+        }
+        if (passes) CHECK_EQ(slurp(harnessDir / "capture.txt"), slurp(kitDir / "capture.txt"));
+    }
+    std::string exe{};
+    [[nodiscard]] bool e2eIntegrate(std::vector<std::string> args) const
+    {
+        args.insert(args.begin(), exe);
+        const auto ran = sub0platform::runCaptured({.argv = args, .stderrTo = sub0platform::NullDevice{}}, {.timeout = std::chrono::minutes(5), .maxBytes = 16u << 20});
+        return ran && ran->status.exited() && ran->status.code == 0;
+    }
+};
+
+void cases(const std::string& exe, Sequences& harnessOut, Sequences& kitOut)
+{
+    const auto keep = [&](const Pair& pair, const std::string& name) {
+        for (const auto& [key, v] : pair.said) harnessOut[name + " " + key] = v;
+        for (const auto& [key, v] : pair.kitSaid) kitOut[name + " " + key] = v;
+    };
+    for (const CasePlatform& platform : kCasePlatforms) {
+        const Harness* h = findHarness(platform.harness);
+        CHECK(h && h->blueprint);
+        if (!h || !h->blueprint) continue;
+        const std::string planJson = h->blueprint(platform.blueprint);
+        const auto plan = Plan::fromJson(planJson);
+        CHECK(plan.has_value());
+        if (!plan) continue;
+        Pair pair(h, planJson, "parity-cases");
+        pair.exe = exe;
+        const auto reference = [&](const std::string& item, bool buggy = false) {
+            std::map<std::string, std::string> files;
+            for (const auto& f : plan->find(item)->files) files[f] = h->mockFile(f, buggy && f == h->mockBugTarget(item));
+            return files;
+        };
+        const std::string engine = platform.engine;
+        const auto text = [&](const std::string& t) { return std::map<std::string, std::string>{{engine, t}}; };
+        const std::string bug = reference("dev-engine", true).at(engine);
+
+        // The tester: a file that tests nothing is refused, then the reference tests are accepted.
+        pair.attempt("test-engine", 1, {{plan->find("test-engine")->files.front(), std::string{platform.comment} + " no tests\n"}});
+        pair.gate("test-engine", 1, "fail", "a test file with no tests");
+        pair.attempt("test-engine", 2, reference("test-engine"));
+        pair.gate("test-engine", 2, "pass", "the reference tests");
+
+        pair.attempt("dev-engine", 1, {{engine, reference("dev-engine").at(engine)}, {"stray.txt", "x"}});
+        pair.gate("dev-engine", 1, "fail", "a file outside the item's");
+        pair.attempt("dev-engine", 2, text(""));
+        pair.gate("dev-engine", 2, "fail", "an empty file");
+        pair.attempt("dev-engine", 3, text(platform.syntaxError));
+        pair.gate("dev-engine", 3, "fail", "a file that does not compile");
+        pair.attempt("dev-engine", 4, text(platform.other));
+        pair.gate("dev-engine", 4, "interface_gap", "none of the names the tests import");
+        pair.attempt("dev-engine", 5, text(bug));
+        pair.gate("dev-engine", 5, "near_pass", "one defect");
+        pair.attempt("dev-engine", 6, text(bug + platform.comment + " again\n"));
+        pair.gate("dev-engine", 6, "same_failures", "the same defect in a changed file");
+        pair.attempt("dev-engine", 7, text(bug + platform.comment + " again\n"));
+        pair.gate("dev-engine", 7, "stuck_near_pass", "the same file again");
+        pair.write("items/dev-engine/attempt-8/fork.json", "{\"failure\":\"sections-missing\",\"error\":\"sections never accepted: evaluate\"}");
+        // A stub where the section should be, so most tests fail: with a near pass or the same failures the harness's code overrides its own 8, where the
+        // kit's verdict stays `unaccepted_section` (recorded in the design, section 13).
+        pair.attempt("dev-engine", 8, text(h->scaffoldFile(engine).empty() ? std::string{"export function evaluate() { return 0; }\n"} : h->scaffoldFile(engine)));   // the web harness supplies no stub
+        pair.gate("dev-engine", 8, "unaccepted_section", "a section never accepted");
+        pair.attempt("dev-engine", 9, reference("dev-engine"));
+        pair.gate("dev-engine", 9, "pass", "the reference");
+
+        for (const WorkItem& item : plan->items) {   // the rest of the plan (each platform names its own), in its order
+            if (item.id == "test-engine" || item.id == "dev-engine") continue;
+            pair.attempt(item.id, 1, reference(item.id));
+            pair.gate(item.id, 1, "pass", "the reference");
+        }
+        // The integrators, their delivery checks included (the web harness has no calculator run).
+        pair.integrate(true, "the references");
+        if (std::string_view{platform.harness} != "web-static") {
+            // Tests that pass whatever the program prints, over an app that gets 2^3^2 wrong: only the delivery run can refuse it.
+            const auto accepted = [&](const std::string& item, const std::map<std::string, std::string>& files) {
+                for (const auto& [path, content] : files) pair.write("items/" + item + "/accepted/" + path, content);
+            };
+            const bool py = std::string_view{platform.harness} == "py-unittest";
+            for (const char* item : {"test-engine", "test-app"})
+                accepted(item, {{plan->find(item)->files.front(), py ? "import unittest\n\n\nclass Nothing(unittest.TestCase):\n    def test_nothing(self):\n        pass\n"
+                                                                     : "#include \"helpers/check.hpp\"\nTEST(nothing) { CHECK(true); }\n"}});
+            accepted("dev-app", {{plan->find("dev-app")->files.front(), py ? "print('1')\n" : "#include <cstdio>\nint main() { std::puts(\"1\"); return 0; }\n"}});
+            pair.integrate(false, "an app that gets 2^3^2 wrong");
+        }
+        keep(pair, platform.harness);
+    }
+    // Rung L0 of the fixture ladder (hello world, its recorded plan): the tester's and the developer's gates.
+    {
+        const std::string planJson = slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "ladder" / "l0-hello.plan.json");
+        const Harness* h = findHarness("cpp-cmake");
+        Pair pair(h, planJson, "parity-l0");
+        pair.exe = exe;
+        const std::string head = "#include \"helpers/check.hpp\"\n#include \"hello/hello.hpp\"\n";
+        pair.attempt("test-hello", 1, {{"tests/hello.test.cpp", head + "TEST(text) { CHECK_EQ(hello::greeting(), std::string(\"Hello, world!\")); }\n"
+                                                                       "TEST(size) { CHECK_EQ(hello::greeting().size(), std::size_t{13}); }\n"
+                                                                       "TEST(start) { CHECK(hello::greeting().starts_with(\"Hello\")); }\n"}});
+        pair.gate("test-hello", 1, "pass", "L0 tests");
+        pair.attempt("dev-hello", 1, {{"src/hello.cpp", "#include \"hello/hello.hpp\"\nnamespace hello { std::string greeting() { return \"Hello\"; } }\n"}});
+        pair.gate("dev-hello", 1, "fail", "L0, a wrong greeting");
+        pair.attempt("dev-hello", 2, {{"src/hello.cpp", "#include \"hello/hello.hpp\"\nnamespace hello { std::string greeting() { return \"Hello, world!\"; } }\n"}});
+        pair.gate("dev-hello", 2, "pass", "L0, the reference");
+        keep(pair, "ladder-l0");
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -197,5 +376,8 @@ int main(int argc, char** argv)
     compare("cli-ladder", ladder(exe, false), ladder(exe, true));
 #endif
     compare("readme", readme(exe, text, false), readme(exe, text, true));
+    Sequences harnessCases, kitCases;
+    cases(exe, harnessCases, kitCases);
+    compare("scripted cases", harnessCases, kitCases);
     return finish();
 }

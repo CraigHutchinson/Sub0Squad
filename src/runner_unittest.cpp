@@ -99,6 +99,14 @@ public:
         return kTools;
     }
 
+    [[nodiscard]] std::string faultText(std::span<const CheckFault> faults) const override
+    {
+        std::string text;
+        for (const CheckFault& f : faults) text += "syntax error in " + f.excerpt;
+        return text;
+    }
+    [[nodiscard]] std::string_view faultSummary() const override { return "The code does not parse, so no test could run. Fix the syntax first."; }
+
     [[nodiscard]] std::vector<CheckFault> check(const RunRequest& req, std::span<const std::string> files, bool) const override
     {
         std::vector<CheckFault> faults;
@@ -147,6 +155,10 @@ public:
             }
             d.passed += passedInSummary(p.proc.output);
         }
+        const std::string package = packageWithMain(req.ws.root);
+        const std::vector<std::string> program = package.empty() ? std::vector<std::string>{}
+                                                                 : std::vector<std::string>{programFor("python3", "python3"), "-B", "-m", package};
+        if (!runAcceptance(req, program, d)) return d;
         d.ok = true;
         describe(req, d);
         return d;

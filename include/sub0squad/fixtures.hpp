@@ -34,6 +34,7 @@ struct KitFixture
     std::string plan;       ///< `plan.json`
     FileTree files, stubs;
     std::vector<FixtureBug> bugs;
+    std::vector<AcceptanceRun> acceptance;   ///< what the integrated project must do when the plan took this fixture's stubs
 
     /// The reference deliverable at `path`, with that file's defect when `buggy`; empty when the fixture has no such file.
     [[nodiscard]] std::string file(std::string_view path, bool buggy) const;
@@ -42,7 +43,7 @@ struct KitFixture
 };
 
 /// Parse the directory of the fixture `name`. Refuses an unknown or repeated field, a wrong schema or kit id, a missing plan, a directory other than
-/// `files/` and `stubs/`, and a defect whose file is not there or does not hold its `from`, or that is the second of its item or file.
+/// `files/` and `stubs/`, an acceptance run with no arguments or with nothing to check, and a defect whose file is not there or does not hold its `from`, or that is the second of its item or file.
 [[nodiscard]] std::expected<KitFixture, std::string> parseFixture(std::string_view name, const FileTree& tree);
 
 /// The built-in fixtures, by name, read on first use. Throws std::runtime_error when one is wrong or a kit has two defaults: a broken build.

@@ -229,6 +229,14 @@ public:
         return kTools;
     }
 
+    [[nodiscard]] std::string faultText(std::span<const CheckFault> faults) const override
+    {
+        std::string text;
+        for (const CheckFault& f : faults) text += "does not compile: " + f.file + "\n" + f.excerpt;
+        return text;
+    }
+    [[nodiscard]] std::string_view faultSummary() const override { return "The code does not compile, so no test could run. Fix the errors first."; }
+
     [[nodiscard]] std::vector<CheckFault> check(const RunRequest& req, std::span<const std::string> files, bool partial) const override
     {
         std::vector<CheckFault> faults;
@@ -332,6 +340,7 @@ private:
         }
 
         phase("run");
+        if (!runAcceptance(req, d.executable.empty() ? std::vector<std::string>{} : std::vector<std::string>{d.executable.string()}, d)) return false;
         if (req.startProgram && !d.executable.empty()) {
             // Nothing here may assume what the program takes. The tests already ran every behaviour; this only checks that it starts and ends without a
             // crash or a sanitizer report. One that is still waiting for input when its time runs out is fine.

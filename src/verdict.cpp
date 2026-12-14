@@ -310,6 +310,13 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
 
 }  // namespace
 
+std::string allFailuresText(const RunReport& report)
+{
+    std::string out;
+    for (const auto* t : failedLeaves(report)) out += failText(*t);
+    return out;
+}
+
 std::vector<std::string> failingTestNames(const RunReport& report)
 {
     std::vector<std::string> names;

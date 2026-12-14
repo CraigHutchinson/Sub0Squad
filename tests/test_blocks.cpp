@@ -169,6 +169,9 @@ int main(int argc, char** argv)
         CHECK_EQ(p.lostEdits, 0);
         CHECK(p.model.speedUp > 1.0 && p.model.speedUp < 2.8);                          // arithmetic on the placeholder curve, bounded by its aggregate scale
         CHECK(p.proven());
+        const ParallelProof k = parallelSectionsProof(makeTempDir("block6-kit"), 4, {}, true);   // the same proof judged by the kit gate
+        if (!k.error.empty()) std::fprintf(stderr, "block 6, kit core: %s\n", k.error.c_str());
+        CHECK(k.proven() && k.sections == p.sections);
     }
     // ---- the report ----
     {

@@ -5,7 +5,6 @@
 #include "sub0squad/edits.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
@@ -69,7 +68,8 @@ int runLlmAgent(const std::vector<std::string>& args)
     if (!item) { std::fprintf(stderr, "llm-agent: no item '%s'\n", itemId.c_str()); return 1; }
 
     // ---- the prompt: a fixed system block, the work card, included files from accepted dependencies, and the previous failure only ----
-    const std::string system = systemBlock(item->persona, harnessBrief(*plan), stance);
+    const ItemChecks checks{dir, *plan, itemId};
+    const std::string system = systemBlock(item->persona, checks.brief(), stance);
     long testCount = 0;
     std::ostringstream card;
     card << buildCard(dir, *plan, *item, itemId, treatment, testCount);
@@ -286,7 +286,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             if (!requests.empty()) {
                 std::string answer;
                 std::size_t notFound = 0;
-                const auto project = projectFiles(findHarness(plan->harness), *plan, dir);
+                const auto project = projectFiles(checks.startingFiles(), *plan, dir);
                 for (const auto& rq : requests) {
                     if (const auto f = currentFiles.find(rq.path); f != currentFiles.end()) { answer += answerRead(rq, f->second); continue; }
                     bool found = false;
@@ -359,9 +359,8 @@ int runLlmAgent(const std::vector<std::string>& args)
                                 "edit", "committed", path);
         haveFiles = true;
         currentFiles = files;
-        const Harness* hs = findHarness(plan->harness);
-        if (!hs || !hs->gate) break;
-        const int rc = hs->gate({"--workflow-dir", dir.string(), "--item", itemId, "--attempt", std::to_string(attempt), "--no-publish", "1"});
+        if (!checks.canGate()) break;
+        const int rc = checks.gate(attempt);
         lastGate = slurp(attemptDir / "gate.txt");
         recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, rc == 0 ? "self-check passed: the item's tests pass" : lastGate);
         events::note(rc == 0 ? "self-check passed" : "self-check failed");
@@ -389,7 +388,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     if (decodeTps > 0) events::metric("engine.decode_tps", decodeTps);
     if (engine->leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (prefillTps > 0) events::metric("engine.prefill_tps", prefillTps);
-    if (const Harness* hs = findHarness(plan->harness); hs && hs->scaffoldBytes) events::metric("harness.bytes", static_cast<double>(hs->scaffoldBytes()));
+    if (const std::size_t supplied = checks.scaffoldBytes()) events::metric("harness.bytes", static_cast<double>(supplied));
     std::printf("done after %d turn(s): %sself-check %s, finish=%s, %zu file(s), %zu rejected chars\n", turns, stagnated ? "stagnated, " : "", verified ? "passed" : "not passed", lastFinish.c_str(), lastFiles, lastRejected);
     if (!haveFiles) {
         std::fprintf(stderr, "llm-agent: no turn produced the requested files\n");

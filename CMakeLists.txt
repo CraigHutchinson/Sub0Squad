@@ -265,6 +265,7 @@ target_include_directories(test_kit_parity PRIVATE tests)
 target_link_libraries(test_kit_parity PRIVATE sub0squad_agents Sub0Platform::sub0platform simdjson::simdjson)
 add_test(NAME test_kit_parity COMMAND test_kit_parity $<TARGET_FILE:sub0squad> ${CMAKE_CURRENT_SOURCE_DIR}/README.md)
 add_dependencies(test_kit_parity sub0squad)
+target_compile_definitions(test_kit_parity PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(test_kit_parity PROPERTIES TIMEOUT 1500)
 sub0squad_add_test(test_project domain)
 add_executable(test_readme tests/test_readme.cpp)
@@ -356,6 +357,17 @@ if(WIN32)
     COMMAND ${CMAKE_COMMAND} "-DEXE=$<TARGET_FILE:sub0squad>" -P "${CMAKE_SOURCE_DIR}/cmake/CheckNotInUse.cmake" VERBATIM)
 endif()
 
+# The same programs again under the kit core (docs/architecture/kit-core.md section 13 step 6): SUB0SQUAD_TEST_KIT_CORE makes the test's helpers submit
+# its workflows as kit core ones, and every assertion has to hold on that path too. Removed with the flag (step 9).
+set(SUB0SQUAD_KIT_VARIANTS test_agent test_canvas_agent test_fork test_executors test_platforms test_project test_workflow test_workflow_stages test_workflow_mends)
+foreach(t ${SUB0SQUAD_KIT_VARIANTS})
+  add_test(NAME ${t}_kit COMMAND ${t} $<TARGET_FILE:sub0squad>)
+  set_tests_properties(${t}_kit PROPERTIES ENVIRONMENT SUB0SQUAD_TEST_KIT_CORE=1)
+  get_test_property(${t} TIMEOUT timeout)
+  if(timeout)
+    set_tests_properties(${t}_kit PROPERTIES TIMEOUT ${timeout})
+  endif()
+endforeach()
 # Every test's tier (smoke or full) and area labels, checked at configure; after the last add_test.
 include(cmake/TestTiers.cmake)
 
