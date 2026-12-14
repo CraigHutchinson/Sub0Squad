@@ -35,6 +35,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/tool-box.md](architecture/tool-box.md) | Vision: a growing, pluggable library of modules the squad plans from, and its prerequisites |
 | [architecture/kits-and-parts.md](architecture/kits-and-parts.md) | Review of kits and parts, with work packages K0 to K11 |
 | [architecture/kit-core.md](architecture/kit-core.md) | Build design for the kit core: types, gate flow, judgement and the ordered steps |
+| [architecture/iterative-workflow.md](architecture/iterative-workflow.md) | Design review of one iterative plan, spike, critique and delegate loop (next major planning session) |
 
 ## `dev/` — Build, Engine & Operations
 

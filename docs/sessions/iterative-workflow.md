@@ -42,6 +42,29 @@ game: the mechanics exist, but is the city alive (people, traffic, birds), is th
 6. How this meets [unified-workflow.md](unified-workflow.md) and [kits and parts](../architecture/kits-and-parts.md):
    each kit supplies the checks and evidence a review can use.
 
+## Review (2026-12-14, Opus-class, provisional)
+
+Design and expansion: [../architecture/iterative-workflow.md](../architecture/iterative-workflow.md). It answers points 1 to 6 and keeps
+the direction above. In short:
+
+- **Loop:** plan and confirm scope, spike and design in code, critique, decide, delegate, and one added stage, **integrate and hand
+  up**, so a plan can be revised from below (today it cannot). A trivial leaf runs one cheap pass.
+- **Acceptance floor** at every level: the contract's acceptance statements, evidence the harness runs itself, and a reviewer who is not
+  the author; without them, acceptance is a recorded deficiency. Tests declare an intent (new, preserve, fix, guard) checked against a
+  baseline, replacing fail-on-stub. Roles author, reviewer and arbitrator replace tester and developer.
+- **Critique rubric:** gap, depth, more (the owner's questions), plus constraint, wrong and evidence; each finding traced to the
+  request or marked `extra`; extras go to the register unless small, valuable and in budget. Worked on the city game.
+- **Termination:** the agent proposes stop; the harness enforces budget, convergence, oscillation and diminishing returns.
+- **Register:** an `ideas` canvas layer with dedupe, triage by the anchored node's owner, and a lifecycle that never deletes.
+- **Disciplines** enter as lenses inside critique, applied only where the node touches them.
+
+Challenges to the direction, for the owner: tests after the code must not become self-certification; the agent's "enough" needs a
+harness that can overrule it; process data forbids cycles, so the loop is a bounded construct (`process-2`), rebuilt clean-room.
+
+Increments: A loop and acceptance core; B critique, register and visibility; C measured adoption. Eight decisions are listed in its
+section 15.
+
 ## Done Means
 
-A design an Opus-class agent has reviewed, with its increments, and the backlog items it replaces removed.
+A design an Opus-class agent has reviewed, with its increments, and the backlog items it replaces removed. *(Review done; the owner's
+decisions and the backlog removals remain.)*
