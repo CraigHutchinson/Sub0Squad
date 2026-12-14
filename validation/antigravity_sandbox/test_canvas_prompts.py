@@ -92,6 +92,30 @@ class TestCanvasPrompts(unittest.TestCase):
         with self.assertRaises(ValueError):
             canvas_prompts.render_canvas_prompt("antigravity", "canvas", root, "w1", "fn", profile="prefold")
 
+    def test_matrix_codex_argv(self):
+        import collection_064 as matrix
+        import run_064
+        for cfg in matrix.configurations():
+            cfg.codex = Path("codex")
+            cfg.mcp_script = Path("server.py")
+            cfg.canvas_exe = Path("canvas")
+            run_064.configure_codex(cfg)
+            command = codex_ledger_shootout.command(cfg, "canvas", Path("/task"), "synthetic")
+            mode = "0" if cfg.canvas_profile == "neutral" else "text"
+            self.assertIn("mcp_servers.canvas.env.SUB0CANVAS_MCP_COMPACT_RESPONSES=" + json.dumps(mode), command)
+
+    def test_codex_transcript_is_required_and_redacted(self):
+        import matrix_state
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"stdout.jsonl"
+            event = {"type": "item.completed", "item": {"type": "command_execution",
+                     "command": "private", "aggregated_output": "private", "exit_code": 0}}
+            path.write_text(json.dumps(event) + "\n")
+            with self.assertRaises(RuntimeError):
+                matrix_state.codex_events(path)
+            path.write_text(path.read_text() + json.dumps({"type": "turn.completed"}) + "\n")
+            self.assertNotIn("private", json.dumps(matrix_state.codex_events(path)))
+
     def test_first_pass_previews(self):
         from unittest.mock import patch
         import collection_064 as suite

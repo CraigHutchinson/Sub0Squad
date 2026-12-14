@@ -6,6 +6,10 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `codex-luna-064-text-toolkit-multi-file-neutral-1.canvas` | canvas | 0.6.4 | codex-cli / gpt-6-luna | multi-file | `neutral` | 26 | 16 / 3 | 381,278 | 76,638 | 16,748 | pass | valid |
+| 2026-12-14 | `codex-luna-064-text-toolkit-multi-file-neutral-1.control` | control |  | codex-cli / gpt-6-luna | multi-file | `neutral-control` | 15 | 11 / 0 | 197,894 | 29,446 | 13,832 | pass | valid |
+| 2026-12-14 | `codex-luna-064-text-toolkit-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | codex-cli / gpt-6-luna | multi-file | `targeted-text` | 36 | 31 / 25 | 492,721 | 52,145 | 15,098 | FAIL | valid |
+| 2026-12-14 | `codex-luna-064-text-toolkit-multi-file-targeted-text-1.control` | control |  | codex-cli / gpt-6-luna | multi-file | `neutral-control` | 16 | 13 / 0 | 211,091 | 36,755 | 13,828 | pass | valid |
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 19 | 15 / 0 | 129,532 | 15,037 | 8,300 | pass | valid |
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 13 | 13 / 0 | 72,831 | 11,171 | 6,692 | pass | valid |
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 18 | 14 / 0 | 122,091 | 14,866 | 8,452 | pass | valid |
@@ -18,6 +22,10 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 12 | 12 / 0 | 66,161 | 10,592 | 6,469 | pass | valid |
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 18 | 14 / 0 | 122,128 | 12,760 | 8,388 | pass | valid |
 | 2026-12-14 | `h55v064-text-toolkit-multi-file-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 12 | 12 / 0 | 65,891 | 10,324 | 6,371 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-neutral-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 16 | 17 / 4 | 13,433 | 6,009 | 1,672 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-neutral-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 11 | 11 / 1 | 9,212 | 4,604 | 1,308 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 19 | 19 / 6 | 15,959 | 5,463 | 1,520 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-text-toolkit-multi-file-targeted-text-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 11 | 11 / 1 | 9,125 | 2,469 | 1,221 | pass | valid |
 
 ## kpi-iter3
 

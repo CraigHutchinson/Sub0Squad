@@ -1,0 +1,397 @@
+{
+  "host": "codex",
+  "canvas": {
+    "checkout": "Sub0Canvas",
+    "revision": "6544b7c",
+    "dirty": false,
+    "exe_sha256": "23472e1349474d23c30842470d346d906e1968aec4ea33951be00a34e6dc4c6c",
+    "stale": false,
+    "newest_source": "lib/src/javascript_provider.cpp",
+    "stale_override": false
+  },
+  "fixture": "ff4defc921ee35cd0dcac83ee42105ee1d3a05435809452b0ac1db722c090647",
+  "layout": "multi-file",
+  "scenario": "order-ledger",
+  "profile": "targeted-text",
+  "params": {},
+  "date": "2026-12-14",
+  "runner": "a1a220130c5d50e0c2c33bc28baef8252f4bee249d7193316f1e7d0f8f491161",
+  "adapter": "49a05e609a4b82b0603903ae6856d413fc1f8c739cdb36827e47b451e2dc0dd2",
+  "arms": {
+    "control": {
+      "workers": [
+        {
+          "worker": "validate",
+          "target": "validate_order_lines",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 73013,
+            "cached_input_tokens": 58496,
+            "output_tokens": 1053,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 5,
+          "peak": 16412,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 202
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 153
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 8547
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 323
+            },
+            {
+              "type": "agent_message",
+              "chars": 200
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 809
+            },
+            {
+              "type": "agent_message",
+              "chars": 356
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": false
+        },
+        {
+          "worker": "price",
+          "target": "PricingEngine.price_order",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": false
+            },
+            {
+              "name": "file_change",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 73138,
+            "cached_input_tokens": 62336,
+            "output_tokens": 948,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 5,
+          "peak": 16300,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 244
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 152
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 9602
+            },
+            {
+              "type": "command_execution",
+              "exit": 1,
+              "chars": 0
+            },
+            {
+              "type": "file_change",
+              "files": 1
+            },
+            {
+              "type": "agent_message",
+              "chars": 350
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": true
+        },
+        {
+          "worker": "manifest",
+          "target": "build_shipment_manifest",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "file_change",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 56495,
+            "cached_input_tokens": 49024,
+            "output_tokens": 627,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 4,
+          "peak": 15650,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 216
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 153
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 8516
+            },
+            {
+              "type": "file_change",
+              "files": 1
+            },
+            {
+              "type": "agent_message",
+              "chars": 371
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": true
+        }
+      ],
+      "seconds": 26.522,
+      "passed": true,
+      "integrity": true
+    },
+    "canvas": {
+      "workers": [
+        {
+          "worker": "validate",
+          "target": "validate_order_lines",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true
+            }
+          ],
+          "edited": true,
+          "violation": false,
+          "totals": {
+            "input_tokens": 40665,
+            "cached_input_tokens": 35840,
+            "output_tokens": 449,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 3,
+          "peak": 14031,
+          "mcp_count": 2,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 131
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 1891
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_edit_section",
+              "ok": true,
+              "chars": 109
+            },
+            {
+              "type": "agent_message",
+              "chars": 250
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        },
+        {
+          "worker": "price",
+          "target": "PricingEngine.price_order",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true
+            }
+          ],
+          "edited": true,
+          "violation": false,
+          "totals": {
+            "input_tokens": 41620,
+            "cached_input_tokens": 28416,
+            "output_tokens": 723,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 3,
+          "peak": 14652,
+          "mcp_count": 2,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 133
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 2860
+            },
+            {
+              "type": "agent_message",
+              "chars": 180
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_edit_section",
+              "ok": true,
+              "chars": 112
+            },
+            {
+              "type": "agent_message",
+              "chars": 145
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        },
+        {
+          "worker": "manifest",
+          "target": "build_shipment_manifest",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true
+            }
+          ],
+          "edited": true,
+          "violation": false,
+          "totals": {
+            "input_tokens": 40925,
+            "cached_input_tokens": 31744,
+            "output_tokens": 530,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 3,
+          "peak": 14215,
+          "mcp_count": 2,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 110
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 2128
+            },
+            {
+              "type": "agent_message",
+              "chars": 113
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_edit_section",
+              "ok": true,
+              "chars": 112
+            },
+            {
+              "type": "agent_message",
+              "chars": 106
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        }
+      ],
+      "seconds": 22.333,
+      "passed": true,
+      "integrity": true
+    }
+  }
+}

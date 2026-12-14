@@ -8,6 +8,10 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
 | 2026-12-11 | `ag.report-pipeline.multi-file.control` | control |  | antigravity-subagent / gemini-3.5-flash-lite | multi-file | `neutral-control` | 12 | 12 / 0 | 81,230 | 44,925 | 7,356 | pass | valid |
 | 2026-12-11 | `ag.report-pipeline.single-file.control` | control |  | antigravity-subagent / gemini-3.5-flash-lite | single-file | `neutral-control` | 12 | 12 / 0 | 83,107 | 46,786 | 7,571 | pass | valid |
+| 2026-12-14 | `codex-luna-064-report-pipeline-multi-file-neutral-1.canvas` | canvas | 0.6.4 | codex-cli / gpt-6-luna | multi-file | `neutral` | 14 | 6 / 0 | 199,571 | 40,211 | 16,050 | pass | valid |
+| 2026-12-14 | `codex-luna-064-report-pipeline-multi-file-neutral-1.control` | control |  | codex-cli / gpt-6-luna | multi-file | `neutral-control` | 11 | 8 / 1 | 147,162 | 22,874 | 15,438 | pass | valid |
+| 2026-12-14 | `codex-luna-064-report-pipeline-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | codex-cli / gpt-6-luna | multi-file | `targeted-text` | 10 | 6 / 0 | 134,073 | 19,129 | 14,081 | pass | valid |
+| 2026-12-14 | `codex-luna-064-report-pipeline-multi-file-targeted-text-1.control` | control |  | codex-cli / gpt-6-luna | multi-file | `neutral-control` | 12 | 9 / 1 | 159,009 | 22,177 | 13,901 | pass | valid |
 | 2026-12-14 | `h55v064-report-pipeline-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 56,793 | 8,371 | 7,262 | pass | valid |
 | 2026-12-14 | `h55v064-report-pipeline-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,734 | 8,480 | 6,405 | pass | valid |
 | 2026-12-14 | `h55v064-report-pipeline-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 56,648 | 8,315 | 7,351 | pass | valid |
@@ -40,6 +44,10 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-4.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,842 | 8,542 | 6,430 | pass | valid |
 | 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-5.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 13 | 11 / 0 | 110,760 | 11,790 | 10,136 | pass | valid |
 | 2026-12-14 | `haiku55-report-pipeline-multi-file-targeted-text-5.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 50,808 | 8,518 | 6,426 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-neutral-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 9 | 9 / 0 | 9,128 | 4,776 | 1,745 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-neutral-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 8 | 8 / 1 | 7,463 | 3,623 | 1,475 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 6 | 6 / 0 | 4,507 | 2,203 | 990 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-report-pipeline-multi-file-targeted-text-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 9 | 9 / 2 | 9,033 | 2,633 | 1,748 | FAIL | valid |
 
 ## kpi-iter1
 

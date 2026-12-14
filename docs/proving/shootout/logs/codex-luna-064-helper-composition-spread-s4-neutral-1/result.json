@@ -1,0 +1,390 @@
+{
+  "host": "codex",
+  "canvas": {
+    "checkout": "Sub0Canvas",
+    "revision": "6544b7c",
+    "dirty": false,
+    "exe_sha256": "23472e1349474d23c30842470d346d906e1968aec4ea33951be00a34e6dc4c6c",
+    "stale": false,
+    "newest_source": "lib/src/javascript_provider.cpp",
+    "stale_override": false
+  },
+  "fixture": "9e8f5af59829038158150b99179dd0fe54f4d667161a76bb4e41778463030fa5",
+  "layout": "spread",
+  "scenario": "helper-composition",
+  "profile": "neutral",
+  "params": {
+    "scale": 4,
+    "seed": 1
+  },
+  "date": "2026-12-14",
+  "runner": "a1a220130c5d50e0c2c33bc28baef8252f4bee249d7193316f1e7d0f8f491161",
+  "adapter": "49a05e609a4b82b0603903ae6856d413fc1f8c739cdb36827e47b451e2dc0dd2",
+  "arms": {
+    "control": {
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "stir_badge_birch",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": false
+            },
+            {
+              "name": "file_change",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 66606,
+            "cached_input_tokens": 57600,
+            "output_tokens": 536,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 5,
+          "peak": 13812,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 106
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 933
+            },
+            {
+              "type": "agent_message",
+              "chars": 143
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 232
+            },
+            {
+              "type": "command_execution",
+              "exit": 128,
+              "chars": 494
+            },
+            {
+              "type": "file_change",
+              "files": 1
+            },
+            {
+              "type": "agent_message",
+              "chars": 274
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": true
+        },
+        {
+          "worker": "w2",
+          "target": "mix_island_fjord",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "file_change",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 43791,
+            "cached_input_tokens": 31488,
+            "output_tokens": 389,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 3,
+          "peak": 15661,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 117
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 8217
+            },
+            {
+              "type": "agent_message",
+              "chars": 159
+            },
+            {
+              "type": "file_change",
+              "files": 1
+            },
+            {
+              "type": "agent_message",
+              "chars": 292
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": true
+        },
+        {
+          "worker": "w3",
+          "target": "clip_lantern_ember",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "file_change",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 75248,
+            "cached_input_tokens": 68096,
+            "output_tokens": 507,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 5,
+          "peak": 15917,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 138
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 8200
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 0
+            },
+            {
+              "type": "agent_message",
+              "chars": 161
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 227
+            },
+            {
+              "type": "file_change",
+              "files": 1
+            },
+            {
+              "type": "agent_message",
+              "chars": 248
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": true
+        }
+      ],
+      "seconds": 23.872,
+      "passed": true,
+      "integrity": true
+    },
+    "canvas": {
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "stir_badge_birch",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true
+            }
+          ],
+          "edited": true,
+          "violation": false,
+          "totals": {
+            "input_tokens": 55499,
+            "cached_input_tokens": 49664,
+            "output_tokens": 443,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 4,
+          "peak": 14760,
+          "mcp_count": 2,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 216
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 763
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_edit_section",
+              "ok": true,
+              "chars": 91
+            },
+            {
+              "type": "agent_message",
+              "chars": 182
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        },
+        {
+          "worker": "w2",
+          "target": "mix_island_fjord",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true
+            }
+          ],
+          "edited": true,
+          "violation": false,
+          "totals": {
+            "input_tokens": 55359,
+            "cached_input_tokens": 44928,
+            "output_tokens": 435,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 4,
+          "peak": 14694,
+          "mcp_count": 2,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 129
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 765
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_edit_section",
+              "ok": true,
+              "chars": 90
+            },
+            {
+              "type": "agent_message",
+              "chars": 275
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        },
+        {
+          "worker": "w3",
+          "target": "clip_lantern_ember",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true
+            }
+          ],
+          "edited": true,
+          "violation": false,
+          "totals": {
+            "input_tokens": 56662,
+            "cached_input_tokens": 46208,
+            "output_tokens": 432,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 4,
+          "peak": 15134,
+          "mcp_count": 2,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 129
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 768
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_edit_section",
+              "ok": true,
+              "chars": 92
+            },
+            {
+              "type": "agent_message",
+              "chars": 290
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        }
+      ],
+      "seconds": 24.069,
+      "passed": false,
+      "integrity": true
+    }
+  }
+}

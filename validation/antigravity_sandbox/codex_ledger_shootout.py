@@ -334,10 +334,12 @@ def command(args: argparse.Namespace, arm: str, root: Path, prompt: str) -> list
     return [*argv, "--", prompt]
 
 
-def run_worker(args: argparse.Namespace, arm: str, root: Path, worker: str, target: str) -> dict:
+def run_worker(args: argparse.Namespace, arm: str, root: Path, worker: str, target: str, *, prompt=None) -> dict:
     log_dir = args.out / arm / worker
-    log_dir.mkdir()
-    prompt = render_prompt(arm, root, worker, target, args.canvas_profile)
+    log_dir.mkdir(exist_ok=True)
+    if any(log_dir.iterdir()):
+        raise RuntimeError("refusing to overwrite an existing worker session")
+    prompt = prompt or render_prompt(arm, root, worker, target, args.canvas_profile)
     argv = command(args, arm, root, prompt)
     (log_dir / "prompt.txt").write_text(prompt, encoding="utf-8")
     write_json(log_dir / "argv.json", argv)
@@ -423,7 +425,7 @@ def collate_mcp(workers: list[dict], entries: list[dict]) -> dict:
     }
 
 
-def edit_matches(op: dict, root: Path, target: str) -> bool:
+def edit_matches(op: dict, root: Path, target: str, filename: str = "ledger.py") -> bool:
     selector = op.get("target")
     if not isinstance(selector, str):
         return False
@@ -435,11 +437,11 @@ def edit_matches(op: dict, root: Path, target: str) -> bool:
         file = selected_file
     return (
         selector == target and isinstance(file, str)
-        and os.path.normpath(root / file) == str(root / "ledger.py")
+        and os.path.normpath(root / file) == str(root / filename)
     )
 
 
-def audit_canvas_worker(worker: dict, root: Path, *, server_workspace: bool = False) -> dict:
+def audit_canvas_worker(worker: dict, root: Path, *, server_workspace: bool = False, filename: str = "ledger.py") -> dict:
     reads = []
     assigned_edits = []
     unattributed_writes = []
@@ -476,7 +478,7 @@ def audit_canvas_worker(worker: dict, root: Path, *, server_workspace: bool = Fa
             unattributed_writes.append(line)
             continue
         for op in edits:
-            if op.get("op") != "append" and edit_matches(op, root, worker["target"]):
+            if op.get("op") != "append" and edit_matches(op, root, worker["target"], filename):
                 assigned_edits.append(line)
             else:
                 unattributed_writes.append(line)

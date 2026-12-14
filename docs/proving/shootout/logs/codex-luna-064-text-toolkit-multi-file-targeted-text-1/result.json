@@ -1,0 +1,740 @@
+{
+  "host": "codex",
+  "canvas": {
+    "checkout": "Sub0Canvas",
+    "revision": "6544b7c",
+    "dirty": false,
+    "exe_sha256": "23472e1349474d23c30842470d346d906e1968aec4ea33951be00a34e6dc4c6c",
+    "stale": false,
+    "newest_source": "lib/src/javascript_provider.cpp",
+    "stale_override": false
+  },
+  "fixture": "bd5773721f24f3b8f520041dceaaf0e37d11a466b14946d549f1a17482f2c5d9",
+  "layout": "multi-file",
+  "scenario": "text-toolkit",
+  "profile": "targeted-text",
+  "params": {},
+  "date": "2026-12-14",
+  "runner": "a1a220130c5d50e0c2c33bc28baef8252f4bee249d7193316f1e7d0f8f491161",
+  "adapter": "49a05e609a4b82b0603903ae6856d413fc1f8c739cdb36827e47b451e2dc0dd2",
+  "arms": {
+    "control": {
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "collapse_whitespace",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 52456,
+            "cached_input_tokens": 47872,
+            "output_tokens": 283,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 4,
+          "peak": 13494,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 147
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 147
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 1825
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 77
+            },
+            {
+              "type": "agent_message",
+              "chars": 339
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": false
+        },
+        {
+          "worker": "w2",
+          "target": "wrap_words",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "file_change",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 52982,
+            "cached_input_tokens": 40960,
+            "output_tokens": 495,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 4,
+          "peak": 13828,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 159
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 143
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 1729
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 90
+            },
+            {
+              "type": "agent_message",
+              "chars": 173
+            },
+            {
+              "type": "file_change",
+              "files": 1
+            },
+            {
+              "type": "agent_message",
+              "chars": 328
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": true
+        },
+        {
+          "worker": "w3",
+          "target": "title_case",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "file_change",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 52913,
+            "cached_input_tokens": 44544,
+            "output_tokens": 407,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 4,
+          "peak": 13578,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 95
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 1889
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 0
+            },
+            {
+              "type": "file_change",
+              "files": 1
+            },
+            {
+              "type": "agent_message",
+              "chars": 326
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": true
+        },
+        {
+          "worker": "w4",
+          "target": "slugify",
+          "calls": [
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "command_execution",
+              "ok": true
+            },
+            {
+              "name": "file_change",
+              "ok": true
+            }
+          ],
+          "violation": false,
+          "totals": {
+            "input_tokens": 52740,
+            "cached_input_tokens": 40960,
+            "output_tokens": 498,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 4,
+          "peak": 13680,
+          "mcp_count": 0,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 144
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 143
+            },
+            {
+              "type": "command_execution",
+              "exit": 0,
+              "chars": 1801
+            },
+            {
+              "type": "file_change",
+              "files": 1
+            },
+            {
+              "type": "agent_message",
+              "chars": 318
+            },
+            {
+              "type": "turn.completed"
+            }
+          ],
+          "file_change_event": true
+        }
+      ],
+      "seconds": 16.333,
+      "passed": true,
+      "integrity": true
+    },
+    "canvas": {
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "collapse_whitespace",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            }
+          ],
+          "edited": false,
+          "violation": false,
+          "totals": {
+            "input_tokens": 139441,
+            "cached_input_tokens": 123008,
+            "output_tokens": 1850,
+            "reasoning_output_tokens": 1077,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 10,
+          "peak": 15098,
+          "mcp_count": 9,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 120
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 301
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 33
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 46
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 68
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 41
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 78
+            },
+            {
+              "type": "agent_message",
+              "chars": 143
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 65
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 69
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 60
+            },
+            {
+              "type": "agent_message",
+              "chars": 224
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        },
+        {
+          "worker": "w2",
+          "target": "wrap_words",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_edit_section",
+              "ok": true
+            }
+          ],
+          "edited": true,
+          "violation": false,
+          "totals": {
+            "input_tokens": 110080,
+            "cached_input_tokens": 98688,
+            "output_tokens": 987,
+            "reasoning_output_tokens": 36,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 8,
+          "peak": 14818,
+          "mcp_count": 6,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 121
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 274
+            },
+            {
+              "type": "agent_message",
+              "chars": 118
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 42
+            },
+            {
+              "type": "agent_message",
+              "chars": 153
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 33
+            },
+            {
+              "type": "agent_message",
+              "chars": 137
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 68
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 1984
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_edit_section",
+              "ok": true,
+              "chars": 83
+            },
+            {
+              "type": "agent_message",
+              "chars": 180
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        },
+        {
+          "worker": "w3",
+          "target": "title_case",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            }
+          ],
+          "edited": false,
+          "violation": false,
+          "totals": {
+            "input_tokens": 135452,
+            "cached_input_tokens": 124928,
+            "output_tokens": 816,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 10,
+          "peak": 14100,
+          "mcp_count": 9,
+          "events": [
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 303
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 69
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 33
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 54
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 42
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 33
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 42
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 41
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 36
+            },
+            {
+              "type": "agent_message",
+              "chars": 184
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        },
+        {
+          "worker": "w4",
+          "target": "slugify",
+          "calls": [
+            {
+              "name": "canvas_fold",
+              "ok": true
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            },
+            {
+              "name": "canvas_fold",
+              "ok": false
+            }
+          ],
+          "edited": false,
+          "violation": false,
+          "totals": {
+            "input_tokens": 107748,
+            "cached_input_tokens": 93952,
+            "output_tokens": 713,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "complete": true
+          },
+          "requests": 8,
+          "peak": 13899,
+          "mcp_count": 7,
+          "events": [
+            {
+              "type": "agent_message",
+              "chars": 124
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": true,
+              "chars": 253
+            },
+            {
+              "type": "agent_message",
+              "chars": 153
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 39
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 46
+            },
+            {
+              "type": "agent_message",
+              "chars": 138
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 54
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 36
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 68
+            },
+            {
+              "type": "mcp_tool_call",
+              "tool": "canvas_fold",
+              "ok": false,
+              "chars": 46
+            },
+            {
+              "type": "agent_message",
+              "chars": 259
+            },
+            {
+              "type": "turn.completed"
+            }
+          ]
+        }
+      ],
+      "seconds": 47.152,
+      "passed": false,
+      "integrity": true
+    }
+  }
+}

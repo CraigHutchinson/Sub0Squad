@@ -22,7 +22,7 @@ BODY = json.dumps({
 }).encode()
 
 
-def reserve(path, now):
+def reserve(path, now, *, matrix_day=None):
     """Commit before sending, serializing independent processes and rejecting clock rollback."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(sqlite3.connect(path)) as db, db:
@@ -30,15 +30,16 @@ def reserve(path, now):
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY CHECK(id=1), day TEXT, used INTEGER)")
         day = now().astimezone(timezone.utc).date().isoformat()
+        limit = 600 if matrix_day == day else DAILY
         row = db.execute("SELECT day, used FROM budget WHERE id=1").fetchone()
         used = 0
         if row:
             previous, count = row
-            if previous > day or type(count) is not int or not 1 <= count <= DAILY:
+            if previous > day or type(count) is not int or not 1 <= count <= 600:
                 return False
             if previous == day:
                 used = count
-        if used >= DAILY:
+        if used >= limit:
             return False
         db.execute("INSERT OR REPLACE INTO budget VALUES(1, ?, ?)", (day, used + 1))
         return True

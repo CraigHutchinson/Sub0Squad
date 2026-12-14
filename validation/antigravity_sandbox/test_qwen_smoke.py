@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import qwen_smoke as smoke
+import matrix_state as state
 
 
 class Smoke(unittest.TestCase):
@@ -80,6 +81,96 @@ class Smoke(unittest.TestCase):
         with ThreadPoolExecutor(6) as pool:
             outcomes = list(pool.map(lambda _: self.check(lambda: (403, b"")), range(24)))
         self.assertEqual(outcomes.count("HTTP 403"), 12)
+
+    def test_one_day_matrix_ceiling(self):
+        today = self.day.date().isoformat()
+        for _ in range(12):
+            self.assertTrue(smoke.reserve(self.path, lambda: self.day))
+        self.assertFalse(smoke.reserve(self.path, lambda: self.day))
+        self.assertTrue(smoke.reserve(self.path, lambda: self.day, matrix_day=today))
+        self.assertFalse(smoke.reserve(self.path, lambda: self.day))
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE budget SET used=599")
+        self.assertTrue(smoke.reserve(self.path, lambda: self.day, matrix_day=today))
+        self.assertFalse(smoke.reserve(self.path, lambda: self.day, matrix_day=today))
+        self.day += timedelta(days=1)
+        for _ in range(12):
+            self.assertTrue(smoke.reserve(self.path, lambda: self.day, matrix_day=today))
+        self.assertFalse(smoke.reserve(self.path, lambda: self.day, matrix_day=today))
+
+    def test_tool_scope(self):
+        import matrix_tools as tools
+        from types import SimpleNamespace
+        cfg = SimpleNamespace(files={"stage.py"})
+        file = self.path.parent / "stage.py"
+        file.write_text("def f(): pass\n\ndef g(): pass\n")
+        def call(name, args):
+            return tools.dispatch(cfg, file.parent, "user", "f", file.name, False, name, args)
+        with self.assertRaises(ValueError):
+            call("read_files", {"files": ["../outside"]})
+        with self.assertRaises(ValueError):
+            call("replace_function", {"file": file.name, "target": "g", "content": "def g(): return 1"})
+        call("replace_function", {"file": file.name, "target": "f", "content": "def f(): return 2"})
+        self.assertEqual(file.read_text(), "def f(): return 2\n\ndef g(): pass\n")
+
+    def test_read_loop_stops(self):
+        import matrix_tools as tools
+        from types import SimpleNamespace
+        def answer(body, trace):
+            return {"tool_calls": [{"id": "r", "function": {"name": "read_files",
+                    "arguments": json.dumps({"files": ["missing"]})}}]}
+        trace = tools.worker(SimpleNamespace(files=set()), self.path.parent, "control",
+                             "w", "f", "stage.py", "read", answer, journal=state.Journal(self.path))
+        self.assertFalse(trace["edited"])
+        self.assertEqual(len(trace["calls"]), 5)
+
+    def test_expiry(self):
+        parent = self.path.parent / "cache"
+        with state.temporary_store("0.6.4", parent=parent, day="2026-12-14") as first:
+            self.assertEqual(first.stat().st_mode & 0o777, 0o700)
+            (first/"private").write_text("local")
+        unrelated = parent/"2020-01-01-v0.0.1"
+        unrelated.mkdir()
+        with state.temporary_store("0.6.4", parent=parent, day="2026-12-15") as second:
+            self.assertFalse(first.exists())
+        with state.temporary_store("0.6.5", parent=parent, day="2026-12-15"):
+            self.assertFalse(second.exists())
+            self.assertTrue(unrelated.exists())
+
+    def test_interrupted_action_never_reissued(self):
+        journal = state.Journal(self.path)
+        with self.assertRaises(TimeoutError):
+            journal.step("a", {}, Mock(side_effect=TimeoutError()))
+        invoke = Mock()
+        with self.assertRaisesRegex(RuntimeError, "uncertain"):
+            state.Journal(self.path).step("a", {}, invoke)
+        invoke.assert_not_called()
+
+    def test_replay_after_read_then_edit(self):
+        from types import SimpleNamespace
+        import matrix_tools as tools
+        cfg = SimpleNamespace(files={"stage.py"})
+        root = self.path.parent
+        (root/"stage.py").write_text("def f(): pass\n")
+        def run(ask, turns):
+            return tools.worker(cfg, root, "control", "w", "f", "stage.py", "work", ask,
+                                journal=state.Journal(self.path), turns=turns)
+        def ask(body, trace):
+            trace["attempts"] += 1
+            reading = trace["attempts"] == 1
+            name = "read_files" if reading else "replace_function"
+            args = dict(files=["stage.py"]) if reading else dict(file="stage.py", target="f", content="def f(): return 2")
+            return {"tool_calls": [{"id": "t", "function": {"name": name, "arguments": json.dumps(args)}}]}
+        first = run(ask, 1)
+        self.assertEqual(first["stop"], "turn-limit")
+        counted = Mock(side_effect=ask)
+        second = run(counted, 2)
+        counted.assert_called_once()
+        self.assertEqual(second["stop"], "edit")
+        with patch.object(tools, "dispatch", side_effect=AssertionError()):
+            self.assertEqual(run(Mock(side_effect=AssertionError()), 2), second)
+        self.assertEqual((root/"stage.py").read_text(), "def f(): return 2\n")
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
     def test_corruption(self):
         self.path.write_bytes(b"corrupt ledger")

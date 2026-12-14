@@ -111,3 +111,82 @@ A token delta alone hides which axis moved. Each result is a point in this space
 | Metric | input incl. cache, uncached, output, requests, peak, cost, wall time | They disagree: Haiku `targeted-text` is lower on input incl. cache, much lower uncached, lower cost. |
 | Correctness and safety | oracle, parity, unrelated-byte preservation, tool failures | A cheaper run that breaks other bytes is not a win. |
 | Concurrency | three workers, one module or several | Contention and claims show only when workers share a file. |
+
+## 0.6.4 first pass with Luna and Qwen
+
+The first pass uses one fresh Control and one Canvas arm per fixture and profile.
+The eight configurations cover order-ledger and report-pipeline in separate
+stage files, helper-composition spread across 4, 16 and 64 modules, the
+16-module shared layout, text-toolkit and cart-pricing-js. Both profiles
+(`neutral` and `targeted-text`) run even when their Controls have identical
+instructions. This gives 16 pairs and 100 worker sessions per model. Do not
+pool these observations with the earlier fixed-context or single-file pilots.
+
+The coordinator runs arms serially, Control first, and workers concurrently
+inside an arm. It checks the clean Canvas revision, fingerprints fresh fixtures
+and checks protected files. The test process sees the fixture read-only in a
+separate Bubblewrap namespace with no network or desktop session. Times cover
+worker execution including tools and exclude the oracle. The harness was
+under development at capture time, so the rows mark the harness dirty.
+The retained summaries contain runner and adapter hashes, tool outcomes,
+usage and oracle verdicts. They omit credentials, raw prompts and source.
+Only the oracle determines correctness. A low token count on a failing arm
+does not establish a saving for completed work.
+
+- **QwenCloud** uses `qwen4-35b-a3b` with thinking off. Each worker chooses
+  among three scoped functions. Control can read files, search for literal
+  text and replace the assigned definition. Canvas can fold, grep and edit
+  through the release MCP server. The coordinator binds the actor, workspace
+  and allowed files. Tool counts include proposals rejected by the adapter.
+  The loop stops at an accepted edit, a response without tool calls or five
+  turns. Each turn allows 1,536 completion tokens. Missing edits and wrong
+  answers remain in the observations. The provider's usage fields supply
+  the token counts. The daily ledger also charges transport retries.
+- **Codex** uses `gpt-6-luna` at low effort through the CLI with user config
+  ignored. Control uses native tools. Canvas receives the MCP server and
+  instructions to use it exclusively. Post-run auditing checks the tool
+  boundary. The Codex harness records turn usage and checks request telemetry
+  against local rollouts. Missing request telemetry is left blank.
+
+Compare each model against its own Control. The two hosts have different
+tool interfaces, turn budgets and stopping conditions. Individual cells are
+directional observations. Revisit a cell only if uncertainty would change
+the decision or if the harness invalidated a measurement.
+
+For an offline rehearsal set `SUB0CANVAS_EXE` and `SUB0CANVAS_MCP` to the
+0.6.4 executable and server, then run from the repository root with a fresh
+output directory. This uses reference answers and the actual tool and oracle
+paths. Live runs require separate owner approval and explicit host selection.
+
+```sh
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/run_064.py --out out/runs/rehearsal-064
+```
+
+### Private transcripts and reproducibility
+
+The matrix keeps its active transcript store under
+`~/.cache/sub0squad/matrix-state/<UTC-day>-v<release>/`. A process lock
+prevents overlapping writers and cleanup. Each startup removes only marked
+generations for other dates or releases. Rotation runs at startup, so an idle
+machine can retain yesterday's generation until the next launch. Budget
+reservations and the keyring are independent of this cache.
+
+For Qwen, each arm journals the materialized original fixture, workspace,
+request messages, provider replies, usage, tool calls, results and accepted
+source changes. Each step writes intent before dispatch. Restarting the same
+collection replays completed steps without another billable call or edit.
+A changed input or unresolved intent stops automatic replay. A missing
+provider result cannot be reconstructed safely. The initial five-turn
+collection predates this journal and has only usage and ordered tool
+summaries. Missing conversations are not inferred.
+
+For Codex the CLI supplies the prompt and JSONL stream. The local runner
+retains these, including the thread identifier, and checks completed turns
+before recording. It can reuse a completed Control after a pre-launch
+Canvas failure. It cannot replay a partially executed native CLI turn.
+The CLI's own account and session storage is managed separately.
+
+Public records contain derived events and counts. They exclude private
+transcript text, session identifiers, tool arguments, returned code, keys
+and transport headers. A Control shell command can edit a file without a
+dedicated file-change event. Inspect the oracle before interpreting edit counts.

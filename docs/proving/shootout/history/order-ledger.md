@@ -22,6 +22,10 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-13 | `codex-terra-targeted.control` | control |  | codex-cli / gpt-6.1-terra | single-file | `neutral-control` | 9 |  /  | 143,719 | 21,735 | 17,710 | pass | valid |
 | 2026-12-14 | `codex-luna-064-ledger-pilot.canvas` | canvas | 0.6.4 | codex-cli / gpt-6-luna | single-file | `targeted-text` | 11 | 6 / 0 | 151,737 | 36,921 | 15,096 | pass | valid |
 | 2026-12-14 | `codex-luna-064-ledger-pilot.control` | control |  | codex-cli / gpt-6-luna | single-file | `neutral-control` | 13 | 10 / 0 | 202,915 | 38,307 | 17,448 | pass | valid |
+| 2026-12-14 | `codex-luna-064-order-ledger-multi-file-neutral-1.canvas` | canvas | 0.6.4 | codex-cli / gpt-6-luna | multi-file | `neutral` | 12 | 6 / 0 | 173,992 | 35,496 | 16,846 | pass | valid |
+| 2026-12-14 | `codex-luna-064-order-ledger-multi-file-neutral-1.control` | control |  | codex-cli / gpt-6-luna | multi-file | `neutral-control` | 14 | 12 / 2 | 209,129 | 40,809 | 19,358 | pass | valid |
+| 2026-12-14 | `codex-luna-064-order-ledger-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | codex-cli / gpt-6-luna | multi-file | `targeted-text` | 9 | 6 / 0 | 123,210 | 27,210 | 14,652 | pass | valid |
+| 2026-12-14 | `codex-luna-064-order-ledger-multi-file-targeted-text-1.control` | control |  | codex-cli / gpt-6-luna | multi-file | `neutral-control` | 14 | 11 / 1 | 202,646 | 32,790 | 16,412 | pass | valid |
 | 2026-12-14 | `codex-terra-targeted-reference.canvas` | canvas | 0.6.3 | codex-cli / gpt-6.1-terra | single-file | `targeted` | 10 |  / 1 | 143,754 | 18,826 | 15,531 | pass | valid |
 | 2026-12-14 | `codex-terra-targeted-reference.control` | control |  | codex-cli / gpt-6.1-terra | single-file | `neutral-control` | 9 |  /  | 141,709 | 18,317 | 17,814 | pass | valid |
 | 2026-12-14 | `codex-terra-targeted-text.canvas` | canvas | 0.6.3 | codex-cli / gpt-6.1-terra | single-file | `targeted-text` | 9 |  / 0 | 127,447 | 13,399 | 15,009 | pass | valid |
@@ -79,6 +83,10 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `haiku55-targeted-text-4.control` | control |  | claude-code / claude-haiku-5-5 | single-file | `neutral-control` | 10 | 10 / 0 | 100,919 | 28,414 | 14,014 | pass | valid |
 | 2026-12-14 | `haiku55-targeted-text-5.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | single-file | `targeted-text` | 9 | 6 / 0 | 75,119 | 10,073 | 9,744 | pass | valid |
 | 2026-12-14 | `haiku55-targeted-text-5.control` | control |  | claude-code / claude-haiku-5-5 | single-file | `neutral-control` | 9 | 9 / 0 | 86,878 | 27,218 | 12,849 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-neutral-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral` | 11 | 11 / 0 | 15,272 | 8,616 | 3,823 | FAIL | valid |
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-neutral-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 7 | 7 / 1 | 17,825 | 12,193 | 4,943 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `targeted-text` | 8 | 8 / 2 | 10,120 | 5,000 | 2,211 | pass | valid |
+| 2026-12-14 | `qwen4-35b-064-order-ledger-multi-file-targeted-text-1.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 9 | 9 / 2 | 17,972 | 6,452 | 4,943 | pass | valid |
 | 2026-12-14 | `qwen4-35b-064-prefold-pilot.canvas` | canvas | 0.6.4 | qwencloud-api / qwen4-35b-a3b | multi-file | `prefold` | 3 | 6 / 0 | 2,729 | 2,729 | 1,104 | pass | valid |
 | 2026-12-14 | `qwen4-35b-064-prefold-pilot.control` | control |  | qwencloud-api / qwen4-35b-a3b | multi-file | `neutral-control` | 3 | 0 / 0 | 11,316 | 11,316 | 3,979 | pass | valid |
 
