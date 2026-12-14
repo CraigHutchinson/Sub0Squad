@@ -96,7 +96,7 @@ void checkBuiltins()
     }
     const KitManifest& web = builtinKit("web/app@1");
     CHECK(web.file("index.html") != nullptr && web.file("index.html")->role == KitFile::Role::stub);
-    CHECK_EQ(web.instrumentPaths(), (std::vector<std::string>{"package.json", "serve.mjs", "tests/helpers/browser.mjs", "tests/helpers/dom-stub.mjs"}));
+    CHECK_EQ(web.instrumentPaths(), (std::vector<std::string>{"package.json", "serve.mjs", "tests/helpers/browser.mjs", "tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}));
     CHECK(!builtinKit("cpp/app@1").ownScaffoldBrief.empty());
     bool threw = false;
     try { (void)builtinKit("web/none@1"); } catch (const std::exception&) { threw = true; }

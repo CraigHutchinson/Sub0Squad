@@ -10,6 +10,7 @@
 #include "sub0squad/cli_backend.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/host_guard.hpp"
+#include "sub0squad/kit_process.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
@@ -52,9 +53,6 @@ std::vector<std::string> engineArgs(const std::vector<std::string>& args)
     }
     return engines;
 }
-
-/// The directory of a program on PATH ("" when it is not there).
-std::string onPath(const std::string& program) { return sub0platform::findOnPath(program).string(); }
 
 bool daemonAnswers(const RuntimePaths& paths)
 {
@@ -129,7 +127,7 @@ std::string resolveProgram(const char* argv0)
     const std::string name = argv0 ? argv0 : "";
     if (name.empty()) return {};
     std::error_code ec;
-    if (name.find_first_of("/\\") == std::string::npos) return onPath(name);
+    if (name.find_first_of("/\\") == std::string::npos) return sub0platform::findOnPath(name).string();
     const fs::path found = fs::absolute(name, ec);
     return !ec && sub0platform::isExecutable(found) ? found.string() : std::string{};
 }
@@ -314,15 +312,15 @@ std::vector<DoctorCheck> doctorChecks(const std::vector<std::string>& args, cons
     if (const auto disk = freeDiskMiB(paths.stateDir); disk >= 1024 || disk < 0) ok("disk", "disk space for the state directory"); else fix("disk", "less than 1 GiB free where the state lives (" + paths.stateDir.string() + ")");
 
     // Each project harness needs its toolchain; at least one must be usable for any project to run.
-    struct Tools { const char* harness; std::vector<const char*> programs; };
-    const Tools tools[] = {{"cpp-cmake", {"g++", "cmake", "ninja"}}, {"py-unittest", {"python3"}}, {"web-static", {"node"}}};
+    struct Tools { const char* harness; std::vector<const char*> needs; };
+    const Tools tools[] = {{"cpp-cmake", {"cxx", "cmake", "ninja"}}, {"py-unittest", {"python3"}}, {"web-static", {"node"}}};
     int usable = 0;
     for (const auto& t : tools) {
         if (!findHarness(t.harness)) continue;
         std::string missing;
-        for (const char* program : t.programs) if (onPath(program).empty()) missing += (missing.empty() ? "" : ", ") + std::string{program};
+        for (const char* need : t.needs) if (const auto tool = hostTool(need); !tool) missing += (missing.empty() ? "" : "; ") + tool.error().message;
         if (missing.empty()) { ok("harness", std::string{"harness "} + t.harness + ": its tools are on PATH"); ++usable; }
-        else note("harness", std::string{"harness "} + t.harness + " cannot run: not on PATH: " + missing);
+        else note("harness", std::string{"harness "} + t.harness + " cannot run: " + missing);
     }
     if (usable == 0) fix("harness", "no project harness has its tools: install a C++ compiler with cmake and ninja, or python3, or node");
 

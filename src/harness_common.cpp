@@ -8,9 +8,8 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness.hpp"
+#include "sub0squad/kit_process.hpp"
 #include "sub0squad/mends.hpp"
-#include "sub0squad/run_store.hpp"
-#include "sub0platform/process.hpp"
 #include "sub0platform/file.hpp"
 
 #include <print>
@@ -139,78 +138,10 @@ bool passOnStubExplained(const std::string& sources, const std::string& name)
 bool writeFile(const fs::path& p, const std::string& text) { return sub0platform::writeFile(p, text).has_value(); }
 
 
-namespace {
-
-struct GateRunContext
-{
-    RunStoreWriter* writer = nullptr;
-    fs::path storeDir;
-    std::string itemId;
-    int attempt = 0;
-    int seq = 0;
-    bool precheck = false;
-};
-
-thread_local GateRunContext* gGateCtx = nullptr;
-
-struct ScopedGateStore
-{
-    std::unique_ptr<RunStoreWriter> writer;
-    GateRunContext ctx;
-    GateRunContext* prev = nullptr;
-
-    ScopedGateStore(const fs::path& wfDir, const std::string& itemId, int attempt, bool precheck)
-        : prev(gGateCtx)
-    {
-        if (!storeEnabled() || wfDir.empty() || itemId.empty()) return;
-        const fs::path storeDir = wfDir / "store";
-        const std::string writerName = "gate-" + itemId + "-a" + std::to_string(attempt);
-        writer = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName),
-                                                  wfDir.filename().string(), writerName);
-        ctx = {writer.get(), storeDir, itemId, attempt, 0, precheck};
-        gGateCtx = &ctx;
-    }
-
-    ~ScopedGateStore() { gGateCtx = prev; }
-};
-
-}  // namespace
-
 Cmd run(const std::vector<std::string>& argv, const fs::path& cwd, int timeoutSec)
 {
-    Cmd r;
-    const auto t0 = std::chrono::steady_clock::now();
-    const auto ran = sub0platform::runCaptured({.argv = argv, .cwd = cwd}, {.timeout = std::chrono::seconds(timeoutSec), .maxBytes = 8 * 1024 * 1024});
-    const auto durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-    if (!ran) {
-        r.exitCode = 127;
-        r.output = ran.error().message + "\n";
-    } else {
-        r.timedOut = ran->timedOut;
-        r.exitCode = ran->status.exited() ? ran->status.code : -1;
-        r.output = ran->output;
-    }
-    if (gGateCtx && gGateCtx->writer) {
-        const std::string outId = storeBody(gGateCtx->storeDir, r.output);
-        std::string cmdline;
-        for (const auto& arg : argv) cmdline += (cmdline.empty() ? "" : " ") + arg;
-        const std::string key = "test/" + gGateCtx->itemId + "/a" + std::to_string(gGateCtx->attempt) +
-                                (gGateCtx->precheck ? "/pre-" : "/cmd-") + std::to_string(++gGateCtx->seq);
-        json::Writer w;
-        w.beginObject().kv("item", gGateCtx->itemId).kv("attempt", gGateCtx->attempt).kvBool("precheck", gGateCtx->precheck)
-            .key("argv").beginArray();
-        for (const auto& arg : argv) w.str(arg);
-        w.endArray().kv("cwd", cwd.generic_string()).kv("exitCode", r.exitCode).kvBool("timedOut", r.timedOut)
-            .kv("durationMs", static_cast<std::int64_t>(durationMs)).kv("outputTextId", outId)
-            .kv("outputBytes", static_cast<std::int64_t>(r.output.size())).endObject();
-        sub0canvas::ItemInput in;
-        in.item = {"test", 0, gGateCtx->precheck ? "precheck" : "gate-cmd",
-                   (argv.empty() ? std::string{"cmd"} : argv.front()) + " -> exit " + std::to_string(r.exitCode),
-                   cmdline, {}, key};
-        in.data = w.take();
-        (void)gGateCtx->writer->putItem("test", "squad-gate", in);
-    }
-    return r;
+    ProcResult r = runTree(argv, cwd, Deadline{std::chrono::seconds(timeoutSec)});
+    return {r.exitCode, r.timedOut, std::move(r.output)};
 }
 
 
@@ -471,7 +402,7 @@ std::string runPrecheckFlow(const GateHooks& hooks, const std::vector<std::strin
     for (const auto& dep : closure(*plan, itemId)) copyTree(dir / "items" / dep / "accepted", ws);
     copyTree(files, ws);
     const bool partial = one(a, "partial", "") == "1";
-    ScopedGateStore gateStore(dir, itemId, attempt, true);
+    ScopedRunStore gateStore(dir, itemId, attempt, true);
     std::string bad = partial && hooks.precheckPartial ? hooks.precheckPartial(files, ws) : hooks.precheck(files, ws);
     fs::remove_all(ws, ec);
     return bad;
@@ -487,7 +418,7 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
     if (!plan) { std::printf("GATE FAIL: cannot load plan: %s\n", plan.error().c_str()); return 1; }
     const WorkItem* item = plan->find(itemId);
     if (!item) { std::printf("GATE FAIL: no item '%s'\n", itemId.c_str()); return 1; }
-    ScopedGateStore gateStore(dir, itemId, attempt, false);
+    ScopedRunStore gateStore(dir, itemId, attempt, false);
     const fs::path attemptDir = dir / "items" / itemId / ("attempt-" + std::to_string(attempt));
     const fs::path out = attemptDir / "out";
     const fs::path mendFile = attemptDir / "mend.json";

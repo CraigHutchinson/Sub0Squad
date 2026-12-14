@@ -40,6 +40,10 @@ These packages are called **kits**, and nest: each plan node names its own kit a
 
 **Bug (2026-12-14, run 8):** with hosted command-line workers, every `llm-architect` job failed at once ("only http:// URLs are supported"), so division and re-architecture never ran; the architect needs the planner's completion profile.
 
+**Windows (owner, 2026-12-14):** development here is Linux only; the kit core is set up and verified on a native Windows machine in its own session: [brief](../sessions/windows-verification.md).
+
+**Teardown gaps (kit core step 3):** a child that starts its own session and outlives a normally exiting program is only caught by the job shim, and Ctrl+C no longer reaches the programs a run started. Both need support in Sub0Platform.
+
 ## Vision: the tool box
 
 - **A growing library the squad builds from (owner, 2026-12-14):** earlier squad modules, off-the-shelf code, and plugged-in sources (registries, marketplaces, GitHub search) answer a plan's subsystem needs, then get refined. Needs its own design step; first prerequisite is a module name, contract and origin in `plan.json`. Concept and prerequisites: [../architecture/tool-box.md](../architecture/tool-box.md).

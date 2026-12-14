@@ -2,7 +2,7 @@
 // No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
@@ -63,21 +63,39 @@ function flags(profile, width, height) {
   return [...list, 'about:blank'];
 }
 
+// A fault of this machine, not of the code under test: the gate reads the prefix and spends no attempt on it.
+const infra = (what) => new Error('S0Q-INFRA: ' + what);
+
+// The browser's profile goes in the gate's scratch directory when there is one, so that nothing is left elsewhere if this process is killed.
+function newProfile() {
+  const root = process.env.S0Q_SCRATCH || tmpdir();
+  mkdirSync(root, { recursive: true });
+  return mkdtempSync(join(root, 's0q-browser-'));
+}
+
 /** Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`. */
 export async function openPage({ root = process.cwd(), path = '/', html, url, width = 1280, height = 800 } = {}) {
   const found = findChrome();
-  if (!found) throw new Error('no Chrome or Chromium found (SUB0SQUAD_CHROME names one)');
+  if (!found) throw infra('no Chrome or Chromium found (SUB0SQUAD_CHROME names one)');
   const pages = new Map();
   const server = await serve(root, pages);
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const profile = mkdtempSync(join(tmpdir(), 's0q-browser-'));
+  const profile = newProfile();
+  const clean = () => { try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+  const unstarted = (why) => { server.close(); clean(); return infra('Chrome did not start: ' + why); };
   // Talks over a pipe, not a port: Chrome ends by itself if this process is killed.
-  const chrome = spawn(found, flags(profile, width, height), { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  let chrome;
+  try { chrome = spawn(found, flags(profile, width, height), { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] }); }
+  catch (e) { throw unstarted(e.message); }
   const pending = new Map();
   const listeners = new Map();
   let id = 0, buffer = '', gone = null, session;
-  chrome.on('error', (e) => { gone = e.message; });
-  chrome.on('exit', () => { gone ??= 'Chrome exited'; for (const p of pending.values()) p.reject(new Error(gone)); pending.clear(); });
+  const lost = (why) => { gone ??= why; for (const p of pending.values()) p.reject(new Error(gone)); pending.clear(); };
+  chrome.on('error', (e) => lost(e.message));
+  chrome.on('exit', () => lost('Chrome exited'));
+  // A spawn that fails says so later, and may leave no pipes at all.
+  const failed = await new Promise((r) => { chrome.once('spawn', () => r(null)); chrome.once('error', (e) => r(e.message)); });
+  if (failed) throw unstarted(failed);
   chrome.stdio[3].on('error', () => {});
   chrome.stdio[4].setEncoding('utf8');
   chrome.stdio[4].on('data', (chunk) => {
@@ -98,7 +116,8 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   });
   const on = (method, fn) => listeners.set(method, [...(listeners.get(method) ?? []), fn]);
 
-  const { targetInfos } = await send('Target.getTargets', {}, undefined);
+  // The first word from the browser: none means it never came up.
+  const { targetInfos } = await send('Target.getTargets', {}, undefined).catch((e) => { chrome.kill('SIGKILL'); throw unstarted(e.message); });
   const targetId = targetInfos.find((t) => t.type === 'page')?.targetId ?? (await send('Target.createTarget', { url: 'about:blank' }, undefined)).targetId;
   ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true }, undefined));
 
@@ -250,7 +269,6 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     return false;
   }, ms);
 
-  const clean = () => { try { rmSync(profile, { recursive: true, force: true }); } catch {} };
   const atExit = () => { chrome.kill(); clean(); };
   process.on('exit', atExit);
   page.close = async () => {

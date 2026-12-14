@@ -1,0 +1,25 @@
+# Follow-up Session: verify and set up the kit core on Windows
+
+Status: open (2026-12-14). Backlog: [../core/backlog.md](../core/backlog.md).
+
+## Goal
+
+Make the kit core work on a native Windows machine. The owner keeps development hosts to their own platform: the
+[kit core](../architecture/kit-core.md) is built and proven on Linux, and Windows is set up and tested here. Fix what
+fails; do not add features.
+
+## Steps
+
+1. Set up per [AGENTS.md](../../AGENTS.md) and the Windows job of the full CI workflow (MinGW-w64 UCRT). Installing anything
+   needs the owner's yes. Build all targets and run the full test tier.
+2. Process teardown: a timed-out run ends its whole tree, a grandchild that holds the output pipe included.
+3. Browser: the helper finds Chrome or Edge, talks over its pipe, renders WebGL, and leaves no process or profile behind.
+4. Network guard and scratch directory behave as on Linux. Job-object teardown also works nested under the job shim, and a
+   killed caller does not leave its tree behind.
+5. Paths and files: embedded kit bytes match the repository (no CRLF), long paths, spaces in paths.
+6. Run the Windows job of the full CI workflow and record the result.
+
+## Done Means
+
+The full tier is green on a Windows machine and in the Windows CI job, or each remaining failure is a backlog item with
+its cause.

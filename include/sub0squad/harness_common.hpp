@@ -53,7 +53,7 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 
 /// Result of running a command: exit code (-1 if it did not exit), whether the timeout killed it, and its merged stdout and stderr (tail-limited).
 struct Cmd { int exitCode = -1; bool timedOut = false; std::string output; };
-/// Run `argv` in `cwd` with a wall-clock timeout.
+/// Run `argv` in `cwd` with a wall-clock timeout: runTree (kit_process.hpp), so the whole process tree ends with it.
 [[nodiscard]] Cmd run(const std::vector<std::string>& argv, const std::filesystem::path& cwd, int timeoutSec);
 
 /// A TAP report in brief: counts (-1 tests when none were found) and an excerpt of the first failures with expected and actual values.

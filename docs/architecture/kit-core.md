@@ -43,7 +43,8 @@ legacy (step 9 deletes the old path); `std::format`/`std::print`, Doxygen, `[[no
 
 1. **Kit names:** `web/app@1` (was `web-static`), `cpp/app@1` (was `cpp-cmake`), `py/app@1` (was `py-unittest`: it builds a package
    with a `-m` entry point, so `app`, not `library`), and the new `web/library@1`.
-2. **Old path deleted** in step 9, once the parity test is green on Linux and Windows CI.
+2. **Old path deleted** in step 9, once the parity test is green on Linux (owner, 2026-12-14: this host is Linux only; Windows
+   is verified in [its own session](../sessions/windows-verification.md)).
 3. **Tester rule:** the default is chosen by replay (section 7.4); until then the kits carry `share-70` (today's behaviour). The
    recommendation going in is `justified` (already built behind `SUB0SQUAD_TESTER_GATE=justified`).
 4. **Calculator content leaves the kits:** blueprints, mock references and the `2^3^2` smoke check move to fixtures (section 4.5).
@@ -254,16 +255,6 @@ cover the rest: `compileError`, `testFailure`, `interfaceGap`, `nearPass`, `stuc
 ### 3.4 `runner.hpp` (L3 harnesses)
 
 ```cpp
-/// The time left for a piece of work; split, never extended. Built from the job's wall time.
-class Deadline
-{
-public:
-    explicit Deadline(std::chrono::steady_clock::duration budget);
-    [[nodiscard]] std::chrono::milliseconds left() const;
-    [[nodiscard]] Deadline share(double fraction, std::chrono::milliseconds floor) const;  ///< a child budget, never more than left()
-    [[nodiscard]] bool expired() const;
-};
-
 /// A workspace a runner works in: the root, and the directory for its own temporary files (`<root>/.s0q/`, removed by kit_gate).
 struct Workspace { std::filesystem::path root, scratch; };
 
@@ -310,20 +301,38 @@ void registerBuiltinRunners();                              ///< node-test, ctes
 ### 3.5 `kit_process.hpp` (L3): the one way a runner starts a program
 
 ```cpp
-struct ProcResult { int exitCode = -1; bool timedOut = false; bool killed = false; std::string output; std::chrono::milliseconds took{}; std::string outputId; };
+/// The time left for a piece of work; split, never extended. Built from the job's wall time. Here, not in runner.hpp: runTree takes one.
+class Deadline
+{
+public:
+    explicit Deadline(std::chrono::steady_clock::duration budget);
+    [[nodiscard]] std::chrono::milliseconds left() const;
+    [[nodiscard]] Deadline share(double fraction, std::chrono::milliseconds floor) const;  ///< a child budget, never more than left()
+    [[nodiscard]] bool expired() const;
+};
 
-/// Run `argv` in `cwd` in a NEW process group (POSIX) or job object (Windows) so a timeout or a kill ends the whole tree. Never through a
-/// shell. `env` adds to the inherited environment. Output capped at 8 MiB (head and tail kept). The output body is stored in the gate's
-/// run store (today's `run()` side effect, kept) and its id returned.
+struct ProcResult { int exitCode = -1; bool timedOut = false, killed = false, leftovers = false, truncated = false;
+                    std::string output; std::chrono::milliseconds took{}; std::string outputId; };
+
+/// Run `argv` in `cwd` in a NEW process group (POSIX: session) or job object (Windows), never through a shell, and end the whole tree: at the
+/// deadline, and when the program has ended but something it started is still there. `env` adds to the inherited environment. Output capped at
+/// `maxOutput` (8 MiB; head and tail kept).
 [[nodiscard]] ProcResult runTree(std::span<const std::string> argv, const std::filesystem::path& cwd, const Deadline& deadline,
-                                 std::span<const std::pair<std::string, std::string>> env = {});
-/// Whether `tool` (a `needs` name) is on this host, and the program path to use. Cached per process. One table for doctor, preflight, first use and runners.
+                                 std::span<const std::pair<std::string, std::string>> env = {}, std::size_t maxOutput = kMaxProcOutput);
+/// While one lives, every runTree on this thread is recorded in the workflow's run store (today's `run()` side effect) and returns its `outputId`.
+class ScopedRunStore { public: ScopedRunStore(const std::filesystem::path& workflowDir, const std::string& itemId, int attempt, bool precheck); };
+/// Whether `tool` (a `needs` name) is on this host, and the program path to use. One table for doctor, preflight, first use and runners.
 [[nodiscard]] std::expected<std::filesystem::path, Diagnostic> hostTool(std::string_view tool);
 ```
 
-`runTree` is `sub0platform::runCaptured` with `newSession = true` and the deadline as timeout. `hostTool` holds the table that
-`first_use.cpp` keeps today and the `CXX` lookup of `harness_cpp.cpp`, and finds Chrome the way `browser.mjs` does
-(`SUB0SQUAD_CHROME`, then the standard paths on Linux, Windows and macOS).
+`runTree` is its own loop over `sub0platform::spawn` (`newSession = true`), not `runCaptured`: that one never ends what a program leaves
+running after it exits, waits out the whole timeout when such a process holds the output, keeps only the tail, and does not reach a
+descendant in a session of its own. `runTree` lists the descendants before it kills the group at a deadline; a leftover is killed 250 ms
+after its parent exits. Two limits, both Sub0Platform's: a descendant that takes its own session AND outlives a parent that exits by
+itself is found only by a subreaper (the gate job's shim); and the child, being in its own session, does not get the caller's Ctrl+C.
+`hostTool` holds the table `first_use.cpp` kept and the `CXX` lookup of `harness_cpp.cpp`, and finds Chrome the way `browser.mjs` does
+(`SUB0SQUAD_CHROME`, then the standard paths on Linux, Windows and macOS). It remembers only what it found (keyed on `PATH` and the
+override), so a tool installed meanwhile is seen.
 
 ### 3.6 `kit_gate.hpp` (L3): the one flow
 
@@ -629,8 +638,9 @@ fault (GW13's pause, when built, replaces the request); **provider** classes do 
   tests run in the Windows CI leg.
 - **Network guard:** the runner sets `NODE_OPTIONS=--import=<ws>/tests/helpers/net-guard.mjs` (inherited by every test process
   `node --test` starts). It wraps `net.Socket.prototype.connect`, `dns.lookup`, `dgram.Socket.prototype.send` and
-  `http2.connect` to refuse any host but `127.0.0.1`, `::1` and `localhost` with `S0Q-NET: <host> is outside this machine`; Chrome
-  keeps its dead-proxy flags. Python and C++ tests get no guard in this increment (stated in their `cannot`); the OS sandbox is
+  `http2.connect` (and the connect of a UDP socket, and `dns.promises.lookup`) to refuse any host but `127.0.0.1`, `::1` and `localhost`
+  with `S0Q-NET: <host> is outside this machine`; an address written out is still looked up, since that asks nobody and `listen` goes
+  through it. Chrome keeps its dead-proxy flags. Python and C++ tests get no guard in this increment (stated in their `cannot`); the OS sandbox is
   increment 3.
 - **Missing tools:** `hostTool` probes once per process; a missing tool is `toolMissing`. The browser helper throws
   `S0Q-INFRA: no Chrome or Chromium found ...` and `parseTap` marks such a test `infra` (row 3). Convention: a message that starts
@@ -744,8 +754,7 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
    table row "Three project harnesses", [../tooling/cli-card.md](../tooling/cli-card.md), [../tooling/cli-reference.md](../tooling/cli-reference.md),
    [tool-box.md](tool-box.md). Then add `registry/kits/web/library@1/` **with no C++ change** and a scripted fixture with a
    `web/app@1` root and a `web/library@1` node that runs end to end with zero model calls. Grep guards in `test_kit`: no
-   `"web-static"`, `"cpp-cmake"`, `"py-unittest"`, `findHarness`, `exitJson.find("\"code\":` in `src/`. Full tier green on Linux and
-   the Windows CI leg; then tag per the release rules.
+   `"web-static"`, `"cpp-cmake"`, `"py-unittest"`, `findHarness`, `exitJson.find("\"code\":` in `src/`. Full tier green on Linux; Windows follows in its own session. Do not tag without the owner asking.
 
 ## 14. Risks for the implementer
 
