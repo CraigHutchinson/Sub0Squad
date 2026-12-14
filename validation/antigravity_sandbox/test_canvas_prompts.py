@@ -92,6 +92,36 @@ class TestCanvasPrompts(unittest.TestCase):
         with self.assertRaises(ValueError):
             canvas_prompts.render_canvas_prompt("antigravity", "canvas", root, "w1", "fn", profile="prefold")
 
+    def test_first_pass_previews(self):
+        from unittest.mock import patch
+        import collection_064 as suite
+
+        def fold(root, files, targets, **kwargs):
+            self.assertTrue(all((root / name).is_file() for name in files))
+            return {"text": targets[0], "bytes": len(targets[0])}
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(canvas_prompts, "build_isolated_prefold", fold):
+            directory = Path(tmp) / "preview"
+            plans = suite.prepare(directory, Path("mock"), Path("mock"))
+            self.assertEqual(len(plans), 32)
+            for model in suite.MODELS:
+                cells = [p for p in plans if p["model"] == model]
+                self.assertEqual(len({p["pair"] for p in cells}), 16)
+                self.assertEqual(sum(len(p["workers"]) for p in cells), 50)
+            for cell in plans:
+                self.assertEqual(cell["repeat"], 1)
+                for task in cell["workers"]:
+                    path = directory / cell["preview"] / (task["worker"] + ".json")
+                    preview = json.loads(path.read_text())
+                    self.assertNotIn(tmp, json.dumps(preview["qwen"]))
+                    for arm in ("control", "canvas"):
+                        for prompt in (preview["codex"][arm], preview["qwen"][arm]["messages"][0]["content"]):
+                            self.assertIn(task["file"], prompt)
+                            self.assertIn(task["target"], prompt)
+                            self.assertIn(task["design"], prompt)
+                    if cell["profile"] == "targeted-text":
+                        self.assertIn(json.dumps([task["design"], task["file"]]), preview["codex"]["canvas"])
+
     def test_live_isolated_prefold_wildcard_and_doc_claim_filter(self) -> None:
         try:
             mcp_script, canvas_exe = canvas_prompts._discover_sub0canvas_paths()

@@ -52,6 +52,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/shootout/method.md](proving/shootout/method.md) | Shootout method: metric definitions, validity, versioning, frontier axes |
 | [proving/shootout/results/columns.md](proving/shootout/results/columns.md) | `arms.csv` column reference (generated) |
 | [proving/shootout/trend.md](proving/shootout/trend.md) | Shootout headline change per cell across versions (generated) |
+| [proving/shootout/overview/0.6.4.md](proving/shootout/overview/0.6.4.md) | Sub0Canvas 0.6.4 suite results (generated) |
 | [proving/shootout/overview/0.6.3.md](proving/shootout/overview/0.6.3.md) | Shootout overview of one Sub0Canvas version; `0.6.2.md` and `0.5.0.md` are the archived ones (generated) |
 | [proving/shootout/history/order-ledger.md](proving/shootout/history/order-ledger.md) | Every arm of the order-ledger scenario in date order; `history/report-pipeline.md` for report-pipeline (generated) |
 | [proving/shootout/failures-layers.md](proving/shootout/failures-layers.md) | Failure layers from the Antigravity iteration rounds |

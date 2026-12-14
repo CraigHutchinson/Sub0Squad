@@ -20,6 +20,8 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-13 | `codex-terra-server-default.control` | control |  | codex-cli / gpt-6.1-terra | single-file | `neutral-control` | 9 |  /  | 143,802 | 21,690 | 17,746 | pass | valid |
 | 2026-12-13 | `codex-terra-targeted.canvas` | canvas | 0.6.3 | codex-cli / gpt-6.1-terra | single-file | `targeted` | 9 |  / 0 | 129,261 | 13,933 | 15,288 | pass | valid |
 | 2026-12-13 | `codex-terra-targeted.control` | control |  | codex-cli / gpt-6.1-terra | single-file | `neutral-control` | 9 |  /  | 143,719 | 21,735 | 17,710 | pass | valid |
+| 2026-12-14 | `codex-luna-064-ledger-pilot.canvas` | canvas | 0.6.4 | codex-cli / gpt-6-luna | single-file | `targeted-text` | 11 | 6 / 0 | 151,737 | 36,921 | 15,096 | pass | valid |
+| 2026-12-14 | `codex-luna-064-ledger-pilot.control` | control |  | codex-cli / gpt-6-luna | single-file | `neutral-control` | 13 | 10 / 0 | 202,915 | 38,307 | 17,448 | pass | valid |
 | 2026-12-14 | `codex-terra-targeted-reference.canvas` | canvas | 0.6.3 | codex-cli / gpt-6.1-terra | single-file | `targeted` | 10 |  / 1 | 143,754 | 18,826 | 15,531 | pass | valid |
 | 2026-12-14 | `codex-terra-targeted-reference.control` | control |  | codex-cli / gpt-6.1-terra | single-file | `neutral-control` | 9 |  /  | 141,709 | 18,317 | 17,814 | pass | valid |
 | 2026-12-14 | `codex-terra-targeted-text.canvas` | canvas | 0.6.3 | codex-cli / gpt-6.1-terra | single-file | `targeted-text` | 9 |  / 0 | 127,447 | 13,399 | 15,009 | pass | valid |

@@ -186,6 +186,7 @@ def _codex_tool_clause(
     *,
     prefold_text: str | None,
     target_file: str,
+    design_file: str = "design.md",
 ) -> tuple[str, bool]:
     if arm == "control":
         return "Use ordinary file reading and editing tools.", False
@@ -220,8 +221,8 @@ def _codex_tool_clause(
         read_args = {
             **workspace_args,
             "actor": worker,
-            "files": ["design.md", target_file],
-            "open": [f"*#{target}"] if server_workspace else [f"design.md#{target}", f"{target_file}#{target}"],
+            "files": [design_file, target_file],
+            "open": [f"*#{target}"] if server_workspace else [f"{design_file}#{target}", f"{target_file}#{target}"],
             "level": "context",
             "isolated": True,
         }
@@ -389,7 +390,7 @@ def render_canvas_prompt(
         "claude": _claude_tool_clause,
         "squad": _squad_tool_clause,
     }
-    extra = {"design_file": design_file} if engine == "claude" else {}
+    extra = {"design_file": design_file} if engine in ("claude", "codex") else {}
     tool_clause, include_workspace = builders[engine](
         arm,
         root,

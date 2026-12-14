@@ -271,3 +271,44 @@ The prompt contained only an arithmetic task and response instructions.
 This verifies CLI connectivity and outcome parsing. The single call did not
 exercise MCP, a second vendor, the daemon, provider failover or run coverage.
 The approval is spent. Any additional hosted run needs separate approval.
+
+## 0.6.4 Luna readiness pilot and first pass
+
+One fresh single-file order-ledger pair requested `gpt-6-luna` at low effort
+with Codex CLI 0.177.4 and Canvas `6544b7c`. The model is recorded from the
+request. Both arms passed with matching manifests and complete usage.
+All six Canvas calls succeeded. Total input fell from 202,915 to 151,737
+tokens, uncached input from 38,307 to 36,921 and requests from 13 to 11.
+Output rose from 2,063 to 2,626 and arm time from 23.029 to 32.018 seconds.
+The [history](../history/order-ledger.md) treats this as a pilot because
+the comparison suite uses multi-file ledger.
+
+For the first pass, keep one fresh pair per profile and fixture on each
+model. The [Haiku suite](../overview/0.6.4.md) motivates these comparisons.
+
+- Spread helper scales 1, 4 and 16 show where context savings start.
+  At scale 4, shared versus spread isolates file layout. Neutral passed
+  12 of 12 helper oracles and targeted-text passed 4 of 12.
+- Ledger and report-pipeline cover opposite input deltas on staged Python.
+  Text-toolkit covers four workers with headings that omit function names.
+  Cart pricing checks JavaScript edits and had failures on both profiles.
+- Review correctness and tool attribution before token deltas. With one
+  observation per cell, treat deltas as directional. Investigate incomplete
+  traces first. Add two matched repeats only when a correctness disagreement
+  or an uncertain performance difference would change a decision.
+
+To prepare both first passes offline, set `SUB0CANVAS_EXE` to the built
+0.6.4 binary and `SUB0CANVAS_MCP` to the corresponding release server.
+From the Squad checkout run the following with a new output directory.
+
+```sh
+python3 validation/antigravity_sandbox/collection_064.py --out out/runs/first-pass-064
+```
+
+The plan contains 16 pairs and 100 worker prompts per model. Each pair
+has three or four workers per arm. Shared previews include local MCP
+fold probes. Those probes are diagnostic and are never injected into the
+neutral prompts. Qwen previews assume fixture-confined file and Canvas tools.
+A live Qwen adapter and separate authorization are still needed.
+The [calculator smoke limit](../../qwen-smoke.md) allows 12 attempts per UTC
+day, below even one request per worker for a full first pass.
