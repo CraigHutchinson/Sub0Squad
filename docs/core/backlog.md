@@ -34,9 +34,11 @@ Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), r
 3. **Terminal app harness:** drive a program through a pseudo-terminal; check screen contents, keys and exit.
 4. **Windowed app harness:** drive a native desktop app; check windows, input and pixels.
 
-These packages are called **kits**, and nest: each plan node names its own kit and may be planned by its own squad planner, so a library inside an application gets its own lighter workflow ([kits and parts](../architecture/tool-box.md#kits-and-parts)). Library, shared-library and module kits belong in the list above. Next: the kit core ([increment 1](../architecture/kits-and-parts.md)).
+These packages are called **kits**, and nest: each plan node names its own kit and may be planned by its own squad planner, so a library inside an application gets its own lighter workflow ([kits and parts](../architecture/tool-box.md#kits-and-parts)). Library, shared-library and module kits belong in the list above. In progress: the kit core ([increment 1](../architecture/kits-and-parts.md), [build design](../architecture/kit-core.md)).
 
 **In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.
+
+**Bug (2026-12-14, run 8):** with hosted command-line workers, every `llm-architect` job failed at once ("only http:// URLs are supported"), so division and re-architecture never ran; the architect needs the planner's completion profile.
 
 ## Vision: the tool box
 

@@ -1,0 +1,728 @@
+# Kit core: build design
+
+Status: approved increment 1 of [kits-and-parts.md](kits-and-parts.md) *(owner, 2026-12-14: "thorough, resilient, extensible, dry, fast,
+effective")*. Design by an Opus-class agent; to be built step by step from this document. Proposals marked **(provisional)** are taken
+under "Automate with best judgement" ([status.md](../core/status.md#5-standing-rules)); everything else is settled for the implementer.
+Backlog: [../core/backlog.md](../core/backlog.md).
+
+## 0. What is built
+
+One harness core: **kits** (data) chosen per plan node, run by a few built-in **runners** (code), through **one gate flow** whose
+judgement is a **pure function** of a recorded observation. The three harnesses of today (`web-static`, `cpp-cmake`, `py-unittest`)
+become three kits; a fourth, data-only kit proves that a kit needs no C++. The old path stays runnable beside the new one until the new
+one passes the same scripted suite, then it is deleted (step 9).
+
+Not built here: the planner choosing kits per node, cross-kit test checks, parts, terminal and window runners, trust, external sources
+(increments 2 and 3 of [kits-and-parts.md](kits-and-parts.md)). The types below leave room for each.
+
+## 1. Requirements (the owner's six words, made checkable)
+
+| Id | Requirement | Checked by |
+|---|---|---|
+| **T1** thorough | Every gate, precheck, self-check and integration of every kit goes through `kit_gate`; nothing else runs tests. | Step 9: no caller of the deleted functions remains; `layering` test |
+| T2 | Every harness decision the code makes today is either kept as a judge rule (with a golden) or deleted with a reason in this document. | `test_judge` goldens, section 7 |
+| **R1** resilient | A timeout ends the whole process tree, Chrome included, on Linux and Windows; no process survives a gate. | `test_kit_process` (grandchild and Chrome-like sleeper); shim `survivors` stays empty |
+| R2 | Time limits nest: job wall > gate budget > phase budget > per-test limit, every one derived from the one above; a timeout always yields a verdict naming what was slow. | `test_kit_gate` deadline cases |
+| R3 | No temporary file outside the attempt directory; a killed gate's leftovers are removed by the next gate of that item. | `test_kit_gate` leftovers; `test_kit_process` |
+| R4 | A missing tool (node, Chrome, cmake, ninja, compiler, python3) is an infrastructure fault: no attempt spent, a clear message, the workflow pauses per GW13. | `test_kit_gate` with an empty `PATH` |
+| R5 | A gate job killed from outside (no verdict written) is classed `harnessDefect`, never charged to the worker. | `test_workflow` case |
+| R6 | Test code cannot reach a non-loopback address by accident (Chrome and Node). Stated as a guard, not a sandbox. | `test_runner_node` network case |
+| **E1** extensible | A new data-only kit is a directory under `registry/kits/` (or the user's kits directory): no C++, no CMake edit. | Step 9 adds `web/library@1` with no source change |
+| E2 | A new runner is one source unit implementing `IRunner` plus one registration line. | Code review rule; `runner_*.cpp` |
+| E3 | Terminal and window kits fit without changing `kit_gate`, `judge` or the plan schema (a `pty` runner, `targets` values). | Section 3 types reviewed against them |
+| **D1** DRY | One TAP parser, one workspace builder, one process runner, one gate flow, one integration report writer, one host-tool table, one failure taxonomy (`FailureClass`). | Section 11 list; grep checks in step 9 |
+| **F1** fast | Web gate median ≤ 4 s for a developer and ≤ 3 s for a tester, worst case ≤ 15 s on run 8's suites (today 5.8 s, 3.3 s, 31.2 s). | `sub0squad kit replay --observe` timing table (step 8) |
+| F2 | No repeated work: a gate after a passing self-check on identical inputs reuses that observation; a C++ item configures CMake once. | `test_kit_gate` reuse case; step 8 timings |
+| **X1** effective | Every failing verdict carries at least one finding with file and line (or test name), expected and actual where the runner gives them, and one next step in plain words. | `test_judge`: no failing verdict without a finding |
+| X2 | Run 8's failure shapes produce exact, actionable text: "you wrote 1 test, write 3 separate `test()` calls"; a file that fails to load is a load error, not "1 test"; an infrastructure fault is never a test failure. | `test_judge` goldens from run 8 |
+
+Within the standing rules: one binary (ADR 2: runners are compiled in, never loaded); ADR 8 (a kit names a runner, never a command); no
+legacy (step 9 deletes the old path); `std::format`/`std::print`, Doxygen, `[[nodiscard]]`, `#pragma once`, `simdjson` out of headers.
+
+## 2. Decisions taken (provisional)
+
+1. **Kit names:** `web/app@1` (was `web-static`), `cpp/app@1` (was `cpp-cmake`), `py/app@1` (was `py-unittest`: it builds a package
+   with a `-m` entry point, so `app`, not `library`), and the new `web/library@1`.
+2. **Old path deleted** in step 9, once the parity test is green on Linux and Windows CI.
+3. **Tester rule:** the default is chosen by replay (section 7.4); until then the kits carry `share-70` (today's behaviour). The
+   recommendation going in is `justified` (already built behind `SUB0SQUAD_TESTER_GATE=justified`).
+4. **Calculator content leaves the kits:** blueprints, mock references and the `2^3^2` smoke check move to fixtures (section 4.5).
+5. **Kits are snapshotted into the workflow directory at submit**; gates read the snapshot, never the live catalogue.
+
+## 3. Types and signatures
+
+All new headers are in `include/sub0squad/`, sources in `src/`. Sketches show members and signatures; Doxygen on each in the code.
+
+### 3.1 `kit.hpp` (L2 domain)
+
+```cpp
+#pragma once
+/// @file kit.hpp
+/// A kit: how one kind of deliverable is scaffolded, checked and delivered, as DATA (`kit-1`). Code lives in runners (runner.hpp, L3).
+
+namespace sub0squad {
+
+/// `family/kind@version`, for example `web/app@1`. Parsed and printed in one place only.
+struct KitId
+{
+    std::string family, kind;
+    int version = 0;
+    [[nodiscard]] std::string str() const;                                   ///< "web/app@1"
+    [[nodiscard]] static std::expected<KitId, std::string> parse(std::string_view text);
+    auto operator<=>(const KitId&) const = default;
+};
+
+/// One file a kit supplies to every workspace (helpers, build files, the stub page). `role` says who may touch it.
+struct KitFile
+{
+    std::string path;            ///< workspace-relative, generic separators
+    std::string content;
+    enum class Role { instrument, stub } role = Role::instrument;   ///< instrument: never editable by an item; stub: the plan may replace it
+};
+
+/// What the judge needs per role; a rule set is named so a run records which one judged it.
+struct JudgeRules
+{
+    std::string testerRule = "share-70";     ///< "share-70" | "justified" | "one-fails" (section 7.3)
+    int defaultMinTests = 1;                 ///< used when an item gives none
+    int nearPassMinTests = 10;               ///< a near pass needs at least this many tests ...
+    int nearPassMaxFailPercent = 15;         ///< ... and at most this share failing
+    int sameFailuresMinTests = 5;            ///< "the same tests fail again": the tests are suspect ...
+    int sameFailuresMaxFailPercent = 40;
+    bool countSubtests = true;               ///< leaf tests count toward the minimum (a parent with 3 subtests is 3)
+    [[nodiscard]] std::string id() const;    ///< stable text of every field, recorded in the verdict
+};
+
+/// The manifest (`kit.json`) and its files.
+struct KitManifest
+{
+    KitId id;
+    std::string description;
+    std::string runner;                       ///< a registered runner id ("node-test", "ctest", "unittest")
+    std::vector<std::string> targets;         ///< where its output runs: "browser", "node", "native", "python"; later "terminal", "desktop"
+    std::vector<std::string> children;        ///< kit ids (any version: "web/library") a node of this kit may contain
+    std::vector<std::string> needs;           ///< host tools: "node", "chrome", "cmake", "ninja", "cxx", "python3"
+    std::vector<std::string> cannot;          ///< known limits, shown to the planner (no network, no third-party packages, ...)
+    std::string testSuffix;                   ///< "tests/x<testSuffix>" tests "src/x.<ext>"
+    std::string sourceGlob;                   ///< files a developer item may own: "src/**.js" ...
+    std::string deliverableStyle, brief, facts, ownScaffoldBrief;
+    bool divideBySections = false;
+    std::vector<std::string> requestWords;    ///< detection hints for triage (replaces claimsTask)
+    JudgeRules judge;
+    std::vector<KitFile> files;               ///< loaded from the kit directory, sorted by path
+    std::string contentHash;                  ///< sub0canvas::contentId over kit.json and every file, in path order
+
+    [[nodiscard]] const KitFile* file(std::string_view path) const;
+    [[nodiscard]] std::vector<std::string> instrumentPaths() const;
+};
+
+/// Parse `kit.json` text plus the files beside it. Refuses unknown fields, a missing runner name, duplicate paths, absolute or `..` paths.
+[[nodiscard]] std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files);
+/// Write a kit directory (manifest and files) and read one back: the snapshot taken at submit, and user kits.
+[[nodiscard]] std::expected<void, std::string> writeKitDir(const KitManifest& kit, const std::filesystem::path& dir);
+[[nodiscard]] std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& dir);
+
+/// Every kit that can be named: the built-ins (embedded at build) then `<userDir>/<family>/<kind>@<n>/`. A user kit may not shadow a built-in id.
+class KitCatalogue
+{
+public:
+    [[nodiscard]] static std::expected<KitCatalogue, std::string> load(const std::filesystem::path& userDir);
+    [[nodiscard]] const KitManifest* find(const KitId& id) const;
+    [[nodiscard]] const KitManifest* find(std::string_view text) const;   ///< "web/app@1"
+    [[nodiscard]] std::span<const KitManifest> all() const;
+private:
+    std::vector<KitManifest> kits_;
+};
+
+/// The built-in catalogue, embedded at build time (kit_builtin.cpp, generated). Loaded once; immutable.
+[[nodiscard]] const KitCatalogue& builtinKits();
+
+}  // namespace sub0squad
+```
+
+### 3.2 `test_report.hpp` (L2 domain): one parser for every runner
+
+```cpp
+/// How one test ended.
+enum class TestOutcome { passed, failed, skipped, todo };
+
+/// One test as the runner reported it, leaf or parent.
+struct TestResult
+{
+    std::string name, parent;                  ///< parent: "" for a top-level test
+    TestOutcome outcome = TestOutcome::passed;
+    std::string message, expected, actual;     ///< the assertion's own text and values, clipped to 300 / 120 characters
+    std::string file;                          ///< workspace-relative, from the runner's location
+    int line = 0;
+    std::chrono::milliseconds took{};
+    bool infra = false;                        ///< the failure message starts with "S0Q-INFRA:" (a helper's infrastructure fault)
+};
+
+/// What one run of a runner saw. Plain data: written to and read from `observation.json`, so a judgement can be replayed.
+struct RunReport
+{
+    std::vector<TestResult> tests;             ///< every test, leaves and parents, in report order
+    std::vector<Diagnostic> loadErrors;        ///< a test file that failed before any test ran (import, syntax, top-level throw)
+    std::vector<Diagnostic> buildErrors;       ///< a build that failed (C++), with located diagnostics
+    std::optional<Diagnostic> infra;           ///< the run could not happen (tool missing, browser failed to start)
+    bool timedOut = false;
+    std::string slowest;                       ///< the test running when time ran out, if known
+    std::string rawId;                         ///< content id of the raw output in the run store's bodies
+    std::chrono::milliseconds took{};
+
+    [[nodiscard]] int leafCount() const;
+    [[nodiscard]] int leafFailed() const;
+    [[nodiscard]] std::vector<const TestResult*> leaves() const;
+};
+
+/// Parse TAP 13/14 as written by `node --test --test-reporter=tap`, the C++ kit's `tests/helpers/main.cpp` and the Python kit's
+/// `tests/helpers/tap.py`: nesting by indentation, YAML diagnostic blocks (`error`, `expected`, `actual`, `location`, `duration_ms`).
+/// A file-level failure with no subtests and a load-time error message becomes a `loadErrors` entry, not a test.
+[[nodiscard]] RunReport parseTap(std::string_view output);
+[[nodiscard]] std::string toJson(const RunReport&);
+[[nodiscard]] std::expected<RunReport, std::string> runReportFromJson(std::string_view);
+```
+
+`Diagnostic` lives in `verdict.hpp` (3.3); both headers are L2.
+
+### 3.3 `verdict.hpp` (L2 domain): the pure judgement
+
+```cpp
+/// One located finding a worker can act on.
+struct Diagnostic
+{
+    FailureClass cls = FailureClass::testFailure;
+    std::string file;  int line = 0, column = 0;
+    std::string test;                          ///< the test's name, when the finding is a test
+    std::string message, expected, actual;
+    std::string hint;                          ///< one next step in plain words
+};
+
+enum class Role { developer, tester, coordinator };
+
+/// What the judge reads. Built by kit_gate from files; built by `kit replay` from recorded runs.
+struct GateObservation
+{
+    Role role = Role::developer;
+    int minTests = 1;
+    std::vector<Diagnostic> scope;             ///< allowlist and missing-file findings (scopeViolation, formatError)
+    std::vector<Diagnostic> precheck;          ///< compileError findings from the runner's precheck
+    std::optional<RunReport> run;              ///< absent when scope or precheck failed
+    std::vector<std::string> testSources;      ///< the tester's test files' text (the "passes on stub:" comments)
+    std::vector<std::string> unacceptedSections; ///< fork sections still stubbed (today's exit 8)
+    struct Previous { std::vector<std::string> failingTests; bool sameFiles = false; };
+    std::optional<Previous> previous;          ///< the attempt before, for "same failures" and "stuck near pass"
+    std::vector<std::string> importedNames;    ///< names the tests import, for interface findings
+};
+
+enum class Outcome { pass, fail, infra };
+
+/// The judge's answer. Serialized as `verdict.json` (`verdict-1`).
+struct Verdict
+{
+    Outcome outcome = Outcome::fail;
+    FailureClass cls = FailureClass::testFailure;  ///< meaningless when outcome == pass
+    int tests = 0, failed = 0;                 ///< leaf counts
+    std::vector<Diagnostic> findings;          ///< first cause first; at most 12 in forWorker, all in the file
+    std::string forWorker;                     ///< the text `gate.txt` carries: findings, then one next step
+    std::string rules;                         ///< JudgeRules::id() that judged it
+};
+
+/// Pure: no clock, no file, no environment. The same observation and rules give the same verdict on every machine.
+[[nodiscard]] Verdict judge(const GateObservation& seen, const JudgeRules& rules);
+[[nodiscard]] std::string toJson(const Verdict&);
+[[nodiscard]] std::expected<Verdict, std::string> verdictFromJson(std::string_view);
+```
+
+`FailureClass` ([failure_class.hpp](../../include/sub0squad/failure_class.hpp)) gains three classes: `sameFailures` (today's exit 5, task),
+`toolMissing` (harness category: no attempt spent), `gateLost` (harness category: the gate ended without a verdict). Existing classes
+cover the rest: `compileError`, `testFailure`, `interfaceGap`, `nearPass`, `stuckNearPass`, `scopeViolation`, `formatError`,
+`unacceptedSection`, `harnessDefect`, `workspaceCorrupt`.
+
+### 3.4 `runner.hpp` (L3 harnesses)
+
+```cpp
+/// The time left for a piece of work; split, never extended. Built from the job's wall time.
+class Deadline
+{
+public:
+    explicit Deadline(std::chrono::steady_clock::duration budget);
+    [[nodiscard]] std::chrono::milliseconds left() const;
+    [[nodiscard]] Deadline share(double fraction, std::chrono::milliseconds floor) const;  ///< a child budget, never more than left()
+    [[nodiscard]] bool expired() const;
+};
+
+/// A workspace a runner works in: the root, and the directory for its own temporary files (`<root>/.s0q/`, removed by kit_gate).
+struct Workspace { std::filesystem::path root, scratch; };
+
+struct RunRequest
+{
+    const KitManifest* kit = nullptr;
+    Workspace ws;
+    std::vector<std::string> tests;            ///< workspace-relative test files
+    Deadline deadline;
+    std::chrono::milliseconds perTest{30'000};
+    bool network = false;                      ///< false: the network guard is installed
+};
+
+/// What integration produced: the entries of `deliverables.json` and the lines of the report that are the kit's own.
+struct Delivery
+{
+    bool ok = false;
+    std::vector<Diagnostic> problems;
+    std::vector<DeliverableEntry> items;       ///< id, kind, title, path, open, run (today's deliverables-1 objects)
+    std::string verification, runIt;           ///< report sections, markdown
+};
+
+/// One kind of check. Built in; registered by the composition root. Stateless: every input is in the request.
+class IRunner
+{
+public:
+    virtual ~IRunner() = default;
+    [[nodiscard]] virtual std::string_view id() const = 0;
+    /// Host tools this runner needs for `kit`, each probed once per process (cached): toolMissing findings, empty when all are there.
+    [[nodiscard]] virtual std::vector<Diagnostic> probe(const KitManifest& kit) const = 0;
+    /// The cheapest check of `files` (parse, compile one unit). `partial`: a file still written in sections (unused-code warnings off).
+    [[nodiscard]] virtual std::vector<Diagnostic> precheck(const RunRequest& req, std::span<const std::string> files, bool partial) const = 0;
+    /// Build what the tests need and run them.
+    [[nodiscard]] virtual RunReport run(const RunRequest& req) const = 0;
+    /// Integration: every test over the merged project, then the kit's delivery checks (web: one-file page, served check).
+    [[nodiscard]] virtual Delivery deliver(const RunRequest& req) const = 0;
+};
+
+void registerRunner(std::unique_ptr<IRunner> runner);       ///< start-up only, before threads
+[[nodiscard]] const IRunner* findRunner(std::string_view id);
+void registerBuiltinRunners();                              ///< node-test, ctest, unittest; replaces registerBuiltinHarnesses()
+```
+
+### 3.5 `kit_process.hpp` (L3): the one way a runner starts a program
+
+```cpp
+struct ProcResult { int exitCode = -1; bool timedOut = false; bool killed = false; std::string output; std::chrono::milliseconds took{}; std::string outputId; };
+
+/// Run `argv` in `cwd` in a NEW process group (POSIX) or job object (Windows) so a timeout or a kill ends the whole tree. Never through a
+/// shell. `env` adds to the inherited environment. Output capped at 8 MiB (head and tail kept). The output body is stored in the gate's
+/// run store (today's `run()` side effect, kept) and its id returned.
+[[nodiscard]] ProcResult runTree(std::span<const std::string> argv, const std::filesystem::path& cwd, const Deadline& deadline,
+                                 std::span<const std::pair<std::string, std::string>> env = {});
+/// Whether `tool` (a `needs` name) is on this host, and the program path to use. Cached per process. One table for doctor, preflight, first use and runners.
+[[nodiscard]] std::expected<std::filesystem::path, Diagnostic> hostTool(std::string_view tool);
+```
+
+`runTree` is `sub0platform::runCaptured` with `newSession = true` and the deadline as timeout. `hostTool` holds the table that
+`first_use.cpp` keeps today and the `CXX` lookup of `harness_cpp.cpp`, and finds Chrome the way `browser.mjs` does
+(`SUB0SQUAD_CHROME`, then the standard paths on Linux, Windows and macOS).
+
+### 3.6 `kit_gate.hpp` (L3): the one flow
+
+```cpp
+struct GateRequest
+{
+    std::filesystem::path workflowDir;
+    std::string itemId;
+    int attempt = 1;
+    bool publish = true;                       ///< false: an agent's self-check or the optimiser (no accepted/, no result.json)
+    std::optional<std::filesystem::path> candidateDir;   ///< precheck only: files not yet the attempt's output
+    bool partial = false;
+    std::chrono::milliseconds budget{110'000}; ///< what the caller can wait; the job passes its wall minus 10 s
+};
+
+struct GateOutcome { Verdict verdict; std::filesystem::path verdictFile; };
+
+[[nodiscard]] GateOutcome runGate(const GateRequest& req);                       ///< the gate, in process (agents) or as the `kit-gate` job
+[[nodiscard]] std::vector<Diagnostic> runPrecheck(const GateRequest& req);       ///< the canvas commit check (candidateDir)
+[[nodiscard]] int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::milliseconds budget);  ///< the `kit:integrate` stage
+/// The workspace every attempt of `itemId` starts from: kit stubs and instruments, the plan's scaffold, given tests, accepted dependencies.
+/// Replaces `writeScaffold` and `startingFiles`.
+[[nodiscard]] std::map<std::string, std::string> startingFiles(const KitManifest& kit, const Plan& plan, const std::string& itemId);
+void buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir, const Workspace& ws);
+/// The kit an item is judged by: its own `kit`, else the plan's root kit, from the workflow's snapshot (`<workflow>/kits/`).
+[[nodiscard]] std::expected<KitManifest, std::string> kitOfItem(const std::filesystem::path& workflowDir, const Plan& plan, const std::string& itemId);
+```
+
+CLI verbs (in `sub0squad.cpp`, documented in [../tooling/cli-reference.md](../tooling/cli-reference.md) and the card, which `test_cli_docs`
+holds in step): `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--budget-ms B]`, `kit-integrate --workflow-dir D
+[--budget-ms B]`, `kit list`, `kit show <id>`, `kit replay <dir>... [--rules R] [--observe] [--json]`.
+
+## 4. Kit manifest (`kit-1`) and the built-in kits
+
+### 4.1 Layout
+
+```
+registry/kits/<family>/<kind>@<n>/kit.json        the manifest
+registry/kits/<family>/<kind>@<n>/files/<path>     every KitFile, at its workspace path
+registry/kits/<family>/<kind>@<n>/roles.json       {"stub": ["index.html", ...]}  (absent: every file is an instrument)
+```
+
+Long text fields (`brief`, `facts`, `ownScaffoldBrief`) may be given as `"@file:brief.md"`, read from the kit directory; this keeps the
+manifest small and the prose editable. The same layout serves the user's kits directory (`<state>/kits/`) and the snapshot
+(`<workflow>/kits/`).
+
+### 4.2 `web/app@1`
+
+```json
+{
+  "schema": "kit-1",
+  "id": "web/app@1",
+  "description": "A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome.",
+  "runner": "node-test",
+  "targets": ["browser"],
+  "children": ["web/library"],
+  "needs": ["node", "chrome"],
+  "cannot": ["reach the internet", "use third-party packages", "run a server-side component"],
+  "testSuffix": ".test.mjs",
+  "sourceGlob": "**/*.{js,mjs,html,css}",
+  "deliverableStyle": "plain ES module, no dependencies",
+  "brief": "@file:brief.md",
+  "facts": "@file:facts.md",
+  "divideBySections": false,
+  "requestWords": ["html", "css", "javascript", "browser", "web page", "web app", "canvas", "webgl"],
+  "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+}
+```
+
+Files: `package.json`, `serve.mjs`, `tests/helpers/dom-stub.mjs`, `tests/helpers/browser.mjs`, `tests/helpers/net-guard.mjs` (new,
+section 9), `index.html` (role `stub`). Their text is today's `kPackage`, `kServe`, `kDomStub`, `kWebBrowserHelper`, `kStubIndex`
+byte for byte (step 2), then changed only as sections 9 and 10 say. `brief.md` and `facts.md` are today's `webHarnessBrief()` and
+`webHarnessFacts()` with "Project type `web-static`" renamed and the gate rules generated from `judge` (section 7.2), not written twice.
+
+### 4.3 `cpp/app@1`
+
+```json
+{
+  "schema": "kit-1",
+  "id": "cpp/app@1",
+  "description": "A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.",
+  "runner": "ctest",
+  "targets": ["native"],
+  "children": [],
+  "needs": ["cmake", "ninja", "cxx"],
+  "cannot": ["use third-party libraries", "reach the internet"],
+  "testSuffix": ".test.cpp",
+  "sourceGlob": "{src,include}/**.{cpp,hpp,h}",
+  "deliverableStyle": "C++20, standard library only, no warnings",
+  "brief": "@file:brief.md", "facts": "@file:facts.md", "ownScaffoldBrief": "@file:own-scaffold.md",
+  "divideBySections": true,
+  "requestWords": ["c++", "cpp", "cmake", "native", "command line", "console"],
+  "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+}
+```
+
+Files: `CMakeLists.txt`, `tests/helpers/check.hpp`, `tests/helpers/main.cpp`, `tests/helpers/app.hpp` (instruments). The
+calculator-specific `include/calc/calc.hpp`, `src/calc.cpp` and `src/main.cpp` stubs leave the kit (section 4.5). `CMakeLists.txt`
+loses the name `calc`: the library target becomes `project_lib`, the program `app`, the define `APP_PATH` (was `CALC_CLI_PATH`);
+`app.hpp` reads `APP_PATH`. The runner learns the program's name from the build (`app` or `app.exe`), never from a constant.
+
+### 4.4 `py/app@1` and `web/library@1`
+
+`py/app@1`: runner `unittest`, targets `["python"]`, needs `["python3"]`, test suffix `_test.py`, files `tests/helpers/tap.py` and
+`tests/helpers/cli.py` (instruments; `cli.py` runs `python -m <package>` with the package read from the plan's scaffold, not `calc`);
+the `calc/` stubs leave the kit. `web/library@1` (step 9, data only): runner `node-test`, targets `["node", "browser"]`, needs
+`["node"]`, files `package.json` and `tests/helpers/dom-stub.mjs` only, no page, no browser helper; facts say a library is tested in
+Node and must not touch `document` at import time.
+
+### 4.5 Fixtures leave the kits
+
+Blueprints (`calculator-web`, `calculator-cpp`, `calculator-py`, `sci-calc-cpp`), mock files (`webMockFile`, `cppMockFile`,
+`pyMockFile`), mock bug targets and the calculator smoke checks are **fixtures**: `registry/fixtures/<name>/` (plan, reference files,
+buggy edits, a given acceptance test that holds the old `2^3^2` and `--screen` checks), embedded with the kits by the same CMake step,
+read by a small L3 unit `fixtures` (`findFixture(name)`, `fixtureForTask(text)`), used by `mock_worker`, `scenario`, `blocks`,
+`replay` and the README mock path. Kits stay generic, as [project.md](../core/project.md) asks.
+
+### 4.6 Embedding
+
+`cmake/EmbedTree.cmake` (new, beside [EmbedText.cmake](../../cmake/EmbedText.cmake), same raw-string delimiter check) globs
+`registry/kits/**` and `registry/fixtures/**` with `CONFIGURE_DEPENDS` and writes `kit_builtin.cpp` defining
+`std::span<const EmbeddedFile> embeddedRegistryFiles()` (`{path, content}` sorted). It is added to the domain library with
+`target_sources`. `builtinKits()` parses it once. `test_kit` holds the embedded bytes equal to the files on disk (as `test_process`
+does for processes).
+
+## 5. A kit per node in the plan (`plan-3`)
+
+```json
+{"schema": "plan-3", "task": "...", "kit": "web/app@1", "project": "browser-os",
+ "items": [
+   {"id": "test-physics", "persona": "tester", "kit": "web/library@1", "files": ["tests/physics.test.mjs"], "...": "..."},
+   {"id": "dev-physics", "persona": "developer", "kit": "web/library@1", "files": ["src/physics.js"], "deps": ["test-physics"]},
+   {"id": "dev-page", "persona": "developer", "files": ["index.html", "src/main.js"], "deps": ["dev-physics"]}
+ ],
+ "limitations": [{"need": "...", "missing": "...", "proposal": "...", "blocking": false, "kit": "web/app@1", "wants": ""}]}
+```
+
+- `Plan::kit` (root) replaces `Plan::harness`; `WorkItem::kit` is empty for "the root kit". `PlanLimitation` gains `kit` and `wants`.
+- `GateSpec::kind` is removed: the kit says how a gate runs; `GateSpec::mustFailOnStub` becomes the role (a tester is judged as one).
+- `Plan::validate(const KitCatalogue&)`: every kit installed; an item's kit is the root or listed in the root's `children`; one file is
+  owned by items of one kit; test files end in their kit's `testSuffix`; a plan scaffold file never shadows a kit instrument.
+- `Plan::amended`: a fragment inherits the parent item's kit unless it names one the parent kit allows.
+- While both paths exist, `Plan::fromJson` accepts `plan-2` and maps `harness` to the kit (`web-static` → `web/app@1`, ...): the
+  only conversion, in one function `kitForLegacyHarness`, deleted in step 9.
+- At submit the daemon writes every kit the plan uses to `<workflow>/kits/` (`writeKitDir`) and records `{id, contentHash}` in the
+  workflow spec; the plan's kits are checked again when the plan is accepted after planning. A gate reads only the snapshot.
+
+## 6. The gate flow
+
+`runGate` (identical for the job and for in-process self-checks; only `publish` and `budget` differ):
+
+1. **Load:** `plan.json`, the item, `kitOfItem`, the runner. A failure here is `workspaceCorrupt` (harness category).
+2. **Sweep:** remove `attempt-N/ws/` of this attempt and any `.s0q/` left in this item's earlier attempts (R3).
+3. **Scope:** allowlist and missing or empty files, as today, as `scopeViolation` / `formatError` findings. Stop if any.
+4. **Workspace:** `buildWorkspace` into `attempt-N/ws/` (kit instruments and stubs, plan scaffold, given tests, accepted outputs of the
+   dependency closure, then the attempt's output). Scratch is `ws/.s0q/`.
+5. **Probe:** `runner.probe(kit)`; any finding → verdict `infra` / `toolMissing`; stop.
+6. **Reuse (F2):** key = hash of (kit `contentHash`, `JudgeRules::id()`, the workspace tree's content ids, test list, runner id). If
+   `items/<id>/observations/<key>.json` exists, read it and skip 7 and 8.
+7. **Precheck:** `runner.precheck` over the attempt's files (partial for a fork still writing sections).
+8. **Run:** `runner.run`; write `attempt-N/observation.json` (the `GateObservation` minus judgement) and the reuse copy.
+9. **Judge:** `judge(observation, kit.judge)`; write `attempt-N/verdict.json`, `attempt-N/gate.txt` (= `forWorker`), and, for a failing
+   developer, `failures.txt` (every finding). Mends: for a `compileError` first finding of a developer item, the existing mends table
+   is matched against it (`mends.hpp` unchanged; the C++-only "requires" checks read `contract.hpp` as today).
+10. **Publish** (when `publish`): on pass, `accepted/` and `accepted.json` as today (revision and provenance unchanged) plus the kit id
+    and hash; always, `result.json` in the job's run directory: `{"verdict": {"outcome", "class", "tests", "failed"}, "mend": ...}`.
+11. **Clean:** remove `ws/.s0q/` (always, also on exceptions, by a scope guard); kill nothing (runTree already did).
+
+The job exits 0 on pass, 1 otherwise. **The workflow reads `class` from the job's result, never an exit code**: `workflow.cpp` lines
+that search `exitJson` for `"code":3`, `5`, `6`, `7`, `8` are replaced by one `verdictOf(job)`; a gate job with no `result.json` is
+`gateLost` (R5); `replay.cpp` reads `verdict.json`.
+
+`runPrecheck`: steps 1, 4 (into `attempt-N/ws-pre/`, candidate files last), 7; returns findings; nothing written but the scratch,
+which is removed.
+
+`runIntegrate`: merge every accepted output over the root kit's files into `<workflow>/project/` (one function, today copied three
+times), `runner.deliver` with all test files, then one `writeReport(plan, delivery, workflowDir)` for `report.md` and
+`deliverables.json` (provenance, quality scan and "Why this split" as today). `web.drive` stays report-only and is switched by the
+process stage's arguments (`--drive 1`), not by `SUB0SQUAD_WEB_DRIVE`.
+
+Process files: the stage tool `harness:integrate` becomes `kit:integrate` in all six `registry/processes/*.json` and in
+`stageTools()`, in step 9.
+
+## 7. The judgement
+
+### 7.1 Order (first cause first; the first that applies decides the class)
+
+| # | Condition | Class | `forWorker` says |
+|---|---|---|---|
+| 1 | `scope` findings | `scopeViolation` / `formatError` | which file is outside the allowlist or missing |
+| 2 | `unacceptedSections` | `unacceptedSection` | "FIRST CAUSE: never accepted: ..." (today's text) |
+| 3 | `run.infra`, or any test with `infra` | outcome `infra`, `toolMissing` / `harnessDefect` | the tool and how to provide it; the worker is not blamed |
+| 4 | `precheck` findings | `compileError` (or `interfaceGap` when a missing name) | file:line and the compiler's words; "fix the syntax first" |
+| 5 | `run.buildErrors` | `compileError` / `interfaceGap` | located errors; for an interface gap, the names the tests import |
+| 6 | `run.loadErrors` | `formatError` (tester) / `interfaceGap` (developer, missing export) | "tests/x.test.mjs failed while loading: <error>"; never counted as a test |
+| 7 | `run.timedOut` | `testFailure` | "time ran out in <slowest>: look for a loop or a wait that never ends" |
+| 8 | leaves < `minTests` | `formatError` (tester) / `testFailure` (developer) | "N tests ran, M are required: write M separate `test()` calls; you wrote: <names>" |
+| 9 | tester rule fails (7.3) | `testFailure` | the passing-on-stub tests by name, the rule, and the CONCERN option (today's text) |
+| 10 | developer leaves failed, same failing set as previous, files differ, counts within `sameFailures*` | `sameFailures` | failures, "the same tests fail again: they may be wrong" |
+| 11 | developer, files same as previous, near-pass counts | `stuckNearPass` | failures |
+| 12 | developer, near-pass counts | `nearPass` | failures |
+| 13 | developer, any failure | `testFailure` (or `interfaceGap` by the existing `interfaceGap` text test) | up to 6 failures with expected, actual, file:line |
+| 14 | otherwise | pass | "GATE PASS: <item> attempt N (T tests, F failing against stubs where expected)" |
+
+Coordinators (today's `integrator` persona) follow rows 3 to 13 as developers do, with no scope check. The ratchet (`--ratchet 1`,
+`suite.txt`) stays in `kit_gate` after a pass, as a check of files, not of the judge.
+
+### 7.2 Facts generated from the rules
+
+The worker-facing gate rules (the "Tester gate: ..." and "Developer gate: ..." lines of `facts`) are rendered from `JudgeRules` by
+`describeRules(rules)` in `verdict.cpp`, so the card and the judge cannot disagree.
+
+### 7.3 Tester rules
+
+| Rule | Accepts a tester's suite when |
+|---|---|
+| `share-70` | at least 70 % of leaves fail on the stub (today) |
+| `justified` | at least half fail, and every leaf that passes on the stub has a `passes on stub: <reason>` comment on the line above it (today's switch) |
+| `one-fails` | at least one leaf fails; passing leaves are listed as a warning in `gate.txt`, never a refusal |
+
+All rules first require rows 6 and 8 (loads, enough leaves). The environment variable `SUB0SQUAD_TESTER_GATE` is deleted in step 8;
+the rule is the kit's, recorded in every verdict.
+
+### 7.4 Replay and the rule decision
+
+`sub0squad kit replay <workflow-dir>...` walks `items/*/attempt-*` and, per attempt:
+
+- **Recorded mode (pure, default):** builds the `GateObservation` from what was kept: the `node --test` / test-program output bodies
+  in `store/.bodies/` named by the `gate-<item>-a<n>` segments (`test` layer, `gate-cmd` items), the item from `plan.json`, the test
+  files from `attempt-N/ws/tests/`, the previous attempt's `gate.txt` and `out/`. Then `judge` under each rule set given by `--rules`.
+- **Observe mode (`--observe`):** for runs without bodies, re-runs the runner on the kept `attempt-N/ws/` (needs the tools; writes only
+  under `<scratch>/replay/`), then judges. Also records wall times (F1).
+- **Output:** one row per attempt: item, role, attempt, old verdict (from `gate.txt` and the job's exit code), new verdict per rule,
+  and downstream facts: was a developer later accepted against this exact suite; was the suite revised after a dispute.
+
+Corpus on this host (2026-12-14): `out/runs/browser-os-qwen-8` (34 gate segments with bodies), `out/runs/browser-os-qwen-9` (3 so far),
+and about 220 kept attempts without bodies for observe mode (`out/run-v5`, `out/run-ornith1` web; `out/run-v7`, `out/run-v8` C++;
+`out/run-v9` to `out/run-v12`; `out/campaign`, `out/e2e`). The 2026-12-03 run's records are not on this host.
+
+**Decision rule (provisional):** pick the rule that (a) refuses every suite that passes entirely on the stub, and (b) refuses the
+fewest suites that a developer was later accepted against without revision. Ties go to the stricter rule. Record the table in
+[../proving/experiments.md](../proving/experiments.md) and the choice in [decisions.md](../core/decisions.md); set it in every kit's
+`judge.testerRule`; this closes [tester-gate.md](../sessions/tester-gate.md).
+
+`test_judge` carries a small slice of this corpus as fixtures (`tests/data/gate-replay/`: run 8's `test-wallpaper` a1, `test-gta-game`
+a1, `dev-gta-game` a2, `dev-utility-apps` a1, plus synthetic cases for every row of 7.1) with expected verdicts.
+
+## 8. Verdict file and fault classes
+
+```json
+{"schema": "verdict-1", "item": "dev-gta-game", "attempt": 2, "kit": "web/app@1", "kitHash": "…", "rules": "share-70;min=1;np=10/15;sf=5/40;sub=1",
+ "role": "developer", "outcome": "fail", "class": "test_failure", "category": "task", "burnsAttempt": true,
+ "tests": 7, "failed": 1,
+ "findings": [{"class": "test_failure", "test": "loads without errors and renders a 3D city scene", "file": "tests/gta-game.test.mjs", "line": 32,
+               "message": "Canvas should render non-blank 3D scene", "expected": "0", "actual": "139", "hint": "..."}],
+ "observation": "attempt-2/observation.json", "rawId": "…", "durationMs": {"prepare": 120, "precheck": 300, "run": 5200, "judge": 1}}
+```
+
+Who is at fault is `FailureCategory` of the class (existing `failureCategory()`): **task** (the worker's: compile, test, interface,
+near pass, scope, format, same failures, unaccepted section) spends an attempt; **harness** (`toolMissing`, `gateLost`,
+`harnessDefect`, `workspaceCorrupt`) never does: the workflow retries the gate once, then raises a blocking inbox request naming the
+fault (GW13's pause, when built, replaces the request); **provider** classes do not arise in a gate.
+
+## 9. Resilience, concretely
+
+- **Nested time:** gate job wall `W` (process `leaf.wallSeconds.gate`, 120 s) → `GateRequest::budget = W − 10 s` (passed as
+  `--budget-ms`) → probe and prepare ≤ 10 % → precheck ≤ 20 % → run = the rest → per-test limit `min(30 s, run / 2)` given to the
+  runner (`node --test --test-timeout`, the C++ runner's per-executable deadline, `tap.py --timeout`). The integrator job: 300 s → 290 s.
+  An agent's self-check uses its own remaining time as budget. No constant timeout remains in a runner (today: 100, 240, 60, 90, 15,
+  30, 20, 120 s literals).
+- **Trees:** every child through `runTree` (new group or job object). The browser helper keeps its pipe link (Chrome exits when its
+  parent dies) and its `finally` close; Chrome is a grandchild inside the gate's group, so `runTree` ends it on timeout.
+- **Temporary files:** `browser.mjs` puts its profile in `process.env.S0Q_SCRATCH` (set by the runner to `ws/.s0q/`), falling back to
+  the system directory only outside a gate; `cppCheckPlanScaffold` and the sanitizer probe use a scratch under the workflow or state
+  directory, not `temp_directory_path`.
+- **Windows:** no shell; paths built with `std::filesystem` and passed as generic strings to Node; `app.exe` found by the build's
+  output; Chrome found under `ProgramFiles`; the GPU flags stay Linux-only; `runTree` uses the job object. The parity and runner
+  tests run in the Windows CI leg.
+- **Network guard:** the runner sets `NODE_OPTIONS=--import=<ws>/tests/helpers/net-guard.mjs` (inherited by every test process
+  `node --test` starts). It wraps `net.Socket.prototype.connect`, `dns.lookup`, `dgram.Socket.prototype.send` and
+  `http2.connect` to refuse any host but `127.0.0.1`, `::1` and `localhost` with `S0Q-NET: <host> is outside this machine`; Chrome
+  keeps its dead-proxy flags. Python and C++ tests get no guard in this increment (stated in their `cannot`); the OS sandbox is
+  increment 3.
+- **Missing tools:** `hostTool` probes once per process; a missing tool is `toolMissing`. The browser helper throws
+  `S0Q-INFRA: no Chrome or Chromium found ...` and `parseTap` marks such a test `infra` (row 3).
+- **Killed jobs:** a gate killed from outside leaves no `result.json` → `gateLost` (harness category). The next gate's sweep removes
+  its `.s0q/`.
+
+## 10. Speed
+
+Measured from the shim's exit records of run 8 (`durationMs`): developer gates median 5.8 s, max 9.8 s (15 gates); tester gates
+median 3.3 s, max 31.2 s (19 gates; the slow ones are tester suites run against stubs, where each `waitFor` runs to its 3 s limit).
+Developer model attempts took a median 45.8 s, so the gate is about 11 % of an attempt; every accepted attempt was gated twice
+(self-check in the agent, then the gate job) on the same files.
+
+| Technique | Where | Expected effect |
+|---|---|---|
+| One Chrome per test process: `openPage` reuses a browser started once per `node --test` child and isolates each page in its own browser context (`Target.createBrowserContext`); closed at process exit | `browser.mjs` | saves ~0.5–1 s per extra `openPage` (run 8 suites open 3 to 6 pages) |
+| Reuse a self-check's observation in the gate on identical inputs (section 6 step 6) | `kit_gate` | removes the second run of every accepted attempt |
+| On a stub run (tester), `waitFor` defaults to 1 s instead of 3 s (`S0Q_STUB_RUN=1` set by the runner); replay checks no verdict changes | `browser.mjs`, `runner_node` | tester worst case 31 s → about 12 s |
+| Precheck all files in one `node --check`-style process (`node -e` over the list, reporting each) instead of one process per file | `runner_node` | ~50 ms × files |
+| C++: configure once per item in `items/<id>/build/` and build only the test targets; reuse across attempts | `runner_ctest` | saves the configure (seconds) on every attempt after the first |
+| `node --test --test-concurrency=2`, never more (host rule: shared machine) | `runner_node` | parallel test files without starving the engine |
+
+Targets are F1 and F2; step 8 measures them with `kit replay --observe` on run 8's kept workspaces and records the table.
+
+## 11. Duplication removed
+
+- Three gate verbs, three `runXxxGate`, three `runXxxPrecheck`, three `GateHooks` → one `kit-gate`, one `runGate`, three runners.
+- Three integrators repeating merge, test loop, `report.md` table, `deliverables.json` and provenance → one `runIntegrate` +
+  `writeReport`; runners supply only `Delivery`.
+- Three `*Scaffold()` lists, `*ScaffoldBytes()`, `fileOf`/`pathsOf` templates → the manifest's files.
+- TAP parsing inline in each harness's loop (C++ sums per executable by hand) → `parseTap` once, `RunReport` merged by one function.
+- Host-tool lists in `first_use.cpp`, `compiler()` in `harness_cpp.cpp`, Chrome lookup → `hostTool`.
+- Harness-name string comparisons (`plan_checks.cpp` ×5, `harness_common.cpp` ×2, `triage.cpp`, `scenario.cpp`) → manifest fields
+  (`divideBySections`, stub roles, `requestWords`) and fixtures.
+- Gate rule text written in `facts` and enforced in C++ separately → `describeRules`.
+- Exit codes 1/3/5/6/7/8 interpreted by string search in `workflow.cpp` and by number in `replay.cpp` → `FailureClass` in the verdict.
+- Settings by environment (`SUB0SQUAD_TESTER_GATE`, `SUB0SQUAD_WEB_DRIVE`) → kit rules and stage arguments, recorded.
+
+## 12. Files
+
+**Add:** `include/sub0squad/{kit,test_report,verdict,runner,kit_process,kit_gate,fixtures}.hpp`; `src/{kit,test_report,verdict,runner,
+runner_node,runner_ctest,runner_unittest,kit_process,kit_gate,fixtures}.cpp`; `cmake/EmbedTree.cmake`; `registry/kits/**`,
+`registry/fixtures/**`; tests `test_kit`, `test_judge`, `test_kit_process`, `test_runner_node`, `test_runner_ctest`,
+`test_runner_unittest`, `test_kit_gate`, `test_kit_parity`; `tests/data/gate-replay/`.
+
+**Layers** ([Layers.cmake](../../cmake/Layers.cmake)): `kit test_report verdict` join `LAYER2`; `runner runner_node runner_ctest
+runner_unittest kit_process kit_gate fixtures` join `LAYER3`. Step 9 removes `harness` from `LAYER0` and `harness_registry
+harness_common harness_web harness_cpp cpp_templates harness_py py_templates web_templates web_browser calculator_spec` from `LAYER3`.
+
+**Rewrite (in the step named):** `plan.hpp/.cpp` (kit fields, plan-3, validate with catalogue; 5), `plan_checks.cpp` (manifest fields;
+6), `workflow.cpp` (gate command `kit-gate`, verdict classes, `kit:integrate`; 5), `failure_class.*` (three classes; 1),
+`llm_agent.cpp`, `canvas_agent.cpp`, `fork.cpp`, `blocks.cpp`, `scenario.cpp`, `replay.cpp` (call `runGate`/`runPrecheck`, read
+`Verdict`; 6), `planner.cpp`, `architect.cpp`, `agent_card.cpp`, `division.cpp`, `triage.cpp`, `sandbox.cpp`, `mock_worker.cpp`,
+`first_use.cpp`, `daemon_governance.cpp`, `cli_backend.cpp` (manifest and fixtures instead of `Harness`; 6–7), `sub0squad.cpp`
+(verbs; 5, 9), `process.cpp` and `registry/processes/*.json` (`kit:integrate`; 9), docs listed in step 9.
+
+**Keep unchanged, and why:** `mends.*` and `registry/mends.json` (matched against a finding's text as today), `contract.*` (reads
+stubs; now given the kit's stub file), `Plan::amended` (kit inheritance is a field copy), `shim`/`supervisor` (already group
+teardown and `survivors` records), the run store and acceptance records (one field added), processes' stage model, `browser.mjs`'s
+protocol code (only the profile, reuse and infra-message parts change).
+
+**Delete (step 9):** `include/sub0squad/harness.hpp`, `harness_registry.hpp`, `harness_common.hpp`, `harness_web.hpp`,
+`harness_cpp.hpp`, `harness_py.hpp` and their sources; `src/harness.cpp`, `cpp_templates.cpp`, `py_templates.cpp`,
+`web_templates.cpp`, `web_browser.cpp`/`.hpp`, `calculator_spec.cpp` (its content is in `registry/kits` and `registry/fixtures`);
+verbs `harness-gate`, `harness-integrate`, `cpp-gate`, `cpp-integrate`, `py-gate`, `py-integrate`; `plan-2` and
+`kitForLegacyHarness`; `SUB0SQUAD_TESTER_GATE`, `SUB0SQUAD_WEB_DRIVE`; the 17 `plan-2` fixtures are rewritten as `plan-3`.
+
+## 13. Steps
+
+Each step is one sitting, ends with the tree building (all targets, read the result), the **full** tier green (`ctest` without `-L
+smoke`), and a commit. New behaviour is off until step 9. Before each step: no real model run is using the host.
+
+1. **Pure core.** `kit.hpp` (types, `parseKit`, ids, hash; no catalogue yet), `test_report` (`parseTap`), `verdict` (`judge` with
+   `share-70` and `justified`, `describeRules`), the three `FailureClass` additions. Tests: `test_kit` (parse, refusals, id round
+   trip), `test_judge` (every row of 7.1; run 8 fixtures in `tests/data/gate-replay/`; for every old gate fixture in the suite, the
+   judge's class equals the old exit code's meaning). Nothing wired.
+2. **Kit data and embedding.** Extract today's template strings byte for byte into `registry/kits/{web/app@1,cpp/app@1,py/app@1}` and
+   calculator content into `registry/fixtures/`; `EmbedTree.cmake`; `KitCatalogue`, `builtinKits()`; `fixtures` unit. The old
+   `webScaffold()`, `cppScaffold()`, `pyScaffold()`, blueprints and mock files now read the catalogue and fixtures (their string
+   literals deleted now: no duplicate copies). Tests: `test_kit` (embedded equals disk; catalogue; user kit shadowing refused);
+   existing suite unchanged and green (it proves the bytes are the same).
+3. **Process core.** `kit_process` (`runTree`, `Deadline`, `hostTool`); the old `harnessutil::run` becomes a wrapper over `runTree`
+   (old path gains tree teardown now); `first_use` reads `hostTool`. Browser helper: profile in `S0Q_SCRATCH`, `S0Q-INFRA:` message,
+   `net-guard.mjs` file (not yet installed by the old path). Tests: `test_kit_process` (a child that starts a sleeping grandchild is
+   ended entirely on timeout, Linux and Windows; output cap; missing tool gives `toolMissing`).
+4. **Runners.** `IRunner`, `runner_node`, `runner_ctest`, `runner_unittest` with probe, precheck, run, deliver; per-test limits; network
+   guard installed by `runner_node`. The old `GateHooks` of the three harnesses call the runners (DRY now; old path still the one in
+   use). Tests: `test_runner_*` on tiny workspaces built from the kits (a pass, a fail with expected/actual, a load error, a hang, a
+   non-loopback connect refused, a C++ build error located).
+5. **One gate, plan-3, side by side.** `kit_gate` (`runGate`, `runPrecheck`, `runIntegrate`, `writeReport`, workspace, reuse),
+   verbs `kit-gate` and `kit-integrate`, `verdict.json` and `result.json`; plan-3 parsing and validation, `kitForLegacyHarness`,
+   snapshot at submit; `workflow.cpp` uses `kit-gate` and verdict classes **when the workflow spec says `kitCore`** (new spec field,
+   off; set by `--kit-core` on `do` and `project run`), else the old gate and codes. Tests: `test_kit_gate` (each flow step, deadline
+   nesting, leftovers swept, reuse hit and miss, a killed gate gives `gateLost`); `test_kit_parity`: every scripted scenario of
+   `test_scenarios`, `test_e2e` and `test_readme` run twice, old and `kitCore`, with equal per-item verdict sequences (class by class).
+6. **Agents and checks on the kit API.** `llm_agent`, `canvas_agent`, `fork`, `blocks`, `scenario`, `replay` call `runGate` /
+   `runPrecheck` and read `Verdict` under `kitCore`; `plan_checks`, `division`, `agent_card`, `sandbox`, `contractOf`,
+   `startingFiles` read the manifest. Parity extended to `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors`,
+   `test_platforms`, `test_project`, the workflow action goldens and ladder fixtures L0 to L5.
+7. **Planner, triage, doctor.** `planner.cpp` and `architect.cpp` list kits from the catalogue (names, briefs, limits) and, under
+   `kitCore`, write `plan-3` with the root `kit`; `triage` uses `requestWords`; `doctor`/`preflight` report each kit's `needs`.
+   Tests: `test_planner` recorded replies for plan-3; `test_wizard`, `test_topic` unchanged.
+8. **Replay, rule decision, speed.** `kit replay` (recorded and observe modes); run it over the corpus of 7.4 (observe mode needs
+   node and Chrome; one replay at a time, never during a real run); record the rule table and timings; set the chosen
+   `testerRule` in the kits; delete `SUB0SQUAD_TESTER_GATE`; land the speed techniques of section 10 and re-measure against F1.
+   Tests: `test_judge` replays the fixture slice under all rules; a reuse case and a stub-run case in `test_kit_gate`.
+9. **Flip, delete, extend.** `kitCore` becomes the only path: remove the field and flag; planner writes only `plan-3`; `plan-2`
+   refused with "plan-2 is retired: write plan-3 with \"kit\""; rewrite the 17 fixtures; delete every file and verb in section 12;
+   `kit:integrate` in the processes; `--drive 1` replaces `SUB0SQUAD_WEB_DRIVE`; update [components.md](components.md), the status
+   table row "Three project harnesses", [../tooling/cli-card.md](../tooling/cli-card.md), [../tooling/cli-reference.md](../tooling/cli-reference.md),
+   [tool-box.md](tool-box.md). Then add `registry/kits/web/library@1/` **with no C++ change** and a scripted fixture with a
+   `web/app@1` root and a `web/library@1` node that runs end to end with zero model calls. Grep guards in `test_kit`: no
+   `"web-static"`, `"cpp-cmake"`, `"py-unittest"`, `findHarness`, `exitJson.find("\"code\":` in `src/`. Full tier green on Linux and
+   the Windows CI leg; then tag per the release rules.
+
+## 14. Risks for the implementer
+
+- **Parity is the safety net.** Steps 5 to 7 change behaviour only under `kitCore`; if a parity case differs, fix the new path or
+  record in this document why the old verdict was wrong (with the replay row). Do not weaken the parity test.
+- **The calculator moves out of the kits (step 2, 4.3).** Fixtures and `test_platforms` may assert `calc_cli` or `512`; they move with
+  the fixture's given acceptance test, never back into a kit.
+- **`node --test` and `NODE_OPTIONS`:** confirm on the installed Node that test subprocesses inherit `NODE_OPTIONS`; if not, pass
+  `--import` in `execArgv` and say so here.
+- **One browser per process** must not leak state between tests: a fresh browser context per `openPage`, closed in `page.close()`.
+- **Reuse of observations** must key on content, never on paths or times; a flaky browser test reused once is acceptable only because
+  the self-check and gate ran on identical bytes.
+- **Host safety:** one build at a time at `-j2`; observe-mode replay starts browsers and compilers, so never during a real run; the
+  shared engine on port 8092 is not touched by anything here.
+- Not in this increment (found while measuring, owner to route): run 8's nine `llm-architect` jobs all failed in 0 s with "only http://
+  URLs are supported" because the hosted adapter path was handed to a completion client; division and re-architecture never ran.
