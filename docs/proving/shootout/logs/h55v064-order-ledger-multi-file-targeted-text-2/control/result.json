@@ -1,0 +1,124 @@
+{
+  "wall_seconds": 10.077,
+  "workers": [
+    {
+      "worker": "validate",
+      "target": "validate_order_lines",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 8.876,
+      "usage": {
+        "session_id": "460b2d87-60ec-427b-924a-c468159736b6",
+        "requests": 3,
+        "input_tokens": 23495,
+        "uncached_input_tokens": 6164,
+        "cache_read_input_tokens": 17331,
+        "cache_creation_input_tokens": 6158,
+        "output_tokens": 899,
+        "peak_request_input_tokens": 9692,
+        "turns": 4,
+        "cost_usd": 0.0018550100000000003,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "price",
+      "target": "PricingEngine.price_order",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 10.064,
+      "usage": {
+        "session_id": "9ca3aaa0-d993-468d-9a87-5e5b1d1d4fc5",
+        "requests": 3,
+        "input_tokens": 24915,
+        "uncached_input_tokens": 7069,
+        "cache_read_input_tokens": 17846,
+        "cache_creation_input_tokens": 7063,
+        "output_tokens": 1380,
+        "peak_request_input_tokens": 10597,
+        "turns": 4,
+        "cost_usd": 0.00228166,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "manifest",
+      "target": "build_shipment_manifest",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 8.904,
+      "usage": {
+        "session_id": "b1984277-69a1-4257-b4f5-ec6d3bd6ade0",
+        "requests": 3,
+        "input_tokens": 23654,
+        "uncached_input_tokens": 6323,
+        "cache_read_input_tokens": 17331,
+        "cache_creation_input_tokens": 6317,
+        "output_tokens": 1009,
+        "peak_request_input_tokens": 9851,
+        "turns": 4,
+        "cost_usd": 0.00194181,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "mode": "multi-file",
+    "passed": true,
+    "testsPassed": true,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "manifestOutput": "ZONE=EU PRIORITY=EXPRESS ITEMS=3\n  BOLT-M6 x20 @$4.50 (-15%) = $76.50\n  MOTOR-24V x2 @$48.00 (-0%) = $96.00\n  SENSOR-IR x5 @$19.75 (-5%) = $93.81\nTOTALS: net=$266.31 discount=$18.44 tax=$53.26 ship=$0.00 grand=$319.57\nCHECKSUM=be7ad088",
+    "testOutput": "test_helpers_and_audit_trail_untouched (test_ledger.TestOrderLedger.test_helpers_and_audit_trail_untouched) ... ok\r\ntest_manifest_empty_and_checksum (test_ledger.TestOrderLedger.test_manifest_empty_and_checksum) ... ok\r\ntest_pricing_discounts_tax_and_shipping (test_ledger.TestOrderLedger.test_pricing_discounts_tax_and_shipping) ... ok\r\ntest_pricing_empty_order (test_ledger.TestOrderLedger.test_pricing_empty_order) ... ok\r\ntest_pricing_subthreshold_adds_shipping_and_zone_error (test_ledger.TestOrderLedger.test_pricing_subthreshold_adds_shipping_and_zone_error) ... ok\r\ntest_validate_empty_or_all_invalid (test_ledger.TestOrderLedger.test_validate_empty_or_all_invalid) ... ok\r\ntest_validate_filters_merges_and_sorts (test_ledger.TestOrderLedger.test_validate_filters_merges_and_sorts) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 7 tests in 0.000s\r\n\r\nOK\r\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 9,
+    "input_tokens": 72064,
+    "uncached_input_tokens": 19556,
+    "cache_read_input_tokens": 52508,
+    "cache_creation_input_tokens": 19538,
+    "output_tokens": 3288,
+    "turns": 12,
+    "tool_calls": 9,
+    "tool_failures": 0,
+    "mcp_calls": 0,
+    "native_calls": 9,
+    "cost_usd": 0.006078,
+    "peak_request_input_tokens": 10597,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

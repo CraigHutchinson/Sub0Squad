@@ -1,0 +1,31 @@
+{
+  "worker": "w1",
+  "target": "rotate_jacket_cobalt",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 11.507,
+  "usage": {
+    "session_id": "2c4a9a78-76a5-4b9d-afe1-987bf58edcd0",
+    "requests": 4,
+    "input_tokens": 26220,
+    "uncached_input_tokens": 3280,
+    "cache_read_input_tokens": 22940,
+    "cache_creation_input_tokens": 3272,
+    "output_tokens": 1322,
+    "peak_request_input_tokens": 7486,
+    "turns": 4,
+    "cost_usd": 0.0015455999999999998,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 3,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold",
+      "mcp__sub0canvas__canvas_grep"
+    ],
+    "complete": true
+  }
+}

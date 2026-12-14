@@ -1,0 +1,32 @@
+{
+  "worker": "w2",
+  "target": "bend_garden_ember",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 13.062,
+  "usage": {
+    "session_id": "00bf66ad-49b3-4704-abb1-c09065556af7",
+    "requests": 4,
+    "input_tokens": 28766,
+    "uncached_input_tokens": 4583,
+    "cache_read_input_tokens": 24183,
+    "cache_creation_input_tokens": 4575,
+    "output_tokens": 1631,
+    "peak_request_input_tokens": 8789,
+    "turns": 5,
+    "cost_usd": 0.00197313,
+    "tool_calls": 4,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 4,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold",
+      "mcp__sub0canvas__canvas_grep",
+      "mcp__sub0canvas__canvas_zoom"
+    ],
+    "complete": true
+  }
+}

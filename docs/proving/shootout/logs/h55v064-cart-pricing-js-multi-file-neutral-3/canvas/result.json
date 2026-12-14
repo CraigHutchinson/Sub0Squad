@@ -1,0 +1,121 @@
+{
+  "wall_seconds": 14.897,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "applyDiscount",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 14.89,
+      "usage": {
+        "session_id": "e87565f9-95dc-48bb-9122-855c2384d362",
+        "requests": 4,
+        "input_tokens": 27684,
+        "uncached_input_tokens": 4162,
+        "cache_read_input_tokens": 23522,
+        "cache_creation_input_tokens": 4154,
+        "output_tokens": 2113,
+        "peak_request_input_tokens": 8368,
+        "turns": 4,
+        "cost_usd": 0.00212332,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "addTax",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.31,
+      "usage": {
+        "session_id": "7dfb3a8f-f082-481c-8d0b-ac1fa0f148af",
+        "requests": 3,
+        "input_tokens": 18471,
+        "uncached_input_tokens": 2442,
+        "cache_read_input_tokens": 16029,
+        "cache_creation_input_tokens": 2436,
+        "output_tokens": 897,
+        "peak_request_input_tokens": 6650,
+        "turns": 3,
+        "cost_usd": 0.0010965900000000002,
+        "tool_calls": 2,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 2,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "formatReceipt",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.194,
+      "usage": {
+        "session_id": "25234261-370e-4610-8e6c-777de0e7e272",
+        "requests": 4,
+        "input_tokens": 25613,
+        "uncached_input_tokens": 2960,
+        "cache_read_input_tokens": 22653,
+        "cache_creation_input_tokens": 2952,
+        "output_tokens": 1321,
+        "peak_request_input_tokens": 7166,
+        "turns": 4,
+        "cost_usd": 0.00147823,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "passed": true,
+    "testOutput": "ok\n",
+    "scenario": "cart-pricing-js"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 11,
+    "input_tokens": 71768,
+    "uncached_input_tokens": 9564,
+    "cache_read_input_tokens": 62204,
+    "cache_creation_input_tokens": 9542,
+    "output_tokens": 4331,
+    "turns": 11,
+    "tool_calls": 8,
+    "tool_failures": 0,
+    "mcp_calls": 8,
+    "native_calls": 0,
+    "cost_usd": 0.004698,
+    "peak_request_input_tokens": 8368,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

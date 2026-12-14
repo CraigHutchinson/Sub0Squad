@@ -1,0 +1,129 @@
+{
+  "wall_seconds": 13.465,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "stir_badge_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 13.456,
+      "usage": {
+        "session_id": "34e3bdb5-fe42-40c7-8bb0-4d74a90c0f0f",
+        "requests": 4,
+        "input_tokens": 27357,
+        "uncached_input_tokens": 3545,
+        "cache_read_input_tokens": 23812,
+        "cache_creation_input_tokens": 3537,
+        "output_tokens": 1517,
+        "peak_request_input_tokens": 7751,
+        "turns": 4,
+        "cost_usd": 0.00170482,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "mix_island_fjord",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 11.392,
+      "usage": {
+        "session_id": "9445c475-7864-49af-b9eb-50f9c3de5ab9",
+        "requests": 4,
+        "input_tokens": 26083,
+        "uncached_input_tokens": 3144,
+        "cache_read_input_tokens": 22939,
+        "cache_creation_input_tokens": 3136,
+        "output_tokens": 1300,
+        "peak_request_input_tokens": 7350,
+        "turns": 4,
+        "cost_usd": 0.0015073900000000002,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "clip_lantern_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.555,
+      "usage": {
+        "session_id": "15e53883-68a2-48ed-8663-27e9464c42b7",
+        "requests": 4,
+        "input_tokens": 26008,
+        "uncached_input_tokens": 3171,
+        "cache_read_input_tokens": 22837,
+        "cache_creation_input_tokens": 3163,
+        "output_tokens": 1563,
+        "peak_request_input_tokens": 7377,
+        "turns": 4,
+        "cost_usd": 0.00164327,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale4-shared-seed1@e935678adf05",
+    "scale": 4,
+    "seed": 1,
+    "layout": "shared",
+    "passed": true,
+    "testsPassed": true,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.021s\n\nOK\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 12,
+    "input_tokens": 79448,
+    "uncached_input_tokens": 9860,
+    "cache_read_input_tokens": 69588,
+    "cache_creation_input_tokens": 9836,
+    "output_tokens": 4380,
+    "turns": 12,
+    "tool_calls": 9,
+    "tool_failures": 0,
+    "mcp_calls": 9,
+    "native_calls": 0,
+    "cost_usd": 0.004855,
+    "peak_request_input_tokens": 7751,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

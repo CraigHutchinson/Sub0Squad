@@ -23,6 +23,18 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 | 2026-12-14 | `codex-terra-targeted-reference.canvas` | canvas | 0.6.3 | codex-cli / gpt-6.1-terra | single-file | `targeted` | 10 |  / 1 | 143,754 | 18,826 | 15,531 | pass | valid |
 | 2026-12-14 | `codex-terra-targeted-reference.control` | control |  | codex-cli / gpt-6.1-terra | single-file | `neutral-control` | 9 |  /  | 141,709 | 18,317 | 17,814 | pass | valid |
 | 2026-12-14 | `codex-terra-targeted-text.canvas` | canvas | 0.6.3 | codex-cli / gpt-6.1-terra | single-file | `targeted-text` | 9 |  / 0 | 127,447 | 13,399 | 15,009 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 11 | 9 / 0 | 79,827 | 25,963 | 9,293 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 10 / 0 | 76,139 | 26,185 | 12,709 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 10 | 7 / 0 | 69,837 | 11,654 | 8,592 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 10 / 0 | 76,171 | 21,669 | 11,932 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-neutral-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 9 | 6 / 0 | 60,846 | 10,584 | 8,168 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-neutral-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 72,014 | 19,568 | 10,645 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 9 | 6 / 0 | 60,890 | 10,448 | 8,219 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-targeted-text-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 10 / 0 | 76,183 | 21,643 | 11,942 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-targeted-text-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 9 | 6 / 0 | 61,176 | 9,049 | 8,218 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 72,064 | 19,556 | 10,597 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 9 | 6 / 0 | 61,212 | 9,081 | 8,221 | pass | valid |
+| 2026-12-14 | `h55v064-order-ledger-multi-file-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 72,097 | 19,593 | 10,596 | pass | valid |
 | 2026-12-14 | `haiku55-neutral-1.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | single-file | `neutral` | 27 | 29 / 12 | 349,087 | 67,605 | 30,519 | FAIL | void (runtime_fault) |
 | 2026-12-14 | `haiku55-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | single-file | `neutral-control` | 10 | 10 / 0 | 100,676 | 28,222 | 13,979 | pass | valid |
 | 2026-12-14 | `haiku55-neutral-2.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | single-file | `neutral` | 12 | 13 / 0 | 132,709 | 25,592 | 16,317 | pass | valid |

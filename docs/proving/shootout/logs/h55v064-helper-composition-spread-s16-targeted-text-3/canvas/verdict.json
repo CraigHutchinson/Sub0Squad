@@ -1,0 +1,11 @@
+{
+  "scenario": "helper-composition+scale16-spread-seed1@39b6396405f0",
+  "scale": 16,
+  "seed": 1,
+  "layout": "spread",
+  "passed": false,
+  "testsPassed": false,
+  "integrityErrors": [],
+  "strayFiles": [],
+  "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-3\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-3\\canvas\\workspace\\m032.py\", line 98, in stir_keypad_grove\n    from m032 import press_ledger_amber, trim_needle_dune, split_needle_dune, press_jacket_birch\nImportError: cannot import name 'press_ledger_amber' from 'm032' (D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-3\\canvas\\workspace\\m032.py). Did you mean: 'twist_ledger_amber'?\n\n----------------------------------------------------------------------\nRan 1 test in 0.061s\n\nFAILED (errors=1)\n"
+}

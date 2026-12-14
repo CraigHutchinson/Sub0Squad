@@ -1,0 +1,31 @@
+{
+  "worker": "w3",
+  "target": "formatReceipt",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 12.105,
+  "usage": {
+    "session_id": "3121b529-d068-4073-b57c-d6755128904f",
+    "requests": 4,
+    "input_tokens": 25859,
+    "uncached_input_tokens": 2538,
+    "cache_read_input_tokens": 23321,
+    "cache_creation_input_tokens": 2530,
+    "output_tokens": 1273,
+    "peak_request_input_tokens": 7265,
+    "turns": 4,
+    "cost_usd": 0.00137651,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 3,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold",
+      "mcp__sub0canvas__canvas_zoom"
+    ],
+    "complete": true
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "worker": "w3",
+  "target": "drop_orchard_birch",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 9.166,
+  "usage": {
+    "session_id": "70b3f41f-759f-4f03-a403-d3e073277b8c",
+    "requests": 3,
+    "input_tokens": 25166,
+    "uncached_input_tokens": 6189,
+    "cache_read_input_tokens": 18977,
+    "cache_creation_input_tokens": 6183,
+    "output_tokens": 963,
+    "peak_request_input_tokens": 9756,
+    "turns": 4,
+    "cost_usd": 0.0019084700000000002,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

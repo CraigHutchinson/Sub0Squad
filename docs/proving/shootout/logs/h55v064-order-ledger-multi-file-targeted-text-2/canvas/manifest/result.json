@@ -1,0 +1,30 @@
+{
+  "worker": "manifest",
+  "target": "build_shipment_manifest",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 12.112,
+  "usage": {
+    "session_id": "a98c644e-4b30-4e5d-b7a8-0cb933d8cf12",
+    "requests": 3,
+    "input_tokens": 20281,
+    "uncached_input_tokens": 2965,
+    "cache_read_input_tokens": 17316,
+    "cache_creation_input_tokens": 2959,
+    "output_tokens": 1218,
+    "peak_request_input_tokens": 7718,
+    "turns": 3,
+    "cost_usd": 0.0013745600000000001,
+    "tool_calls": 2,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 2,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold"
+    ],
+    "complete": true
+  }
+}

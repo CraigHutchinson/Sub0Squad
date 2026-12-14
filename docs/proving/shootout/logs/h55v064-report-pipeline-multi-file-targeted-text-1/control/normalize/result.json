@@ -1,0 +1,30 @@
+{
+  "worker": "normalize",
+  "target": "normalize_records",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 9.322,
+  "usage": {
+    "session_id": "f6dd10fa-ce31-4d2a-851a-beb5c4312e8f",
+    "requests": 3,
+    "input_tokens": 17002,
+    "uncached_input_tokens": 2894,
+    "cache_read_input_tokens": 14108,
+    "cache_creation_input_tokens": 2888,
+    "output_tokens": 1004,
+    "peak_request_input_tokens": 6422,
+    "turns": 4,
+    "cost_usd": 0.00122128,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

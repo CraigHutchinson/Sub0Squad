@@ -1,0 +1,31 @@
+{
+  "worker": "w2",
+  "target": "stir_keypad_grove",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 11.986,
+  "usage": {
+    "session_id": "fb2b875d-6626-4ae6-865f-40cefd5a15aa",
+    "requests": 4,
+    "input_tokens": 26116,
+    "uncached_input_tokens": 3155,
+    "cache_read_input_tokens": 22961,
+    "cache_creation_input_tokens": 3147,
+    "output_tokens": 1435,
+    "peak_request_input_tokens": 7361,
+    "turns": 4,
+    "cost_usd": 0.0015773100000000002,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 3,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold",
+      "mcp__sub0canvas__canvas_grep"
+    ],
+    "complete": true
+  }
+}

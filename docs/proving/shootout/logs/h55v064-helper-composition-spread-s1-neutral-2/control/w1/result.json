@@ -1,0 +1,30 @@
+{
+  "worker": "w1",
+  "target": "rotate_jacket_cobalt",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 8.781,
+  "usage": {
+    "session_id": "13317960-f9bc-4462-b756-27848d0958c0",
+    "requests": 3,
+    "input_tokens": 25243,
+    "uncached_input_tokens": 4728,
+    "cache_read_input_tokens": 20515,
+    "cache_creation_input_tokens": 4722,
+    "output_tokens": 950,
+    "peak_request_input_tokens": 9809,
+    "turns": 4,
+    "cost_usd": 0.0016251500000000001,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

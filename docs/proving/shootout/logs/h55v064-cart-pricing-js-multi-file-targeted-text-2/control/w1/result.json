@@ -1,0 +1,30 @@
+{
+  "worker": "w1",
+  "target": "applyDiscount",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 12.963,
+  "usage": {
+    "session_id": "9423ffb2-c416-44a9-9780-efa5309d8cae",
+    "requests": 3,
+    "input_tokens": 17085,
+    "uncached_input_tokens": 3323,
+    "cache_read_input_tokens": 13762,
+    "cache_creation_input_tokens": 3317,
+    "output_tokens": 1746,
+    "peak_request_input_tokens": 6851,
+    "turns": 4,
+    "cost_usd": 0.00167462,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

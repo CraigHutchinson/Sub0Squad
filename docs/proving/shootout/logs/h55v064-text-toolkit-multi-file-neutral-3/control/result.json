@@ -1,0 +1,150 @@
+{
+  "wall_seconds": 13.246,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "collapse_whitespace",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 10.505,
+      "usage": {
+        "session_id": "7ec04e83-49d4-43d3-960e-9ab6c78560f0",
+        "requests": 4,
+        "input_tokens": 22746,
+        "uncached_input_tokens": 2888,
+        "cache_read_input_tokens": 19858,
+        "cache_creation_input_tokens": 2880,
+        "output_tokens": 911,
+        "peak_request_input_tokens": 6414,
+        "turns": 5,
+        "cost_usd": 0.00123088,
+        "tool_calls": 4,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 4,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "wrap_words",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.512,
+      "usage": {
+        "session_id": "406ed33b-3f36-41df-9074-12a0383d537c",
+        "requests": 3,
+        "input_tokens": 16388,
+        "uncached_input_tokens": 2524,
+        "cache_read_input_tokens": 13864,
+        "cache_creation_input_tokens": 2518,
+        "output_tokens": 664,
+        "peak_request_input_tokens": 6052,
+        "turns": 4,
+        "cost_usd": 0.00097484,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "title_case",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 13.234,
+      "usage": {
+        "session_id": "0056a3cd-afc3-42d2-a949-a476aa916164",
+        "requests": 3,
+        "input_tokens": 17127,
+        "uncached_input_tokens": 3229,
+        "cache_read_input_tokens": 13898,
+        "cache_creation_input_tokens": 3223,
+        "output_tokens": 1433,
+        "peak_request_input_tokens": 6757,
+        "turns": 4,
+        "cost_usd": 0.00150068,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w4",
+      "target": "slugify",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 10.337,
+      "usage": {
+        "session_id": "9a347e70-f05b-417d-b1c2-27613fe26ff7",
+        "requests": 3,
+        "input_tokens": 16424,
+        "uncached_input_tokens": 2569,
+        "cache_read_input_tokens": 13855,
+        "cache_creation_input_tokens": 2563,
+        "output_tokens": 884,
+        "peak_request_input_tokens": 6097,
+        "turns": 4,
+        "cost_usd": 0.00109375,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "passed": true,
+    "testOutput": "----------------------------------------------------------------------\nRan 4 tests in 0.000s\n\nOK\n",
+    "scenario": "text-toolkit"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 13,
+    "input_tokens": 72685,
+    "uncached_input_tokens": 11210,
+    "cache_read_input_tokens": 61475,
+    "cache_creation_input_tokens": 11184,
+    "output_tokens": 3892,
+    "turns": 17,
+    "tool_calls": 13,
+    "tool_failures": 0,
+    "mcp_calls": 0,
+    "native_calls": 13,
+    "cost_usd": 0.0048,
+    "peak_request_input_tokens": 6757,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

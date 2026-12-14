@@ -1,0 +1,11 @@
+{
+  "scenario": "helper-composition+scale1-spread-seed1@b807f175f677",
+  "scale": 1,
+  "seed": 1,
+  "layout": "spread",
+  "passed": false,
+  "testsPassed": false,
+  "integrityErrors": [],
+  "strayFiles": [],
+  "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s1-targeted-text-3\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s1-targeted-text-3\\canvas\\workspace\\m003.py\", line 98, in drop_orchard_birch\n    from m003 import merge_quarry_dune, rotate_ledger_birch, trim_ledger_birch, wrap_needle_fjord\nImportError: cannot import name 'merge_quarry_dune' from 'm003' (D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s1-targeted-text-3\\canvas\\workspace\\m003.py)\n\n----------------------------------------------------------------------\nRan 1 test in 0.008s\n\nFAILED (errors=1)\n"
+}

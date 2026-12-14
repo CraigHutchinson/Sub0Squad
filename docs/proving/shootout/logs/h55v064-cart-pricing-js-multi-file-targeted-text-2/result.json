@@ -1,0 +1,254 @@
+{
+  "passed": true,
+  "manifest_parity": true,
+  "canvas_vs_control_pct": {
+    "input_tokens": 27.1,
+    "uncached_input_tokens": -18.8,
+    "output_tokens": 9.0,
+    "requests": 11.1,
+    "peak_request_input_tokens": 6.0
+  },
+  "arms": {
+    "control": {
+      "wall_seconds": 12.974,
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "applyDiscount",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 12.963,
+          "usage": {
+            "session_id": "9423ffb2-c416-44a9-9780-efa5309d8cae",
+            "requests": 3,
+            "input_tokens": 17085,
+            "uncached_input_tokens": 3323,
+            "cache_read_input_tokens": 13762,
+            "cache_creation_input_tokens": 3317,
+            "output_tokens": 1746,
+            "peak_request_input_tokens": 6851,
+            "turns": 4,
+            "cost_usd": 0.00167462,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w2",
+          "target": "addTax",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 8.132,
+          "usage": {
+            "session_id": "9d1c7d87-d23f-4160-9b75-1af1a29cd10d",
+            "requests": 3,
+            "input_tokens": 16116,
+            "uncached_input_tokens": 2364,
+            "cache_read_input_tokens": 13752,
+            "cache_creation_input_tokens": 2358,
+            "output_tokens": 671,
+            "peak_request_input_tokens": 5892,
+            "turns": 4,
+            "cost_usd": 0.0009452200000000001,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w3",
+          "target": "formatReceipt",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 8.778,
+          "usage": {
+            "session_id": "b9bb5a7a-6ade-4b8b-a642-3010a24a8bce",
+            "requests": 3,
+            "input_tokens": 16327,
+            "uncached_input_tokens": 2556,
+            "cache_read_input_tokens": 13771,
+            "cache_creation_input_tokens": 2550,
+            "output_tokens": 799,
+            "peak_request_input_tokens": 6084,
+            "turns": 4,
+            "cost_usd": 0.0010478100000000001,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        }
+      ],
+      "verdict": {
+        "passed": true,
+        "testOutput": "ok\n",
+        "scenario": "cart-pricing-js"
+      },
+      "protected_changes": [],
+      "usage": {
+        "requests": 9,
+        "input_tokens": 49528,
+        "uncached_input_tokens": 8243,
+        "cache_read_input_tokens": 41285,
+        "cache_creation_input_tokens": 8225,
+        "output_tokens": 3216,
+        "turns": 12,
+        "tool_calls": 9,
+        "tool_failures": 0,
+        "mcp_calls": 0,
+        "native_calls": 9,
+        "cost_usd": 0.003668,
+        "peak_request_input_tokens": 6851,
+        "complete": true
+      },
+      "unexpected_native_workers": [],
+      "unexpected_mcp_workers": [],
+      "passed": true
+    },
+    "canvas": {
+      "wall_seconds": 12.608,
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "applyDiscount",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 12.601,
+          "usage": {
+            "session_id": "b271be3b-7555-4dfc-ab08-bada68bf2102",
+            "requests": 3,
+            "input_tokens": 18941,
+            "uncached_input_tokens": 2372,
+            "cache_read_input_tokens": 16569,
+            "cache_creation_input_tokens": 2366,
+            "output_tokens": 1474,
+            "peak_request_input_tokens": 7098,
+            "turns": 3,
+            "cost_usd": 0.0013764900000000002,
+            "tool_calls": 2,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 2,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w2",
+          "target": "addTax",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 9.915,
+          "usage": {
+            "session_id": "dcea12a6-30a5-4f36-a598-d2e1e57aa54f",
+            "requests": 3,
+            "input_tokens": 18173,
+            "uncached_input_tokens": 1780,
+            "cache_read_input_tokens": 16393,
+            "cache_creation_input_tokens": 1774,
+            "output_tokens": 757,
+            "peak_request_input_tokens": 6497,
+            "turns": 3,
+            "cost_usd": 0.00089783,
+            "tool_calls": 2,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 2,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w3",
+          "target": "formatReceipt",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 12.105,
+          "usage": {
+            "session_id": "3121b529-d068-4073-b57c-d6755128904f",
+            "requests": 4,
+            "input_tokens": 25859,
+            "uncached_input_tokens": 2538,
+            "cache_read_input_tokens": 23321,
+            "cache_creation_input_tokens": 2530,
+            "output_tokens": 1273,
+            "peak_request_input_tokens": 7265,
+            "turns": 4,
+            "cost_usd": 0.00137651,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 3,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold",
+              "mcp__sub0canvas__canvas_zoom"
+            ],
+            "complete": true
+          }
+        }
+      ],
+      "verdict": {
+        "passed": true,
+        "testOutput": "ok\n",
+        "scenario": "cart-pricing-js"
+      },
+      "protected_changes": [],
+      "usage": {
+        "requests": 10,
+        "input_tokens": 62973,
+        "uncached_input_tokens": 6690,
+        "cache_read_input_tokens": 56283,
+        "cache_creation_input_tokens": 6670,
+        "output_tokens": 3504,
+        "turns": 10,
+        "tool_calls": 7,
+        "tool_failures": 0,
+        "mcp_calls": 7,
+        "native_calls": 0,
+        "cost_usd": 0.003651,
+        "peak_request_input_tokens": 7265,
+        "complete": true
+      },
+      "unexpected_native_workers": [],
+      "unexpected_mcp_workers": [],
+      "passed": true
+    }
+  }
+}

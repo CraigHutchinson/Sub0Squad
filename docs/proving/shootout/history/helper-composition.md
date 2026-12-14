@@ -6,6 +6,54 @@ Every arm of this scenario in date order, including iteration rounds, other vers
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | shared | `neutral` | 12 | 9 / 0 | 79,448 | 9,860 | 7,751 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | shared | `neutral-control` | 13 | 13 / 0 | 140,283 | 22,852 | 14,224 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | shared | `neutral` | 12 | 13 / 0 | 87,339 | 13,890 | 10,595 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | shared | `neutral-control` | 9 | 9 / 0 | 86,967 | 19,866 | 11,733 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-neutral-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | shared | `neutral` | 12 | 12 / 0 | 79,826 | 10,154 | 8,059 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-neutral-3.control` | control |  | claude-code / claude-haiku-5-5 | shared | `neutral-control` | 9 | 9 / 0 | 87,013 | 19,918 | 11,807 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-targeted-text-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | shared | `targeted-text` | 12 | 9 / 0 | 77,775 | 8,579 | 7,391 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-targeted-text-1.control` | control |  | claude-code / claude-haiku-5-5 | shared | `neutral-control` | 10 | 10 / 0 | 99,078 | 20,211 | 12,175 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-targeted-text-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | shared | `targeted-text` | 12 | 9 / 0 | 77,791 | 7,490 | 7,346 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | shared | `neutral-control` | 9 | 9 / 0 | 86,892 | 19,767 | 11,762 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | shared | `targeted-text` | 12 | 12 / 0 | 79,838 | 8,443 | 7,731 | FAIL | valid |
+| 2026-12-14 | `h55v064-helper-composition-shared-s4-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | shared | `neutral-control` | 9 | 9 / 0 | 86,945 | 19,800 | 11,722 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 13 | 13 / 0 | 88,752 | 11,088 | 8,252 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 75,621 | 18,629 | 9,853 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 12 | 10 / 0 | 82,694 | 11,764 | 9,480 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 75,730 | 14,214 | 9,866 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-neutral-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 12 | 10 / 0 | 81,200 | 11,038 | 8,789 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-neutral-3.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 75,838 | 14,316 | 9,865 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-targeted-text-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 12 | 10 / 0 | 81,841 | 10,427 | 9,002 | FAIL | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-targeted-text-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 75,817 | 14,247 | 9,910 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-targeted-text-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 12 | 9 / 0 | 77,540 | 7,178 | 7,521 | FAIL | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 75,910 | 14,332 | 9,890 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 12 | 12 / 0 | 79,771 | 8,167 | 7,875 | FAIL | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s1-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 75,890 | 14,316 | 9,917 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 12 | 12 / 0 | 79,087 | 9,954 | 7,919 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 127,314 | 40,128 | 18,476 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 12 | 12 / 0 | 79,035 | 9,881 | 7,955 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 10 | 10 / 0 | 145,776 | 40,259 | 18,810 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-neutral-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 12 | 9 / 0 | 78,248 | 9,444 | 7,361 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-neutral-3.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 126,950 | 39,764 | 18,440 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-targeted-text-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 10 | 7 / 0 | 63,180 | 8,052 | 7,319 | FAIL | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-targeted-text-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 127,095 | 39,832 | 18,416 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-targeted-text-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 17 | 18 / 0 | 150,217 | 21,174 | 18,155 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 10 | 10 / 0 | 146,343 | 40,740 | 19,149 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 12 | 13 / 0 | 110,966 | 18,775 | 18,534 | FAIL | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s16-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 10 | 10 / 0 | 146,052 | 40,527 | 19,023 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 14 | 15 / 0 | 122,080 | 23,457 | 17,386 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,757 | 19,119 | 11,501 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 13 | 10 / 0 | 88,442 | 10,993 | 8,882 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,781 | 19,131 | 11,499 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-neutral-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `neutral` | 13 | 11 / 0 | 86,472 | 10,151 | 7,860 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-neutral-3.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 86,035 | 19,391 | 11,711 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-targeted-text-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 15 | 17 / 0 | 112,482 | 14,511 | 12,098 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-targeted-text-1.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,913 | 19,217 | 11,545 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-targeted-text-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 9 | 6 / 0 | 55,938 | 5,984 | 6,936 | FAIL | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 85,777 | 19,083 | 11,475 | pass | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | spread | `targeted-text` | 11 | 11 / 0 | 72,348 | 7,838 | 8,059 | FAIL | valid |
+| 2026-12-14 | `h55v064-helper-composition-spread-s4-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | spread | `neutral-control` | 9 | 9 / 0 | 86,328 | 19,634 | 11,676 | pass | valid |
 | 2026-12-14 | `haiku55-helper-composition-shared-s4-neutral-1.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | shared | `neutral` | 13 | 11 / 0 | 127,100 | 18,783 | 13,632 | FAIL | valid |
 | 2026-12-14 | `haiku55-helper-composition-shared-s4-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | shared | `neutral-control` | 9 | 9 / 0 | 86,826 | 19,741 | 11,697 | pass | valid |
 | 2026-12-14 | `haiku55-helper-composition-shared-s4-neutral-2.canvas` | canvas | 0.6.3 | claude-code / claude-haiku-5-5 | shared | `neutral` | 12 | 11 / 0 | 118,606 | 18,780 | 12,974 | FAIL | valid |

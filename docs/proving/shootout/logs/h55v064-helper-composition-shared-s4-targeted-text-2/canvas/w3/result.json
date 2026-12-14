@@ -1,0 +1,31 @@
+{
+  "worker": "w3",
+  "target": "clip_lantern_ember",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 12.043,
+  "usage": {
+    "session_id": "36a82959-8441-4726-8285-9d12a56f44f0",
+    "requests": 4,
+    "input_tokens": 26089,
+    "uncached_input_tokens": 2586,
+    "cache_read_input_tokens": 23503,
+    "cache_creation_input_tokens": 2578,
+    "output_tokens": 1269,
+    "peak_request_input_tokens": 7346,
+    "turns": 4,
+    "cost_usd": 0.00138593,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 3,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold",
+      "mcp__sub0canvas__canvas_grep"
+    ],
+    "complete": true
+  }
+}

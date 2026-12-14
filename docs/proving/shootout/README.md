@@ -10,8 +10,17 @@ median over every valid run of that configuration with the range and how often C
 its evidence and is counted as attempted. Nothing is carried over from another version: a cell not run at this version says so.
 
 <!-- shootout:overview:start -->
-## Latest: Sub0Canvas 0.6.3
-One Sub0Canvas version, so every row compares like with like. Revisions covered: `4ecbc28`, `5507ce0`, `6080bde`, `a65ed8c`, `b022650` (**more than one revision**: read rows with their revision in `results/arms.csv`). Runs dated 2026-12-12 to 2026-12-14. Each row is a cell: one scenario fixture, host, model, effort, prompt profile and server options. Deltas are Canvas against its own Control, per arm, then the median (range when n > 1). `n` is valid arms / attempted arms. Iteration rounds and other versions are in the history of [helper-composition](history/helper-composition.md), [order-ledger](history/order-ledger.md), [report-pipeline](history/report-pipeline.md) and the [trend](trend.md).
+## Latest: Sub0Canvas 0.6.4
+One Sub0Canvas version, so every row compares like with like. Revisions covered: `6544b7c`. Runs dated 2026-12-14 to 2026-12-14. Each row is a cell: one scenario fixture, host, model, effort, prompt profile and server options. Deltas are Canvas against its own Control, per arm, then the median (range when n > 1). `n` is valid arms / attempted arms. Iteration rounds and other versions are in the history of [cart-pricing-js](history/cart-pricing-js.md), [helper-composition](history/helper-composition.md), [order-ledger](history/order-ledger.md), [report-pipeline](history/report-pipeline.md), [text-toolkit](history/text-toolkit.md) and the [trend](trend.md).
+
+## cart-pricing-js
+
+Three workers each implement one function of a shopping-cart pricing module (discounts, tax, receipt formatting) in its own JavaScript file from a design document whose headings carry the call signatures. Node, no dependencies.
+
+| Host / model | Layout | Profile | n | Control input | Canvas input | vs Control: input | uncached | requests | peak request | cost | Canvas wins | Tool fails | Oracle |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| claude-code / claude-haiku-5-5 low | multi-file | `neutral` `compact=default` @6544b7c | 3/3 | 49,313 | 63,069 | +27.9% (+27..+46) | +3.9% (+1..+20) | +11.1% (+11..+22) | +9.7% (+9..+28) | +11.6% (+9..+35) | 0/3 | 0 | 2/3 |
+| claude-code / claude-haiku-5-5 low | multi-file | `targeted-text` `compact=text;workspace=server` @6544b7c | 3/3 | 49,221 | 62,860 | +27.7% (+27..+29) | -12.3% (-19..+4) | +11.1% (+11..+11) | +11.9% (+6..+18) | +9.7% (-0..+15) | 0/3 | 0 | 1/3 |
 
 ## helper-composition
 
@@ -19,14 +28,14 @@ A generated library of 4 x scale modules of arithmetic helpers; three workers ea
 
 | Host / model | Layout | Profile | n | Control input | Canvas input | vs Control: input | uncached | requests | peak request | cost | Canvas wins | Tool fails | Oracle |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| claude-code / claude-haiku-5-5 low | shared scale=4;seed=1 | `neutral` `compact=0` @6080bde | 3/3 | 86,861 | 118,606 | +36.2% (+16..+46) | -6.2% (-21..-5) | +33.3% (+22..+44) | +9.8% (-3..+17) | +16.4% (-2..+19) | 0/3 | 0 | 0/3 |
-| claude-code / claude-haiku-5-5 low | shared scale=4;seed=1 | `targeted-text` `compact=text;workspace=server` @6080bde | 3/3 | 99,471 | 107,973 | +7.8% (-11..+18) | -52.9% (-53..-45) | +30.0% (+8..+40) | -19.4% (-20..-17) | -20.7% (-26..-10) | 1/3 | 1 | 0/3 |
-| claude-code / claude-haiku-5-5 low | spread scale=16;seed=1 | `neutral` `compact=0` @6080bde | 3/3 | 127,167 | 132,358 | +4.0% (-5..+26) | -56.3% (-58..-51) | +55.6% (+44..+78) | -30.2% (-36..-23) | -31.6% (-35..-19) | 1/3 | 1 | 3/3 |
-| claude-code / claude-haiku-5-5 low | spread scale=16;seed=1 | `targeted-text` `compact=text;workspace=server` @6080bde | 3/3 | 127,390 | 168,496 | +15.1% (+9..+39) | -63.0% (-70..-59) | +90.0% (+78..+111) | -41.7% (-44..-35) | -25.4% (-37..-14) | 0/3 | 0 | 2/3 |
-| claude-code / claude-haiku-5-5 low | spread scale=1;seed=1 | `neutral` `compact=0` @6080bde | 3/3 | 75,982 | 148,146 | +95.2% (+60..+113) | +17.6% (+9..+53) | +66.7% (+44..+78) | +31.1% (+25..+34) | +39.4% (+34..+73) | 0/3 | 2 | 2/3 |
-| claude-code / claude-haiku-5-5 low | spread scale=1;seed=1 | `targeted-text` `compact=text;workspace=server` @6080bde | 3/3 | 75,962 | 223,006 | +193.0% (+126..+234) | +10.3% (+9..+21) | +166.7% (+111..+189) | +24.4% (+21..+47) | +89.1% (+64..+115) | 0/3 | 0 | 2/3 |
-| claude-code / claude-haiku-5-5 low | spread scale=4;seed=1 | `neutral` `compact=0` @6080bde | 3/3 | 85,833 | 136,019 | +58.6% (+44..+68) | -0.5% (-7..+3) | +55.6% (+44..+67) | +8.6% (+8..+13) | +31.4% (+17..+32) | 0/3 | 0 | 3/3 |
-| claude-code / claude-haiku-5-5 low | spread scale=4;seed=1 | `targeted-text` `compact=text;workspace=server` @6080bde | 3/3 | 85,972 | 146,980 | +71.2% (+63..+88) | -34.0% (-37..-18) | +88.9% (+78..+100) | -1.4% (-12..-1) | +15.2% (+12..+35) | 0/3 | 0 | 2/3 |
+| claude-code / claude-haiku-5-5 low | shared scale=4;seed=1 | `neutral` `compact=default` @6544b7c | 3/3 | 87,013 | 79,826 | -8.3% (-43..+0) | -49.0% (-57..-30) | +33.3% (-8..+33) | -31.7% (-46..-10) | -21.4% (-38..-2) | 2/3 | 0 | 3/3 |
+| claude-code / claude-haiku-5-5 low | shared scale=4;seed=1 | `targeted-text` `compact=text;workspace=server` @6544b7c | 3/3 | 86,945 | 77,791 | -10.5% (-22..-8) | -57.6% (-62..-57) | +33.3% (+20..+33) | -37.5% (-39..-34) | -34.6% (-36..-24) | 3/3 | 0 | 2/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=16;seed=1 | `neutral` `compact=default` @6544b7c | 3/3 | 127,314 | 79,035 | -38.4% (-46..-38) | -75.5% (-76..-75) | +33.3% (+20..+33) | -57.7% (-60..-57) | -55.3% (-56..-53) | 3/3 | 0 | 3/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=16;seed=1 | `targeted-text` `compact=text;workspace=server` @6544b7c | 3/3 | 146,052 | 110,966 | -24.0% (-50..+3) | -53.7% (-80..-48) | +20.0% (+11..+70) | -5.2% (-60..-3) | -36.8% (-64..-24) | 2/3 | 0 | 1/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=1;seed=1 | `neutral` `compact=default` @6544b7c | 3/3 | 75,730 | 82,694 | +9.2% (+7..+17) | -22.9% (-40..-17) | +33.3% (+33..+44) | -10.9% (-16..-4) | +3.1% (-1..+3) | 0/3 | 0 | 3/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=1;seed=1 | `targeted-text` `compact=text;workspace=server` @6544b7c | 3/3 | 75,890 | 79,771 | +5.1% (+2..+8) | -43.0% (-50..-27) | +33.3% (+33..+33) | -20.6% (-24..-9) | -10.3% (-22..-0) | 0/3 | 0 | 0/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=4;seed=1 | `neutral` `compact=default` @6544b7c | 3/3 | 85,781 | 88,442 | +3.1% (+1..+42) | -42.5% (-48..+23) | +44.4% (+44..+56) | -22.8% (-33..+51) | -10.6% (-16..+48) | 0/3 | 0 | 3/3 |
+| claude-code / claude-haiku-5-5 low | spread scale=4;seed=1 | `targeted-text` `compact=text;workspace=server` @6544b7c | 3/3 | 85,913 | 72,348 | -16.2% (-35..+31) | -60.1% (-69..-24) | +22.2% (+0..+67) | -31.0% (-40..+5) | -31.3% (-48..+13) | 2/3 | 0 | 1/3 |
 
 ## order-ledger
 
@@ -34,17 +43,8 @@ Three workers each implement one function (validate, price, manifest) of an orde
 
 | Host / model | Layout | Profile | n | Control input | Canvas input | vs Control: input | uncached | requests | peak request | cost | Canvas wins | Tool fails | Oracle |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| claude-code / claude-haiku-5-5 low | multi-file | `neutral` `compact=0` @6080bde | 5/5 | 80,276 | 100,667 | +30.2% (+25..+39) | -25.3% (-30..-7) | +22.2% (+22..+22) | -1.3% (-5..+9) | -4.0% (-8..+11) | 0/5 | 0 | 5/5 |
-| claude-code / claude-haiku-5-5 low | multi-file | `targeted-text` `compact=text;workspace=server` @6080bde | 5/5 | 72,213 | 84,164 | +10.5% (+4..+25) | -46.2% (-53..-40) | +11.1% (+0..+22) | -8.0% (-18..+0) | -17.6% (-27..-12) | 0/5 | 0 | 5/5 |
-| antigravity-subagent / gemini-3.5-flash-lite | single-file | `prefold-v7-modular` `isolated=true;returnFold=false;compact=text;workspace=server;prefold=coordinator` @a65ed8c | 1/1 * | 195,730 | 63,194 | -67.7% | -45.6% | -44.4% | -49.4% | n/a | 1/1 | 1 | 1/1 |
-| claude-code / claude-haiku-5-5 low | single-file | `neutral` `compact=0` @5507ce0 | 5/6 | 86,736 | 132,709 | +49.0% (+41..+53) | -5.6% (-12..+8) | +30.0% (+22..+33) | +27.5% (+23..+41) | +13.2% (+8..+21) | 0/5 | 0 | 5/5 |
-| claude-code / claude-haiku-5-5 low | single-file | `targeted-text` `compact=text;workspace=server` @5507ce0 | 5/5 | 86,878 | 74,711 | -14.0% (-26..-14) | -63.3% (-65..-58) | +0.0% (-10..+0) | -24.2% (-31..-24) | -39.9% (-47..-39) | 5/5 | 0 | 5/5 |
-| codex-cli / gpt-6.1-terra low | single-file | `neutral` `compact=0` @4ecbc28 | 1/1 | 143,792 | 296,442 | +106.2% | +132.0% | +66.7% | +67.5% | n/a | 0/1 | 0 | 1/1 |
-| codex-cli / gpt-6.1-terra low | single-file | `neutral` `compact=0` @b022650 | 1/1 | 143,802 | 285,567 | +98.6% | +103.6% | +66.7% | +70.1% | n/a | 0/1 | 0 | 1/1 |
-| codex-cli / gpt-6.1-terra low | single-file | `neutral` `compact=1` @b022650 | 1/1 | 141,696 | 258,123 | +82.2% | +75.3% | +66.7% | +29.6% | n/a | 0/1 | 0 | 1/1 |
-| codex-cli / gpt-6.1-terra low | single-file | `targeted` `compact=1` @a65ed8c | 1/1 | 141,709 | 143,754 | +1.4% | +2.8% | +11.1% | -12.8% | n/a | 0/1 | 1 | 1/1 |
-| codex-cli / gpt-6.1-terra low | single-file | `targeted` `compact=1` @b022650 | 1/1 | 143,719 | 129,261 | -10.1% | -35.9% | +0.0% | -13.7% | n/a | 1/1 | 0 | 1/1 |
-| codex-cli / gpt-6.1-terra low | single-file | `targeted-text` `compact=text;workspace=server` @a65ed8c | 1/1 | 141,709 | 127,447 | -10.1% | -26.8% | +0.0% | -15.7% | n/a | 1/1 | 0 | 1/1 |
+| claude-code / claude-haiku-5-5 low | multi-file | `neutral` `compact=default` @6544b7c | 3/3 | 76,139 | 69,837 | -8.3% (-16..+5) | -45.9% (-46..-1) | +11.1% (+0..+22) | -26.9% (-28..-23) | -25.7% (-27..+9) | 2/3 | 0 | 3/3 |
+| claude-code / claude-haiku-5-5 low | multi-file | `targeted-text` `compact=text;workspace=server` @6544b7c | 3/3 | 72,097 | 61,176 | -15.1% (-20..-15) | -53.7% (-54..-52) | +0.0% (+0..+0) | -22.4% (-31..-22) | -32.6% (-35..-32) | 3/3 | 0 | 3/3 |
 
 ## report-pipeline
 
@@ -52,8 +52,17 @@ Three workers each implement one stage (normalise, statistics, render) of a smal
 
 | Host / model | Layout | Profile | n | Control input | Canvas input | vs Control: input | uncached | requests | peak request | cost | Canvas wins | Tool fails | Oracle |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| claude-code / claude-haiku-5-5 low | multi-file | `neutral` `compact=0` @6080bde | 5/5 | 50,867 | 103,016 | +103.0% (+64..+122) | +64.2% (+42..+77) | +33.3% (+10..+44) | +62.4% (+52..+65) | +74.9% (+53..+91) | 0/5 | 0 | 5/5 |
-| claude-code / claude-haiku-5-5 low | multi-file | `targeted-text` `compact=text;workspace=server` @6080bde | 5/5 | 50,842 | 110,160 | +116.0% (+114..+118) | +37.3% (+30..+40) | +44.4% (+44..+50) | +57.7% (+39..+60) | +64.8% (+61..+77) | 0/5 | 2 | 5/5 |
+| claude-code / claude-haiku-5-5 low | multi-file | `neutral` `compact=default` @6544b7c | 3/3 | 50,752 | 56,648 | +11.6% (+11..+12) | -2.1% (-3..-1) | +0.0% (+0..+0) | +13.4% (+13..+15) | +15.9% (+14..+16) | 0/3 | 0 | 3/3 |
+| claude-code / claude-haiku-5-5 low | multi-file | `targeted-text` `compact=text;workspace=server` @6544b7c | 3/3 | 50,833 | 56,471 | +11.0% (+11..+11) | -23.7% (-25..-6) | +0.0% (+0..+0) | +10.3% (+10..+11) | -3.8% (-4..+4) | 0/3 | 0 | 3/3 |
+
+## text-toolkit
+
+Four workers each implement one small text utility (whitespace, wrapping, title case, slugs) in its own module from a prose design document whose headings do not carry the function names. Python.
+
+| Host / model | Layout | Profile | n | Control input | Canvas input | vs Control: input | uncached | requests | peak request | cost | Canvas wins | Tool fails | Oracle |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| claude-code / claude-haiku-5-5 low | multi-file | `neutral` `compact=default` @6544b7c | 3/3 | 72,685 | 122,091 | +77.9% (+46..+84) | +34.6% (+29..+36) | +46.2% (+23..+50) | +24.0% (+20..+27) | +52.0% (+40..+55) | 0/3 | 0 | 3/3 |
+| claude-code / claude-haiku-5-5 low | multi-file | `targeted-text` `compact=text;workspace=server` @6544b7c | 3/3 | 66,161 | 122,128 | +85.3% (+84..+108) | +23.6% (+15..+47) | +50.0% (+50..+67) | +31.7% (+29..+39) | +59.2% (+47..+77) | 0/3 | 1 | 3/3 |
 
 `*` the Control was measured in a different session than the Canvas arm (`paired` is false in the table).
 
@@ -61,9 +70,15 @@ Three workers each implement one stage (normalise, statistics, render) of a smal
 
 - order-ledger on antigravity-subagent / gemini-3.5-flash-lite, profile `multi-action-v6-isolated-062` (at 0.6.2)
 - order-ledger on antigravity-subagent / gemini-3.5-flash-lite, profile `neutral-canvas` (at 0.5.0)
+- order-ledger on antigravity-subagent / gemini-3.5-flash-lite, profile `prefold-v7-modular` (at 0.6.3)
+- order-ledger on claude-code / claude-haiku-5-5, profile `neutral` (at 0.6.3)
+- order-ledger on claude-code / claude-haiku-5-5, profile `targeted-text` (at 0.6.3)
+- order-ledger on codex-cli / gpt-6.1-terra, profile `neutral` (at 0.6.3)
+- order-ledger on codex-cli / gpt-6.1-terra, profile `targeted` (at 0.6.3)
+- order-ledger on codex-cli / gpt-6.1-terra, profile `targeted-text` (at 0.6.3)
 - report-pipeline on antigravity-subagent / gemini-3.5-flash-lite, profile `R0-initial` (at 0.5.0)
 
-**Archived overviews:** [0.6.3](overview/0.6.3.md), [0.6.2](overview/0.6.2.md), [0.5.0](overview/0.5.0.md). Across versions: [trend](trend.md).
+**Archived overviews:** [0.6.4](overview/0.6.4.md), [0.6.3](overview/0.6.3.md), [0.6.2](overview/0.6.2.md), [0.5.0](overview/0.5.0.md). Across versions: [trend](trend.md).
 <!-- shootout:overview:end -->
 
 ## Where things are

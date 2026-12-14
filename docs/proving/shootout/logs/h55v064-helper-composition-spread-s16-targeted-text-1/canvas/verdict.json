@@ -1,0 +1,11 @@
+{
+  "scenario": "helper-composition+scale16-spread-seed1@39b6396405f0",
+  "scale": 16,
+  "seed": 1,
+  "layout": "spread",
+  "passed": false,
+  "testsPassed": false,
+  "integrityErrors": [],
+  "strayFiles": [],
+  "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-1\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-1\\canvas\\workspace\\m000.py\", line 98, in swap_ledger_grove\n    from m000 import pack_socket_hazel, blend_badge_cobalt, shift_lantern_cobalt, shift_pillar_amber\nImportError: cannot import name 'pack_socket_hazel' from 'm000' (D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-1\\canvas\\workspace\\m000.py)\n\n----------------------------------------------------------------------\nRan 1 test in 0.047s\n\nFAILED (errors=1)\n"
+}

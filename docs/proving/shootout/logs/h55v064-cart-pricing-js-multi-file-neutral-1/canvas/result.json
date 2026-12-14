@@ -1,0 +1,120 @@
+{
+  "wall_seconds": 12.637,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "applyDiscount",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.595,
+      "usage": {
+        "session_id": "353eaa80-94dd-4e80-952d-6287672066c0",
+        "requests": 3,
+        "input_tokens": 19203,
+        "uncached_input_tokens": 3103,
+        "cache_read_input_tokens": 16100,
+        "cache_creation_input_tokens": 3097,
+        "output_tokens": 1545,
+        "peak_request_input_tokens": 7311,
+        "turns": 3,
+        "cost_usd": 0.0015535000000000002,
+        "tool_calls": 2,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 2,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "addTax",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.02,
+      "usage": {
+        "session_id": "a305ca1d-49f0-4d5f-9597-85a97486972f",
+        "requests": 3,
+        "input_tokens": 18236,
+        "uncached_input_tokens": 2319,
+        "cache_read_input_tokens": 15917,
+        "cache_creation_input_tokens": 2313,
+        "output_tokens": 766,
+        "peak_request_input_tokens": 6527,
+        "turns": 3,
+        "cost_usd": 0.0010053700000000002,
+        "tool_calls": 2,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 2,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "formatReceipt",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 12.629,
+      "usage": {
+        "session_id": "29889af7-958a-4b52-a420-80801ec0f92f",
+        "requests": 4,
+        "input_tokens": 25630,
+        "uncached_input_tokens": 2997,
+        "cache_read_input_tokens": 22633,
+        "cache_creation_input_tokens": 2989,
+        "output_tokens": 1260,
+        "peak_request_input_tokens": 7203,
+        "turns": 4,
+        "cost_usd": 0.00145493,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "passed": false,
+    "testOutput": "node:assert:152\n  throw new AssertionError(obj);\n  ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1799 !== 1800\n\n    at Object.<anonymous> (D:\\Github\\shootout-runs\\h55v064-cart-pricing-js-multi-file-neutral-1\\canvas\\verify-hu4jr91o\\test.js:6:8)\n    at Module._compile (node:internal/modules/cjs/loader:1812:14)\n    at Object..js (node:internal/modules/cjs/loader:1943:10)\n    at Module.load (node:internal/modules/cjs/loader:1533:32)\n    at Module._load (node:internal/modules/cjs/loader:1335:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:255:19)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47 {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: 1799,\n  expected: 1800,\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n\nNode.js v24.14.1\n",
+    "scenario": "cart-pricing-js"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 10,
+    "input_tokens": 63069,
+    "uncached_input_tokens": 8419,
+    "cache_read_input_tokens": 54650,
+    "cache_creation_input_tokens": 8399,
+    "output_tokens": 3571,
+    "turns": 10,
+    "tool_calls": 7,
+    "tool_failures": 0,
+    "mcp_calls": 7,
+    "native_calls": 0,
+    "cost_usd": 0.004014,
+    "peak_request_input_tokens": 7311,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

@@ -1,0 +1,30 @@
+{
+  "worker": "w1",
+  "target": "swap_ledger_grove",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 9.415,
+  "usage": {
+    "session_id": "2583ff02-a875-4efa-a2c3-57fec4d0bd21",
+    "requests": 3,
+    "input_tokens": 42418,
+    "uncached_input_tokens": 13335,
+    "cache_read_input_tokens": 29083,
+    "cache_creation_input_tokens": 13329,
+    "output_tokens": 1049,
+    "peak_request_input_tokens": 18416,
+    "turns": 4,
+    "cost_usd": 0.0034817300000000006,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}

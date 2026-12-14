@@ -1,0 +1,30 @@
+{
+  "worker": "render",
+  "target": "render_report",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 8.313,
+  "usage": {
+    "session_id": "6bf8a628-1d6d-44b4-b4e5-b6aaeddfd760",
+    "requests": 3,
+    "input_tokens": 18588,
+    "uncached_input_tokens": 2000,
+    "cache_read_input_tokens": 16588,
+    "cache_creation_input_tokens": 1994,
+    "output_tokens": 765,
+    "peak_request_input_tokens": 6720,
+    "turns": 3,
+    "cost_usd": 0.0009477800000000001,
+    "tool_calls": 2,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 2,
+    "native_calls": 0,
+    "tool_names": [
+      "mcp__sub0canvas__canvas_edit_section",
+      "mcp__sub0canvas__canvas_fold"
+    ],
+    "complete": true
+  }
+}

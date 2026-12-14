@@ -1,0 +1,150 @@
+{
+  "wall_seconds": 9.796,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "collapse_whitespace",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 8.233,
+      "usage": {
+        "session_id": "4cac0ee2-88f5-4a91-9e24-e9d5a3e84097",
+        "requests": 3,
+        "input_tokens": 16359,
+        "uncached_input_tokens": 2459,
+        "cache_read_input_tokens": 13900,
+        "cache_creation_input_tokens": 2453,
+        "output_tokens": 587,
+        "peak_request_input_tokens": 5987,
+        "turns": 4,
+        "cost_usd": 0.0009237,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "wrap_words",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 8.209,
+      "usage": {
+        "session_id": "a398faa7-6403-46f0-975f-7dc77e86112c",
+        "requests": 3,
+        "input_tokens": 16421,
+        "uncached_input_tokens": 2539,
+        "cache_read_input_tokens": 13882,
+        "cache_creation_input_tokens": 2533,
+        "output_tokens": 614,
+        "peak_request_input_tokens": 6067,
+        "turns": 4,
+        "cost_usd": 0.00095302,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "title_case",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.784,
+      "usage": {
+        "session_id": "ed4d2d00-1408-4bbd-a3fd-850726d640d9",
+        "requests": 3,
+        "input_tokens": 16763,
+        "uncached_input_tokens": 2843,
+        "cache_read_input_tokens": 13920,
+        "cache_creation_input_tokens": 2837,
+        "output_tokens": 1004,
+        "peak_request_input_tokens": 6371,
+        "turns": 4,
+        "cost_usd": 0.0012092000000000001,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w4",
+      "target": "slugify",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 8.307,
+      "usage": {
+        "session_id": "916e68ae-c633-4914-a861-a9f4f918310b",
+        "requests": 3,
+        "input_tokens": 16348,
+        "uncached_input_tokens": 2483,
+        "cache_read_input_tokens": 13865,
+        "cache_creation_input_tokens": 2477,
+        "output_tokens": 735,
+        "peak_request_input_tokens": 6011,
+        "turns": 4,
+        "cost_usd": 0.00100215,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 0,
+        "native_calls": 3,
+        "tool_names": [
+          "Edit",
+          "Read"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "passed": true,
+    "testOutput": "----------------------------------------------------------------------\nRan 4 tests in 0.000s\n\nOK\n",
+    "scenario": "text-toolkit"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 12,
+    "input_tokens": 65891,
+    "uncached_input_tokens": 10324,
+    "cache_read_input_tokens": 55567,
+    "cache_creation_input_tokens": 10300,
+    "output_tokens": 2940,
+    "turns": 16,
+    "tool_calls": 12,
+    "tool_failures": 0,
+    "mcp_calls": 0,
+    "native_calls": 12,
+    "cost_usd": 0.004088,
+    "peak_request_input_tokens": 6371,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

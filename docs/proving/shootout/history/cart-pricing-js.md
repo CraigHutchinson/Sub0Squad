@@ -2,6 +2,23 @@
 
 Every arm of this scenario in date order, including iteration rounds, other versions and voided runs. Development detail, not the headline: see the [overview](../README.md). Raw values are in [results/arms.csv](../results/arms.csv).
 
+## Unseries arms
+
+| Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |
+|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-neutral-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 10 | 7 / 0 | 63,069 | 8,419 | 7,311 | FAIL | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-neutral-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 49,318 | 8,101 | 6,666 | pass | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-neutral-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 10 | 7 / 0 | 62,725 | 8,167 | 7,186 | pass | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-neutral-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 49,313 | 8,078 | 6,581 | pass | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-neutral-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `neutral` | 11 | 8 / 0 | 71,768 | 9,564 | 8,368 | pass | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-neutral-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 49,205 | 7,990 | 6,525 | pass | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-1.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 10 | 7 / 0 | 62,860 | 8,222 | 7,237 | FAIL | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-1.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 49,221 | 7,940 | 6,468 | pass | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-2.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 10 | 7 / 0 | 62,973 | 6,690 | 7,265 | pass | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-2.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 49,528 | 8,243 | 6,851 | pass | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-3.canvas` | canvas | 0.6.4 | claude-code / claude-haiku-5-5 | multi-file | `targeted-text` | 10 | 7 / 0 | 62,839 | 6,648 | 7,185 | FAIL | valid |
+| 2026-12-14 | `h55v064-cart-pricing-js-multi-file-targeted-text-3.control` | control |  | claude-code / claude-haiku-5-5 | multi-file | `neutral-control` | 9 | 9 / 0 | 48,859 | 7,578 | 6,108 | pass | valid |
+
 ## kpi-iter3
 
 | Date | Arm | Role | Version | Host / model | Layout | Profile | Requests | Calls / fails | Input | Uncached | Peak | Oracle | Validity |

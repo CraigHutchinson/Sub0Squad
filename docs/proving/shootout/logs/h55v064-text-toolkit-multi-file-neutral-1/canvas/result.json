@@ -1,0 +1,152 @@
+{
+  "wall_seconds": 15.036,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "collapse_whitespace",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 14.382,
+      "usage": {
+        "session_id": "4e51ec9e-b2b9-4424-86d5-411a9ac0cf91",
+        "requests": 5,
+        "input_tokens": 34633,
+        "uncached_input_tokens": 3934,
+        "cache_read_input_tokens": 30699,
+        "cache_creation_input_tokens": 3924,
+        "output_tokens": 1626,
+        "peak_request_input_tokens": 8138,
+        "turns": 5,
+        "cost_usd": 0.00190579,
+        "tool_calls": 4,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 4,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "wrap_words",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 10.808,
+      "usage": {
+        "session_id": "0dcc3869-88c9-4171-9504-57744e7697d9",
+        "requests": 4,
+        "input_tokens": 26044,
+        "uncached_input_tokens": 3255,
+        "cache_read_input_tokens": 22789,
+        "cache_creation_input_tokens": 3247,
+        "output_tokens": 1034,
+        "peak_request_input_tokens": 7461,
+        "turns": 4,
+        "cost_usd": 0.0013950899999999999,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "title_case",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 14.252,
+      "usage": {
+        "session_id": "b32cc457-afb8-401d-99b2-a84b03716deb",
+        "requests": 4,
+        "input_tokens": 26599,
+        "uncached_input_tokens": 3750,
+        "cache_read_input_tokens": 22849,
+        "cache_creation_input_tokens": 3742,
+        "output_tokens": 1538,
+        "peak_request_input_tokens": 7956,
+        "turns": 4,
+        "cost_usd": 0.00174669,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w4",
+      "target": "slugify",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 15.029,
+      "usage": {
+        "session_id": "2ba770eb-99ef-4cf4-ae76-708bc8d568bb",
+        "requests": 6,
+        "input_tokens": 42256,
+        "uncached_input_tokens": 4098,
+        "cache_read_input_tokens": 38158,
+        "cache_creation_input_tokens": 4086,
+        "output_tokens": 1748,
+        "peak_request_input_tokens": 8300,
+        "turns": 6,
+        "cost_usd": 0.0020739800000000004,
+        "tool_calls": 5,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 5,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_zoom"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "passed": true,
+    "testOutput": "----------------------------------------------------------------------\nRan 4 tests in 0.000s\n\nOK\n",
+    "scenario": "text-toolkit"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 19,
+    "input_tokens": 129532,
+    "uncached_input_tokens": 15037,
+    "cache_read_input_tokens": 114495,
+    "cache_creation_input_tokens": 14999,
+    "output_tokens": 5946,
+    "turns": 19,
+    "tool_calls": 15,
+    "tool_failures": 0,
+    "mcp_calls": 15,
+    "native_calls": 0,
+    "cost_usd": 0.007122,
+    "peak_request_input_tokens": 8300,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": true
+}

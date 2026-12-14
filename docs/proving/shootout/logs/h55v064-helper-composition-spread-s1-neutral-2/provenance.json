@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-14",
+  "scenario": "helper-composition",
+  "scenario_id": "helper-composition+scale1-spread-seed1@b807f175f677",
+  "layout": "spread",
+  "params": "scale=1;seed=1",
+  "fixture_sha256": "b807f175f677af36b20d0ce53aa05954d65673f1915648c9c21ada567d477851",
+  "fixture_eol": "lf",
+  "scale": 1,
+  "seed": 1,
+  "fixture_size": {
+    "scale": 1,
+    "modules": 4,
+    "files": 6,
+    "code_lines": 387,
+    "code_bytes": 13877,
+    "design_bytes": 1870,
+    "total_bytes": 17961,
+    "approx_tokens": 4490,
+    "min_read_bytes_per_worker": 858,
+    "headroom_x": 20.9
+  },
+  "model": "claude-haiku-5-5",
+  "effort": "low",
+  "claude_version": "2.1.312 (Claude Code)",
+  "python_version": "3.13.12 (tags/v3.13.12:1cbe481, Feb  3 2026, 18:22:25) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "canvas_cli": {
+    "checkout": "Sub0Canvas",
+    "revision": "6544b7c",
+    "dirty": false,
+    "exe_sha256": "b704b259c342af15f86fd72baf6d9fbef2df5c15095e430b505f8181ffe0ec7f",
+    "stale": false,
+    "newest_source": "lib\\src\\javascript_provider.cpp",
+    "stale_override": false
+  },
+  "canvas_profile": "neutral",
+  "server_tools": null,
+  "permission": "acceptEdits; control tools Read,Edit,Grep,Glob; canvas tools none plus mcp__sub0canvas__*",
+  "isolation": "setting-sources project, no slash commands/skills, auto-memory off, strict MCP config",
+  "canvas_mcp_repository": {
+    "revision": "6544b7c274f8e874d23019cdc44cf9e57f8f3f01",
+    "dirty": true
+  },
+  "runner_repository": {
+    "revision": "60b16a9c13c69ff7036e7327aea30e0b6fbba84f",
+    "dirty": true
+  },
+  "sources": {
+    "runner": {
+      "path": "D:\\Github\\Sub0Squad\\validation\\antigravity_sandbox\\claude_shootout.py",
+      "sha256": "c152d88f53b8a0e878e7d34daac8f427686d8b9618111be161326737a1f4f7f1"
+    },
+    "mcp_script": {
+      "path": "D:\\Github\\Sub0Canvas\\antigravity\\bin\\sub0canvas_mcp.py",
+      "sha256": "abc107695fdc48ab4b4bf6d97c02651024efdbeaa3fc495c8ef10c8f8c9eeec3"
+    },
+    "canvas_exe": {
+      "path": "D:\\Github\\Sub0Canvas\\build\\default\\sub0canvas.exe",
+      "sha256": "b704b259c342af15f86fd72baf6d9fbef2df5c15095e430b505f8181ffe0ec7f"
+    }
+  },
+  "workspace_sources": {
+    "control": {
+      "design.md": "e93440af76d942e6853f9066d20b192078aa02c68660a48dcc317c54af3a94ad",
+      "m000.py": "d5d79c64127eb6e03ae4510954a4ecf99ad90a5b159d587223e6730c8808cfbb",
+      "m001.py": "921b9d9095982804d61ac272c12a008d42029c8d5a70a3bd763382107ad9dd6a",
+      "m002.py": "94f31e83af6955f2264b7df5bf0bff778991ce60c28753335a39c5f35073e2f8",
+      "m003.py": "d201edd3494bc4626a27999b8499769896d5de57f5f6ea8f8c93bb6df65d1225",
+      "test_scale.py": "9f03404b2e0cf089b6ff27031f6ce45915e86532c93c916070bfc5b00e53ae0b"
+    },
+    "canvas": {
+      "design.md": "e93440af76d942e6853f9066d20b192078aa02c68660a48dcc317c54af3a94ad",
+      "m000.py": "d5d79c64127eb6e03ae4510954a4ecf99ad90a5b159d587223e6730c8808cfbb",
+      "m001.py": "921b9d9095982804d61ac272c12a008d42029c8d5a70a3bd763382107ad9dd6a",
+      "m002.py": "94f31e83af6955f2264b7df5bf0bff778991ce60c28753335a39c5f35073e2f8",
+      "m003.py": "d201edd3494bc4626a27999b8499769896d5de57f5f6ea8f8c93bb6df65d1225",
+      "test_scale.py": "9f03404b2e0cf089b6ff27031f6ce45915e86532c93c916070bfc5b00e53ae0b"
+    }
+  },
+  "execution_order": [
+    "control",
+    "canvas"
+  ],
+  "worker_count": 3,
+  "trials_per_arm": 1,
+  "worker_timeout_seconds": 360,
+  "usage_source": "result event usage totals; per-request peak from stream assistant messages; total_cost_usd from the result event"
+}

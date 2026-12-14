@@ -1,0 +1,128 @@
+{
+  "wall_seconds": 14.916,
+  "workers": [
+    {
+      "worker": "w1",
+      "target": "rotate_jacket_cobalt",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 14.909,
+      "usage": {
+        "session_id": "1ab8899e-d28b-47cb-94d0-382156b5cc26",
+        "requests": 5,
+        "input_tokens": 37164,
+        "uncached_input_tokens": 4798,
+        "cache_read_input_tokens": 32366,
+        "cache_creation_input_tokens": 4788,
+        "output_tokens": 2075,
+        "peak_request_input_tokens": 9002,
+        "turns": 6,
+        "cost_usd": 0.00231976,
+        "tool_calls": 5,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 5,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w2",
+      "target": "bend_garden_ember",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 11.85,
+      "usage": {
+        "session_id": "47302d80-11b1-4c73-aae7-2f9722e8bafb",
+        "requests": 4,
+        "input_tokens": 26030,
+        "uncached_input_tokens": 3116,
+        "cache_read_input_tokens": 22914,
+        "cache_creation_input_tokens": 3108,
+        "output_tokens": 1251,
+        "peak_request_input_tokens": 7322,
+        "turns": 4,
+        "cost_usd": 0.0014770400000000002,
+        "tool_calls": 3,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 3,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold",
+          "mcp__sub0canvas__canvas_grep"
+        ],
+        "complete": true
+      }
+    },
+    {
+      "worker": "w3",
+      "target": "drop_orchard_birch",
+      "exit_code": 0,
+      "timed_out": false,
+      "launch_error": null,
+      "wall_seconds": 9.733,
+      "usage": {
+        "session_id": "71d3ea05-7236-4116-8186-cbe3ec9ddc89",
+        "requests": 3,
+        "input_tokens": 18647,
+        "uncached_input_tokens": 2513,
+        "cache_read_input_tokens": 16134,
+        "cache_creation_input_tokens": 2507,
+        "output_tokens": 928,
+        "peak_request_input_tokens": 6721,
+        "turns": 3,
+        "cost_usd": 0.00112734,
+        "tool_calls": 2,
+        "tool_failures": 0,
+        "unanswered_tool_calls": 0,
+        "mcp_calls": 2,
+        "native_calls": 0,
+        "tool_names": [
+          "mcp__sub0canvas__canvas_edit_section",
+          "mcp__sub0canvas__canvas_fold"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "verdict": {
+    "scenario": "helper-composition+scale1-spread-seed1@b807f175f677",
+    "scale": 1,
+    "seed": 1,
+    "layout": "spread",
+    "passed": false,
+    "testsPassed": false,
+    "integrityErrors": [],
+    "strayFiles": [],
+    "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s1-targeted-text-1\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s1-targeted-text-1\\canvas\\workspace\\m003.py\", line 98, in drop_orchard_birch\n    from m003 import merge_quarry_dune, rotate_ledger_birch, trim_ledger_birch, wrap_needle_fjord\nImportError: cannot import name 'merge_quarry_dune' from 'm003' (D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s1-targeted-text-1\\canvas\\workspace\\m003.py)\n\n----------------------------------------------------------------------\nRan 1 test in 0.007s\n\nFAILED (errors=1)\n"
+  },
+  "protected_changes": [],
+  "usage": {
+    "requests": 12,
+    "input_tokens": 81841,
+    "uncached_input_tokens": 10427,
+    "cache_read_input_tokens": 71414,
+    "cache_creation_input_tokens": 10403,
+    "output_tokens": 4254,
+    "turns": 13,
+    "tool_calls": 10,
+    "tool_failures": 0,
+    "mcp_calls": 10,
+    "native_calls": 0,
+    "cost_usd": 0.004924,
+    "peak_request_input_tokens": 9002,
+    "complete": true
+  },
+  "unexpected_native_workers": [],
+  "unexpected_mcp_workers": [],
+  "passed": false
+}

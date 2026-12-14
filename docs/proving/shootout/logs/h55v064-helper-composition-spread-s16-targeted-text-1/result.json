@@ -1,0 +1,266 @@
+{
+  "passed": false,
+  "manifest_parity": true,
+  "canvas_vs_control_pct": {
+    "input_tokens": -50.3,
+    "uncached_input_tokens": -79.8,
+    "output_tokens": 8.6,
+    "requests": 11.1,
+    "peak_request_input_tokens": -60.3
+  },
+  "arms": {
+    "control": {
+      "wall_seconds": 9.914,
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "swap_ledger_grove",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 9.415,
+          "usage": {
+            "session_id": "2583ff02-a875-4efa-a2c3-57fec4d0bd21",
+            "requests": 3,
+            "input_tokens": 42418,
+            "uncached_input_tokens": 13335,
+            "cache_read_input_tokens": 29083,
+            "cache_creation_input_tokens": 13329,
+            "output_tokens": 1049,
+            "peak_request_input_tokens": 18416,
+            "turns": 4,
+            "cost_usd": 0.0034817300000000006,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w2",
+          "target": "stir_keypad_grove",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 9.082,
+          "usage": {
+            "session_id": "c9104228-201b-46db-972a-c3fdef30733e",
+            "requests": 3,
+            "input_tokens": 42274,
+            "uncached_input_tokens": 13205,
+            "cache_read_input_tokens": 29069,
+            "cache_creation_input_tokens": 13199,
+            "output_tokens": 870,
+            "peak_request_input_tokens": 18286,
+            "turns": 4,
+            "cost_usd": 0.0033660900000000004,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w3",
+          "target": "weigh_anchor_ember",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 9.902,
+          "usage": {
+            "session_id": "282007b0-88c3-446e-b068-9f3108bc8820",
+            "requests": 3,
+            "input_tokens": 42403,
+            "uncached_input_tokens": 13292,
+            "cache_read_input_tokens": 29111,
+            "cache_creation_input_tokens": 13286,
+            "output_tokens": 976,
+            "peak_request_input_tokens": 18373,
+            "turns": 4,
+            "cost_usd": 0.00343691,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 0,
+            "native_calls": 3,
+            "tool_names": [
+              "Edit",
+              "Read"
+            ],
+            "complete": true
+          }
+        }
+      ],
+      "verdict": {
+        "scenario": "helper-composition+scale16-spread-seed1@39b6396405f0",
+        "scale": 16,
+        "seed": 1,
+        "layout": "spread",
+        "passed": true,
+        "testsPassed": true,
+        "integrityErrors": [],
+        "strayFiles": [],
+        "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.078s\n\nOK\n"
+      },
+      "protected_changes": [],
+      "usage": {
+        "requests": 9,
+        "input_tokens": 127095,
+        "uncached_input_tokens": 39832,
+        "cache_read_input_tokens": 87263,
+        "cache_creation_input_tokens": 39814,
+        "output_tokens": 2895,
+        "turns": 12,
+        "tool_calls": 9,
+        "tool_failures": 0,
+        "mcp_calls": 0,
+        "native_calls": 9,
+        "cost_usd": 0.010285,
+        "peak_request_input_tokens": 18416,
+        "complete": true
+      },
+      "unexpected_native_workers": [],
+      "unexpected_mcp_workers": [],
+      "passed": true
+    },
+    "canvas": {
+      "wall_seconds": 12.697,
+      "workers": [
+        {
+          "worker": "w1",
+          "target": "swap_ledger_grove",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 11.125,
+          "usage": {
+            "session_id": "b7431a0d-234b-4286-ae08-9e6c64bfe2aa",
+            "requests": 3,
+            "input_tokens": 18732,
+            "uncached_input_tokens": 2569,
+            "cache_read_input_tokens": 16163,
+            "cache_creation_input_tokens": 2563,
+            "output_tokens": 1085,
+            "peak_request_input_tokens": 6777,
+            "turns": 3,
+            "cost_usd": 0.00121733,
+            "tool_calls": 2,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 2,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w2",
+          "target": "stir_keypad_grove",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 10.509,
+          "usage": {
+            "session_id": "b72045d1-886f-4ec6-a84a-a000982ad818",
+            "requests": 3,
+            "input_tokens": 18420,
+            "uncached_input_tokens": 2370,
+            "cache_read_input_tokens": 16050,
+            "cache_creation_input_tokens": 2364,
+            "output_tokens": 777,
+            "peak_request_input_tokens": 6578,
+            "turns": 3,
+            "cost_usd": 0.0010224,
+            "tool_calls": 2,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 2,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold"
+            ],
+            "complete": true
+          }
+        },
+        {
+          "worker": "w3",
+          "target": "weigh_anchor_ember",
+          "exit_code": 0,
+          "timed_out": false,
+          "launch_error": null,
+          "wall_seconds": 12.689,
+          "usage": {
+            "session_id": "092eee92-9f98-40f2-8b8d-c933cf75ddac",
+            "requests": 4,
+            "input_tokens": 26028,
+            "uncached_input_tokens": 3113,
+            "cache_read_input_tokens": 22915,
+            "cache_creation_input_tokens": 3105,
+            "output_tokens": 1283,
+            "peak_request_input_tokens": 7319,
+            "turns": 4,
+            "cost_usd": 0.0014924499999999998,
+            "tool_calls": 3,
+            "tool_failures": 0,
+            "unanswered_tool_calls": 0,
+            "mcp_calls": 3,
+            "native_calls": 0,
+            "tool_names": [
+              "mcp__sub0canvas__canvas_edit_section",
+              "mcp__sub0canvas__canvas_fold",
+              "mcp__sub0canvas__canvas_grep"
+            ],
+            "complete": true
+          }
+        }
+      ],
+      "verdict": {
+        "scenario": "helper-composition+scale16-spread-seed1@39b6396405f0",
+        "scale": 16,
+        "seed": 1,
+        "layout": "spread",
+        "passed": false,
+        "testsPassed": false,
+        "integrityErrors": [],
+        "strayFiles": [],
+        "testOutput": "test_targets (test_scale.TestTargets.test_targets) ... ERROR\n\n======================================================================\nERROR: test_targets (test_scale.TestTargets.test_targets)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-1\\canvas\\workspace\\test_scale.py\", line 24, in test_targets\n    self.assertEqual(target(x, y), eval(expression, scope, {'x': x, 'y': y}), (name, x, y))\n                     ~~~~~~^^^^^^\n  File \"D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-1\\canvas\\workspace\\m000.py\", line 98, in swap_ledger_grove\n    from m000 import pack_socket_hazel, blend_badge_cobalt, shift_lantern_cobalt, shift_pillar_amber\nImportError: cannot import name 'pack_socket_hazel' from 'm000' (D:\\Github\\shootout-runs\\h55v064-helper-composition-spread-s16-targeted-text-1\\canvas\\workspace\\m000.py)\n\n----------------------------------------------------------------------\nRan 1 test in 0.047s\n\nFAILED (errors=1)\n"
+      },
+      "protected_changes": [],
+      "usage": {
+        "requests": 10,
+        "input_tokens": 63180,
+        "uncached_input_tokens": 8052,
+        "cache_read_input_tokens": 55128,
+        "cache_creation_input_tokens": 8032,
+        "output_tokens": 3145,
+        "turns": 10,
+        "tool_calls": 7,
+        "tool_failures": 0,
+        "mcp_calls": 7,
+        "native_calls": 0,
+        "cost_usd": 0.003732,
+        "peak_request_input_tokens": 7319,
+        "complete": true
+      },
+      "unexpected_native_workers": [],
+      "unexpected_mcp_workers": [],
+      "passed": false
+    }
+  }
+}

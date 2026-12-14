@@ -1,0 +1,30 @@
+{
+  "worker": "w3",
+  "target": "formatReceipt",
+  "exit_code": 0,
+  "timed_out": false,
+  "launch_error": null,
+  "wall_seconds": 8.778,
+  "usage": {
+    "session_id": "b9bb5a7a-6ade-4b8b-a642-3010a24a8bce",
+    "requests": 3,
+    "input_tokens": 16327,
+    "uncached_input_tokens": 2556,
+    "cache_read_input_tokens": 13771,
+    "cache_creation_input_tokens": 2550,
+    "output_tokens": 799,
+    "peak_request_input_tokens": 6084,
+    "turns": 4,
+    "cost_usd": 0.0010478100000000001,
+    "tool_calls": 3,
+    "tool_failures": 0,
+    "unanswered_tool_calls": 0,
+    "mcp_calls": 0,
+    "native_calls": 3,
+    "tool_names": [
+      "Edit",
+      "Read"
+    ],
+    "complete": true
+  }
+}
