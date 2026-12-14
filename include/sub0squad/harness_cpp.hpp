@@ -26,7 +26,7 @@ namespace sub0squad {
 [[nodiscard]] std::string cppMockBugTarget(const std::string& item);
 /// Whether lowercase task text names a native C++ project.
 [[nodiscard]] bool cppClaimsTask(const std::string& lowercaseTask);
-/// The calculator-cpp blueprint as plan-2 JSON (empty for an unknown name).
+/// The plan-2 of the fixture `name` when it builds with this harness's kit (empty otherwise).
 [[nodiscard]] std::string cppBlueprintJson(const std::string& name);
 
 /// `cpp-gate --workflow-dir D --item I --attempt N [--no-publish 1]`

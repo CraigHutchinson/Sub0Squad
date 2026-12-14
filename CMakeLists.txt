@@ -86,6 +86,33 @@ add_custom_command(OUTPUT ${SUB0SQUAD_PORTAL_WEB}
   VERBATIM)
 target_sources(sub0squad_presentation PRIVATE ${SUB0SQUAD_PORTAL_WEB})
 
+# The kits and fixtures (registry/kits, registry/fixtures) compiled in as bytes: one binary, no files to install (include/sub0squad/registry_files.hpp).
+# The list of files is an input of its own, so adding or removing one regenerates the source. NOT by CONFIGURE_DEPENDS: that makes every `ninja -n`
+# stop at "Re-running CMake", which blinds the build_current test. Each directory is a configure input instead: its time changes when a file is added or
+# removed in it, and only then is CMake run again.
+file(GLOB_RECURSE SUB0SQUAD_REGISTRY_ENTRIES LIST_DIRECTORIES true
+  "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures/*")
+set(SUB0SQUAD_REGISTRY_FILES "")
+set(SUB0SQUAD_REGISTRY_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures")
+foreach(entry ${SUB0SQUAD_REGISTRY_ENTRIES})
+  if(IS_DIRECTORY "${entry}")
+    list(APPEND SUB0SQUAD_REGISTRY_DIRS "${entry}")
+  else()
+    list(APPEND SUB0SQUAD_REGISTRY_FILES "${entry}")
+  endif()
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SUB0SQUAD_REGISTRY_DIRS})
+set(SUB0SQUAD_REGISTRY_LIST ${CMAKE_CURRENT_BINARY_DIR}/registry-files.txt)
+file(CONFIGURE OUTPUT ${SUB0SQUAD_REGISTRY_LIST} CONTENT "@SUB0SQUAD_REGISTRY_FILES@\n" @ONLY)
+set(SUB0SQUAD_KIT_BUILTIN ${CMAKE_CURRENT_BINARY_DIR}/kit_builtin.cpp)
+add_custom_command(OUTPUT ${SUB0SQUAD_KIT_BUILTIN}
+  COMMAND ${CMAKE_COMMAND} -DOUT=${SUB0SQUAD_KIT_BUILTIN} -DROOT=${CMAKE_CURRENT_SOURCE_DIR}/registry -DLIST=${SUB0SQUAD_REGISTRY_LIST}
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedTree.cmake
+  DEPENDS ${SUB0SQUAD_REGISTRY_FILES} ${SUB0SQUAD_REGISTRY_LIST} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedTree.cmake
+  COMMENT "Embedding the kit and fixture registry"
+  VERBATIM)
+target_sources(sub0squad_domain PRIVATE ${SUB0SQUAD_KIT_BUILTIN})
+
 add_executable(sub0squad src/sub0squad.cpp)
 # Without a UTF-8 code page a Windows request with a character outside the system's one (a dash, an accent) reaches the daemon as invalid UTF-8 and is refused.
 if(MINGW)
@@ -144,8 +171,9 @@ sub0squad_add_test(test_job_spec kernel)
 sub0squad_add_test(test_journal kernel)
 sub0squad_add_test(test_job_store kernel)
 sub0squad_add_test(test_failure_class domain)
-# The kit core (docs/architecture/kit-core.md): the manifest, the one TAP parser and the judge, all pure.
-sub0squad_add_test(test_kit domain)
+# The kit core (docs/architecture/kit-core.md): the manifest, catalogue and fixtures (test_kit), the one TAP parser and the judge (pure).
+sub0squad_add_test(test_kit harnesses)
+target_compile_definitions(test_kit PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 sub0squad_add_test(test_judge domain)
 target_compile_definitions(test_judge PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 sub0squad_add_test(test_engine_ladder domain)

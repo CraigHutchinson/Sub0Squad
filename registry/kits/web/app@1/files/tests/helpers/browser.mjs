@@ -1,10 +1,4 @@
-// The browser helper every web-static workspace starts with (tests/helpers/browser.mjs). Two literals: a compiler limits the length of one.
-#include "web_browser.hpp"
-
-namespace sub0squad {
-
-const char* const kWebBrowserHelper =
-R"JS(// A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. Provided by the harness; agents do not write it.
+// A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. Provided by the harness; agents do not write it.
 // No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -69,8 +63,7 @@ function flags(profile, width, height) {
   return [...list, 'about:blank'];
 }
 
-)JS"
-R"JS(/** Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`. */
+/** Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`. */
 export async function openPage({ root = process.cwd(), path = '/', html, url, width = 1280, height = 800 } = {}) {
   const found = findChrome();
   if (!found) throw new Error('no Chrome or Chromium found (SUB0SQUAD_CHROME names one)');
@@ -278,6 +271,3 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   } catch (e) { await page.close(); throw e; }
   return page;
 }
-)JS";
-
-}  // namespace sub0squad

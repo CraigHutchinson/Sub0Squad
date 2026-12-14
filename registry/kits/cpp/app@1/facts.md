@@ -1,0 +1,7 @@
+- Project type `cpp-cmake`: C++20, standard library only, built with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure), tests are one executable per tests/NAME.test.cpp.
+- The scaffold every item's workspace starts from: CMakeLists.txt, include/calc/calc.hpp (the contract: calc::evaluate), tests/helpers/check.hpp (TEST, CHECK, CHECK_EQ, CHECK_NEAR, CHECK_THROWS) and its runner, tests/helpers/app.hpp (app::run), and STUB src/calc.cpp (returns NaN and never throws) and src/main.cpp.
+- The library is every src/*.cpp except main.cpp; the app calc_cli is main.cpp; a test file runs the app with `#include "helpers/app.hpp"` and app::run("ARGS"), or app::run("ARG1", "ARG2", ...) with one string per argument (returns .output and .code).
+- A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected.
+- Cheapest checks first: the allowlist, then `-fsyntax-only` of each written file (file, line, message), then a build of only the gate's targets, then the tests (TAP with expected and actual).
+- Tester gate: the tests must build against the stubs, number at least the item's minimum, and at least 70 % must FAIL against the stubs. Developer gate: every test passes.
+- The integrator builds everything again under AddressSanitizer and UBSan, runs every test, runs the app (a smoke expression and the --screen frame) and stores the frame as capture.txt.

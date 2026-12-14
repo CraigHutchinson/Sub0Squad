@@ -522,7 +522,8 @@ def main():
         ap.error("prompt addition must be short guidance without implementation code")
     inputs = [args.exe, *sorted(ROOT.glob("validation/tiers/*.py")),
               ROOT / "validation/tiers/t1-plan.json", ROOT / "validation/tiers/lib.sh",
-              *[ROOT / f"src/{name}.cpp" for name in ("canvas_agent", "turn_control", "harness_cpp", "harness_common", "cpp_templates", "engine", "shim", "workflow")],
+              *[ROOT / f"src/{name}.cpp" for name in ("canvas_agent", "turn_control", "harness_cpp", "harness_common", "engine", "shim", "workflow")],
+              *sorted(path for base in ("registry/kits/cpp", "registry/fixtures/calculator-cpp") for path in (ROOT / base).rglob("*") if path.is_file()),
               *sorted(path for path in ref_dir.rglob("*") if path.is_file())]
 
     def manifest():

@@ -4,6 +4,7 @@
 #include "sub0squad/harness_cpp.hpp"
 #include "sub0squad/harness_py.hpp"
 #include "sub0squad/harness_web.hpp"
+#include "sub0squad/kit.hpp"
 
 namespace sub0squad {
 
@@ -14,34 +15,36 @@ std::string fileOf(const std::string& path) { for (const auto& f : Scaffold()) i
 template <const std::vector<HarnessFile>& (*Scaffold)()>
 std::vector<std::string> pathsOf() { std::vector<std::string> v; for (const auto& f : Scaffold()) v.push_back(f.path); return v; }
 
-const Harness kWebStatic = {
-    "web-static", "harness-gate", "harness-integrate",
-    &webHarnessBrief, &webHarnessFacts, &webScaffoldBytes, &runHarnessGate, &webMockFile, &webMockBugTarget,
-    "node-test", ".test.mjs", "plain ES module, no dependencies", &blueprintJson, nullptr, &runWebPrecheck, false,
-    &fileOf<&webScaffold>, &pathsOf<&webScaffold>, &checkWebPlanScaffold,
-};
-
-const Harness kCppCmake = {
-    "cpp-cmake", "cpp-gate", "cpp-integrate",
-    &cppHarnessBrief, &cppHarnessFacts, &cppScaffoldBytes, &runCppGate, &cppMockFile, &cppMockBugTarget,
-    "ctest", ".test.cpp", "C++20, standard library only, no warnings", &cppBlueprintJson, &cppClaimsTask, &runCppPrecheck, true,
-    &fileOf<&cppScaffold>, &pathsOf<&cppScaffold>, &cppCheckPlanScaffold, &cppOwnScaffoldBrief,
-};
-
-const Harness kPyUnittest = {
-    "py-unittest", "py-gate", "py-integrate",
-    &pyHarnessBrief, &pyHarnessFacts, &pyScaffoldBytes, &runPyGate, &pyMockFile, &pyMockBugTarget,
-    "unittest", "_test.py", "Python 3, standard library only", &pyBlueprintJson, &pyClaimsTask, &runPyPrecheck, false,
-    &fileOf<&pyScaffold>, &pathsOf<&pyScaffold>,
-};
+/// The kit a harness runs: what the registry says of its tests and code is read from it, not repeated here.
+const KitManifest& webKit() { return builtinKit("web/app@1"); }
+const KitManifest& cppKit() { return builtinKit("cpp/app@1"); }
+const KitManifest& pyKit() { return builtinKit("py/app@1"); }
 
 }  // namespace
 
 void registerBuiltinHarnesses()
 {
-    registerHarness(kWebStatic);
-    registerHarness(kCppCmake);
-    registerHarness(kPyUnittest);
+    static const Harness web = {
+        "web-static", "harness-gate", "harness-integrate",
+        &webHarnessBrief, &webHarnessFacts, &webScaffoldBytes, &runHarnessGate, &webMockFile, &webMockBugTarget,
+        webKit().runner.c_str(), webKit().testSuffix.c_str(), webKit().deliverableStyle.c_str(), &blueprintJson, nullptr, &runWebPrecheck, webKit().divideBySections,
+        &fileOf<&webScaffold>, &pathsOf<&webScaffold>, &checkWebPlanScaffold,
+    };
+    static const Harness cpp = {
+        "cpp-cmake", "cpp-gate", "cpp-integrate",
+        &cppHarnessBrief, &cppHarnessFacts, &cppScaffoldBytes, &runCppGate, &cppMockFile, &cppMockBugTarget,
+        cppKit().runner.c_str(), cppKit().testSuffix.c_str(), cppKit().deliverableStyle.c_str(), &cppBlueprintJson, &cppClaimsTask, &runCppPrecheck, cppKit().divideBySections,
+        &fileOf<&cppScaffold>, &pathsOf<&cppScaffold>, &cppCheckPlanScaffold, &cppOwnScaffoldBrief,
+    };
+    static const Harness py = {
+        "py-unittest", "py-gate", "py-integrate",
+        &pyHarnessBrief, &pyHarnessFacts, &pyScaffoldBytes, &runPyGate, &pyMockFile, &pyMockBugTarget,
+        pyKit().runner.c_str(), pyKit().testSuffix.c_str(), pyKit().deliverableStyle.c_str(), &pyBlueprintJson, &pyClaimsTask, &runPyPrecheck, pyKit().divideBySections,
+        &fileOf<&pyScaffold>, &pathsOf<&pyScaffold>,
+    };
+    registerHarness(web);
+    registerHarness(cpp);
+    registerHarness(py);
 }
 
 }  // namespace sub0squad

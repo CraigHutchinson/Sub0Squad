@@ -6,6 +6,7 @@
 
 #include "sub0squad/contract.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/run_store.hpp"
@@ -39,6 +40,28 @@ std::vector<ContractFunction> contractOf(const Harness* harness, const Plan* pla
         if ((ext == ".hpp" || ext == ".h") && p.rfind("tests/", 0) != 0) headers.push_back(content);
     }
     return contractFunctions(path, stubIt->second, headers);
+}
+
+std::vector<HarnessFile> builtinScaffold(std::string_view kit)
+{
+    std::vector<HarnessFile> files;
+    for (const KitFile& f : builtinKit(kit).files) files.push_back({f.path, f.content});
+    for (const auto& [path, content] : defaultFixture(kit).stubs) files.push_back({path, content});
+    return files;
+}
+
+std::string fixturePlan(std::string_view kit, std::string_view name)
+{
+    const KitFixture* fixture = findFixture(name);
+    return fixture && fixture->kit.str() == kit ? fixture->plan : std::string{};
+}
+
+std::string canonicalFixturePlan(std::string_view kit, std::string_view name)
+{
+    const std::string text = fixturePlan(kit, name);
+    if (text.empty()) return {};
+    const auto plan = Plan::fromJson(text);
+    return plan ? plan->toJson() : std::string{};
 }
 
 void writeScaffold(const Plan& plan, const std::vector<HarnessFile>& harnessFiles, const std::filesystem::path& ws)

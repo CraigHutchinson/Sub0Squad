@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <print>
@@ -15,6 +16,9 @@ namespace fs = std::filesystem;
 using namespace harnessutil;
 
 namespace {
+
+/// The kit this harness runs (registry/kits).
+constexpr std::string_view kKit = "py/app@1";
 
 std::string precheck(const fs::path& out, const fs::path& ws)
 {
@@ -55,6 +59,31 @@ std::string buildAndRun(const fs::path& ws, const std::vector<std::string>& test
 }
 
 }  // namespace
+
+// ---- what the kit and its default fixture supply ------------------------------------------------------------------------------------
+const std::vector<HarnessFile>& pyScaffold()
+{
+    static const std::vector<HarnessFile> files = builtinScaffold(kKit);
+    return files;
+}
+
+std::size_t pyScaffoldBytes()
+{
+    std::size_t n = 0;
+    for (const auto& f : pyScaffold()) n += f.content.size();
+    return n;
+}
+
+std::string pyHarnessBrief() { return builtinKit(kKit).brief; }
+std::string pyHarnessFacts() { return builtinKit(kKit).facts; }
+std::string pyMockFile(const std::string& path, bool buggy) { return defaultFixture(kKit).file(path, buggy); }
+std::string pyMockBugTarget(const std::string& item) { return defaultFixture(kKit).bugTarget(item); }
+
+bool pyClaimsTask(const std::string& lowercaseTask)
+{
+    return std::ranges::any_of(builtinKit(kKit).requestWords, [&](const std::string& word) { return lowercaseTask.contains(word); });
+}
+std::string pyBlueprintJson(const std::string& name) { return canonicalFixturePlan(kKit, name); }
 
 namespace {
 const GateHooks& pyHooks() { static const GateHooks hooks = {&pyScaffold, &precheck, &buildAndRun}; return hooks; }

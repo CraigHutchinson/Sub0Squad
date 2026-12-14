@@ -1,11 +1,18 @@
 #pragma once
 /// @file kit.hpp
 /// A kit: how one kind of deliverable is scaffolded, checked and delivered, as DATA (`kit-1`). Code lives in runners
-/// (docs/architecture/kit-core.md). This unit is pure: parsing, identity and the content hash. Nothing here reads a file.
+/// (docs/architecture/kit-core.md). Parsing, identity and the content hash are pure; only readKitDir, writeKitDir and KitCatalogue::load touch files.
+///
+/// A kit directory, wherever it is (embedded from `registry/kits/<family>/<kind>@<n>/`, a user's kits, a workflow's snapshot):
+///   `kit.json`      the manifest; `brief`, `facts` and `ownScaffoldBrief` may be `"@file:<name>"`, a file beside it
+///   `files/<path>`  every KitFile, at its workspace path
+///   `roles.json`    `{"stub": ["<path>", ...]}`; absent: every file is an instrument
 
 #include <compare>
 #include <expected>
+#include <filesystem>
 #include <map>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -81,5 +88,33 @@ struct KitManifest
 /// unresolved "@file:", duplicate file paths, and absolute or `..` paths.
 [[nodiscard]] std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files,
                                                               const std::map<std::string, std::string>& texts = {});
+
+/// Read a kit directory (the layout above). Refuses what parseKit refuses, and: a symbolic link or other non-file, a file over 1 MiB, a directory
+/// other than `files/`, a `roles.json` with another field or naming a file the kit does not have.
+[[nodiscard]] std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& dir);
+
+/// Write `kit` as the directory `dir` (the canonical `kit.json`, long texts inline), replacing what is there. It is built beside `dir` and renamed
+/// into place, so a reader never sees half a kit under that name. The snapshot taken at submit.
+[[nodiscard]] std::expected<void, std::string> writeKitDir(const KitManifest& kit, const std::filesystem::path& dir);
+
+/// Every kit that can be named: the built-ins, then a user's. Immutable once loaded.
+class KitCatalogue
+{
+public:
+    /// The built-ins and every `<userDir>/<family>/<kind>@<n>/`; an empty or absent `userDir` gives the built-ins alone. A user kit that cannot be
+    /// read, whose id is not its directory's, or that takes a built-in's id fails the load: a kit that is silently not there would be worse.
+    [[nodiscard]] static std::expected<KitCatalogue, std::string> load(const std::filesystem::path& userDir);
+    [[nodiscard]] const KitManifest* find(const KitId& id) const;
+    [[nodiscard]] const KitManifest* find(std::string_view text) const;  ///< "web/app@1"
+    [[nodiscard]] std::span<const KitManifest> all() const { return kits_; }  ///< sorted by id
+
+private:
+    std::vector<KitManifest> kits_;
+};
+
+/// The built-in catalogue (registry_files.hpp), read on first use. Throws std::runtime_error when an embedded kit is wrong: a broken build.
+[[nodiscard]] const KitCatalogue& builtinKits();
+/// The built-in kit `id`. Throws std::runtime_error when there is none: for the ids the code itself names.
+[[nodiscard]] const KitManifest& builtinKit(std::string_view id);
 
 }  // namespace sub0squad

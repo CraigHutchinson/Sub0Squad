@@ -1,8 +1,8 @@
 #pragma once
 /// @file harness_web.hpp
 /// The `web-static` project harness (SQUAD_UX_AND_HARNESS.md section 4 (archived: docs/ARCHIVE.md)): code that creates the workspace, scaffolding and stubs
-/// itself so an agent only writes the deliverable files, plus the gate and the integrator for web projects. Also the mock deliverables
-/// (correct and deliberately broken) and the hand-written calculator-web blueprint, which stands in for a frontier architect's plan.
+/// itself so an agent only writes the deliverable files, plus the gate and the integrator for web projects. What it supplies is data: the kit
+/// `web/app@1` and, for model-free runs, its default fixture (mock deliverables, correct or deliberately broken, and a hand-written plan).
 
 #include "sub0squad/harness_common.hpp"
 
@@ -26,7 +26,7 @@ namespace sub0squad {
 /// What an expert (the overseer, an architect, the owner) needs to know about how the web harness behaves: scaffold, stubs, gates, thresholds, formats.
 [[nodiscard]] std::string webHarnessFacts();
 
-/// The calculator-web blueprint as plan-2 JSON (empty for an unknown name).
+/// The plan-2 of the fixture `name` when it builds with this harness's kit (empty otherwise).
 [[nodiscard]] std::string blueprintJson(const std::string& name);
 
 /// The feedback a worker gets from a `node --test` TAP report: each leaf failure with its message and, when the runner gives them, the expected and

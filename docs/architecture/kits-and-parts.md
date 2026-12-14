@@ -45,8 +45,8 @@ hierarchies.
 8. **Judgement is tangled with I/O** in one 260-line function, so a rule cannot be replayed on recorded output; the tester rule (70 % must
    fail on the stub) is fixed in code. Counts come from TAP summary lines while passed names come from every `ok` line at any depth, so the
    two can count different things; a file that fails to load counts as one test.
-9. Harness content lives as C++ string literals (`web_templates.cpp`, `web_browser.cpp`, `cpp_templates.cpp`, `py_templates.cpp`), with
-   calculator blueprints (reference answers) beside it; `printf` remains in the gate, against the style rule.
+9. Harness content lived as C++ string literals with calculator blueprints (reference answers) beside it; it is now data in
+   `registry/kits` and `registry/fixtures` (increment 1, step 2). `printf` remains in the gate, against the style rule.
 
 ### Where the note and backlog were wrong or overstated
 

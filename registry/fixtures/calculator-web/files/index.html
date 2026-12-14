@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scientific Calculator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Scientific Calculator</h1>
+  <input id="expr" autofocus autocomplete="off" aria-label="expression">
+  <output id="result" aria-live="polite"></output>
+  <label><input type="checkbox" id="degrees"> degrees</label>
+  <div id="keys">
+    <button data-key="7">7</button>
+    <button data-key="8">8</button>
+    <button data-key="9">9</button>
+    <button data-key="/">/</button>
+    <button data-key="C">C</button>
+    <button data-key="4">4</button>
+    <button data-key="5">5</button>
+    <button data-key="6">6</button>
+    <button data-key="*">*</button>
+    <button data-key="DEL">DEL</button>
+    <button data-key="1">1</button>
+    <button data-key="2">2</button>
+    <button data-key="3">3</button>
+    <button data-key="-">-</button>
+    <button data-key="(">(</button>
+    <button data-key="0">0</button>
+    <button data-key=".">.</button>
+    <button data-key="^">^</button>
+    <button data-key="+">+</button>
+    <button data-key=")">)</button>
+    <button data-key="!">!</button>
+    <button data-key="pi">pi</button>
+    <button data-key="e">e</button>
+    <button data-key="sin(">sin(</button>
+    <button data-key="cos(">cos(</button>
+    <button data-key="tan(">tan(</button>
+    <button data-key="ln(">ln(</button>
+    <button data-key="log(">log(</button>
+    <button data-key="sqrt(">sqrt(</button>
+    <button data-key="=">=</button>
+  </div>
+</main>
+<script type="module" src="src/ui.js"></script>
+</body>
+</html>

@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -16,6 +17,13 @@ namespace sub0squad {
 
 /// One file the harness provides itself.
 struct HarnessFile { std::string path; std::string content; };
+
+/// The files every workspace of the built-in kit `kit` starts from on this path: the kit's own, then the stubs of its default fixture.
+[[nodiscard]] std::vector<HarnessFile> builtinScaffold(std::string_view kit);
+/// The plan of the task `name` as its fixture gives it, when that fixture builds with `kit`; else "".
+[[nodiscard]] std::string fixturePlan(std::string_view kit, std::string_view name);
+/// As fixturePlan, in the canonical one-line form `Plan::toJson` writes.
+[[nodiscard]] std::string canonicalFixturePlan(std::string_view kit, std::string_view name);
 
 struct Harness;
 struct ContractFunction;

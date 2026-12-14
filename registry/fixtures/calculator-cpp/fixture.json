@@ -1,0 +1,9 @@
+{
+  "schema": "fixture-1",
+  "kit": "cpp/app@1",
+  "default": true,
+  "bugs": [
+    {"item": "dev-engine", "file": "src/calc.cpp", "from": "v = std::fmod(v, d);", "to": "v = v / d;"},
+    {"item": "dev-app", "file": "src/main.cpp", "from": "\"%.12g\"", "to": "\"%.2f\""}
+  ]
+}

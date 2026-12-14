@@ -1,0 +1,19 @@
+{
+  "schema": "kit-1",
+  "id": "web/app@1",
+  "description": "A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome.",
+  "runner": "node-test",
+  "targets": ["browser"],
+  "children": ["web/library"],
+  "needs": ["node", "chrome"],
+  "cannot": ["reach the internet", "use third-party packages", "run a server-side component"],
+  "testSuffix": ".test.mjs",
+  "sourceGlob": "**/*.{js,mjs,html,css}",
+  "deliverableStyle": "plain ES module, no dependencies",
+  "brief": "@file:brief.md",
+  "facts": "@file:facts.md",
+  "divideBySections": false,
+  "requestWords": ["html", "css", "javascript", "browser", "web page", "web app", "canvas", "webgl"],
+  "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+}

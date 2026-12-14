@@ -1,0 +1,6 @@
+{
+  "name": "web-project",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" }
+}

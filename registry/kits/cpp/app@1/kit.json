@@ -1,0 +1,20 @@
+{
+  "schema": "kit-1",
+  "id": "cpp/app@1",
+  "description": "A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.",
+  "runner": "ctest",
+  "targets": ["native"],
+  "children": [],
+  "needs": ["cmake", "ninja", "cxx"],
+  "cannot": ["use third-party libraries", "reach the internet"],
+  "testSuffix": ".test.cpp",
+  "sourceGlob": "{src,include}/**.{cpp,hpp,h}",
+  "deliverableStyle": "C++20, standard library only, no warnings",
+  "brief": "@file:brief.md",
+  "facts": "@file:facts.md",
+  "ownScaffoldBrief": "@file:own-scaffold.md",
+  "divideBySections": true,
+  "requestWords": ["native", "c++", "cpp", "cmake", "command line", "command-line", "terminal"],
+  "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+}

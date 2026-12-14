@@ -29,9 +29,9 @@ def stub_function(text, head, body):
 
 
 CALC, MAIN = ref("src/calc.cpp"), ref("src/main.cpp")
-TEMPLATES = (ROOT / "src/cpp_templates.cpp").read_text(encoding="utf-8")
-HEADER = re.search(r'const char\* kHeader = R"CPP\((.*?)\)CPP";', TEMPLATES, re.S).group(1)
-STUB_MAIN = re.search(r'const char\* kStubMain = R"CPP\((.*?)\)CPP";', TEMPLATES, re.S).group(1)
+STUBS = ROOT / "registry/fixtures/calculator-cpp/stubs"
+HEADER = (STUBS / "include/calc/calc.hpp").read_text(encoding="utf-8")
+STUB_MAIN = (STUBS / "src/main.cpp").read_text(encoding="utf-8")
 TEST_HEAD = '#include "calc/calc.hpp"\n#include "helpers/check.hpp"\n\n#include <stdexcept>\n\nstatic double ev(const char* e, bool deg = false) { return calc::evaluate(e, deg); }\n\n'
 # The owner's tests of the whole factorial feature: without them a worker passes write-feature with `5!` alone (run 1 of 2026-11-17 inlined it in postfix,
 # left out fact(), the 170 limit and repeated !, and the gate could not tell).

@@ -2,15 +2,23 @@
 
 #include "json_util.hpp"
 #include "sub0canvas/content_id.hpp"
+#include "sub0platform/file.hpp"
+#include "sub0squad/registry_files.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <format>
 #include <set>
+#include <stdexcept>
 
 namespace sub0squad {
 
 namespace {
+
+namespace fs = std::filesystem;
+
+constexpr std::uintmax_t kMaxKitFile = 1024 * 1024;
+constexpr std::string_view kFilesDir = "files/";
 
 [[nodiscard]] bool isName(std::string_view text)
 {
@@ -44,6 +52,96 @@ struct Refusal
 {
     std::string why;
 };
+
+/// Every file under `dir`, by relative path.
+[[nodiscard]] std::expected<FileTree, std::string> readTree(const fs::path& dir)
+{
+    FileTree tree;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it{dir, ec}, end; !ec && it != end; it.increment(ec)) {
+        const fs::file_status status = it->symlink_status(ec);
+        if (ec) break;
+        if (fs::is_directory(status)) continue;
+        // A link could bring a file from anywhere into every workspace.
+        if (!fs::is_regular_file(status)) return std::unexpected(std::format("{}: not a plain file", it->path().string()));
+        const std::uintmax_t size = it->file_size(ec);
+        if (ec) break;
+        if (size > kMaxKitFile) return std::unexpected(std::format("{}: {} bytes, over the {} a kit file may have", it->path().string(), size, kMaxKitFile));
+        auto content = sub0platform::readFile(it->path());
+        if (!content) return std::unexpected(std::format("{}: cannot be read", it->path().string()));
+        tree.emplace(it->path().lexically_relative(dir).generic_string(), std::move(*content));
+    }
+    if (ec) return std::unexpected(std::format("{}: {}", dir.string(), ec.message()));
+    return tree;
+}
+
+/// `{"stub": [paths]}`, applied to `files`; why it may not be, else empty.
+[[nodiscard]] std::string applyRoles(std::string_view rolesJson, std::vector<KitFile>& files)
+{
+    std::vector<std::string> stubs;
+    try {
+        json::withObject(rolesJson, [&](simdjson::ondemand::object& obj) {
+            bool seen = false;
+            for (auto f : obj) {
+                if (json::keyOf(f) != "stub" || seen) throw Refusal{"only one field, \"stub\", may be given"};
+                seen = true;
+                for (auto entry : f.value().get_array()) stubs.push_back(json::toString(entry));
+            }
+        });
+    } catch (const simdjson::simdjson_error& e) {
+        return e.what();
+    } catch (const Refusal& refused) {
+        return refused.why;
+    }
+    for (const std::string& path : stubs) {
+        const auto file = std::ranges::find(files, path, &KitFile::path);
+        if (file == files.end()) return std::format("'{}' is not one of the kit's files", path);
+        file->role = KitFile::Role::stub;
+    }
+    return {};
+}
+
+/// The kit a directory's files make, read from disk or embedded.
+[[nodiscard]] std::expected<KitManifest, std::string> kitFromTree(const FileTree& tree)
+{
+    std::vector<KitFile> files;
+    std::map<std::string, std::string> texts;
+    const std::string* manifest = nullptr;
+    const std::string* roles = nullptr;
+    for (const auto& [path, content] : tree) {
+        if (path.starts_with(kFilesDir)) files.push_back({path.substr(kFilesDir.size()), content});
+        else if (path == "kit.json") manifest = &content;
+        else if (path == "roles.json") roles = &content;
+        else if (path.contains('/')) return std::unexpected(std::format("'{}' is outside files/", path));
+        else texts.emplace(path, content);
+    }
+    if (manifest == nullptr) return std::unexpected(std::string{"there is no kit.json"});
+    if (roles != nullptr)
+        if (const std::string why = applyRoles(*roles, files); !why.empty()) return std::unexpected(std::format("roles.json: {}", why));
+    return parseKit(*manifest, std::move(files), texts);
+}
+
+/// The kit of the directory `<name>` ("family/kind@n"), whose id must be that name.
+[[nodiscard]] std::expected<KitManifest, std::string> kitNamed(const std::string& name, const FileTree& tree)
+{
+    auto kit = kitFromTree(tree);
+    if (kit && kit->id.str() != name) return std::unexpected(std::format("its id is {}, not the directory's", kit->id.str()));
+    return kit;
+}
+
+/// The directories of `dir` in name order, hidden and half-written ones left out.
+[[nodiscard]] std::expected<std::vector<fs::path>, std::string> subDirs(const fs::path& dir)
+{
+    std::vector<fs::path> dirs;
+    std::error_code ec;
+    for (fs::directory_iterator it{dir, ec}, end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (it->is_directory(ec) && !name.starts_with('.') && !name.ends_with(".new")) dirs.push_back(it->path());
+    }
+    if (ec) return std::unexpected(std::format("{}: {}", dir.string(), ec.message()));
+    std::ranges::sort(dirs);
+    return dirs;
+}
 
 }  // namespace
 
@@ -199,6 +297,112 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
     }
     kit.contentHash = sub0canvas::contentId(hashed);
     return kit;
+}
+
+std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& dir)
+{
+    const auto tree = readTree(dir);
+    if (!tree) return std::unexpected(tree.error());
+    auto kit = kitFromTree(*tree);
+    if (!kit) return std::unexpected(std::format("kit directory {}: {}", dir.string(), kit.error()));
+    return kit;
+}
+
+std::expected<void, std::string> writeKitDir(const KitManifest& kit, const std::filesystem::path& dir)
+{
+    // A manifest built by hand has not been through parseKit: no path of it may leave the directory.
+    for (const KitFile& f : kit.files)
+        if (const std::string why = badPath(f.path); !why.empty()) return std::unexpected(std::format("kit {}: file '{}' is {}", kit.id.str(), f.path, why));
+    fs::path staging = dir;
+    staging += ".new";
+    const auto remove = [](const fs::path& p) -> std::expected<void, std::string> {
+        if (const auto done = sub0platform::removeTree(p); !done) return std::unexpected(std::format("{}: {}", p.string(), done.error().message));
+        return {};
+    };
+    if (auto gone = remove(staging); !gone) return gone;
+    const auto write = [&](const fs::path& path, std::string_view text) -> std::expected<void, std::string> {
+        if (const auto done = sub0platform::writeFile(path, text); !done) return std::unexpected(std::format("{}: {}", path.string(), done.error().message));
+        return {};
+    };
+    if (auto done = write(staging / "kit.json", toJson(kit)); !done) return done;
+    std::vector<std::string> stubs;
+    for (const KitFile& f : kit.files) {
+        if (auto done = write(staging / "files" / f.path, f.content); !done) return done;
+        if (f.role == KitFile::Role::stub) stubs.push_back(f.path);
+    }
+    if (!stubs.empty()) {
+        json::Writer w;
+        w.beginObject();
+        writeStrings(w, "stub", stubs);
+        w.endObject();
+        if (auto done = write(staging / "roles.json", w.take()); !done) return done;
+    }
+    if (auto gone = remove(dir); !gone) return gone;
+    std::error_code ec;
+    fs::rename(staging, dir, ec);
+    if (ec) return std::unexpected(std::format("{}: {}", dir.string(), ec.message()));
+    return {};
+}
+
+std::expected<KitCatalogue, std::string> KitCatalogue::load(const std::filesystem::path& userDir)
+{
+    KitCatalogue catalogue;
+    for (const auto& [name, tree] : embeddedDirs("kits", 2)) {
+        auto kit = kitNamed(name, tree);
+        if (!kit) return std::unexpected(std::format("built-in kit {}: {}", name, kit.error()));
+        catalogue.kits_.push_back(std::move(*kit));
+    }
+    const std::size_t builtins = catalogue.kits_.size();
+    std::error_code ec;
+    if (!userDir.empty() && fs::exists(userDir, ec)) {
+        const auto families = subDirs(userDir);
+        if (!families) return std::unexpected(families.error());
+        for (const fs::path& family : *families) {
+            const auto kinds = subDirs(family);
+            if (!kinds) return std::unexpected(kinds.error());
+            for (const fs::path& kind : *kinds) {
+                const std::string name = family.filename().string() + "/" + kind.filename().string();
+                const auto tree = readTree(kind);
+                if (!tree) return std::unexpected(tree.error());
+                auto kit = kitNamed(name, *tree);
+                if (!kit) return std::unexpected(std::format("kit directory {}: {}", kind.string(), kit.error()));
+                for (std::size_t i = 0; i < builtins; ++i)
+                    if (catalogue.kits_[i].id == kit->id) return std::unexpected(std::format("kit directory {}: {} is a built-in kit and may not be replaced", kind.string(), name));
+                catalogue.kits_.push_back(std::move(*kit));
+            }
+        }
+    }
+    std::ranges::sort(catalogue.kits_, {}, &KitManifest::id);
+    return catalogue;
+}
+
+const KitManifest* KitCatalogue::find(const KitId& id) const
+{
+    const auto it = std::ranges::find(kits_, id, &KitManifest::id);
+    return it == kits_.end() ? nullptr : &*it;
+}
+
+const KitManifest* KitCatalogue::find(std::string_view text) const
+{
+    const auto id = KitId::parse(text);
+    return id ? find(*id) : nullptr;
+}
+
+const KitCatalogue& builtinKits()
+{
+    static const KitCatalogue catalogue = [] {
+        auto loaded = KitCatalogue::load({});
+        if (!loaded) throw std::runtime_error(loaded.error());
+        return std::move(*loaded);
+    }();
+    return catalogue;
+}
+
+const KitManifest& builtinKit(std::string_view id)
+{
+    const KitManifest* kit = builtinKits().find(id);
+    if (kit == nullptr) throw std::runtime_error(std::format("there is no built-in kit '{}'", id));
+    return *kit;
 }
 
 }  // namespace sub0squad

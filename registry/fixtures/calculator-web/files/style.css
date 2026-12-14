@@ -1,0 +1,8 @@
+body { font-family: system-ui, sans-serif; background: #f4f4f6; margin: 0; display: grid; place-items: center; min-height: 100vh; }
+main { background: #fff; padding: 1.2rem; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.12); width: min(26rem, 94vw); }
+h1 { font-size: 1.1rem; margin: 0 0 .8rem; }
+#expr { width: 100%; box-sizing: border-box; font-size: 1.3rem; padding: .5rem; }
+#result { display: block; min-height: 2rem; font-size: 1.6rem; text-align: right; margin: .4rem 0; }
+#keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; margin-top: .6rem; }
+button { font-size: 1rem; padding: .6rem 0; border: 1px solid #ccd; border-radius: 6px; background: #eef; cursor: pointer; }
+button:hover { background: #dde; }

@@ -368,7 +368,9 @@ registry/kits/<family>/<kind>@<n>/roles.json       {"stub": ["index.html", ...]}
 
 Long text fields (`brief`, `facts`, `ownScaffoldBrief`) may be given as `"@file:brief.md"`, read from the kit directory (`readKitDir` hands those files to `parseKit`; `writeKitDir` writes the canonical `toJson`, texts inline); this keeps the
 manifest small and the prose editable. The same layout serves the user's kits directory (`<state>/kits/`) and the snapshot
-(`<workflow>/kits/`).
+(`<workflow>/kits/`). A kit directory is refused for: a link or other non-file, a file over 1 MiB, a directory other than `files/`,
+a `roles.json` with another field or naming an absent file. A directory's id must be `<family>/<kind>@<n>`. `writeKitDir` builds
+`<dir>.new` and renames it into place.
 
 ### 4.2 `web/app@1`
 
@@ -416,14 +418,15 @@ byte for byte (step 2), then changed only as sections 9 and 10 say. `brief.md` a
   "deliverableStyle": "C++20, standard library only, no warnings",
   "brief": "@file:brief.md", "facts": "@file:facts.md", "ownScaffoldBrief": "@file:own-scaffold.md",
   "divideBySections": true,
-  "requestWords": ["c++", "cpp", "cmake", "native", "command line", "console"],
+  "requestWords": ["native", "c++", "cpp", "cmake", "command line", "command-line", "terminal"],
   "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }
 ```
 
 Files: `CMakeLists.txt`, `tests/helpers/check.hpp`, `tests/helpers/main.cpp`, `tests/helpers/app.hpp` (instruments). The
-calculator-specific `include/calc/calc.hpp`, `src/calc.cpp` and `src/main.cpp` stubs leave the kit (section 4.5). `CMakeLists.txt`
+calculator-specific `include/calc/calc.hpp`, `src/calc.cpp` and `src/main.cpp` stubs leave the kit (section 4.5). The files and
+texts moved byte for byte in step 2, so they still say `calc`. In step 9, with the old path gone, `CMakeLists.txt`
 loses the name `calc`: the library target becomes `project_lib`, the program `app`, the define `APP_PATH` (was `CALC_CLI_PATH`);
 `app.hpp` reads `APP_PATH`. The runner learns the program's name from the build (`app` or `app.exe`), never from a constant.
 
@@ -431,25 +434,38 @@ loses the name `calc`: the library target becomes `project_lib`, the program `ap
 
 `py/app@1`: runner `unittest`, targets `["python"]`, needs `["python3"]`, test suffix `_test.py`, files `tests/helpers/tap.py` and
 `tests/helpers/cli.py` (instruments; `cli.py` runs `python -m <package>` with the package read from the plan's scaffold, not `calc`);
-the `calc/` stubs leave the kit. `web/library@1` (step 9, data only): runner `node-test`, targets `["node", "browser"]`, needs
+the `calc/` stubs leave the kit (`cli.py` and the texts still say `calc` until step 9). `web/library@1` (step 9, data only): runner `node-test`, targets `["node", "browser"]`, needs
 `["node"]`, files `package.json` and `tests/helpers/dom-stub.mjs` only, no page, no browser helper; facts say a library is tested in
 Node and must not touch `document` at import time.
 
 ### 4.5 Fixtures leave the kits
 
-Blueprints (`calculator-web`, `calculator-cpp`, `calculator-py`, `sci-calc-cpp`), mock files (`webMockFile`, `cppMockFile`,
-`pyMockFile`), mock bug targets and the calculator smoke checks are **fixtures**: `registry/fixtures/<name>/` (plan, reference files,
-buggy edits, a given acceptance test that holds the old `2^3^2` and `--screen` checks), embedded with the kits by the same CMake step,
-read by a small L3 unit `fixtures` (`findFixture(name)`, `fixtureForTask(text)`), used by `mock_worker`, `scenario`, `blocks`,
-`replay` and the README mock path. Kits stay generic, as [project.md](../core/project.md) asks.
+The blueprint plans (`calculator-web`, `calculator-cpp`, `calculator-py`), their reference files, their deliberate defects and the
+calculator stubs of the C++ and Python harnesses are **fixtures**, named for their task:
+
+```
+registry/fixtures/<name>/fixture.json    {"schema": "fixture-1", "kit": "<id>", "default": true, "bugs": [{"item", "file", "from", "to"}]}
+registry/fixtures/<name>/plan.json       the plan
+registry/fixtures/<name>/files/<path>    reference deliverables
+registry/fixtures/<name>/stubs/<path>    laid over the kit's files by the OLD path only
+```
+
+They are embedded with the kits and read by the L3 unit `fixtures` (`findFixture(name)`, `defaultFixture(kitId)`,
+`builtinFixtures()`); `parseFixture` refuses a defect that no longer matches its file. A kit has at most one `default` fixture: its
+mock project, which the old harnesses use, so no code names a project. The old `2^3^2` and `--screen` checks are still in the
+integrators; they become a given acceptance test in the fixture when `runIntegrate` replaces them (step 5). Until then the new path
+must give a fixture's workspaces its stubs too: its plan has no scaffold of its own. Kits stay generic, as
+[project.md](../core/project.md) asks. (`sci-calc-cpp`, listed here before, is a project name inside a plan, not a blueprint.)
 
 ### 4.6 Embedding
 
-`cmake/EmbedTree.cmake` (new, beside [EmbedText.cmake](../../cmake/EmbedText.cmake), same raw-string delimiter check) globs
-`registry/kits/**` and `registry/fixtures/**` with `CONFIGURE_DEPENDS` and writes `kit_builtin.cpp` defining
-`std::span<const EmbeddedFile> embeddedRegistryFiles()` (`{path, content}` sorted). It is added to the domain library with
-`target_sources`. `builtinKits()` parses it once. `test_kit` holds the embedded bytes equal to the files on disk (as `test_process`
-does for processes).
+[EmbedTree.cmake](../../cmake/EmbedTree.cmake) writes every file under `registry/kits` and `registry/fixtures` into `kit_builtin.cpp`,
+defining `std::span<const EmbeddedFile> embeddedRegistryFiles()` (`{path, content}` sorted;
+[registry_files.hpp](../../include/sub0squad/registry_files.hpp)), added to the domain library with `target_sources`. The bytes are
+written as arrays, not raw strings: no delimiter, no literal length limit, no source character set; a carriage return is refused.
+The registry's directories are configure inputs, so an added or removed file regenerates the source. Not `CONFIGURE_DEPENDS`: it makes
+`ninja -n` stop at "Re-running CMake", which blinds `build_current`. `builtinKits()` reads the embedded kits once. `test_kit` holds
+the embedded bytes equal to the files on disk (as `test_process` does for processes).
 
 ## 5. A kit per node in the plan (`plan-3`)
 
@@ -656,14 +672,14 @@ Targets are F1 and F2; step 8 measures them with `kit replay --observe` on run 8
 
 ## 12. Files
 
-**Add:** `include/sub0squad/{kit,test_report,verdict,runner,kit_process,kit_gate,fixtures}.hpp`; `src/{kit,test_report,verdict,runner,
-runner_node,runner_ctest,runner_unittest,kit_process,kit_gate,fixtures}.cpp`; `cmake/EmbedTree.cmake`; `registry/kits/**`,
+**Add:** `include/sub0squad/{registry_files,kit,test_report,verdict,runner,kit_process,kit_gate,fixtures}.hpp`; `src/{registry_files,kit,
+test_report,verdict,runner,runner_node,runner_ctest,runner_unittest,kit_process,kit_gate,fixtures}.cpp`; `cmake/EmbedTree.cmake`; `registry/kits/**`,
 `registry/fixtures/**`; tests `test_kit`, `test_judge`, `test_kit_process`, `test_runner_node`, `test_runner_ctest`,
 `test_runner_unittest`, `test_kit_gate`, `test_kit_parity`; `tests/data/gate-replay/`.
 
-**Layers** ([Layers.cmake](../../cmake/Layers.cmake)): `kit test_report verdict` join `LAYER2`; `runner runner_node runner_ctest
-runner_unittest kit_process kit_gate fixtures` join `LAYER3`. Step 9 removes `harness` from `LAYER0` and `harness_registry
-harness_common harness_web harness_cpp cpp_templates harness_py py_templates web_templates web_browser calculator_spec` from `LAYER3`.
+**Layers** ([Layers.cmake](../../cmake/Layers.cmake)): `registry_files kit test_report verdict` join `LAYER2`; `runner runner_node runner_ctest
+runner_unittest kit_process kit_gate fixtures` join `LAYER3`. Step 2 removed the four template units and
+`calculator_spec`; step 9 removes `harness` from `LAYER0` and `harness_registry harness_common harness_web harness_cpp harness_py` from `LAYER3`.
 
 **Rewrite (in the step named):** `plan.hpp/.cpp` (kit fields, plan-3, validate with catalogue; 5), `plan_checks.cpp` (manifest fields;
 6), `workflow.cpp` (gate command `kit-gate`, verdict classes, `kit:integrate`; 5), `failure_class.*` (three classes; 1),
@@ -678,8 +694,7 @@ teardown and `survivors` records), the run store and acceptance records (one fie
 protocol code (only the profile, reuse and infra-message parts change).
 
 **Delete (step 9):** `include/sub0squad/harness.hpp`, `harness_registry.hpp`, `harness_common.hpp`, `harness_web.hpp`,
-`harness_cpp.hpp`, `harness_py.hpp` and their sources; `src/harness.cpp`, `cpp_templates.cpp`, `py_templates.cpp`,
-`web_templates.cpp`, `web_browser.cpp`/`.hpp`, `calculator_spec.cpp` (its content is in `registry/kits` and `registry/fixtures`);
+`harness_cpp.hpp`, `harness_py.hpp` and their sources; `src/harness.cpp` (the template units and `calculator_spec` went in step 2);
 verbs `harness-gate`, `harness-integrate`, `cpp-gate`, `cpp-integrate`, `py-gate`, `py-integrate`; `plan-2` and
 `kitForLegacyHarness`; `SUB0SQUAD_TESTER_GATE`, `SUB0SQUAD_WEB_DRIVE`; the 17 `plan-2` fixtures are rewritten as `plan-3`.
 

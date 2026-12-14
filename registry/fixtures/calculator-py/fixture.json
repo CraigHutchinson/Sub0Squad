@@ -1,0 +1,9 @@
+{
+  "schema": "fixture-1",
+  "kit": "py/app@1",
+  "default": true,
+  "bugs": [
+    {"item": "dev-engine", "file": "calc/engine.py", "from": "v = math.fmod(v, d)", "to": "v = v / d"},
+    {"item": "dev-app", "file": "calc/__main__.py", "from": "\".12g\"", "to": "\".2f\""}
+  ]
+}

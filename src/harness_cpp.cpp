@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0platform/file.hpp"
@@ -23,6 +24,9 @@ namespace fs = std::filesystem;
 using namespace harnessutil;
 
 namespace {
+
+/// The kit this harness runs (registry/kits).
+constexpr std::string_view kKit = "cpp/app@1";
 
 const char* compiler()
 {
@@ -95,6 +99,32 @@ Build configureAndBuild(const fs::path& src, const fs::path& build, const std::v
 }
 
 }  // namespace
+
+// ---- what the kit and its default fixture supply ------------------------------------------------------------------------------------
+const std::vector<HarnessFile>& cppScaffold()
+{
+    static const std::vector<HarnessFile> files = builtinScaffold(kKit);
+    return files;
+}
+
+std::size_t cppScaffoldBytes()
+{
+    std::size_t n = 0;
+    for (const auto& f : cppScaffold()) n += f.content.size();
+    return n;
+}
+
+std::string cppHarnessBrief() { return builtinKit(kKit).brief; }
+std::string cppHarnessFacts() { return builtinKit(kKit).facts; }
+std::string cppOwnScaffoldBrief() { return builtinKit(kKit).ownScaffoldBrief; }
+std::string cppMockFile(const std::string& path, bool buggy) { return defaultFixture(kKit).file(path, buggy); }
+std::string cppMockBugTarget(const std::string& item) { return defaultFixture(kKit).bugTarget(item); }
+
+bool cppClaimsTask(const std::string& lowercaseTask)
+{
+    return std::ranges::any_of(builtinKit(kKit).requestWords, [&](const std::string& word) { return lowercaseTask.contains(word); });
+}
+std::string cppBlueprintJson(const std::string& name) { return canonicalFixturePlan(kKit, name); }
 
 // ---- gate: the shared flow with C++ hooks -------------------------------------------------------------------------------------------
 namespace {

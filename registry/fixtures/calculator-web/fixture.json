@@ -1,0 +1,11 @@
+{
+  "schema": "fixture-1",
+  "kit": "web/app@1",
+  "default": true,
+  "bugs": [
+    {"item": "test-engine", "file": "tests/eval.test.mjs", "from": "from '../src/calc.js'", "to": "from '../src/calcs.js'"},
+    {"item": "dev-engine", "file": "src/calc.js", "from": "if (isOp('^')) { p++; return Math.pow(b, unary()); }", "to": "if (isOp('^')) { p++; return Math.pow(b, postfix()); }"},
+    {"item": "test-ui", "file": "tests/ui.test.mjs", "from": "from './helpers/dom-stub.mjs'", "to": "from './helpers/dom-stubs.mjs'"},
+    {"item": "dev-ui", "file": "src/ui.js", "from": "else if (k === '=') show();", "to": "else if (k === '=') { /* TODO */ }"}
+  ]
+}
