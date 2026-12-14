@@ -1,5 +1,6 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/harness.hpp"
+#include "sub0squad/kit.hpp"
 
 #include "json_util.hpp"
 
@@ -12,12 +13,57 @@ namespace sub0squad {
 
 namespace {
 std::string knownHarnesses() { std::string s; for (const auto& n : harnessNames()) s += (s.empty() ? "" : ", ") + n; return s; }
+
+struct LegacyKit { std::string_view harness, kit; };
+constexpr LegacyKit kLegacyKits[] = {{"web-static", "web/app@1"}, {"cpp-cmake", "cpp/app@1"}, {"py-unittest", "py/app@1"}};
 }  // namespace
+
+std::string_view kitForLegacyHarness(std::string_view harness)
+{
+    for (const auto& pair : kLegacyKits) if (pair.harness == harness) return pair.kit;
+    return {};
+}
+
+std::string_view legacyHarnessForKit(std::string_view kit)
+{
+    for (const auto& pair : kLegacyKits) if (pair.kit == kit) return pair.harness;
+    return {};
+}
+
+std::string Plan::rootKit() const { return kit.empty() ? std::string{kitForLegacyHarness(harness)} : kit; }
+std::string Plan::kitOf(const WorkItem& item) const { return item.kit.empty() ? rootKit() : item.kit; }
+
+std::expected<void, std::string> Plan::validateKits(const KitCatalogue& kits) const
+{
+    const KitManifest* root = kits.find(rootKit());
+    if (!root) return std::unexpected("the plan's kit '" + rootKit() + "' is not installed");
+    std::map<std::string, std::string> fileKit;   // path: the kit of the items that own it
+    for (const auto& it : items) {
+        const KitManifest* own = kits.find(kitOf(it));
+        if (!own) return std::unexpected("item '" + it.id + "': kit '" + kitOf(it) + "' is not installed");
+        if (own->id != root->id && std::ranges::find(root->children, own->id.family + "/" + own->id.kind) == root->children.end())
+            return std::unexpected("item '" + it.id + "': kit '" + own->id.str() + "' is not one a '" + root->id.str() + "' project may contain");
+        for (const auto& f : it.files)
+            if (const auto [at, added] = fileKit.try_emplace(f, own->id.str()); !added && at->second != own->id.str())
+                return std::unexpected("'" + f + "' is owned by items of two kits (" + at->second + " and " + own->id.str() + ")");
+        for (const auto& t : it.gate.tests)
+            if (!own->testSuffix.empty() && !t.ends_with(own->testSuffix))
+                return std::unexpected("item '" + it.id + "': the test file '" + t + "' of a " + own->id.str() + " item must end in '" + own->testSuffix + "'");
+        for (const auto& f : scaffold)
+            if (const KitFile* mine = own->file(f.path); mine && mine->role == KitFile::Role::instrument)
+                return std::unexpected("scaffold: '" + f.path + "' is an instrument of the kit " + own->id.str() + " and may not be replaced");
+    }
+    return {};
+}
 
 std::string Plan::toJson() const
 {
     json::Writer w;
-    w.beginObject().kv("schema", "plan-2").kv("task", task).kv("harness", harness).kv("project", project);
+    const bool three = schema == 3;
+    w.beginObject().kv("schema", three ? "plan-3" : "plan-2").kv("task", task);
+    if (three) w.kv("kit", kit);
+    else w.kv("harness", harness);
+    w.kv("project", project);
     if (document == "shared") w.kv("document", document);
     w.key("reasons").beginArray();
     for (const auto& r : reasons) w.str(r);
@@ -31,7 +77,12 @@ std::string Plan::toJson() const
     }
     if (!limitations.empty()) {
         w.key("limitations").beginArray();
-        for (const auto& l : limitations) w.beginObject().kv("need", l.need).kv("missing", l.missing).kv("proposal", l.proposal).kvBool("blocking", l.blocking).endObject();
+        for (const auto& l : limitations) {
+            w.beginObject().kv("need", l.need).kv("missing", l.missing).kv("proposal", l.proposal).kvBool("blocking", l.blocking);
+            if (three && !l.kit.empty()) w.kv("kit", l.kit);
+            if (three && !l.wants.empty()) w.kv("wants", l.wants);
+            w.endObject();
+        }
         w.endArray();
     }
     w.key("items").beginArray();
@@ -43,7 +94,10 @@ std::string Plan::toJson() const
         w.key("notes").beginArray(); for (const auto& x : it.card.notes) w.str(x); w.endArray();
         w.key("examples").beginArray(); for (const auto& x : it.card.examples) w.str(x); w.endArray();
         w.endObject();
-        w.key("gate").beginObject().kv("kind", it.gate.kind).kv("minTests", it.gate.minTests).kvBool("mustFailOnStub", it.gate.mustFailOnStub);
+        if (three && !it.kit.empty()) w.kv("kit", it.kit);
+        w.key("gate").beginObject();
+        if (three) w.kv("minTests", it.gate.minTests);   // the kit says how a gate runs, and a tester's item is judged as one
+        else w.kv("kind", it.gate.kind).kv("minTests", it.gate.minTests).kvBool("mustFailOnStub", it.gate.mustFailOnStub);
         w.key("tests").beginArray(); for (const auto& x : it.gate.tests) w.str(x); w.endArray();
         w.endObject();
         if (!it.region.empty()) w.kv("region", it.region);   // written only when present: other plans keep their bytes
@@ -125,6 +179,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                 if (k == "schema") schema = json::toString(v);
                 else if (k == "task") plan.task = json::toString(v);
                 else if (k == "harness") plan.harness = json::toString(v);
+                else if (k == "kit") plan.kit = json::toString(v);
                 else if (k == "project") plan.project = json::toString(v);
                 else if (k == "document") plan.document = json::toString(v);
                 else if (k == "reasons") { where = "the plan: reasons"; readStrings(v.value(), plan.reasons); }
@@ -139,6 +194,8 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                             else if (lk == "missing") limit.missing = json::toString(lv);
                             else if (lk == "proposal") limit.proposal = json::toString(lv);
                             else if (lk == "blocking") limit.blocking = lv.get_bool();
+                            else if (lk == "kit") limit.kit = json::toString(lv);
+                            else if (lk == "wants") limit.wants = json::toString(lv);
                         }
                         plan.limitations.push_back(std::move(limit));
                     }
@@ -169,6 +226,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                             else if (gk == "goal") it.goal = json::toString(gv);
                             else if (gk == "complexity") it.complexity = readInt(gv.value());
                             else if (gk == "persona") it.persona = json::toString(gv);
+                            else if (gk == "kit") it.kit = json::toString(gv);
                             else if (gk == "card") {
                                 for (auto cf : gv.get_object()) {
                                     const std::string_view ck = cf.unescaped_key();
@@ -202,7 +260,23 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
     } catch (const simdjson::simdjson_error& e) {
         return std::unexpected("plan is not valid JSON of the expected shape (at " + where + "): " + e.what());
     }
-    if (schema != "plan-2") return std::unexpected("unsupported plan schema '" + schema + "' (plan-2 is the only one)");
+    if (schema == "plan-3") {
+        plan.schema = 3;
+        if (!plan.harness.empty()) return std::unexpected("a plan-3 names a \"kit\", not a \"harness\"");
+        if (const auto root = KitId::parse(plan.kit); !root) return std::unexpected("the plan's kit: " + root.error());
+        plan.harness = legacyHarnessForKit(plan.kit);
+        const Harness* harness = findHarness(plan.harness);
+        if (!harness) return std::unexpected("the kit '" + plan.kit + "' cannot be planned for yet (known: web/app@1, cpp/app@1, py/app@1)");
+        for (auto& it : plan.items) {
+            if (!it.kit.empty()) if (const auto own = KitId::parse(it.kit); !own) return std::unexpected("item '" + it.id + "': kit: " + own.error());
+            it.gate.kind = harness->gateKind;
+            it.gate.mustFailOnStub = it.persona == "tester";
+        }
+    } else if (schema != "plan-2") {
+        return std::unexpected("unsupported plan schema '" + schema + "' (plan-2 and plan-3 are read)");
+    } else if (!plan.kit.empty()) {
+        return std::unexpected("a plan-2 names a \"harness\": \"kit\" belongs to plan-3");
+    }
     if (!findHarness(plan.harness)) return std::unexpected("unknown project harness '" + plan.harness + "' (known: " + knownHarnesses() + ")");
     if (auto ok = plan.validate(cardBudgetTokens); !ok) return std::unexpected(ok.error());
     return plan;
@@ -331,6 +405,7 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
     for (const auto& f : fragment.items) {
         WorkItem c = f;
         c.id = parentId + "." + f.id;
+        if (c.kit.empty()) c.kit = parent->kit;
         c.deps.clear();
         if (f.deps.empty()) c.deps = parent->deps;
         for (const auto& d : f.deps) c.deps.push_back(parentId + "." + d);
@@ -352,6 +427,7 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
                 co.complexity = 1;
                 co.deps = leaves;
                 co.card = parent->card;
+                co.kit = parent->kit;
                 co.gate = parent->gate;
                 co.gate.mustFailOnStub = false;
                 out.items.push_back(std::move(co));

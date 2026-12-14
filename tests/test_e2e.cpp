@@ -2,6 +2,7 @@
 // jobs running and the next daemon adopts them; status reports progress without parsing logs. Then the daemon's edges: a hung daemon is a clear
 // error within the reply timeout, --exit-with ends a daemon with the process it serves, and a deep home's moved socket name is removed or cleared.
 #include "e2e.hpp"
+#include "ladder_fixture.hpp"
 #include <fstream>
 #include <iomanip>
 #include "fake_engine.hpp"
@@ -35,33 +36,7 @@ int main(int argc, char** argv)
 #ifndef _WIN32
     {   // Real adapter processes, daemon journal and gates. Only the successful sibling writes deliverables.
         Squad sq(exe, "cli-ladder");
-        const auto adapter = sq.home() / "adapter";
-        const auto ladder = sq.home() / "ladder.json";
-        std::ofstream(ladder) << R"({"schema":"ladder-1","roles":{"default":[{"level":0,"name":"local","candidates":["empty","ready"],"maxTaskAttempts":1}]}})";
-        std::ofstream(adapter) << R"(#!/usr/bin/env python3
-import json, subprocess, sys, time
-from pathlib import Path
-if sys.argv[1] == 'probe':
-    print(json.dumps(dict(schema='adapter-probe-1', vendor='fixture', ready=True, missingPrereqs=[], capabilities={})))
-    sys.exit(0)
-task = json.loads(Path(sys.argv[3]).read_text())
-attempt = Path(task['artifactsDir'])
-failed = task['model'] == 'empty'
-if not failed:
-    release = Path(__file__).with_name('release-adapter')
-    deadline = time.monotonic() + 15
-    while not release.exists() and time.monotonic() < deadline:
-        time.sleep(0.02)
-    if not release.exists():
-        sys.exit('test never released the successful adapter')
-    subprocess.run([)" << std::quoted(exe) << R"(, 'mock-agent', '--workflow-dir', str(attempt.parents[2]),
-                    '--item', attempt.parent.name, '--tier', 'local', '--attempt', attempt.name.split('-')[-1],
-                    '--delay-ms', '0'], cwd=attempt, check=True)
-Path(sys.argv[5]).write_text(json.dumps(dict(schema='agent-outcome-1', status='failed' if failed else 'ok',
-    failureClass='quota_exhausted' if failed else None, identity=dict(vendor='fixture', model=task['model']))))
-sys.exit(int(failed))
-)";
-        std::filesystem::permissions(adapter, std::filesystem::perms::owner_exec, std::filesystem::perm_options::add);
+        const auto [adapter, ladder] = writeLadderFixture(sq);
         const auto profile = adapter.string() + ",kind=cli-adapter";
         CHECK(sq.cli({"doctor", "--engine", "ready=" + profile}).out.contains("adapter-probe-1"));
         sq.startDaemon(1, {"--frontier", "off"});

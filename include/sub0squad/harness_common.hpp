@@ -3,11 +3,14 @@
 /// What every project harness needs and none should copy: argument parsing, file helpers, running a command with a timeout, reading a TAP report
 /// into counts and a failure excerpt, copying trees and walking a plan's dependency closure.
 
+#include "sub0squad/mends.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/runner.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -31,6 +34,8 @@ struct ContractFunction;
 /// The contract of the item file `path` on `harness` (contract.hpp): the functions its scaffold stub defines, with the signatures the scaffold's headers
 /// declare. Empty when the harness has no stub for the file.
 [[nodiscard]] std::vector<ContractFunction> contractOf(const Harness* harness, const Plan* plan, const std::string& path);
+/// As contractOf, over the files a workspace starts with (path: text): the functions the stub at `path` defines, with the signatures the headers declare.
+[[nodiscard]] std::vector<ContractFunction> contractIn(const std::map<std::string, std::string>& files, const std::string& path);
 /// Write a workspace's scaffold: the harness's files, and the files the PLAN supplies (its interface headers and stubs) over them. A C++ plan with its own
 /// scaffold keeps only the harness's instruments (CMakeLists.txt, tests/helpers/).
 void writeScaffold(const Plan& plan, const std::vector<HarnessFile>& harnessFiles, const std::filesystem::path& ws);
@@ -115,7 +120,22 @@ void copyTree(const std::filesystem::path& from, const std::filesystem::path& to
 [[nodiscard]] bool interfaceGap(const std::string& gateText);
 /// The names the given test files import from the project, one line per test file ("tests/a.test.mjs imports { x, y } from ../src/f.js"), for JavaScript
 /// and Python tests; empty when nothing is recognised. Handed to the developer so the names to provide are exact, not guessed.
-[[nodiscard]] std::string importedNames(const std::filesystem::path& ws, const std::vector<std::string>& testFiles);
+/// `pythonModule` says which `from X import` modules are the project's; empty: those whose name starts with "calc".
+[[nodiscard]] std::string importedNames(const std::filesystem::path& ws, const std::vector<std::string>& testFiles,
+                                        const std::function<bool(std::string_view)>& pythonModule = {});
+
+/// The contract of one of an item's files (contractOf or contractIn).
+using ContractOfFile = std::function<std::vector<ContractFunction>(const std::string&)>;
+/// The mend the workflow's table (the built-in one and `<workflow>/mends.json`) has for the failure text of a developer's attempt: the first whose
+/// pattern matches the first error and whose requirement holds for the attempt's files (`attemptDir/out`).
+[[nodiscard]] std::optional<MendMatch> gateMend(const std::filesystem::path& workflowDir, const std::filesystem::path& attemptDir, const WorkItem& item,
+                                                const std::string& failure, const ContractOfFile& contract);
+/// The test-name ratchet (docs/sessions/design-first.md 5.2 H1): the names once accepted for the item that are neither in `ran` nor recorded as removed
+/// ("; " between them). When none is missing and `keep`, `ran` becomes the item's list.
+[[nodiscard]] std::string suiteRatchet(const std::filesystem::path& workflowDir, const std::string& itemId, const std::vector<std::string>& ran, bool keep);
+/// Publish an accepted attempt: `items/<id>/accepted/` and `accepted.json` (provenance; `extra` adds string fields).
+void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir, int tests, int failing,
+                     const std::vector<std::pair<std::string, std::string>>& extra = {});
 
 /// What a gate hook may need to know about the attempt being judged.
 struct GateContext

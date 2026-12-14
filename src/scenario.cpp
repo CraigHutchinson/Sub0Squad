@@ -3,6 +3,7 @@
 #include "json_util.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_common.hpp"
+#include "sub0squad/kit_gate.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0squad/scenario_compare.hpp"
@@ -97,6 +98,8 @@ struct Fixture
     const Harness* harness = nullptr;
     const PlatformDef* platform = nullptr;
     mutable std::string lastGateOutput;   ///< what the last gate run printed: the evidence when a reference fails
+    ScenarioGates gates;
+    std::string name;                     ///< "platform/element"
 };
 
 bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fixture& fx, std::string& err)
@@ -124,11 +127,20 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
     return true;
 }
 
-/// Run the harness gate on an attempt without publishing; true when it passes.
+/// Run the gate on an attempt without publishing; true when it passes.
 bool gatePasses(const Fixture& fx, const std::string& item, int attempt)
 {
-    const Cmd c = run({exePath(), fx.harness->gateCommand, "--workflow-dir", fx.dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"}, fx.dir, 300);
+    const std::string command = fx.gates.kitCore ? "kit-gate" : fx.harness->gateCommand;
+    const Cmd c = run({exePath(), command, "--workflow-dir", fx.dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"}, fx.dir, 300);
     fx.lastGateOutput = c.output;
+    if (fx.gates.record) {
+        std::string said = std::to_string(c.exitCode);
+        if (fx.gates.kitCore) {
+            const auto verdict = verdictFromJson(slurp(fx.dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "verdict.json"));
+            said = !verdict ? "no verdict" : verdict->outcome == Outcome::pass ? "pass" : std::string{toString(verdict->cls)};
+        }
+        fx.gates.record->push_back(fx.name + " " + item + " " + std::to_string(attempt) + " " + said);
+    }
     return c.exitCode == 0;
 }
 
@@ -201,7 +213,7 @@ std::vector<ScenarioInfo> scenarioCatalogue()
     return out;
 }
 
-std::vector<std::string> scenarioSelfTest(const std::string& only, const std::string& exe)
+std::vector<std::string> scenarioSelfTest(const std::string& only, const std::string& exe, const ScenarioGates& gates)
 {
     std::vector<std::string> problems;
     if (std::string err; !adoptExe(exe, err)) return {err};
@@ -210,9 +222,13 @@ std::vector<std::string> scenarioSelfTest(const std::string& only, const std::st
             const std::string name = std::string(pd.harness) + "/" + d.element;
             if (!only.empty() && only != d.element && only != pd.harness && only != name) continue;
             Fixture fx;
+            fx.gates = gates;
+            fx.name = name;
             std::string err;
             const fs::path dir = fs::temp_directory_path() / ("s0q-scenario-" + std::string(pd.harness) + "-" + d.element + "-" + std::to_string(sub0platform::currentProcess()));
             if (!makeFixture(pd, d, dir, fx, err)) { problems.push_back(name + ": fixture: " + err); continue; }
+            if (gates.kitCore)
+                if (const auto taken = snapshotKits(builtinKits(), dir); !taken) { problems.push_back(name + ": kits: " + taken.error()); continue; }
             const std::string item = itemId(pd, d.itemKey);
             const WorkItem* it = fx.plan.find(item);
             if (!it) { problems.push_back(name + ": no item " + item); continue; }

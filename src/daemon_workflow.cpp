@@ -2,6 +2,7 @@
 /// Daemon: executing workflow actions, advancing workflows, submitting, planning and cancelling them.
 
 #include "daemon_impl.hpp"
+#include "sub0squad/kit_gate.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0platform/file.hpp"
@@ -30,6 +31,8 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             std::stringstream ss;
             ss << in.rdbuf();
             auto plan = Plan::fromJson(ss.str());
+            if (plan && wf->spec.kitCore)
+                if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok) plan = std::unexpected(ok.error());
             if (plan) {
                 record("workflowPlanned", wfbody::planned(wfId, *plan));
                 logf("workflow %s: plan accepted, %zu item(s)", wfId.c_str(), plan->items.size());
@@ -83,6 +86,12 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             auto fragment = Plan::fromJson(ss.str());
             if (!fragment) reason = "fragment invalid: " + fragment.error();
             else if (auto merged = Plan::amended(*wf->plan, a.item, *fragment)) {
+                if (wf->spec.kitCore)
+                    if (const auto ok = validateAgainstSnapshot(*merged, sandbox); !ok) {
+                        record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, ok.error()));
+                        logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), ok.error().c_str());
+                        break;
+                    }
                 (void)sub0platform::writeFile(sandbox / "plan.json", merged->toJson());
                 const std::size_t before = wf->plan->items.size();
                 record("workflowPlanAmended", wfbody::planAmended(wfId, a.item, *merged));
@@ -253,6 +262,13 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     std::error_code ec;
     std::filesystem::create_directories(spec->sandboxDir, ec);
     if (ec) return errorReply("cannot create the sandbox " + spec->sandboxDir + ": " + ec.message());
+    if (spec->kitCore) {   // every installed kit, before there is a plan: gates read these files, never the live catalogue
+        const auto kits = KitCatalogue::load(opts.paths.stateDir / "kits");
+        if (!kits) return errorReply("cannot load the kits: " + kits.error());
+        auto taken = snapshotKits(*kits, spec->sandboxDir);
+        if (!taken) return errorReply("cannot snapshot the kits: " + taken.error());
+        spec->kits = std::move(*taken);
+    }
     if (!spec->mends.empty()) (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "mends.json", spec->mends + "\n");   // the gate reads the workflow's own mends from its sandbox
     if (storeEnabled()) {
         // Traceability T8-rest: full engine identity, resolved defaults, and switches in `<sandbox>/store/manifest.json`.
@@ -330,6 +346,8 @@ std::string Daemon::Impl::doWorkflowPlan(const std::string& id, const std::strin
     if (wf->state != WorkflowState::awaitingPlan) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not awaiting a plan");
     auto plan = Plan::fromJson(planJson);
     if (!plan) return errorReply("plan rejected: " + plan.error());
+    if (wf->spec.kitCore)
+        if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok) return errorReply("plan rejected: " + ok.error());
     (void)sub0platform::writeFile(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", plan->toJson());
     record("workflowPlanned", wfbody::planned(id, *plan));
     logf("workflow %s: plan supplied, %zu item(s)", id.c_str(), plan->items.size());

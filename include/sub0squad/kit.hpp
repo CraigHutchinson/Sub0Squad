@@ -104,6 +104,8 @@ public:
     /// The built-ins and every `<userDir>/<family>/<kind>@<n>/`; an empty or absent `userDir` gives the built-ins alone. A user kit that cannot be
     /// read, whose id is not its directory's, or that takes a built-in's id fails the load: a kit that is silently not there would be worse.
     [[nodiscard]] static std::expected<KitCatalogue, std::string> load(const std::filesystem::path& userDir);
+    /// Only the kits `<dir>/<family>/<kind>@<n>/`, no built-ins: a workflow's snapshot. A directory that is not there gives an empty catalogue.
+    [[nodiscard]] static std::expected<KitCatalogue, std::string> readSnapshot(const std::filesystem::path& dir);
     [[nodiscard]] const KitManifest* find(const KitId& id) const;
     [[nodiscard]] const KitManifest* find(std::string_view text) const;  ///< "web/app@1"
     [[nodiscard]] std::span<const KitManifest> all() const { return kits_; }  ///< sorted by id

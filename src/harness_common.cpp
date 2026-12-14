@@ -34,6 +34,11 @@ std::vector<ContractFunction> contractOf(const Harness* harness, const Plan* pla
     if (harness && harness->scaffoldPaths && harness->scaffoldFile)
         for (const auto& p : harness->scaffoldPaths()) files[p] = harness->scaffoldFile(p);
     if (plan) for (const auto& f : plan->scaffold) files[f.path] = f.content;
+    return contractIn(files, path);
+}
+
+std::vector<ContractFunction> contractIn(const std::map<std::string, std::string>& files, const std::string& path)
+{
     const auto stubIt = files.find(path);
     if (stubIt == files.end() || stubIt->second.empty()) return {};
     std::vector<std::string> headers;
@@ -415,7 +420,7 @@ bool interfaceGap(const std::string& t)
     return false;
 }
 
-std::string importedNames(const fs::path& ws, const std::vector<std::string>& testFiles)
+std::string importedNames(const fs::path& ws, const std::vector<std::string>& testFiles, const std::function<bool(std::string_view)>& pythonModule)
 {
     static const std::regex js(R"(import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"])");
     static const std::regex py(R"(from\s+([\w.]+)\s+import\s+([\w, ]+))");
@@ -428,9 +433,131 @@ std::string importedNames(const fs::path& ws, const std::vector<std::string>& te
             out += t + " imports {" + names + " } from " + (*it)[2].str() + "\n";
         }
         for (std::sregex_iterator it(text.begin(), text.end(), py), end; it != end; ++it)
-            if ((*it)[1].str().rfind("calc", 0) == 0) out += t + " imports " + (*it)[2].str() + " from " + (*it)[1].str() + "\n";
+            if (pythonModule ? pythonModule((*it)[1].str()) : (*it)[1].str().starts_with("calc")) out += t + " imports " + (*it)[2].str() + " from " + (*it)[1].str() + "\n";
     }
     return out;
+}
+
+std::optional<MendMatch> gateMend(const fs::path& dir, const fs::path& attemptDir, const WorkItem& item, const std::string& msg, const ContractOfFile& contract)
+{
+    std::vector<Mend> table = builtinMends();
+    if (const std::string own = slurp(dir / "mends.json"); !own.empty()) { if (auto extra = parseMends(own)) table = mergedMends(std::move(table), *extra); else std::println("note: {} is ignored: {}", (dir / "mends.json").string(), extra.error()); }
+    const auto leafOf = [](const std::string& n) { const auto c = n.find_last_of(":."); return c == std::string::npos ? n : n.substr(c + 1); };
+    // Table order; the first mend whose pattern matches the first error AND whose requirement holds (two mends may share a pattern: an undefined
+    // reference is a contract function, or a member the file's own class declares).
+    std::optional<MendMatch> m;
+    for (const Mend& candidate : table) {
+        m = matchMend({candidate}, msg);
+        if (!m) continue;
+        bool holds = false;
+        // The gate clips long output lines, and a long workspace path can cut the line INSIDE the name (`calc::ev`): a name that ends where the line
+        // ends is a prefix, and it holds when exactly one candidate begins with it.
+        const bool cut = m->error.size() >= m->symbol.size() && m->error.compare(m->error.size() - m->symbol.size(), m->symbol.size(), m->symbol) == 0;
+        if (m->requires_ == "contract") {
+            int candidates = 0;
+            std::string full, file;
+            for (const auto& f : item.files) for (const auto& c : undefinedContract(slurp(attemptDir / "out" / f), f, contract(f))) {   // only one the file does NOT define can be the missing one
+                const std::string qualified = c.scope.empty() ? c.name : c.scope + "::" + c.name;
+                if (m->symbol == qualified || m->symbol == c.name || (cut && (qualified.rfind(m->symbol, 0) == 0 || c.name.rfind(m->symbol, 0) == 0))) { ++candidates; full = qualified; file = f; }
+            }
+            if (candidates == 1) { holds = true; m->file = file; m->symbol = full; }
+        } else if (m->requires_ == "declared") {
+            const auto endsWith = [](const std::string& s, const std::string& tail) { return s == tail || (s.size() > tail.size() + 2 && s.compare(s.size() - tail.size() - 2, 2, "::") == 0 && s.compare(s.size() - tail.size(), tail.size(), tail) == 0); };
+            for (const auto& f : item.files) for (const auto& member : undefinedMembers(slurp(attemptDir / "out" / f), f)) {
+                const std::string full = (member.scope.empty() ? std::string{} : member.scope + "::") + member.qualified();
+                if (holds || !(endsWith(full, m->symbol) || endsWith(m->symbol, member.qualified()) || (cut && full.rfind(m->symbol, 0) == 0))) continue;
+                holds = true; m->file = f; m->symbol = full;
+            }
+        } else if (m->requires_ == "prototype") {
+            for (const auto& f : item.files) if (!prototypeOf(slurp(attemptDir / "out" / f), leafOf(m->symbol)).empty()) { holds = true; m->file = f; }
+        } else if (m->requires_ == "location" && m->line > 0) {
+            for (const auto& f : item.files) if (m->file == f || (m->file.size() > f.size() && m->file.compare(m->file.size() - f.size() - 1, f.size() + 1, "/" + f) == 0)) { holds = true; m->file = f; }
+        }
+        if (holds) break;
+        m.reset();
+    }
+    return m;
+}
+
+std::string suiteRatchet(const fs::path& dir, const std::string& itemId, const std::vector<std::string>& passed, bool keep)
+{
+    const fs::path suite = dir / "items" / itemId / "suite.txt";
+    const auto names = [](const std::string& text) {
+        std::set<std::string> out;
+        std::istringstream in(text);
+        for (std::string line; std::getline(in, line);) {
+            while (!line.empty() && line.back() == '\r') line.pop_back();
+            if (!line.empty()) out.insert(line);
+        }
+        return out;
+    };
+    std::set<std::string> ran;
+    for (std::string name : passed) {   // a runner's own line ends are not part of a name
+        while (!name.empty() && name.back() == '\r') name.pop_back();
+        ran.insert(std::move(name));
+    }
+    const std::set<std::string> removed = names(slurp(dir / "items" / itemId / "suite-removals.txt"));
+    std::string missing;
+    for (const std::string& name : names(slurp(suite)))
+        if (!ran.count(name) && !removed.count(name)) missing += (missing.empty() ? "" : "; ") + name;
+    if (!missing.empty() || !keep) return missing;
+    std::string kept;
+    for (const std::string& name : ran) kept += name + "\n";
+    writeFile(suite, kept);
+    return {};
+}
+
+void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, int tests, int failing,
+                     const std::vector<std::pair<std::string, std::string>>& extra)
+{
+    const fs::path attemptDir = dir / "items" / item.id / ("attempt-" + std::to_string(attempt));
+    const bool coordinator = item.persona == "integrator";
+    const bool revisionOnly = (plan.document == "shared" && !item.region.empty());
+    const fs::path accDir = dir / "items" / item.id / "accepted";
+    std::error_code ec;
+    fs::remove_all(accDir, ec);
+    if (coordinator || revisionOnly) fs::create_directories(accDir, ec); else copyTree(attemptDir / "out", accDir);
+    // What the acceptance says about itself (GW26 item 1) plus content-addressed file provenance (traceability-f1.md)
+    // and K3 revision-based acceptance (`{revision, region, document}`) for shared-document region items.
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    std::map<std::string, int> fileRevs;
+    if (const std::string canvasMeta = slurp(attemptDir / "canvas.json"); !canvasMeta.empty()) {
+        try {
+            json::withObject(canvasMeta, [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) {
+                    if (json::keyOf(f) != "files") continue;
+                    for (auto rf : f.value().get_object())
+                        fileRevs[std::string{json::keyOf(rf)}] = static_cast<int>(rf.value().get_int64());
+                }
+            });
+        } catch (const simdjson::simdjson_error&) {}
+    }
+    int maxRev = 0;
+    for (const auto& [p, r] : fileRevs) maxRev = std::max(maxRev, r);
+    json::Writer aw;
+    aw.beginObject().kv("item", item.id).kv("attempt", attempt).kv("revision", maxRev).kv("acceptedAtMs", static_cast<std::int64_t>(nowMs))
+        .kv("document", plan.document);
+    if (!item.region.empty()) aw.kv("region", item.region);
+    for (const auto& [key, value] : extra) aw.kv(key, value);
+    aw.kv("gate", item.gate.kind).kv("tests", tests).kv("failing", failing).kv("minTests", item.gate.minTests)
+        .key("testFiles").beginArray();
+    for (const auto& t : item.gate.tests) aw.str(t);
+    aw.endArray().kv("notChecked", item.gate.mustFailOnStub
+        ? "that the implementation passes these tests (this is a tester's item)"
+        : "the integrated whole: this item's own tests only, in a workspace of its accepted dependencies")
+        .key("files").beginArray();
+    if (!coordinator && !revisionOnly) {
+        std::vector<std::string> accFiles;
+        for (const auto& f : item.files) if (fs::is_regular_file(accDir / f, ec)) accFiles.push_back(f);
+        std::sort(accFiles.begin(), accFiles.end());
+        for (const auto& f : accFiles) {
+            aw.beginObject().kv("path", f).kv("textId", sub0canvas::contentId(slurp(accDir / f)));
+            if (auto itRev = fileRevs.find(f); itRev != fileRevs.end()) aw.kv("revision", itRev->second);
+            aw.endObject();
+        }
+    }
+    aw.endArray().endObject();
+    writeFile(dir / "items" / item.id / "accepted.json", aw.take());
 }
 
 // ---- the shared gate ----------------------------------------------------------------------------------------------------------------
@@ -505,42 +632,7 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
     // `<workflow>/mends.json` (a mend of the same name replaces the built-in one). A requirement that does not hold means no mend.
     const auto reportMend = [&](const std::string& msg) {
         if (item->persona != "developer") return;
-        std::vector<Mend> table = builtinMends();
-        if (const std::string own = slurp(dir / "mends.json"); !own.empty()) { if (auto extra = parseMends(own)) table = mergedMends(std::move(table), *extra); else std::println("note: {} is ignored: {}", (dir / "mends.json").string(), extra.error()); }
-        const auto leafOf = [](const std::string& n) { const auto c = n.find_last_of(":."); return c == std::string::npos ? n : n.substr(c + 1); };
-        // Table order; the first mend whose pattern matches the first error AND whose requirement holds (two mends may share a pattern: an undefined
-        // reference is a contract function, or a member the file's own class declares).
-        std::optional<MendMatch> m;
-        for (const Mend& candidate : table) {
-            m = matchMend({candidate}, msg);
-            if (!m) continue;
-            bool holds = false;
-            // The gate clips long output lines, and a long workspace path can cut the line INSIDE the name (`calc::ev`): a name that ends where the line
-            // ends is a prefix, and it holds when exactly one candidate begins with it.
-            const bool cut = m->error.size() >= m->symbol.size() && m->error.compare(m->error.size() - m->symbol.size(), m->symbol.size(), m->symbol) == 0;
-            if (m->requires_ == "contract") {
-                int candidates = 0;
-                std::string full, file;
-                for (const auto& f : item->files) for (const auto& c : undefinedContract(slurp(attemptDir / "out" / f), f, contractOf(findHarness(plan->harness), &*plan, f))) {   // only one the file does NOT define can be the missing one
-                    const std::string qualified = c.scope.empty() ? c.name : c.scope + "::" + c.name;
-                    if (m->symbol == qualified || m->symbol == c.name || (cut && (qualified.rfind(m->symbol, 0) == 0 || c.name.rfind(m->symbol, 0) == 0))) { ++candidates; full = qualified; file = f; }
-                }
-                if (candidates == 1) { holds = true; m->file = file; m->symbol = full; }
-            } else if (m->requires_ == "declared") {
-                const auto endsWith = [](const std::string& s, const std::string& tail) { return s == tail || (s.size() > tail.size() + 2 && s.compare(s.size() - tail.size() - 2, 2, "::") == 0 && s.compare(s.size() - tail.size(), tail.size(), tail) == 0); };
-                for (const auto& f : item->files) for (const auto& member : undefinedMembers(slurp(attemptDir / "out" / f), f)) {
-                    const std::string full = (member.scope.empty() ? std::string{} : member.scope + "::") + member.qualified();
-                    if (holds || !(endsWith(full, m->symbol) || endsWith(m->symbol, member.qualified()) || (cut && full.rfind(m->symbol, 0) == 0))) continue;
-                    holds = true; m->file = f; m->symbol = full;
-                }
-            } else if (m->requires_ == "prototype") {
-                for (const auto& f : item->files) if (!prototypeOf(slurp(attemptDir / "out" / f), leafOf(m->symbol)).empty()) { holds = true; m->file = f; }
-            } else if (m->requires_ == "location" && m->line > 0) {
-                for (const auto& f : item->files) if (m->file == f || (m->file.size() > f.size() && m->file.compare(m->file.size() - f.size() - 1, f.size() + 1, "/" + f) == 0)) { holds = true; m->file = f; }
-            }
-            if (holds) break;
-            m.reset();
-        }
+        const auto m = gateMend(dir, attemptDir, *item, msg, [&](const std::string& f) { return contractOf(findHarness(plan->harness), &*plan, f); });
         if (!m) return;
         mendJson = m->toJson();
         writeFile(mendFile, "{\"mend\":" + mendJson + "}\n");   // the job's result carries it too (publishResult, after this)
@@ -651,79 +743,9 @@ int runGateFlow(const GateHooks& hooks, const std::vector<std::string>& args)
     }
     const bool publish = one(a, "no-publish", "").empty();  // the optimiser judges attempts without touching the accepted outputs
     // The suite is a ratchet (docs/sessions/design-first.md 5.2 H1): a test name once accepted must pass again, unless `suite-removals.txt` records a decision.
-    if (one(a, "ratchet", "") == "1" && !item->gate.mustFailOnStub) {
-        const fs::path suite = dir / "items" / itemId / "suite.txt";
-        const auto names = [](const std::string& text) {
-            std::set<std::string> out;
-            std::istringstream in(text);
-            for (std::string line; std::getline(in, line);) {
-                while (!line.empty() && line.back() == '\r') line.pop_back();
-                if (!line.empty()) out.insert(line);
-            }
-            return out;
-        };
-        std::set<std::string> ran;
-        for (std::string name : tap.passed) {   // a runner's own line ends are not part of a name
-            while (!name.empty() && name.back() == '\r') name.pop_back();
-            ran.insert(std::move(name));
-        }
-        const std::set<std::string> removed = names(slurp(dir / "items" / itemId / "suite-removals.txt"));
-        std::string missing;
-        for (const std::string& name : names(slurp(suite)))
-            if (!ran.count(name) && !removed.count(name)) missing += (missing.empty() ? "" : "; ") + name;
-        if (!missing.empty()) return fail("test removed without a decision: " + missing);
-        if (publish) {
-            std::string kept;
-            for (const std::string& name : ran) kept += name + "\n";
-            writeFile(suite, kept);
-        }
-    }
-    if (publish) {
-        const bool revisionOnly = (plan->document == "shared" && !item->region.empty());
-        const fs::path accDir = dir / "items" / itemId / "accepted";
-        fs::remove_all(accDir, ec);
-        if (coordinator || revisionOnly) fs::create_directories(accDir, ec); else copyTree(out, accDir);
-        // What the acceptance says about itself (GW26 item 1) plus content-addressed file provenance (traceability-f1.md)
-        // and K3 revision-based acceptance (`{revision, region, document}`) for shared-document region items.
-        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        std::map<std::string, int> fileRevs;
-        if (const std::string canvasMeta = slurp(attemptDir / "canvas.json"); !canvasMeta.empty()) {
-            try {
-                json::withObject(canvasMeta, [&](simdjson::ondemand::object& obj) {
-                    for (auto f : obj) {
-                        if (json::keyOf(f) != "files") continue;
-                        for (auto rf : f.value().get_object())
-                            fileRevs[std::string{json::keyOf(rf)}] = static_cast<int>(rf.value().get_int64());
-                    }
-                });
-            } catch (const simdjson::simdjson_error&) {}
-        }
-        int maxRev = 0;
-        for (const auto& [p, r] : fileRevs) maxRev = std::max(maxRev, r);
-        json::Writer aw;
-        aw.beginObject().kv("item", itemId).kv("attempt", attempt).kv("revision", maxRev).kv("acceptedAtMs", static_cast<std::int64_t>(nowMs))
-            .kv("document", plan->document);
-        if (!item->region.empty()) aw.kv("region", item->region);
-        aw.kv("gate", item->gate.kind).kv("tests", tap.tests).kv("failing", tap.fail).kv("minTests", item->gate.minTests)
-            .key("testFiles").beginArray();
-        for (const auto& t : item->gate.tests) aw.str(t);
-        aw.endArray().kv("notChecked", item->gate.mustFailOnStub
-            ? "that the implementation passes these tests (this is a tester's item)"
-            : "the integrated whole: this item's own tests only, in a workspace of its accepted dependencies")
-            .key("files").beginArray();
-        if (!coordinator && !revisionOnly) {
-            std::vector<std::string> accFiles;
-            for (const auto& f : item->files) if (fs::is_regular_file(accDir / f, ec)) accFiles.push_back(f);
-            std::sort(accFiles.begin(), accFiles.end());
-            for (const auto& f : accFiles) {
-                aw.beginObject().kv("path", f).kv("textId", sub0canvas::contentId(slurp(accDir / f)));
-                if (auto itRev = fileRevs.find(f); itRev != fileRevs.end()) aw.kv("revision", itRev->second);
-                aw.endObject();
-            }
-        }
-        aw.endArray().endObject();
-        writeFile(dir / "items" / itemId / "accepted.json", aw.take());
-    }
+    if (one(a, "ratchet", "") == "1" && !item->gate.mustFailOnStub)
+        if (const std::string missing = suiteRatchet(dir, itemId, tap.passed, publish); !missing.empty()) return fail("test removed without a decision: " + missing);
+    if (publish) publishAccepted(*plan, *item, attempt, dir, tap.tests, tap.fail);
     char passLine[200];
     std::snprintf(passLine, sizeof passLine, "GATE PASS: %s attempt %d (%d tests, %d failing against stubs where expected)\n", itemId.c_str(), attempt, tap.tests, tap.fail);
     writeFile(attemptDir / "gate.txt", passLine);

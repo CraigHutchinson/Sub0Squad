@@ -33,13 +33,13 @@ sub0squad_label_tests(kernel    full  test_job_store test_shim test_idle test_ho
 sub0squad_label_tests(workflow  smoke test_policy test_workflow test_plan test_backbone test_failure_class test_engine_ladder test_engine_health test_ladder_failover)
 sub0squad_label_tests(workflow  full  test_workflow_stages test_workflow_mends test_process test_predicate test_stance test_clarify test_design)
 sub0squad_label_tests(harness   smoke test_diagnostics test_kit test_judge)
-sub0squad_label_tests(harness   full  test_platforms test_project test_kit_process test_runner_node test_runner_ctest test_runner_unittest)
+sub0squad_label_tests(harness   full  test_platforms test_project test_kit_process test_runner_node test_runner_ctest test_runner_unittest test_kit_gate)
 sub0squad_label_tests(agents    smoke test_agent test_mends test_cli_backend)
 sub0squad_label_tests(agents    full  test_canvas_agent test_fork test_planner test_ladder test_blocks test_stream test_agent_sandbox test_agent_multi_sandbox test_codex_ledger_shootout test_claude_shootout test_trace_analysis test_scenario_specs test_qwen_smoke test_shootout_store test_shootout_engine test_engine_adapter_schema test_codex_rollout_metrics test_canvas_prompts)
 sub0squad_label_tests(portal    smoke test_portal test_portal_page)
 sub0squad_label_tests(portal    full  test_wizard)
 sub0squad_label_tests(e2e       smoke test_e2e)
-sub0squad_label_tests(e2e       full  test_readme test_scenarios test_executors test_single_file test_heal test_nearpass test_thrash)
+sub0squad_label_tests(e2e       full  test_kit_parity test_readme test_scenarios test_executors test_single_file test_heal test_nearpass test_thrash)
 
 # Every test has exactly one tier and exactly one area.
 get_property(allTests DIRECTORY PROPERTY TESTS)

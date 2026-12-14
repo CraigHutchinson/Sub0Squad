@@ -751,6 +751,25 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
    off; set by `--kit-core` on `do` and `project run`), else the old gate and codes. Tests: `test_kit_gate` (each flow step, deadline
    nesting, leftovers swept, reuse hit and miss, a killed gate gives `gateLost`); `test_kit_parity`: every scripted scenario of
    `test_scenarios`, `test_e2e` and `test_readme` run twice, old and `kitCore`, with equal per-item verdict sequences (class by class).
+   **As built (step 5)**, where it differs from the text above:
+   - `--kit-core` is on `do` and `project submit` (there is no `project run`).
+   - The agents and the workers still plan and self-check with the harnesses until step 6, so a `plan-3` gets the harness its
+     root kit means (`legacyHarnessForKit`, the reverse of `kitForLegacyHarness`, in the same table) and its `gate.kind`; a root kit
+     no harness builds is refused. `startingFiles(kit, plan)` takes no item id (dependencies are copied by `buildWorkspace`), and adds the
+     default fixture's stubs whenever the plan has no scaffold of its own, for every kit.
+   - Every installed kit is snapshotted at submit, not only the plan's: a plan usually arrives after the submit.
+   - `result.json` also keeps `testsRan`, `tests` and `failed`, as the harness gates write them (a file that fails while loading counts
+     as one failed test), so the ladder's "no test ever failed" reads both paths alike.
+   - A gate with no verdict, or a harness-category one, runs once more, then raises a `blocker` request from `harness`; each
+     `retry` answer runs it once, `stop` fails the item.
+   - A scope refusal is not prefixed with an unaccepted section (row 1 comes before row 2), and a developer's failure with an
+     unaccepted section is `unaccepted_section` even where the harness gate's near-pass, same-failures or stuck codes overrode its 8.
+   - **Open:** the calculator's smoke check (`512`, the `--screen` frame) is in the harness integrators only. `kit-integrate` runs every
+     test and the runner's delivery checks; the fixtures' given acceptance tests are still to be written.
+   - Parity (`test_kit_parity`) compares the near pass, same failures, interface gap, stuck near pass and unaccepted section by name;
+     the harness gates have one exit code for every other failure, so those compare as "fail". The scripted scenarios exercise pass,
+     fail, near pass and stuck near pass; the other classes are held by `test_judge`.
+
 6. **Agents and checks on the kit API.** `llm_agent`, `canvas_agent`, `fork`, `blocks`, `scenario`, `replay` call `runGate` /
    `runPrecheck` and read `Verdict` under `kitCore`; `plan_checks`, `division`, `agent_card`, `sandbox`, `contractOf`,
    `startingFiles` read the manifest. Parity extended to `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors`,

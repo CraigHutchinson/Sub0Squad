@@ -2,6 +2,7 @@
 // built binary), against a private home and a free portal port, with the mock agent (no model). Every command must succeed, the project the README
 // promises must exist where it says, and nothing may be left running. argv[1] is the binary, argv[2] the README.
 #include "check.hpp"
+#include "readme_commands.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
 
@@ -21,23 +22,6 @@ static Result run(std::vector<std::string> argv)
     return Result{ran->status.exited() ? ran->status.code : -1, ran->output};
 }
 
-/// Words of a shell-like line; double quotes group, a `#` outside quotes starts a comment.
-static std::vector<std::string> words(const std::string& line)
-{
-    std::vector<std::string> out;
-    std::string cur;
-    bool quoted = false, have = false;
-    for (const char c : line) {
-        if (c == '"') { quoted = !quoted; have = true; continue; }
-        if (!quoted && c == '#') break;
-        if (!quoted && (c == ' ' || c == '\t')) { if (have) out.push_back(cur); cur.clear(); have = false; continue; }
-        cur.push_back(c);
-        have = true;
-    }
-    if (have) out.push_back(cur);
-    return out;
-}
-
 int main(int argc, char** argv)
 {
     if (argc < 3) { std::fprintf(stderr, "usage: test_readme <sub0squad> <README.md>\n"); return 2; }
@@ -50,21 +34,7 @@ int main(int argc, char** argv)
     CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
     if (gFailures) return finish();
 
-    // The commands: every line of the section's code blocks that starts with `sub0squad`.
-    std::vector<std::vector<std::string>> commands;
-    {
-        std::istringstream lines(readme.substr(begin, end - begin));
-        bool code = false;
-        for (std::string line; std::getline(lines, line);) {
-            const auto first = line.find_first_not_of(' ');   // a code block inside a list item is indented
-            if (first != std::string::npos && line.compare(first, 3, "```") == 0) { code = !code; continue; }
-            if (!code) continue;
-            auto w = words(line);
-            if (w.empty() || w[0] != "sub0squad") continue;
-            w[0] = exe;
-            commands.push_back(std::move(w));
-        }
-    }
+    const std::vector<std::vector<std::string>> commands = firstUseCommands(readme, exe);
     CHECK(commands.size() >= 11);   // doctor, up, do, wait, status, process list/add, do --process, wait, process show, down
 
     const fs::path home = makeTempDir("readme");

@@ -22,7 +22,11 @@ fails; do not add features.
    `*.exe`; MinGW without sanitizers reported as such; the delivery start check knows a signal, a negative code
    and 128 or more, not `abort()`'s exit 3 (`test_runner_ctest`'s crashing-app case).
 6. Paths and files: embedded kit bytes match the repository (no CRLF), long paths, spaces in paths.
-7. Run the Windows job of the full CI workflow and record the result.
+7. The one gate (`test_kit_gate`, `test_kit_parity`): the snapshot of the kits renames a directory into place under
+   `<workflow>/kits/`; the workspace and its `.s0q` scratch are removed although a killed program may still hold a file;
+   the missing-tool case empties `PATH`, which on Windows also decides how DLLs of the toolchain are found; the
+   `cli-ladder` comparison is POSIX only (its adapter is a script).
+8. Run the Windows job of the full CI workflow and record the result.
 
 ## Done Means
 

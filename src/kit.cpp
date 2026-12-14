@@ -353,23 +353,34 @@ std::expected<KitCatalogue, std::string> KitCatalogue::load(const std::filesyste
         catalogue.kits_.push_back(std::move(*kit));
     }
     const std::size_t builtins = catalogue.kits_.size();
+    auto extra = readSnapshot(userDir);
+    if (!extra) return std::unexpected(extra.error());
+    for (auto& kit : extra->kits_) {
+        for (std::size_t i = 0; i < builtins; ++i)
+            if (catalogue.kits_[i].id == kit.id) return std::unexpected(std::format("kit directory {}: {} is a built-in kit and may not be replaced", userDir.string(), kit.id.str()));
+        catalogue.kits_.push_back(std::move(kit));
+    }
+    std::ranges::sort(catalogue.kits_, {}, &KitManifest::id);
+    return catalogue;
+}
+
+std::expected<KitCatalogue, std::string> KitCatalogue::readSnapshot(const std::filesystem::path& dir)
+{
+    KitCatalogue catalogue;
     std::error_code ec;
-    if (!userDir.empty() && fs::exists(userDir, ec)) {
-        const auto families = subDirs(userDir);
-        if (!families) return std::unexpected(families.error());
-        for (const fs::path& family : *families) {
-            const auto kinds = subDirs(family);
-            if (!kinds) return std::unexpected(kinds.error());
-            for (const fs::path& kind : *kinds) {
-                const std::string name = family.filename().string() + "/" + kind.filename().string();
-                const auto tree = readTree(kind);
-                if (!tree) return std::unexpected(tree.error());
-                auto kit = kitNamed(name, *tree);
-                if (!kit) return std::unexpected(std::format("kit directory {}: {}", kind.string(), kit.error()));
-                for (std::size_t i = 0; i < builtins; ++i)
-                    if (catalogue.kits_[i].id == kit->id) return std::unexpected(std::format("kit directory {}: {} is a built-in kit and may not be replaced", kind.string(), name));
-                catalogue.kits_.push_back(std::move(*kit));
-            }
+    if (dir.empty() || !fs::exists(dir, ec)) return catalogue;
+    const auto families = subDirs(dir);
+    if (!families) return std::unexpected(families.error());
+    for (const fs::path& family : *families) {
+        const auto kinds = subDirs(family);
+        if (!kinds) return std::unexpected(kinds.error());
+        for (const fs::path& kind : *kinds) {
+            const std::string name = family.filename().string() + "/" + kind.filename().string();
+            const auto tree = readTree(kind);
+            if (!tree) return std::unexpected(tree.error());
+            auto kit = kitNamed(name, *tree);
+            if (!kit) return std::unexpected(std::format("kit directory {}: {}", kind.string(), kit.error()));
+            catalogue.kits_.push_back(std::move(*kit));
         }
     }
     std::ranges::sort(catalogue.kits_, {}, &KitManifest::id);

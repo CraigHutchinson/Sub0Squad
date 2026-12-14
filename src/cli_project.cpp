@@ -271,6 +271,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             if (spec.dataClass != "private" && spec.dataClass != "synthetic" && spec.dataClass != "public") return 2;
         }
         else if (a == "--blueprint") spec.useBlueprint = true;
+        else if (a == "--kit-core") spec.kitCore = true;
         else if (a == "--engine") {
             std::string why;
             const std::string text = resolveEngineArg(val(), RuntimePaths::fromEnvironment().stateDir, why);

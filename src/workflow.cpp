@@ -36,6 +36,12 @@ std::string WorkflowSpec::toJson() const
     if (stance != "baseline") w.kv("stance", stance);   // the same: a baseline spec reads exactly as before stances existed
     if (dataClass != "private") w.kv("dataClass", dataClass);
     if (ladder) w.kvRaw("ladder", ladder->toJson());
+    if (kitCore) w.kvBool("kitCore", true);
+    if (!kits.empty()) {
+        w.key("kits").beginArray();
+        for (const auto& [id, hash] : kits) w.beginObject().kv("id", id).kv("contentHash", hash).endObject();
+        w.endArray();
+    }
     w.endObject();
     return w.take();
 }
@@ -70,6 +76,18 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 else if (k == "maxTokens") s.maxTokens = static_cast<int>(v.get_int64());
                 else if (k == "ask") s.ask = v.get_bool();
                 else if (k == "defaults") s.defaults = v.get_bool();
+                else if (k == "kitCore") s.kitCore = v.get_bool();
+                else if (k == "kits") {
+                    for (auto x : v.get_array()) {
+                        std::pair<std::string, std::string> kit;
+                        for (auto kf : x.get_object()) {
+                            const std::string_view key = kf.unescaped_key();
+                            if (key == "id") kit.first = json::toString(kf.value());
+                            else if (key == "contentHash") kit.second = json::toString(kf.value());
+                        }
+                        s.kits.push_back(std::move(kit));
+                    }
+                }
                 else if (k == "maxTokensGiven") s.maxTokensGiven = v.get_bool();
                 else if (k == "dataClass") s.dataClass = json::toString(v);
                 else if (k == "ladder") {
@@ -528,6 +546,40 @@ std::optional<GateTests> gateTestsIn(const std::string& exitJson)
     return out;
 }
 
+/// What a kit-core gate judged (`{"code":N, ..., "result":{"verdict":{"outcome":"fail","class":"near_pass",...}}}`).
+struct GateSaid { std::string outcome; std::optional<FailureClass> cls; };
+std::optional<GateSaid> verdictOf(const JobRecord& job)
+{
+    if (job.exitJson.find("\"verdict\"") == std::string::npos) return std::nullopt;
+    std::optional<GateSaid> out;
+    try {
+        json::withObject(job.exitJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "result") continue;
+                for (auto g : f.value().get_object()) {
+                    if (json::keyOf(g) != "verdict") continue;
+                    GateSaid said;
+                    for (auto h : g.value().get_object()) {
+                        const std::string_view k = json::keyOf(h);
+                        if (k == "outcome") said.outcome = json::toString(h.value());
+                        else if (k == "class") said.cls = parseFailureClass(json::toString(h.value()));
+                    }
+                    out = said;
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    return out;
+}
+
+/// How a failed gate ended: the class of its verdict under the kit core, else the exit code the project harnesses give it.
+bool gateEnded(const WorkflowRecord& wf, const JobRecord& gate, FailureClass cls, int code)
+{
+    if (!wf.spec.kitCore) return gate.exitJson.find("\"code\":" + std::to_string(code)) != std::string::npos;
+    const auto said = verdictOf(gate);
+    return said && said->outcome != "pass" && said->cls == cls;
+}
+
 /// A tester's request, as its job reported it (`{.., "result":{"concerns":[..]}}`, stance.hpp): one paragraph per concern that asks for something.
 /// A `better-idea` asks for nothing the part needs, so it is not one.
 std::string requestIn(const std::string& exitJson)
@@ -713,14 +765,20 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
     return s;
 }
 
+/// What a kit-core job of `wallSeconds` can spend: the wall less the 10 s it needs to say what happened.
+std::string budgetArg(int wallSeconds) { return std::to_string(std::max(wallSeconds - 10, 5) * 1000); }
+
 JobSpec gateJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier)
 {
     const Harness* harness = wf.plan ? findHarness(wf.plan->harness) : nullptr;
-    const char* gateCommand = harness ? harness->gateCommand : "";   // a plan always names a registered harness (Plan::fromJson refuses one that does not)
-    JobSpec s = baseJob(wf, st, "gate", gateCommand, tier, itemsStageOf(wf).leaf.gateWallSeconds);
+    // A plan always names a registered harness (Plan::fromJson refuses one that does not).
+    const char* gateCommand = wf.spec.kitCore ? "kit-gate" : harness ? harness->gateCommand : "";
+    const int wall = itemsStageOf(wf).leaf.gateWallSeconds;
+    JobSpec s = baseJob(wf, st, "gate", gateCommand, tier, wall);
     s.item = it.id;
     s.attempt = attempt;
     s.argv = {st.exe, gateCommand, "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt)};
+    if (wf.spec.kitCore) s.argv.insert(s.argv.end(), {"--budget-ms", budgetArg(wall)});
     return s;
 }
 
@@ -861,7 +919,7 @@ bool advanceJobStage(const WorkflowRecord& wf, const Mine& mine, const WorkflowS
     if (p.tool == "harness:integrate") {
         const Harness* harness = wf.plan ? findHarness(wf.plan->harness) : nullptr;
         if (!harness) { out.push_back(finish(WorkflowState::failed, "stage '" + stage.name + "' cannot run: its tool is the plan's harness, and there is no plan")); return true; }
-        command = harness->integrateCommand;
+        command = wf.spec.kitCore ? "kit-integrate" : harness->integrateCommand;
     }
     const auto it = snap.jobs.find(p.step);
     const Snapshot::JobFacts facts = it == snap.jobs.end() ? Snapshot::JobFacts{} : it->second;
@@ -869,6 +927,7 @@ bool advanceJobStage(const WorkflowRecord& wf, const Mine& mine, const WorkflowS
         JobSpec s = baseJob(wf, st, p.step, command, p.tier, p.wallSeconds);
         s.argv = {st.exe, command};
         for (const auto& a : p.args) s.argv.push_back(substituted(a, wf));
+        if (command == "kit-integrate") s.argv.insert(s.argv.end(), {"--budget-ms", budgetArg(p.wallSeconds)});
         if (command == "llm-planner") {
             if (const auto engine = wf.spec.engineFor("planner")) {
                 s.leaseResource = engine->endpoint;
@@ -905,6 +964,43 @@ std::string successNote(const Process& process)
         note += (note.empty() ? "" : "; ") + (s.kind == StageKind::items ? std::string{"all items accepted"} : s.job.label + " passed");
     }
     return note.empty() ? "every stage is done" : note;
+}
+
+/// A kit-core gate that could not judge: it left no verdict (killed, or lost), or says the harness is at fault. The work is not to blame.
+bool gateLost(const WorkflowRecord& wf, const JobRecord& gate)
+{
+    if (!wf.spec.kitCore || !terminalJob(&gate) || gate.state == JobState::succeeded) return false;
+    const auto said = verdictOf(gate);
+    return !said || said->outcome == "infra";
+}
+
+/// What follows a gate that could not judge attempt `n`: the gate runs once more, then the owner is asked (a blocking request); no attempt is spent.
+/// Returns false when the owner answered "stop": the item then fails.
+bool retryLostGate(const WorkflowRecord& wf, const WorkflowSettings& st, const ItemView& v, int n, const JobRecord& gate, const std::string& tier, std::vector<WorkflowAction>& out)
+{
+    const auto lost = std::count_if(v.gates.begin(), v.gates.end(), [&](const JobRecord* g) { return g->spec.attempt == n && gateLost(wf, *g); });
+    std::vector<const RequestRecord*> asked;
+    for (const auto& r : wf.requests)
+        if (r.kind == "blocker" && r.from == "harness" && r.attempt == n && r.scope.size() == 1 && r.scope[0] == v.item->id) asked.push_back(&r);
+    if (lost == 1) { out.push_back(start(gateJob(wf, st, *v.item, n, tier))); return true; }
+    if (static_cast<long>(asked.size()) < static_cast<long>(lost) - 1) {
+        const auto said = verdictOf(gate);
+        const std::string fault = !said ? std::string{"gate_lost: the gate left no verdict (it was killed, or could not start)"}
+                                        : std::string{said->cls ? toString(*said->cls) : "harness_defect"} + ": see the gate.txt of the attempt";
+        WorkflowAction rq;
+        rq.kind = WorkflowAction::Kind::raiseRequest;
+        rq.request.kind = "blocker"; rq.request.from = "harness"; rq.request.attempt = n; rq.request.blocking = true;
+        rq.request.scope = {v.item->id};
+        rq.request.title = "The gate of '" + v.item->id + "' cannot run";
+        rq.request.detail = "Attempt " + std::to_string(n) + " could not be judged twice, and it is not the worker's fault (" + fault + "). Repair the cause, then answer retry; no attempt is spent.";
+        rq.request.options = {"retry", "stop the workflow"};
+        out.push_back(std::move(rq));
+        return true;
+    }
+    if (asked.empty() || asked.back()->status != "answered") return true;
+    if (asked.back()->resolution == "stop") return false;
+    out.push_back(start(gateJob(wf, st, *v.item, n, tier)));
+    return true;
 }
 
 /// The stage of kind `items`: every item of the plan under its executor (a coordinator ascends, anything else is a leaf), in plan order.
@@ -951,6 +1047,10 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             for (const JobRecord* x : v.gates) if (x->spec.attempt >= round) { round = static_cast<int>(x->spec.attempt); g = x; }
             if (!g) { out.push_back(start(gateJob(wf, st, *v.item, 1, "local"))); continue; }
             const DecisionRecord* cd = decisionFor(wf, v.item->id, round);
+            if (!cd && gateLost(wf, *g)) {
+                if (!retryLostGate(wf, st, v, round, *g, "local", out)) failedItem = v.item->id;
+                continue;
+            }
             if (!cd) {
                 int sends = 0;
                 for (const auto& dd : wf.decisions) if (dd.item == v.item->id && dd.action == "sendDown") ++sends;
@@ -981,6 +1081,10 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             const JobRecord* gate = nullptr;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n) gate = g;
             if (latest->state == JobState::succeeded && !gate) { out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier))); continue; }
+            if (gate && !d && gateLost(wf, *gate)) {
+                if (!retryLostGate(wf, st, v, n, *gate, v.latestTier, out)) failedItem = v.item->id;
+                continue;
+            }
             failed = true;
         } else if (role == "decompose" && !disputed) {
             if (latest->state == JobState::succeeded && !wf.rejectedAmends.count(v.item->id + "#" + std::to_string(n))) {
@@ -1013,7 +1117,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n) gate = g;
             const LeafParams& leaf = itemsStageOf(wf).leaf;
             // No mend while the attempt left a section unaccepted (gate exit 8, row 75): what the gate could report is a consequence of the missing section.
-            const bool firstCauseIsASection = gate && gate->exitJson.find("\"code\":8") != std::string::npos;
+            const bool firstCauseIsASection = gate && gateEnded(wf, *gate, FailureClass::unacceptedSection, 8);
             const auto mend = gate && gate->state != JobState::succeeded && leaf.mendsEnabled && !firstCauseIsASection ? mendIn(gate->exitJson, "result") : std::nullopt;
             const bool runnable = mend && (mend->action == "silence-unused" || (wf.spec.agent == "llm" && !wf.spec.engines.empty()));
             if (runnable && std::find(leaf.mendsDisabled.begin(), leaf.mendsDisabled.end(), mend->name) == leaf.mendsDisabled.end() && mendsApplied(wf, v.item->id, mend->name) < mend->maxPerItem) {
@@ -1110,12 +1214,12 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
                 }
             }
             ctx.splittable = v.item->files.size() > 1 || v.item->complexity >= 2;
-            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":3") != std::string::npos) ctx.nearPass = true;
-            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":5") != std::string::npos) ctx.repeatedFailure = true;
-            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":7") != std::string::npos) ctx.nearPass = ctx.stuckNearPass = true;
+            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(wf, *g, FailureClass::nearPass, 3)) ctx.nearPass = true;
+            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(wf, *g, FailureClass::sameFailures, 5)) ctx.repeatedFailure = true;
+            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(wf, *g, FailureClass::stuckNearPass, 7)) ctx.nearPass = ctx.stuckNearPass = true;
             ctx.thinkTried = hasStrategy(wf, v.item->id, "think");
-            for (const JobRecord* g : v.gates) if (g->exitJson.find("\"code\":8") != std::string::npos) { if (g->spec.attempt == n) ctx.unacceptedSection = true; else if (g->spec.attempt == n - 1) ctx.unacceptedBefore = true; }
-            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && g->exitJson.find("\"code\":6") != std::string::npos) ctx.interfaceGap = true;
+            for (const JobRecord* g : v.gates) if (gateEnded(wf, *g, FailureClass::unacceptedSection, 8)) { if (g->spec.attempt == n) ctx.unacceptedSection = true; else if (g->spec.attempt == n - 1) ctx.unacceptedBefore = true; }
+            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(wf, *g, FailureClass::interfaceGap, 6)) ctx.interfaceGap = true;
             if (role == "agent" && latest->exitJson.find("\"code\":4") != std::string::npos) ctx.oversize = true;
             if (wf.plan && !wf.plan->scaffold.empty() && !harnessWithBlueprint(wf.plan->task)) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/CLEAN_SLATE.md)
             else if (const Harness* hs = wf.plan ? findHarness(wf.plan->harness) : nullptr; hs && hs->mockFile) { ctx.frontierHasReference = !v.item->files.empty(); for (const auto& f : v.item->files) if (hs->mockFile(f, false).empty()) ctx.frontierHasReference = false; }

@@ -1,0 +1,627 @@
+#include "sub0squad/kit_gate.hpp"
+
+#include "report_json.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0platform/file.hpp"
+#include "sub0platform/proc.hpp"
+#include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/contract.hpp"
+#include "sub0squad/event_channel.hpp"
+#include "sub0squad/fixtures.hpp"
+#include "sub0squad/harness_common.hpp"
+#include "sub0squad/kit_process.hpp"
+#include "sub0squad/qa.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <format>
+#include <print>
+#include <sstream>
+
+namespace sub0squad {
+
+namespace {
+
+namespace fs = std::filesystem;
+using std::chrono::milliseconds;
+using namespace harnessutil;
+
+constexpr milliseconds kDefaultIntegrateBudget{290'000};
+constexpr double kPrecheckShare = 0.2;
+
+[[nodiscard]] fs::path attemptDirOf(const fs::path& dir, const std::string& item, int attempt)
+{
+    return dir / "items" / item / std::format("attempt-{}", attempt);
+}
+
+[[nodiscard]] std::vector<std::string> sortedFilesUnder(const fs::path& dir)
+{
+    std::vector<std::string> files = filesUnder(dir);
+    std::ranges::sort(files);
+    return files;
+}
+
+[[nodiscard]] bool networkAllowed() { return sub0platform::getEnvironment("SUB0SQUAD_WEB_NETWORK").value_or("") == "1"; }
+
+[[nodiscard]] Diagnostic finding(FailureClass cls, std::string message, std::string file = {})
+{
+    Diagnostic d;
+    d.cls = cls;
+    d.message = std::move(message);
+    d.file = std::move(file);
+    return d;
+}
+
+[[nodiscard]] std::expected<void, std::string> writeFiles(const std::map<std::string, std::string>& files, const fs::path& root)
+{
+    for (const auto& [path, content] : files)
+        if (!writeFile(root / path, content)) return std::unexpected("cannot write '" + (root / path).generic_string() + "'");
+    return {};
+}
+
+/// The plan, the item and its kit, as every entry point needs them.
+struct Loaded
+{
+    Plan plan;
+    const WorkItem* item = nullptr;
+    KitManifest kit;
+    const IRunner* runner = nullptr;
+};
+
+[[nodiscard]] std::expected<std::unique_ptr<Loaded>, std::string> load(const fs::path& dir, const std::string& itemId)
+{
+    registerBuiltinRunners();
+    auto loaded = std::make_unique<Loaded>();
+    auto plan = Plan::fromJson(slurp(dir / "plan.json"));
+    if (!plan) return std::unexpected("cannot load the plan: " + plan.error());
+    loaded->plan = std::move(*plan);
+    if (!itemId.empty()) {
+        loaded->item = loaded->plan.find(itemId);
+        if (!loaded->item) return std::unexpected("there is no item '" + itemId + "' in the plan");
+    }
+    auto kit = kitOfItem(dir, loaded->plan, itemId);
+    if (!kit) return std::unexpected(kit.error());
+    loaded->kit = std::move(*kit);
+    loaded->runner = findRunner(loaded->kit.runner);
+    if (!loaded->runner) return std::unexpected("no runner is called '" + loaded->kit.runner + "'");
+    return loaded;
+}
+
+// ---- what a run saw, kept by content ------------------------------------------------------------------------------------------
+
+struct Seen
+{
+    std::vector<Diagnostic> precheck;
+    std::optional<RunReport> run;
+};
+
+void writeSeen(json::Writer& w, const Seen& seen)
+{
+    w.key("precheck").beginArray();
+    for (const auto& d : seen.precheck) json::writeDiagnostic(w, d);
+    w.endArray();
+    if (!seen.run) return;
+    w.kv("run", toJson(*seen.run)).key("failingTests").beginArray();
+    for (const auto& name : failingTestNames(*seen.run)) w.str(name);
+    w.endArray();
+}
+
+/// An `observation-1` file; nullopt when there is none or it cannot be read (it is then observed again).
+[[nodiscard]] std::optional<Seen> readSeen(const fs::path& file, std::vector<std::string>* failing = nullptr)
+{
+    const std::string text = slurp(file);
+    if (text.empty()) return std::nullopt;
+    Seen seen;
+    std::string schema;
+    try {
+        bool bad = false;
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string key{json::keyOf(f)};
+                if (key == "schema") schema = json::toString(f.value());
+                else if (key == "precheck") { for (auto e : f.value().get_array()) seen.precheck.push_back(json::readDiagnostic(e.get_object())); }
+                else if (key == "run") {
+                    auto run = runReportFromJson(json::toString(f.value()));
+                    if (run) seen.run = std::move(*run);
+                    else bad = true;
+                } else if (key == "failingTests" && failing) {
+                    for (auto e : f.value().get_array()) failing->push_back(json::toString(e.value()));
+                }
+            }
+        });
+        if (bad) return std::nullopt;
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    if (schema != "observation-1") return std::nullopt;
+    return seen;
+}
+
+/// What a run depends on: the kit, the rules, the runner, the network, the tests and every byte of the workspace.
+[[nodiscard]] std::string observationKey(const Loaded& l, const JudgeRules& rules, const fs::path& ws)
+{
+    std::string all = std::format("{}\n{}\n{}\n{}\n{}\n", l.kit.contentHash, rules.id(), l.runner->id(), networkAllowed(), l.item->persona);
+    for (const auto& t : l.item->gate.tests) all += "test " + t + "\n";
+    for (const auto& file : sortedFilesUnder(ws))
+        if (!file.starts_with(".s0q/")) all += file + " " + sub0canvas::contentId(slurp(ws / file)) + "\n";
+    std::string key = sub0canvas::contentId(all);
+    std::ranges::replace(key, ':', '-');
+    return key;
+}
+
+/// Only what would come out the same again is kept: nothing that ran out of time and nothing the harness did wrong.
+[[nodiscard]] bool keepable(const Seen& seen)
+{
+    for (const auto& d : seen.precheck)
+        if (failureCategory(d.cls) == FailureCategory::harness || d.message.ends_with("in time") || d.message.starts_with("no time was left")) return false;
+    if (!seen.run) return true;
+    return !seen.run->timedOut && !seen.run->infra && std::ranges::none_of(seen.run->tests, &TestResult::infra);
+}
+
+[[nodiscard]] std::string failuresList(const Verdict& v)
+{
+    std::string out = std::format("{} of {} tests failed\n", v.failed, v.tests);
+    for (const auto& d : v.findings) {
+        if (d.test.empty()) continue;
+        out += "FAIL " + d.test + (d.message.empty() ? std::string{} : ": " + d.message) + "\n";
+        if (!d.expected.empty() || !d.actual.empty())
+            out += "  the test expected " + d.expected + " but the code gave " + d.actual + (d.file.empty() ? "" : std::format(" ({}:{})", d.file, d.line)) + "\n";
+    }
+    return out;
+}
+
+struct Timings { std::int64_t prepare = 0, precheck = 0, run = 0; };
+
+/// Everything a verdict leaves behind: verdict.json, gate.txt, failures.txt, the mend, the accepted outputs and the job's result.
+void conclude(const GateRequest& req, const Loaded* l, const GateObservation& seen, const std::string& key, const Timings& took, GateOutcome& out)
+{
+    Verdict& v = out.verdict;
+    const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
+    const bool developer = l && l->item->persona == "developer";
+
+    if (v.outcome == Outcome::pass && req.ratchet && seen.role != Role::tester && seen.run) {
+        std::vector<std::string> passed;
+        for (const auto& t : seen.run->tests)
+            if (t.outcome == TestOutcome::passed) passed.push_back(t.name);
+        if (const std::string missing = suiteRatchet(req.workflowDir, req.itemId, passed, req.publish); !missing.empty()) {
+            v.outcome = Outcome::fail;
+            v.cls = FailureClass::testFailure;
+            v.findings = {finding(FailureClass::testFailure, "test removed without a decision: " + missing)};
+            v.forWorker = "GATE FAIL: test removed without a decision: " + missing + "\nNext: restore the test, or record the decision in suite-removals.txt.\n";
+        }
+    }
+
+    const fs::path mendFile = attemptDir / "mend.json";
+    if (v.outcome == Outcome::fail && developer &&
+        (seen.unacceptedSections.empty() || !isUnusedConsequence(firstErrorLine(v.forWorker)))) {
+        const auto start = startingFiles(l->kit, l->plan);
+        out.mend = gateMend(req.workflowDir, attemptDir, *l->item, v.forWorker, [&](const std::string& file) { return contractIn(start, file); });
+        if (out.mend) writeFile(mendFile, "{\"mend\":" + out.mend->toJson() + "}\n");
+    }
+
+    out.verdictFile = attemptDir / "verdict.json";
+    {
+        json::Writer w;
+        w.beginObject().kv("item", req.itemId).kv("attempt", req.attempt);
+        if (l) w.kv("kit", l->kit.id.str()).kv("kitHash", l->kit.contentHash);
+        w.kv("role", seen.role == Role::tester ? "tester" : seen.role == Role::coordinator ? "coordinator" : "developer");
+        if (!key.empty()) w.kv("observation", std::format("attempt-{}/observation.json", req.attempt)).kvBool("reused", out.reused);
+        if (seen.run && !seen.run->rawId.empty()) w.kv("rawId", seen.run->rawId);
+        w.key("durationMs").beginObject().kv("prepare", took.prepare).kv("precheck", took.precheck).kv("run", took.run).endObject().endObject();
+        std::string text = toJson(v);
+        text.pop_back();   // the closing brace: the gate's context follows in the same object
+        text += "," + w.take().substr(1);
+        writeFile(out.verdictFile, text + "\n");
+    }
+    writeFile(attemptDir / "gate.txt", v.forWorker);
+    if (v.outcome == Outcome::fail && developer && v.failed != 0 && v.cls != FailureClass::interfaceGap) writeFile(attemptDir / "failures.txt", failuresList(v));
+
+    if (!req.publish) return;
+    if (v.outcome == Outcome::pass && l) {
+        publishAccepted(l->plan, *l->item, req.attempt, req.workflowDir, v.tests, v.failed, {{"kit", l->kit.id.str()}, {"kitHash", l->kit.contentHash}});
+        clearAttemptFailure(attemptDir);
+    } else if (v.outcome == Outcome::fail) {
+        const std::string first = firstErrorLine(v.forWorker);
+        recordAttemptFailure(attemptDir, "gate", "gate",
+                             v.forWorker.substr(0, v.forWorker.find('\n')) + (first.empty() || v.forWorker.starts_with(first) ? std::string{} : "\n" + first));
+    }
+    if (req.runDir.empty()) return;
+    // A test file that failed while loading ran and failed, as far as "did any test of this item ever fail" goes.
+    const bool broke = seen.run && !seen.run->loadErrors.empty();
+    const bool ran = seen.run && !seen.run->timedOut && (seen.run->leafCount() > 0 || broke);
+    json::Writer w;
+    w.beginObject();
+    if (out.mend) w.kvRaw("mend", out.mend->toJson());
+    w.kvBool("testsRan", ran);
+    if (ran) w.kv("tests", std::max(v.tests, broke ? 1 : 0)).kv("failed", std::max(v.failed, broke ? 1 : 0));
+    w.key("verdict").beginObject().kv("outcome", v.outcome == Outcome::pass ? "pass" : v.outcome == Outcome::fail ? "fail" : "infra");
+    if (v.outcome != Outcome::pass) w.kv("class", toString(v.cls));
+    w.kv("tests", v.tests).kv("failed", v.failed).endObject().endObject();
+    writeFile(req.runDir / "result.json", w.take() + "\n");
+}
+
+/// A directory removed when the object goes.
+struct RemovedAtEnd
+{
+    fs::path path;
+    ~RemovedAtEnd() { (void)sub0platform::removeTree(path); }
+};
+
+/// What an earlier gate that was killed left behind: the scratch directories of this item's attempts.
+void sweep(const fs::path& itemDir)
+{
+    std::error_code ec;
+    for (fs::directory_iterator it(itemDir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_directory(ec) || !it->path().filename().string().starts_with("attempt-")) continue;
+        (void)sub0platform::removeTree(it->path() / "ws" / ".s0q");
+        (void)sub0platform::removeTree(it->path() / "ws-pre");
+    }
+}
+
+[[nodiscard]] std::vector<std::string> importedLines(const fs::path& ws, const std::vector<std::string>& tests)
+{
+    const std::string text = importedNames(ws, tests, [&](std::string_view module) {
+        std::string path{module};
+        std::ranges::replace(path, '.', '/');
+        std::error_code ec;
+        return fs::exists(ws / (path + ".py"), ec) || fs::is_directory(ws / path, ec);
+    });
+    std::vector<std::string> lines;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    return lines;
+}
+
+void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, GateObservation& seen)
+{
+    const Deadline total{req.budget};
+    const auto began = std::chrono::steady_clock::now();
+    const auto sinceMs = [](std::chrono::steady_clock::time_point from) {
+        return static_cast<std::int64_t>(std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - from).count());
+    };
+    Timings took;
+    std::string key;
+    const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
+    std::error_code ec;
+    for (const char* stale : {"mend.json", "verdict.json", "observation.json", "failures.txt"}) fs::remove(attemptDir / stale, ec);
+
+    JudgeRules rules;
+    const auto done = [&] {
+        events::progress(3, 4, "judge");
+        out.verdict = judge(seen, rules);
+        conclude(req, l.get(), seen, key, took, out);
+        if (out.verdict.outcome == Outcome::pass) events::progress(4, 4, "accepted");
+    };
+
+    auto loaded = load(req.workflowDir, req.itemId);
+    if (!loaded) {
+        seen.precheck = {finding(FailureClass::workspaceCorrupt, loaded.error())};
+        return done();
+    }
+    l = std::move(*loaded);
+    const WorkItem& item = *l->item;
+    const bool coordinator = item.persona == "integrator";   // writes nothing: its tests run over the merged outputs of its parts
+    rules = l->kit.judge;
+    if (sub0platform::getEnvironment("SUB0SQUAD_TESTER_GATE").value_or("") == "justified") rules.testerRule = "justified";
+    seen.role = item.gate.mustFailOnStub ? Role::tester : coordinator ? Role::coordinator : Role::developer;
+    seen.minTests = item.gate.minTests;
+    const fs::path mine = attemptDir / "out";
+    if (item.persona == "developer")
+        if (const std::string sections = unacceptedSections(slurp(attemptDir / "fork.json")); !sections.empty()) seen.unacceptedSections = {sections};
+    if (req.attempt > 1) {
+        const fs::path before = attemptDirOf(req.workflowDir, req.itemId, req.attempt - 1);
+        GateObservation::Previous previous;
+        (void)readSeen(before / "observation.json", &previous.failingTests);
+        previous.sameFiles = std::ranges::all_of(item.files, [&](const std::string& f) { return slurp(mine / f) == slurp(before / "out" / f); });
+        seen.previous = std::move(previous);
+    }
+    ScopedRunStore store(req.workflowDir, req.itemId, req.attempt, false);
+    sweep(req.workflowDir / "items" / req.itemId);
+
+    events::progress(0, 4, "allowlist");
+    if (!coordinator) {
+        if (!fs::exists(mine, ec)) seen.scope.push_back(finding(FailureClass::formatError, "the agent wrote nothing"));
+        else {
+            for (const auto& rel : sortedFilesUnder(mine))
+                if (std::ranges::find(item.files, rel) == item.files.end())
+                    seen.scope.push_back(finding(FailureClass::scopeViolation, "'" + rel + "' is outside the item's editable files (" + item.files.front() + "...)", rel));
+            for (const auto& f : item.files)
+                if (!fs::exists(mine / f, ec) || fs::file_size(mine / f, ec) == 0)
+                    seen.scope.push_back(finding(FailureClass::formatError, "expected file '" + f + "' is missing or empty", f));
+        }
+        if (!seen.scope.empty()) return done();
+    }
+
+    const Workspace ws{attemptDir / "ws", {}};
+    fs::remove_all(ws.root, ec);
+    if (const auto built = buildWorkspace(l->kit, l->plan, req.itemId, req.workflowDir, ws); !built) {
+        seen.precheck = {finding(FailureClass::workspaceCorrupt, built.error())};
+        return done();
+    }
+    if (!coordinator) copyTree(mine, ws.root);
+    const ScratchDir scratch{ws};
+
+    if (std::vector<Diagnostic> missing = l->runner->probe(l->kit); !missing.empty()) {
+        seen.precheck = std::move(missing);
+        return done();
+    }
+    key = observationKey(*l, rules, ws.root);
+    const fs::path kept = req.workflowDir / "items" / req.itemId / "observations" / (key + ".json");
+    took.prepare = sinceMs(began);
+
+    RunRequest run;
+    run.kit = &l->kit;
+    run.ws = ws;
+    run.tests = item.gate.tests;
+    run.network = networkAllowed();
+
+    Seen observed;
+    events::progress(1, 4, "check");
+    if (auto before = readSeen(kept)) {
+        observed = std::move(*before);
+        out.reused = true;
+    } else {
+        const auto precheckBegan = std::chrono::steady_clock::now();
+        if (!coordinator) {
+            run.deadline = total.share(kPrecheckShare, std::chrono::seconds(5));
+            const std::vector<std::string> files = sortedFilesUnder(mine);
+            observed.precheck = l->runner->precheck(run, files, false);
+        }
+        took.precheck = sinceMs(precheckBegan);
+    }
+
+    seen.precheck = observed.precheck;
+    if (observed.precheck.empty()) {
+        for (const auto& t : item.gate.tests)
+            if (!fs::exists(ws.root / t, ec)) seen.scope.push_back(finding(FailureClass::formatError, "gate test file '" + t + "' does not exist in the workspace", t));
+        if (!seen.scope.empty()) return done();
+        if (!out.reused) {
+            events::progress(2, 4, "test");
+            const auto runBegan = std::chrono::steady_clock::now();
+            run.deadline = total.share(1.0, std::chrono::seconds(1));
+            run.perTest = perTestLimit(run.deadline);
+            const Execution execution = l->runner->execute(run);
+            RunReport report = reportOf(execution, ws.root);
+            if (!execution.buildLog.empty() && report.buildErrors.empty() && !report.timedOut && !report.infra)
+                report.buildErrors = {finding(FailureClass::compileError, execution.buildLog.substr(0, 600))};
+            observed.run = std::move(report);
+            took.run = sinceMs(runBegan);
+        }
+        seen.run = observed.run;
+    }
+    {
+        json::Writer w;
+        w.beginObject().kv("schema", "observation-1").kv("item", req.itemId).kv("attempt", req.attempt).kv("key", key);
+        writeSeen(w, observed);
+        const std::string text = w.endObject().take() + "\n";
+        writeFile(attemptDir / "observation.json", text);
+        if (!out.reused && keepable(observed)) writeFile(kept, text);
+    }
+    if (seen.role == Role::tester)
+        for (const auto& t : item.gate.tests) seen.testSources.push_back(slurp(ws.root / t));
+    else seen.importedNames = importedLines(ws.root, item.gate.tests);
+    done();
+}
+
+}  // namespace
+
+GateOutcome runGate(const GateRequest& req)
+{
+    GateOutcome out;
+    std::unique_ptr<Loaded> l;
+    GateObservation seen;
+    seen.item = req.itemId;
+    seen.attempt = req.attempt;
+    try {
+        gate(req, out, l, seen);
+    } catch (const std::exception& e) {
+        GateObservation broken;
+        broken.item = req.itemId;
+        broken.attempt = req.attempt;
+        broken.precheck = {finding(FailureClass::harnessDefect, std::string{"the gate stopped: "} + e.what())};
+        out.verdict = judge(broken, JudgeRules{});
+        conclude(req, nullptr, broken, {}, {}, out);
+    }
+    return out;
+}
+
+std::vector<Diagnostic> runPrecheck(const GateRequest& req)
+{
+    auto loaded = load(req.workflowDir, req.itemId);
+    if (!loaded || !(*loaded)->item) return {finding(FailureClass::workspaceCorrupt, loaded ? std::string{"no item is named"} : loaded.error())};
+    const Loaded& l = **loaded;
+    const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
+    const fs::path files = req.candidateDir.value_or(attemptDir / "out");
+    std::error_code ec;
+    if (!fs::exists(files, ec)) return {finding(FailureClass::formatError, "there are no files to check")};
+    const Workspace ws{attemptDir / "ws-pre", {}};
+    fs::remove_all(ws.root, ec);
+    const RemovedAtEnd scratchWorkspace{ws.root};
+    if (const auto built = buildWorkspace(l.kit, l.plan, req.itemId, req.workflowDir, ws); !built) return {finding(FailureClass::workspaceCorrupt, built.error())};
+    copyTree(files, ws.root);
+    ScopedRunStore store(req.workflowDir, req.itemId, req.attempt, true);
+    RunRequest run;
+    run.kit = &l.kit;
+    run.ws = ws;
+    run.deadline = Deadline{req.budget};
+    run.network = networkAllowed();
+    return l.runner->precheck(run, sortedFilesUnder(files), req.partial);
+}
+
+std::map<std::string, std::string> startingFiles(const KitManifest& kit, const Plan& plan)
+{
+    std::map<std::string, std::string> files;
+    for (const KitFile& f : kit.files) files[f.path] = f.content;
+    if (plan.scaffold.empty())
+        for (const KitFixture& fixture : builtinFixtures())
+            if (fixture.isDefault && fixture.kit == kit.id)
+                for (const auto& [path, content] : fixture.stubs) files[path] = content;
+    for (const auto* list : {&plan.scaffold, &plan.given})
+        for (const auto& f : *list) files[f.path] = f.content;
+    return files;
+}
+
+std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
+                                                const Workspace& ws)
+{
+    if (auto written = writeFiles(startingFiles(kit, plan), ws.root); !written) return written;
+    for (const auto& dep : closure(plan, itemId)) copyTree(workflowDir / "items" / dep / "accepted", ws.root);
+    return {};
+}
+
+std::filesystem::path kitSnapshotDir(const std::filesystem::path& workflowDir) { return workflowDir / "kits"; }
+
+std::expected<std::vector<std::pair<std::string, std::string>>, std::string> snapshotKits(const KitCatalogue& kits, const std::filesystem::path& workflowDir)
+{
+    std::vector<std::pair<std::string, std::string>> taken;
+    for (const KitManifest& kit : kits.all()) {
+        const fs::path family = kitSnapshotDir(workflowDir) / kit.id.family;
+        std::error_code ec;
+        fs::create_directories(family, ec);
+        if (auto written = writeKitDir(kit, family / std::format("{}@{}", kit.id.kind, kit.id.version)); !written) return std::unexpected(written.error());
+        taken.emplace_back(kit.id.str(), kit.contentHash);
+    }
+    return taken;
+}
+
+std::expected<KitManifest, std::string> kitOfItem(const std::filesystem::path& workflowDir, const Plan& plan, const std::string& itemId)
+{
+    const WorkItem* item = itemId.empty() ? nullptr : plan.find(itemId);
+    const std::string name = item ? plan.kitOf(*item) : plan.rootKit();
+    const auto id = KitId::parse(name);
+    if (!id) return std::unexpected("the plan names no kit: " + id.error());
+    const fs::path dir = kitSnapshotDir(workflowDir) / id->family / std::format("{}@{}", id->kind, id->version);
+    auto kit = readKitDir(dir);
+    if (!kit) return std::unexpected("the workflow has no usable snapshot of the kit " + name + ": " + kit.error());
+    if (kit->id != *id) return std::unexpected("the snapshot of " + name + " holds " + kit->id.str());
+    return kit;
+}
+
+std::expected<void, std::string> validateAgainstSnapshot(const Plan& plan, const std::filesystem::path& workflowDir)
+{
+    const auto kits = KitCatalogue::readSnapshot(kitSnapshotDir(workflowDir));
+    if (!kits) return std::unexpected(kits.error());
+    return plan.validateKits(*kits);
+}
+
+void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& delivery, const std::filesystem::path& workflowDir)
+{
+    std::string md = "# " + (plan.project.empty() ? std::string{"Project"} : plan.project) + "\n\nRequest: " + plan.task +
+                     "\n\n## What was built\n\n| item | persona | files |\n|---|---|---|\n";
+    for (const auto& it : plan.items) {
+        md += "| " + it.id + " | " + it.persona + " | ";
+        for (std::size_t i = 0; i < it.files.size(); ++i) md += (i ? ", " : "") + it.files[i];
+        md += " |\n";
+    }
+    md += "\n## Verification\n\n" + delivery.verification + "\n";
+    if (!delivery.capture.empty()) {
+        writeFile(workflowDir / "capture.txt", delivery.capture);
+        md += "\n## The app's screen (capture)\n\n```\n" + delivery.capture + (delivery.capture.ends_with('\n') ? "" : "\n") + "```\n";
+    }
+    md += "\n## Run it\n\n" + delivery.runIt + "\n";
+    if (kit.sourceGlob.contains("js")) {   // Quality (advisory): duplicated blocks, helpers declared twice, long functions. Never a gate.
+        const std::string q = qaText(qaScan(workflowDir / "project" / "src"));
+        writeFile(workflowDir / "qa.txt", q);
+        md += "\n## Quality findings (advisory)\n\n" + (q.empty() ? std::string{"none\n"} : "```\n" + q + "```\n");
+    }
+    md += provenanceMarkdown(plan, workflowDir);
+    if (!plan.reasons.empty()) {
+        md += "\n## Why this split\n\n";
+        for (const auto& r : plan.reasons) md += "- " + r + "\n";
+    }
+    writeFile(workflowDir / "report.md", md);
+    std::vector<DeliverableEntry> items = delivery.items;
+    if (!delivery.capture.empty()) {
+        const auto report = std::ranges::find(items, "report", &DeliverableEntry::id);
+        items.insert(report, {"capture", "screen-capture", "The app's screen", "capture.txt", "file", {}});
+    }
+    writeFile(workflowDir / "deliverables.json",
+              deliverablesJson(std::format("all {} items accepted; {} tests pass", plan.items.size(), delivery.passed), items));
+}
+
+int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::milliseconds budget, bool drive)
+{
+    const auto fail = [](const std::string& why) {
+        std::println("INTEGRATION FAIL: {}", why);
+        return 1;
+    };
+    const Deadline total{budget};
+    auto loaded = load(workflowDir, {});
+    if (!loaded) return fail(loaded.error());
+    const Loaded& l = **loaded;
+    const fs::path project = workflowDir / "project";
+    std::error_code ec;
+    fs::remove_all(project, ec);
+    events::progress(0, 3, "merge");
+    if (auto written = writeFiles(startingFiles(l.kit, l.plan), project); !written) return fail(written.error());
+    for (const auto& it : l.plan.items) {
+        const fs::path accepted = workflowDir / "items" / it.id / "accepted";
+        if (!fs::exists(accepted, ec)) return fail("item '" + it.id + "' has no accepted output");
+        copyTree(accepted, project);
+    }
+    if (const std::vector<Diagnostic> missing = l.runner->probe(l.kit); !missing.empty()) return fail(missing.front().message);
+
+    RunRequest req;
+    req.kit = &l.kit;
+    req.ws.root = project;
+    req.tests = testFilesIn(project, l.kit.testSuffix);
+    req.deadline = total.share(1.0, std::chrono::seconds(1));
+    req.perStep = budget * 4 / 5;
+    req.perTest = std::min<milliseconds>(std::chrono::seconds(120), budget / 2);
+    req.perCheck = std::min<milliseconds>(std::chrono::seconds(30), budget / 4);
+    req.network = networkAllowed();
+    req.drive = drive;
+    req.onPhase = [](std::string_view phase) { events::progress(phase == "build" || phase == "test" ? 1 : 2, 3, phase); };
+    const Delivery done = l.runner->deliver(req);
+    if (!done.ok) {
+        if (done.failed == "build") return fail("the merged project does not build:\n" + done.buildLog);
+        std::string why = done.failed + ": " + (done.problems.empty() ? std::string{"the delivery checks did not finish"} : done.problems.front().message);
+        if (const Program* program = done.program(done.failed)) {
+            const RunReport report = parseTap(program->proc.output, fs::absolute(project).generic_string());
+            if (report.leafFailed() > 0) {
+                why += std::format("\n{} of {} tests failed", report.leafFailed(), report.leafCount());
+                for (const auto* t : report.leaves())
+                    if (t->outcome == TestOutcome::failed) why += "\nFAIL " + t->name + ": " + t->message;
+            } else why += "\n" + program->proc.output.substr(0, 800);
+        }
+        return fail(why);
+    }
+    if (!done.warning.empty()) std::println("WARNING: {}", done.warning);
+    if (req.drive) {
+        writeFile(workflowDir / "drive.txt", done.driven);
+        std::print("{}", done.driven);
+    }
+    writeReport(l.plan, l.kit, done, workflowDir);
+    events::progress(3, 3, "integrated");
+    std::println("INTEGRATION PASS: {} items merged, {} tests passed (project: {})", l.plan.items.size(), done.passed, project.string());
+    return 0;
+}
+
+int runKitGate(const std::vector<std::string>& args)
+{
+    const Args a = parseArgs(args);
+    GateRequest req;
+    req.workflowDir = one(a, "workflow-dir");
+    req.itemId = one(a, "item");
+    req.attempt = std::atoi(one(a, "attempt", "1").c_str());
+    req.publish = one(a, "no-publish").empty();
+    req.ratchet = one(a, "ratchet") == "1";
+    if (const std::string budget = one(a, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
+    req.runDir = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
+    if (req.workflowDir.empty() || req.itemId.empty()) {
+        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]");
+        return 1;
+    }
+    const GateOutcome out = runGate(req);
+    std::print("{}", out.verdict.forWorker);
+    if (out.mend) std::println("mend available: {} ({}) for {}", out.mend->name, out.mend->action, out.mend->symbol);
+    return out.verdict.outcome == Outcome::pass ? 0 : 1;
+}
+
+int runKitIntegrate(const std::vector<std::string>& args)
+{
+    const Args a = parseArgs(args);
+    const std::string budget = one(a, "budget-ms");
+    const bool drive = one(a, "drive") == "1" || sub0platform::getEnvironment("SUB0SQUAD_WEB_DRIVE").value_or("") == "1";
+    return runIntegrate(one(a, "workflow-dir"), budget.empty() ? kDefaultIntegrateBudget : milliseconds{std::atoll(budget.c_str())}, drive);
+}
+
+}  // namespace sub0squad
