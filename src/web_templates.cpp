@@ -1,3 +1,4 @@
+#include "web_browser.hpp"
 #include "sub0squad/harness_web.hpp"
 
 #include <map>
@@ -453,7 +454,7 @@ const std::vector<HarnessFile>& webScaffold()
 {
     // Nothing here names a project's module: a plan supplies the stubs of its own modules (checkWebPlanScaffold).
     static const std::vector<HarnessFile> files = {
-        {"package.json", kPackage}, {"serve.mjs", kServe}, {"tests/helpers/dom-stub.mjs", kDomStub}, {"index.html", kStubIndex},
+        {"package.json", kPackage}, {"serve.mjs", kServe}, {"tests/helpers/dom-stub.mjs", kDomStub}, {"tests/helpers/browser.mjs", kWebBrowserHelper}, {"index.html", kStubIndex},
     };
     return files;
 }
@@ -467,8 +468,8 @@ std::size_t webScaffoldBytes()
 
 std::string webHarnessFacts()
 {
-    return "- Project type `web-static`: plain ES modules, no build step, tests run with `node --test` (node:test and node:assert/strict). There is no browser and no jsdom.\n"
-           "- The scaffold every item's workspace starts from: package.json, serve.mjs (a static server), tests/helpers/dom-stub.mjs (the fake DOM), a stub index.html, and the plan's own scaffold: a do-nothing stub of every .js module a developer writes, exporting every name the tests import.\n"
+    return "- Project type `web-static`: plain ES modules, no build step, tests run with `node --test` (node:test and node:assert/strict). Every web capability is available and testable: tests drive a real headless Chrome (CSS layout, 2D, WebGL2, WebGPU, animation and frame rate, Web Audio, storage, pointer and keyboard, screenshots and pixels). Only the internet and third-party libraries are absent.\n"
+           "- The scaffold every item's workspace starts from: package.json, serve.mjs (a static server), tests/helpers/browser.mjs (the real browser), tests/helpers/dom-stub.mjs (a fast fake DOM for pure logic), a stub index.html, and the plan's own scaffold: a do-nothing stub of every .js module a developer writes, exporting every name the tests import.\n"
            "- A workspace holds the scaffold, then the accepted outputs of every dependency, then the attempt's own files.\n"
            "- A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected, and a missing or empty file fails the gate.\n"
            "- Tester gate: the tests must load, number at least the item's minimum, and at least 70 % must FAIL against the stubs (a test that passes against a stub checks nothing). A test file that fails while loading counts as one failed test.\n"
@@ -480,17 +481,20 @@ std::string webHarnessFacts()
 
 std::string webHarnessBrief()
 {
-    return "Plain browser JavaScript: ES modules, no dependencies, no build step. Already in the workspace (do not recreate): package.json (tests run with `node --test`), serve.mjs, "
-           "a stub index.html, and tests/helpers/dom-stub.mjs, a fake DOM (there is no browser and no jsdom). Its whole API: `import { createDom } from './helpers/dom-stub.mjs'`; "
-           "`const { document, add, window, frame } = createDom()`; `add(tag, { id, className, dataset, value, textContent })` puts a new element in the page and returns it; "
-           "document.getElementById(id) returns that element, MAKING it on first use (it does not read index.html); document.querySelector/querySelectorAll take ONE simple selector "
-           "(tag, #id, .class, [data-x=\"v\"], no spaces); document.createElement, document.body, document.addEventListener, document.dispatch(type, props). Elements have value, textContent, "
-           "innerHTML (a plain string, never parsed), checked, className, classList, dataset, style, children, appendChild, remove, setAttribute, getAttribute, addEventListener, "
-           "click() and dispatch(type, props) (events bubble to the parents). A canvas element has width, height and getContext('2d'): a recording context whose `calls` list every "
-           "method call as [name, ...args] (any other context type is null). `window` has innerWidth, innerHeight, addEventListener, dispatch, localStorage, performance.now and "
-           "requestAnimationFrame; `frame(ms)` runs the queued frames once. Nothing is laid out or rendered, so a module takes document and window as parameters. "
-           "Tests can check state and draw calls (keep logic and drawing separate). They CANNOT check how anything looks, feels or plays, frame rate, layout or CSS, audio, "
-           "network, WebGL, or third-party libraries (there are none): declare any requested part that depends on those as a limitation. "
+    return "Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and "
+           "WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. Already in the workspace (do not recreate): package.json (tests run with "
+           "`node --test`), serve.mjs, a stub index.html, and two test helpers.\n"
+           "1. tests/helpers/browser.mjs, the real browser, for anything a user sees, hears or does: `import { openPage } from './helpers/browser.mjs'`; "
+           "`const page = await openPage()` loads index.html served from the workspace, `openPage({ html })` loads your own page (it may `import` from '/src/x.js'); always "
+           "`await page.close()` in a `finally`. page.eval(fn, ...args) runs fn in the page and returns its result; page.waitFor(fn); page.box(sel) (real layout); "
+           "page.click(sel or {x,y}, {button, count}); page.drag(from, to); page.move; page.wheel(at, dy); page.press('Enter' or 'Control+s'); page.hold(key, ms); "
+           "page.type(text); page.pixels(sel) -> {width,height,data RGBA} of what is really drawn; page.colours(sel) (1 means blank); page.motion(sel, ms) (share of pixels "
+           "that change: above 0 means it moves); page.fps(ms); page.audible(ms) (true when sound is produced); page.screenshot(); page.reload(); page.errors (exceptions "
+           "and console.error: assert it is empty); page.send(method, params) and page.on(event, fn) for any Chrome DevTools Protocol call. A test waits for a fact "
+           "(page.waitFor), never for a fixed time, and opens one page for several checks, since opening costs about a second.\n"
+           "2. tests/helpers/dom-stub.mjs, a fast fake DOM for pure logic that needs no screen: `const { document, add, window, frame } = createDom()` (no layout, no "
+           "rendering; a 2d canvas records its `calls`).\n"
+           "The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation. "
            "A plan gives, as a scaffold file block, a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw.";
 }
 

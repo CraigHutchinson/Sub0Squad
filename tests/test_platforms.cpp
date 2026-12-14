@@ -44,6 +44,57 @@ static int gate(const Platform& p, const fs::path& d, const std::string& item, i
     return std::string(p.harness) == "cpp-cmake" ? runCppGate(a) : runPyGate(a);
 }
 
+/// The real browser a web workspace ships (tests/helpers/browser.mjs): layout, WebGL, input, sound, storage, and no way out to the network. Where no Chrome
+/// is installed the node test says so and skips.
+void checkRealBrowser()
+{
+    const fs::path d = makeTempDir("web-browser");
+    for (const auto& f : webScaffold()) put(d / f.path, f.content);
+    put(d / "src/app.js",
+        "export function mount(document) {\n"
+        "  const gl = document.querySelector('canvas').getContext('webgl2');\n"
+        "  let t = 0; const draw = () => { t++; gl.clearColor((t % 60) / 60, 0.3, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT); requestAnimationFrame(draw); }; draw();\n"
+        "  const button = document.querySelector('button');\n"
+        "  button.onclick = () => { const audio = new AudioContext(); const tone = audio.createOscillator(); tone.connect(audio.destination); tone.start(); localStorage.k = 'v'; };\n"
+        "  addEventListener('keydown', (e) => { document.body.dataset.key = e.key; });\n"
+        "}\n");
+    put(d / "index.html",
+        "<style>canvas{width:200px;height:100px}</style><canvas></canvas><button>go</button><input>"
+        "<script type=\"module\">import { mount } from './src/app.js'; mount(document);</script>");
+    put(d / "tests/app.test.mjs",
+        "import test from 'node:test';\n"
+        "import assert from 'node:assert/strict';\n"
+        "import { findChrome, openPage } from './helpers/browser.mjs';\n"
+        "test('a real browser', { skip: !findChrome() && 'no Chrome installed' }, async () => {\n"
+        "  const page = await openPage();\n"
+        "  try {\n"
+        "    assert.equal(await page.audible(100), false);\n"
+        "    assert.ok((await page.motion('canvas')) > 0.9, 'WebGL animates');\n"
+        "    assert.deepEqual(await page.box('canvas').then((b) => [b.width, b.height]), [200, 100]);\n"
+        "    await page.click('button');\n"
+        "    assert.equal(await page.audible(), true);\n"
+        "    await page.press('ArrowUp');\n"
+        "    assert.equal(await page.eval(() => document.body.dataset.key), 'ArrowUp');\n"
+        "    await page.click('input');\n"
+        "    await page.type('hi there');\n"
+        "    assert.equal(await page.eval(() => document.querySelector('input').value), 'hi there');\n"
+        "    await page.reload();\n"
+        "    assert.equal(await page.eval(() => localStorage.k), 'v');\n"
+        "    for (const to of ['https://example.com/', 'http://1.1.1.1/'])\n"
+        "      assert.equal(await page.eval((u) => fetch(u, { mode: 'no-cors' }).then(() => 'reached', () => 'blocked'), to), 'blocked', to);\n"
+        "    assert.deepEqual(page.errors.filter((e) => !e.includes('Failed to load')), []);\n"
+        "  } finally { await page.close(); }\n"
+        "});\n"
+        "test('a page of its own', { skip: !findChrome() && 'no Chrome installed' }, async () => {\n"
+        "  const page = await openPage({ html: '<p></p><script type=\"module\">import { mount } from \"/src/app.js\"; document.querySelector(\"p\").textContent = typeof mount;</script>' });\n"
+        "  try { await page.waitFor(() => document.querySelector('p').textContent === 'function'); } finally { await page.close(); }\n"
+        "});\n");
+    const auto r = harnessutil::run({"node", "--test", "tests/app.test.mjs"}, d, 120);
+    std::printf("%s\n", r.output.c_str());
+    CHECK_EQ(r.exitCode, 0);
+    fs::remove_all(d);
+}
+
 /// SUB0SQUAD_TESTER_GATE for the gate processes this test starts.
 void setSwitch(const char* value)
 {
@@ -94,6 +145,7 @@ test('a canvas records drawing across manual frames', () => {
 int main()
 {
     checkVisualDomStub();
+    checkRealBrowser();
     sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
     const Platform platforms[] = {{"calculator-cpp", "cpp-cmake", "cpp-gate", "cpp-integrate"}, {"calculator-py", "py-unittest", "py-gate", "py-integrate"}};
 

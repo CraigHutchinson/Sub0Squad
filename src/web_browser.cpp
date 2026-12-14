@@ -1,0 +1,280 @@
+// The browser helper every web-static workspace starts with (tests/helpers/browser.mjs). Two literals: a compiler limits the length of one.
+#include "web_browser.hpp"
+
+namespace sub0squad {
+
+const char* const kWebBrowserHelper =
+R"JS(// A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. Provided by the harness; agents do not write it.
+// No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm' };
+const KEYS = { Enter: 13, Escape: 27, Backspace: 8, Tab: 9, Delete: 46, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35,
+  PageUp: 33, PageDown: 34, Shift: 16, Control: 17, Alt: 18, Meta: 91, ' ': 32 };
+const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function findChrome() {
+  return [process.env.SUB0SQUAD_CHROME, process.env.ProgramFiles && join(process.env.ProgramFiles, 'Google/Chrome/Application/chrome.exe'),
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
+}
+
+// Records what reaches the speakers, so a test can ask whether the page makes a sound.
+const TAP_AUDIO = `(() => {
+  if (!window.AudioNode) return;
+  const taps = new WeakMap(); window.__sub0Taps = [];
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to instanceof AudioDestinationNode) {
+      let tap = taps.get(to.context);
+      if (!tap) { tap = to.context.createAnalyser(); taps.set(to.context, tap); window.__sub0Taps.push(tap); }
+      connect.call(this, tap);
+    }
+    return connect.call(this, to, ...rest);
+  };
+})()`;
+
+function serve(root, pages) {
+  const base = resolve(root);
+  const server = createServer(async (req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (pages.has(path)) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.get(path)); }
+    const file = resolve(base, '.' + (path === '/' ? '/index.html' : path));
+    try {
+      if (file !== base && !file.startsWith(base + sep)) throw new Error('outside the workspace');
+      const body = await readFile(file);
+      res.writeHead(200, { 'content-type': (TYPES[extname(file)] ?? 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(body);
+    } catch { res.writeHead(404); res.end('not found'); }
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => { server.unref(); r(server); }));
+}
+
+function flags(profile, width, height) {
+  const gpu = process.env.SUB0SQUAD_BROWSER_GPU !== '0' && process.platform === 'linux' && existsSync('/dev/dri');
+  const list = ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + profile, `--window-size=${width},${height}`, '--no-first-run',
+    '--no-default-browser-check', '--disable-background-networking', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
+    '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-webgpu',
+    ...(gpu ? ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])];
+  // Everything but this machine goes to a proxy that is not there.
+  if (process.env.SUB0SQUAD_WEB_NETWORK !== '1')
+    list.push('--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=127.0.0.1;localhost', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp');
+  return [...list, 'about:blank'];
+}
+
+)JS"
+R"JS(/** Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`. */
+export async function openPage({ root = process.cwd(), path = '/', html, url, width = 1280, height = 800 } = {}) {
+  const found = findChrome();
+  if (!found) throw new Error('no Chrome or Chromium found (SUB0SQUAD_CHROME names one)');
+  const pages = new Map();
+  const server = await serve(root, pages);
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const profile = mkdtempSync(join(tmpdir(), 's0q-browser-'));
+  // Talks over a pipe, not a port: Chrome ends by itself if this process is killed.
+  const chrome = spawn(found, flags(profile, width, height), { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const pending = new Map();
+  const listeners = new Map();
+  let id = 0, buffer = '', gone = null, session;
+  chrome.on('error', (e) => { gone = e.message; });
+  chrome.on('exit', () => { gone ??= 'Chrome exited'; for (const p of pending.values()) p.reject(new Error(gone)); pending.clear(); });
+  chrome.stdio[3].on('error', () => {});
+  chrome.stdio[4].setEncoding('utf8');
+  chrome.stdio[4].on('data', (chunk) => {
+    buffer += chunk;
+    for (let end; (end = buffer.indexOf('\0')) >= 0;) {
+      const message = JSON.parse(buffer.slice(0, end));
+      buffer = buffer.slice(end + 1);
+      const p = pending.get(message.id);
+      if (p) { pending.delete(message.id); message.error ? p.reject(new Error(p.method + ': ' + message.error.message)) : p.resolve(message.result); }
+      else for (const fn of listeners.get(message.method) ?? []) fn(message.params);
+    }
+  });
+  /** Any DevTools protocol method, so nothing the browser can do is out of reach. */
+  const send = (method, params = {}, sessionId = session) => new Promise((resolveIt, reject) => {
+    if (gone) return reject(new Error(gone));
+    pending.set(++id, { resolve: resolveIt, reject, method });
+    chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
+  });
+  const on = (method, fn) => listeners.set(method, [...(listeners.get(method) ?? []), fn]);
+
+  const { targetInfos } = await send('Target.getTargets', {}, undefined);
+  const targetId = targetInfos.find((t) => t.type === 'page')?.targetId ?? (await send('Target.createTarget', { url: 'about:blank' }, undefined)).targetId;
+  ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true }, undefined));
+
+  const errors = [], logs = [], dialogs = [];
+  const page = { errors, logs, dialogs, origin, send, on, dialogAnswer: { accept: true, promptText: '' } };
+  on('Runtime.exceptionThrown', (p) => errors.push((p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).split('\n')[0]));
+  on('Runtime.consoleAPICalled', (p) => {
+    const text = p.args.map((a) => a.value ?? a.description ?? '').join(' ');
+    logs.push(text);
+    if (p.type === 'error') errors.push(text);
+  });
+  on('Page.javascriptDialogOpening', (p) => { dialogs.push(p.message); send('Page.handleJavaScriptDialog', page.dialogAnswer).catch(() => {}); });
+  let loads = [];
+  on('Page.loadEventFired', () => { for (const done of loads.splice(0)) done(); });
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP_AUDIO });
+
+  /** Runs a function (or an expression) inside the page and returns its value; promises are awaited. */
+  page.eval = async (code, ...args) => {
+    const expression = typeof code === 'function' ? `(${code})(...${JSON.stringify(args)})` : code;
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (r.exceptionDetails) throw new Error('in the page: ' + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text));
+    return r.result.value;
+  };
+  page.waitFor = async (code, { timeout = 3000, args = [] } = {}) => {
+    for (const until = Date.now() + timeout; ; await wait(25)) {
+      const value = await page.eval(code, ...args).catch((e) => (Date.now() < until ? false : Promise.reject(e)));
+      if (value) return value;
+      if (Date.now() >= until) throw new Error(`not true within ${timeout} ms: ${code}` + (errors.length ? `\npage errors: ${errors.slice(0, 3).join(' | ')}` : ''));
+    }
+  };
+  const loaded = async (go) => {
+    const fired = new Promise((done) => loads.push(done));
+    const r = await go();
+    if (r?.errorText) throw new Error('could not open the page: ' + r.errorText);
+    let late;
+    await Promise.race([fired, new Promise((r) => { late = setTimeout(r, 5000); })]);
+    clearTimeout(late);
+  };
+  page.goto = (to) => loaded(() => send('Page.navigate', { url: to.startsWith('/') ? origin + to : to }));
+  page.setContent = (content) => { pages.set('/__page.html', content); return page.goto('/__page.html'); };
+  page.reload = () => loaded(() => send('Page.reload', { ignoreCache: true }));
+
+  /** Where an element is on screen, after real layout; null when it is missing or takes no space. */
+  page.box = (selector) => page.eval((s) => {
+    const e = document.querySelector(s);
+    if (!e) return null;
+    e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const r = e.getBoundingClientRect();
+    return r.width && r.height ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+  }, selector);
+  const point = async (at) => {
+    if (typeof at !== 'string') return at;
+    await page.waitFor((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0; }, { args: [at] });
+    const b = await page.box(at);
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  const mouse = (type, p, button = 'none', clickCount = 0) => send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button, buttons: button === 'left' ? 1 : button === 'right' ? 2 : 0, clickCount });
+  /** Real pointer input at an element's centre (or {x,y}): whatever is on top receives it. */
+  page.move = async (at) => mouse('mouseMoved', await point(at));
+  page.click = async (at, { button = 'left', count = 1 } = {}) => {
+    const p = await point(at);
+    await mouse('mouseMoved', p);
+    for (let i = 1; i <= count; i++) { await mouse('mousePressed', p, button, i); await mouse('mouseReleased', p, button, i); }
+  };
+  page.drag = async (from, to, { steps = 8 } = {}) => {
+    const a = await point(from), b = await point(to);
+    await mouse('mouseMoved', a);
+    await mouse('mousePressed', a, 'left', 1);
+    for (let i = 1; i <= steps; i++) await mouse('mouseMoved', { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }, 'left');
+    await mouse('mouseReleased', b, 'left', 1);
+  };
+  page.wheel = async (at, deltaY, deltaX = 0) => { const p = await point(at); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX, deltaY }); };
+  const keyEvent = (type, key, modifiers) => {
+    const code = key === ' ' ? 'Space' : /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key : key;
+    const vk = KEYS[key] ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0);
+    const text = type === 'keyDown' && !(modifiers & 6) ? (key === 'Enter' ? '\r' : key.length === 1 ? key : undefined) : undefined;
+    return send('Input.dispatchKeyEvent', { type, key, code, modifiers, windowsVirtualKeyCode: vk, text });
+  };
+  page.keyDown = (key) => keyEvent('keyDown', key, MODIFIERS[key] ?? 0);
+  page.keyUp = (key) => keyEvent('keyUp', key, 0);
+  /** 'a', 'Enter', 'ArrowUp', ' ', 'Control+s'. */
+  page.press = async (chord) => {
+    const parts = chord.length > 1 ? chord.split('+') : [chord];
+    const key = parts.pop();
+    const modifiers = parts.reduce((m, p) => m | (MODIFIERS[p] ?? 0), 0);
+    await keyEvent('keyDown', key, modifiers);
+    await keyEvent('keyUp', key, modifiers);
+  };
+  page.hold = async (key, ms) => { await page.keyDown(key); await wait(ms); await page.keyUp(key); };
+  page.type = async (text) => { for (const c of text) await page.press(c === '\n' ? 'Enter' : c); };
+
+  page.screenshot = async (file) => {
+    const png = Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+    if (file) writeFileSync(file, png);
+    return png;
+  };
+  /** What is really on screen (CSS, 2D, WebGL, WebGPU alike): { width, height, data } in RGBA, of one element or the whole view. */
+  page.pixels = async (selector) => {
+    const area = selector ? await page.box(selector) : { x: 0, y: 0, width, height };
+    if (!area) throw new Error('nothing visible matches ' + selector);
+    const { data } = await send('Page.captureScreenshot', { format: 'png', clip: { ...area, scale: 1 } });
+    const decoded = await page.eval(async (b64) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      context.drawImage(image, 0, 0);
+      const rgba = context.getImageData(0, 0, image.width, image.height).data;
+      let text = '';
+      for (let i = 0; i < rgba.length; i += 32768) text += String.fromCharCode(...rgba.subarray(i, i + 32768));
+      return { width: image.width, height: image.height, data: btoa(text) };
+    }, data);
+    return { width: decoded.width, height: decoded.height, data: Buffer.from(decoded.data, 'base64') };
+  };
+  /** How many different colours are shown, coarsely: 1 means a blank rectangle. */
+  page.colours = async (selector) => {
+    const { data } = await page.pixels(selector);
+    const seen = new Set();
+    for (let i = 0; i < data.length; i += 4) seen.add((data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | (data[i + 2] >> 4));
+    return seen.size;
+  };
+  /** The share (0 to 1) of pixels that change over `ms`: above 0 means it moves. */
+  page.motion = async (selector, ms = 400) => {
+    const a = (await page.pixels(selector)).data;
+    await wait(ms);
+    const b = (await page.pixels(selector)).data;
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) changed++;
+    return changed / (a.length / 4);
+  };
+  /** Frames a second the page really achieves. */
+  page.fps = (ms = 500) => page.eval((span) => new Promise((r) => {
+    let frames = 0; const start = performance.now();
+    const tick = (t) => { frames++; if (t - start < span) requestAnimationFrame(tick); else r(frames * 1000 / (t - start)); };
+    requestAnimationFrame(tick);
+  }), ms);
+  /** Whether a signal reaches the speakers within `ms`. */
+  page.audible = (ms = 1000) => page.eval(async (span) => {
+    for (const until = performance.now() + span; performance.now() < until; await new Promise((r) => setTimeout(r, 20)))
+      for (const tap of window.__sub0Taps ?? []) {
+        const wave = new Float32Array(tap.fftSize);
+        tap.getFloatTimeDomainData(wave);
+        if (wave.some((v) => Math.abs(v) > 0.001)) return true;
+      }
+    return false;
+  }, ms);
+
+  const clean = () => { try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+  const atExit = () => { chrome.kill(); clean(); };
+  process.on('exit', atExit);
+  page.close = async () => {
+    const exited = new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once('exit', r)));
+    send('Browser.close', {}, undefined).catch(() => {});
+    const hung = setTimeout(() => chrome.kill('SIGKILL'), 3000);
+    await exited;
+    clearTimeout(hung);
+    process.off('exit', atExit);
+    server.closeAllConnections();
+    server.close();
+    clean();
+  };
+  try {
+    if (url) await page.goto(url);
+    else if (html !== undefined) await page.setContent(html);
+    else await page.goto(path);
+  } catch (e) { await page.close(); throw e; }
+  return page;
+}
+)JS";
+
+}  // namespace sub0squad

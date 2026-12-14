@@ -12,7 +12,7 @@
 
 namespace sub0squad {
 
-/// The files every web-static workspace starts with: package.json, serve.mjs, tests/helpers/dom-stub.mjs (a fake DOM) and a stub index.html. The stubs of a
+/// The files every web-static workspace starts with: package.json, serve.mjs, tests/helpers/browser.mjs (drives the installed Chrome), tests/helpers/dom-stub.mjs (a fake DOM) and a stub index.html. The stubs of a
 /// project's own modules come from its plan's scaffold.
 [[nodiscard]] const std::vector<HarnessFile>& webScaffold();
 /// Total bytes of scaffold and stubs: work the harness did, so an agent did not have to.

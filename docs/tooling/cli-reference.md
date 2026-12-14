@@ -73,7 +73,7 @@ Plumbing subcommands dispatched by `sub0squad.cpp` and invoked by the daemon/shi
 
 All `SUB0SQUAD_*` runtime, experiment, and test-override variables.
 
-- **Core:** `SUB0SQUAD_HOME` (isolates `state/` & `run/`), `SUB0SQUAD_PORTAL_PORT` (`8780`), `SUB0SQUAD_REPLY_TIMEOUT` (`30` s), `SUB0SQUAD_EXIT_WITH` (`0`), `SUB0SQUAD_CAPTURE` (set `0` to disable `model-calls.ndjson`), `SUB0SQUAD_WEB_DRIVE` (`1` enables headless Chrome), `SUB0SQUAD_TESTER_GATE` (`justified`: a test that passes on the stub may say why, at least half must fail), `SUB0SQUAD_CHROME`.
+- **Core:** `SUB0SQUAD_HOME` (isolates `state/` & `run/`), `SUB0SQUAD_PORTAL_PORT` (`8780`), `SUB0SQUAD_REPLY_TIMEOUT` (`30` s), `SUB0SQUAD_EXIT_WITH` (`0`), `SUB0SQUAD_CAPTURE` (set `0` to disable `model-calls.ndjson`), `SUB0SQUAD_WEB_DRIVE` (`1` drives the built page), `SUB0SQUAD_BROWSER_GPU` (`0` renders in software), `SUB0SQUAD_WEB_NETWORK` (`1` lets a page under test reach the internet; off by default), `SUB0SQUAD_TESTER_GATE` (`justified`: a test that passes on the stub may say why, at least half must fail), `SUB0SQUAD_CHROME`.
 - **Experiment & Canvas (forwarded through `shim.cpp`):** `SUB0SQUAD_STORE` (`1` enables backbone store), `SUB0SQUAD_ISSUE_LAYER` (`0` off / `1` on / `2` adaptive default), `SUB0SQUAD_ISSUE_INLINE` (`3`), `SUB0SQUAD_FIXSITE` (`1`), `SUB0SQUAD_THINKPLAN`, `SUB0SQUAD_FOLDS`, `SUB0SQUAD_EDIT_ADDRESS` (`visible-range`), `SUB0SQUAD_T0_SIMPLE`, `SUB0SQUAD_CANVAS_TARGET` (`1`).
 - **Test overrides & internal:** `SUB0SQUAD_BUILD_ID`, `SUB0SQUAD_FAKE_MEMAVAILABLE_FILE`, `SUB0SQUAD_TEST_POLL_SHIMS`, `SUB0SQUAD_WRITE_GOLDENS=1`; internal: `SUB0SQUAD_RUN_DIR`, `SUB0SQUAD_EVENT_FD`, `SUB0SQUAD_LEASE_INDEX`, `SUB0SQUAD_IN_SHIM`, `SUB0SQUAD_UP_ACTIVE`, `SUB0SQUAD_SCENARIO_ACTIVE`.
 

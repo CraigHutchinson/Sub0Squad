@@ -207,7 +207,7 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
     }
     s += "HARNESS LIMITS. Before splitting, check every part of the request against the chosen harness: can a worker build it, and can a test or check show it works? "
          "For each part where the answer is no, add an entry to \"limitations\" (leave the list empty when there is none). blocking is true when the part cannot be "
-         "delivered as asked, or nothing would show whether it was; false when it is built but only partly checked. NEVER drop, shrink, simplify or fake a requested "
+         "delivered as asked, or nothing would show whether it was; false when it is built but only partly checked. Never declare what the project type says is available and testable, and how good something looks or feels is not a blocking limit. NEVER drop, shrink, simplify or fake a requested "
          "part to make it fit, and never answer in prose: declare it, and still plan the rest of the request as asked. A blocking entry holds the run for the owner.\n\n";
     s += "AMBITION AND DESIGN. Plan the full scope, scale and grandeur of the request: a thorough, intricate, richly featured design. Build it on strong foundations: "
          "shared core modules with clear interfaces that the features are composed from. A simple solution is welcome for HOW a part works, never for WHAT is delivered: "
