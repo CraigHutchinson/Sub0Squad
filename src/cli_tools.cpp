@@ -105,8 +105,9 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
             try {
                 json::withObject(spec, [&](simdjson::ondemand::object& obj) {
                     for (auto f : obj) {
-                        if (json::keyOf(f) == "text") text = json::toString(f.value());
-                        else if (json::keyOf(f) == "agent") agent = json::toString(f.value());
+                        const auto key = json::keyOf(f);
+                        if (key == "text") text = json::toString(f.value());
+                        else if (key == "agent") agent = json::toString(f.value());
                     }
                 });
             } catch (const simdjson::simdjson_error&) { return "{\"ok\":false,\"error\":\"unreadable start request\"}"; }
