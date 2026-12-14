@@ -16,6 +16,29 @@ writing one. The box is a package repository shaped for the harness:
 
 The point is ambition: a request can be met with a larger, richer design when its foundations already exist.
 
+## Kits and parts
+
+*Names are provisional (2026-12-14).* The tool box holds two kinds of thing:
+
+- A **kit** is how one kind of deliverable is planned, built and checked: its harness, workflow, tools, worker instructions and gates. The planner *kits out* each node.
+- A **part** is something already made that a plan reuses: a library, module or service with its contract and tests.
+
+A kit is named `family/kind@version`:
+
+| Kit | For |
+|---|---|
+| `web/app`, `web/library` | A browser application; a module for one |
+| `cpp/library`, `cpp/shared-library` | A static library; a DLL or shared object |
+| `terminal/app`, `desktop/app` | A console program; a windowed program |
+
+### Kits nest
+
+Every plan node names a kit, not only the project. A node may be handed to its own squad planner, which designs inside that kit. So a `terminal/app` can contain a `cpp/library` node, and the browser OS (`web/app`) can contain a maths library (`web/library`) whose development needs no browser at all.
+
+- A child node gets the lightest workflow and tools that prove its contract.
+- The parent still checks the child where it will really run: passing the child's own kit does not show that it works in the parent's target.
+- The planner detects the kit each node needs. Where none is installed it asks through the owner's inbox; writing a new kit itself is a later feature.
+
 ## Sketch
 
 | Piece | What it must hold or do |

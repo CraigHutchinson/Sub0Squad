@@ -34,7 +34,9 @@ Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), e
 3. **Terminal app harness:** drive a program through a pseudo-terminal; check screen contents, keys and exit.
 4. **Windowed app harness:** drive a native desktop app; check windows, input and pixels.
 
-Packages from elsewhere run code, so the [tool box](../architecture/tool-box.md) rules on trust, pinning and licences apply.
+These packages are called **kits** (provisional), and nest: each plan node names its own kit and may be planned by its own squad planner, so a library inside an application gets its own lighter workflow ([kits and parts](../architecture/tool-box.md#kits-and-parts)). Library, shared-library and module kits belong in the list above. First steps: a `kit` per node in `plan.json`, then kit detection, then asking for a missing kit.
+
+Kits from elsewhere run code, so the [tool box](../architecture/tool-box.md) rules on trust, pinning and licences apply.
 
 ## Vision: the tool box
 
