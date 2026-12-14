@@ -16,8 +16,13 @@ fails; do not add features.
 3. Browser: the helper finds Chrome or Edge, talks over its pipe, renders WebGL, and leaves no process or profile behind.
 4. Network guard and scratch directory behave as on Linux. Job-object teardown also works nested under the job shim, and a
    killed caller does not leave its tree behind.
-5. Paths and files: embedded kit bytes match the repository (no CRLF), long paths, spaces in paths.
-6. Run the Windows job of the full CI workflow and record the result.
+5. Runners (`test_runner_node`, `test_runner_ctest`, `test_runner_unittest`): `--import` of the guard's `file:///C:/...` URL through
+   `NODE_OPTIONS` (spaces in the path); `tap.py`'s watchdog limit where there is no `SIGALRM` (it ends the file's run, so the unit test's
+   "the tests after it still run" needs a Windows form); compiler diagnostics with drive letters located; the built program found as
+   `*.exe`; MinGW without sanitizers reported as such; the delivery start check knows a signal, a negative code
+   and 128 or more, not `abort()`'s exit 3 (`test_runner_ctest`'s crashing-app case).
+6. Paths and files: embedded kit bytes match the repository (no CRLF), long paths, spaces in paths.
+7. Run the Windows job of the full CI workflow and record the result.
 
 ## Done Means
 

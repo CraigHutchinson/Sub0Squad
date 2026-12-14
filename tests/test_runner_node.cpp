@@ -1,0 +1,189 @@
+// The `node-test` runner on tiny workspaces of web/app@1: a pass, a failure with its values, a file that does not load, a test that never ends (by its
+// own limit and by the run's), the network guard, the syntax check of scripts and pages, and delivery. No browser is started here.
+#include "runner_workspace.hpp"
+
+using namespace sub0squad;
+using namespace std::chrono_literals;
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr const char* kImports = "import test from 'node:test';\nimport assert from 'node:assert/strict';\n";
+
+void checkPassAndFail()
+{
+    const KitWorkspace ws("web/app@1", "node run");   // a space: the guard is named by a URL
+    ws.put("src/add.js", "export const add = (a, b) => a + b;\n");
+    ws.put("tests/add.test.mjs", std::string{kImports} + "import { add } from '../src/add.js';\ntest('adds', () => assert.equal(add(1, 2), 3));\n");
+    const RunReport good = ws.runner->run(ws.request({"tests/add.test.mjs"}));
+    CHECK(good.complete && !good.timedOut && !good.infra && good.loadErrors.empty());
+    CHECK_EQ(good.leafCount(), 1);
+    CHECK_EQ(good.leafFailed(), 0);
+    CHECK(judged(ws, good).outcome == Outcome::pass);
+    CHECK(!fs::exists(ws.root / ".s0q"));   // the runner's scratch directory went with the run
+
+    ws.put("tests/add.test.mjs", std::string{kImports} + "import { add } from '../src/add.js';\ntest('adds wrong', () => assert.equal(add(1, 2), 4));\n");
+    std::string rawId;
+    RunReport bad;
+    {
+        const ScopedRunStore store{ws.root, "item", 1, false};
+        bad = ws.runner->run(ws.request({"tests/add.test.mjs"}));
+        rawId = bad.rawId;
+    }
+    CHECK_EQ(bad.leafFailed(), 1);
+    CHECK(!rawId.empty());
+    const TestResult* t = testNamed(bad, "adds wrong");
+    CHECK(t != nullptr);
+    if (t) {
+        CHECK_EQ(t->expected, std::string{"4"});
+        CHECK_EQ(t->actual, std::string{"3"});
+        CHECK_EQ(t->file, std::string{"tests/add.test.mjs"});
+        CHECK(t->line > 0);
+    }
+    CHECK(judged(ws, bad).cls == FailureClass::testFailure);
+}
+
+void checkLoadError()
+{
+    const KitWorkspace ws("web/app@1", "node-load");
+    ws.put("src/add.js", "export const add = (a, b) => a + b;\n");
+    ws.put("tests/add.test.mjs", std::string{kImports} + "import { subtract } from '../src/add.js';\ntest('x', () => subtract());\n");
+    const RunReport r = ws.runner->run(ws.request({"tests/add.test.mjs"}));
+    CHECK_EQ(r.loadErrors.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(r.leafCount(), 0);
+    CHECK(judged(ws, r).cls == FailureClass::interfaceGap);
+}
+
+void checkHangs()
+{
+    const KitWorkspace ws("web/app@1", "node-hang");
+    // A wait that never ends is the test's own limit: the others still run.
+    ws.put("tests/wait.test.mjs", std::string{kImports} +
+           "test('waits for ever', () => new Promise((r) => setTimeout(r, 3000)));\ntest('still runs', () => {});\n");
+    RunRequest req = ws.request({"tests/wait.test.mjs"});
+    req.perTest = 1s;
+    const RunReport waited = ws.runner->run(req);
+    CHECK(!waited.timedOut);
+    CHECK_EQ(waited.leafFailed(), 1);
+    CHECK_EQ(waited.leafCount(), 2);
+    const TestResult* t = testNamed(waited, "waits for ever");
+    CHECK(t != nullptr && t->message.find("timed out") != std::string::npos);
+
+    // A loop cannot be interrupted from inside: the run's deadline ends the tree and the verdict says time ran out.
+    ws.put("tests/loop.test.mjs", std::string{kImports} + "test('loops', () => { for (;;) {} });\n");
+    RunRequest looping = ws.request({"tests/loop.test.mjs"});
+    looping.deadline = Deadline{5s};
+    looping.perTest = 1s;
+    const RunReport looped = ws.runner->run(looping);
+    CHECK(looped.timedOut);
+    CHECK(judged(ws, looped).forWorker.find("timed out") != std::string::npos);
+}
+
+void checkNetworkGuard()
+{
+    const KitWorkspace ws("web/app@1", "node net");
+    // Addresses that reach nothing even if the guard failed: a documentation address and a name that never resolves. The last test is a child of the
+    // test process: it is guarded too.
+    ws.put("tests/net.test.mjs", std::string{kImports} + R"J(import net from 'node:net';
+import { execFileSync } from 'node:child_process';
+import { startServer } from '../serve.mjs';
+test('an address outside is refused', async () => {
+  const error = await new Promise((r) => { const s = net.connect(80, '192.0.2.1'); s.on('error', r); s.on('connect', () => r(null)); });
+  assert.match(String(error), /S0Q-NET: 192\.0\.2\.1 is outside this machine/);
+});
+test('a name outside is refused', async () => {
+  await assert.rejects(fetch('http://outside.invalid/'), (e) => /S0Q-NET: outside\.invalid/.test(String(e.cause)));
+});
+test('this machine is reachable', async () => {
+  const s = await startServer(0);
+  const r = await fetch('http://127.0.0.1:' + s.address().port + '/');
+  assert.equal(r.status, 200);
+  await r.text();
+  s.close();
+});
+test('a process the test starts is guarded', () => {
+  const out = execFileSync(process.execPath, ['-e', "require('net').connect(80, '192.0.2.1').on('error', (e) => console.log(e.message))"], { encoding: 'utf8' });
+  assert.match(out, /S0Q-NET/);
+});
+)J");
+    const RunReport guarded = ws.runner->run(ws.request({"tests/net.test.mjs"}));
+    CHECK_EQ(guarded.leafCount(), 4);
+    CHECK_EQ(guarded.leafFailed(), 0);
+    if (guarded.leafFailed() != 0) std::fprintf(stderr, "%s\n", toJson(guarded).c_str());
+
+    // The guard is the kit's instrument: a workspace that lost it gets it back.
+    fs::remove(ws.root / "tests/helpers/net-guard.mjs");
+    CHECK_EQ(ws.runner->run(ws.request({"tests/net.test.mjs"})).leafFailed(), 0);
+    CHECK(fs::exists(ws.root / "tests/helpers/net-guard.mjs"));
+
+    // With the network asked for, nothing is installed.
+    ws.put("tests/open.test.mjs", std::string{kImports} + "test('open', () => assert.doesNotMatch(process.env.NODE_OPTIONS ?? '', /net-guard/));\n");
+    RunRequest open = ws.request({"tests/open.test.mjs"});
+    open.network = true;
+    CHECK_EQ(ws.runner->run(open).leafFailed(), 0);
+}
+
+void checkPrecheck()
+{
+    const KitWorkspace ws("web/app@1", "node-check");
+    ws.put("src/bad.js", "export const a = 1;\nexport function b( {\n");
+    ws.put("src/good.js", "export const g = 1;\n");
+    ws.put("page.html", "<!doctype html>\n<title>x</title>\n<script>\nlet fine = 1;\n</script>\n<script type=\"module\">\nimport x from './y.js';\nconst = 2;\n</script>\n");
+    const std::vector<std::string> files = {"src/bad.js", "src/good.js", "page.html", "package.json"};
+    const RunRequest req = ws.request();
+    const auto found = ws.runner->precheck(req, files, false);
+    CHECK_EQ(found.size(), static_cast<std::size_t>(2));
+    if (found.size() == 2) {
+        CHECK_EQ(found[0].file, std::string{"src/bad.js"});
+        CHECK(found[0].line > 0);
+        CHECK(found[0].message.find("SyntaxError") != std::string::npos);
+        CHECK_EQ(found[1].file, std::string{"page.html"});
+        CHECK_EQ(found[1].line, 8);
+    }
+    CHECK(!fs::exists(ws.root / ".s0q"));
+    GateObservation seen;
+    seen.precheck = found;
+    CHECK(judge(seen, ws.kit.judge).cls == FailureClass::compileError);
+}
+
+void checkDeliver()
+{
+    const KitWorkspace ws("web/app@1", "node-deliver");
+    ws.put("index.html", "<!doctype html><title>x</title><script type=\"module\">import { a } from './src/a.js'; a();</script>\n");
+    ws.put("src/a.js", "export function a() {}\n");
+    ws.put("tests/a.test.mjs", std::string{kImports} + "import { a } from '../src/a.js';\ntest('a', () => a());\n");
+    std::vector<std::string> phases;
+    RunRequest req = ws.request(testFilesIn(ws.root, ws.kit.testSuffix));
+    CHECK_EQ(req.tests.size(), static_cast<std::size_t>(1));
+    req.onPhase = [&](std::string_view phase) { phases.emplace_back(phase); };
+    const Delivery done = ws.runner->deliver(req);
+    CHECK(done.ok);
+    CHECK_EQ(done.passed, 1);
+    CHECK_EQ(done.items.size(), static_cast<std::size_t>(3));
+    CHECK(fs::exists(ws.root / "standalone.html"));
+    CHECK(!fs::exists(ws.root / ".s0q"));
+    CHECK(done.verification.find("1 tests passed") == 0);
+    CHECK((phases == std::vector<std::string>{"test", "serve"}));
+
+    ws.put("index.html", "<!doctype html><title>x</title><script type=\"module\" src=\"src/gone.js\"></script>\n");
+    const Delivery missing = ws.runner->deliver(ws.request({"tests/a.test.mjs"}));
+    CHECK(!missing.ok && missing.failed == "serve" && !missing.problems.empty());
+
+    ws.put("tests/a.test.mjs", std::string{kImports} + "test('a', () => assert.fail('no'));\n");
+    const Delivery failing = ws.runner->deliver(ws.request({"tests/a.test.mjs"}));
+    CHECK(!failing.ok && failing.failed == "tests" && failing.program("tests") != nullptr);
+}
+
+}  // namespace
+
+int main()
+{
+    checkPassAndFail();
+    checkLoadError();
+    checkHangs();
+    checkNetworkGuard();
+    checkPrecheck();
+    checkDeliver();
+    checkProbe(KitWorkspace("web/app@1", "node-probe"));
+    return finish();
+}

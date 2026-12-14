@@ -1,0 +1,182 @@
+#include "sub0squad/runner.hpp"
+
+#include "sub0platform/file.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <format>
+#include <sstream>
+
+namespace sub0squad {
+
+namespace fs = std::filesystem;
+using std::chrono::milliseconds;
+
+namespace {
+
+std::vector<std::unique_ptr<IRunner>>& runners()
+{
+    static std::vector<std::unique_ptr<IRunner>> all;
+    return all;
+}
+
+}  // namespace
+
+// ---- the registry -------------------------------------------------------------------------------------------------------------------
+
+void registerRunner(std::unique_ptr<IRunner> runner)
+{
+    if (runner && !findRunner(runner->id())) runners().push_back(std::move(runner));
+}
+
+const IRunner* findRunner(std::string_view id)
+{
+    for (const auto& r : runners())
+        if (r->id() == id) return r.get();
+    return nullptr;
+}
+
+void registerBuiltinRunners()
+{
+    static const bool once = [] {
+        registerRunner(makeNodeRunner());
+        registerRunner(makeCtestRunner());
+        registerRunner(makeUnittestRunner());
+        return true;
+    }();
+    (void)once;
+}
+
+// ---- what every runner shares -------------------------------------------------------------------------------------------------------
+
+ScratchDir::ScratchDir(const Workspace& ws) : path_(fs::absolute(ws.scratchDir()))
+{
+    std::error_code ec;
+    made_ = fs::create_directories(path_, ec);
+}
+
+ScratchDir::~ScratchDir()
+{
+    if (made_) (void)sub0platform::removeTree(path_);
+}
+
+milliseconds perTestLimit(const Deadline& run)
+{
+    return std::clamp(run.left() / 2, milliseconds{1000}, milliseconds{30'000});
+}
+
+Deadline within(const RunRequest& req, milliseconds limit)
+{
+    if (limit <= milliseconds::zero()) return req.deadline;
+    return Deadline{std::min(limit, req.deadline.left())};
+}
+
+std::string programFor(std::string_view tool, std::string_view name)
+{
+    const auto found = hostTool(tool);
+    return found ? found->string() : std::string{name};
+}
+
+std::vector<std::pair<std::string, std::string>> temporaryFilesIn(const fs::path& dir)
+{
+    return {{"TMPDIR", dir.string()}, {"TMP", dir.string()}, {"TEMP", dir.string()}};
+}
+
+std::vector<std::string> testFilesIn(const fs::path& root, std::string_view suffix)
+{
+    std::vector<std::string> files;
+    std::error_code ec;
+    for (fs::directory_iterator it(root / "tests", ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (it->is_regular_file(ec) && name.ends_with(suffix)) files.push_back("tests/" + name);
+    }
+    std::ranges::sort(files);
+    return files;
+}
+
+int passedInSummary(std::string_view output)
+{
+    int passed = 0;
+    std::istringstream in{std::string{output}};
+    for (std::string line; std::getline(in, line);)
+        if (line.starts_with("# pass ")) passed += std::atoi(line.c_str() + 7);
+    return passed;
+}
+
+RunReport reportOf(const Execution& done, const fs::path& root)
+{
+    RunReport all;
+    const std::string base = fs::absolute(root).generic_string();
+    all.buildErrors = done.buildErrors;
+    all.infra = done.infra;
+    if (done.buildTimedOut) {
+        all.timedOut = true;
+        all.slowest = "the build";
+    }
+    bool rawFromFailure = false;
+    for (const Program& p : done.programs) {
+        RunReport one = parseTap(p.proc.output, base);
+        const bool ranOut = p.proc.timedOut;
+        if (!ranOut && !one.infra && one.loadErrors.empty()) {
+            if (!one.complete) {   // a crash, or a file that failed before any test ran
+                Diagnostic d = p.noReport.value_or(Diagnostic{});
+                if (d.file.empty()) d.file = p.file;
+                if (d.test.empty()) d.test = p.file;
+                if (d.message.empty())
+                    d.message = std::format("{} ended (exit code {}) before it reported a result", p.name, p.proc.exitCode);
+                one.loadErrors.push_back(std::move(d));
+            } else if (p.proc.exitCode != 0 && one.leafFailed() == 0) {
+                Diagnostic d;
+                d.file = p.file;
+                d.test = p.file;
+                d.message = std::format("{} exited with code {} although no test failed", p.name, p.proc.exitCode);
+                one.loadErrors.push_back(std::move(d));
+            }
+        }
+        const bool bad = ranOut || p.proc.exitCode != 0;
+        if (all.rawId.empty() || (bad && !rawFromFailure)) all.rawId = p.proc.outputId, rawFromFailure = bad;
+        all.took += p.proc.took;
+        std::ranges::move(one.tests, std::back_inserter(all.tests));
+        std::ranges::move(one.loadErrors, std::back_inserter(all.loadErrors));
+        if (!all.infra) all.infra = std::move(one.infra);
+        all.complete = all.complete && one.complete;
+        all.note += one.note.empty() || all.note.empty() ? one.note : "\n" + one.note;
+        if (ranOut && !all.timedOut) {
+            all.timedOut = true;
+            all.slowest = one.slowest.empty() ? p.file : one.slowest;
+        }
+    }
+    return all;
+}
+
+const Program* Delivery::program(std::string_view name) const
+{
+    const auto it = std::ranges::find(programs, name, &Program::name);
+    return it == programs.end() ? nullptr : &*it;
+}
+
+std::vector<Diagnostic> IRunner::probe(const KitManifest& kit) const
+{
+    std::vector<std::string_view> needed;
+    for (const auto& tool : tools()) needed.push_back(tool);
+    for (const auto& tool : kit.needs)
+        if (std::ranges::find(needed, tool) == needed.end()) needed.push_back(tool);
+    std::vector<Diagnostic> missing;
+    for (const auto tool : needed)
+        if (const auto found = hostTool(tool); !found) missing.push_back(found.error());
+    return missing;
+}
+
+std::vector<Diagnostic> IRunner::precheck(const RunRequest& req, std::span<const std::string> files, bool partial) const
+{
+    std::vector<Diagnostic> findings;
+    for (auto& fault : check(req, files, partial)) std::ranges::move(fault.findings, std::back_inserter(findings));
+    return findings;
+}
+
+RunReport IRunner::run(const RunRequest& req) const
+{
+    return reportOf(execute(req), req.ws.root);
+}
+
+}  // namespace sub0squad

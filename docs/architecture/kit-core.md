@@ -255,48 +255,53 @@ cover the rest: `compileError`, `testFailure`, `interfaceGap`, `nearPass`, `stuc
 ### 3.4 `runner.hpp` (L3 harnesses)
 
 ```cpp
-/// A workspace a runner works in: the root, and the directory for its own temporary files (`<root>/.s0q/`, removed by kit_gate).
+/// A workspace a runner works in: the root, and the directory for its own temporary files (empty: `<root>/.s0q/`). `ScratchDir` makes that
+/// directory and removes it again only if it made it, so each runner call leaves nothing and a caller's own guard spans several calls.
 struct Workspace { std::filesystem::path root, scratch; };
 
-struct RunRequest
+struct RunRequest                                  ///< a limit of zero means "only the deadline"
 {
     const KitManifest* kit = nullptr;
     Workspace ws;
-    std::vector<std::string> tests;            ///< workspace-relative test files
-    Deadline deadline;
-    std::chrono::milliseconds perTest{30'000};
-    bool network = false;                      ///< false: the network guard is installed
+    std::vector<std::string> tests;                ///< workspace-relative test files
+    Deadline deadline;                             ///< all of the work
+    std::chrono::milliseconds perTest{30'000};     ///< one test (`ctest`: one test executable); `perTestLimit(run)` = min(30 s, run / 2)
+    std::chrono::milliseconds perStep{0};          ///< one build, or one run of the tests of a file or suite
+    std::chrono::milliseconds perCheck{0};         ///< one cheap check: a file's syntax, a delivery check, a program's start
+    bool network = false;                          ///< false: the network guard is installed
+    bool startProgram = true, drive = false;       ///< delivery: start the built program; drive the page and report
+    std::function<void(std::string_view)> onPhase;
 };
 
-/// What integration produced: the entries of `deliverables.json` and the lines of the report that are the kit's own.
-struct Delivery
-{
-    bool ok = false;
-    std::vector<Diagnostic> problems;
-    std::vector<DeliverableEntry> items;       ///< id, kind, title, path, open, run (today's deliverables-1 objects)
-    std::string verification, runIt;           ///< report sections, markdown
-};
-
-/// One kind of check. Built in; registered by the composition root. Stateless: every input is in the request.
+/// One built-in check. Stateless: every input is in the request.
 class IRunner
 {
 public:
     virtual ~IRunner() = default;
     [[nodiscard]] virtual std::string_view id() const = 0;
-    /// Host tools this runner needs for `kit`, each probed once per process (cached): toolMissing findings, empty when all are there.
-    [[nodiscard]] virtual std::vector<Diagnostic> probe(const KitManifest& kit) const = 0;
-    /// The cheapest check of `files` (parse, compile one unit). `partial`: a file still written in sections (unused-code warnings off).
-    [[nodiscard]] virtual std::vector<Diagnostic> precheck(const RunRequest& req, std::span<const std::string> files, bool partial) const = 0;
-    /// Build what the tests need and run them.
-    [[nodiscard]] virtual RunReport run(const RunRequest& req) const = 0;
-    /// Integration: every test over the merged project, then the kit's delivery checks (web: one-file page, served check).
-    [[nodiscard]] virtual Delivery deliver(const RunRequest& req) const = 0;
+    [[nodiscard]] virtual std::span<const std::string_view> tools() const = 0;   ///< the runner's own host tools
+    /// The cheapest check of `files`: per fault, what the tool wrote and the located findings. `partial`: a file still written in sections.
+    [[nodiscard]] virtual std::vector<CheckFault> check(const RunRequest&, std::span<const std::string> files, bool partial) const = 0;
+    /// Build what the tests need and run them: each program's result, a failed build's log and located errors.
+    [[nodiscard]] virtual Execution execute(const RunRequest&) const = 0;
+    /// Integration: every test over the merged project, then the kit's delivery checks (web: served check, one-file page). Stops at the first
+    /// failure. Returns the programs run, problems, `deliverables.json` entries and the kit's report sections.
+    [[nodiscard]] virtual Delivery deliver(const RunRequest&) const = 0;
+
+    [[nodiscard]] std::vector<Diagnostic> probe(const KitManifest&) const;       ///< `kit.needs` and tools(): the missing ones, toolMissing
+    [[nodiscard]] std::vector<Diagnostic> precheck(const RunRequest&, std::span<const std::string> files, bool partial) const;  ///< check()
+    [[nodiscard]] RunReport run(const RunRequest&) const;                        ///< reportOf(execute())
 };
 
 void registerRunner(std::unique_ptr<IRunner> runner);       ///< start-up only, before threads
 [[nodiscard]] const IRunner* findRunner(std::string_view id);
-void registerBuiltinRunners();                              ///< node-test, ctest, unittest; replaces registerBuiltinHarnesses()
+void registerBuiltinRunners();                              ///< node-test, ctest, unittest (makeNodeRunner() ...); idempotent
 ```
+
+`check` and `execute` give what the programs wrote, `precheck` and `run` the same as data: the old harnesses word their messages from the
+first and `kit_gate` judges the second, so each program is started in one place. `reportOf` sets `timedOut`, `rawId` (the first failing
+program's body, else the first) and `took`, passes the workspace root to `parseTap`, merges the programs' reports, and turns a non-zero exit
+with no failed test, or a report that never came, into a `loadErrors` entry.
 
 ### 3.5 `kit_process.hpp` (L3): the one way a runner starts a program
 
@@ -437,14 +442,16 @@ Files: `CMakeLists.txt`, `tests/helpers/check.hpp`, `tests/helpers/main.cpp`, `t
 calculator-specific `include/calc/calc.hpp`, `src/calc.cpp` and `src/main.cpp` stubs leave the kit (section 4.5). The files and
 texts moved byte for byte in step 2, so they still say `calc`. In step 9, with the old path gone, `CMakeLists.txt`
 loses the name `calc`: the library target becomes `project_lib`, the program `app`, the define `APP_PATH` (was `CALC_CLI_PATH`);
-`app.hpp` reads `APP_PATH`. The runner learns the program's name from the build (`app` or `app.exe`), never from a constant.
+`app.hpp` reads `APP_PATH`. The runner learns the program's name from the build (the executable at the top of the build
+directory that is not a `test_*`, told by its first bytes: a mounted Windows drive marks every file executable), never from a constant.
 
 ### 4.4 `py/app@1` and `web/library@1`
 
 `py/app@1`: runner `unittest`, targets `["python"]`, needs `["python3"]`, test suffix `_test.py`, files `tests/helpers/tap.py` and
 `tests/helpers/cli.py` (instruments; `cli.py` runs `python -m <package>` with the package read from the plan's scaffold, not `calc`);
 the `calc/` stubs leave the kit (`cli.py` and the texts still say `calc` until step 9). `web/library@1` (step 9, data only): runner `node-test`, targets `["node", "browser"]`, needs
-`["node"]`, files `package.json` and `tests/helpers/dom-stub.mjs` only, no page, no browser helper; facts say a library is tested in
+`["node"]`, files `package.json`, `tests/helpers/dom-stub.mjs` and `tests/helpers/net-guard.mjs` only (without the guard the `node-test`
+runner refuses to run), no page, no browser helper; facts say a library is tested in
 Node and must not touch `document` at import time.
 
 ### 4.5 Fixtures leave the kits
@@ -632,7 +639,8 @@ fault (GW13's pause, when built, replaces the request); **provider** classes do 
   parent dies) and its `finally` close; Chrome is a grandchild inside the gate's group, so `runTree` ends it on timeout.
 - **Temporary files:** `browser.mjs` puts its profile in `process.env.S0Q_SCRATCH` (set by the runner to `ws/.s0q/`), falling back to
   the system directory only outside a gate; `cppCheckPlanScaffold` and the sanitizer probe use a scratch under the workflow or state
-  directory, not `temp_directory_path`.
+  directory, not `temp_directory_path`: the sanitizer probe in the workspace's scratch, plan and page checks under the job's run directory,
+  else the state directory (`CheckDirectory`). Compilers get `TMPDIR` in the scratch directory.
 - **Windows:** no shell; paths built with `std::filesystem` and passed as generic strings to Node; `app.exe` found by the build's
   output; Chrome found under `ProgramFiles`; the GPU flags stay Linux-only; `runTree` uses the job object. The parity and runner
   tests run in the Windows CI leg.
@@ -641,7 +649,11 @@ fault (GW13's pause, when built, replaces the request); **provider** classes do 
   `http2.connect` (and the connect of a UDP socket, and `dns.promises.lookup`) to refuse any host but `127.0.0.1`, `::1` and `localhost`
   with `S0Q-NET: <host> is outside this machine`; an address written out is still looked up, since that asks nobody and `listen` goes
   through it. Chrome keeps its dead-proxy flags. Python and C++ tests get no guard in this increment (stated in their `cannot`); the OS sandbox is
-  increment 3.
+  increment 3. The runner writes the kit's guard back if the workspace lost it, and appends to any `NODE_OPTIONS` already set. Confirmed on
+  Node 26: test subprocesses and the processes a test starts inherit it.
+- **Per-test limits:** `node --test --test-timeout` ends a test that waits, not one that loops, and not the handles a timed-out test leaves
+  open: those last until the run's deadline. `tap.py --timeout` uses `SIGALRM`; without it (Windows) a watchdog thread reports the stuck test
+  and ends the file's run.
 - **Missing tools:** `hostTool` probes once per process; a missing tool is `toolMissing`. The browser helper throws
   `S0Q-INFRA: no Chrome or Chromium found ...` and `parseTap` marks such a test `infra` (row 3). Convention: a message that starts
   `S0Q-INFRA: no ` is `toolMissing`, any other `S0Q-INFRA:` is `harnessDefect`.
@@ -683,7 +695,7 @@ Targets are F1 and F2; step 8 measures them with `kit replay --observe` on run 8
 ## 12. Files
 
 **Add:** `include/sub0squad/{registry_files,kit,test_report,verdict,runner,kit_process,kit_gate,fixtures}.hpp`; `src/{registry_files,kit,
-test_report,verdict,runner,runner_node,runner_ctest,runner_unittest,kit_process,kit_gate,fixtures}.cpp`; `cmake/EmbedTree.cmake`; `registry/kits/**`,
+test_report,verdict,runner,runner_node,runner_ctest,runner_unittest,kit_process,kit_gate,fixtures}.cpp`; `src/runner_check.hpp` (private); `cmake/EmbedTree.cmake`; `registry/kits/**`,
 `registry/fixtures/**`; tests `test_kit`, `test_judge`, `test_kit_process`, `test_runner_node`, `test_runner_ctest`,
 `test_runner_unittest`, `test_kit_gate`, `test_kit_parity`; `tests/data/gate-replay/`.
 
@@ -729,7 +741,9 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
 4. **Runners.** `IRunner`, `runner_node`, `runner_ctest`, `runner_unittest` with probe, precheck, run, deliver; per-test limits; network
    guard installed by `runner_node`. A runner sets `timedOut`, `rawId` and `took` on the parsed report, passes the workspace root to `parseTap`, merges
    per-file reports, and turns a non-zero exit with no failure into a `loadErrors` entry. The old `GateHooks` of the three harnesses call the runners (DRY now; old path still the one in
-   use). Tests: `test_runner_*` on tiny workspaces built from the kits (a pass, a fail with expected/actual, a load error, a hang, a
+   use). The old path therefore has the network guard and the per-test limit from this step (an open network only under
+   `SUB0SQUAD_WEB_NETWORK=1`); its messages and exit codes are unchanged, and it still passes a C++ app that a signal ends, which the
+   runner's `deliver` refuses. Tests: `test_runner_*` on tiny workspaces built from the kits (a pass, a fail with expected/actual, a load error, a hang, a
    non-loopback connect refused, a C++ build error located).
 5. **One gate, plan-3, side by side.** `kit_gate` (`runGate`, `runPrecheck`, `runIntegrate`, `writeReport`, workspace, reuse),
    verbs `kit-gate` and `kit-integrate`, `verdict.json` and `result.json`; plan-3 parsing and validation, `kitForLegacyHarness`,

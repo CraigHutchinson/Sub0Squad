@@ -1,0 +1,437 @@
+#include "sub0squad/runner.hpp"
+
+#include "runner_check.hpp"
+#include "sub0platform/file.hpp"
+#include "sub0platform/proc.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <format>
+#include <sstream>
+
+namespace sub0squad {
+
+namespace {
+
+namespace fs = std::filesystem;
+using std::chrono::milliseconds;
+
+constexpr std::string_view kGuard = "tests/helpers/net-guard.mjs";
+
+/// The `file:` URL of `path`: what `--import` takes on every system, with nothing NODE_OPTIONS would split at.
+[[nodiscard]] std::string fileUrl(const fs::path& path)
+{
+    const std::string text = fs::absolute(path).generic_string();
+    std::string url = text.starts_with('/') ? "file://" : "file:///";
+    for (const char c : text) {
+        if (std::isalnum(static_cast<unsigned char>(c)) || std::string_view{"-._~/:"}.contains(c)) url += c;
+        else url += std::format("%{:02X}", static_cast<unsigned>(static_cast<unsigned char>(c)));
+    }
+    return url;
+}
+
+/// What the browser helper reads: where its profile goes, and whether the page may reach other machines.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> browserEnv(const RunRequest& req, const fs::path& scratch)
+{
+    return {{"S0Q_SCRATCH", scratch.string()}, {"SUB0SQUAD_WEB_NETWORK", req.network ? "1" : "0"}};
+}
+
+/// Put the network guard in front of every node process of a test run. The guard is the kit's instrument, put back if the workspace lost it.
+[[nodiscard]] std::optional<Diagnostic> installGuard(const RunRequest& req, std::vector<std::pair<std::string, std::string>>& env)
+{
+    const fs::path guard = req.ws.root / kGuard;
+    std::error_code ec;
+    if (!fs::exists(guard, ec)) {
+        const KitFile* file = req.kit ? req.kit->file(kGuard) : nullptr;
+        if (!file || (fs::create_directories(guard.parent_path(), ec), !sub0platform::writeFile(guard, file->content))) {
+            Diagnostic d;
+            d.cls = FailureClass::harnessDefect;
+            d.file = kGuard;
+            d.message = "the network guard is not in the workspace and the kit cannot supply it";
+            return d;
+        }
+    }
+    std::string options = sub0platform::getEnvironment("NODE_OPTIONS").value_or("");
+    options += (options.empty() ? "" : " ") + std::string{"--import="} + fileUrl(guard);
+    env.emplace_back("NODE_OPTIONS", std::move(options));
+    return std::nullopt;
+}
+
+/// The lines of what node wrote that say what is wrong, at most `most`, node's own frames left out.
+[[nodiscard]] std::string shownLines(std::istream& in, int most)
+{
+    std::string line, shown;
+    int n = 0;
+    while (std::getline(in, line) && n < most) {
+        if (line.find("node:internal") != std::string::npos || line.empty()) continue;
+        shown += "  " + line.substr(0, 200) + "\n";
+        ++n;
+    }
+    return shown;
+}
+
+/// The finding of a `node --check` that failed: the SyntaxError line, at `line` of `file`.
+[[nodiscard]] Diagnostic syntaxFinding(const std::string& file, int line, const std::string& output)
+{
+    Diagnostic d;
+    d.cls = FailureClass::compileError;
+    d.file = file;
+    d.line = line;
+    std::istringstream in(output);
+    for (std::string text; std::getline(in, text) && d.message.empty();)
+        if (text.find("Error") != std::string::npos && text.find(": ") != std::string::npos) d.message = text.substr(0, 300);
+    if (d.message.empty()) d.message = "the file does not parse";
+    return d;
+}
+
+/// The line node names first: "<file>:<line>".
+[[nodiscard]] int lineNamed(const std::string& output)
+{
+    const std::string first = output.substr(0, output.find('\n'));
+    const std::size_t colon = first.rfind(':');
+    return colon == std::string::npos ? 0 : std::atoi(first.c_str() + colon + 1);
+}
+
+/// Does each inline script of the page `rel` parse? A gate that only reads the page as text passed an index page no browser could run.
+void checkPage(const RunRequest& req, const std::string& rel, std::vector<CheckFault>& faults)
+{
+    const std::string html = sub0platform::readFileText(req.ws.root / rel);
+    if (html.empty()) return;
+    std::string low = html;
+    for (auto& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const ScratchDir scratch{req.ws};
+    const fs::path dir = scratch.path() / "page-script";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    // Its own package.json: a script is checked as the page runs it, not as the workspace's `"type": "module"` would have it.
+    (void)sub0platform::writeFile(dir / "package.json", "{}\n");
+    int number = 0;
+    for (std::size_t at = low.find("<script"); at != std::string::npos; at = low.find("<script", at + 1)) {
+        const std::size_t tagEnd = low.find('>', at);
+        if (tagEnd == std::string::npos) break;
+        const std::string tag = low.substr(at, tagEnd - at);
+        const std::size_t close = low.find("</script", tagEnd);
+        if (close == std::string::npos) break;
+        ++number;
+        const bool module = tag.find("module") != std::string::npos;
+        if (tag.find(" src") != std::string::npos) continue;                                   // loaded from a file: that file is checked on its own
+        if (tag.find("type") != std::string::npos && !module && tag.find("javascript") == std::string::npos) continue;   // a template or data block
+        const std::string body = html.substr(tagEnd + 1, close - tagEnd - 1);
+        const int firstLine = 1 + static_cast<int>(std::count(html.begin(), html.begin() + static_cast<std::ptrdiff_t>(tagEnd + 1), '\n'));   // the page's line the script starts on
+        const fs::path file = dir / ("script-" + std::to_string(number) + (module ? ".mjs" : ".js"));
+        (void)sub0platform::writeFile(file, body);
+        const ProcResult c = runTree(std::vector<std::string>{programFor("node", "node"), "--check", file.string()}, dir, within(req, req.perCheck));
+        if (c.exitCode == 0) continue;
+        CheckFault fault;
+        fault.file = rel;
+        fault.script = number;
+        fault.output = c.output;
+        const int scriptLine = lineNamed(c.output);
+        std::istringstream in(c.output);
+        std::string first;
+        std::getline(in, first);
+        fault.excerpt = shownLines(in, 4);
+        const auto unsaid = unsaidFinding(c, "node", rel);
+        fault.findings = {unsaid ? *unsaid : syntaxFinding(rel, scriptLine > 0 ? firstLine + scriptLine - 1 : 0, c.output)};
+        faults.push_back(std::move(fault));
+    }
+}
+
+// ---- delivery scripts ---------------------------------------------------------------------------------------------------------------
+
+// What THIS page loads, not a fixed list: the page is not the kit's stub, every local file it (and each module it imports) names is served and is not
+// a stub, and the tests are not served. Script and style bodies and comments are cut first, so markup written inside them is not taken for a reference.
+constexpr const char* kServeCheck = R"JS(import { startServer } from './serve.mjs';
+const s = await startServer(0);
+const base = 'http://127.0.0.1:' + s.address().port + '/';
+const bad = [];
+const page = await fetch(base);
+const html = page.status === 200 ? await page.text() : '';
+if (page.status !== 200) bad.push('/ -> ' + page.status);
+else if (html.trim() === '<!doctype html><title>stub</title>') bad.push('index.html is still the harness stub: no item wrote the page');
+const queue = [];
+const add = (ref, from) => {
+  if (!ref || /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref)) return;
+  queue.push([new URL(ref, from).href, ref]);
+};
+const imports = (code, from) => {
+  for (const m of code.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"](\.{0,2}\/[^'"]+)['"]/gm)) add(m[1], from);
+};
+const markup = html.replace(/<!--[\s\S]*?-->/g, '').replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi, (all, open, tag, body, close) => {
+  if (tag.toLowerCase() === 'script') imports(body, base);
+  return open + close;
+});
+for (const m of markup.matchAll(/<(script|img|source|audio|video|iframe|link)\b[^>]*?\s(src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) {
+  if ((m[1].toLowerCase() === 'link') === (m[2].toLowerCase() === 'href')) add(m[3] ?? m[4] ?? m[5], base);
+}
+const seen = new Set();
+while (queue.length) {
+  const [url, ref] = queue.shift();
+  if (seen.has(url)) continue;
+  seen.add(url);
+  const r = await fetch(url);
+  if (r.status !== 200) { bad.push('the page loads ' + ref + ' -> ' + r.status); continue; }
+  const body = await r.text();
+  if (body.startsWith('// harness stub:')) bad.push('the page loads ' + ref + ', which is still the harness stub');
+  else if (/\.m?js$/.test(new URL(url).pathname)) imports(body, url);
+}
+for (const test of process.argv.slice(1)) {
+  if ((await fetch(base + test)).status !== 404) bad.push('tests are served: ' + test);
+}
+s.close();
+if (bad.length) { console.log(bad.join('; ')); process.exit(1); }
+console.log('served ok');
+)JS";
+
+// One file that opens from disk: a browser refuses a module loaded from file://, so the page and what it loads are assembled into standalone.html.
+// Modules become data: URLs behind an import map (only their relative specifiers are rewritten, so their meaning is unchanged), classic scripts and
+// style sheets are inlined. A local reference that cannot be carried along fails the delivery; exit 2: the page reads local files and must be served.
+constexpr const char* kAssemble = R"JS(import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { posix } from 'node:path';
+const isLocal = (r) => !!r && !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(r);
+const resolve = (ref, from) => { const p = ref.split(/[?#]/)[0]; return posix.normalize(p.startsWith('/') ? p.slice(1) : posix.join(posix.dirname(from), p)); };
+const exists = (f) => !f.startsWith('..') && existsSync(f) && statSync(f).isFile();
+const map = {};
+const bad = [];
+// What no assembly can carry: a page opened from disk may not read a local file from script. Such a page is still a good served page.
+const served = [];
+const reads = (code, from) => { for (const m of code.matchAll(/\b(fetch|new\s+(?:Shared)?Worker)\s*\(\s*(['"])([^'"\n]+)\2/g)) if (isLocal(m[3])) served.push(from + ' reads the local file ' + m[3] + ' from script'); };
+const missing = (code, from) => { for (const m of code.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"](\.{0,2}\/[^'"]+)['"]/gm)) if (!exists(resolve(m[1], from))) bad.push(from + ' imports ' + m[1] + ', which no file provides'); };
+const rewrite = (code, from) => (reads(code, from), missing(code, from), code).replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\2/g, (all, lead, q, ref) => {
+  const f = resolve(ref, from);
+  if (!exists(f)) return all;
+  load(f);
+  return lead + q + 's0q/' + f + q;
+});
+function load(f) {
+  const name = 's0q/' + f;
+  if (name in map) return;
+  map[name] = '';
+  map[name] = 'data:text/javascript;base64,' + Buffer.from(rewrite(readFileSync(f, 'utf8'), f)).toString('base64');
+}
+const attr = (tag, name) => { const m = tag.match(new RegExp('\\s' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i')); return m ? (m[1] ?? m[2] ?? m[3]) : null; };
+let html = readFileSync('index.html', 'utf8');
+html = html.replace(/<link\b[^>]*>/gi, (tag) => {
+  const href = attr(tag, 'href');
+  if (!/stylesheet/i.test(attr(tag, 'rel') ?? '') || !isLocal(href)) return tag;
+  const f = resolve(href, 'index.html');
+  if (!exists(f)) return tag;
+  return '<style>\n' + readFileSync(f, 'utf8').replace(/<\/style/gi, '<\\/style') + '\n</style>';
+});
+html = html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (all, open, body, close) => {
+  const module = /^module$/i.test(attr(open, 'type') ?? '');
+  const src = attr(open, 'src');
+  if (src !== null) {
+    if (!isLocal(src)) return all;
+    const f = resolve(src, 'index.html');
+    if (!exists(f)) return all;
+    if (module) { load(f); return '<script type="module">import "s0q/' + f + '";' + close; }
+    reads(readFileSync(f, 'utf8'), f);
+    // An inline script ignores defer and async, so one that has either keeps its src, as a data: URL.
+    if (/\s(defer|async)(\s|=|>|\/)/i.test(open)) return open.replace(/(\ssrc\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/i, (a, lead) => lead + '"data:text/javascript;base64,' + readFileSync(f).toString('base64') + '"') + close;
+    return '<script>\n' + readFileSync(f, 'utf8').replace(/<\/script/gi, '<\\/script') + '\n' + close;
+  }
+  if (module) return open + rewrite(body, 'index.html') + close;
+  reads(body, 'index.html');
+  return all;
+});
+if (Object.keys(map).length) {
+  const tag = '<script type="importmap">' + JSON.stringify({ imports: map }) + '</script>\n';
+  const at = html.search(/<script\b/i);
+  html = html.slice(0, at) + tag + html.slice(at);
+}
+if (bad.length) { console.log(bad.join('; ')); process.exit(1); }
+if (served.length) { console.log(served.join('; ')); process.exit(2); }
+writeFileSync('standalone.html', html);
+console.log('assembled ' + Object.keys(map).length + ' module(s)');
+)JS";
+
+// Drives the built page in headless Chrome and says what was seen. Report only: it never fails the delivery. It judges generically (errors, buttons,
+// whether a 2d canvas ever changes), not what the request asked.
+constexpr const char* kDrive = R"JS(import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { findChrome, openPage } from './tests/helpers/browser.mjs';
+const notChecked = (why) => { console.log('drive: not checked: ' + why); process.exit(0); };
+if (!existsSync('standalone.html')) notChecked('there is no one-file page');
+if (!findChrome()) notChecked('no Chrome was found (SUB0SQUAD_CHROME names one)');
+setTimeout(() => notChecked('it did not finish in 40 s'), 40000).unref();
+const page = await openPage({ url: pathToFileURL(resolve('standalone.html')).href });
+page.dialogAnswer = { accept: false };
+await new Promise((r) => setTimeout(r, 1000));
+const canvases = await page.eval(() => [...document.querySelectorAll('canvas')].map((c, i) => { c.dataset.sub0 = i; const b = c.getBoundingClientRect(); return b.width > 0 && b.height > 0; }));
+const look = (i) => page.pixels('[data-sub0="' + i + '"]').then((p) => p.data, () => null);
+const before = [];
+for (let i = 0; i < canvases.length; i++) before.push(canvases[i] ? await look(i) : null);
+const changed = before.map(() => false);
+const compare = async () => { for (let i = 0; i < before.length; i++) if (before[i] && !changed[i]) { const now = await look(i); if (now && !now.equals(before[i])) changed[i] = true; } };
+await compare();
+for (const key of ['ArrowUp', 'ArrowRight', ' ', 'w', 'd']) { await page.keyDown(key); await compare(); await page.keyUp(key); }
+const buttons = await page.eval(() => document.querySelectorAll('button').length);
+for (let i = 0; i < Math.min(buttons, 20); i++) await page.eval((n) => document.querySelectorAll('button')[n]?.click(), i);
+await page.screenshot('drive.png');
+const lines = ['drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + Math.min(buttons, 20)];
+before.forEach((b, i) => lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed')));
+for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
+console.log(lines.join('\n'));
+await page.close();
+process.exit(0);
+)JS";
+
+[[nodiscard]] Diagnostic problem(const std::string& message)
+{
+    Diagnostic d;
+    d.cls = FailureClass::testFailure;
+    d.message = message;
+    return d;
+}
+
+class NodeRunner final : public IRunner
+{
+public:
+    [[nodiscard]] std::string_view id() const override { return "node-test"; }
+
+    [[nodiscard]] std::span<const std::string_view> tools() const override
+    {
+        static constexpr std::string_view kTools[] = {"node"};
+        return kTools;
+    }
+
+    [[nodiscard]] std::vector<CheckFault> check(const RunRequest& req, std::span<const std::string> files, bool) const override
+    {
+        std::vector<CheckFault> faults;
+        for (const std::string& rel : files) {
+            const std::string ext = fs::path(rel).extension().string();
+            if (ext == ".html" || ext == ".htm") { checkPage(req, rel, faults); continue; }
+            if (ext != ".js" && ext != ".mjs") continue;
+            const ProcResult c = runTree(std::vector<std::string>{programFor("node", "node"), "--check", (req.ws.root / rel).string()}, req.ws.root,
+                                         within(req, req.perCheck));
+            if (c.exitCode == 0) continue;
+            CheckFault fault;
+            fault.file = rel;
+            fault.output = c.output;
+            std::istringstream in(c.output);
+            fault.excerpt = shownLines(in, 6);
+            const auto unsaid = unsaidFinding(c, "node", rel);
+            fault.findings = {unsaid ? *unsaid : syntaxFinding(rel, lineNamed(c.output), c.output)};
+            faults.push_back(std::move(fault));
+        }
+        return faults;
+    }
+
+    [[nodiscard]] Execution execute(const RunRequest& req) const override
+    {
+        Execution done;
+        const ScratchDir scratch{req.ws};
+        auto env = browserEnv(req, scratch.path());
+        if (!req.network)
+            if (auto missing = installGuard(req, env)) {
+                done.infra = std::move(missing);
+                return done;
+            }
+        done.programs.push_back(testRun(req, env));
+        if (done.programs.back().proc.exitCode == 127)
+            if (const auto node = hostTool("node"); !node) done.infra = node.error();
+        return done;
+    }
+
+    [[nodiscard]] Delivery deliver(const RunRequest& req) const override
+    {
+        Delivery d;
+        {
+            const ScratchDir scratch{req.ws};
+            if (!checkProject(req, scratch.path(), d)) return d;
+        }   // the scratch directory is gone before the project's files are counted
+        d.ok = true;
+        describe(req, d);
+        return d;
+    }
+
+private:
+    /// The test files by name: node 22 and later no longer take a directory.
+    [[nodiscard]] static Program testRun(const RunRequest& req, std::span<const std::pair<std::string, std::string>> env)
+    {
+        std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap",
+                                         std::format("--test-timeout={}", req.perTest.count())};
+        argv.insert(argv.end(), req.tests.begin(), req.tests.end());
+        Program p;
+        p.name = "tests";
+        if (req.tests.size() == 1) p.file = req.tests.front();
+        p.proc = runTree(argv, req.ws.root, within(req, req.perStep), env);
+        return p;
+    }
+
+    /// Run one delivery script in the project and record it.
+    static const ProcResult& script(const RunRequest& req, const fs::path& scratch, Delivery& d, const std::string& name, const char* source,
+                                    milliseconds limit, bool withTests)
+    {
+        std::vector<std::string> argv = {programFor("node", "node"), "--input-type=module", "-e", source};
+        if (withTests) argv.insert(argv.end(), req.tests.begin(), req.tests.end());
+        Program p;
+        p.name = name;
+        p.proc = runTree(argv, req.ws.root, within(req, limit), browserEnv(req, scratch));
+        d.programs.push_back(std::move(p));
+        return d.programs.back().proc;
+    }
+
+    /// Every test, then the served page, then the one-file page, then (asked) the drive. False at the first failure.
+    [[nodiscard]] static bool checkProject(const RunRequest& req, const fs::path& scratch, Delivery& d)
+    {
+        const auto phase = [&](std::string_view name) { if (req.onPhase) req.onPhase(name); };
+        const auto stop = [&](std::string step, const std::string& message) {
+            d.failed = std::move(step);
+            d.problems.push_back(problem(message));
+            return false;
+        };
+        phase("test");
+        auto env = browserEnv(req, scratch);
+        if (!req.network)
+            if (auto missing = installGuard(req, env)) return stop("tests", missing->message);
+        d.programs.push_back(testRun(req, env));
+        const ProcResult& t = d.programs.back().proc;
+        const RunReport report = parseTap(t.output, fs::absolute(req.ws.root).generic_string());
+        d.passed = passedInSummary(t.output);
+        if (t.exitCode != 0 || report.leafFailed() != 0 || !report.complete || report.leafCount() + d.passed == 0)
+            return stop("tests", "the whole suite does not pass");
+
+        phase("serve");
+        const ProcResult& s = script(req, scratch, d, "serve", kServeCheck, req.perCheck, true);
+        if (s.exitCode != 0) return stop("serve", "serve check: " + s.output.substr(0, 500));
+        const ProcResult oneFile = script(req, scratch, d, "assemble", kAssemble, req.perCheck, false);
+        const bool servedOnly = oneFile.exitCode == 2;
+        if (servedOnly) d.warning = "no single file, the page must be served: " + oneFile.output.substr(0, 500);
+        else if (oneFile.exitCode != 0) return stop("assemble", "the page cannot open from disk as one file: " + oneFile.output.substr(0, 500));
+        if (req.drive) {
+            const ProcResult& driven = script(req, scratch, d, "drive", kDrive, req.perCheck * 3 / 2, false);
+            d.driven = driven.exitCode == 0 ? driven.output : "drive: not checked: the check itself failed\n" + driven.output.substr(0, 500);
+        }
+        return true;
+    }
+
+    /// The page, the report and the source tree (the web kit decides by rule what was delivered).
+    static void describe(const RunRequest& req, Delivery& d)
+    {
+        const bool servedOnly = !d.warning.empty();
+        std::size_t files = 0;
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(req.ws.root, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec)) ++files;
+        d.verification = std::to_string(d.passed) + " tests passed over the merged project; the page and its modules were fetched from the static server.";
+        d.runIt = servedOnly ? "This page reads local files from script, so it cannot open from disk as one file. Serve it:"
+                             : "Open `project/standalone.html` in a browser (one file, no server), or serve the sources:";
+        d.runIt += "\n\n```sh\ncd project\nnode --test tests/*.test.mjs\nnode serve.mjs 8080   # then open http://127.0.0.1:8080\n```";
+        d.items = {
+            {"page", "web-page", "The page", servedOnly ? "project/index.html" : "project/standalone.html", servedOnly ? "site" : "file",
+             "cd project && node serve.mjs 8080"},
+            {"report", "report", "Final report", "report.md", "file", {}},
+            {"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", "project/", "tree", {}},
+        };
+    }
+};
+
+}  // namespace
+
+std::unique_ptr<IRunner> makeNodeRunner() { return std::make_unique<NodeRunner>(); }
+
+}  // namespace sub0squad

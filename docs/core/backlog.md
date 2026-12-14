@@ -42,6 +42,9 @@ These packages are called **kits**, and nest: each plan node names its own kit a
 
 **Windows (owner, 2026-12-14):** development here is Linux only; the kit core is set up and verified on a native Windows machine in its own session: [brief](../sessions/windows-verification.md).
 
+**Old C++ integrator passes a crashing app (found in kit core step 4):** it fails an exit code of 128 or more, so an app ended by a signal
+(exit -1) passes. The `ctest` runner's delivery refuses it; the old path goes in [kit core](../architecture/kit-core.md) step 5 to 9.
+
 **Teardown gaps (kit core step 3):** a child that starts its own session and outlives a normally exiting program is only caught by the job shim, and Ctrl+C no longer reaches the programs a run started. Both need support in Sub0Platform.
 
 **Interaction and image capture (owner, 2026-12-14; after the kit core):** the browser helper can already click, type and take screenshots from inside a test. Still to design:

@@ -176,6 +176,11 @@ sub0squad_add_test(test_kit harnesses)
 target_compile_definitions(test_kit PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 sub0squad_add_test(test_judge domain)
 target_compile_definitions(test_judge PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+# The three runners on tiny workspaces made from the built-in kits: they start node, the C++ toolchain and python3.
+foreach(t test_runner_node test_runner_ctest test_runner_unittest)
+  sub0squad_add_test(${t} harnesses)
+  set_tests_properties(${t} PROPERTIES TIMEOUT 600)
+endforeach()
 # runTree, Deadline and hostTool. The process trees it ends are made by a program of its own: a test never runs itself (status.md section 6).
 add_executable(kit_process_child tests/kit_process_child.cpp)
 target_compile_options(kit_process_child PRIVATE ${SUB0SQUAD_STRICT})

@@ -10,12 +10,16 @@
 #include "sub0squad/harness.hpp"
 #include "sub0squad/kit_process.hpp"
 #include "sub0squad/mends.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0platform/proc.hpp"
 
 #include <print>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
+#include <format>
 #include <cstdlib>
 #include <fstream>
 #include <regex>
@@ -144,6 +148,64 @@ Cmd run(const std::vector<std::string>& argv, const fs::path& cwd, int timeoutSe
     return {r.exitCode, r.timedOut, std::move(r.output)};
 }
 
+
+const IRunner& runnerOf(std::string_view kit)
+{
+    registerBuiltinRunners();
+    const IRunner* runner = findRunner(builtinKit(kit).runner);
+    if (!runner) throw std::runtime_error("no runner is called '" + builtinKit(kit).runner + "'");
+    return *runner;
+}
+
+RunRequest requestFor(std::string_view kit, const fs::path& ws)
+{
+    RunRequest req;
+    req.kit = &builtinKit(kit);
+    req.ws.root = ws;
+    req.network = sub0platform::getEnvironment("SUB0SQUAD_WEB_NETWORK").value_or("") == "1";
+    return req;
+}
+
+std::vector<std::string> filesUnder(const fs::path& dir)
+{
+    std::vector<std::string> files;
+    for (const auto& e : fs::recursive_directory_iterator(dir))
+        if (e.is_regular_file()) files.push_back(fs::relative(e.path(), dir).generic_string());
+    return files;
+}
+
+CheckDirectory::CheckDirectory()
+{
+    const std::string run = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
+    const fs::path base = fs::absolute((run.empty() ? RuntimePaths::fromEnvironment().stateDir : fs::path{run}) / "scratch");
+    std::error_code ec;
+    for (fs::path p = base; !p.empty() && !fs::exists(p, ec); p = p.parent_path()) parents_.push_back(p);
+    fs::create_directories(base, ec);
+    static std::atomic<unsigned> made{0};
+    path_ = base / std::format("check-{}-{}", sub0platform::currentProcess(), ++made);
+    fs::remove_all(path_, ec);   // a killed process of the same id may have left one
+    fs::create_directories(path_, ec);
+}
+
+CheckDirectory::~CheckDirectory()
+{
+    (void)sub0platform::removeTree(path_);
+    std::error_code ec;
+    for (const fs::path& p : parents_) fs::remove(p, ec);   // only while empty
+}
+
+std::string deliverablesJson(const std::string& summary, const std::vector<DeliverableEntry>& items)
+{
+    json::Writer w;
+    w.beginObject().kv("schema", "deliverables-1").kv("summary", summary).key("items").beginArray();
+    for (const auto& i : items) {
+        w.beginObject().kv("id", i.id).kv("kind", i.kind).kv("title", i.title).kv("path", i.path).kv("open", i.open);
+        if (!i.run.empty()) w.kv("run", i.run);
+        w.endObject();
+    }
+    w.endArray().endObject();
+    return w.take();
+}
 
 namespace {
 

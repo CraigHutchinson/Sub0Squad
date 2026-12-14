@@ -5,7 +5,7 @@ set(SUB0SQUAD_LAYER_NAMES kernel runtime domain harnesses agents orchestration p
 set(LAYER0 build_id paths frame journal job_spec job_store progress event_channel host_guard harness)
 set(LAYER1 shim supervisor status mock_worker)
 set(LAYER2 attempt_failure failure_class clarify stance engine engine_ladder engine_health plan design shared_page division policy predicate mends contract scenario_compare process plan_lint plan_checks ledger workflow workflow_status orchestration_layer event_log run_store run_document coverage overseer briefing recall triage edits outline canvas doc_layers throughput qa registry_files kit test_report verdict)
-set(LAYER3 harness_registry harness_common harness_web harness_cpp harness_py fixtures kit_process sandbox)
+set(LAYER3 harness_registry harness_common harness_web harness_cpp harness_py fixtures kit_process runner runner_node runner_ctest runner_unittest sandbox)
 set(LAYER4 llm_agent agent_card canvas_agent fork architect planner designer optimizer replay scenario blocks worker_contract cli_backend)
 set(LAYER5 daemon daemon_impl daemon_jobs daemon_workflow daemon_governance daemon_mock_controls)
 set(LAYER6 portal portal_impl portal_sampler portal_files portal_page portal_provider portal_work client cli cli_impl cli_jobs cli_project cli_tools cmd_process cmd_archive first_use wizard sub0squad)

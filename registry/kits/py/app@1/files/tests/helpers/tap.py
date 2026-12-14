@@ -1,7 +1,9 @@
-# Runs one unittest file and prints a TAP report (the same shape the other harnesses print).
+# Runs one unittest file and prints a TAP report (the same shape the other harnesses print). `--timeout SECONDS` before the file limits each test.
 import importlib.util
 import os
+import signal
 import sys
+import threading
 import traceback
 import unittest
 import unittest.util
@@ -10,10 +12,49 @@ import unittest.util
 unittest.util._MAX_LENGTH = 600
 
 
+class TestTimeout(BaseException):  # not an Exception: a test's own `except Exception` cannot swallow it
+    pass
+
+
 class TapResult(unittest.TestResult):
-    def __init__(self, path):
+    def __init__(self, path, timeout=0):
         super().__init__()
         self.path, self.n, self.passed, self.failed = path, 0, 0, 0
+        self.timeout, self.watch = timeout, None
+        if timeout and hasattr(signal, "SIGALRM"):
+            signal.signal(signal.SIGALRM, self._alarm)
+
+    def _late(self):
+        return "test timed out after %d ms" % (self.timeout * 1000)
+
+    def _alarm(self, *_):
+        raise TestTimeout(self._late())
+
+    # Without SIGALRM a stuck test cannot be interrupted: report it, and end the run there.
+    def _stuck(self, test):
+        self.n += 1
+        self.failed += 1
+        print("not ok %d - %s\n  ---\n  error: TestTimeout: %s\n  ..." % (self.n, self._name(test), self._late()))
+        print("1..%d\n# tests %d\n# pass %d\n# fail %d" % (self.n, self.n, self.passed, self.failed), flush=True)
+        os._exit(1)
+
+    def startTest(self, test):
+        super().startTest(test)
+        if not self.timeout:
+            return
+        if hasattr(signal, "SIGALRM"):
+            signal.setitimer(signal.ITIMER_REAL, self.timeout)
+        else:
+            self.watch = threading.Timer(self.timeout, self._stuck, (test,))
+            self.watch.daemon = True
+            self.watch.start()
+
+    def stopTest(self, test):
+        if self.timeout and hasattr(signal, "SIGALRM"):
+            signal.setitimer(signal.ITIMER_REAL, 0)
+        elif self.watch:
+            self.watch.cancel()
+        super().stopTest(test)
 
     def _name(self, test):
         return ".".join(test.id().split(".")[-2:])
@@ -47,7 +88,7 @@ class TapResult(unittest.TestResult):
         self._bad(test, err)
 
 
-def main(path):
+def main(path, timeout=0):
     root = os.getcwd()
     sys.path[:0] = [root, os.path.join(root, "tests")]
     spec = importlib.util.spec_from_file_location(os.path.basename(path)[:-3], path)
@@ -59,11 +100,15 @@ def main(path):
         return 1
     suite = unittest.defaultTestLoader.loadTestsFromModule(module)
     print("TAP version 13")
-    result = TapResult(path)
+    result = TapResult(path, timeout)
     suite.run(result)
     print("1..%d\n# tests %d\n# pass %d\n# fail %d" % (result.n, result.n, result.passed, result.failed))
     return 0 if result.failed == 0 and result.n > 0 else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    args = sys.argv[1:]
+    limit = 0.0
+    if args[0] == "--timeout":
+        limit, args = float(args[1]), args[2:]
+    sys.exit(main(args[0], limit))

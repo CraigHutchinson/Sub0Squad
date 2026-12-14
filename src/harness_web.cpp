@@ -2,7 +2,6 @@
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/qa.hpp"
 
-#include "json_util.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
@@ -32,44 +31,33 @@ constexpr std::string_view kKit = "web/app@1";
 
 std::string webFailureExcerpt(const std::string& tapOutput) { return parseTap(tapOutput).excerpt; }
 
+namespace {
+
+/// The syntax faults of a check as a worker has always read them.
+std::string syntaxText(const std::vector<CheckFault>& faults)
+{
+    std::string text;
+    for (const CheckFault& f : faults) {
+        text += "syntax error in " + f.file;
+        if (f.script > 0) {
+            const int line = f.findings.front().line;
+            text += ", script " + std::to_string(f.script) + (line > 0 ? ", line " + std::to_string(line) : std::string{});
+        }
+        text += ":\n" + f.excerpt;
+    }
+    return text;
+}
+
+}  // namespace
+
 std::string pageScriptSyntax(const fs::path& root, const std::string& rel)
 {
-    const std::string html = slurp(root / rel);
-    if (html.empty()) return {};
-    const auto lower = [](std::string s) { for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
-    const std::string low = lower(html);
-    std::error_code ec;
-    const fs::path scratch = fs::temp_directory_path(ec) / ("s0q-page-script-" + std::to_string(sub0platform::currentProcess()));
-    fs::create_directories(scratch, ec);
-    std::string problems;
-    int number = 0;
-    for (std::size_t at = low.find("<script"); at != std::string::npos; at = low.find("<script", at + 1)) {
-        const std::size_t tagEnd = low.find('>', at);
-        if (tagEnd == std::string::npos) break;
-        const std::string tag = low.substr(at, tagEnd - at);
-        const std::size_t close = low.find("</script", tagEnd);
-        if (close == std::string::npos) break;
-        ++number;
-        const bool module = tag.find("module") != std::string::npos;
-        if (tag.find(" src") != std::string::npos) continue;                                   // loaded from a file: that file is checked on its own
-        if (tag.find("type") != std::string::npos && !module && tag.find("javascript") == std::string::npos) continue;   // a template or data block
-        const std::string body = html.substr(tagEnd + 1, close - tagEnd - 1);
-        const int firstLine = 1 + static_cast<int>(std::count(html.begin(), html.begin() + static_cast<std::ptrdiff_t>(tagEnd + 1), '\n'));   // the page's line the script starts on
-        const fs::path file = scratch / ("script-" + std::to_string(number) + (module ? ".mjs" : ".js"));
-        { std::ofstream o(file, std::ios::binary | std::ios::trunc); o << body; }
-        const Cmd c = run({"node", "--check", file.string()}, scratch, 15);
-        if (c.exitCode == 0) continue;
-        std::istringstream in(c.output);
-        std::string first, line, shown;
-        std::getline(in, first);                                                               // "<file>:<line>"
-        const std::size_t colon = first.rfind(':');
-        const int scriptLine = colon == std::string::npos ? 0 : std::atoi(first.c_str() + colon + 1);
-        int n = 0;
-        while (std::getline(in, line) && n < 4) { if (line.find("node:internal") != std::string::npos || line.empty()) continue; shown += "  " + line.substr(0, 200) + "\n"; ++n; }
-        problems += "syntax error in " + rel + ", script " + std::to_string(number) + (scriptLine > 0 ? ", line " + std::to_string(firstLine + scriptLine - 1) : std::string{}) + ":\n" + shown;
-    }
-    fs::remove_all(scratch, ec);
-    return problems;
+    if (!rel.ends_with(".html") && !rel.ends_with(".htm")) return {};
+    const CheckDirectory scratch;
+    RunRequest req = requestFor(kKit, root);
+    req.ws.scratch = scratch.path();
+    req.perCheck = std::chrono::seconds(15);
+    return syntaxText(runnerOf(kKit).check(req, std::vector<std::string>{rel}, false));
 }
 
 // ---- what the kit and its default fixture supply (nothing here names a project: a plan supplies the stubs of its own modules) ----------
@@ -99,28 +87,21 @@ std::string webPrecheck(const fs::path& out, const fs::path& ws)
 {
     // The cheapest check first: does every file the attempt wrote even parse? `node --check` names the file, the line and the token, where a test run only says
     // "1 test ran" (the first real failures were truncated and mixed-format files that no test could load).
-    std::string syntax;
-    for (auto& e : fs::recursive_directory_iterator(out)) {
-        const std::string ext = e.path().extension().string();
-        if (e.is_regular_file() && (ext == ".html" || ext == ".htm")) syntax += pageScriptSyntax(out, fs::relative(e.path(), out).generic_string());   // a page's inline scripts
-        if (!e.is_regular_file() || (ext != ".js" && ext != ".mjs")) continue;
-        const std::string rel = fs::relative(e.path(), out).generic_string();
-        const Cmd c = run({"node", "--check", (ws / rel).string()}, ws, 15);
-        if (c.exitCode == 0) continue;
-        std::istringstream in(c.output);
-        std::string line, shown;
-        int n = 0;
-        while (std::getline(in, line) && n < 6) { if (line.find("node:internal") != std::string::npos || line.empty()) continue; shown += "  " + line.substr(0, 200) + "\n"; ++n; }
-        syntax += "syntax error in " + rel + ":\n" + shown;
-    }
+    RunRequest req = requestFor(kKit, ws);
+    req.perCheck = std::chrono::seconds(15);
+    const std::string syntax = syntaxText(runnerOf(kKit).check(req, filesUnder(out), false));
     return syntax.empty() ? syntax : syntax + "The code does not parse, so no test could run. Fix the syntax first.";
 }
 
 std::string webBuildAndRun(const fs::path& ws, const std::vector<std::string>& tests, Tap& tap, bool& timedOut)
 {
-    std::vector<std::string> cmd = {"node", "--test", "--test-reporter=tap"};
-    for (const auto& t : tests) cmd.push_back(t);
-    const Cmd r = run(cmd, ws, 100);   // under the gate job's own limit (process-1 leaf.wallSeconds.gate, 120 s), so a timeout is still reported
+    RunRequest req = requestFor(kKit, ws);
+    req.tests = tests;
+    req.deadline = Deadline{std::chrono::seconds(100)};   // under the gate job's own limit (process-1 leaf.wallSeconds.gate, 120 s), so a timeout is still reported
+    req.perTest = perTestLimit(req.deadline);
+    const Execution done = runnerOf(kKit).execute(req);
+    if (done.programs.empty()) return "the test runner produced no result:\n" + (done.infra ? done.infra->message : std::string{});
+    const ProcResult& r = done.programs.front().proc;
     timedOut = r.timedOut;
     tap = parseTap(r.output);
     if (r.timedOut) return {};
@@ -190,17 +171,16 @@ std::string checkWebPlanScaffold(const std::string& planJson)
         }
     }
     if (!missing.empty() || plan->scaffold.empty()) return missing;
-    std::error_code ec;
-    const fs::path ws = fs::temp_directory_path(ec) / ("s0q-web-scaffold-" + std::to_string(sub0platform::currentProcess()) + "-" + std::to_string(reinterpret_cast<std::uintptr_t>(&planJson)));
-    fs::remove_all(ws, ec);
+    const CheckDirectory scratch;
+    const fs::path ws = scratch.path() / "ws";
     writeScaffold(*plan, webScaffold(), ws);
+    std::vector<std::string> stubs;
+    for (const auto& f : plan->scaffold)
+        if (f.path.ends_with(".js") || f.path.ends_with(".mjs")) stubs.push_back(f.path);
+    RunRequest req = requestFor(kKit, ws);
+    req.perCheck = std::chrono::seconds(15);
     std::string broken;
-    for (const auto& f : plan->scaffold) {
-        if (!f.path.ends_with(".js") && !f.path.ends_with(".mjs")) continue;
-        const Cmd c = run({"node", "--check", (ws / f.path).string()}, ws, 15);
-        if (c.exitCode != 0) broken += "the stub '" + f.path + "' does not parse:\n" + c.output.substr(0, 400) + "\n";
-    }
-    fs::remove_all(ws, ec);
+    for (const CheckFault& f : runnerOf(kKit).check(req, stubs, false)) broken += "the stub '" + f.file + "' does not parse:\n" + f.output.substr(0, 400) + "\n";
     return broken;
 }
 
@@ -224,184 +204,42 @@ int runHarnessIntegrate(const std::vector<std::string>& args)
         if (!fs::exists(acc)) { std::printf("INTEGRATION FAIL: item '%s' has no accepted output\n", it.id.c_str()); return 1; }
         copyTree(acc, project);
     }
-    events::progress(1, 3, "test");
-    // The test files by name: node 22 and later no longer take a directory (`node --test tests/` looks for a module named `tests`).
-    std::vector<std::string> suite = {"node", "--test", "--test-reporter=tap"};
-    std::vector<std::string> testFiles;
-    for (const auto& e : fs::directory_iterator(project / "tests", ec))
-        if (e.is_regular_file() && e.path().filename().string().ends_with(".test.mjs")) testFiles.push_back("tests/" + e.path().filename().string());
-    std::sort(testFiles.begin(), testFiles.end());
-    suite.insert(suite.end(), testFiles.begin(), testFiles.end());
-    const Cmd t = run(suite, project, 240);   // under the integrator job's 300 s
-    const Tap tap = parseTap(t.output);
-    if (t.exitCode != 0 || tap.fail != 0 || tap.tests < 1) { std::printf("INTEGRATION FAIL: the whole suite: %d of %d failed\n%s\n", tap.fail, tap.tests, tap.excerpt.c_str()); return 1; }
-    events::progress(2, 3, "serve");
-    // What THIS page loads, not a fixed list: the page is not the harness's stub, every local file it (and each module it imports) names is served and is not
-    // a stub, and the tests are not served. Script and style bodies and comments are cut first, so markup written inside them is not taken for a reference.
-    const char* script = R"JS(import { startServer } from './serve.mjs';
-const s = await startServer(0);
-const base = 'http://127.0.0.1:' + s.address().port + '/';
-const bad = [];
-const page = await fetch(base);
-const html = page.status === 200 ? await page.text() : '';
-if (page.status !== 200) bad.push('/ -> ' + page.status);
-else if (html.trim() === '<!doctype html><title>stub</title>') bad.push('index.html is still the harness stub: no item wrote the page');
-const queue = [];
-const add = (ref, from) => {
-  if (!ref || /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref)) return;
-  queue.push([new URL(ref, from).href, ref]);
-};
-const imports = (code, from) => {
-  for (const m of code.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"](\.{0,2}\/[^'"]+)['"]/gm)) add(m[1], from);
-};
-const markup = html.replace(/<!--[\s\S]*?-->/g, '').replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi, (all, open, tag, body, close) => {
-  if (tag.toLowerCase() === 'script') imports(body, base);
-  return open + close;
-});
-for (const m of markup.matchAll(/<(script|img|source|audio|video|iframe|link)\b[^>]*?\s(src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) {
-  if ((m[1].toLowerCase() === 'link') === (m[2].toLowerCase() === 'href')) add(m[3] ?? m[4] ?? m[5], base);
-}
-const seen = new Set();
-while (queue.length) {
-  const [url, ref] = queue.shift();
-  if (seen.has(url)) continue;
-  seen.add(url);
-  const r = await fetch(url);
-  if (r.status !== 200) { bad.push('the page loads ' + ref + ' -> ' + r.status); continue; }
-  const body = await r.text();
-  if (body.startsWith('// harness stub:')) bad.push('the page loads ' + ref + ', which is still the harness stub');
-  else if (/\.m?js$/.test(new URL(url).pathname)) imports(body, url);
-}
-for (const test of process.argv.slice(1)) {
-  if ((await fetch(base + test)).status !== 404) bad.push('tests are served: ' + test);
-}
-s.close();
-if (bad.length) { console.log(bad.join('; ')); process.exit(1); }
-console.log('served ok');
-)JS";
-    std::vector<std::string> serve = {"node", "--input-type=module", "-e", script};
-    serve.insert(serve.end(), testFiles.begin(), testFiles.end());
-    const Cmd s = run(serve, project, 30);
-    if (s.exitCode != 0) { std::printf("INTEGRATION FAIL: serve check: %s\n", s.output.substr(0, 500).c_str()); return 1; }
-    // One file that opens from disk: a browser refuses a module loaded from file://, so the page and what it loads are assembled into standalone.html.
-    // Modules become data: URLs behind an import map (only their relative specifiers are rewritten, so their meaning is unchanged), classic scripts and
-    // style sheets are inlined. A local reference that cannot be carried along fails the integration.
-    const char* assemble = R"JS(import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
-import { posix } from 'node:path';
-const isLocal = (r) => !!r && !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(r);
-const resolve = (ref, from) => { const p = ref.split(/[?#]/)[0]; return posix.normalize(p.startsWith('/') ? p.slice(1) : posix.join(posix.dirname(from), p)); };
-const exists = (f) => !f.startsWith('..') && existsSync(f) && statSync(f).isFile();
-const map = {};
-const bad = [];
-// What no assembly can carry: a page opened from disk may not read a local file from script. Such a page is still a good served page.
-const served = [];
-const reads = (code, from) => { for (const m of code.matchAll(/\b(fetch|new\s+(?:Shared)?Worker)\s*\(\s*(['"])([^'"\n]+)\2/g)) if (isLocal(m[3])) served.push(from + ' reads the local file ' + m[3] + ' from script'); };
-const missing = (code, from) => { for (const m of code.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"](\.{0,2}\/[^'"]+)['"]/gm)) if (!exists(resolve(m[1], from))) bad.push(from + ' imports ' + m[1] + ', which no file provides'); };
-const rewrite = (code, from) => (reads(code, from), missing(code, from), code).replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\2/g, (all, lead, q, ref) => {
-  const f = resolve(ref, from);
-  if (!exists(f)) return all;
-  load(f);
-  return lead + q + 's0q/' + f + q;
-});
-function load(f) {
-  const name = 's0q/' + f;
-  if (name in map) return;
-  map[name] = '';
-  map[name] = 'data:text/javascript;base64,' + Buffer.from(rewrite(readFileSync(f, 'utf8'), f)).toString('base64');
-}
-const attr = (tag, name) => { const m = tag.match(new RegExp('\\s' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i')); return m ? (m[1] ?? m[2] ?? m[3]) : null; };
-let html = readFileSync('index.html', 'utf8');
-html = html.replace(/<link\b[^>]*>/gi, (tag) => {
-  const href = attr(tag, 'href');
-  if (!/stylesheet/i.test(attr(tag, 'rel') ?? '') || !isLocal(href)) return tag;
-  const f = resolve(href, 'index.html');
-  if (!exists(f)) return tag;
-  return '<style>\n' + readFileSync(f, 'utf8').replace(/<\/style/gi, '<\\/style') + '\n</style>';
-});
-html = html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (all, open, body, close) => {
-  const module = /^module$/i.test(attr(open, 'type') ?? '');
-  const src = attr(open, 'src');
-  if (src !== null) {
-    if (!isLocal(src)) return all;
-    const f = resolve(src, 'index.html');
-    if (!exists(f)) return all;
-    if (module) { load(f); return '<script type="module">import "s0q/' + f + '";' + close; }
-    reads(readFileSync(f, 'utf8'), f);
-    // An inline script ignores defer and async, so one that has either keeps its src, as a data: URL.
-    if (/\s(defer|async)(\s|=|>|\/)/i.test(open)) return open.replace(/(\ssrc\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/i, (a, lead) => lead + '"data:text/javascript;base64,' + readFileSync(f).toString('base64') + '"') + close;
-    return '<script>\n' + readFileSync(f, 'utf8').replace(/<\/script/gi, '<\\/script') + '\n' + close;
-  }
-  if (module) return open + rewrite(body, 'index.html') + close;
-  reads(body, 'index.html');
-  return all;
-});
-if (Object.keys(map).length) {
-  const tag = '<script type="importmap">' + JSON.stringify({ imports: map }) + '</script>\n';
-  const at = html.search(/<script\b/i);
-  html = html.slice(0, at) + tag + html.slice(at);
-}
-if (bad.length) { console.log(bad.join('; ')); process.exit(1); }
-if (served.length) { console.log(served.join('; ')); process.exit(2); }
-writeFileSync('standalone.html', html);
-console.log('assembled ' + Object.keys(map).length + ' module(s)');
-)JS";
-    const Cmd oneFile = run({"node", "--input-type=module", "-e", assemble}, project, 30);
-    const bool servedOnly = oneFile.exitCode == 2;   // it reads local files from script: delivered as a served site, with a warning
-    if (servedOnly) std::printf("WARNING: no single file, the page must be served: %s\n", oneFile.output.substr(0, 500).c_str());
-    else if (oneFile.exitCode != 0) { std::printf("INTEGRATION FAIL: the page cannot open from disk as one file: %s\n", oneFile.output.substr(0, 500).c_str()); return 1; }
-    // web.drive (SUB0SQUAD_WEB_DRIVE=1, off by default): drive the built page in headless Chrome over its debugging protocol and write what was seen to
-    // drive.txt. Report only: it never fails the integration. It judges generically (errors, buttons, whether a 2d canvas ever changes), not what the request asked.
-    if (const char* on = std::getenv("SUB0SQUAD_WEB_DRIVE"); on && std::string_view{on} == "1") {
-        const char* drive = R"JS(import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { findChrome, openPage } from './tests/helpers/browser.mjs';
-const notChecked = (why) => { console.log('drive: not checked: ' + why); process.exit(0); };
-if (!existsSync('standalone.html')) notChecked('there is no one-file page');
-if (!findChrome()) notChecked('no Chrome was found (SUB0SQUAD_CHROME names one)');
-setTimeout(() => notChecked('it did not finish in 40 s'), 40000).unref();
-const page = await openPage({ url: pathToFileURL(resolve('standalone.html')).href });
-page.dialogAnswer = { accept: false };
-await new Promise((r) => setTimeout(r, 1000));
-const canvases = await page.eval(() => [...document.querySelectorAll('canvas')].map((c, i) => { c.dataset.sub0 = i; const b = c.getBoundingClientRect(); return b.width > 0 && b.height > 0; }));
-const look = (i) => page.pixels('[data-sub0="' + i + '"]').then((p) => p.data, () => null);
-const before = [];
-for (let i = 0; i < canvases.length; i++) before.push(canvases[i] ? await look(i) : null);
-const changed = before.map(() => false);
-const compare = async () => { for (let i = 0; i < before.length; i++) if (before[i] && !changed[i]) { const now = await look(i); if (now && !now.equals(before[i])) changed[i] = true; } };
-await compare();
-for (const key of ['ArrowUp', 'ArrowRight', ' ', 'w', 'd']) { await page.keyDown(key); await compare(); await page.keyUp(key); }
-const buttons = await page.eval(() => document.querySelectorAll('button').length);
-for (let i = 0; i < Math.min(buttons, 20); i++) await page.eval((n) => document.querySelectorAll('button')[n]?.click(), i);
-await page.screenshot('drive.png');
-const lines = ['drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + Math.min(buttons, 20)];
-before.forEach((b, i) => lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed')));
-for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
-console.log(lines.join('\n'));
-await page.close();
-process.exit(0);
-)JS";
-        const Cmd driven = run({"node", "--input-type=module", "-e", drive}, project, 45);
-        const std::string seen = driven.exitCode == 0 ? driven.output : "drive: not checked: the check itself failed\n" + driven.output.substr(0, 500);
-        std::ofstream(dir / "drive.txt", std::ios::binary) << seen;
-        std::printf("%s", seen.c_str());
+    RunRequest req = requestFor(kKit, project);
+    req.tests = testFilesIn(project, builtinKit(kKit).testSuffix);
+    req.deadline = Deadline{std::chrono::seconds(300)};   // the integrator job's
+    req.perStep = std::chrono::seconds(240);
+    req.perCheck = std::chrono::seconds(30);
+    // web.drive (SUB0SQUAD_WEB_DRIVE=1, off by default): drive the built page in headless Chrome and write what was seen to drive.txt.
+    req.drive = sub0platform::getEnvironment("SUB0SQUAD_WEB_DRIVE").value_or("") == "1";
+    req.onPhase = [](std::string_view phase) {
+        if (phase == "test") events::progress(1, 3, "test");
+        else events::progress(2, 3, "serve");
+    };
+    const Delivery done = runnerOf(kKit).deliver(req);
+    if (!done.ok) {
+        const Program* suite = done.failed == "tests" ? done.program("tests") : nullptr;
+        if (suite) {
+            const Tap tap = parseTap(suite->proc.output);
+            std::printf("INTEGRATION FAIL: the whole suite: %d of %d failed\n%s\n", tap.fail, tap.tests, tap.excerpt.c_str());
+        } else
+            std::printf("INTEGRATION FAIL: %s\n", done.problems.empty() ? "the delivery checks did not finish" : done.problems.front().message.c_str());
+        return 1;
+    }
+    if (!done.warning.empty()) std::printf("WARNING: %s\n", done.warning.c_str());
+    if (req.drive) {
+        std::ofstream(dir / "drive.txt", std::ios::binary) << done.driven;
+        std::printf("%s", done.driven.c_str());
     }
     events::progress(3, 3, "integrated");
-    // The deliverables manifest and the final report: what the run produced and how to open it. The web harness decides by rule (the page,
-    // the source tree, the report); other harnesses will have a reporter step decide (WORK_GRAPH.md section 12 (archived: docs/ARCHIVE.md)).
+    // The deliverables manifest and the final report: what the run produced and how to open it.
     {
-        std::vector<std::string> files;
-        for (auto& e : fs::recursive_directory_iterator(project)) if (e.is_regular_file()) files.push_back(fs::relative(e.path(), project).generic_string());
-        std::sort(files.begin(), files.end());
         std::string md = "# " + (plan->project.empty() ? std::string{"Project"} : plan->project) + "\n\nRequest: " + plan->task + "\n\n## What was built\n\n| item | persona | files |\n|---|---|---|\n";
         for (const auto& it : plan->items) {
             md += "| " + it.id + " | " + it.persona + " | ";
             for (std::size_t i = 0; i < it.files.size(); ++i) md += (i ? ", " : "") + it.files[i];
             md += " |\n";
         }
-        md += "\n## Verification\n\n" + std::to_string(tap.pass) + " tests passed over the merged project; the page and its modules were fetched from the static server.\n\n## Run it\n\n";
-        md += servedOnly ? "This page reads local files from script, so it cannot open from disk as one file. Serve it:" : "Open `project/standalone.html` in a browser (one file, no server), or serve the sources:";
-        md += "\n\n```sh\ncd project\nnode --test tests/*.test.mjs\nnode serve.mjs 8080   # then open http://127.0.0.1:8080\n```\n";
+        md += "\n## Verification\n\n" + done.verification + "\n\n## Run it\n\n" + done.runIt + "\n";
         {   // Quality (advisory): duplicated blocks, helpers declared twice, long functions. Never a gate; findings go into the report and qa.txt for the next iteration.
             const std::string q = qaText(qaScan(project / "src"));
             writeFile(dir / "qa.txt", q);
@@ -410,15 +248,9 @@ process.exit(0);
         md += provenanceMarkdown(*plan, dir);
         if (!plan->reasons.empty()) { md += "\n## Why this split\n\n"; for (const auto& r : plan->reasons) md += "- " + r + "\n"; }
         writeFile(dir / "report.md", md);
-        json::Writer w;
-        w.beginObject().kv("schema", "deliverables-1").kv("summary", "all " + std::to_string(plan->items.size()) + " items accepted; " + std::to_string(tap.pass) + " tests pass").key("items").beginArray();
-        w.beginObject().kv("id", "page").kv("kind", "web-page").kv("title", "The page").kv("path", servedOnly ? "project/index.html" : "project/standalone.html").kv("open", servedOnly ? "site" : "file").kv("run", "cd project && node serve.mjs 8080").endObject();
-        w.beginObject().kv("id", "report").kv("kind", "report").kv("title", "Final report").kv("path", "report.md").kv("open", "file").endObject();
-        w.beginObject().kv("id", "source").kv("kind", "source-tree").kv("title", "Project sources (" + std::to_string(files.size()) + " files)").kv("path", "project/").kv("open", "tree").endObject();
-        w.endArray().endObject();
-        writeFile(dir / "deliverables.json", w.take());
+        writeFile(dir / "deliverables.json", deliverablesJson("all " + std::to_string(plan->items.size()) + " items accepted; " + std::to_string(done.passed) + " tests pass", done.items));
     }
-    std::println("INTEGRATION PASS: {} items merged, {} tests passed, page served (try: cd {} && node serve.mjs 8080)", plan->items.size(), tap.pass, project.string());
+    std::println("INTEGRATION PASS: {} items merged, {} tests passed, page served (try: cd {} && node serve.mjs 8080)", plan->items.size(), done.passed, project.string());
     return 0;
 }
 

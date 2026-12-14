@@ -4,6 +4,7 @@
 /// into counts and a failure excerpt, copying trees and walking a plan's dependency closure.
 
 #include "sub0squad/plan.hpp"
+#include "sub0squad/runner.hpp"
 
 #include <filesystem>
 #include <map>
@@ -55,6 +56,32 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 struct Cmd { int exitCode = -1; bool timedOut = false; std::string output; };
 /// Run `argv` in `cwd` with a wall-clock timeout: runTree (kit_process.hpp), so the whole process tree ends with it.
 [[nodiscard]] Cmd run(const std::vector<std::string>& argv, const std::filesystem::path& cwd, int timeoutSec);
+
+/// The runner of the built-in kit `kit`: the old gates and integrators start every program through it (runner.hpp).
+[[nodiscard]] const IRunner& runnerOf(std::string_view kit);
+/// A request of the built-in kit `kit` in the workspace `ws`, with the network open only under SUB0SQUAD_WEB_NETWORK=1.
+[[nodiscard]] RunRequest requestFor(std::string_view kit, const std::filesystem::path& ws);
+/// Every file under `dir`, relative to it with generic separators, in the directory's own order.
+[[nodiscard]] std::vector<std::string> filesUnder(const std::filesystem::path& dir);
+
+/// A directory of its own for a check that belongs to no attempt (a plan's scaffold, a page): under the job's run directory, else the state
+/// directory, never the system's temporary one. It goes, with what was made on the way to it, when this object does.
+class CheckDirectory
+{
+public:
+    CheckDirectory();
+    ~CheckDirectory();
+    CheckDirectory(const CheckDirectory&) = delete;
+    CheckDirectory& operator=(const CheckDirectory&) = delete;
+    [[nodiscard]] const std::filesystem::path& path() const { return path_; }
+
+private:
+    std::filesystem::path path_;
+    std::vector<std::filesystem::path> parents_;  ///< made for it, deepest first
+};
+
+/// `deliverables.json` (`deliverables-1`).
+[[nodiscard]] std::string deliverablesJson(const std::string& summary, const std::vector<DeliverableEntry>& items);
 
 /// A TAP report in brief: counts (-1 tests when none were found) and an excerpt of the first failures with expected and actual values.
 struct Tap

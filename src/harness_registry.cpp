@@ -5,6 +5,7 @@
 #include "sub0squad/harness_py.hpp"
 #include "sub0squad/harness_web.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/runner.hpp"
 
 namespace sub0squad {
 
@@ -24,6 +25,7 @@ const KitManifest& pyKit() { return builtinKit("py/app@1"); }
 
 void registerBuiltinHarnesses()
 {
+    registerBuiltinRunners();
     static const Harness web = {
         "web-static", "harness-gate", "harness-integrate",
         &webHarnessBrief, &webHarnessFacts, &webScaffoldBytes, &runHarnessGate, &webMockFile, &webMockBugTarget,
