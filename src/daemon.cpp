@@ -100,6 +100,7 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
         auto spec = JobSpec::fromJson(req->specJson);
         if (!spec) { send(c, errorReply(spec.error())); return; }
         spec->owner = c.owner;
+        spec->reservesOffMachineCall = false;
         spec->workflow.clear(); spec->item.clear(); spec->role.clear(); spec->attempt = 0;  // clients cannot forge workflow labels
         if (spec->memoryMiB > 0) {  // the explicit memory guard: refuse now, with the numbers, rather than start and thrash
             if (auto ok = requireMemory(spec->memoryMiB); !ok) { send(c, errorReply(ok.error())); return; }
@@ -136,7 +137,7 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
             for (const auto& wf : wfStore.workflows())
                 if (!wf.spec.sandboxDir.empty() && (req->id.empty() || wf.id == req->id))
                     syncWorkflowProjection(wf.id);
-        send(c, workflowStatusJson(opts.paths, wfStore, store, req->id, "live"));
+        send(c, workflowStatusJson(opts.paths, wfStore, store, req->id, "live", &engineHealth, &opts.offMachine));
     } else if (cmd == "workflowPlan") {
         send(c, doWorkflowPlan(req->id, req->specJson));
     } else if (cmd == "requestRaise") {

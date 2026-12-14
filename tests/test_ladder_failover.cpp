@@ -219,6 +219,42 @@ int main()
             st.engineHealth = &health;
             st.nowSec = 1002.0;
 
+            // A single grant covers one hosted dispatch across concurrent items and replay.
+            // An executable path is only data in this scheduler test. No worker is started.
+            {
+                auto run = *wfs.find("w-000001");
+                run.spec.dataClass = "synthetic";
+                run.spec.engines = {"remote=" + (sb / "fixture").string() + ",kind=cli-adapter",
+                                    "local=http://127.0.0.1:9/v1"};
+                auto& rungs = run.spec.ladder->roles["developer"];
+                rungs.front().requiresOffMachine = true;
+                rungs.front().candidates = {"remote"};
+                auto& local = rungs.emplace_back();
+                local.level = 1;
+                local.candidates = {"local"};
+                auto sibling = core;
+                sibling.id = "other";
+                sibling.files = {"src/other.js"};
+                run.plan->items.push_back(sibling);
+                auto armed = st;
+                armed.offMachine = {OffMachinePolicy::ownerApprovedRun, {"remote"}, {"synthetic"}, 1, run.id};
+                const auto batch = advance(run, jobs, armed, policy);
+                CHECK(batch.size() == 2);
+                if (batch.size() == 2) {
+                    CHECK(batch[0].job.reservesOffMachineCall);
+                    CHECK_EQ(batch[0].job.leaseResource, std::string{"engine:remote"});
+                    CHECK(!batch[1].job.reservesOffMachineCall);
+                    CHECK_EQ(batch[1].job.leaseResource, std::string{"engine:local"});
+                    JobStore replay;
+                    replay.apply(JournalRecord{1, 1002.0, "jobSubmitted", journalbody::submitted("j-000001", batch[0].job)});
+                    const auto next = advance(run, replay, armed, policy);
+                    CHECK(next.size() == 1 && next.front().job.leaseResource == "engine:local");
+                }
+                run.id = "w-000002";
+                const auto denied = advance(run, jobs, armed, policy);
+                CHECK(denied.size() == 2 && denied.front().job.leaseResource == "engine:local");
+            }
+
             // Step A: initial advance queues attempt 1 on eng-a.
             auto acts = advance(*wfs.find("w-000001"), jobs, st, policy);
             CHECK(acts.size() == 1);

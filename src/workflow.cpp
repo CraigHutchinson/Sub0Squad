@@ -118,7 +118,7 @@ std::optional<EngineProfile> WorkflowSpec::engineFor(const std::string& persona)
     return std::nullopt;
 }
 
-std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view persona, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec) const
+std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view persona, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec, int reservedCalls) const
 {
     if (engines.empty()) return std::nullopt;
     std::map<std::string, EngineProfile> byName;
@@ -136,15 +136,19 @@ std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view person
         const EngineHealthStore emptyHealth;
         const EngineHealthStore& h = health ? *health : emptyHealth;
         for (const auto& rung : *rungs) {
-            const auto picked = h.selectCandidate(rung, auth, engineOffMachine, dataClass, 0, nowSec);
+            const auto picked = h.selectCandidate(rung, auth, engineOffMachine, dataClass, reservedCalls, nowSec);
             if (!picked) continue;
-            if (const auto it = byName.find(*picked); it != byName.end()) return it->second;
+            if (const auto it = byName.find(*picked); it != byName.end()) {
+                auto selected = it->second;
+                if (rung.requiresOffMachine) selected.offMachine = true;
+                return selected;
+            }
         }
         return std::nullopt;
     }
     const auto ep = engineFor(std::string{persona});
     if (!ep) return std::nullopt;
-    if (!auth.permits(ep->name, ep->leavesMachine(), dataClass, 0)) return std::nullopt;
+    if (!auth.permits(ep->name, ep->leavesMachine(), dataClass, reservedCalls)) return std::nullopt;
     return ep;
 }
 
@@ -635,19 +639,19 @@ std::optional<FailureClass> attemptFailureClass(const std::filesystem::path& att
     return classifyLegacyFailureKind(kind);
 }
 
-std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier)
+std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier)
 {
     std::optional<EngineProfile> engine;
     if (wf.spec.ladder.has_value()) {
-        engine = wf.spec.resolveEngine(it.persona, st.engineHealth, st.offMachine, st.nowSec);
+        engine = wf.spec.resolveEngine(it.persona, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
         if (hasStrategy(wf, it.id, "engine")) {
             auto promoted = wf.spec;
             for (auto& [role, rungs] : promoted.ladder->roles)
                 if (!rungs.empty()) rungs.erase(rungs.begin());
-            if (auto next = promoted.resolveEngine(it.persona, st.engineHealth, st.offMachine, st.nowSec)) engine = next;
+            if (auto next = promoted.resolveEngine(it.persona, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls)) engine = next;
         }
     } else {
-        engine = wf.spec.engineFor(it.persona);
+        engine = wf.spec.resolveEngine(it.persona, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
     }
     if (wf.spec.agent == "llm" && !engine)
         return std::unexpected("no healthy authorized engine for " + it.persona + " on item " + it.id);
@@ -665,6 +669,12 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, const Wor
                   "--line", std::to_string(mend->line), "--column", std::to_string(mend->column), "--symbol", mend->symbol};
         s.wallSeconds = leaf.agentWallOtherSeconds;
         return s;
+    }
+    if (llm && engine->leavesMachine()) {
+        // A completion worker can make multiple requests per job. Never equate that with one call.
+        if (!engine->isCli()) return std::unexpected("hosted completion jobs require per-request accounting");
+        s.reservesOffMachineCall = true;
+        ++st.reservedCalls;
     }
     if (llm && engine->isCli()) {
         const bool claude = engine->kind == "cli-claude";
@@ -899,7 +909,7 @@ std::string successNote(const Process& process)
 
 /// The stage of kind `items`: every item of the plan under its executor (a coordinator ascends, anything else is a leaf), in plan order.
 /// Returns true when `advance` must return what is in `out` now (an item failed: see the end of the function).
-bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, const WorkflowSettings& st, const IDecisionPolicy& policy, bool anyActive, std::vector<WorkflowAction>& out)
+bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, WorkflowSettings& st, const IDecisionPolicy& policy, bool anyActive, std::vector<WorkflowAction>& out)
 {
     const Plan& plan = *wf.plan;
     std::string failedItem;
@@ -1071,7 +1081,7 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
                     if (fc.has_value()) {
                         ctx.failureClass = *fc;
                         if (failureCategory(*fc) == FailureCategory::provider) {
-                            if (const auto nextEng = wf.spec.resolveEngine(v.item->persona, st.engineHealth, st.offMachine, st.nowSec))
+                            if (const auto nextEng = wf.spec.resolveEngine(v.item->persona, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls))
                                 ctx.nextSiblingEngine = nextEng->name;
                         }
                     }
@@ -1215,13 +1225,19 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
 
 }  // namespace
 
-std::vector<WorkflowAction> advance(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings& st, const IDecisionPolicy& policy)
+std::vector<WorkflowAction> advance(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings& settings, const IDecisionPolicy& policy)
 {
+    WorkflowSettings st = settings;
+    st.offMachine = settings.offMachine.forWorkflow(wf.id);
+    st.reservedCalls = 0;
     std::vector<WorkflowAction> out;
     if (wf.state != WorkflowState::running) return out;
     const Mine mine = jobsOf(wf, store);
     bool anyActive = false;
-    for (const JobRecord* j : mine.all) if (!terminalJob(j)) anyActive = true;
+    for (const JobRecord* j : mine.all) {
+        if (!terminalJob(j)) anyActive = true;
+        if (j->spec.reservesOffMachineCall) ++st.reservedCalls;
+    }
 
     if (wf.cancelRequested) {
         for (const JobRecord* j : mine.all) if (!terminalJob(j) && j->state != JobState::cancelling) {

@@ -3,10 +3,11 @@
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
 
-#include <filesystem>
-
+#include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -104,9 +105,48 @@ std::int64_t concernsOf(const std::filesystem::path& attemptDir)
     return 0;
 }
 
+/// Reports the stored circuit-breaker state and current eligibility of the workflow's engines.
+void writeEngineHealth(json::Writer& w, const WorkflowSpec& spec, const EngineHealthStore& health, double now)
+{
+    std::set<std::string> seen;
+    w.key("engineHealth").beginObject();
+    for (const auto& raw : spec.engines) {
+        const auto profile = EngineProfile::parse(raw);
+        if (!profile || !seen.insert(profile->name).second) continue;
+        const auto state = health.stateOf(profile->name).value_or(EngineHealthEntry{});
+        w.key(profile->name).beginObject()
+            .kv("status", toString(state.status))
+            .kv("consecutiveFaults", state.consecutiveFaults)
+            .kv("untilSec", state.untilSec)
+            .kvBool("eligible", health.isEligible(profile->name, now))
+            .key("lastFault");
+        if (state.consecutiveFaults > 0) w.str(toString(state.lastFault));
+        else w.null();
+        w.endObject();
+    }
+    w.endObject();
+}
+
+/// Finds a uniquely attributable rung for a journaled agent lease.
+const LadderRung* activeRung(const LadderSpec& ladder, std::string_view persona, std::string_view engineId)
+{
+    const auto* rungs = ladder.rungsFor(persona);
+    if (!rungs) rungs = ladder.rungsFor("default");
+    if (!rungs) return nullptr;
+    const LadderRung* match = nullptr;
+    for (const auto& rung : *rungs) {
+        if (!std::ranges::any_of(rung.candidates, [engineId](std::string_view candidate) { return candidate == engineId; })) continue;
+        if (match) return nullptr;
+        match = &rung;
+    }
+    return match;
+}
+
 }  // namespace
 
-std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs, const std::string& onlyId, const char* source)
+std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs,
+                               const std::string& onlyId, const char* source, const EngineHealthStore* engineHealth,
+                               const OffMachineAuthorization* authorization)
 {
     using namespace std::chrono;
     const double now = duration<double>(system_clock::now().time_since_epoch()).count();
@@ -133,6 +173,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
         w.key("engines").beginArray();
         for (const auto& e : wf.spec.engines) w.str(e);
         w.endArray();
+        if (engineHealth) writeEngineHealth(w, wf.spec, *engineHealth, now);
         w.key("requests").beginArray();
         for (const auto& r : wf.requests) {
             w.beginObject().kv("id", r.id).kv("kind", r.kind).kv("from", r.from).kv("title", r.title).kv("detail", r.detail).kv("attempt", r.attempt).kvBool("blocking", r.blocking)
@@ -147,8 +188,23 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
         w.key("reasons").beginArray();
         if (wf.plan) for (const auto& r : wf.plan->reasons) w.str(r);
         w.endArray();
-        int jobsTotal = 0, jobsActive = 0;
-        for (const auto& j : jobs.jobs()) if (j.spec.workflow == wf.id) { ++jobsTotal; if (!isTerminal(j.state)) ++jobsActive; }
+        int jobsTotal = 0, jobsActive = 0, reservedCalls = 0;
+        std::map<std::string_view, std::string_view> activeAgentEngines;
+        constexpr std::string_view engineLeasePrefix = "engine:";
+        for (const auto& j : jobs.jobs()) {
+            if (j.spec.workflow != wf.id) continue;
+            ++jobsTotal;
+            if (j.spec.reservesOffMachineCall) ++reservedCalls;
+            if (isTerminal(j.state)) continue;
+            ++jobsActive;
+            if (wf.spec.ladder && j.spec.role == "agent" && j.spec.leaseResource.starts_with(engineLeasePrefix))
+                activeAgentEngines.insert_or_assign(j.spec.item, std::string_view{j.spec.leaseResource}.substr(engineLeasePrefix.size()));
+        }
+        if (authorization && !wf.spec.engines.empty()) {
+            const auto scope = authorization->forWorkflow(wf.id);
+            w.key("offMachineBudget").beginObject().kv("policy", toString(scope.policy))
+                .kv("maxCalls", scope.maxCalls).kv("reservedCalls", reservedCalls).endObject();
+        }
         w.kv("jobs", jobsTotal).kv("jobsActive", jobsActive);
         w.key("stages").beginArray();   // the process's stages as derived now: which is active, and the condition a waiting one waits on
         for (const auto& st : stageStatuses(wf, jobs)) w.beginObject().kv("name", st.name).kv("kind", st.kind).kv("state", st.state).kv("waitingOn", st.waitingOn).endObject();
@@ -164,6 +220,12 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
                 .kv("builtBy", it.status != "accepted" ? std::string{} : it.tier == "frontier-stub" ? std::string{"stub"} : pi && pi->persona == "integrator" ? std::string{"parts"} : wf.spec.agent == "mock" ? std::string{"mock"} : std::string{"model"})
                 .kv("persona", pi ? pi->persona : std::string{}).kv("parent", dot == std::string::npos ? std::string{} : it.id.substr(0, dot))
                 .kv("tokensIn", tin).kv("tokensOut", tout).kv("durationSec", dur).kv("engine", engine);
+            w.key("activeLadderRung");
+            const auto active = activeAgentEngines.find(it.id);
+            const LadderRung* rung = active != activeAgentEngines.end() && pi
+                ? activeRung(*wf.spec.ladder, pi->persona, active->second) : nullptr;
+            if (rung) w.beginObject().kv("level", rung->level).kv("name", rung->name).kv("engineId", active->second).endObject();
+            else w.null();
             // Mends the harness applied to this item (mends.hpp): `mends` as they were decided; `healed` once the item is accepted after them.
             w.key("mends").beginArray();
             for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "mend") w.str(d.tier);

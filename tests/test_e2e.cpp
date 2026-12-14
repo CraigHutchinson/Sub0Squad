@@ -39,7 +39,7 @@ int main(int argc, char** argv)
         const auto ladder = sq.home() / "ladder.json";
         std::ofstream(ladder) << R"({"schema":"ladder-1","roles":{"default":[{"level":0,"name":"local","candidates":["empty","ready"],"maxTaskAttempts":1}]}})";
         std::ofstream(adapter) << R"(#!/usr/bin/env python3
-import json, subprocess, sys
+import json, subprocess, sys, time
 from pathlib import Path
 if sys.argv[1] == 'probe':
     print(json.dumps(dict(schema='adapter-probe-1', vendor='fixture', ready=True, missingPrereqs=[], capabilities={})))
@@ -48,6 +48,12 @@ task = json.loads(Path(sys.argv[3]).read_text())
 attempt = Path(task['artifactsDir'])
 failed = task['model'] == 'empty'
 if not failed:
+    release = Path(__file__).with_name('release-adapter')
+    deadline = time.monotonic() + 15
+    while not release.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if not release.exists():
+        sys.exit('test never released the successful adapter')
     subprocess.run([)" << std::quoted(exe) << R"(, 'mock-agent', '--workflow-dir', str(attempt.parents[2]),
                     '--item', attempt.parent.name, '--tier', 'local', '--attempt', attempt.name.split('-')[-1],
                     '--delay-ms', '0'], cwd=attempt, check=True)
@@ -61,11 +67,27 @@ sys.exit(int(failed))
         sq.startDaemon(1, {"--frontier", "off"});
         CHECK_EQ(sq.cli({"project", "submit", "--task", "calculator-py", "--agent", "llm", "--max-local", "1",
                          "--engine", "empty=" + profile, "--engine", "ready=" + profile, "--ladder", ladder.string()}).exitCode, 0);
+        const std::string readyRung = R"("activeLadderRung":{"level":0,"name":"local","engineId":"ready"})";
+        std::string activeStatus;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (std::chrono::steady_clock::now() < deadline) {
+            activeStatus = sq.cli({"project", "status", "w-000001", "--json"}).out;
+            if (activeStatus.contains(readyRung)) break;
+            sleepMs(20);
+        }
+        std::ofstream(sq.home() / "release-adapter") << "release\n";
+        CHECK(activeStatus.contains(readyRung));
+        CHECK(activeStatus.contains(R"("engineHealth":{"empty":{"status":"exhausted","consecutiveFaults":1,"untilSec":)"));
+        CHECK(activeStatus.contains(R"("eligible":false,"lastFault":"quota_exhausted")"));
+        CHECK(activeStatus.contains(R"("ready":{"status":"healthy","consecutiveFaults":0,"untilSec":)"));
+        CHECK(activeStatus.contains(R"("eligible":true,"lastFault":null)"));
         const auto result = sq.cli({"project", "wait", "w-000001", "--timeout", "45"});
         CHECK_EQ(result.exitCode, 0);
         const auto journal = slurp(sq.home() / "state/journal/journal-000001.ndjson");
         CHECK(journal.contains("engine.fault") && journal.contains("failover") && journal.contains("engine:ready"));
-        CHECK(sq.cli({"project", "status", "w-000001", "--json"}).out.contains("\"state\":\"succeeded\""));
+        const auto completedStatus = sq.cli({"project", "status", "w-000001", "--json"}).out;
+        CHECK(completedStatus.contains("\"state\":\"succeeded\""));
+        CHECK(completedStatus.contains("\"activeLadderRung\":null") && !completedStatus.contains(readyRung));
     }
 #endif
     { // Gate: cancel leaves no child (worker + stubborn server + setsid escapee), released, cancelled not failed. Repeated.

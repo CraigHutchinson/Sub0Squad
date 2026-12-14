@@ -32,6 +32,10 @@ struct OffMachineAuthorization
     std::vector<std::string> allowedEngines;
     std::vector<std::string> allowedDataClasses;
     int maxCalls = 0;
+    std::string workflowId{};  ///< Owner-selected workflow. Empty never arms a live run.
+
+    /// Return a local-only policy outside the owner-selected run.
+    [[nodiscard]] OffMachineAuthorization forWorkflow(std::string_view id) const;
 
     /// Returns true if an engine call is permitted under the active off-machine policy, allowlists, and call budget.
     [[nodiscard]] bool permits(std::string_view engineId, bool offMachine, std::string_view dataClass, int callsUsed) const noexcept;

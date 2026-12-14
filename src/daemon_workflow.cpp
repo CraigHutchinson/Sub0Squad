@@ -212,11 +212,13 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     if (!journalOk) return errorReply("journal is failing: not accepting new work");
     auto spec = WorkflowSpec::fromJson(specJson);
     if (!spec) return errorReply(spec.error());
+    const std::string id = wfStore.nextId();
+    const auto authorization = opts.offMachine.forWorkflow(id);
     if (spec->agent == "llm") {
         if (!spec->ladder.has_value()) {
             for (const auto& rawEngine : spec->engines) {
-                if (const auto ep = EngineProfile::parse(rawEngine); ep && ep->leavesMachine() && !opts.offMachine.permits(ep->name, true, spec->dataClass, 0))
-                    return errorReply("engine '" + ep->name + "' leaves the machine and off-machine policy is '" + std::string{toString(opts.offMachine.policy)} + "'");
+                if (const auto ep = EngineProfile::parse(rawEngine); ep && ep->leavesMachine() && !authorization.permits(ep->name, true, spec->dataClass, 0))
+                    return errorReply("engine '" + ep->name + "' leaves the machine and off-machine policy is '" + std::string{toString(authorization.policy)} + "'");
             }
         } else {
             std::map<std::string, bool> engineOffMachine;
@@ -226,7 +228,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
             bool anyAuthorized = false;
             for (const auto& [role, rungs] : spec->ladder->roles) {
                 for (const auto& rung : rungs) {
-                    if (engineHealth.selectCandidate(rung, opts.offMachine, engineOffMachine, spec->dataClass, 0,
+                    if (engineHealth.selectCandidate(rung, authorization, engineOffMachine, spec->dataClass, 0,
                                                      std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count()).has_value()) {
                         anyAuthorized = true;
                         break;
@@ -235,10 +237,9 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
                 if (anyAuthorized) break;
             }
             if (!anyAuthorized)
-                return errorReply("no engine in ladder is permitted under off-machine policy '" + std::string{toString(opts.offMachine.policy)} + "'");
+                return errorReply("no engine in ladder is permitted under off-machine policy '" + std::string{toString(authorization.policy)} + "'");
         }
     }
-    const std::string id = wfStore.nextId();
     if (spec->sandboxDir.empty()) spec->sandboxDir = std::filesystem::absolute(opts.paths.workflowsDir() / id).string();
     std::error_code ec;
     std::filesystem::create_directories(spec->sandboxDir, ec);
@@ -252,7 +253,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         mw.beginObject().kv("schema", "run-manifest-1").kv("workflow", id).kv("build", buildId())
             .kv("createdAtMs", static_cast<std::int64_t>(nowMs)).kv("task", spec->task)
             .kv("agent", spec->agent).kv("executor", spec->executor).kv("process", spec->process.name)
-            .kv("frontier", toString(opts.offMachine.policy))
+            .kv("frontier", toString(authorization.policy))
             .key("switches").beginObject();
         for (const auto& [k, val] : currentSquadSwitches()) mw.kv(k, val);
         mw.endObject().key("engines").beginArray();
@@ -277,7 +278,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         mw.endArray().key("route").beginObject();
         for (const auto& [persona, eng] : spec->route) mw.kv(persona, eng);
         mw.endObject();
-        mw.kv("offMachinePolicy", toString(opts.offMachine.policy));
+        mw.kv("offMachinePolicy", toString(authorization.policy));
         if (spec->ladder) mw.kvRaw("ladder", spec->ladder->toJson());
         mw.endObject();
         const std::filesystem::path storeDir = std::filesystem::path{spec->sandboxDir} / "store";

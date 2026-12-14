@@ -24,7 +24,13 @@ int main()
     auth.policy = OffMachinePolicy::ownerApprovedRun;
     auth.allowedEngines = {"codex-mid", "claude-sonnet"};
     auth.allowedDataClasses = {"public", "synthetic"};
+    CHECK(!auth.permits("codex-mid", true, "synthetic", 0));
     auth.maxCalls = 2;
+    CHECK(!auth.permits("codex-mid", true, "synthetic", -1));
+    CHECK(auth.forWorkflow("w-1").policy == OffMachinePolicy::off);
+    auth.workflowId = "w-1";
+    CHECK(auth.forWorkflow("w-1").policy == OffMachinePolicy::ownerApprovedRun);
+    CHECK(auth.forWorkflow("w-2").policy == OffMachinePolicy::off);
     CHECK(auth.permits("codex-mid", true, "synthetic", 0));
     CHECK(auth.permits("claude-sonnet", true, "public", 1));
     CHECK(!auth.permits("codex-mid", true, "private", 0));      // private data class denied

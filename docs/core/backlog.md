@@ -23,7 +23,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Proving ladder & reasoned workflow decisions:** hello world end-to-end on local model; replace hard `--min-speedup 2.0` bar with reasoned sizing; test plan before tests; fix `build/calc_cli` string in `src/harness_cpp.cpp` for app-only projects: [../sessions/tier-work-resume.md](../sessions/tier-work-resume.md).
 - **Scientific calculator clean-slate receiving case:** Issue #7 ([../proving/experiments.md](../proving/experiments.md#4-clean-slate-scientific-calculator-receiving-case-issue-7)); single scope clarification through inbox.
 - **Engine integration:** `Sub0LlmEngine` / `Sub0LlmModelRegistry` ([../sessions/engine-registry-integration.md](../sessions/engine-registry-integration.md)) and async/canonical `/slots` capacity discovery (folded into U1).
-- **Multi-engine ladder** — M5 live proof requires explicit approval for the chosen synthetic fixture and engines. M6 needs owner-only authorization, call accounting, health and rung visibility ([design](../architecture/multi-engine-backbone.md), [brief](../sessions/multi-engine-backbone.md)).
+- **Multi-engine ladder** — M5 live proof requires explicit approval for the chosen synthetic fixture and engines. M6 needs independent owner confirmation, revocation and provider request limits ([design](../architecture/multi-engine-backbone.md), [brief](../sessions/multi-engine-backbone.md)).
 
 ## Experiments & Measurement Queue
 

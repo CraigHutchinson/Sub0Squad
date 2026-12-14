@@ -151,13 +151,52 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
 
   // 3. Controls (F3 / SQ5): the runs a status holds, the command source over /rpc, and perform(): confirmed once, declined never.
   const controls = require(path.resolve(bootPath));
-  const runs = controls.controlRuns({ workflows: { workflows: [
-    { id: 'w-000001', state: 'running', taskText: 'calc', requests: [{ id: 'r-1', status: 'open', kind: 'question', title: 'Which base?' }, { id: 'r-0', status: 'answered' }] },
+  let status = { workflows: { workflows: [
+    {
+      id: 'w-000001', state: 'running', taskText: 'calc',
+      requests: [{ id: 'r-1', status: 'open', kind: 'question', title: 'Which base?' }, { id: 'r-0', status: 'answered' }],
+      engineHealth: {
+        'local-a': { status: 'healthy', consecutiveFaults: 0, untilSec: 0, eligible: true, lastFault: null },
+        'local-b': { status: 'cooldown', consecutiveFaults: 3, untilSec: 1800000000, eligible: false, lastFault: 'engine_unavailable' },
+      },
+      items: [
+        { id: 'work-a', activeLadderRung: { level: 0, name: 'local primary', engineId: 'local-a' } },
+        { id: 'work-b', activeLadderRung: null },
+      ],
+      offMachineBudget: { policy: 'owner_approved_run', maxCalls: 4, reservedCalls: 2 },
+    },
     { id: 'w-000002', state: 'done', requests: [] },
-  ] } });
-  check(runs.length === 2 && runs[0].active && !runs[1].active, 'controlRuns marks finished runs inactive');
+    { id: 'w-000003', state: 'succeeded', requests: [] },
+  ] } };
+  const runs = controls.controlRuns(status);
+  check(runs.length === 3 && runs[0].active && !runs[1].active && !runs[2].active, 'controlRuns marks finished runs inactive');
   check(runs[0].requests.length === 1 && runs[0].requests[0].id === 'r-1', 'controlRuns keeps only open requests');
   check(controls.controlRuns({}).length === 0 && controls.controlRuns(null).length === 0, 'controlRuns reads an empty status');
+
+  const controlsDoc = { createElement: (tag) => ({
+    tag, textContent: '', children: [],
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    setAttribute() {},
+    addEventListener() {},
+  }) };
+  let actions = 0;
+  const dock = controls.mountControls(controlsDoc, {}, () => { ++actions; }, () => true, async () => status);
+  const nodes = (node) => [node, ...node.children.flatMap(nodes)];
+  await dock.refresh();
+  const rendered = nodes(dock.panel);
+  const panelText = rendered.map((node) => node.textContent).join('\n');
+  check(panelText.includes('Engine health') && panelText.includes('local-a · healthy · eligible · 0 consecutive faults'), 'Controls show healthy and eligible engines');
+  check(panelText.includes('local-b · cooldown · ineligible · 3 consecutive faults · last fault engine_unavailable · cooldown until '), 'Controls show the breaker fault and cooldown');
+  check(panelText.includes('Active ladder rungs') && panelText.includes('work-a · level 0 local primary · local-a') && !panelText.includes('work-b'), 'Controls show only items with an active rung');
+  check(panelText.includes('Off-machine budget · owner_approved_run · 2 calls reserved · limit 4'), 'Controls show off-machine policy and call accounting');
+  check(!panelText.includes('w-000003'), 'a succeeded workflow has no active controls');
+  check(rendered.filter((node) => node.tag === 'button').map((node) => node.textContent).join() === 'Preview scope,Start,Cancel,Answer' && actions === 0, 'routing status adds no actions');
+
+  status = { workflows: { workflows: [{ id: 'w-000004', state: 'running' }] } };
+  await dock.refresh();
+  const refreshed = nodes(dock.panel).map((node) => node.textContent).join('\n');
+  check(refreshed.includes('w-000004') && !refreshed.includes('Engine health') && !refreshed.includes('Active ladder rungs') && !refreshed.includes('Off-machine budget'), 'refresh clears routing details absent from the new status');
 
   const sent = [];
   let confirmation = 0;

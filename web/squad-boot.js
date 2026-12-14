@@ -5,7 +5,7 @@
 (function (root) {
   const SCHEMA = 'canvas-event-provider-1';
 
-  /** The runs of a `state runs` reply's `status`, with what each can be asked: `{id, state, active, requests: [open request]}`. */
+  /** Projects a `state runs` reply into run controls and read-only routing status. */
   function controlRuns(status) {
     const runs = status?.workflows?.workflows;
     if (!Array.isArray(runs)) return [];
@@ -13,8 +13,11 @@
       id: String(run.id ?? ''),
       state: String(run.state ?? ''),
       title: String(run.taskText || run.task || ''),
-      active: !['done', 'failed', 'cancelled', 'canceled', 'completed'].includes(String(run.state ?? '')),
+      active: !['succeeded', 'done', 'failed', 'cancelled', 'canceled', 'completed'].includes(String(run.state ?? '')),
       requests: (Array.isArray(run.requests) ? run.requests : []).filter((r) => r.status === 'open' || r.status === 'raised' || r.status === 'pending'),
+      engineHealth: Object.entries(run.engineHealth ?? {}),
+      ladderItems: (Array.isArray(run.items) ? run.items : []).filter((item) => item.activeLadderRung),
+      offMachineBudget: run.offMachineBudget,
     })).filter((run) => run.id);
   }
 
@@ -102,7 +105,33 @@
     return node;
   }
 
-  /** The controls dock: start form, then each active run with Cancel and its open requests with an answer box. Redraws from `status`. */
+  function appendRoutingStatus(doc, row, run) {
+    const appendList = (label, lines) => {
+      if (!lines.length) return;
+      row.append(el(doc, 'div', {}, [
+        el(doc, 'strong', { text: label }),
+        el(doc, 'ul', {}, lines.map((text) => el(doc, 'li', { text }))),
+      ]));
+    };
+    appendList('Engine health', run.engineHealth.map(([id, health]) => {
+      const faults = health.consecutiveFaults;
+      const details = [health.status, health.eligible ? 'eligible' : 'ineligible', `${faults} consecutive ${faults === 1 ? 'fault' : 'faults'}`];
+      if (health.lastFault) details.push(`last fault ${health.lastFault}`);
+      if (health.untilSec > 0) details.push(`cooldown until ${new Date(health.untilSec * 1000).toLocaleString()}`);
+      return `${id} · ${details.join(' · ')}`;
+    }));
+    appendList('Active ladder rungs', run.ladderItems.map((item) => {
+      const { level, name, engineId } = item.activeLadderRung;
+      return `${item.id} · level ${level} ${name} · ${engineId}`;
+    }));
+    if (run.offMachineBudget) {
+      const { policy, maxCalls, reservedCalls } = run.offMachineBudget;
+      const limit = maxCalls > 0 ? `limit ${maxCalls}` : 'no calls authorized';
+      row.append(el(doc, 'p', { text: `Off-machine budget · ${policy} · ${reservedCalls} calls reserved · ${limit}` }));
+    }
+  }
+
+  /** The controls dock: start form, routing status and controls for active runs, refreshed from `status`. */
   function mountControls(doc, source, perform, confirm, readStatus) {
     const panel = el(doc, 'details', { id: 'squad-controls', class: 'squad-controls' });
     panel.append(el(doc, 'summary', { text: 'Controls' }));
@@ -163,6 +192,7 @@
           el(doc, 'span', { text: ' ' + run.state + (run.title ? ': ' + run.title.slice(0, 80) : '') + ' ' }),
           el(doc, 'button', { type: 'button', text: 'Cancel', on: { click: () => act('run.cancel', { workflow: run.id }) } }),
         ]);
+        appendRoutingStatus(doc, row, run);
         for (const request of run.requests) {
           const answer = el(doc, 'input', { type: 'text', 'aria-label': 'Answer to ' + request.id, maxlength: '4000' });
           row.append(el(doc, 'div', { class: 'squad-request' }, [

@@ -11,7 +11,9 @@
 
 namespace sub0squad {
 
+/// Builds workflow status with optional journal-replayed engine health.
 [[nodiscard]] std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs,
-                                             const std::string& onlyId, const char* source);
+                                             const std::string& onlyId, const char* source, const EngineHealthStore* engineHealth = nullptr,
+                                             const OffMachineAuthorization* authorization = nullptr);
 
 }  // namespace sub0squad

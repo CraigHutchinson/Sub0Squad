@@ -183,7 +183,10 @@ int main(int argc, char** argv)
             feed.finish("w-000001", "control", "call/a/a1/t0", 42);
         }
 
-        const std::string stateJson = "{\"workflows\":{\"workflows\":[{\"id\":\"w-000001\",\"sandbox\":\"" + sb.generic_string() + "\"}]},\"jobs\":{\"jobs\":[]}}";
+        const std::string engineHealth = R"("engineHealth":{"local":{"status":"cooldown","consecutiveFaults":1,"untilSec":6500,"eligible":false,"lastFault":"rate_limited"}})";
+        const std::string activeRung = R"("activeLadderRung":{"level":1,"name":"fallback","engineId":"ready"})";
+        const std::string stateJson = "{\"workflows\":{\"workflows\":[{\"id\":\"w-000001\",\"sandbox\":\"" + sb.generic_string() +
+            "\"," + engineHealth + ",\"items\":[{\"id\":\"a\"," + activeRung + "}]}]},\"jobs\":{\"jobs\":[]}}";
         Live live;
         {
             std::lock_guard lock(live.m);
@@ -215,6 +218,7 @@ int main(int argc, char** argv)
         const std::string runs = handlePortalRpc(
             R"({"schema":"canvas-event-provider-1","op":"state","id":"s1","name":"runs"})", stateJson, live);
         CHECK(contains(runs, "\"ok\":true") && contains(runs, "\"runs\":[{") && contains(runs, "\"w-000001\"") && contains(runs, "\"telemetry\":"));
+        CHECK(contains(runs, engineHealth) && contains(runs, activeRung));
 
         const std::string activity = handlePortalRpc(
             R"({"schema":"canvas-event-provider-1","op":"state","id":"s2","name":"activity"})", stateJson, live);

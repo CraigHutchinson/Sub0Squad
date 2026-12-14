@@ -1,6 +1,6 @@
 # Multi-Engine & Ladder Backbone Architecture
 
-**Status:** M5 requires owner approval for a specific synthetic run. M6 portal controls remain open.
+**Status:** M5 requires owner approval for a specific synthetic run. M6 owner-only mutations remain open.
 **Related:** [project.md](../core/project.md) · [decisions.md](../core/decisions.md) · [components.md](components.md) · [process-design.md](process-design.md) · [ENGINE_ADAPTERS.md](../../validation/antigravity_sandbox/ENGINE_ADAPTERS.md) · [M0 Groundwork Brief](../sessions/multi-engine-backbone.md).
 
 ---
@@ -311,6 +311,46 @@ Each milestone is independently testable, lands with **tests seen failing first*
 - **Proof:** `test_portal` and `test_portal_page` (Node) passing.
 
 ---
+
+### M6 operator boundary and verification plan
+
+The live daemon supplies `engineHealth`, item `activeLadderRung` and
+`offMachineBudget` through the existing runs state RPC. An active rung refers
+to an outstanding agent lease. Ambiguous mappings and completed attempts have
+a null rung. Eligibility describes the circuit breaker only. Authorization is
+checked separately. Fault details stay out of the health projection.
+
+A grant must match the workflow ID, engine and data class and carry a positive
+limit. A hosted CLI job reserves one invocation as it is scheduled. Other
+items in that pass see the reservation immediately. Journal replay counts
+every marked submission, including cancelled and failed attempts. Never
+refund a reservation when provider consumption is unknown. This bounds
+worker invocations only. A vendor CLI can make several requests internally.
+Hosted completion workers cannot use this accounting model.
+
+**Provisional owner controls.** Keep arming, disarming, reset and disable
+unavailable on the ordinary agent-accessible command surface. Loopback,
+same-origin checks and a prepare token establish no owner identity. Before
+enabling mutations, implement and test the following sequence.
+
+1. The portal proposes a change. The daemon binds a short-lived, single-use
+   challenge to the immutable run configuration, target engine identities,
+   allowed data classes, remaining budget and operation. Show the owner all
+   affected runs for a shared breaker change.
+2. Require independent confirmation on an owner-controlled channel inaccessible
+   to workers. Reject expired, altered or replayed challenges. A submitted
+   workflow ID or executable path alone cannot confer authority. Bind the
+   adapter to a trusted owner registry and verify the actual data class.
+3. Serialize the change with job admission. Journal the operation and scope
+   without secrets. Recheck before spawn and resume, including after daemon
+   recovery. Disarm blocks queued launches and retries. Explicitly account
+   for in-flight workers. A restart must not reinstate a live grant.
+4. Require a provider-enforced per-request cap or a metered transport before
+   claiming a hard provider-call limit. Exercise parallel admission, replay,
+   revocation and agent impersonation with synthetic adapters first.
+
+See the [single-call evidence](../proving/mcp-shootout.md#m5-calculator-connectivity-check-2026-12-14).
+It grants no further authority.
 
 ## 7. Open Owner Decisions (Stop-and-Ask)
 

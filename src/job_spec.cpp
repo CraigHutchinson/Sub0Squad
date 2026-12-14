@@ -30,6 +30,7 @@ std::string JobSpec::toJson() const
     w.endArray();
     w.kv("workflow", workflow).kv("item", item).kv("role", role).kv("attempt", attempt);
     w.kvBool("service", service).kv("leaseResource", leaseResource).kv("leaseCap", leaseCap);
+    if (reservesOffMachineCall) w.kvBool("reservesOffMachineCall", true);
     if (machineLease) w.kv("machineLease", *machineLease == sub0platform::LeaseMode::shared ? "shared" : "exclusive");
     w.key("adapter").beginObject().kv("type", adapter.type).kv("path", adapter.path).kv("schema", adapter.schema).endObject();
     w.endObject();
@@ -68,6 +69,7 @@ std::expected<JobSpec, std::string> JobSpec::fromJson(std::string_view text)
                 else if (key == "role") spec.role = json::toString(value);
                 else if (key == "attempt") spec.attempt = value.get_int64();
                 else if (key == "service") spec.service = value.get_bool();
+                else if (key == "reservesOffMachineCall") spec.reservesOffMachineCall = value.get_bool();
                 else if (key == "leaseResource") spec.leaseResource = json::toString(value);
                 else if (key == "leaseCap") spec.leaseCap = value.get_int64();
                 else if (key == "machineLease") machineLeaseName = json::toString(value);

@@ -10,14 +10,15 @@ Architecture: [../architecture/multi-engine-backbone.md](../architecture/multi-e
 
 ## M6 — Portal & Operator Ergonomics (`src/portal_provider.cpp`, `web/squad-boot.js`)
 
-- Expose `engineHealth` (`status`, `consecutiveFaults`, `untilSec`, `lastFault`) and active ladder rung per item via `portal_provider` RPC.
-- Add owner-only portal controls to arm/disarm `OffMachineAuthorization` per run (`allowedEngines`, `allowedDataClasses`, `maxCalls`) and reset/disable an engine in `EngineHealthStore`.
-- Keep `test_portal` and `test_portal_page` green. The portal currently checks loopback origin. Establish owner identity independently of agent-accessible RPC before exposing authorization controls. Account for calls per run at dispatch, including concurrent jobs and replay.
+- Follow the [operator boundary and verification plan](../architecture/multi-engine-backbone.md#m6-operator-boundary-and-verification-plan) for independent owner confirmation, trusted adapter identity and revalidation before spawn or resume.
+- Add owner-only arm, disarm, reset and disable controls after negative tests prove ordinary clients cannot authorize themselves. Verify provider request limits independently of CLI job reservations.
+- Keep the real daemon and portal health, rung and budget regressions green.
 
 ## Verification & Done Means
 
 ```sh
 . scripts/dev-env.sh
+export PATH=/snap/cmake/1587/bin:$PATH
 /snap/cmake/1587/bin/cmake -S . -B out/build/dev -G Ninja
 nice /snap/cmake/1587/bin/cmake --build out/build/dev -j2
 ulimit -u $(( $(ps -u "$USER" -L --no-headers | wc -l) + 400 ))

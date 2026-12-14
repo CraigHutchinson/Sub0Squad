@@ -59,7 +59,7 @@ struct WorkflowSpec
     /// The engine profile for a persona (route, else the first engine), or nullopt when none is configured.
     [[nodiscard]] std::optional<EngineProfile> engineFor(const std::string& persona) const;
     /// Resolves the best eligible, authorized engine for `persona` using `ladder` (if set) and `health`, or falls back to `engineFor`.
-    [[nodiscard]] std::optional<EngineProfile> resolveEngine(std::string_view persona, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec = 0.0) const;
+    [[nodiscard]] std::optional<EngineProfile> resolveEngine(std::string_view persona, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec = 0.0, int reservedCalls = 0) const;
     [[nodiscard]] std::string toJson() const;
     [[nodiscard]] static std::expected<WorkflowSpec, std::string> fromJson(std::string_view text);
 };
@@ -135,6 +135,7 @@ struct WorkflowSettings
     OffMachineAuthorization offMachine{OffMachinePolicy::stub, {}, {}, 0};  ///< Local reference escalation only by default.
     const EngineHealthStore* engineHealth = nullptr;
     double nowSec = 0.0;
+    int reservedCalls = 0;  ///< Rebuilt for each advance from this run’s submitted jobs.
 };
 
 /// What the engine asks the daemon to do, in order.

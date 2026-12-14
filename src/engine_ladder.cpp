@@ -78,13 +78,19 @@ std::optional<OffMachinePolicy> parseOffMachinePolicy(std::string_view text) noe
     return std::nullopt;
 }
 
+OffMachineAuthorization OffMachineAuthorization::forWorkflow(std::string_view id) const
+{
+    if (policy == OffMachinePolicy::ownerApprovedRun && (id.empty() || id != workflowId)) return {};
+    return *this;
+}
+
 bool OffMachineAuthorization::permits(std::string_view engineId, bool offMachine, std::string_view dataClass, int callsUsed) const noexcept
 {
     if (!offMachine) return true;
     if (policy != OffMachinePolicy::ownerApprovedRun) return false;
     if (!containsString(allowedEngines, engineId)) return false;
     if (!containsString(allowedDataClasses, dataClass)) return false;
-    if (maxCalls > 0 && callsUsed >= maxCalls) return false;
+    if (maxCalls <= 0 || callsUsed < 0 || callsUsed >= maxCalls) return false;
     return true;
 }
 
