@@ -201,9 +201,13 @@ Every key is written; an unknown key is refused naming it; numbers are whole exc
  "child": {"process": "inherit", "mayNarrow": ["budget", "critique", "delegate", "kit"]}}
 ```
 
+The file is written compact on one line, ending in a newline, so a registry file is `toJson() + "\n"` byte for byte (the example is indented for
+reading). A file may leave out a parameter it does not change (its default is the standard process's); `toJson` writes every one. A `delegate` block
+with no key in it is the default delegate. `child.process` is the constant `"inherit"`: no other value is accepted and `set` has no such path.
+
 | Key | Values | Meaning |
 |---|---|---|
-| `root[]` | up to 12 steps | Today's job stages. `stage` is `frame`, `shape` or `integrate`, and the list is ordered frame, then shape, then integrate (refused otherwise). `name` unique among steps and the delegate block; `job` is today's `JobParams` unchanged (closed tool registry, placeholders, accept `plan` or `brief`). `when` defaults to `always`; `done` defaults as today (`job(STEP).succeeded`; a `plan` accept: `plan.present`; `brief`: `brief.present`). A predicate may read steps before it and the delegate block if it comes before it. |
+| `root[]` | up to 12 steps | Today's job stages. `stage` is `frame`, `shape` or `integrate`, and the list is ordered frame, then shape, then integrate (refused otherwise). `name` unique among steps and the delegate block; `job` is today's `JobParams` unchanged (closed tool registry, placeholders, accept `plan` or `brief`). `when` defaults to `always`; `done` defaults to `job(STEP).succeeded`, to `plan.present` for a `plan` accept and to `brief.present` for a `brief` accept (the standard process's own values; process-1 had the first only). A step name may not be a key of the file (`budget`, `stop`, ...: `set` reads the first part of a path as a step or a block). A predicate may read steps before it and the delegate block if it comes before it. |
 | `delegate` | object or absent | Absent: the root does not delegate (a process of jobs only). `name` (default `build`) is what `stage.NAME.*` reads; `when` and `done` as today's items stage; `maxDepth` (1 to 8) is the deepest division (replaces the cap in `Plan::amended` and `DecisionContext`). |
 | `author.executor` | `code`: session, canvas, fork; `tests`: session, canvas | Today's `leaf.executor.developer` and `.tester`, by work kind; a `mixed` node uses `code`'s. |
 | `author.*` | as today | `contractSections`, `memberSections`, `thrashControl`, `mends`: today's leaf parameters, unchanged. |
@@ -212,6 +216,9 @@ Every key is written; an unknown key is refused naming it; numbers are whole exc
 | `critique.trivialWhen` | predicate (node facts) | A node for which it holds is reviewed mechanically and its scope check is the echo. |
 | `critique.scope` | `off`, `echo`, `reviewed` | `echo`: the mechanical check of `scope.json`; `reviewed`: also the reviewer's "same meaning?" per statement (always for weak engines, section 12). |
 | `critique.panel` | 1, 2 | Reviewers per review; 2 makes conflicting reviews possible (rule 12.1). |
+
+Cross rules the validator adds, because each names a review or a rule that could never happen: `critique.reviewer: independent` needs a non-empty `critique.fallback`; `critique.scope: reviewed`, `critique.panel: 2` and `acceptance.reviewer: not-author` each need `critique.reviewer: independent`; `critique.panel: 2` needs `decide.arbitrator`; `budget.passes.ceiling` is 0 or more than `budget.passes.leaf`; `decide.moves` holds `retry` once at least (a failing node has a local attempt to spend first) and no move twice. Every `process-2` built-in and the settings of `iterative` satisfy them.
+
 | `decide.moves` | ordered move names (section 9) | The ladder on a failing gate. `pause-harness`, `failover-provider`, `budget-spent` must come first, in that order. |
 | `decide.strategies` | ordered subset of `think`, `engine` | The manager's strategies when the moves are spent (today's `allow.strategies`; empty list = off). |
 | `decide.requests` | bool | Today's `allow.requests`, and under the loop core also contract requests to the parent (section 5.3). |
@@ -231,7 +238,7 @@ Every key is written; an unknown key is refused naming it; numbers are whole exc
 
 `LoopProcess::set(path, value)` keeps today's all-or-nothing contract with paths `STEP.job.wallSeconds`, `STEP.when`, `delegate.maxDepth`,
 `author.executor.code`, `critique.reviewer`, `budget.passes.leaf`, `stop.converged`, `acceptance.testRule`, `wallSeconds.gate`, and lists
-(`decide.moves`) set as comma-separated text.
+(`decide.moves`, `critique.fallback`) set as comma-separated text. `STEP.job.args` is edited in the file (an argument may hold a comma), and a step's `name` and `stage` are not parameters.
 
 ### 5.2 Loop facts in the predicate language
 
@@ -249,7 +256,7 @@ where no node is in scope (none is today; every place in `process-2` has one).
 | `evidence.unverified` | number | acceptance statements claimed met without harness evidence |
 | `children.all(S)`, `children.any(S)`, `children.count(S)`, `children.count()` | truth, number | over direct children; `S` is `pending`, `running`, `accepted`, `failed`, `held`, `stale`; `all` over none is false |
 
-`Snapshot` gains `struct NodeFacts` (one per evaluation) and `Vocabulary` gains `bool nodeFacts`. `items.*` keeps its meaning (every item of
+`Snapshot` gains `struct NodeFacts` (one per evaluation) and `Vocabulary` gains `bool nodeFacts` (built in step 1: a process-1 predicate has none and refuses every atom above, naming it). `children.*` states are not exclusive (a child can be `pending` and `held`, or `accepted` and `stale`), so `NodeFacts::Children` holds `total` as well, and `all(S)` is `count(S) == total`, false over no children. `items.*` keeps its meaning (every item of
 the plan) until step 9 renames it `nodes.*`.
 
 ### 5.3 `plan-4` and the node contract
@@ -522,7 +529,7 @@ struct LoopProcess
 [[nodiscard]] std::vector<std::string> loopProcessNames(const std::filesystem::path& userDir);
 ```
 
-`JobParams`, `StageTool` and `stageTools()` move from `process.hpp` to `loop_process.hpp` in step 9 (step 1 includes `process.hpp`).
+`JobParams`, `StageTool` and `stageTools()` move from `process.hpp` to `loop_process.hpp` in step 9 (step 1 includes `process.hpp`). So that the two formats check a job once, step 1 adds `validateJob(job, where, loopCore)` and `validProcessName` to `process.hpp` (extracted from `process.cpp`, behaviour unchanged for process-1; `loopCore` also reserves the step names `review`, `arbitrate`, `revise`, `regate`), and `LoopProcess` calls them. Built as specified except: `DecideParams::moves` defaults to `allMoves()`, `strategies` to `{think, engine}` and `mayNarrow` to all four keys (a file that leaves them out means the standard process), and `fromProcess1` gives the converted process `version = old.version + 1` (the `@2` files). `findLoopProcess` and `loopProcessNames` repeat the user-file lookup of `findProcess` and `processNames` until step 9 deletes those.
 
 ### 6.2 `node.hpp` (L2)
 
@@ -590,9 +597,13 @@ enum class Move { pauseHarness, failoverProvider, budgetSpent, thinkIfStuck, res
 [[nodiscard]] std::optional<Move> parseMove(std::string_view name);
 [[nodiscard]] std::string_view toString(Move m);
 [[nodiscard]] const std::vector<Move>& allMoves();                          ///< today's order
+/// The switches of today's `leaf.allow.*` and the move list they mean (step 1; `fromProcess1` and the grid of 11.2 use it).
+struct MoveAllows { bool decompose = true, sections = true, reviseTests = true, rearchitect = true, escalate = true, thinkFirst = true, nearPassRepair = true; };
+[[nodiscard]] std::vector<Move> movesOf(const MoveAllows& allows);
 /// The ladder: the first move in `order` whose guard holds, else fail. Equal to RulePolicy::decide for movesOf(allows) (step 1 proves it).
 [[nodiscard]] Decision chooseMove(const DecisionContext& ctx, std::span<const Move> order);
 /// The rungs a move list lacks, in the names `processLacks` writes today (decompose, sections, reviseTests, rearchitect, escalate, thinkFirst).
+/// A rung is lacking when NONE of its moves is in the list (`divide` alone gone leaves `decompose` present through `divide-if-oversize`).
 [[nodiscard]] std::vector<std::string> lacksOf(std::span<const Move> order);
 class MovePolicy final : public IDecisionPolicy { public: explicit MovePolicy(std::vector<Move> order);
     [[nodiscard]] Decision decide(const DecisionContext& ctx) const override; [[nodiscard]] const char* name() const override { return "moves-1"; } };
@@ -651,7 +662,7 @@ Every `process-1` built-in becomes one `@2` file that `fromProcess1` produces by
 stage: a job stage before the items stage whose `accept` is `brief` is a `frame` step, any other before it a `shape` step, any after it an
 `integrate` step; the items stage becomes `delegate` (name, entry, exit), `author` (executors, sections, mends), `decide` (moves from the
 allow flags, section 9; `strategies` `[think, engine]` or `[]`; `requests`), `budget.passes.branch = ascent.maxRoundTrips + 1`,
-`budget.passes.leaf = 10`, `wallSeconds` from the leaf's; a process with no items stage has no `delegate`. Refused: a plan-accepting stage
+`budget.passes.leaf = 10`, `wallSeconds` from the leaf's; a process with no items stage has no `delegate` (and so no stage is "before" or "after" one: every job stage is a `shape` step, or a `frame` step when it accepts a brief). Refused: a plan-accepting stage
 after the items stage, or a job stage before it whose tool integrates the plan (`needsPlan`) when a delegate follows.
 
 | Process | Root steps (stage: name tool) | Delegate | Author | Decide |
@@ -694,7 +705,7 @@ the processes differ in root steps, executors and moves, and every other setting
 | `escalate` | the frontier stub, once, when it has a reference | `allow.escalate` |
 | (end) | `fail`, with today's reason | — |
 
-Each guard is a function `std::optional<Decision> guard<Move>(const DecisionContext&)` holding today's condition and reason text verbatim;
+Each guard is a function `bool guard<Move>(const DecisionContext&, Decision&)` holding today's condition and reason text verbatim (corrected from the sketch `std::optional<Decision> guard(ctx)`: three of today's reasons are NOTES added to a decision whose rung did not fire, so a guard must be able to write to the decision it does not take: "the failed attempt already ran as forked sections ..." from `sections`, "no test of this item has failed yet ..." from `revise-tests`, and "local attempts exhausted (N)", which `chooseMove` writes before the first move of the spent half of the ladder, or before `fail` when none is left);
 "tester" in a guard becomes "a `tests` node" in step 9 only. `DecisionContext` loses the six `allow*` flags and `maxDepth` in step 9
 (`lacksOf(order)` writes `processLacks`; `maxDepth` comes from `delegate.maxDepth`) and `persona` becomes `work` there; until then the loop
 engine fills them from the process so the decision JSON is byte for byte today's.
@@ -778,7 +789,7 @@ records but `accept`. Jobs: planner, two authors, two gates, integration, exactl
 `briefing`, `orchestration_layer`, `overseer`, `stance`, `triage`, `workflow`), `sandbox.cpp`,
 `architect.cpp`, `briefing.cpp` (5), `workflow.*`, `daemon_workflow.cpp`, `cli_project.cpp`, `cli.cpp` (6), `daemon_jobs.cpp`,
 `daemon_impl.hpp`, `workflow_status.cpp`, `status.cpp`, `portal_work.cpp` (7), `process.*` deleted and `cmd_process.cpp` on process-2 (9),
-`cmake/EmbedTree.cmake` and `CMakeLists.txt` (1), `cmake/TestTiers.cmake` (every step that adds a test).
+`cmake/EmbedTree.cmake` and `CMakeLists.txt` (1: only `registry/processes/*@2.json` is embedded, so the `@1` files stay on disk for `test_process` until step 9 deletes them; `test_kit`'s embedded-bytes check lists the `@2` files), `cmake/TestTiers.cmake` (every step that adds a test).
 
 **Keep unchanged, and why:** the journal and job store formats (one record added, B10; `submittedSeq` in memory only); the gate flow of
 the kit core but for the baseline run; mends; the shim and supervisor; the run store; `Plan::amended`'s splice (only its depth cap goes);
@@ -805,6 +816,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    (unknown key, step order, unknown move, missing leading moves, a predicate reading a later step, a taken step name, out-of-range
    budgets); `set`, `removeStep`, `parameterPaths`. `test_predicate`: each new atom true and false, type errors, node facts refused where
    `nodeFacts` is false. `test_policy`: the grid of section 11.2. Done means: full tier green; nothing calls the new code but tests.
+   *Built (2026-12-15), with the corrections noted in 5.1, 5.2, 6.1, 6.5, 8, 9 and 14. `test_loop_process` is a smoke test; the grid of 11.2 is about 69,000 decisions (about 0.1 s). Step 2 starts from `LoopProcess`, `Move` and `NodeFacts` as they are in the headers.*
 2. **Nodes, contracts, budgets, termination, role records (pure).**
    Files: add `node`, `budget`, `review`, `termination` (L2); `plan.{hpp,cpp}`: `plan-4` (5.3) read and written, `plan-3` still read (persona
    must agree with `workOf`), `WorkItem` gains `rev`, `constraints`, `budget`, `narrow`; `Plan` gains `acceptance`, `constraints`.

@@ -86,14 +86,16 @@ add_custom_command(OUTPUT ${SUB0SQUAD_PORTAL_WEB}
   VERBATIM)
 target_sources(sub0squad_presentation PRIVATE ${SUB0SQUAD_PORTAL_WEB})
 
-# The kits and fixtures (registry/kits, registry/fixtures) compiled in as bytes: one binary, no files to install (include/sub0squad/registry_files.hpp).
+# The kits, fixtures and process-2 files (registry/kits, registry/fixtures, registry/processes/*@2.json) compiled in as bytes: one binary, no files to install (include/sub0squad/registry_files.hpp).
 # The list of files is an input of its own, so adding or removing one regenerates the source. NOT by CONFIGURE_DEPENDS: that makes every `ninja -n`
 # stop at "Re-running CMake", which blinds the build_current test. Each directory is a configure input instead: its time changes when a file is added or
 # removed in it, and only then is CMake run again.
 file(GLOB_RECURSE SUB0SQUAD_REGISTRY_ENTRIES LIST_DIRECTORIES true
   "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures/*")
-set(SUB0SQUAD_REGISTRY_FILES "")
-set(SUB0SQUAD_REGISTRY_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures")
+# Only the process-2 files: the process-1 files beside them are checked against the code that builds them and leave with it (loop-core.md step 9).
+file(GLOB SUB0SQUAD_PROCESS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/registry/processes/*@2.json")
+set(SUB0SQUAD_REGISTRY_FILES ${SUB0SQUAD_PROCESS_FILES})
+set(SUB0SQUAD_REGISTRY_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures" "${CMAKE_CURRENT_SOURCE_DIR}/registry/processes")
 foreach(entry ${SUB0SQUAD_REGISTRY_ENTRIES})
   if(IS_DIRECTORY "${entry}")
     list(APPEND SUB0SQUAD_REGISTRY_DIRS "${entry}")
@@ -109,7 +111,7 @@ add_custom_command(OUTPUT ${SUB0SQUAD_KIT_BUILTIN}
   COMMAND ${CMAKE_COMMAND} -DOUT=${SUB0SQUAD_KIT_BUILTIN} -DROOT=${CMAKE_CURRENT_SOURCE_DIR}/registry -DLIST=${SUB0SQUAD_REGISTRY_LIST}
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedTree.cmake
   DEPENDS ${SUB0SQUAD_REGISTRY_FILES} ${SUB0SQUAD_REGISTRY_LIST} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedTree.cmake
-  COMMENT "Embedding the kit and fixture registry"
+  COMMENT "Embedding the kit, fixture and process registry"
   VERBATIM)
 target_sources(sub0squad_domain PRIVATE ${SUB0SQUAD_KIT_BUILTIN})
 
@@ -210,6 +212,9 @@ target_compile_definitions(test_mends PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURR
 sub0squad_add_test(test_cli_backend agents)
 target_compile_definitions(test_cli_backend PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 sub0squad_add_test(test_process domain)
+# process-2 (loop-core.md step 1): the built-in files, the converter from process-1, the format's refusals, the moves.
+sub0squad_add_test(test_loop_process domain)
+target_compile_definitions(test_loop_process PRIVATE SUB0SQUAD_REGISTRY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/registry")
 sub0squad_add_test(test_clarify domain)
 sub0squad_add_test(test_stance domain)
 sub0squad_add_test(test_design domain)

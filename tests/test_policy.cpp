@@ -16,6 +16,7 @@
 #include "sub0squad/recall.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/mends.hpp"
+#include "sub0squad/moves.hpp"
 #include "sub0squad/workflow.hpp"
 
 int main()
@@ -176,6 +177,62 @@ int main()
         CHECK_EQ(chooseLeaseSlot(8, {0, 1, 5}, 5), 2);   // preferred is taken: lowest free
         CHECK_EQ(chooseLeaseSlot(8, {0, 1}, 5), 5);      // preferred is free: kept, so the prompt cache hits
         CHECK_EQ(chooseLeaseSlot(4, {0}, 9), 1);         // preferred beyond the cap is ignored
+    }
+    {   // The ladder as a list of moves decides EXACTLY as `RulePolicy` does (loop-core.md section 11.2): the action, the tier, the target engine, the confidence and
+        // every reason, in order, over a grid: three base contexts for each persona, each boolean of the context flipped once from each base, the local attempts
+        // 0 to 3, the total attempts 0, 9 and 10, no failure class, a harness one and a provider one with and without a sibling engine, and each of the seven
+        // switches off (the six `allow*` flags, and the near-pass allowance that the engine sets to 0 repairs).
+        using Flag = bool DecisionContext::*;
+        const Flag flags[] = {&DecisionContext::splittable, &DecisionContext::hasTesterDep, &DecisionContext::concernDisputesTests, &DecisionContext::repeatedFailure, &DecisionContext::oversize,
+                              &DecisionContext::frontierHasReference, &DecisionContext::interfaceGap, &DecisionContext::nearPass, &DecisionContext::stuckNearPass, &DecisionContext::thinkTried,
+                              &DecisionContext::unacceptedSection, &DecisionContext::unacceptedBefore, &DecisionContext::decomposeTried, &DecisionContext::reviseTried,
+                              &DecisionContext::rearchitectTried, &DecisionContext::testsNeverFailed, &DecisionContext::divideBySections, &DecisionContext::sectionsTried, &DecisionContext::forked};
+        std::vector<DecisionContext> bases;
+        for (const char* persona : {"developer", "tester"}) {
+            DecisionContext plain; plain.persona = persona; plain.workflow = "w"; plain.item = "engine"; plain.attempt = 2; plain.failedRole = "gate";
+            DecisionContext tested = plain; tested.hasTesterDep = true; tested.splittable = true; tested.divideBySections = true; tested.oversize = true; tested.depth = 1;
+            DecisionContext stuck = plain; stuck.nearPass = true; stuck.splittable = true; stuck.forked = true; stuck.unacceptedSection = true; stuck.frontier = OffMachinePolicy::off; stuck.depth = 2;
+            bases.insert(bases.end(), {plain, tested, stuck});
+        }
+        std::vector<DecisionContext> contexts;
+        for (const DecisionContext& base : bases) {
+            contexts.push_back(base);
+            for (const Flag f : flags) { DecisionContext flipped = base; flipped.*f = !(base.*f); contexts.push_back(flipped); }
+        }
+        const std::optional<FailureClass> classes[] = {std::nullopt, FailureClass::harnessDefect, FailureClass::engineUnavailable};
+        long compared = 0, differing = 0;
+        std::set<Action> reached;   // the actions the grid decides: it is not vacuous
+        for (const DecisionContext& flipped : contexts)
+            for (int local = 0; local <= 3; ++local)
+                for (const int total : {0, 9, 10})
+                    for (const auto& cls : classes)
+                        for (const std::string& sibling : {std::string{}, std::string{"sibling"}})
+                            for (int off = -1; off < 7; ++off) {   // -1: every switch on
+                                DecisionContext c = flipped;
+                                c.localAttempts = local; c.totalAttempts = total; c.failureClass = cls; c.nextSiblingEngine = sibling;
+                                MoveAllows allows;
+                                bool* const switches[] = {&allows.decompose, &allows.sections, &allows.reviseTests, &allows.rearchitect, &allows.escalate, &allows.thinkFirst, &allows.nearPassRepair};
+                                if (off >= 0) *switches[off] = false;
+                                c.allowDecompose = allows.decompose; c.allowSections = allows.sections; c.allowReviseTests = allows.reviseTests;
+                                c.allowRearchitect = allows.rearchitect; c.allowEscalate = allows.escalate; c.allowThinkFirst = allows.thinkFirst;
+                                if (!allows.nearPassRepair) c.maxNearPassRepairs = 0;   // what the engine does for `leaf.allow.nearPassRepair: false`
+                                const Decision expected = RulePolicy{}.decide(c);
+                                const Decision got = chooseMove(c, movesOf(allows));
+                                ++compared;
+                                reached.insert(expected.action);
+                                const bool same = got.action == expected.action && got.tier == expected.tier && got.targetEngine == expected.targetEngine && got.confidence == expected.confidence && got.reasons == expected.reasons;
+                                if (!same && ++differing <= 3) std::fprintf(stderr, "ladder differs: RulePolicy %s '%s', moves %s '%s' (local %d total %d switch %d)\n", toString(expected.action), expected.reasons.back().c_str(), toString(got.action), got.reasons.back().c_str(), local, total, off);
+                                CHECK(same);
+                                CHECK_EQ(toJson(c, got), toJson(c, expected));
+                            }
+        CHECK(compared > 20000);
+        // Every action is decided by some context of the grid, and the policy object is the function.
+        for (const Action a : {Action::retry, Action::escalate, Action::fail, Action::decompose, Action::reviseTests, Action::rearchitect, Action::sections, Action::think, Action::failover, Action::pause}) {
+            if (!reached.contains(a)) std::fprintf(stderr, "the grid never reaches '%s'\n", toString(a));
+            CHECK(reached.contains(a));
+        }
+        DecisionContext c = bases[1]; c.localAttempts = 2;
+        CHECK(MovePolicy{allMoves()}.decide(c).action == RulePolicy{}.decide(c).action && std::string{MovePolicy{allMoves()}.name()} == "moves-1");
     }
     return finish();
 }

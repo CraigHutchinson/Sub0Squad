@@ -37,7 +37,10 @@ fails; do not add features.
 13. Known from hosted CI: the MinGW build fails at `src/run_store.cpp` (`kv` with a `long` is ambiguous).
 14. Once built, the [loop core](../architecture/loop-core.md#17-windows): embedded `process-2` files and loop scripts without CRLF;
     the baseline workspace under a held file; `crash-resume` (daemon stop and restart, `lost` jobs); the scripted reviewer and
-    arbitrator with spaces in paths; the `_loop` end-to-end variants on MinGW; `os-mini-web` single-file delivery.
+    arbitrator with spaces in paths; the `_loop` end-to-end variants on MinGW; `os-mini-web` single-file delivery. Step 1 of that build
+    (`process-2`, built, Linux only): `test_loop_process`, `test_kit`'s embedded-bytes check (now including `registry/processes/*@2.json`)
+    and `test_policy`'s ladder grid pass; `loop_process.cpp` writes `budget.tokens` through `std::int64_t` so MinGW's `long long` is not
+    ambiguous in `json::Writer::kv` (the item 13 trap), which only a MinGW build shows.
 
 ## Done Means
 

@@ -138,6 +138,12 @@ struct Process
     [[nodiscard]] std::vector<std::string> parameterPaths() const;
 };
 
+/// Whether `name` is a usable process, stage or mend name: 1 to 40 characters of a-z, 0-9 and '-', not starting with '-'.
+[[nodiscard]] bool validProcessName(std::string_view name);
+/// "" or what is wrong with a job's parameters (its step, label, tool, arguments' placeholders, tier, accept, limits), prefixed with `where` ("stage 'plan': ").
+/// One check for both process formats; `loopCore` also reserves the step names of the jobs a node's pass adds (`review`, `arbitrate`, `revise`, `regate`).
+[[nodiscard]] std::string validateJob(const JobParams& job, const std::string& where, bool loopCore);
+
 /// One registered stage tool.
 struct StageTool
 {

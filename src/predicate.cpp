@@ -3,17 +3,21 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <initializer_list>
+#include <iterator>
 
 namespace sub0squad {
 
 struct Predicate::Node
 {
     enum class Kind { either, both, negate, compare, number, truth,
-                      always, planPresent, briefPresent, stageDone, stageActive, stageFailed, itemsAll, itemsAny, itemsCount, jobSucceeded, jobFailed, jobActive, jobTries, openBlocking };
+                      always, planPresent, briefPresent, stageDone, stageActive, stageFailed, itemsAll, itemsAny, itemsCount, jobSucceeded, jobFailed, jobActive, jobTries, openBlocking,
+                      nodeRoot, nodeDelegates, nodeHeld, contractStale, nodePass, nodeDepth, nodeComplexity, contractRev, budgetLeft, critiqueNow, critiqueFindings,
+                      acceptanceMet, evidenceUnverified, childrenAll, childrenAny, childrenCount };
     Kind kind = Kind::truth;
     bool isNumber = false;                      ///< the type of the node's value: a number or a truth value
     std::int64_t literal = 0;                   ///< number, truth (0 or 1)
-    std::string name;                           ///< a stage, a step or an item state ("" for `items.count()`)
+    std::string name;                           ///< a stage, a step, an item or child state or a budget kind ("" for `items.count()` and `children.count()`)
     std::string op;                             ///< compare
     std::vector<std::shared_ptr<const Node>> kids;
     std::size_t begin = 0, end = 0;             ///< the node's text, as offsets into the predicate
@@ -25,6 +29,8 @@ using Node = Predicate::Node;
 using NodePtr = std::shared_ptr<const Node>;
 
 bool isState(std::string_view s) { return s == "pending" || s == "running" || s == "accepted" || s == "failed"; }
+bool isChildState(std::string_view s) { return isState(s) || s == "held" || s == "stale"; }
+constexpr std::string_view kBudgetKinds[] = {"passes", "tokens", "costUnits", "wallSeconds"};   // the order of NodeFacts::Budget
 
 /// A recursive-descent parser; the first error stops it (`error` is set, every later step returns at once).
 struct Parser
@@ -218,7 +224,52 @@ struct Parser
             n->name = step;
             return done(n);
         }
-        fail(from, "unknown name '" + head + "' (the vocabulary is: always, plan.present, brief.present, stage.NAME.done, items.all(STATE), items.count(STATE), job(STEP).succeeded, requests.openBlocking)");
+        if (head == "node" || head == "contract" || head == "budget" || head == "critique" || head == "acceptance" || head == "evidence" || head == "children") {
+            if (!vocabulary.nodeFacts) {
+                fail(from, "'" + head + "' reads the facts of a node, and no node is in scope here (a process-1 predicate has none)");
+                return make(Node::Kind::truth, from);
+            }
+            const std::size_t fieldAt = at + 1;
+            const std::string field = member();
+            if (!error.empty()) return make(Node::Kind::truth, from);
+            using K = Node::Kind;
+            const auto only = [&](std::initializer_list<std::pair<std::string_view, K>> fields, std::string_view list) -> NodePtr {
+                for (const auto& [name, kind] : fields) {
+                    if (field != name) continue;
+                    auto n = make(kind, from);
+                    n->isNumber = kind == K::nodePass || kind == K::nodeDepth || kind == K::nodeComplexity || kind == K::contractRev || kind == K::critiqueNow || kind == K::critiqueFindings || kind == K::evidenceUnverified;
+                    return done(n);
+                }
+                fail(fieldAt, "'" + head + "' has " + std::string{list} + ", not '." + field + "'");
+                return make(K::truth, from);
+            };
+            if (head == "node") return only({{"root", K::nodeRoot}, {"delegates", K::nodeDelegates}, {"held", K::nodeHeld}, {"pass", K::nodePass}, {"depth", K::nodeDepth}, {"complexity", K::nodeComplexity}},
+                                            "'.root', '.delegates', '.held', '.pass', '.depth' and '.complexity'");
+            if (head == "contract") return only({{"stale", K::contractStale}, {"rev", K::contractRev}}, "'.stale' and '.rev'");
+            if (head == "critique") return only({{"now", K::critiqueNow}, {"findings", K::critiqueFindings}}, "'.now' and '.findings'");
+            if (head == "acceptance") return only({{"met", K::acceptanceMet}}, "only '.met'");
+            if (head == "evidence") return only({{"unverified", K::evidenceUnverified}}, "only '.unverified'");
+            if (head == "budget") {
+                if (field != "left") { fail(fieldAt, "'budget' has only '.left(passes | tokens | costUnits | wallSeconds)', not '." + field + "'"); return make(K::truth, from); }
+                const std::size_t kindAt = at + 1;
+                const std::string kind = argument(false);
+                if (error.empty() && std::find(std::begin(kBudgetKinds), std::end(kBudgetKinds), kind) == std::end(kBudgetKinds)) fail(kindAt, "'" + kind + "' is not a budget (passes, tokens, costUnits, wallSeconds)");
+                auto n = make(K::budgetLeft, from);
+                n->isNumber = true;
+                n->name = kind;
+                return done(n);
+            }
+            // children
+            if (field != "all" && field != "any" && field != "count") { fail(fieldAt, "'children' has '.all(STATE)', '.any(STATE)' and '.count(STATE)', not '." + field + "'"); return make(K::truth, from); }
+            const std::size_t stateAt = at + 1;
+            const std::string state = argument(field == "count");
+            if (error.empty() && !state.empty() && !isChildState(state)) fail(stateAt, "'" + state + "' is not a child state (pending, running, accepted, failed, held, stale)");
+            auto n = make(field == "all" ? K::childrenAll : field == "any" ? K::childrenAny : K::childrenCount, from);
+            n->isNumber = field == "count";
+            n->name = state;
+            return done(n);
+        }
+        fail(from, "unknown name '" + head + "' (the vocabulary is: always, plan.present, brief.present, stage.NAME.done, items.all(STATE), items.count(STATE), job(STEP).succeeded, requests.openBlocking; in a process-2: node.*, contract.*, budget.left(KIND), critique.*, acceptance.met, evidence.unverified, children.*)");
         return make(Node::Kind::truth, from);
     }
 };
@@ -229,6 +280,10 @@ std::int64_t value(const Node& n, const Snapshot& s)
     const auto stage = [&]() -> Snapshot::StageFacts { const auto it = s.stages.find(n.name); return it == s.stages.end() ? Snapshot::StageFacts{} : it->second; };
     const auto job = [&]() -> Snapshot::JobFacts { const auto it = s.jobs.find(n.name); return it == s.jobs.end() ? Snapshot::JobFacts{} : it->second; };
     const auto count = [&](const std::string& state) { return state == "pending" ? s.pending : state == "running" ? s.running : state == "accepted" ? s.accepted : state == "failed" ? s.failed : s.pending + s.running + s.accepted + s.failed; };
+    const auto children = [&](const std::string& state) {
+        const NodeFacts::Children& c = s.node.children;
+        return state == "pending" ? c.pending : state == "running" ? c.running : state == "accepted" ? c.accepted : state == "failed" ? c.failed : state == "held" ? c.held : state == "stale" ? c.stale : c.total;
+    };
     switch (n.kind) {
         case K::either: return value(*n.kids[0], s) || value(*n.kids[1], s);
         case K::both: return value(*n.kids[0], s) && value(*n.kids[1], s);
@@ -252,6 +307,25 @@ std::int64_t value(const Node& n, const Snapshot& s)
         case K::jobActive: return job().active;
         case K::jobTries: return job().tries;
         case K::openBlocking: return s.openBlocking;
+        case K::nodeRoot: return s.node.root;
+        case K::nodeDelegates: return s.node.delegates;
+        case K::nodeHeld: return s.node.held;
+        case K::contractStale: return s.node.stale;
+        case K::nodePass: return s.node.pass;
+        case K::nodeDepth: return s.node.depth;
+        case K::nodeComplexity: return s.node.complexity;
+        case K::contractRev: return s.node.contractRev;
+        case K::budgetLeft: {
+            for (int k = 0; k < NodeFacts::budgetKinds; ++k) if (n.name == kBudgetKinds[k]) return s.node.left[k];
+            return 100;
+        }
+        case K::critiqueNow: return s.node.critiqueNow;
+        case K::critiqueFindings: return s.node.critiqueFindings;
+        case K::acceptanceMet: return s.node.acceptanceMet;
+        case K::evidenceUnverified: return s.node.unverified;
+        case K::childrenAll: return children(n.name) > 0 && children(n.name) == s.node.children.total;   // `all` over no children is false, as over no items
+        case K::childrenAny: return children(n.name) > 0;
+        case K::childrenCount: return children(n.name);
     }
     return 0;
 }

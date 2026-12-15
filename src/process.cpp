@@ -80,13 +80,6 @@ std::vector<std::string> split(const std::string& path)
     return v;
 }
 
-bool validName(const std::string& n)
-{
-    if (n.empty() || n.size() > 40) return false;
-    for (const char c : n) if (!(std::islower(static_cast<unsigned char>(c)) || std::isdigit(static_cast<unsigned char>(c)) || c == '-')) return false;
-    return n.front() != '-';
-}
-
 struct Scalar { enum class Kind { boolean, integer, text, list } kind = Kind::text; bool b = false; std::int64_t i = 0; std::string s; std::vector<std::string> list; };
 using Found = std::vector<std::pair<std::string, Scalar>>;
 
@@ -135,29 +128,11 @@ std::string badPlaceholder(const std::string& arg)
 std::string validateStage(const Stage& st, const std::string& where)
 {
     if (st.kind == StageKind::job) {
-        const JobParams& j = st.job;
-        if (!validName(j.step)) return where + "job.step '" + j.step + "' must be 1 to 40 characters of a-z, 0-9 and '-'";
-        for (const char* taken : {"agent", "gate", "decompose", "rearchitect", "answer"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of an item's job: pick another name";
-        if (j.label.empty() || j.label.size() > 40) return where + "job.label must be 1 to 40 characters";
-        for (const char c : j.label) if (!std::isprint(static_cast<unsigned char>(c)) || c == '"' || c == '\\') return where + "job.label must be plain printable text";
-        const auto& tools = stageTools();
-        if (std::none_of(tools.begin(), tools.end(), [&](const StageTool& t) { return j.tool == t.name; })) {
-            std::string known;
-            for (const auto& t : tools) known += (known.empty() ? "" : ", ") + std::string{t.name};
-            return where + "job.tool '" + j.tool + "' is not a registered stage tool (" + known + ")";
-        }
-        if (j.args.size() > 16) return where + "job.args has more than 16 arguments";
-        for (const auto& a : j.args) {
-            if (a.size() > 200) return where + "job.args: an argument is longer than 200 characters";
-            if (const std::string bad = badPlaceholder(a); !bad.empty()) return where + "job.args: " + bad;
-        }
-        if (j.tier != "stub" && j.tier != "local") return where + "job.tier '" + j.tier + "' must be stub or local";
-        if (j.accept != "" && j.accept != "plan" && j.accept != "brief") return where + "job.accept '" + j.accept + "' must be \"\", \"plan\" or \"brief\"";
-        for (const std::string& bad : {range(j.wallSeconds, 10, 86400, where + "job.wallSeconds"), range(j.retries, 0, 5, where + "job.retries")}) if (!bad.empty()) return bad;
+        return validateJob(st.job, where, false);
     } else {
         const LeafParams& l = st.leaf;
         if (l.mendsDisabled.size() > 32) return where + "leaf.mends.disabled has more than 32 names";
-        for (const auto& n : l.mendsDisabled) if (!validName(n)) return where + "leaf.mends.disabled: '" + n + "' is not a mend name (a-z, 0-9 and '-')";
+        for (const auto& n : l.mendsDisabled) if (!validProcessName(n)) return where + "leaf.mends.disabled: '" + n + "' is not a mend name (a-z, 0-9 and '-')";
         if (!validExecutor(l.developerExecutor, false)) return where + "leaf.executor.developer '" + l.developerExecutor + "' must be session, canvas or fork";
         if (!validExecutor(l.testerExecutor, true)) return where + "leaf.executor.tester '" + l.testerExecutor + "' must be session or canvas (a test file has no sections to fork)";
         for (const std::string& bad : {range(l.agentWallLlmSeconds, 60, 604800, where + "leaf.wallSeconds.agentLlm"), range(l.agentWallOtherSeconds, 10, 3600, where + "leaf.wallSeconds.agentOther"),
@@ -227,6 +202,38 @@ Stage jobStage(const char* name, const char* entry, const char* exit, JobParams 
 
 }  // namespace
 
+bool validProcessName(std::string_view n)
+{
+    if (n.empty() || n.size() > 40) return false;
+    for (const char c : n) if (!(std::islower(static_cast<unsigned char>(c)) || std::isdigit(static_cast<unsigned char>(c)) || c == '-')) return false;
+    return n.front() != '-';
+}
+
+std::string validateJob(const JobParams& j, const std::string& where, bool loopCore)
+{
+    if (!validProcessName(j.step)) return where + "job.step '" + j.step + "' must be 1 to 40 characters of a-z, 0-9 and '-'";
+    for (const char* taken : {"agent", "gate", "decompose", "rearchitect", "answer"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of an item's job: pick another name";
+    if (loopCore)   // the jobs a node's pass adds (docs/architecture/loop-core.md section 5.4)
+        for (const char* taken : {"review", "arbitrate", "revise", "regate"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of a node's job: pick another name";
+    if (j.label.empty() || j.label.size() > 40) return where + "job.label must be 1 to 40 characters";
+    for (const char c : j.label) if (!std::isprint(static_cast<unsigned char>(c)) || c == '"' || c == '\\') return where + "job.label must be plain printable text";
+    const auto& tools = stageTools();
+    if (std::none_of(tools.begin(), tools.end(), [&](const StageTool& t) { return j.tool == t.name; })) {
+        std::string known;
+        for (const auto& t : tools) known += (known.empty() ? "" : ", ") + std::string{t.name};
+        return where + "job.tool '" + j.tool + "' is not a registered stage tool (" + known + ")";
+    }
+    if (j.args.size() > 16) return where + "job.args has more than 16 arguments";
+    for (const auto& a : j.args) {
+        if (a.size() > 200) return where + "job.args: an argument is longer than 200 characters";
+        if (const std::string bad = badPlaceholder(a); !bad.empty()) return where + "job.args: " + bad;
+    }
+    if (j.tier != "stub" && j.tier != "local") return where + "job.tier '" + j.tier + "' must be stub or local";
+    if (j.accept != "" && j.accept != "plan" && j.accept != "brief") return where + "job.accept '" + j.accept + "' must be \"\", \"plan\" or \"brief\"";
+    for (const std::string& bad : {range(j.wallSeconds, 10, 86400, where + "job.wallSeconds"), range(j.retries, 0, 5, where + "job.retries")}) if (!bad.empty()) return bad;
+    return {};
+}
+
 const std::vector<StageTool>& stageTools()
 {
     static const std::vector<StageTool> tools = {
@@ -261,7 +268,7 @@ bool Process::producesPlan() const
 
 std::string Process::validate() const
 {
-    if (!validName(name)) return "process name '" + name + "' must be 1 to 40 characters of a-z, 0-9 and '-', not starting with '-'";
+    if (!validProcessName(name)) return "process name '" + name + "' must be 1 to 40 characters of a-z, 0-9 and '-', not starting with '-'";
     if (version < 1 || version > 1000) return "process version must be 1..1000";
     if (stages.empty()) return "a process needs at least one stage";
     if (stages.size() > 12) return "a process has at most 12 stages";
@@ -270,7 +277,7 @@ std::string Process::validate() const
     int itemStages = 0;
     for (std::size_t k = 0; k < stages.size(); ++k) {
         const Stage& s = stages[k];
-        if (!validName(s.name)) return "stage " + std::to_string(k + 1) + ": the name '" + s.name + "' must be 1 to 40 characters of a-z, 0-9 and '-'";
+        if (!validProcessName(s.name)) return "stage " + std::to_string(k + 1) + ": the name '" + s.name + "' must be 1 to 40 characters of a-z, 0-9 and '-'";
         const std::string where = "stage '" + s.name + "': ";
         for (std::size_t e = 0; e < k; ++e) {
             if (stages[e].name == s.name) return where + "the name is used twice";
@@ -492,7 +499,7 @@ const std::vector<const Process*>& builtinProcesses()
 std::expected<Process, std::string> findProcess(std::string_view name, const fs::path& userDir)
 {
     for (const Process* p : builtinProcesses()) if (name == p->name) return *p;
-    if (!validName(std::string{name})) return std::unexpected("'" + std::string{name} + "' is not a process name (a-z, 0-9 and '-')");
+    if (!validProcessName(std::string{name})) return std::unexpected("'" + std::string{name} + "' is not a process name (a-z, 0-9 and '-')");
     if (!userDir.empty()) {
         const fs::path file = userDir / (std::string{name} + ".json");
         std::ifstream in(file, std::ios::binary);
@@ -518,7 +525,7 @@ std::vector<std::string> processNames(const fs::path& userDir)
     std::error_code ec;
     if (!userDir.empty())
         for (auto it = fs::directory_iterator(userDir, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
-            if (it->path().extension() == ".json" && validName(it->path().stem().string()) &&
+            if (it->path().extension() == ".json" && validProcessName(it->path().stem().string()) &&
                 std::find(names.begin(), names.end(), it->path().stem().string()) == names.end()) mine.push_back(it->path().stem().string());
     std::sort(mine.begin(), mine.end());
     names.insert(names.end(), mine.begin(), mine.end());

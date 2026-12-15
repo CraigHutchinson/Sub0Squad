@@ -18,6 +18,17 @@
 ///   job(STEP).succeeded | .failed | .active  the latest item-less job of a stage's step (how a job stage is observed)
 ///   job(STEP).tries                          how many such jobs were submitted
 ///   requests.openBlocking                    an open blocking request exists
+/// The facts of a NODE of the loop (docs/architecture/loop-core.md section 5.2), read where a node is in scope (a process-2 root step, `trivialWhen`):
+///   node.root | node.delegates | node.held   the node is the workflow; it has children; an open blocking request holds it
+///   contract.stale                           a contract the node consumed changed since it was accepted
+///   node.pass | node.depth | node.complexity current pass (0 before the first); dots + 1 (root 0); the plan's 1 to 5
+///   contract.rev                             the revision of the node's contract
+///   budget.left(KIND)                        percent of the node's envelope left, 0 to 100 (100 when unlimited); KIND is passes | tokens | costUnits | wallSeconds
+///   critique.now | critique.findings         findings open after the last critique that must be taken now; all of them
+///   acceptance.met                           the acceptance floor holds now
+///   evidence.unverified                      acceptance statements claimed met without harness evidence
+///   children.all(S) | children.any(S)        over the direct children; S is pending | running | accepted | failed | held | stale; `all` over none is FALSE
+///   children.count(S) | children.count()     a number
 
 #include <expected>
 #include <map>
@@ -27,6 +38,19 @@
 #include <vector>
 
 namespace sub0squad {
+
+/// The facts of the node a predicate belongs to (the root for a root step). Built by the loop engine for each evaluation; all false or 0 by default.
+struct NodeFacts
+{
+    /// The budgets, in the order `budget.left` names them.
+    enum Budget { passes, tokens, costUnits, wallSeconds, budgetKinds };
+    bool root = false, delegates = false, held = false, stale = false, acceptanceMet = false;
+    int pass = 0, depth = 0, complexity = 1, contractRev = 1;
+    int left[budgetKinds] = {100, 100, 100, 100};   ///< percent of each envelope left
+    int critiqueNow = 0, critiqueFindings = 0, unverified = 0;
+    /// The direct children by state (a child counts in every state that applies: a held node can be pending), and how many there are.
+    struct Children { int total = 0, pending = 0, running = 0, accepted = 0, failed = 0, held = 0, stale = 0; } children;
+};
 
 /// The facts a predicate reads. The engine builds one per pass from the workflow record and its jobs; a test builds one by hand.
 struct Snapshot
@@ -39,6 +63,7 @@ struct Snapshot
     int pending = 0, running = 0, accepted = 0, failed = 0;   ///< the plan's items by state
     std::map<std::string, StageFacts, std::less<>> stages;    ///< only stages already derived this pass (the earlier ones)
     std::map<std::string, JobFacts, std::less<>> jobs;        ///< by step; a step with no job has no entry (all false, 0 tries)
+    NodeFacts node;                                           ///< read by the atoms above, where the vocabulary allows them
 };
 
 /// The names a predicate may use, known when the process is loaded.
@@ -46,6 +71,7 @@ struct Vocabulary
 {
     std::vector<std::string> stages;   ///< the stages EARLIER than the one the predicate belongs to
     std::vector<std::string> steps;    ///< the step of every job stage of the process
+    bool nodeFacts = false;            ///< a node is in scope: the atoms of `NodeFacts` may be used (a process-1 predicate has none)
 };
 
 /// A parsed, type-checked predicate. Cheap to copy.
