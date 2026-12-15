@@ -16,6 +16,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SUB0SQUAD_CPP = REPO_ROOT / "src" / "sub0squad.cpp"
 CLI_REFERENCE = REPO_ROOT / "docs" / "tooling" / "cli-reference.md"
 CLI_CARD = REPO_ROOT / "docs" / "tooling" / "cli-card.md"
+LAYERS_CMAKE = REPO_ROOT / "cmake" / "Layers.cmake"
+COMPONENTS_DOC = REPO_ROOT / "docs" / "architecture" / "components.md"
 
 CARD_COMMANDS = (
     "up",
@@ -124,6 +126,24 @@ def _check_markdown_links() -> list[str]:
     return broken
 
 
+def _check_layer_table() -> list[str]:
+    """Every file stem of a layer in cmake/Layers.cmake is in that layer's row of the components.md table, and the table names no other unit."""
+    issues: list[str] = []
+    layers = {int(m.group(1)): m.group(2).split() for m in re.finditer(r"^set\(LAYER(\d+) ([^)]*)\)", LAYERS_CMAKE.read_text(encoding="utf-8"), re.M)}
+    rows = {int(m.group(1)): m.group(2) for m in re.finditer(r"^\| (\d+) \|.*\| ([^|]*) \|$", COMPONENTS_DOC.read_text(encoding="utf-8"), re.M)}
+    if not layers:
+        return [f"no LAYERn list found in {LAYERS_CMAKE.relative_to(REPO_ROOT)}"]
+    for number, stems in sorted(layers.items()):
+        listed = re.findall(r"`([^`]+)`", rows.get(number, ""))
+        for stem in stems:
+            if stem not in listed:
+                issues.append(f"layer {number} unit {stem!r} from cmake/Layers.cmake is missing from the layer table in docs/architecture/components.md")
+        for unit in listed:
+            if unit not in stems:
+                issues.append(f"layer {number} table row names {unit!r}, which is not in LAYER{number} of cmake/Layers.cmake")
+    return issues
+
+
 def _check_doc_hygiene() -> list[str]:
     issues: list[str] = []
     index_blob = "\n".join(
@@ -212,6 +232,7 @@ def main() -> int:
     broken_links = _check_markdown_links()
     errors.extend(broken_links)
     errors.extend(_check_doc_hygiene())
+    errors.extend(_check_layer_table())
     errors.extend(_check_stale_citations())
 
     if errors:
