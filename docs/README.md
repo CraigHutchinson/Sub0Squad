@@ -42,6 +42,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/iterative-workflow.md](architecture/iterative-workflow.md) | Design review of one iterative plan, spike, critique and delegate loop (next major planning session) |
 | [architecture/kit-designer.md](architecture/kit-designer.md) | Design of a kit for making kits (Kit-Kit), proof by fixtures, and `unity/project@1` as the first project |
 | [architecture/loop-core.md](architecture/loop-core.md) | Build design of the loop and acceptance core: nine steps, increment A of the iterative workflow |
+| [architecture/legacy-audit.md](architecture/legacy-audit.md) | Audit of legacy readers, fallbacks, redundant switches and the healing processes: verdicts, proving tests, placement and order |
 
 ## `dev/` — Build, Engine & Operations
 
