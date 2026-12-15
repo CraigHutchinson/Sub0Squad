@@ -261,6 +261,9 @@ struct PassFacts
     std::vector<std::string> deficiencies;
     int rev = 0;          ///< `askParent`: the contract revision the node was at when it asked
     int registered = 0;   ///< findings the decision registered (or moved to the register)
+    std::vector<std::string> take;         ///< the ids of the findings the next pass was told to take (parallel to the first of `raised`)
+    std::vector<std::string> overturned;   ///< fingerprints of the findings an arbitrator overturned at this pass: they stay dropped
+    std::vector<std::pair<std::string, std::string>> disputed;   ///< a `dispute` arbitration: the id and fingerprint of each finding the author called wrong
 };
 
 PassFacts passFactsOf(const DecisionRecord& d)
@@ -282,6 +285,22 @@ PassFacts passFactsOf(const DecisionRecord& d)
                     }
                 }
                 else if (k == "deficiencies") { for (auto x : field.value().get_array()) f.deficiencies.push_back(json::toString(x.value())); }
+                else if (k == "take") { for (auto x : field.value().get_array()) f.take.push_back(json::toString(x.value())); }
+                else if (k == "disputed") {
+                    for (auto x : field.value().get_array()) {
+                        std::pair<std::string, std::string> one;
+                        for (auto y : x.get_object()) {
+                            const std::string_view yk = json::keyOf(y);
+                            if (yk == "id") one.first = json::toString(y.value());
+                            else if (yk == "fp") one.second = json::toString(y.value());
+                        }
+                        f.disputed.push_back(std::move(one));
+                    }
+                }
+                else if (k == "overturned") {
+                    for (auto x : field.value().get_array())
+                        for (auto y : x.get_object()) if (json::keyOf(y) == "fp") f.overturned.push_back(json::toString(y.value()));
+                }
                 else if (k == "raised") {
                     for (auto x : field.value().get_array()) {
                         std::string fp;
@@ -300,6 +319,9 @@ PassFacts passFactsOf(const DecisionRecord& d)
     return f;
 }
 
+/// An arbitration that settles a point inside a pass (two reviews that disagree, a finding the author calls wrong) and is no pass of the node's own.
+bool sideArbitration(const PassFacts& f) { return f.question == "conflict" || f.question == "dispute"; }
+
 /// The passes of `node` before `pass` as the termination rules read them: one record per pass that was decided, oldest first, the findings each resolved worked out
 /// from the pass before.
 std::vector<PassRecord> historyOf(const WorkflowRecord& wf, const std::string& node, int pass)
@@ -311,7 +333,7 @@ std::vector<PassRecord> historyOf(const WorkflowRecord& wf, const std::string& n
         for (const auto& d : wf.decisions) {
             if (d.item != node || d.attempt != k || (d.action != "revise" && d.action != "continue" && d.action != "arbitrate" && d.action != "accept")) continue;
             PassFacts f = passFactsOf(d);
-            if (d.action == "arbitrate" && f.question == "conflict") continue;   // the arbitration of two reviews is no pass of the node's own
+            if (d.action == "arbitrate" && sideArbitration(f)) continue;   // the arbitration of two reviews, or of a disputed finding, is no pass of the node's own
             PassRecord r;
             r.pass = k;
             r.gatePassed = true;
@@ -371,6 +393,60 @@ long lostCount(const Mine& mine, std::string_view role, const std::string& node,
     return std::ranges::count_if(mine.of(node), [&](const JobRecord* j) { return j->spec.role == role && j->spec.attempt == pass && j->state == JobState::lost; });
 }
 
+/// The arbitration job of a pass for `question` (a pass can hold a dispute and a conflict, each with its own job).
+const JobRecord* arbitrationJobOf(const Mine& mine, const std::string& node, int pass, std::string_view question)
+{
+    const JobRecord* found = nullptr;
+    for (const JobRecord* j : mine.of(node)) {
+        if (j->spec.role != "arbitrate" || j->spec.attempt != pass) continue;
+        const auto at = std::ranges::find(j->spec.argv, std::string{"--question"});
+        if (at != j->spec.argv.end() && at + 1 != j->spec.argv.end() && *(at + 1) == question) found = j;
+    }
+    return found;
+}
+
+long lostArbitrations(const Mine& mine, const std::string& node, int pass, std::string_view question)
+{
+    return std::ranges::count_if(mine.of(node), [&](const JobRecord* j) {
+        if (j->spec.role != "arbitrate" || j->spec.attempt != pass || j->state != JobState::lost) return false;
+        const auto at = std::ranges::find(j->spec.argv, std::string{"--question"});
+        return at != j->spec.argv.end() && at + 1 != j->spec.argv.end() && *(at + 1) == question;
+    });
+}
+
+/// The findings of the pass before that the author of `pass` called wrong (a `wrong` concern naming the finding's id): the id and fingerprint of each. Only a finding the
+/// pass before told the author to take can be disputed.
+std::vector<std::pair<std::string, std::string>> findingsCalledWrong(const WorkflowRecord& wf, const std::string& node, int pass, const JobRecord* author)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    if (!author || pass < 2) return out;
+    const DecisionRecord* before = nullptr;
+    for (const auto& d : wf.decisions)
+        if (d.item == node && d.attempt == pass - 1 && (d.action == "revise" || d.action == "continue")) before = &d;
+    if (!before) return out;
+    const PassFacts facts = passFactsOf(*before);
+    const std::vector<ConcernSaid> concerns = concernsIn(author->exitJson);
+    for (std::size_t i = 0; i < facts.take.size() && i < facts.raised.size(); ++i)
+        if (std::ranges::any_of(concerns, [&](const ConcernSaid& c) { return c.kind == "wrong" && namesFinding(c.text, facts.take[i]); })) out.emplace_back(facts.take[i], facts.raised[i].first);
+    return out;
+}
+
+/// What the arbitrator of a `dispute` decided: the fingerprints of the findings it overturned (one verdict per finding in `arbitration.json`, else the one decision for all;
+/// anything but `overturn`, a failed or lost job included, leaves the reviewer's finding standing).
+std::vector<std::pair<std::string, std::string>> overturnedBy(const WorkflowRecord& wf, const JobRecord& job, const std::string& node, int pass, const DecisionRecord& dispute)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    if (job.state != JobState::succeeded) return out;
+    const auto said = arbitrationOf(job);
+    const auto file = arbitrationFromJson(readText(passDir(wf, node, pass) / "arbitration.json"));
+    for (const auto& [id, fp] : passFactsOf(dispute).disputed) {
+        std::string verdict = said ? said->decision : std::string{};
+        if (file) if (const auto at = file->findings.find(id); at != file->findings.end()) verdict = at->second;
+        if (verdict == "overturn") out.emplace_back(id, fp);
+    }
+    return out;
+}
+
 /// Whether `critique.trivialWhen` holds for the node: it is then reviewed mechanically.
 bool trivialNode(const WorkflowRecord& wf, const LoopProcess& process, const WorkItem& item, int pass, const Envelope& env, const Spend& spent)
 {
@@ -409,6 +485,30 @@ const RequestRecord* contractRequestOf(const WorkflowRecord& wf, const std::stri
 
 enum class Ask { waiting, revised, declined };
 
+/// The value after `flag` in a job's arguments ("" when there is none).
+std::string argAfter(const std::vector<std::string>& argv, std::string_view flag)
+{
+    const auto at = std::ranges::find(argv, std::string{flag});
+    return at == argv.end() || at + 1 == argv.end() ? std::string{} : *(at + 1);
+}
+
+bool listsRequest(const std::vector<std::string>& argv, std::string_view rid)
+{
+    std::stringstream ss{argAfter(argv, "--merged")};
+    for (std::string one; std::getline(ss, one, ',');) if (one == rid) return true;
+    return false;
+}
+
+/// The `revise` job another node started with the request `rid` merged into it: found when there is one, in the record (`job`) or only among the actions of this step (`job` null).
+struct MergedJob { bool found = false; const JobRecord* job = nullptr; };
+
+MergedJob mergedLeaderOf(const PassCtx& c, const std::string& rid)
+{
+    for (const JobRecord* j : c.mine.all) if (j->spec.role == "revise" && listsRequest(j->spec.argv, rid)) return {true, j};
+    for (const WorkflowAction& a : c.out) if (a.kind == WorkflowAction::Kind::startJob && a.job.role == "revise" && listsRequest(a.job.argv, rid)) return {true, nullptr};
+    return {};
+}
+
 /// One step of a node's contract request to its parent: record `askParent` and raise the request; run the parent's `revise` job; when it ends, apply a revision
 /// (`reviseContract`) and answer the request. Once the request is answered the result is `revised` (the node's contract is at a later revision than when it asked)
 /// or `declined`; until then `waiting`, and the actions of this step are in `c.out`.
@@ -437,13 +537,39 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
         for (const auto& d : wf.decisions) if (d.item == id && d.attempt == pass && d.action == "askParent") asked = passFactsOf(d).rev;
         return item.rev > asked ? Ask::revised : Ask::declined;
     }
+    // Requests of nodes under one parent that are open together are settled by ONE job of that parent (12.6): the first node's flow starts it with every request in its text
+    // and names the others (`--merged`); each of those waits for it and is told its answer. A request raised after the job started is a request of its own.
+    if (const MergedJob leader = mergedLeaderOf(c, req->id); leader.found) {
+        if (!leader.job || !terminalJob(leader.job) || leader.job->state == JobState::lost) return Ask::waiting;   // the job is the first node's: it runs it again if it was lost
+        const auto settled = contractChangeFromJson(readText(passDir(wf, leader.job->spec.item, static_cast<int>(leader.job->spec.attempt)) / "contract.json"));
+        WorkflowAction answer;
+        answer.kind = WorkflowAction::Kind::answerRequest;
+        answer.request.id = req->id;
+        answer.request.answer = settled ? "Settled together with the request of '" + leader.job->spec.item + "': " + settled->answer : std::string{"The parent could not answer: the contract stands."};
+        c.out.push_back(std::move(answer));
+        return Ask::waiting;
+    }
     const std::string detailText = req->detail;
+    const JobRecord* job = lastJob(c.mine, "revise", id, pass);
     const auto begin = [&] {
         JobSpec spec = architectJob(wf, c.st, item, pass, "revise", c.rules.wall);
-        spec.argv.insert(spec.argv.end(), {"--request", detailText});
+        std::string text = detailText, merged;
+        if (job) {   // run again after a loss: the same requests
+            text = argAfter(job->spec.argv, "--request");
+            merged = argAfter(job->spec.argv, "--merged");
+        } else {
+            for (const RequestRecord& other : wf.requests) {
+                if (&other == req || other.from == id || other.kind != "proposal" || other.status != "open" || !other.title.starts_with("contract request") || parentOf(other.from) != parentOf(id)) continue;
+                if (lastJob(c.mine, "revise", other.from, other.attempt) || mergedLeaderOf(c, other.id).found) continue;
+                text += "\n\nAt the same time '" + other.from + "' asks (" + other.id + "):\n" + other.detail;
+                merged += (merged.empty() ? "" : ",") + other.id;
+            }
+            if (!merged.empty()) text += "\n\nSettle these together: your answer is given to each of them, and the contract this job revises is that of '" + id + "'.";
+        }
+        spec.argv.insert(spec.argv.end(), {"--request", text});
+        if (!merged.empty()) spec.argv.insert(spec.argv.end(), {"--merged", merged});
         return start(std::move(spec));
     };
-    const JobRecord* job = lastJob(c.mine, "revise", id, pass);
     if (!job) { c.out.push_back(begin()); return Ask::waiting; }
     if (!terminalJob(job)) return Ask::waiting;
     if (job->state == JobState::lost && c.process.lostJob == "rerun" &&
@@ -515,16 +641,13 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         if (last->action == "revise" || last->action == "continue") { c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall))); return {}; }
         if (last->action == "decompose-by-arbitrator") { c.out.push_back(start(architectJob(wf, c.st, item, pass + 1, "decompose", c.rules.wall))); return {}; }
         if (last->action == "arbitrate") {
-            const JobRecord* job = lastJob(c.mine, "arbitrate", id, pass);
             const PassFacts facts = passFactsOf(*last);
-            std::string question = "converged";
-            try {
-                json::withObject(last->json, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "question") question = json::toString(f.value()); });
-            } catch (const simdjson::simdjson_error&) {}
+            const std::string question = facts.question.empty() ? std::string{"converged"} : facts.question;
+            const JobRecord* job = arbitrationJobOf(c.mine, id, pass, question);
             const auto startIt = [&] { return start(arbitrateJob(wf, c.st, id, pass, question, c.rules.wall)); };
             if (!job) { c.out.push_back(startIt()); return {}; }
             if (job->state == JobState::lost && rerun) {
-                if (!retryLost(wf, id, pass, lostCount(c.mine, "arbitrate", id, pass), "The arbitrator of '" + id + "' cannot run", "The arbitration of pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", startIt, c.out)) return id;
+                if (!retryLost(wf, id, pass, lostArbitrations(c.mine, id, pass, question), "The arbitrator of '" + id + "' cannot run", "The arbitration of pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", startIt, c.out)) return id;
                 return {};
             }
             const auto said = job->state == JobState::succeeded ? arbitrationOf(*job) : std::nullopt;
@@ -540,7 +663,11 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
                 rq.request.options = {decision, "decide differently"};
                 c.out.push_back(std::move(rq));
             };
-            if (question == "conflict" && decision != "fail" && decision != "accept-with-deficiencies" && decision != "divide" && decision != "continue") {
+            if (question == "dispute") {
+                // The author called findings of the pass before wrong and the arbitrator has settled it (a failed one leaves the reviewer standing): the review of this pass is next, and
+                // what was overturned is read from the job below. An `intent` decision asks the owner what was meant, as any other.
+                if (said && said->intent) askIntent();
+            } else if (question == "conflict" && decision != "fail" && decision != "accept-with-deficiencies" && decision != "divide" && decision != "continue") {
                 conflictDecided = true;   // uphold: the first review stands; overturn: the second; no decision at all: the first (the conservative one)
                 winner = decision == "overturn" ? 2 : 1;
                 if (said && said->intent) askIntent();
@@ -571,6 +698,33 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
             }
         }
     }
+
+    // ---- dispute: a finding of the pass before that this pass's author called wrong goes to the arbitrator before the review (12.2) -----------------
+    const DecisionRecord* dispute = nullptr;
+    for (const auto& d : wf.decisions)
+        if (d.item == id && d.attempt == pass && d.action == "arbitrate" && passFactsOf(d).question == "dispute") dispute = &d;
+    if (!dispute && process.decide.arbitrator) {
+        const auto wrong = findingsCalledWrong(wf, id, pass, node.author);
+        if (!wrong.empty()) {
+            json::Writer w;
+            w.beginObject().kv("action", "arbitrate").kv("node", id).kv("pass", pass).kv("question", "dispute").key("disputed").beginArray();
+            for (const auto& [fid, fp] : wrong) w.beginObject().kv("id", fid).kv("fp", fp).endObject();
+            w.endArray().key("reasons").beginArray().str("the author of pass " + std::to_string(pass) + " says " + std::to_string(wrong.size()) + " finding(s) of the pass before are wrong").endArray().endObject();
+            c.out.push_back(record(id, pass, "arbitrate", "arbitrator", w.take()));
+            c.out.push_back(start(arbitrateJob(wf, c.st, id, pass, "dispute", c.rules.wall)));
+            return {};
+        }
+    }
+    std::vector<std::pair<std::string, std::string>> overturned;   // the id and fingerprint of what this pass's arbitration overturned
+    if (dispute)
+        if (const JobRecord* job = arbitrationJobOf(c.mine, id, pass, "dispute")) overturned = overturnedBy(wf, *job, id, pass, *dispute);
+    std::set<std::string> stayDropped;                             // fingerprints an arbitrator overturned at this pass or an earlier one: the reviewer's word does not return
+    int overturnedBefore = 0;
+    for (const auto& d : wf.decisions)
+        if (d.item == id && d.attempt < pass && (d.action == "revise" || d.action == "continue")) {
+            for (const auto& fp : passFactsOf(d).overturned) { stayDropped.insert(fp); ++overturnedBefore; }
+        }
+    for (const auto& [fid, fp] : overturned) stayDropped.insert(fp);
 
     // ---- critique -------------------------------------------------------------------------------------------------------
     const Envelope env = envelopeOf(process, *wf.plan, id, wf.spec.rootBudget);
@@ -655,6 +809,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     const int tokensLeft = leftPercent(env, spent, NodeFacts::tokens);
     bool extraTaken = false;
     for (const Finding& f : merged.findings) {
+        if (stayDropped.contains(f.fingerprint)) continue;   // overturned by the arbitrator: said again, and still dropped
         const Disposition d = guardDisposition(f, tokensLeft, extraTaken, false);
         if (d == Disposition::now) { now.push_back(f); extraTaken = extraTaken || f.trace == "extra"; }
         else if (d == Disposition::registered) registered.push_back(f);
@@ -726,7 +881,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         for (const auto& d : wf.decisions) {   // the findings the pass before took, with their values: what this pass resolved is those it no longer raises
             if (d.item != id || d.attempt != before.pass || (d.action != "revise" && d.action != "continue" && d.action != "arbitrate" && d.action != "accept")) continue;
             const PassFacts beforeFacts = passFactsOf(d);
-            if (d.action == "arbitrate" && beforeFacts.question == "conflict") continue;
+            if (d.action == "arbitrate" && sideArbitration(beforeFacts)) continue;
             for (const auto& [fp, value] : beforeFacts.raised) {
                 if (std::ranges::find(current.raised, fp) != current.raised.end()) continue;
                 current.resolved.push_back(fp);
@@ -771,6 +926,16 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     const auto base = [&](json::Writer& w, const char* what) {
         w.beginObject().kv("action", what).kv("node", id).kv("pass", pass).kv("review", review.independence);
     };
+    const auto overturnOut = [&](json::Writer& w) {   // written only once an arbitrator has overturned something of this node, so no other record changes
+        const int total = overturnedBefore + static_cast<int>(overturned.size());
+        if (total == 0) return;
+        if (!overturned.empty()) {
+            w.key("overturned").beginArray();
+            for (const auto& [fid, fp] : overturned) w.beginObject().kv("id", fid).kv("fp", fp).endObject();
+            w.endArray();
+        }
+        w.kv("reviewerOverturned", total);
+    };
     const auto findingsOut = [&](json::Writer& w, const std::vector<Finding>& moved) {
         w.key("findings").beginObject().kv("now", static_cast<int>(now.size())).kv("duplicates", merged.duplicates);
         writeFindings(w, "registered", registered);
@@ -798,6 +963,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         for (const auto& s : floor.statements) w.beginObject().kv("id", s.id).kvBool("met", s.met).kv("by", s.by).kv("evidence", s.evidence).endObject();
         w.endArray().kv("met", current.statementsMet).kv("artefact", review.artefact);
         raised(w);
+        overturnOut(w);
         findingsOut(w, moved);
         spendOut(w);
         w.kv("stop", verdict.kind == StopKind::none ? std::string{"floor"} : std::string{toString(verdict.kind)});
@@ -828,6 +994,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     for (const auto& f : now) w.str(f.id);
     w.endArray().kv("met", current.statementsMet).kv("artefact", review.artefact);
     raised(w);
+    overturnOut(w);
     findingsOut(w, {});
     reasons(w, {});
     w.endObject();

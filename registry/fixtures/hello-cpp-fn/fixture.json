@@ -1,0 +1,11 @@
+{
+  "schema": "fixture-1",
+  "kit": "cpp/app@1",
+  "default": false,
+  "bugs": [
+    {"item": "test-greeting", "file": "tests/greeting.test.cpp", "from": "\"hello/hello.hpp\"", "to": "\"hello/hallo.hpp\""},
+    {"item": "dev-greeting", "file": "src/greeting.cpp", "from": "\"Hello, world!\"", "to": "\"Hello world!\""},
+    {"item": "test-line", "file": "tests/line.test.cpp", "from": "\"hello/hello.hpp\"", "to": "\"hello/hallo.hpp\""},
+    {"item": "dev-line", "file": "src/line.cpp", "from": "greeting() + '\\n'", "to": "greeting() + ' '"}
+  ]
+}

@@ -7,6 +7,7 @@
 #include "sub0squad/kit_snapshot.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <functional>
 
@@ -249,12 +250,11 @@ bool gateEnded(const JobRecord& gate, FailureClass cls)
     return said && said->outcome != "pass" && said->cls == cls;
 }
 
-/// A tester's request, as its job reported it (`{.., "result":{"concerns":[..]}}`, stance.hpp): one paragraph per concern that asks for something.
-/// A `better-idea` asks for nothing the part needs, so it is not one.
-std::string requestIn(const std::string& exitJson)
+/// Every concern a worker's job reported (`{.., "result":{"concerns":[{"kind", "text"}]}}`, stance.hpp), in order.
+std::vector<ConcernSaid> concernsIn(const std::string& exitJson)
 {
-    if (exitJson.find("\"concerns\"") == std::string::npos) return {};
-    std::string asked;
+    std::vector<ConcernSaid> out;
+    if (exitJson.find("\"concerns\"") == std::string::npos) return out;
     try {
         json::withObject(exitJson, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
@@ -262,18 +262,28 @@ std::string requestIn(const std::string& exitJson)
                 for (auto g : f.value().get_object()) {
                     if (json::keyOf(g) != "concerns") continue;
                     for (auto x : g.value().get_array()) {
-                        std::string kind, text;
+                        ConcernSaid c;
                         for (auto h : x.get_object()) {
                             const std::string_view k = json::keyOf(h);
-                            if (k == "kind") kind = json::toString(h.value());
-                            else if (k == "text") text = json::toString(h.value());
+                            if (k == "kind") c.kind = json::toString(h.value());
+                            else if (k == "text") c.text = json::toString(h.value());
                         }
-                        if (kind != "better-idea" && !text.empty()) asked += (asked.empty() ? "" : "\n") + kind + ": " + text;
+                        out.push_back(std::move(c));
                     }
                 }
             }
         });
     } catch (const simdjson::simdjson_error&) { return {}; }
+    return out;
+}
+
+/// A tester's request, as its job reported it: one paragraph per concern that asks for something.
+/// A `better-idea` asks for nothing the part needs, so it is not one.
+std::string requestIn(const std::string& exitJson)
+{
+    std::string asked;
+    for (const auto& c : concernsIn(exitJson))
+        if (c.kind != "better-idea" && !c.text.empty()) asked += (asked.empty() ? "" : "\n") + c.kind + ": " + c.text;
     return asked;
 }
 
@@ -281,29 +291,23 @@ std::string requestIn(const std::string& exitJson)
 /// reason enough to send the tests back before a second attempt is spent on a test that cannot pass.
 bool concernDisputesTests(const std::string& exitJson, const std::vector<std::string>& testFiles)
 {
-    if (exitJson.find("\"concerns\"") == std::string::npos) return false;
-    bool found = false;
-    try {
-        json::withObject(exitJson, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj) {
-                if (json::keyOf(f) != "result") continue;
-                for (auto g : f.value().get_object()) {
-                    if (json::keyOf(g) != "concerns") continue;
-                    for (auto x : g.value().get_array()) {
-                        std::string kind, text;
-                        for (auto h : x.get_object()) {
-                            const std::string_view k = json::keyOf(h);
-                            if (k == "kind") kind = json::toString(h.value());
-                            else if (k == "text") text = json::toString(h.value());
-                        }
-                        if (kind != "wrong" && kind != "contradictory") continue;
-                        for (const auto& file : testFiles) if (!file.empty() && text.find(file) != std::string::npos) found = true;
-                    }
-                }
-            }
-        });
-    } catch (const simdjson::simdjson_error&) { return false; }
-    return found;
+    for (const auto& c : concernsIn(exitJson)) {
+        if (c.kind != "wrong" && c.kind != "contradictory") continue;
+        for (const auto& file : testFiles) if (!file.empty() && c.text.find(file) != std::string::npos) return true;
+    }
+    return false;
+}
+
+bool namesFinding(std::string_view text, std::string_view id)
+{
+    if (id.empty()) return false;
+    for (auto at = text.find(id); at != std::string_view::npos; at = text.find(id, at + 1)) {
+        const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+        const bool before = at == 0 || !word(text[at - 1]);
+        const bool after = at + id.size() >= text.size() || !word(text[at + id.size()]);
+        if (before && after) return true;
+    }
+    return false;
 }
 
 /// The planner's answer, as its job reported it (`{.., "result":{"decision":"included"|"declined","answer":".."}}`). Empty when there is none.
@@ -455,6 +459,7 @@ JobSpec gateJob(const WorkflowRecord& wf, const WorkflowSettings& st, const Work
     s.item = it.id;
     s.attempt = attempt;
     s.argv = {st.exe, "kit-gate", "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt), "--budget-ms", budgetArg(wallSeconds)};
+    if (wf.spec.loopCore && wf.spec.loop.acceptance.testRule != "kit") s.argv.insert(s.argv.end(), {"--test-rule", wf.spec.loop.acceptance.testRule});   // the process's rule, whatever the kit says
     return s;
 }
 

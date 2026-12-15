@@ -1,0 +1,83 @@
+{
+  "schema": "plan-4",
+  "task": "hello-cpp",
+  "kit": "cpp/app@1",
+  "project": "hello",
+  "reasons": [
+    "a one-function library: one tests node, one code node (rung L0 of the fixture ladder: whole, ceiling 1)"
+  ],
+  "scaffold": [
+    {
+      "path": "include/hello/hello.hpp",
+      "content": "#pragma once\n#include <string>\n\nnamespace hello {\n\n/// The greeting: exactly \"Hello, world!\".\nstd::string greeting();\n\n}  // namespace hello\n"
+    },
+    {
+      "path": "src/hello.cpp",
+      "content": "#include \"hello/hello.hpp\"\n\nnamespace hello {\n\nstd::string greeting()\n{\n    return {};\n}\n\n}  // namespace hello\n"
+    }
+  ],
+  "items": [
+    {
+      "id": "test-hello",
+      "title": "Tests for greeting",
+      "goal": "Tests for greeting",
+      "complexity": 1,
+      "files": [
+        "tests/hello.test.cpp"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A hello world library.",
+        "contract": "std::string hello::greeting(), declared in include/hello/hello.hpp and defined in src/hello.cpp. It returns exactly the text Hello, world! (no newline).",
+        "acceptance": [],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "greeting() = \"Hello, world!\"",
+          "greeting().size() = 13",
+          "greeting() starts with \"Hello\""
+        ]
+      },
+      "gate": {
+        "tests": [
+          "tests/hello.test.cpp"
+        ],
+        "minTests": 3
+      }
+    },
+    {
+      "id": "dev-hello",
+      "title": "Implement greeting",
+      "goal": "Implement greeting",
+      "complexity": 1,
+      "files": [
+        "src/hello.cpp"
+      ],
+      "deps": [
+        "test-hello"
+      ],
+      "card": {
+        "context": "A hello world library.",
+        "contract": "std::string hello::greeting(), declared in include/hello/hello.hpp and defined in src/hello.cpp. It returns exactly the text Hello, world! (no newline).",
+        "acceptance": [
+          "greeting() returns exactly Hello, world!"
+        ],
+        "include": [
+          "tests/hello.test.cpp"
+        ],
+        "notes": [],
+        "examples": [
+          "greeting() = \"Hello, world!\"",
+          "greeting().size() = 13",
+          "greeting() starts with \"Hello\""
+        ]
+      },
+      "gate": {
+        "tests": [
+          "tests/hello.test.cpp"
+        ],
+        "minTests": 3
+      }
+    }
+  ]
+}

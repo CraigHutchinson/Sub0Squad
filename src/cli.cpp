@@ -78,7 +78,7 @@ const char* const kUsage =
     "                                       FILE receives the port): the work graph, tokens per node, daemon jobs\n"
     "  guard [--memory-mib N] [--reserve-mib R] [--disk-path P --disk-mib N]   explicit host guards (exit 1 when refused)\n"
     "  fetch-model --url https://huggingface.co/... --out FILE [--sha256 H]   guarded, resumable, verified download (run it as a job)\n"
-    "  blueprint NAME                       print a built-in blueprint plan (calculator-web, calculator-cpp, calculator-py, text-stats-web)\n"
+    "  blueprint NAME                       print a built-in blueprint plan (calculator-web, calculator-cpp, calculator-py, text-stats-web, hello-cpp, hello-cpp-fn, os-mini-web)\n"
     "  project status [ID] [--detail] [--json] | project cancel ID | project wait ID [--timeout SEC]\n"
     "  project watch ID [--since CURSOR] [--timeout SEC] [--grace SEC] [--json]   returns at the next milestone\n"
     "  serve also takes --frontier off|stub (default stub: the escalation path runs, nothing is sent)\n"

@@ -1,0 +1,150 @@
+{
+  "schema": "plan-4",
+  "task": "hello-cpp-fn",
+  "kit": "cpp/app@1",
+  "project": "hello",
+  "reasons": [
+    "hello world at function grain (rung L1 of the fixture ladder): each function has its tests node and its code node"
+  ],
+  "scaffold": [
+    {
+      "path": "include/hello/hello.hpp",
+      "content": "#pragma once\n#include <string>\n\nnamespace hello {\n\n/// The greeting: exactly \"Hello, world!\".\nstd::string greeting();\n\n/// The greeting followed by one newline.\nstd::string line();\n\n}  // namespace hello\n"
+    },
+    {
+      "path": "src/greeting.cpp",
+      "content": "#include \"hello/hello.hpp\"\n\nnamespace hello {\n\nstd::string greeting()\n{\n    return {};\n}\n\n}  // namespace hello\n"
+    },
+    {
+      "path": "src/line.cpp",
+      "content": "#include \"hello/hello.hpp\"\n\nnamespace hello {\n\nstd::string line()\n{\n    return {};\n}\n\n}  // namespace hello\n"
+    }
+  ],
+  "items": [
+    {
+      "id": "test-greeting",
+      "title": "Tests for greeting",
+      "goal": "Tests for greeting",
+      "complexity": 1,
+      "files": [
+        "tests/greeting.test.cpp"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A hello world program at function grain: one item per function.",
+        "contract": "std::string hello::greeting() returns exactly the text Hello, world! (no newline). It is declared in include/hello/hello.hpp and defined in src/greeting.cpp.",
+        "acceptance": [],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "greeting() = \"Hello, world!\"",
+          "greeting().size() = 13",
+          "greeting() starts with \"Hello\""
+        ]
+      },
+      "gate": {
+        "tests": [
+          "tests/greeting.test.cpp"
+        ],
+        "minTests": 3
+      }
+    },
+    {
+      "id": "dev-greeting",
+      "title": "Implement greeting",
+      "goal": "Implement greeting",
+      "complexity": 1,
+      "files": [
+        "src/greeting.cpp"
+      ],
+      "deps": [
+        "test-greeting"
+      ],
+      "card": {
+        "context": "A hello world program at function grain: one item per function.",
+        "contract": "std::string hello::greeting() returns exactly the text Hello, world! (no newline). It is declared in include/hello/hello.hpp and defined in src/greeting.cpp.",
+        "acceptance": [
+          "greeting() returns exactly Hello, world!"
+        ],
+        "include": [
+          "tests/greeting.test.cpp"
+        ],
+        "notes": [],
+        "examples": [
+          "greeting() = \"Hello, world!\"",
+          "greeting().size() = 13",
+          "greeting() starts with \"Hello\""
+        ]
+      },
+      "gate": {
+        "tests": [
+          "tests/greeting.test.cpp"
+        ],
+        "minTests": 3
+      }
+    },
+    {
+      "id": "test-line",
+      "title": "Tests for line",
+      "goal": "Tests for line",
+      "complexity": 1,
+      "files": [
+        "tests/line.test.cpp"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A hello world program at function grain: one item per function.",
+        "contract": "std::string hello::line() returns hello::greeting() followed by exactly one newline. It is declared in include/hello/hello.hpp and defined in src/line.cpp.",
+        "acceptance": [],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "line() = \"Hello, world!\\n\"",
+          "line().size() = 14",
+          "line() ends with a newline"
+        ]
+      },
+      "gate": {
+        "tests": [
+          "tests/line.test.cpp"
+        ],
+        "minTests": 3
+      }
+    },
+    {
+      "id": "dev-line",
+      "title": "Implement line",
+      "goal": "Implement line",
+      "complexity": 1,
+      "files": [
+        "src/line.cpp"
+      ],
+      "deps": [
+        "test-line",
+        "dev-greeting"
+      ],
+      "card": {
+        "context": "A hello world program at function grain: one item per function.",
+        "contract": "std::string hello::line() returns hello::greeting() followed by exactly one newline. It is declared in include/hello/hello.hpp and defined in src/line.cpp.",
+        "acceptance": [
+          "line() is the greeting followed by one newline"
+        ],
+        "include": [
+          "tests/line.test.cpp"
+        ],
+        "notes": [],
+        "examples": [
+          "line() = \"Hello, world!\\n\"",
+          "line().size() = 14",
+          "line() ends with a newline"
+        ]
+      },
+      "gate": {
+        "tests": [
+          "tests/line.test.cpp"
+        ],
+        "minTests": 3
+      }
+    }
+  ]
+}

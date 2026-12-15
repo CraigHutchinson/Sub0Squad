@@ -43,7 +43,7 @@ fails; do not add features.
     `result.json` with LF only (`publishResult` renames over a file); CRLF replies in `takeScope`; `--engine-for` refusing the retired role words;
     `test_loop_engine` sandbox paths. Step 7 (daemon, status, ledger; Linux only): the nine `_loop` end-to-end variants on MinGW; `test_loop_cases`
     (daemon killed and started again mid-pass, a shim and its tool killed to make a `lost` job, `store/segments/ledger.ndjson` deleted under a dead daemon
-    and rebuilt from the jobs); `project status` node lines. Step 8 adds the `os-mini-web` single-file delivery.
+    and rebuilt from the jobs); `project status` node lines. Step 8 (Linux only): the real C++ builds of `hello-cpp` and `hello-cpp-fn` through `test_ladder` and `test_loop_cases` on MinGW (cmake, ctest, the header scaffold); `os-mini-web`'s `standalone.html` and `node --test` runs with Windows paths; `test_ladder` and `test_loop_cases` reading `tests/data/loop/*/script.json` (LF only).
 
 ## Done Means
 

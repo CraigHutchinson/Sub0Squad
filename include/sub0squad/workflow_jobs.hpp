@@ -96,6 +96,11 @@ struct GateSaid { std::string outcome; std::optional<FailureClass> cls; };
 [[nodiscard]] std::optional<GateSaid> verdictOf(const JobRecord& job);
 [[nodiscard]] std::optional<std::int64_t> exitCodeOf(const JobRecord& job);
 [[nodiscard]] bool gateEnded(const JobRecord& gate, FailureClass cls);
+/// One concern a worker's job reported (`kind` as the worker's CONCERN block: wrong, contradictory, underspecified, missing, too-big, better-idea).
+struct ConcernSaid { std::string kind, text; };
+[[nodiscard]] std::vector<ConcernSaid> concernsIn(const std::string& exitJson);
+/// Whether `text` names `id` as a word (`f1` is in "finding f1 is wrong" and not in "f10").
+[[nodiscard]] bool namesFinding(std::string_view text, std::string_view id);
 /// A worker's request, one paragraph per concern that asks for something (`better-idea` asks for nothing).
 [[nodiscard]] std::string requestIn(const std::string& exitJson);
 /// A concern that says the tests are wrong (`wrong`, `contradictory`) and names one of `testFiles`.

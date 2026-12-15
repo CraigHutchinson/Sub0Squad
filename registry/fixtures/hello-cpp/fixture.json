@@ -1,0 +1,9 @@
+{
+  "schema": "fixture-1",
+  "kit": "cpp/app@1",
+  "default": false,
+  "bugs": [
+    {"item": "test-hello", "file": "tests/hello.test.cpp", "from": "\"hello/hello.hpp\"", "to": "\"hello/hallo.hpp\""},
+    {"item": "dev-hello", "file": "src/hello.cpp", "from": "\"Hello, world!\"", "to": "\"Hello world!\""}
+  ]
+}

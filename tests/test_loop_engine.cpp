@@ -1,4 +1,4 @@
-// The loop engine's own scenarios (docs/architecture/loop-core.md 12.1, 12.3, 12.4, 12.5, 12.8, 12.9, 12.11, 12.12, 12.13): the Sim over a journal held in memory, with the reviews written
+// The loop engine's own scenarios (docs/architecture/loop-core.md 12.1 to 12.6, 12.8 to 12.13): the Sim over a journal held in memory, with the reviews written
 // into a real sandbox as the review tool writes them. No model runs. Goldens: tests/data/loop-actions/<scenario>.ndjson.
 #include "workflow_sim.hpp"
 
@@ -79,13 +79,13 @@ const WorkflowAction* decisionOf(const std::vector<WorkflowAction>& acts, std::s
 std::string reviewResult(const Review& r) { return "{\"code\":0,\"result\":{\"review\":{\"verdict\":\"" + r.verdict + "\",\"independence\":\"" + r.independence + "\",\"now\":" + std::to_string(r.findings.size()) + ",\"findings\":" + std::to_string(r.findings.size()) + "}}}"; }
 
 /// One pass of a node through its author and gate, up to the point the engine asks for the review (or decides): the actions of that step.
-std::vector<WorkflowAction> authorAndGate(Sim& s, const std::string& node, int pass, std::vector<std::string> ids = {})
+std::vector<WorkflowAction> authorAndGate(Sim& s, const std::string& node, int pass, std::vector<std::string> ids = {}, const std::string& authorExit = {})
 {
     if (ids.empty()) ids = s.run(s.step());
     const JobRecord* author = jobOf(s, ids, "agent");
     CHECK(author && author->spec.item == node && author->spec.attempt == pass);
     if (!author) return {};
-    s.finishJob(ids[0], JobState::succeeded);
+    s.finishJob(ids[0], JobState::succeeded, authorExit);
     ids = s.run(s.step());
     CHECK(ids.size() == 1 && s.job(ids[0])->spec.role == "gate");
     if (ids.empty()) return {};
@@ -376,6 +376,207 @@ int main()
         CHECK_EQ(occurrences("\"trace\":\"extra\""), static_cast<std::size_t>(12));   // twelve registered entries, none taken
         CHECK(!hasDecision(acts, "revise"));
         CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "agent"; }));
+    }
+    {   // 12.3 (c): the same met count and nothing resolved two passes in a row ends it by rule 3: the arbitrator is asked (`converged`)
+        SCENARIO("loop-converged");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("budget.passes.leaf", "4").has_value());
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "the helper is still unnamed", 3)}));
+        CHECK(hasDecision(acts, "revise"));
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f1", "the helper is still unnamed", 3)}, "tree-2"));   // nothing resolved, the same count met
+        const WorkflowAction* arbitrate = decisionOf(acts, "arbitrate");
+        CHECK(arbitrate && arbitrate->decisionJson.find("\"question\":\"converged\"") != std::string::npos);
+        CHECK(acts.size() == 2 && acts[1].job.role == "arbitrate" && acts[1].job.argv.back() == "converged");
+        CHECK(!hasDecision(acts, "accept") && !hasDecision(acts, "revise"));
+    }
+    {   // 12.3 (d): a finding resolved at one pass and raised again two passes later ends it by rule 4 (`oscillation`), the arbitrator is asked
+        SCENARIO("loop-oscillation-finding");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("budget.passes.leaf", "4").has_value());
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f3", "the colours are wrong", 3)}));
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f4", "the legend is missing", 3)}, "tree-2"));   // f3 resolved, f4 raised
+        CHECK(hasDecision(acts, "revise"));
+        acts = authorAndGate(s, "a", 3, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 3, "fresh-context", {finding("f3", "the colours are wrong", 3)}, "tree-3"));   // f3 raised again
+        const WorkflowAction* arbitrate = decisionOf(acts, "arbitrate");
+        CHECK(arbitrate && arbitrate->decisionJson.find("\"question\":\"oscillation\"") != std::string::npos && arbitrate->decisionJson.find("fp-f3") != std::string::npos);
+        CHECK(acts.size() == 2 && acts[1].job.role == "arbitrate" && acts[1].job.argv.back() == "oscillation");
+    }
+    {   // 12.3 (e): the output of pass 3 is the output of pass 1 (ok, bug, ok) though every pass has its own findings: rule 4 again, by the artefact
+        SCENARIO("loop-oscillation-artefact");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("budget.passes.leaf", "4").has_value());
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "first", 3)}, "tree-ok"));
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f2", "second", 3)}, "tree-bug"));
+        CHECK(hasDecision(acts, "revise"));
+        acts = authorAndGate(s, "a", 3, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 3, "fresh-context", {finding("f3", "third", 3)}, "tree-ok"));
+        const WorkflowAction* arbitrate = decisionOf(acts, "arbitrate");
+        CHECK(arbitrate && arbitrate->decisionJson.find("\"question\":\"oscillation\"") != std::string::npos && arbitrate->decisionJson.find("the output of pass 3 is the output of pass 1") != std::string::npos);
+    }
+    {   // 12.3 (c), without an arbitrator: rules 3 and 4 accept with the deficiency `converged`, the findings registered
+        SCENARIO("loop-converged-no-arbitrator");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("budget.passes.leaf", "4").has_value());
+        p.decide.arbitrator = false;
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "the helper is still unnamed", 3)}));
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f1", "the helper is still unnamed", 3)}, "tree-2"));
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept && accept->decisionJson.find("\"converged\"") != std::string::npos && accept->decisionJson.find("accepted-with-deficiencies") != std::string::npos);
+        CHECK(!hasDecision(acts, "arbitrate"));
+    }
+    {   // 12.10: an arbitration that settles what the owner meant asks the owner, non-blocking, with the decision as the default; the node proceeds with it
+        SCENARIO("loop-human-inbox");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("budget.passes.leaf", "4").has_value());
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "the helper is still unnamed", 3)}));
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f1", "the helper is still unnamed", 3)}, "tree-2"));
+        const auto arbitration = s.run(acts);
+        s.finishJob(arbitration[0], JobState::succeeded, "{\"code\":0,\"result\":{\"arbitration\":{\"decision\":\"accept-with-deficiencies\",\"intent\":true}}}");
+        acts = s.step();
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept && accept->decisionJson.find("\"converged\"") != std::string::npos);   // the node proceeds: accepted, with what was settled named
+        const auto ask = std::ranges::find_if(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::raiseRequest && a.request.from == "arbitrator"; });
+        CHECK(ask != acts.end() && !ask->request.blocking && ask->request.kind == "question" && !ask->request.options.empty() && ask->request.options[0] == "accept-with-deficiencies");
+        CHECK(ask != acts.end() && ask->request.detail.find("stands unless you say otherwise") != std::string::npos);
+        s.run(acts);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].job.role == "integrator");   // an open, non-blocking question holds nothing
+    }
+    for (const bool overturned : {true, false}) {   // 12.2: the author says a finding of the reviewer is wrong; the arbitrator overturns it (dropped from what is taken, counted) or upholds it
+        SCENARIO(overturned ? "loop-reviewer-wrong" : "loop-reviewer-upheld");
+        Sandbox sb;
+        LoopProcess p = process;
+        p.stop.converged = 0;   // the reviewer says f1 at two passes: that is this scenario's point, not rule 3's
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "the scene is blank", 3)}));
+        CHECK(decisionOf(acts, "revise") && decisionOf(acts, "revise")->decisionJson.find("\"take\":[\"f1\"]") != std::string::npos);
+        const std::string objection = "{\"code\":0,\"result\":{\"concerns\":[{\"kind\":\"wrong\",\"text\":\"finding f1 is wrong: the scene is not blank\"}]}}";
+        acts = authorAndGate(s, "a", 2, s.run(acts), objection);
+        const WorkflowAction* dispute = decisionOf(acts, "arbitrate");   // before the review of pass 2, the disagreement is settled
+        CHECK(dispute && dispute->decisionJson.find("\"question\":\"dispute\"") != std::string::npos && dispute->decisionJson.find("\"id\":\"f1\"") != std::string::npos);
+        CHECK(acts.size() == 2 && acts[1].job.role == "arbitrate" && acts[1].job.argv.back() == "dispute");
+        const auto job = s.run(acts);
+        Arbitration said;
+        said.node = "a"; said.pass = 2; said.question = "dispute"; said.decision = overturned ? "overturn" : "uphold";
+        said.findings["f1"] = said.decision;
+        said.reasons = {overturned ? "the scene is not blank" : "the scene is blank at the first frame"};
+        sb.write("a", 2, "arbitration.json", toJson(said));
+        s.finishJob(job[0], JobState::succeeded, "{\"code\":0,\"result\":{\"arbitration\":{\"decision\":\"" + said.decision + "\",\"intent\":false}}}");
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].job.role == "review" && acts[0].job.attempt == 2);   // the review is next, as ever
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f1", "the scene is blank", 3)}, "tree-2"));   // the reviewer says it again
+        if (overturned) {
+            const WorkflowAction* accept = decisionOf(acts, "accept");
+            CHECK(accept != nullptr);
+            const std::string json = accept ? accept->decisionJson : std::string{};
+            CHECK(json.find("\"overturned\":[{\"id\":\"f1\",\"fp\":\"fp-f1\"}]") != std::string::npos && json.find("\"reviewerOverturned\":1") != std::string::npos);
+            CHECK(json.find("\"now\":0") != std::string::npos && !hasDecision(acts, "revise"));   // dropped from what is taken: nothing is left, the node is accepted
+        } else {
+            const WorkflowAction* revise = decisionOf(acts, "revise");
+            CHECK(revise && revise->decisionJson.find("\"take\":[\"f1\"]") != std::string::npos && revise->decisionJson.find("overturned") == std::string::npos);
+        }
+        CHECK_EQ(std::ranges::count_if(s.jobs.jobs(), [](const JobRecord& j) { return j.spec.role == "arbitrate"; }), 1);   // one arbitration, whatever it decided
+    }
+    {   // 12.2, said again later: an overturned finding stays dropped at the passes after it (the reviewer's word does not return)
+        SCENARIO("loop-reviewer-wrong-stays-dropped");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("budget.passes.leaf", "4").has_value());
+        p.stop.converged = 0;
+        p.stop.oscillation = 0;
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "the scene is blank", 3)}));
+        const std::string objection = "{\"code\":0,\"result\":{\"concerns\":[{\"kind\":\"wrong\",\"text\":\"f1 is wrong\"}]}}";
+        acts = authorAndGate(s, "a", 2, s.run(acts), objection);
+        const auto job = s.run(acts);
+        Arbitration said;
+        said.node = "a"; said.pass = 2; said.question = "dispute"; said.decision = "overturn";
+        sb.write("a", 2, "arbitration.json", toJson(said));   // no verdict per finding: the one decision is for every disputed finding
+        s.finishJob(job[0], JobState::succeeded, "{\"code\":0,\"result\":{\"arbitration\":{\"decision\":\"overturn\",\"intent\":false}}}");
+        acts = reviewed(s, sb, s.step(), reviewOfPass("a", 2, "fresh-context", {finding("f1", "the scene is blank", 3), finding("f2", "the legend is missing", 3)}, "tree-2"));
+        const WorkflowAction* revise = decisionOf(acts, "revise");
+        CHECK(revise && revise->decisionJson.find("\"take\":[\"f2\"]") != std::string::npos);   // f1 is dropped from what is taken, f2 is not
+        acts = authorAndGate(s, "a", 3, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 3, "fresh-context", {finding("f1", "the scene is blank", 3), finding("f3", "the title is cut off", 3)}, "tree-3"));
+        revise = decisionOf(acts, "revise");
+        CHECK(revise && revise->decisionJson.find("\"take\":[\"f3\"]") != std::string::npos && revise->decisionJson.find("\"reviewerOverturned\":1") != std::string::npos);
+    }
+    {   // 12.6: two children of one parent ask it for a change at the same time: ONE revise job settles both, its answer goes to each, and what one asks is not applied twice
+        SCENARIO("loop-contract-requests-merged");
+        Sandbox sb;
+        Plan plan = simPlan({{"p", "P", "goal p", {}, {}, 2}, {"p.a", "A", "goal a", {"src/calc.js"}, {}, 2}, {"p.b", "B", "goal b", {"src/ui.js"}, {}, 2}});
+        plan.schema = 4;
+        Sim s = startLoop(sb, process, plan);
+        const auto finishAll = [&](const std::vector<std::string>& ids) { for (const auto& id : ids) s.finishJob(id, JobState::succeeded); };
+        Scope scope;
+        scope.questions = {"is the grid 8 or 10 wide?"};
+        auto ids = s.run(s.step());   // the branch's round and the first pass of both children
+        CHECK(ids.size() == 3);
+        finishAll(ids);
+        for (const char* node : {"p.a", "p.b"}) { scope.node = node; sb.write(node, 1, "scope.json", toJson(scope)); }
+        ids = s.run(s.step());   // the gates of both children
+        finishAll(ids);
+        auto acts = s.step();    // both are non-trivial: both are reviewed
+        CHECK(std::ranges::count_if(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "review"; }) == 2);
+        ids = s.run(acts);
+        for (const char* node : {"p.a", "p.b"}) sb.write(node, 1, "review.json", toJson(reviewOfPass(node, 1, "fresh-context", {})));
+        for (const auto& id : ids) s.finishJob(id, JobState::succeeded, reviewResult(reviewOfPass("x", 1, "fresh-context", {})));
+        acts = s.step();   // each records its own askParent and raises its request
+        CHECK(std::ranges::count_if(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::raiseRequest && a.request.kind == "proposal"; }) == 2);
+        s.run(acts);
+        acts = s.step();   // the parent's job: one, for p.a, naming the request of p.b
+        const auto revises = [&] { return std::ranges::count_if(s.jobs.jobs(), [](const JobRecord& j) { return j.spec.role == "revise"; }); };
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "revise" && acts[0].job.item == "p.a");
+        const auto argAt = [&](const char* flag) { const auto at = std::ranges::find(acts[0].job.argv, std::string{flag}); return at == acts[0].job.argv.end() || at + 1 == acts[0].job.argv.end() ? std::string{} : *(at + 1); };
+        CHECK(!acts.empty() && argAt("--merged") == "r-2" && argAt("--request").find("'p.b' asks (r-2)") != std::string::npos && argAt("--request").find("is the grid 8 or 10 wide?") != std::string::npos);
+        ids = s.run(acts);
+        CHECK(s.step().empty());   // while it runs, p.b starts nothing of its own
+        ContractChange change;
+        change.node = "p.a"; change.pass = 1; change.decision = "revised"; change.answer = "the grid is 10 wide";
+        change.changes["goal"] = FieldChange{{"goal a: a 10 wide grid"}, false};
+        sb.write("p.a", 1, "contract.json", toJson(change));
+        s.finishJob(ids[0], JobState::succeeded, "{\"code\":0,\"result\":{\"decision\":\"revised\",\"answer\":\"the grid is 10 wide\"}}");
+        acts = s.step();
+        CHECK(std::ranges::count_if(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::reviseContract; }) == 1);   // one revision, of the node whose job it was
+        CHECK(std::ranges::count_if(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::answerRequest; }) == 2);   // and both requests answered
+        const auto told = std::ranges::find_if(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::answerRequest && a.request.id == "r-2"; });
+        CHECK(told != acts.end() && told->request.answer.find("Settled together with the request of 'p.a'") != std::string::npos);
+        s.run(acts);
+        acts = s.step();
+        CHECK_EQ(revises(), 1);
+        const WorkflowAction* revised = nullptr;
+        for (const auto& a : acts) if (a.kind == WorkflowAction::Kind::recordDecision && a.item == "p.a" && a.decisionAction == "revise") revised = &a;
+        CHECK(revised != nullptr);   // p.a works to its new contract
+        const WorkflowAction* declined = nullptr;
+        for (const auto& a : acts) if (a.kind == WorkflowAction::Kind::recordDecision && a.item == "p.b" && a.decisionAction == "accept") declined = &a;
+        CHECK(declined && declined->decisionJson.find("contract-request-declined:r-2") != std::string::npos);   // its own contract stands: it says so
+        {   // two items that own one file are no plan (as today): the collision is refused before any request can be made
+            Plan overlap = simPlan({{"a", "A", "goal a", {"src/calc.js"}, {}, 1}, {"b", "B", "goal b", {"src/calc.js"}, {}, 1}});
+            CHECK(!Plan::fromJson(overlap.toJson()).has_value());
+        }
     }
     {   // a workflow ends with the root's hand-up
         SCENARIO("loop-root-hand-up");

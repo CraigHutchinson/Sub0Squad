@@ -1,0 +1,1 @@
+{"schema":"loop-script-1","reviews":{"dev-engine":{"1":{"verdict":"revise","independence":"other-engine","findings":[{"id":"f1","question":"wrong","text":"the exponent is evaluated left to right","trace":"contract","value":3,"cost":"S","proposed":"now"}]}}}}

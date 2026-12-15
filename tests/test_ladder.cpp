@@ -5,6 +5,8 @@
 //   * What U2 changes (asserted as today's behaviour, to be flipped): the plan records no grain and no justification; hello world is split into a tester item and a
 //     developer item (two items) where L0 asks for `whole`, ceiling 1.
 #include "sub0squad/plan_scaffold.hpp"
+#include "loop_run.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "check.hpp"
 #include "fake_engine.hpp"
 #include "kit_run.hpp"
@@ -22,7 +24,81 @@ namespace fs = std::filesystem;
 
 static std::string slurp(const fs::path& p) { std::ifstream in(p, std::ios::binary); std::stringstream ss; ss << in.rdbuf(); return ss.str(); }
 
-int main()
+// L0 and L1 through a real daemon with the scripted tools (no model is asked anything), under today's engine and under the loop core: the same program is built either way, and
+// under the loop core the trivial nodes of hello world cost what they cost today (loop-core.md 13): no review, no arbitration, no decision but `accept`.
+static void rungsUnderBothEngines(const std::string& exe)
+{
+    using namespace looprun;
+    for (const char* task : {"hello-cpp", "hello-cpp-fn"}) {
+        std::vector<std::string> today;   // role/item of every job under today's engine
+        for (const bool loop : {false, true}) {
+            const std::string tag = std::string{"ladder-"} + task + (loop ? "-loop" : "-old");
+            Squad sq(exe, tag.c_str());
+            installProcess(sq);
+            sq.startDaemon(4);
+            std::vector<std::string> a{"project", "submit", "--task", task, "--loop-core", loop ? "1" : "0"};
+            if (loop) { a.push_back("--process"); a.push_back("iterative-scripted"); }
+            const std::string out = sq.cli(a).out;
+            const auto at = out.find("w-");
+            CHECK(at != std::string::npos);
+            if (at == std::string::npos) continue;
+            const std::string wf = out.substr(at, 8);
+            CHECK(waitState(sq, wf, "succeeded", 240000));
+            const auto jobs = jobsOf(sq, wf);
+            CHECK(std::ranges::none_of(jobs, [](const JobLine& j) { return j.tool.starts_with("llm"); }));
+            std::vector<std::string> roles;
+            for (const auto& j : jobs) if (j.state == "succeeded") roles.push_back(j.role + "/" + j.item);
+            std::ranges::sort(roles);
+            if (!loop) { today = roles; CHECK(!today.empty()); continue; }
+            CHECK(roles == today);   // hello world costs what it does today
+            const Status s = statusOf(sq, wf);
+            CHECK(std::ranges::none_of(jobs, [](const JobLine& j) { return j.role == "review" || j.role == "arbitrate"; }));
+            for (const auto& d : s.decisions) CHECK(d.action == (d.node.empty() ? "handUp" : "accept"));   // the root hands up; a node accepts, and nothing else
+            for (const auto& n : s.nodes) { for (const auto& g : n.deficiencies) std::fprintf(stderr, "%s %s deficiency %s\n", task, n.id.c_str(), g.c_str()); CHECK(n.deficiencies.empty()); }   // every acceptance statement is met by a test that covers it
+            for (const auto& n : s.nodes) CHECK_EQ(n.state, std::string{"accepted"});
+        }
+    }
+}
+
+// 12.14: hello world planned and built by a (scripted) model costs the same under `iterative` as it does today: the same jobs by role, and three requests to the engine (the
+// planner and the two authors): no review, no scope, no arbitration (loop-core.md 13).
+static void helloCostsWhatItDoes(const std::string& exe)
+{
+    using namespace looprun;
+    const KitFixture* fixture = findFixture("hello-cpp");
+    CHECK(fixture != nullptr);
+    if (!fixture) return;
+    // What a model is asked to write passes the plan checks, which want acceptance on the tests item too (the fixture's own tests nodes state none: see rungsUnderBothEngines).
+    std::string planReply = fixture->plan;
+    for (std::size_t at; (at = planReply.find("\"acceptance\": []")) != std::string::npos;) planReply.replace(at, 16, "\"acceptance\": [\"at least 3 tests, each checking one behaviour\"]");
+    std::vector<std::string> today;
+    for (const bool loop : {false, true}) {
+        const std::string tag = std::string{"ladder-cost-"} + (loop ? "loop" : "old");
+        Squad sq(exe, tag.c_str());
+        sq.startDaemon(4);
+        fake::Engine engine([&](const fake::Request& rq, int) -> fake::Reply {
+            const std::string all = rq.all();
+            if (all.find("You are the PLANNER") != std::string::npos) return {planReply};
+            const char* file = all.find("Implement greeting") != std::string::npos ? "src/hello.cpp" : "tests/hello.test.cpp";
+            return {std::string{"=== FILE: "} + file + " ===\n" + fixture->file(file, false) + "=== END FILE ===\n"};
+        });
+        std::vector<std::string> a{"do", "write a hello world program in C++", "--agent", "llm", "--engine", engine.profile(8192), "--max-tokens", "3000", "--size-budget", "0", "--defaults",
+                                   "--loop-core", loop ? "1" : "0"};
+        if (loop) { a.push_back("--process"); a.push_back("iterative"); }
+        CHECK_EQ(sq.cli(a, true).exitCode, 0);
+        const std::string wf = "w-000001";
+        CHECK(waitState(sq, wf, "succeeded", 240000));
+        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(3));
+        std::vector<std::string> roles;
+        for (const auto& j : jobsOf(sq, wf)) if (j.state == "succeeded") roles.push_back(j.role + "/" + j.item);
+        std::ranges::sort(roles);
+        if (!loop) { today = roles; CHECK(!today.empty()); continue; }
+        CHECK(roles == today);
+        for (const auto& d : statusOf(sq, wf).decisions) CHECK(d.action == (d.node.empty() ? "handUp" : "accept"));
+    }
+}
+
+int main(int argc, char** argv)
 {
     registerBuiltinRunners();
     const std::string recorded = slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "ladder" / "l0-hello.plan.json");
@@ -56,12 +132,19 @@ int main()
         }
         CHECK(plannerSystemPrompt(4).find("about 4 items") != std::string::npos);   // several slots: unchanged
     }
-    {   // L1 (function grain): the data is written and valid, marked pending: nothing drives it until the grain lever exists (U2). It splits the same program finer than L0.
-        const auto l1 = Plan::fromJson(slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "ladder" / "l1-hello.pending.plan.json"));
+    {   // L1 (function grain) is the fixture `hello-cpp-fn`: the same program, finer than L0, each function with its own tests node and code node.
+        const KitFixture* l1fixture = findFixture("hello-cpp-fn");
+        CHECK(l1fixture != nullptr);
+        const auto l1 = l1fixture ? Plan::fromJson(l1fixture->plan) : std::unexpected(std::string{"no fixture"});
         CHECK(l1.has_value());
         if (l1) {
-            for (const auto& pr : checkPlan(*l1)) std::fprintf(stderr, "L1 problem: %s\n", pr.c_str());
-            CHECK(checkPlan(*l1).empty());
+            // A tests node states no acceptance: its statements could only be met by a passing test, and a tester's tests fail on the stub (verdict.cpp `addEvidence`: the node
+            // that consumes the tests is judged on them). The plan checks ask for acceptance on every item, so the only problems the fixture may have are those.
+            for (const auto& pr : checkPlan(*l1)) {
+                const bool testsNode = pr.find("item 'test-") != std::string::npos && pr.find("has no acceptance") != std::string::npos;
+                if (!testsNode) std::fprintf(stderr, "L1 problem: %s\n", pr.c_str());
+                CHECK(testsNode);
+            }
             CHECK(checkPlanScaffold(builtinKit("cpp/app@1"), *l1).empty());
             CHECK(l1->items.size() > plan->items.size());
         }
@@ -103,5 +186,6 @@ int main()
         CHECK_EQ(flaky.requestCount(), static_cast<std::size_t>(1));
         CHECK(!fs::exists(d502 / "plan.json"));
     }
+    if (argc > 1) { rungsUnderBothEngines(argv[1]); helloCostsWhatItDoes(argv[1]); }
     return finish();
 }

@@ -1028,6 +1028,20 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `test_loop_engine` and `test_loop_cases`; the rungs of section 10; `test_ladder` runs L0 and L1 under both engines; the `iterative`
    process documented in [cli-reference.md](../tooling/cli-reference.md). Done means: every row of sections 10 and 12 asserted with zero
    model calls; 12.14 holds; full tier green.
+   *Built (2026-12-15), with these corrections.* (1) **12.2, the dispute**: a `wrong` concern in the author's result against a finding the previous pass took is arbitrated BEFORE
+   the review (`arbitrate` with question `dispute`, `disputed:[{id,fp}]`); `arbitration.json`'s `findings` map gives a verdict per finding, else the job's decision; only `overturn` counts
+   and a failed, lost or unscripted arbitration upholds. Overturned fingerprints stay dropped in every later pass; `accept` and `revise` carry `overturned` and `reviewerOverturned`
+   only once something was overturned (no earlier golden moved). A script holds one arbitration per node and pass (the file name does not carry the question). (2) **12.6, merged
+   requests**: one revise job for the parent, `--merged r-N,...`, one answer for all; the revision applies to the first asker's contract and the others end
+   `contract-request-declined:r-N`. (3) **`acceptance.testRule` was never passed to the gate** (steps 6 and 7): `gateJob` now adds `--test-rule`, so statement evidence exists in a
+   daemon; the 15 loop-actions goldens differ from before only by that argument. (4) **An answer to a request no longer voids an accepted node under the loop core**
+   (`answerRequest`: the engine decides; a declined contract request had redone the node and lost `contract-request-declined`). (5) **`iterative-scripted` stays built in test code**
+   (`installProcess` in `tests/loop_run.hpp`: `iterative` with the standard planner), so it can never drift from `iterative@2`; the scripts are data in `tests/data/loop/<case>/script.json`.
+   (6) **Tests nodes state no acceptance in the three fixtures**: a tester's tests fail on the stub, so no passing test can evidence a statement (`addEvidence`) and the node would carry
+   `unevidenced`; the plan checks ask for acceptance on every item, so a model-written plan has it (12.14 adds it to the reply). Open for step 9: either exempt tests nodes from the
+   plan check or let their gate pass evidence them. (7) **12.14** is in `test_ladder` (the fake engine: three requests, the same jobs by role under today's engine and `iterative`);
+   L0 and L1 run under both engines there, L4 and L5 and the contract cases in `test_loop_cases`; `test_ladder_*` L2 and L3 are not written (slot model). `l1-hello.pending.plan.json` is
+   gone: `hello-cpp-fn` is the L1 plan. Shared daemon helpers moved to `tests/loop_run.hpp`.
 9. **Flip and delete.**
    The loop core is the only engine: delete everything in section 14's delete list; `advance` is `advanceLoop` and takes no policy;
    `findProcess` and `processNames` read `process-2` only (a `process-1` user file is refused: "process-1 is retired: write process-2");

@@ -1,0 +1,279 @@
+{
+  "schema": "plan-4",
+  "task": "os-mini-web",
+  "kit": "web/app@1",
+  "project": "mini-os",
+  "acceptance": [
+    "the page opens from disk in one file",
+    "windows can be opened, brought to the front and closed",
+    "a clock app shows the time"
+  ],
+  "constraints": [
+    "no third-party packages",
+    "no network"
+  ],
+  "reasons": [
+    "a small desktop at depth 3: the shell, a window manager branch with its model (a library) and an apps branch with the clock",
+    "test-first: a tests node writes each module's tests from the contract"
+  ],
+  "scaffold": [
+    {
+      "path": "src/wm/model.js",
+      "content": "export function createWindows() {}\n"
+    },
+    {
+      "path": "src/apps/clock.js",
+      "content": "export function clockText(date) {}\n"
+    },
+    {
+      "path": "src/shell.js",
+      "content": "export function mount(document) {}\n"
+    }
+  ],
+  "items": [
+    {
+      "id": "test-model",
+      "title": "Window model tests",
+      "goal": "Window model tests",
+      "complexity": 1,
+      "files": [
+        "tests/model.test.mjs"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "src/wm/model.js exports createWindows(): an object with open(id) (opens a window, or brings an open one to the front; no window is listed twice), close(id), focus(id) (brings an open window to the front), list() (the open ids, back to front) and top() (the id in front, null when none is open). It touches no browser global.",
+        "acceptance": [],
+        "include": [],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 4,
+        "tests": [
+          "tests/model.test.mjs"
+        ]
+      },
+      "kit": "web/library@1"
+    },
+    {
+      "id": "test-clock",
+      "title": "Clock tests",
+      "goal": "Clock tests",
+      "complexity": 1,
+      "files": [
+        "tests/clock.test.mjs"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "src/apps/clock.js exports clockText(date): the date's local time as HH:MM:SS with two digits each.",
+        "acceptance": [],
+        "include": [],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/clock.test.mjs"
+        ]
+      }
+    },
+    {
+      "id": "test-wm",
+      "title": "Window manager tests",
+      "goal": "Window manager tests",
+      "complexity": 1,
+      "files": [
+        "tests/wm.test.mjs"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "The window manager is the model (src/wm/model.js) with the clock app (src/apps/clock.js): the clock opens as a window, is in front, and closes.",
+        "acceptance": [],
+        "include": [],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/wm.test.mjs"
+        ]
+      }
+    },
+    {
+      "id": "test-shell",
+      "title": "Shell tests",
+      "goal": "Shell tests",
+      "complexity": 1,
+      "files": [
+        "tests/shell.test.mjs"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "src/shell.js exports mount(document): it puts a button (data-app=\"clock\") per app in the element with id taskbar; a click opens that app's window as a section in the element with id desktop (its title in an h2, a button data-close=\"ID\" that closes it, and the app's text in a p), using createWindows and clockText. index.html loads it as a module.",
+        "acceptance": [],
+        "include": [],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 4,
+        "tests": [
+          "tests/shell.test.mjs"
+        ]
+      }
+    },
+    {
+      "id": "wm.model",
+      "title": "Window model",
+      "goal": "Window model",
+      "complexity": 2,
+      "files": [
+        "src/wm/model.js"
+      ],
+      "deps": [
+        "test-model"
+      ],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "src/wm/model.js exports createWindows(): an object with open(id) (opens a window, or brings an open one to the front; no window is listed twice), close(id), focus(id) (brings an open window to the front), list() (the open ids, back to front) and top() (the id in front, null when none is open). It touches no browser global.",
+        "acceptance": [
+          "windows are opened, focused and closed as the contract says"
+        ],
+        "include": [
+          "tests/model.test.mjs"
+        ],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 4,
+        "tests": [
+          "tests/model.test.mjs"
+        ]
+      },
+      "kit": "web/library@1"
+    },
+    {
+      "id": "wm.apps.clock",
+      "title": "Clock app",
+      "goal": "Clock app",
+      "complexity": 2,
+      "files": [
+        "src/apps/clock.js"
+      ],
+      "deps": [
+        "test-clock"
+      ],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "src/apps/clock.js exports clockText(date): the date's local time as HH:MM:SS with two digits each.",
+        "acceptance": [
+          "the time has two digits for each part"
+        ],
+        "include": [
+          "tests/clock.test.mjs"
+        ],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/clock.test.mjs"
+        ]
+      }
+    },
+    {
+      "id": "wm.apps",
+      "title": "Apps",
+      "goal": "Apps",
+      "complexity": 1,
+      "files": [],
+      "deps": [
+        "wm.apps.clock"
+      ],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "src/apps/clock.js exports clockText(date): the date's local time as HH:MM:SS with two digits each.",
+        "acceptance": [
+          "the apps work together"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/clock.test.mjs"
+        ]
+      }
+    },
+    {
+      "id": "wm",
+      "title": "Window manager",
+      "goal": "Window manager",
+      "complexity": 1,
+      "files": [],
+      "deps": [
+        "wm.model",
+        "wm.apps",
+        "test-wm"
+      ],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "The window manager is the model (src/wm/model.js) with the clock app (src/apps/clock.js): the clock opens as a window, is in front, and closes.",
+        "acceptance": [
+          "the clock opens as a window and closes"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/wm.test.mjs"
+        ]
+      }
+    },
+    {
+      "id": "shell",
+      "title": "Shell",
+      "goal": "Shell",
+      "complexity": 2,
+      "files": [
+        "index.html",
+        "src/shell.js"
+      ],
+      "deps": [
+        "test-shell",
+        "wm"
+      ],
+      "card": {
+        "context": "A small browser desktop: a shell with a taskbar, a window manager and a clock app.",
+        "contract": "src/shell.js exports mount(document): it puts a button (data-app=\"clock\") per app in the element with id taskbar; a click opens that app's window as a section in the element with id desktop (its title in an h2, a button data-close=\"ID\" that closes it, and the app's text in a p), using createWindows and clockText. index.html loads it as a module.",
+        "acceptance": [
+          "a taskbar button opens the clock window and its close button removes it"
+        ],
+        "include": [
+          "tests/shell.test.mjs"
+        ],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 4,
+        "tests": [
+          "tests/shell.test.mjs"
+        ]
+      }
+    }
+  ]
+}

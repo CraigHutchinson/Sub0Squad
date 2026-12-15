@@ -250,8 +250,14 @@ void checkFixtures()
             CHECK(!broken.empty() && broken != fixture.file(bug.file, false));
         }
         CHECK(fixture.file("absent", false).empty() && fixture.file("absent", true).empty() && fixture.bugTarget("absent").empty());
+        // The ladder's fixtures (loop-core.md section 10): every item that writes files has a defect for the loop script's `bug`, and none is the kit's default.
+        if (fixture.name == "hello-cpp" || fixture.name == "hello-cpp-fn" || fixture.name == "os-mini-web") {
+            CHECK(!fixture.isDefault);
+            for (const WorkItem& item : plan->items) CHECK(item.files.empty() || !fixture.bugTarget(item.id).empty());
+        }
     }
-    CHECK_EQ(names.size(), 4u);
+    CHECK_EQ(names.size(), 7u);
+    for (const char* ladder : {"hello-cpp", "hello-cpp-fn", "os-mini-web"}) CHECK(findFixture(ladder) != nullptr);
     for (const KitManifest& kit : builtinKits().all())
         if (kit.id.kind == "app") CHECK_EQ(defaultFixture(kit.id.str()).kit.str(), kit.id.str());   // the mock project of every kit a whole project is built with
     CHECK(findFixture("absent") == nullptr);

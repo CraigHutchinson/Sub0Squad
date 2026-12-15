@@ -1,0 +1,14 @@
+{
+  "schema": "fixture-1",
+  "kit": "web/app@1",
+  "default": false,
+  "bugs": [
+    {"item": "test-model", "file": "tests/model.test.mjs", "from": "../src/wm/model.js", "to": "../src/wm/models.js"},
+    {"item": "test-clock", "file": "tests/clock.test.mjs", "from": "../src/apps/clock.js", "to": "../src/apps/clocks.js"},
+    {"item": "test-wm", "file": "tests/wm.test.mjs", "from": "../src/wm/model.js", "to": "../src/wm/models.js"},
+    {"item": "test-shell", "file": "tests/shell.test.mjs", "from": "./helpers/dom-stub.mjs", "to": "./helpers/dom-stubs.mjs"},
+    {"item": "wm.model", "file": "src/wm/model.js", "from": "order.push(id);\n    return true;", "to": "order.unshift(id);\n    return true;"},
+    {"item": "wm.apps.clock", "file": "src/apps/clock.js", "from": ".map(two)", "to": ".map(String)"},
+    {"item": "shell", "file": "src/shell.js", "from": "windows.close(id); draw();", "to": "draw();"}
+  ]
+}

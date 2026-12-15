@@ -1,0 +1,4 @@
+{"schema":"loop-script-1","reviews":{"wm.apps.clock":{"1":{"verdict":"revise","independence":"other-engine","findings":[
+  {"id":"f1","question":"more","text":"the clock shows no time zone","trace":"R3","value":3,"cost":"S","proposed":"now"},
+  {"id":"f2","question":"more","text":"a second app: a calculator","trace":"extra","value":2,"cost":"M","proposed":"register"},
+  {"id":"f3","question":"more","text":"windows can be dragged","trace":"extra","value":2,"cost":"M","proposed":"register"}]}}}}
