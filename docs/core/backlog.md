@@ -77,6 +77,10 @@ of its own receives from the default fixture; move that text to the fixture so t
 
 ## Left over from the merged drafts (owner, 2026-12-15)
 
+- **Update the CI toolchain (owner, 2026-12-15):** hosted runners lag this host (GCC 14 against 15, Node 22 against 26, no GPU render node), and
+  that gap hid a red build for five pushes. Review the compilers, Node and runner images in `.github/workflows/`, move to newer versions where
+  they are available, and keep one older GCC leg so the `-Werror` warnings stay caught. A newer Node also gives the per-test limit (Node 24 and up).
+  Decide with the compiler-floor item below; the docs state tested versions only.
 - **Prompts as files (merged from #28):** the worker, stance, canvas, planner, architect, reviewer, designer and triage prompts, the two kit discovery
   briefs, and the mends and diagnostics tables render from `registry/prompts/` and `registry/`, proven byte-identical to the code they replaced by the census
   ([prompt-sources.md](../architecture/prompt-sources.md#8-the-census-and-how-to-record-it-again)). Still prose in code (inline nudges in the agents, canvas and
