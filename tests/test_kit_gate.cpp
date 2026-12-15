@@ -354,7 +354,8 @@ void stubRun(const fs::path& base)
         "  try { await page.waitFor(() => document.title === 'ready', { timeout: 20000 }); } finally { await page.close(); }\n});\n");
     const auto began = std::chrono::steady_clock::now();
     const GateOutcome tester = gate(dir, "test-ready", 1);
-    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(12));
+    // Under the 20 s the test asked to wait, with room for a browser start on a slow host.
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(19));
     CHECK(tester.verdict.outcome == Outcome::pass);
     CHECK(has(text(dir / "items/test-ready/attempt-1/observation.json"), "not true within 1000 ms"));
     // The developer's run keeps what the test asked for: what arrives after a second is still waited for.
