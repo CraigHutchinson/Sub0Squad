@@ -41,6 +41,9 @@ fails; do not add features.
     (`process-2`, built, Linux only): `test_loop_process`, `test_kit`'s embedded-bytes check (now including `registry/processes/*@2.json`)
     and `test_policy`'s ladder grid pass; `loop_process.cpp` writes `budget.tokens` through `std::int64_t` so MinGW's `long long` is not
     ambiguous in `json::Writer::kv` (the item 13 trap), which only a MinGW build shows.
+    Step 2 (nodes, budgets, termination, role records, plan-4; Linux only): `test_nodes` and `test_plan` pass; `plan.cpp`, `review.cpp` write
+    every number through `int` or `std::int64_t` (no `long long` in `kv`), and `review.cpp` reads with simdjson `get_int64`, so only a MinGW
+    build can still show a trap; `fingerprintOf` is FNV-1a over bytes (no `std::hash`), so fingerprints are equal on every platform.
 
 ## Done Means
 

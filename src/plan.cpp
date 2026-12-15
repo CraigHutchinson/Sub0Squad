@@ -1,5 +1,6 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/node.hpp"
 
 #include "json_util.hpp"
 
@@ -7,8 +8,11 @@
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <stdexcept>
 
 namespace sub0squad {
+
+bool isTestPath(std::string_view path) { return path.starts_with("tests/"); }
 
 std::string Plan::kitOf(const WorkItem& item) const { return item.kit.empty() ? kit : item.kit; }
 
@@ -51,8 +55,17 @@ std::expected<void, std::string> Plan::validateKits(const KitCatalogue& kits) co
 std::string Plan::toJson() const
 {
     json::Writer w;
-    w.beginObject().kv("schema", "plan-3").kv("task", task).kv("kit", kit).kv("project", project);
+    const bool v4 = schema == 4;
+    w.beginObject().kv("schema", v4 ? "plan-4" : "plan-3").kv("task", task).kv("kit", kit).kv("project", project);
     if (document == "shared") w.kv("document", document);
+    const auto strings = [&](const char* name, const std::vector<std::string>& list) {   // written only when present: a plan without them keeps its bytes
+        if (list.empty()) return;
+        w.key(name).beginArray();
+        for (const auto& x : list) w.str(x);
+        w.endArray();
+    };
+    strings("acceptance", acceptance);
+    strings("constraints", constraints);
     w.key("reasons").beginArray();
     for (const auto& r : reasons) w.str(r);
     w.endArray().key("scaffold").beginArray();
@@ -75,7 +88,9 @@ std::string Plan::toJson() const
     }
     w.key("items").beginArray();
     for (const auto& it : items) {
-        w.beginObject().kv("id", it.id).kv("title", it.title).kv("persona", it.persona).kv("goal", it.goal).kv("complexity", it.complexity);
+        w.beginObject().kv("id", it.id).kv("title", it.title);
+        if (!v4) w.kv("persona", it.persona);   // a plan-4's work is derived from the files
+        w.kv("goal", it.goal).kv("complexity", it.complexity);
         w.key("card").beginObject().kv("context", it.card.context).kv("contract", it.card.contract);
         w.key("acceptance").beginArray(); for (const auto& x : it.card.acceptance) w.str(x); w.endArray();
         w.key("include").beginArray(); for (const auto& x : it.card.include) w.str(x); w.endArray();
@@ -92,7 +107,25 @@ std::string Plan::toJson() const
         for (const auto& f : it.files) w.str(f);
         w.endArray().key("deps").beginArray();
         for (const auto& d : it.deps) w.str(d);
-        w.endArray().endObject();
+        w.endArray();
+        if (v4) {
+            w.kv("rev", it.rev);
+            strings("constraints", it.constraints);
+            if (it.budget.any()) {
+                w.key("budget").beginObject();
+                if (it.budget.passes) w.kv("passes", it.budget.passes);
+                if (it.budget.tokens) w.kv("tokens", static_cast<std::int64_t>(it.budget.tokens));
+                if (it.budget.costUnits > 0) w.kv("costUnits", it.budget.costUnits);
+                if (it.budget.wallSeconds) w.kv("wallSeconds", it.budget.wallSeconds);
+                w.endObject();
+            }
+            if (!it.narrow.empty()) {
+                w.key("narrow").beginObject();
+                for (const auto& [k, v] : it.narrow) w.kv(k, v);
+                w.endObject();
+            }
+        }
+        w.endObject();
     }
     w.endArray().endObject();
     return w.take();
@@ -140,6 +173,19 @@ void readStrings(simdjson::ondemand::value v, std::vector<std::string>& out)
     if (v.type().value() == simdjson::ondemand::json_type::string) { out.push_back(json::toString(v)); return; }
     for (auto x : v.get_array()) out.push_back(json::toString(x.value()));
 }
+/// A parse problem that is the plan's, not the JSON's: the message says what to write instead.
+struct PlanError : std::runtime_error { using std::runtime_error::runtime_error; };
+std::int64_t readBig(simdjson::ondemand::value v)
+{
+    if (v.type().value() == simdjson::ondemand::json_type::string) return std::atoll(json::toString(v).c_str());
+    return v.get_int64();
+}
+/// A narrow value: text, or a whole number written as a number (a small model writes `"delegate.maxDepth": 2`).
+std::string readSetting(simdjson::ondemand::value v)
+{
+    if (v.type().value() == simdjson::ondemand::json_type::number) return std::to_string(v.get_int64());
+    return json::toString(v);
+}
 int readInt(simdjson::ondemand::value v)
 {
     if (v.type().value() == simdjson::ondemand::json_type::string) return std::atoi(json::toString(v).c_str());
@@ -152,6 +198,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
 {
     Plan plan;
     std::string schema;
+    std::string personaOf4;   // the first item that wrote a persona: refused in a plan-4, once the schema is known
     bool namesHarness = false;
     std::string where = "the plan";   // where the parser is, so a type error can say which field is wrong
     try {
@@ -166,6 +213,8 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                 else if (k == "project") plan.project = json::toString(v);
                 else if (k == "document") plan.document = json::toString(v);
                 else if (k == "reasons") { where = "the plan: reasons"; readStrings(v.value(), plan.reasons); }
+                else if (k == "acceptance") { where = "the plan: acceptance"; readStrings(v.value(), plan.acceptance); }
+                else if (k == "constraints") { where = "the plan: constraints"; readStrings(v.value(), plan.constraints); }
                 else if (k == "limitations") {
                     where = "the plan: limitations";
                     for (auto entry : v.get_array()) {
@@ -208,7 +257,27 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                             else if (gk == "title") it.title = json::toString(gv);
                             else if (gk == "goal") it.goal = json::toString(gv);
                             else if (gk == "complexity") it.complexity = readInt(gv.value());
-                            else if (gk == "persona") it.persona = json::toString(gv);
+                            else if (gk == "persona") { it.persona = json::toString(gv); if (personaOf4.empty()) personaOf4 = it.id.empty() ? "#" + std::to_string(plan.items.size() + 1) : it.id; }
+                            else if (gk == "rev") it.rev = readInt(gv.value());
+                            else if (gk == "constraints") { where += ".constraints"; readStrings(gv.value(), it.constraints); }
+                            else if (gk == "budget") {
+                                for (auto bf : gv.get_object()) {
+                                    const std::string_view bk = bf.unescaped_key();
+                                    auto bv = bf.value();
+                                    if (bk == "passes") it.budget.passes = readInt(bv.value());
+                                    else if (bk == "tokens") it.budget.tokens = readBig(bv.value());
+                                    else if (bk == "costUnits") it.budget.costUnits = bv.get_double();
+                                    else if (bk == "wallSeconds") it.budget.wallSeconds = readInt(bv.value());
+                                    else throw PlanError("item '" + it.id + "': budget has no '" + std::string{bk} + "' (passes, tokens, costUnits, wallSeconds)");
+                                }
+                            }
+                            else if (gk == "narrow") {
+                                for (auto nf : gv.get_object()) {
+                                    const std::string_view nk = nf.unescaped_key();
+                                    auto nv = nf.value();
+                                    it.narrow[std::string{nk}] = readSetting(nv.value());
+                                }
+                            }
                             else if (gk == "kit") it.kit = json::toString(gv);
                             else if (gk == "card") {
                                 for (auto cf : gv.get_object()) {
@@ -238,18 +307,62 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                 }
             }
         });
+    } catch (const PlanError& e) {
+        return std::unexpected(std::string{e.what()});
     } catch (const simdjson::simdjson_error& e) {
         return std::unexpected("plan is not valid JSON of the expected shape (at " + where + "): " + e.what());
     }
     if (schema == "plan-2") return std::unexpected("plan-2 is retired: write plan-3 with \"kit\"");
-    if (schema != "plan-3") return std::unexpected("unsupported plan schema '" + schema + "' (plan-3 is read)");
-    if (namesHarness) return std::unexpected("a plan-3 names a \"kit\", not a \"harness\"");
+    if (schema != "plan-3" && schema != "plan-4") return std::unexpected("unsupported plan schema '" + schema + "' (plan-3 and plan-4 are read)");
+    plan.schema = schema == "plan-4" ? 4 : 3;
+    if (namesHarness) return std::unexpected("a " + schema + " names a \"kit\", not a \"harness\"");
+    if (plan.schema == 4) {
+        if (!personaOf4.empty())
+            return std::unexpected("item '" + personaOf4 + "': a plan-4 has no persona: a node's work is derived from its files (only files under tests/: tests; none: it composes its children; else code)");
+        for (auto& it : plan.items) it.persona = personaOf(workOf(it));   // what the engine still reads until the design's step 9
+    }
     for (const auto& it : plan.items)
         if (!it.kit.empty()) if (const auto own = KitId::parse(it.kit); !own) return std::unexpected("item '" + it.id + "': kit: " + own.error());
     if (auto ok = plan.validate(cardBudgetTokens); !ok) return std::unexpected(ok.error());
     return plan;
 }
 
+
+namespace {
+/// The contract fields (docs/architecture/loop-core.md section 5.3): a plan-3 has none of them; a plan-4's are within limits, and a dotted id has its parent in
+/// the plan (a node's parent is its id up to the last dot).
+std::expected<void, std::string> validateContracts(const Plan& plan)
+{
+    const auto listProblem = [](const std::string& where, const std::vector<std::string>& list) -> std::string {
+        if (list.size() > 16) return where + " has more than 16 entries";
+        for (const auto& c : list) if (c.empty() || c.size() > 400) return where + ": each entry must be 1 to 400 bytes";
+        return {};
+    };
+    if (plan.schema == 3) {
+        if (!plan.acceptance.empty() || !plan.constraints.empty()) return std::unexpected("a plan-3 has no root acceptance or constraints: write plan-4");
+        for (const auto& it : plan.items)
+            if (it.rev != 1 || !it.constraints.empty() || it.budget.any() || !it.narrow.empty())
+                return std::unexpected("item '" + it.id + "': a plan-3 has no revision, constraints, budget or narrow: write plan-4");
+        return {};
+    }
+    if (auto p = listProblem("the plan's acceptance", plan.acceptance); !p.empty()) return std::unexpected(p);
+    if (auto p = listProblem("the plan's constraints", plan.constraints); !p.empty()) return std::unexpected(p);
+    for (const auto& it : plan.items) {
+        const std::string who = "item '" + it.id + "'";
+        if (it.rev < 1 || it.rev > 1000) return std::unexpected(who + ": rev must be 1 to 1000");
+        if (auto p = listProblem(who + ": constraints", it.constraints); !p.empty()) return std::unexpected(p);
+        if (auto p = listProblem(who + ": card acceptance", it.card.acceptance); !p.empty()) return std::unexpected(p);
+        if (it.budget.passes < 0 || it.budget.passes > 20 || it.budget.tokens < 0 || it.budget.costUnits < 0 || it.budget.wallSeconds < 0)
+            return std::unexpected(who + ": budget passes must be 0 to 20 and no limit may be negative");
+        for (const auto& [key, value] : it.narrow)
+            if (auto p = narrowKeyProblem(key, value); !p.empty()) return std::unexpected(who + ": narrow " + p);
+        if (!it.id.empty() && (it.id.find("..") != std::string::npos || it.id.front() == '.' || it.id.back() == '.')) return std::unexpected(who + ": an id may not have an empty part between dots");
+        if (const std::string parent = parentOf(it.id); !parent.empty() && !plan.find(parent))
+            return std::unexpected(who + ": its parent '" + parent + "' (the id up to the last dot) is not in the plan");
+    }
+    return {};
+}
+}  // namespace
 
 std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
 {
@@ -258,6 +371,9 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
     if (!plan.document.empty() && plan.document != "exclusive" && plan.document != "shared")
         return std::unexpected("plan document mode must be 'exclusive' or 'shared', not '" + plan.document + "'");
     if (plan.items.empty()) return std::unexpected("plan has no items");
+    if (plan.schema != 3 && plan.schema != 4) return std::unexpected("plan schema must be 3 or 4");
+    const bool v4 = plan.schema == 4;
+    if (auto ok = validateContracts(plan); !ok) return ok;
     {
         std::set<std::string> seen;
         for (const auto& f : plan.scaffold) {
@@ -279,19 +395,25 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
         if (!ids.insert(it.id).second) return std::unexpected("duplicate item id '" + it.id + "'");
         if (it.complexity < 1 || it.complexity > 5) return std::unexpected("item '" + it.id + "': complexity must be 1..5");
         // "integrator" is a coordinator: it writes nothing, waits for its parts and runs its own level's tests over them (the V's ascent)
-        if (it.persona != "developer" && it.persona != "tester" && it.persona != "integrator") return std::unexpected("item '" + it.id + "': unknown persona '" + it.persona + "'");
+        if (!v4 && it.persona != "developer" && it.persona != "tester" && it.persona != "integrator") return std::unexpected("item '" + it.id + "': unknown persona '" + it.persona + "'");
         if (it.card.estimatedTokens() > cardBudgetTokens)
             return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(cardBudgetTokens));
         if (it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
         for (const auto& t : it.gate.tests) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad gate test path '" + t + "'");
         for (const auto& t : it.card.include) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad include path '" + t + "'");
-        if (it.files.empty() && it.persona != "integrator") return std::unexpected("item '" + it.id + "' has no editable files");
-        if (it.persona == "integrator" && (it.deps.empty() || it.gate.tests.empty())) return std::unexpected("item '" + it.id + "': an integrator needs parts to wait for and tests to run");
+        if (v4) {   // a node's work is derived from its files: no files is a node that composes its children (or what it waits for) and runs its own tests over them
+            if (it.files.empty() && it.deps.empty() && childrenOf(plan, it.id).empty())
+                return std::unexpected("item '" + it.id + "': a node with no files composes other nodes' work and needs children or dependencies");
+        } else {
+            if (it.files.empty() && it.persona != "integrator") return std::unexpected("item '" + it.id + "' has no editable files");
+            if (it.persona == "integrator" && (it.deps.empty() || it.gate.tests.empty())) return std::unexpected("item '" + it.id + "': an integrator needs parts to wait for and tests to run");
+        }
         for (const auto& f : it.files) {
             if (!validPath(f)) return std::unexpected("item '" + it.id + "': bad file path '" + f + "'");
-            const bool isTest = f.rfind("tests/", 0) == 0;
-            if (it.persona == "tester" && !isTest) return std::unexpected("item '" + it.id + "': a tester may only write under tests/, not '" + f + "'");
-            if (it.persona == "developer" && isTest) return std::unexpected("item '" + it.id + "': a developer may not write tests ('" + f + "')");
+            const bool isTest = isTestPath(f);
+            if (v4) { /* any mix of files is a mixed node: nothing to agree with */ }
+            else if (it.persona == "tester" && !isTest) return std::unexpected("item '" + it.id + "': a tester may only write under tests/, not '" + f + "'");
+            else if (it.persona == "developer" && isTest) return std::unexpected("item '" + it.id + "': a developer may not write tests ('" + f + "')");
             auto& owners = fileOwner[f];
             for (const WorkItem* other : owners) {
                 const std::string both = "items '" + other->id + "' and '" + it.id + "' both edit '" + f + "'";

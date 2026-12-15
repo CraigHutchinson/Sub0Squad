@@ -215,6 +215,8 @@ sub0squad_add_test(test_process domain)
 # process-2 (loop-core.md step 1): the built-in files, the converter from process-1, the format's refusals, the moves.
 sub0squad_add_test(test_loop_process domain)
 target_compile_definitions(test_loop_process PRIVATE SUB0SQUAD_REGISTRY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/registry")
+# Nodes, contracts, budgets, termination and the role records (loop-core.md step 2): pure.
+sub0squad_add_test(test_nodes domain)
 sub0squad_add_test(test_clarify domain)
 sub0squad_add_test(test_stance domain)
 sub0squad_add_test(test_design domain)

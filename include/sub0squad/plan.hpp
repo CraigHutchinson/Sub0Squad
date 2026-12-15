@@ -1,8 +1,13 @@
 #pragma once
 /// @file plan.hpp
-/// `plan-3`: the data a planner produces. A plan is validated as data and never executed on trust (DESIGN.md section 6 (archived: docs/ARCHIVE.md)).
+/// `plan-3` and `plan-4`: the data a planner produces. A plan is validated as data and never executed on trust (DESIGN.md section 6 (archived: docs/ARCHIVE.md)).
+/// `plan-4` (docs/architecture/loop-core.md section 5.3) is `plan-3` without `persona` (a node's work is derived from its files, node.hpp) and with a contract
+/// revision, constraints, an optional budget and narrowing per node, and acceptance and constraints at the root. Both are read; `Plan::schema` says which one a
+/// plan is and `toJson` writes that one, so a plan-3 keeps its bytes. plan-3 is retired in step 9 of the design.
 
+#include <cstdint>
 #include <expected>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -26,6 +31,20 @@ struct WorkCard
     [[nodiscard]] int estimatedTokens() const;  ///< length/4 over every field
 };
 
+/// What a node may spend of its own, at most (`plan-4`): the division's share is the other limit and the smaller one holds (docs/architecture/loop-core.md C2). 0: no limit of its own.
+struct NodeBudget
+{
+    int passes = 0;
+    std::int64_t tokens = 0;
+    double costUnits = 0;
+    int wallSeconds = 0;
+    [[nodiscard]] bool any() const { return passes || tokens || costUnits > 0 || wallSeconds; }
+    bool operator==(const NodeBudget&) const = default;
+};
+
+/// True for a path under `tests/`: the files a tester writes and a developer never does. The one rule every plan check and `workOf` (node.hpp) read.
+[[nodiscard]] bool isTestPath(std::string_view path);
+
 /// Declarative gate. A plan never carries commands: the item's kit says what runs, and a tester's item is judged as one.
 struct GateSpec
 {
@@ -42,13 +61,20 @@ struct WorkItem
     std::vector<std::string> files;  ///< the editable-file allowlist, relative paths; disjoint across items
     std::vector<std::string> deps;   ///< items that must be accepted first
     int complexity = 1;              ///< planner's estimate 1..5 (input to the decision policy)
-    std::string persona = "developer";  ///< developer | tester (reviewer is reserved)
+    /// developer | tester | integrator. In a plan-3 the planner's word (it must agree with the files); in a plan-4 it is DERIVED from the files when the plan is read
+    /// (code, tests, compose; a `mixed` node is a developer's) and never written. Until step 9 of the design the engine still reads it; new code asks `workOf`.
+    std::string persona = "developer";
     WorkCard card{};
     GateSpec gate{};
     /// The part of its files this item owns, a dotted region name (docs/sessions/design-first.md 3.8); empty: the whole files. Two items may list one file only
     /// when both name regions and neither region holds the other, and only with SUB0SQUAD_CANVAS_TARGET=1: nothing merges their outputs yet.
     std::string region{};
     std::string kit{};               ///< the kit of this item ("web/library@1"); empty: the plan's root kit
+    // plan-4 (a plan-3 holds the defaults):
+    int rev = 1;                              ///< the revision of this node's contract; only `reviseContract` raises it (a revision of the whole item, journalled)
+    std::vector<std::string> constraints{};    ///< this node's own; its effective ones are its own plus every ancestor's (`constraintsOf`)
+    NodeBudget budget{};                      ///< a limit of its own, never wider than the division gives
+    std::map<std::string, std::string> narrow{};   ///< process-2 parameters this node narrows (`critique.reviewer`, `critique.panel`, `critique.scope`, `delegate.maxDepth`)
 };
 
 /// A file the PLAN supplies to every workspace: the project's own interface (a header, the stubs of what developers will write). The kit keeps the
@@ -84,10 +110,13 @@ struct Plan
     /// squad's own tests come from tester items, never from the plan that is judged by them.
     std::vector<PlanFile> given;
     std::vector<PlanLimitation> limitations;  ///< put to the owner before the items run
+    int schema = 3;                    ///< 3 or 4: which format this plan is read from and written as
+    std::vector<std::string> acceptance{};  ///< plan-4: what the whole request must satisfy, as observable statements (root clauses R1, R2, ...)
+    std::vector<std::string> constraints{};  ///< plan-4: what every node must respect
 
     [[nodiscard]] std::string toJson() const;
     /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), personas write only their own kind
-    /// of file, cards within `cardBudgetTokens`. A plan-2 is refused.
+    /// of file (a plan-3) or no persona at all (a plan-4: refused naming the replacement), cards within `cardBudgetTokens`. A plan-2 is refused.
     [[nodiscard]] static std::expected<Plan, std::string> fromJson(std::string_view text, int cardBudgetTokens = kCardBudgetTokens);
     [[nodiscard]] const WorkItem* find(std::string_view id) const;
     /// Ids of every item `id` depends on, directly or not.

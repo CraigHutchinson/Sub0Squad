@@ -230,5 +230,83 @@ int main()
         const auto bad = Plan::fromJson(make("{\"x\":1}", "2", "[\"n\"]", "[\"t\"]", "3"));                                      // an object where a list is wanted: not repairable, but it names the field
         CHECK(!bad.has_value() && bad.error().find("item #1") != std::string::npos && bad.error().find("files") != std::string::npos);
     }
+    { // plan-4 (loop-core.md section 5.3): no persona, a contract revision, constraints, budget and narrowing per node, acceptance and constraints at the root.
+        const auto text = [](const std::string& items, const std::string& root = "") {
+            return "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"web/app@1\",\"project\":\"p\"," + root + "\"reasons\":[],\"scaffold\":[],\"items\":[" + items + "]}";
+        };
+        const auto node = [](const std::string& id, const std::string& files, const std::string& deps = "[]", const std::string& extra = "") {
+            return "{\"id\":\"" + id + "\",\"title\":\"T\",\"goal\":\"g\",\"complexity\":2,\"card\":{\"context\":\"c\",\"contract\":\"k\",\"acceptance\":[\"one\",\"two\"],\"include\":[],\"notes\":[],\"examples\":[]},"
+                   "\"gate\":{\"minTests\":1,\"tests\":[\"tests/" + id + ".test.mjs\"]},\"files\":" + files + ",\"deps\":" + deps + ",\"rev\":1" + extra + "}";
+        };
+        const std::string full = text(node("game", "[\"src/game.js\"]", "[]", ",\"constraints\":[\"one script\"],\"budget\":{\"passes\":3,\"tokens\":2000},\"narrow\":{\"critique.reviewer\":\"none\"}") + "," +
+                                      node("spec", "[\"tests/spec.test.mjs\"]") + "," + node("both", "[\"src/b.js\",\"tests/b.test.mjs\"]"),
+                                      "\"acceptance\":[\"the page opens\"],\"constraints\":[\"no network\"],");
+        const auto plan = Plan::fromJson(full);
+        CHECK(plan.has_value());
+        if (plan) {
+            CHECK_EQ(plan->schema, 4);
+            CHECK(plan->toJson() == full);                                           // read and written, byte for byte
+            CHECK(plan->acceptance == std::vector<std::string>{"the page opens"} && plan->constraints == std::vector<std::string>{"no network"});
+            const WorkItem& g = *plan->find("game");
+            CHECK(g.rev == 1 && g.constraints == std::vector<std::string>{"one script"} && g.budget.passes == 3 && g.budget.tokens == 2000 && g.narrow.at("critique.reviewer") == "none");
+            // the persona is derived from the files, for the engine that still reads it, and never written
+            CHECK(g.persona == "developer" && plan->find("spec")->persona == "tester" && plan->find("both")->persona == "developer");
+            CHECK(plan->toJson().find("persona") == std::string::npos);
+        }
+        // a revision number, a budget with every field, and a narrow value written as a number all read; the budget and the narrow keys are written back canonical
+        const auto loose = Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"passes\":2,\"tokens\":\"900\",\"costUnits\":0.5,\"wallSeconds\":30},\"narrow\":{\"delegate.maxDepth\":2}")));
+        CHECK(loose && loose->items[0].narrow.at("delegate.maxDepth") == "2" && loose->items[0].budget == (NodeBudget{2, 900, 0.5, 30}));
+        if (loose) CHECK(loose->toJson().find("\"narrow\":{\"delegate.maxDepth\":\"2\"}") != std::string::npos);
+        // persona is refused in a plan-4 and the error says what to write instead
+        const auto persona = Plan::fromJson(text("{\"id\":\"a\",\"title\":\"T\",\"persona\":\"developer\",\"goal\":\"g\",\"files\":[\"src/a.js\"],\"gate\":{\"tests\":[\"tests/a.test.mjs\"]}}"));
+        CHECK(!persona && persona.error().find("item 'a': a plan-4 has no persona") != std::string::npos && persona.error().find("derived from its files") != std::string::npos);
+        // a plan-3 is still read (persona agreeing with its files, as before) and keeps its bytes; the plan-4 fields are refused in it, naming the fix
+        const Plan three = makePlan();
+        CHECK(three.schema == 3 && three.toJson().find("\"schema\":\"plan-3\"") != std::string::npos);
+        const auto back = Plan::fromJson(three.toJson());
+        CHECK(back && back->schema == 3 && back->toJson() == three.toJson());
+        Plan withRoot = three;
+        withRoot.acceptance = {"x"};
+        const auto refusedRoot = Plan::fromJson(withRoot.toJson());
+        CHECK(!refusedRoot && refusedRoot.error().find("a plan-3 has no root acceptance or constraints: write plan-4") != std::string::npos);
+        Plan withRev = three;
+        withRev.items[0].constraints = {"x"};
+        CHECK(!withRev.validate() && withRev.validate().error().find("a plan-3 has no revision, constraints, budget or narrow") != std::string::npos);
+        // the structure rules of a plan-4
+        CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"colour\":1}"))) && Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"colour\":1}"))).error().find("budget has no 'colour'") != std::string::npos);
+        const auto badNarrow = Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"narrow\":{\"budget.passes.leaf\":\"2\"}")));
+        CHECK(!badNarrow && badNarrow.error().find("budget.passes.leaf") != std::string::npos);
+        CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"narrow\":{\"critique.panel\":\"3\"}"))));
+        CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"passes\":21}"))));
+        const auto orphan = Plan::fromJson(text(node("a.b", "[\"src/a.js\"]")));
+        CHECK(!orphan && orphan.error().find("its parent 'a' (the id up to the last dot) is not in the plan") != std::string::npos);
+        CHECK(!Plan::fromJson(text(node("a..b", "[\"src/a.js\"]"))));
+        const auto empty = Plan::fromJson(text(node("c", "[]")));
+        CHECK(!empty && empty.error().find("composes other nodes' work and needs children or dependencies") != std::string::npos);
+        CHECK(Plan::fromJson(text(node("a", "[\"src/a.js\"]") + "," + node("c", "[]", "[\"a\"]"))).has_value());                     // composes what it waits for
+        CHECK(Plan::fromJson(text(node("a", "[\"src/a.js\"]") + "," + node("a.x", "[\"src/x.js\"]") + "," + node("a2", "[]", "[\"a.x\"]"))).has_value());
+        CHECK(Plan::fromJson(text(node("a", "[]") + "," + node("a.x", "[\"src/x.js\"]"))).has_value());                              // composes its children
+        CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]") + "," + node("b", "[\"src/a.js\"]"))));                                // files stay disjoint
+        // a division of a plan-4 keeps it a plan-4 (the coordinator composes its parts) and is itself valid
+        const auto base = Plan::fromJson(text(node("a", "[\"src/a.js\",\"src/b.js\"]")));
+        Plan fragment;
+        fragment.task = "t";
+        fragment.kit = "web/app@1";
+        fragment.items = {makePlan().items[0], makePlan().items[1]};
+        fragment.items[0].persona = fragment.items[1].persona = "developer";
+        fragment.items[0].files = {"src/a.js"};
+        fragment.items[1].files = {"src/b.js"};
+        fragment.items[1].deps = {};
+        fragment.items[0].gate.tests = {"tests/p.test.mjs"};
+        fragment.items[1].gate.tests = {"tests/q.test.mjs"};
+        if (base) {
+            const auto split = Plan::amended(*base, "a", fragment);
+            CHECK(split.has_value());
+            if (split) {
+                CHECK(split->schema == 4 && split->find("a")->files.empty() && split->find("a.a") && split->find("a.b"));
+                CHECK(Plan::fromJson(split->toJson()).has_value());
+            }
+        }
+    }
     return finish();
 }

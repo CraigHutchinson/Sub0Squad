@@ -1,0 +1,199 @@
+#pragma once
+/// @file review.hpp
+/// The records a role writes in the loop, and the pure rules that read them (docs/architecture/loop-core.md sections 5.5, 5.6 and 5.8): `review-1` (a reviewer's
+/// findings and statement checks), `scope-1` (an author's own words for what it was asked), `arbitration-1` (an arbitrator's decision) and `loop-script-1` (what
+/// the scripted agents say, so a whole loop runs with no model call); the scope guard that decides which findings are taken now; the echo check of a scope; and
+/// the acceptance floor with its deficiencies and marks. Every format is read strictly: a key it does not have is an error that names it, and every limit of
+/// section 5.5 is checked, so a model's malformed record is refused where it is read and the engine never sees it.
+
+#include "sub0squad/loop_process.hpp"
+#include "sub0squad/node.hpp"
+
+#include <expected>
+#include <map>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sub0squad {
+
+/// What a finding says about the work (the design's six questions).
+enum class Question { gap, depth, more, constraint, wrong, evidence };
+[[nodiscard]] std::string_view toString(Question q);
+/// What becomes of a finding. `now`, `registered` and `declined` are what a reviewer may propose (`now`, `register`, `decline` in a file); `askParent` is only ever
+/// the guard's: the finding is in scope but its cost does not fit what is left, so the node asks its parent for a contract change.
+enum class Disposition { now, registered, declined, askParent };
+[[nodiscard]] std::string_view toString(Disposition d);
+
+/// One finding of a review. `trace` is a statement id (`a3`), a root clause (`R1`), `contract` or `extra` (nothing in the request asks for it).
+struct Finding
+{
+    std::string id, text, anchor, trace, fingerprint;
+    Question question = Question::gap;
+    int value = 1;                              ///< 1 to 3: what it is worth
+    char cost = 'S';                            ///< S, M or L
+    Disposition proposed = Disposition::now;    ///< the reviewer's proposal; the guard decides
+    bool operator==(const Finding&) const = default;
+};
+
+/// A statement of the node's contract and whether the reviewer found it met. `by` is written by the floor only (who vouches: the harness or the reviewer).
+struct StatementCheck
+{
+    std::string id;
+    bool met = false;
+    std::string evidence;   ///< `test:NAME` of a test in the pass's verdict, or a harness artefact id; anything else is unverified
+    std::string by;
+    bool operator==(const StatementCheck&) const = default;
+};
+
+/// The reviewer's answer to "do you read this statement the way the author did?" (`critique.scope: reviewed`).
+struct ScopeAnswer
+{
+    std::string id;
+    bool sameMeaning = false;
+    bool operator==(const ScopeAnswer&) const = default;
+};
+
+/// `review-1`.
+struct Review
+{
+    std::string node;
+    int pass = 1;
+    std::string reviewer;                       ///< the actor (`reviewer:qwen3-6`)
+    std::string independence = "other-engine";  ///< other-engine | fresh-context | mechanical
+    std::string artefact;                       ///< the content id of the output reviewed
+    std::string verdict = "accept";             ///< accept | revise
+    bool scripted = false;
+    int contractRev = 1;
+    std::vector<StatementCheck> statements;
+    std::vector<ScopeAnswer> scope;
+    std::vector<Finding> findings;              ///< at most 20
+    bool operator==(const Review&) const = default;
+};
+
+/// `scope-1`: what the author says it was asked, statement by statement, before it works.
+struct Scope
+{
+    std::string node;
+    int contractRev = 1;
+    std::vector<std::pair<std::string, std::string>> statements;   ///< id and the author's own words
+    std::vector<std::string> assumptions, exclusions, questions;
+    bool operator==(const Scope&) const = default;
+};
+
+/// `arbitration-1`.
+struct Arbitration
+{
+    std::string node;
+    int pass = 1;
+    std::string question;                       ///< conflict | dispute | converged | oscillation | ceiling | child-failed
+    std::string decision;                       ///< uphold | overturn | accept-with-deficiencies | divide | ask-parent | continue | fail
+    bool intent = false;                        ///< the decision settles what the owner meant: a non-blocking question goes to the owner with it as the default
+    std::vector<std::string> reasons;
+    std::map<std::string, std::string> findings;   ///< finding id to `uphold` or `overturn` (a dispute)
+    bool operator==(const Arbitration&) const = default;
+};
+
+/// A concern the scripted author raises (`kind` as a worker's CONCERN block: wrong, contradictory, underspecified, missing, too-big, better-idea).
+struct ScriptedConcern
+{
+    std::string kind, text;
+    bool operator==(const ScriptedConcern&) const = default;
+};
+
+/// `loop-script-1`: the scripted agents' whole input beyond `--inject`, by node and pass. A node or pass not named: reviews accept with no findings,
+/// arbitrations fail, authors as `--inject` says. Review and arbitration entries hold no node and pass (the position says them).
+struct LoopScript
+{
+    template <class T> using PerPass = std::map<std::string, std::map<int, T>>;
+    PerPass<std::string> authors;                              ///< `ok` (the reference files), `bug` (the fixture's defect), `same` (the previous pass's files)
+    PerPass<std::vector<ScriptedConcern>> concerns;
+    PerPass<Review> reviews, panel2;
+    PerPass<Arbitration> arbitrations;
+    PerPass<std::map<std::string, FieldChange>> revisions;     ///< by revisable path (`revisablePaths()`)
+    bool operator==(const LoopScript&) const = default;
+
+    [[nodiscard]] const std::string* author(std::string_view node, int pass) const { return at(authors, node, pass); }
+    [[nodiscard]] const std::vector<ScriptedConcern>* concern(std::string_view node, int pass) const { return at(concerns, node, pass); }
+    [[nodiscard]] const Review* review(std::string_view node, int pass) const { return at(reviews, node, pass); }
+    [[nodiscard]] const Review* secondReview(std::string_view node, int pass) const { return at(panel2, node, pass); }
+    [[nodiscard]] const Arbitration* arbitration(std::string_view node, int pass) const { return at(arbitrations, node, pass); }
+    [[nodiscard]] const std::map<std::string, FieldChange>* revision(std::string_view node, int pass) const { return at(revisions, node, pass); }
+
+private:
+    template <class T> static const T* at(const PerPass<T>& m, std::string_view node, int pass)
+    {
+        const auto n = m.find(std::string{node});
+        if (n == m.end()) return nullptr;
+        const auto p = n->second.find(pass);
+        return p == n->second.end() ? nullptr : &p->second;
+    }
+};
+
+[[nodiscard]] std::string toJson(const Review& review);
+[[nodiscard]] std::expected<Review, std::string> reviewFromJson(std::string_view text);
+[[nodiscard]] std::string toJson(const Scope& scope);
+[[nodiscard]] std::expected<Scope, std::string> scopeFromJson(std::string_view text);
+[[nodiscard]] std::string toJson(const Arbitration& arbitration);
+[[nodiscard]] std::expected<Arbitration, std::string> arbitrationFromJson(std::string_view text);
+[[nodiscard]] std::string toJson(const LoopScript& script);
+[[nodiscard]] std::expected<LoopScript, std::string> loopScriptFromJson(std::string_view text);
+
+/// What a finding is the same as: a hash (16 hex digits) of its text lower-cased, without digits and with the white space collapsed, and of the file of its anchor
+/// (the anchor up to the last `:`). A review that leaves `fingerprint` out gets this one.
+[[nodiscard]] std::string fingerprintOf(std::string_view text, std::string_view anchor);
+
+/// A finding set with its duplicates (the same fingerprint) merged into the first, and how many were merged: the register-flood rule's first line.
+struct MergedFindings
+{
+    std::vector<Finding> findings;
+    int duplicates = 0;
+};
+[[nodiscard]] MergedFindings mergeFindings(std::span<const Finding> findings);
+
+/// The scope guard (the design's section 6): what the decide stage does with a finding, whatever the reviewer proposed.
+/// `constraint` and `wrong` are always `now`. A finding traced to a statement, a root clause or `contract` is `now` when its cost fits what is left of the
+/// token envelope (`tokensLeftPercent`: S needs 10, M 25, L 50), else `askParent`. Anything else (`extra`, or a trace that names nothing) is `registered`
+/// (`declined` when the reviewer proposed so), except one per pass that costs S, is worth 3, with more than half the budget left, that changes no contract
+/// outside the node: that one is `now`. No idea is dropped: registered and declined findings are recorded in the decision.
+[[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract);
+
+/// The echo check of a scope (`critique.scope`): the problems of `scope` as the author's reading of `item`, one text each; empty when it holds. Every statement
+/// id of the item present and none twice or unknown, none empty, no exclusion that repeats a statement's words, and written against the revision in force.
+/// Each problem becomes a `gap` finding of the next critique.
+[[nodiscard]] std::vector<std::string> scopeProblems(const Scope& scope, const WorkItem& item);
+
+/// What the floor reads. Everything is a fact the engine already has from the record; nothing is read from a file.
+struct FloorInput
+{
+    AcceptanceParams acceptance;                ///< the process's
+    std::vector<std::string> statements;        ///< the node's statement ids (`statementIds`)
+    std::vector<std::string> coveredByTests;    ///< of those, the ones a PASSING test of the gate's verdict covers
+    std::vector<std::string> passingTests;      ///< the names of the tests that passed in that verdict
+    std::vector<std::string> harnessArtefacts;  ///< ids of harness artefacts (the verdicts of `kit-gate`, `regate`, `kit-integrate` jobs)
+    bool gatePassed = false;                    ///< the gate's verdict passed (it applied the test-intent rule: floor point 3)
+    bool trivial = false;                       ///< `critique.trivialWhen` held: reviewed mechanically
+    std::string authorActor;                    ///< `author:qwen3-6`
+    std::optional<Review> review;               ///< the last review of the pass, if one ran
+    bool openBlocking = false, openNonBlocking = false;
+    bool branch = false, integrationPassed = false, childrenAccepted = false;
+    bool budgetSpent = false;
+    int nowOpen = 0;                            ///< `now` findings still open after the guard
+    std::vector<std::string> declinedRequests;  ///< ids of contract requests the parent declined
+    bool restored = false;                      ///< an earlier pass's output stands
+};
+
+/// The acceptance floor (section 5.6).
+struct Floor
+{
+    bool met = false;                           ///< every point holds and there is no deficiency
+    bool holds = false;                         ///< the node cannot be accepted yet: the gate has not passed, a blocking request is open, or its children are not integrated
+    int unverified = 0;                         ///< statements a review claims met without harness evidence (`evidence.unverified`)
+    std::vector<std::string> deficiencies;      ///< `unevidenced:a2`, `unverified:a3`, `unreviewed`, `open-requests`, `budget-spent`, `contract-request-declined:r-4`, `restored`
+    std::vector<std::string> marks;             ///< how it was reviewed, never a deficiency: `mechanical`, `fresh-context`, `scripted`
+    std::vector<StatementCheck> statements;     ///< each statement of the node, with who vouches for it
+};
+[[nodiscard]] Floor floorOf(const FloorInput& in);
+
+}  // namespace sub0squad

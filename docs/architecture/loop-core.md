@@ -277,15 +277,26 @@ constraints at the root:
  "scaffold": [], "given": [], "limitations": [], "reasons": []}
 ```
 
-- **Acceptance statement ids** are `a1`, `a2`, ... by position in `card.acceptance` (root: in `acceptance`). A revision that inserts a
-  statement renumbers the ones after it; the revision's reason says so.
+- **Acceptance statement ids** are `a1`, `a2`, ... by position in `card.acceptance`; the root's clauses are `R1`, `R2`, ... by position in
+  `acceptance` (built: a finding's `trace` then names its target without saying whose `a1` it means). A revision that inserts a statement
+  renumbers the ones after it; the revision's reason says so.
 - **Constraints** are inherited: a node's effective constraints are its own plus every ancestor's; a revision may add, never remove.
 - **Budget** (`passes`, `tokens`, `costUnits`, `wallSeconds`) may only be smaller than the parent's division gives (C2); absent: the
-  division's share.
-- **Narrow** holds `process-2` paths from `child.mayNarrow` with values that narrow (fewer passes, `reviewer: none` only under a parent
-  that allows `critique`, `delegate.maxDepth` smaller). Anything else is refused at plan validation, naming the key.
+  division's share. Written with the fields that are set only; `passes` 0 to 20.
+- **Narrow** holds `process-2` paths from `child.mayNarrow` with values that narrow. Built, the narrowable parameters are four:
+  `critique.reviewer` (`none`, `independent`), `critique.panel` (1, 2), `critique.scope` (`off`, `echo`, `reviewed`) and `delegate.maxDepth`
+  (1 to 8); each is bounded by the nearest ancestor that narrows it, else by the process. Passes are the node's own `budget.passes`, not a
+  narrow key (one way to say it), so `budget` in `mayNarrow` governs that object, `critique` and `delegate` their keys, and `kit` has no
+  parameter yet. A key outside the four, or a value of the wrong form, is refused at plan validation, naming the key; a value wider than
+  its bound is refused against a process (`planNarrowingProblem`).
 - **Work kind** (`workOf`) replaces `persona`; plan-4 allows `mixed` nodes. A `compose` node must have children or deps and gate tests (today's
-  integrator rule). Today's rules "a tester writes only under `tests/`" and "a developer writes no test" become the derivation itself.
+  integrator rule). Today's rules "a tester writes only under `tests/`" and "a developer writes no test" become the derivation itself. Built:
+  a test file is a file under `tests/` (the rule plan validation has always had; the kit's `testSuffix` names which tests a gate runs, and a
+  plan must be checkable without kits), so `workOf(item)` takes no suffix. Until step 9 a plan-4 item's `WorkItem::persona` is DERIVED when
+  the plan is read (`code` developer, `tests` tester, `compose` integrator, `mixed` developer) so the old engine still works, and never written.
+- **Tree.** A dotted id's parent must be in the plan (a node's parent is its id up to the last dot), and an id has no empty part.
+- **Schema.** `Plan::schema` (3 or 4) is the format a plan was read as and `toJson` writes, so a plan-3 keeps its bytes until step 9
+  deletes plan-3 and the field. The plan-4 fields are refused in a plan-3 ("write plan-4"), so a division cannot silently lose them.
 - **Revisions.** A contract changes only through `reviseContract` (section 5.4), which journals `workflowContractRevised` with the whole
   new plan (as `workflowPlanAmended` does): `{"id": "w-000001", "node": "game", "rev": 2, "reason": "r-3 contradictory: ...", "by":
   "architect:qwen3-6", "plan": {...}}`. The daemon validates the new plan (structure, kits, C2) before writing it.
@@ -431,7 +442,9 @@ test must fail before the change; this one passes on the baseline, so it does no
 
 ### 5.8 Termination rules
 
-`stopRule(history, ...)` (pure) runs after every critique of a passing gate, first that holds:
+`stopRule(StopInput)` (pure) runs after every critique of a passing gate, first that holds. **Built with `held` (rule 6) first:** nothing may be
+accepted while a blocking request is open (floor point 5), so no other rule may decide before it; the table keeps the design's numbers.
+The pass limit is `envelope.passes`, or `envelope.ceiling` once an arbitrator's `continue` is granted; rule 5's `continue` is the review's, once.
 
 | # | Rule | Precise test over the node's passes | Result |
 |---|---|---|---|
@@ -535,19 +548,28 @@ struct LoopProcess
 
 ```cpp
 enum class Work { code, tests, mixed, compose };
-[[nodiscard]] Work workOf(const WorkItem& item, std::string_view testSuffix);       ///< from its files (section 4.1)
+[[nodiscard]] Work workOf(const WorkItem& item);                                     ///< from its files (section 4.1); a test file is a file under `tests/` (5.3)
 [[nodiscard]] std::string parentOf(std::string_view id);                             ///< "" for a top-level item and for the root
 [[nodiscard]] int depthOf(std::string_view id);                                      ///< root 0, "a" 1, "a.b" 2
 [[nodiscard]] std::vector<const WorkItem*> childrenOf(const Plan& plan, std::string_view id);
 [[nodiscard]] std::vector<std::string> statementIds(const WorkItem& item);           ///< a1..aN
+[[nodiscard]] std::vector<std::string> rootClauseIds(const Plan& plan);              ///< R1..RN
+[[nodiscard]] std::vector<std::string> ancestorsOf(std::string_view id);             ///< nearest first, ending with the root ""
 [[nodiscard]] std::vector<std::string> constraintsOf(const Plan& plan, std::string_view id);   ///< own and inherited
-/// "" or why `revised` widens `before` (budget, constraints, narrow keys) or breaks the plan.
+/// "" or why `revised` widens `before` (budget, constraints, narrow keys) or is not a revision of it (id, files, deps, kit, region stay; rev + 1).
 [[nodiscard]] std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, const std::vector<std::string>& mayNarrow);
+/// "" or the first node whose `narrow` or `budget` the process does not allow or does not narrow; `narrowKeyProblem(key, value)` is the form check
+/// (`Plan::validate` runs it, with no process). `revisedItem(before, changes)` is the one way a contract changes (D1): the whole item with the
+/// changes made and `rev + 1`, for `revisablePaths()` only (title, goal, complexity, card.*, constraints (added to), gate.*); `FieldChange` is a
+/// scripted or a parent's change. `personaOf(work)` is the word the old engine reads.
+[[nodiscard]] std::string planNarrowingProblem(const Plan& plan, const LoopProcess& process);
 
 struct ContractRevision { std::string node; int rev = 1; std::string reason, by; std::uint64_t seq = 0; };
 /// The revision of `node`'s contract in force at journal sequence `seq` (1 when never revised).
 [[nodiscard]] int revisionAt(std::span<const ContractRevision> revisions, std::string_view node, std::uint64_t seq);
-/// Own-contract change (reopen) or consumed-contract change (stale) since the accepting author job's submission.
+/// Own-contract change (reopen) or consumed-contract change (stale) since the accepting author job's submission. Consumed: every ancestor's, the
+/// root's included (constraints, acceptance), and the DIRECT dependencies' (a dependency's own dependencies reach it through the dependency
+/// going stale); a revision at the submission's own sequence was consumed by it. Own beats consumed.
 enum class Staleness { fresh, reopen, stale };
 [[nodiscard]] Staleness stalenessOf(const Plan& plan, std::span<const ContractRevision> revisions, std::string_view node, std::uint64_t acceptedSeq);
 ```
@@ -555,20 +577,22 @@ enum class Staleness { fresh, reopen, stale };
 ### 6.3 `budget.hpp` (L2)
 
 ```cpp
-struct Envelope { int passes = 0; double tokens = 0, costUnits = 0, wallSeconds = 0; };   ///< 0: unlimited
+struct Envelope { int passes = 0, ceiling = 0; double tokens = 0, costUnits = 0, wallSeconds = 0; };   ///< 0: unlimited; ceiling: leaves, needs an arbitrator's continue
 struct Spend { int passes = 0; double tokens = 0, costUnits = 0, wallSeconds = 0; };
 [[nodiscard]] Envelope envelopeOf(const LoopProcess& process, const Plan& plan, std::string_view node, const Envelope& root);
 [[nodiscard]] Spend spendOf(std::string_view node, std::span<const LedgerRecord> ledger, std::span<const JobRecord* const> jobs, int passes);
-[[nodiscard]] int leftPercent(const Envelope& e, const Spend& s, std::string_view kind);   ///< "passes", "tokens", "costUnits", "wallSeconds"
+[[nodiscard]] int leftPercent(const Envelope& e, const Spend& s, std::string_view kind);   ///< "passes", "tokens", "costUnits", "wallSeconds"; -1 otherwise
+[[nodiscard]] int leftPercent(const Envelope& e, const Spend& s, NodeFacts::Budget kind);  ///< the same by the predicate's own enum
+[[nodiscard]] std::string budgetProblem(const LoopProcess& process, const Plan& plan, const Envelope& root);   ///< "" or the node whose own budget is over its share (C2)
 ```
 
 ### 6.4 `review.hpp` and `termination.hpp` (L2)
 
 ```cpp
 enum class Question { gap, depth, more, constraint, wrong, evidence };
-enum class Disposition { now, registered, declined };
+enum class Disposition { now, registered, declined, askParent };   // a file says now|register|decline; askParent is only the guard's
 struct Finding { std::string id, text, anchor, trace, fingerprint; Question question = Question::gap; int value = 1; char cost = 'S'; Disposition proposed = Disposition::now; };
-struct StatementCheck { std::string id; bool met = false; std::string evidence; };
+struct StatementCheck { std::string id; bool met = false; std::string evidence, by; };   // `by` is written by the floor only
 struct Review { std::string node; int pass = 1; std::string reviewer, independence, artefact, verdict; bool scripted = false; int contractRev = 1;
                 std::vector<StatementCheck> statements; std::vector<std::pair<std::string, bool>> scope; std::vector<Finding> findings; };
 struct Scope { std::string node; int contractRev = 1; std::vector<std::pair<std::string, std::string>> statements;
@@ -578,15 +602,19 @@ struct LoopScript { /* authors, concerns, reviews, panel2, arbitrations, revisio
 // toJson / ...FromJson for each (unknown keys refused, limits as 5.5); fingerprintOf(text, anchor).
 [[nodiscard]] Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract);
 [[nodiscard]] std::vector<std::string> scopeProblems(const Scope& scope, const WorkItem& item);
-struct Floor { bool met = false; bool holds = false; std::vector<std::string> deficiencies, marks; std::vector<StatementCheck> statements; };
-[[nodiscard]] Floor floorOf(const FloorInput& in);   ///< FloorInput: process acceptance, node, trivial, latest verdict, review, requests, children
+struct Floor { bool met = false, holds = false; int unverified = 0; std::vector<std::string> deficiencies, marks; std::vector<StatementCheck> statements; };
+[[nodiscard]] Floor floorOf(const FloorInput& in);   ///< FloorInput (built): process acceptance, statement ids, covering tests, passing tests, harness artefacts, gate passed, trivial, author actor, review, requests, branch facts, budget-spent, declined requests, restored
+// also built: LoopScript lookups (author, concern, review, secondReview, arbitration, revision), mergeFindings (duplicates by fingerprint, counted)
 
 struct PassRecord { int pass = 0; bool gatePassed = false; int statementsMet = 0, nowOpen = 0, nowResolved = 0, maxResolvedValue = 0;
                     std::vector<std::string> raised, resolved; double tokens = 0; std::string artefact; bool continueAsked = false; };
 enum class StopKind { none, done, budget, converged, oscillation, diminishing, held };
-struct StopVerdict { StopKind kind = StopKind::none; std::vector<std::string> reasons; };
-[[nodiscard]] StopVerdict stopRule(std::span<const PassRecord> history, const StopParams& stop, const Envelope& env, const Spend& spent,
-                                   int passBudget, bool held, bool floorMet, bool continueUsed);
+struct StopVerdict { StopKind kind = StopKind::none; bool continued = false; std::vector<std::string> reasons; };   // continued: rule 5's one `continue` was granted
+struct StopInput { std::span<const PassRecord> history; StopParams stop; Envelope envelope; Spend spent; bool held, floorMet, continueUsed, ceilingGranted; };
+[[nodiscard]] StopVerdict stopRule(const StopInput& in);   // built as a struct: eight positional parameters, four of them bools, are written wrong
+enum class StopAction { proceed, accept, acceptWithDeficiency, arbitrate, wait };
+[[nodiscard]] StopAction actionOf(const StopVerdict& v, bool arbitrator);   // rules 3 and 4 without an arbitrator accept with `deficiencyOf(kind)`
+[[nodiscard]] std::string_view deficiencyOf(StopKind kind);                 // budget-spent, converged, oscillating
 ```
 
 ### 6.5 `moves.hpp` (L2)
@@ -825,6 +853,10 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `stopRule` for every row of 5.8 and its boundary; `guardDisposition` for every row of the scope guard; `scopeProblems`; `floorOf` for
    every point and mark of 5.6; parse, refuse and round-trip `review-1`, `scope-1`, `arbitration-1`, `loop-script-1`. `test_plan`: plan-4
    round trip, `persona` refused in plan-4, plan-3 still read. Done means: full tier green; no engine change.
+   *Built (2026-12-15), with the corrections noted in 5.3, 5.8, 6.2 to 6.4. `test_nodes` is a full-tier test (pure, about 0.01 s). The loop script's
+   `revisions` are typed (`FieldChange`, by `revisablePaths()`), so the mock architect of step 5 applies them with `revisedItem`; `Plan::schema`
+   keeps plan-3 byte for byte; nothing but tests calls any of it. Step 3 starts from `StatementCheck`, `FloorInput::coveredByTests` and
+   `passingTests` (what the verdict's `statements` will fill) and `statementIds`.*
 3. **The test-intent rule in the judge and the gate.**
    Files: `verdict.{hpp,cpp}` (`TestIntent`, `intentsOf(sources, names)` generalising `passOnStubExplained`, row 9 for `intent`,
    `describeRules`, statements); `failure_class.*` (`intentMismatch`, task category); `kit.cpp` accepts `testerRule: "intent"`;
@@ -836,7 +868,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    mismatch; skipped tests neutral; statements); `test_kit_gate` (a `mixed` node runs both workspaces in one job; a `tests` node's run is
    today's stub run; reuse hit and miss with the baseline). Done means: kits still `share-70`; full tier green.
 4. **Work kinds instead of personas.**
-   Files: every reader in section 14's step-4 list asks `workOf(item, kit.testSuffix)` instead of `persona`; `WorkflowSpec::route` and
+   Files: every reader in section 14's step-4 list asks `workOf(item)` instead of `persona` (a test file is a file under `tests/`, 5.3); `WorkflowSpec::route` and
    ladder roles keyed by role (5.4) with the persona keys refused; `DecisionContext::persona` still filled with today's words from the
    work kind (goldens unchanged); every plan file the repository writes by hand becomes plan-4: `registry/fixtures/*/plan.json`,
    `tests/data/**` plans that are not recorded model replies, `docs/requests/plans/*.plan.json`. Recorded planner replies stay plan-3.
