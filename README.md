@@ -33,15 +33,19 @@ request -> plan -> items written in parallel -> gates (build, tests) -> integrat
 
 ## Requirements and build
 
-C++23 (clang, or MinGW-w64 `g++` on Windows), CMake 3.24 or later, Ninja, git. Python and node are used by some project types and tests.
+C++23 with **clang or GCC on Linux**, or MinGW-w64 UCRT `g++` on Windows; CMake 3.24 or later, Ninja, git. Python and node are used by some
+project types and tests. Tested versions and the unsupported toolchains (MSVC, Windows clang) are in the toolchain table in
+[docs/dev/dev-setup.md](docs/dev/dev-setup.md#toolchain): CI tests GCC 14 and Clang 19, and local development also uses clang 21 and GCC 15.
+CMake enforces C++23 but no minimum compiler version, so use a tested version or newer rather than relying on configure to reject an old one.
 
 ```sh
-cmake -S . -B out/build/dev -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+# Linux, clang (the strict reference compiler); for GCC use -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+cmake -S . -B out/build/dev -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
 cmake --build out/build/dev
 ctest --test-dir out/build/dev --output-on-failure
 ```
 
-On Windows use `-DCMAKE_CXX_COMPILER=g++` ([docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Building (Linux, Windows, WSL)"; the same page covers building against local
+On Windows use `-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++` ([docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Building (Linux, Windows, WSL)"; the same page covers building against local
 checkouts). Build everything before `ctest`: after a partial build the tests report `STALE BUILD` instead of running old programs.
 
 ## First use (no model)

@@ -1,6 +1,27 @@
 # Development Setup
 
-Toolchain: C++23 (`std::expected`), clang 21 or GCC 15 (Linux), MinGW-w64 UCRT `g++` (Windows), CMake 3.24+ (4.4 tested), Ninja.
+## Toolchain
+
+C++23 (`std::expected`), CMake 3.24+ (4.4 tested), Ninja, git. Both **clang and GCC** are first-class on Linux: clang is the strict
+reference compiler (`CMakeLists.txt`), and GCC builds with two diagnostics demoted from errors (`-Wno-error=array-bounds`,
+`-Wno-error=format-truncation`). Pick one explicitly at configure time (below); a bare `cmake` run and the `default` preset set no
+compiler, so they silently use the system default, and switching compiler means a fresh build directory.
+
+| Where | Compiler | Versions exercised |
+|---|---|---|
+| Linux, local development (incl. WSL) | clang or GCC | clang 21, GCC 15 |
+| Linux, CI smoke (`ci.yml`) | GCC | GCC 14 |
+| Linux, CI full (`ci-full.yml`) | GCC and Clang | GCC 14, Clang 19 |
+| Windows, native (local and CI full) | MinGW-w64 UCRT `gcc`/`g++` | MSYS2 current in CI (unversioned) |
+| Local attestation (`.ci/local.json`) | GCC leg only | as installed locally; Linux clang is covered by the CI full tier, not by this check |
+
+Not supported: MSVC and LLVM clang on Windows (it targets the MSVC runtime; the build uses GCC-style flags and MinGW's libstdc++),
+and macOS (the POSIX backend reads `/proc`).
+
+**No compiler-version floor is enforced.** `CMakeLists.txt` requires C++23 (extensions off) and `-Wall -Wextra -Werror`, but contains
+no compiler-ID or version check, so the versions above are the ones exercised, not a declared minimum: an older clang/GCC is not
+rejected at configure time and may instead fail during compilation. Whether to declare and enforce a floor is an open owner
+decision (issue #19, D7).
 
 ## Dependencies & CPM
 
@@ -15,10 +36,15 @@ Toolchain: C++23 (`std::expected`), clang 21 or GCC 15 (Linux), MinGW-w64 UCRT `
 
 ## Building (Linux, Windows, WSL)
 
-- **Linux:**
+- **Linux (clang or GCC — choose explicitly; the preset/bare configure would use the system default):**
   ```sh
   . scripts/dev-env.sh
-  cmake -S . -B out/build/dev -G Ninja && nice cmake --build out/build/dev -j2
+  # clang:
+  cmake -S . -B out/build/dev -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+  # or GCC:
+  # cmake -S . -B out/build/dev-gcc -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+  nice cmake --build out/build/dev -j2
+  ctest --test-dir out/build/dev --output-on-failure -L smoke
   ```
 - **Native Windows (MinGW-w64 UCRT PowerShell):**
   ```powershell
