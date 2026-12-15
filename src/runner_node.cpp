@@ -380,7 +380,7 @@ private:
     }
 
     /// Run one delivery script in the project and record it.
-    static const ProcResult& script(const RunRequest& req, const fs::path& scratch, Delivery& d, const std::string& name, const char* source,
+    static ProcResult script(const RunRequest& req, const fs::path& scratch, Delivery& d, const std::string& name, const char* source,
                                     milliseconds limit, bool withTests)
     {
         std::vector<std::string> argv = {programFor("node", "node"), "--input-type=module", "-e", source};
@@ -414,14 +414,14 @@ private:
         if (!hasPage(req)) return true;   // a library: its tests are the delivery check
 
         phase("serve");
-        const ProcResult& s = script(req, scratch, d, "serve", kServeCheck, req.perCheck, true);
+        const ProcResult s = script(req, scratch, d, "serve", kServeCheck, req.perCheck, true);
         if (s.exitCode != 0) return stop("serve", "serve check: " + s.output.substr(0, 500));
         const ProcResult oneFile = script(req, scratch, d, "assemble", kAssemble, req.perCheck, false);
         const bool servedOnly = oneFile.exitCode == 2;
         if (servedOnly) d.warning = "no single file, the page must be served: " + oneFile.output.substr(0, 500);
         else if (oneFile.exitCode != 0) return stop("assemble", "the page cannot open from disk as one file: " + oneFile.output.substr(0, 500));
         if (req.drive) {
-            const ProcResult& driven = script(req, scratch, d, "drive", kDrive, req.perCheck * 3 / 2, false);
+            const ProcResult driven = script(req, scratch, d, "drive", kDrive, req.perCheck * 3 / 2, false);
             d.driven = driven.exitCode == 0 ? driven.output : "drive: not checked: the check itself failed\n" + driven.output.substr(0, 500);
         }
         return true;
