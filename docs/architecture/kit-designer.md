@@ -36,15 +36,14 @@ is therefore explicit that Unity is outcome B: no existing runner drives the Uni
 | Field | Value |
 |---|---|
 | `runner` | `node-test` today (the skeleton); a built-in `kit-check` runner only if F2 shows it is needed |
-| `targets` | `native` (it runs host tools through other runners' probes) |
-| `children` | none at first; later `kit/designer@1` may nest a data-only kit for each fixture project |
-| `needs` | none of its own; the kit under construction declares its own |
-| `cannot` | fetch anything, install a host tool, write outside its workspace, run a command the kit under construction names (ADR 8) |
-| `tasks`, `themes` | `kit authoring`, `new tool integration`, `runner specification` (catalogue discovery facets) |
-| `judge` | `testerRule` as the kit core's default; tests are the kit's fixtures |
+| `targets` | `node` (the skeleton checks files in Node; it runs no host tool) |
+| `children` | none at first; later `kit/runner@1` (section 9) |
+| `needs` | `node`; the kit under construction declares its own |
+| `cannot` | reach the internet, run the tool the kit is for, install a host tool, write or load a runner, put a command in a manifest (ADR 8) |
+| `tasks`, `themes` | tasks `kit authoring`, `tool integration`; themes `new kit`, `runner request`, `fixtures`, `unity`, `engine project` (catalogue discovery facets) |
+| `judge` | `testerRule` `share-70` and the same judge numbers as the other `node-test` kits; tests are the kit's fixtures |
 
-Its scaffold (harness-owned files) holds the kit schema, a manifest template, one worked example per built-in kit, and the fixture
-layout. Its worker brief states ADR 8 and the three outcomes, so a worker cannot invent a shell command.
+The skeleton's scaffold (harness-owned files) is `package.json`, `tests/helpers/kit-lint.mjs` and `tests/helpers/net-guard.mjs`; its brief states ADR 8 and the runner-request rule, so a worker cannot invent a shell command. A kit schema reference, a manifest template and one worked example per built-in kit are still to add (F1).
 
 ### The checks
 
