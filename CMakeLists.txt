@@ -240,6 +240,7 @@ target_compile_definitions(test_platforms PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_
 set_tests_properties(test_platforms PROPERTIES TIMEOUT 300)
 sub0squad_add_test(test_stream domain)
 set_tests_properties(test_stream PROPERTIES TIMEOUT 60)
+sub0squad_add_test(test_reviewer agents)
 sub0squad_add_test(test_agent agents)
 target_compile_definitions(test_agent PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 sub0squad_add_test(test_ladder agents)

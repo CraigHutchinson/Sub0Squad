@@ -1,0 +1,346 @@
+// The roles of the loop as jobs (docs/architecture/loop-core.md step 5): the scripted agents (author, reviewer, arbitrator, the parent's revision) against a loop
+// script, and the model-driven reviewer and architect modes against the fake engine. No model call is made anywhere: the fake engine answers from recorded replies.
+// The reviewer's prompt is asserted BY CONTENT to hold the contract, the files and the harness's evidence and nothing the author said.
+#include "agent_bench.hpp"
+#include "kit_run.hpp"
+#include "sub0squad/briefing.hpp"
+#include "sub0squad/coverage.hpp"
+#include "sub0squad/node.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/review.hpp"
+#include "sub0squad/reviewer.hpp"
+#include "sub0squad/runner.hpp"
+#include "sub0squad/sandbox.hpp"
+
+#include <cstdlib>
+
+using namespace sub0squad;
+using namespace bench;
+
+static void setRunDir(const std::string& dir)
+{
+#ifdef _WIN32
+    _putenv_s("SUB0SQUAD_RUN_DIR", dir.c_str());
+#else
+    if (dir.empty()) unsetenv("SUB0SQUAD_RUN_DIR"); else setenv("SUB0SQUAD_RUN_DIR", dir.c_str(), 1);
+#endif
+}
+
+static bool has(const std::string& text, const std::string& needle) { return text.find(needle) != std::string::npos; }
+
+static fs::path passDir(const fs::path& d, int pass) { return d / "items" / kItem / ("attempt-" + std::to_string(pass)); }
+
+/// Run a job as the daemon does: with a run directory, whose `result.json` is returned in `result`.
+template <class F> static int asJob(const fs::path& d, std::string& result, F&& job)
+{
+    const fs::path runDir = d / "run";
+    fs::remove_all(runDir);
+    fs::create_directories(runDir);
+    setRunDir(runDir.string());
+    const int rc = job();
+    setRunDir("");
+    result = slurp(runDir / "result.json");
+    return rc;
+}
+
+static std::vector<std::string> mock(const fs::path& d, int pass, std::vector<std::string> extra = {})
+{
+    std::vector<std::string> a = {"--workflow-dir", d.string(), "--item", kItem, "--attempt", std::to_string(pass)};
+    a.insert(a.end(), extra.begin(), extra.end());
+    return a;
+}
+
+int main()
+{
+    sub0squad::registerBuiltinRunners();
+    const std::string ref = reference(), bad = defective();
+
+    {   // The loop script: absent is empty, a malformed one is an error that names the file.
+        const fs::path d = workflow("script-read");
+        const auto none = readLoopScript(d);
+        CHECK(none.has_value() && none->authors.empty());
+        put(d / kLoopScriptFile, "{\"schema\":\"loop-script-1\",\"authors\":{\"x\":{\"0\":\"ok\"}}}");
+        const auto broken = readLoopScript(d);
+        CHECK(!broken.has_value() && has(broken.error(), "loop-script.json") && has(broken.error(), "pass number"));
+        removeTree(d);
+    }
+    {   // The scripted author: `ok`, `bug`, `same`; concerns; a scope that echoes the statements, once per contract revision.
+        const fs::path d = workflow("script-author");
+        put(d / kLoopScriptFile,
+            "{\"schema\":\"loop-script-1\",\"authors\":{\"dev-engine\":{\"1\":\"bug\",\"2\":\"same\",\"3\":\"ok\"}},"
+            "\"concerns\":{\"dev-engine\":{\"1\":[{\"kind\":\"wrong\",\"text\":\"the modulo test expects a division\"}]}}}");
+        std::string result;
+        CHECK_EQ(asJob(d, result, [&] { return runMockAgent(mock(d, 1, {"--tier", "local", "--delay-ms", "0", "--scope", "echo"})); }), 0);
+        CHECK_EQ(slurp(passDir(d, 1) / "out" / kFile), bad);
+        CHECK(has(slurp(passDir(d, 1) / "agent.json"), "\"injectedDefect\":true") && has(slurp(passDir(d, 1) / "agent.json"), "\"scripted\":\"bug\""));
+        CHECK(has(slurp(passDir(d, 1) / "concerns.md"), "expects a division") && has(result, "\"kind\":\"wrong\""));
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan.has_value());
+        const auto scope = scopeFromJson(slurp(passDir(d, 1) / "scope.json"));
+        CHECK(scope.has_value() && scope->statements.size() == statementIds(*plan->find(kItem)).size() && scopeProblems(*scope, *plan->find(kItem)).empty());
+        CHECK_EQ(asJob(d, result, [&] { return runMockAgent(mock(d, 2, {"--tier", "local", "--delay-ms", "0", "--scope", "echo"})); }), 0);
+        CHECK_EQ(slurp(passDir(d, 2) / "out" / kFile), bad);                                   // the same files again
+        CHECK(!fs::exists(passDir(d, 2) / "scope.json"));                                      // the scope of this revision is already written
+        CHECK(has(slurp(passDir(d, 2) / "agent.json"), "\"injectedDefect\":true"));            // and it is still the defective ones
+        CHECK_EQ(outputTreeId(passDir(d, 1) / "out"), outputTreeId(passDir(d, 2) / "out"));
+        CHECK_EQ(runMockAgent(mock(d, 3, {"--tier", "local", "--delay-ms", "0"})), 0);
+        CHECK_EQ(slurp(passDir(d, 3) / "out" / kFile), ref);
+        CHECK(outputTreeId(passDir(d, 3) / "out") != outputTreeId(passDir(d, 1) / "out"));
+        put(d / kLoopScriptFile, "{\"schema\":\"loop-script-1\",\"authors\":{\"dev-engine\":{\"1\":\"same\"}}}");
+        CHECK_EQ(runMockAgent(mock(d, 1, {"--delay-ms", "0"})), 1);                            // nothing earlier to repeat
+        put(d / kLoopScriptFile, "{\"schema\":\"loop-script-1\",\"authors\":{\"dev-engine\":{\"1\":\"bug\"}}}");
+        CHECK_EQ(runMockAgent(mock(d, 1, {"--tier", "frontier-stub", "--delay-ms", "0"})), 0);
+        CHECK_EQ(slurp(passDir(d, 1) / "out" / kFile), ref);                                   // the stub tier is never broken
+        removeTree(d);
+    }
+    {   // The scripted reviewer: the default accepts; a script gives the findings; a script that names what the node lacks is refused.
+        const fs::path d = workflow("script-reviewer");
+        CHECK_EQ(runMockAgent(mock(d, 1, {"--delay-ms", "0"})), 0);
+        std::string result;
+        CHECK_EQ(asJob(d, result, [&] { return runMockReviewer(mock(d, 1)); }), 0);
+        auto review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+        CHECK(review.has_value() && review->verdict == "accept" && review->findings.empty() && review->independence == "other-engine" && review->scripted);
+        CHECK(review && review->reviewer == "reviewer:mock" && review->node == kItem && review->pass == 1 && review->artefact == outputTreeId(passDir(d, 1) / "out"));
+        CHECK(has(result, "\"verdict\":\"accept\"") && has(result, "\"now\":0") && has(result, "\"independence\":\"other-engine\""));
+        CHECK_EQ(runMockReviewer(mock(d, 1, {"--independence", "fresh-context"})), 0);
+        review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+        CHECK(review && review->independence == "fresh-context");
+        CHECK_EQ(runMockReviewer(mock(d, 1, {"--independence", "psychic"})), 64);
+        put(d / kLoopScriptFile,
+            "{\"schema\":\"loop-script-1\",\"reviews\":{\"dev-engine\":{\"1\":{\"verdict\":\"revise\",\"independence\":\"fresh-context\","
+            "\"statements\":[{\"id\":\"a1\",\"met\":false,\"evidence\":\"\"}],"
+            "\"findings\":[{\"id\":\"f1\",\"question\":\"wrong\",\"text\":\"modulo is computed as a division\",\"anchor\":\"calc/engine.py:12\",\"trace\":\"a1\",\"value\":3,\"cost\":\"S\",\"proposed\":\"now\"},"
+            "{\"id\":\"f2\",\"question\":\"more\",\"text\":\"a history\",\"trace\":\"extra\",\"value\":1,\"cost\":\"M\",\"proposed\":\"register\"}]}}},"
+            "\"panel2\":{\"dev-engine\":{\"1\":{\"verdict\":\"accept\"}}}}");
+        CHECK_EQ(asJob(d, result, [&] { return runMockReviewer(mock(d, 1)); }), 0);
+        review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+        CHECK(review && review->verdict == "revise" && review->findings.size() == 2 && !review->findings[0].fingerprint.empty() && review->contractRev == 1);
+        CHECK(has(result, "\"verdict\":\"revise\"") && has(result, "\"now\":1") && has(result, "\"findings\":2") && has(result, "\"independence\":\"fresh-context\""));
+        CHECK_EQ(runMockReviewer(mock(d, 1, {"--panel", "2"})), 0);
+        const auto second = reviewFromJson(slurp(passDir(d, 1) / "review-2.json"));
+        CHECK(second && second->verdict == "accept" && second->findings.empty());
+        CHECK(review && !fs::exists(passDir(d, 2) / "review.json"));
+        {   // the briefing an author gets next carries the findings proposed now, not the registered one
+            const std::string guidance = findingsGuidance(*review);
+            CHECK(has(guidance, "[wrong, a1] modulo is computed as a division (at calc/engine.py:12)") && !has(guidance, "a history"));
+            CHECK(findingsGuidance(*second).empty());
+        }
+        put(d / kLoopScriptFile, "{\"schema\":\"loop-script-1\",\"reviews\":{\"dev-engine\":{\"1\":{\"verdict\":\"accept\",\"statements\":[{\"id\":\"a9\",\"met\":true,\"evidence\":\"\"}]}}}}");
+        CHECK_EQ(runMockReviewer(mock(d, 1)), 1);
+        put(d / kLoopScriptFile, "{\"schema\":\"loop-script-1\",\"reviews\":{\"dev-engine\":{\"1\":{\"verdict\":\"revise\",\"findings\":[{\"id\":\"f1\",\"question\":\"gap\",\"text\":\"x\",\"trace\":\"R4\"}]}}}}");
+        CHECK_EQ(runMockReviewer(mock(d, 1)), 1);                                              // the plan has no root clause R4
+        removeTree(d);
+    }
+    {   // The scripted arbitrator and the parent's revision, as `mock-arbitrator` and `mock-architect` run them.
+        const fs::path d = workflow("script-arbitrator");
+        std::string result;
+        CHECK_EQ(asJob(d, result, [&] { return runMockArbitrator(mock(d, 2, {"--question", "converged"})); }), 0);
+        auto arbitration = arbitrationFromJson(slurp(passDir(d, 2) / "arbitration.json"));
+        CHECK(arbitration && arbitration->decision == "fail" && arbitration->question == "converged" && arbitration->pass == 2 && has(result, "\"decision\":\"fail\""));
+        CHECK_EQ(runMockArbitrator(mock(d, 2, {"--question", "whim"})), 64);
+        put(d / kLoopScriptFile,
+            "{\"schema\":\"loop-script-1\",\"arbitrations\":{\"dev-engine\":{\"2\":{\"decision\":\"accept-with-deficiencies\",\"intent\":true,\"reasons\":[\"good enough\"]}},\"\":{\"1\":{\"decision\":\"continue\"}}},"
+            "\"revisions\":{\"dev-engine\":{\"3\":{\"card.acceptance\":[\"every test passes\",\"no network\"],\"complexity\":2}}}}");
+        CHECK_EQ(asJob(d, result, [&] { return runMockArbitrator(mock(d, 2, {"--question", "converged"})); }), 0);
+        arbitration = arbitrationFromJson(slurp(passDir(d, 2) / "arbitration.json"));
+        CHECK(arbitration && arbitration->decision == "accept-with-deficiencies" && arbitration->intent && has(result, "\"intent\":true"));
+        CHECK_EQ(runMockArchitect({"--mode", "arbitrate", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--question", "oscillation"}), 0);
+        CHECK(has(slurp(passDir(d, 2) / "arbitration.json"), "\"question\":\"oscillation\""));
+        CHECK_EQ(runMockArbitrator({"--workflow-dir", d.string(), "--item", "", "--attempt", "1", "--question", "ceiling"}), 0);     // the root's passes
+        CHECK(has(slurp(d / "root" / "attempt-1" / "arbitration.json"), "\"decision\":\"continue\""));
+        // revise: the scripted revision becomes `contract.json`, which `revisedItem` applies; a pass with none is a decline
+        CHECK_EQ(asJob(d, result, [&] { return runMockArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "3"}); }), 0);
+        const auto change = contractChangeFromJson(slurp(passDir(d, 3) / "contract.json"));
+        CHECK(change && change->decision == "revised" && change->changes.size() == 2 && has(result, "\"decision\":\"revised\""));
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(change && plan);
+        const auto revised = revisedItem(*plan->find(kItem), change->changes);
+        CHECK(revised.has_value() && revised->rev == 2 && revised->card.acceptance.size() == 2 && revised->complexity == 2);
+        CHECK_EQ(asJob(d, result, [&] { return runMockArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "4"}); }), 0);
+        const auto declined = contractChangeFromJson(slurp(passDir(d, 4) / "contract.json"));
+        CHECK(declined && declined->decision == "declined" && declined->changes.empty() && has(result, "\"decision\":\"declined\""));
+        put(d / kLoopScriptFile, "{\"schema\":\"loop-script-1\",\"revisions\":{\"dev-engine\":{\"3\":{\"complexity\":9}}}}");
+        CHECK_EQ(runMockArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "3"}), 1);        // a revision the plan would refuse
+        removeTree(d);
+    }
+    {   // The reviewer's prompt: the contract, the files and the harness's evidence, and NOTHING of the author's conversation or replies.
+        const fs::path d = workflow("llm-reviewer");
+        CHECK_EQ(runMockAgent(mock(d, 1, {"--delay-ms", "0"})), 0);
+        CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", kItem, "--attempt", "1", "--no-publish", "1"}), 0);
+        const std::string secret = "AUTHOR-REPLY-MARKER-7731";
+        for (const char* name : {"conversation.md", "reply.txt", "concerns.md", "notes.txt"}) put(passDir(d, 1) / name, secret + " " + name);
+        put(passDir(d, 1) / "calls.ndjson", "{\"reply\":\"" + secret + "\"}\n");
+        put(d / "store" / "author-conversation.txt", secret);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        const WorkItem& item = *plan->find(kItem);
+        const auto ids = statementIds(item);
+        CHECK_EQ(ids.size(), static_cast<std::size_t>(2));
+        const std::string good = "VERDICT: revise\nSTATEMENT | a1 | met | test:evaluates a sum\nSTATEMENT | a2 | unmet |\n"
+                                 "FINDING | wrong | a2 | 3 | S | now | calc/engine.py:12 | the stdlib-only rule is not shown to hold\n"
+                                 "FINDING | more | extra | 1 | M | register |  | a history of results\n";
+        std::string result;
+        {
+            fake::Engine engine({{good}});
+            CHECK_EQ(asJob(d, result, [&] { return runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--independence", "fresh-context", "--timeout", "30"})); }), 0);
+            CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
+            const auto rq = engine.requests();
+            const std::string prompt = rq.empty() ? std::string{} : rq[0].all();
+            CHECK(has(prompt, plan->task) && has(prompt, item.goal) && has(prompt, item.card.contract.substr(0, 40)));     // the contract
+            CHECK(has(prompt, "a1: every test in tests/eval_test.py passes") && has(prompt, "a2: Python 3, standard library only"));
+            CHECK(has(prompt, "=== FILE: calc/engine.py ===") && has(prompt, ref.substr(0, 60)));                           // the pass's files
+            CHECK(has(prompt, "GATE PASS"));                                                                                  // the harness's evidence
+            CHECK(!has(prompt, secret) && !has(prompt, "conversation") && !has(prompt, "reply.txt") && !has(prompt, "notes.txt"));   // never the author's words
+            CHECK(!rq.empty() && has(rq[0].messages.front().second, "you were not shown how the author worked"));
+            const auto review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+            CHECK(review.has_value());
+            if (review) {
+                CHECK(review->verdict == "revise" && review->independence == "fresh-context" && !review->scripted && review->reviewer == "reviewer:fake");
+                CHECK(review->findings.size() == 2 && review->findings[0].id == "f1" && review->findings[0].value == 3 && review->findings[0].proposed == Disposition::now);
+                CHECK(review->findings[1].proposed == Disposition::registered && review->findings[1].trace == "extra");
+                CHECK(review->statements.size() == 2 && review->statements[0].met && review->statements[0].evidence == "test:evaluates a sum" && !review->statements[1].met);
+                CHECK(review->artefact == outputTreeId(passDir(d, 1) / "out") && reviewProblem(*plan, item, *review).empty());
+            }
+            CHECK(has(result, "\"verdict\":\"revise\"") && has(result, "\"now\":1") && has(result, "\"independence\":\"fresh-context\""));
+            CHECK(coverageOf(d).unaccounted.empty());
+        }
+        {   // a malformed reply is sent back once, with the reason, and then the review is written
+            fs::remove(passDir(d, 1) / "review.json");
+            fake::Engine engine({{"Looks fine to me."}, {good}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 0);
+            const auto rq = engine.requests();
+            CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+            CHECK(rq.size() == 2 && has(rq[1].last(), "Your reply was rejected: there is no VERDICT line"));
+            CHECK(fs::exists(passDir(d, 1) / "review.json"));
+        }
+        {   // inconsistent: a revise with nothing to take now, then a statement left out: refused twice, no review, exit 3
+            fs::remove(passDir(d, 1) / "review.json");
+            fake::Engine engine({{"VERDICT: revise\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\n"}, {"VERDICT: accept\nSTATEMENT | a1 | met |\n"}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 3);
+            CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(2));
+            const auto rq = engine.requests();
+            CHECK(rq.size() == 2 && has(rq[1].last(), "needs a finding proposed now"));
+            CHECK(!fs::exists(passDir(d, 1) / "review.json"));
+        }
+        {   // a failing engine is exit 2; a pass with no output is exit 1; a bad independence is usage
+            fake::Engine engine({{"engine down", "stop", "", 48, 0, 0, 500}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 2);
+            CHECK_EQ(runLlmReviewer(mock(d, 5, {"--engine", engine.profile(), "--timeout", "30"})), 1);
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--independence", "mechanical"})), 64);
+        }
+        {   // the second panel reviewer, and the author's scope under `reviewed`: asked for, shown, answered per statement
+            fs::remove(passDir(d, 1) / "review.json");
+            sub0squad::Scope scope;
+            scope.node = kItem;
+            scope.statements = {{"a1", "all the tests pass"}, {"a2", "only the standard library"}};
+            put(passDir(d, 1) / "scope.json", toJson(scope));
+            const std::string withScope = "VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\nSCOPE | a1 | same\nSCOPE | a2 | different\n";
+            fake::Engine engine({{"VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\n"}, {withScope}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--scope", "reviewed", "--panel", "2", "--timeout", "30"})), 0);   // no SCOPE lines: sent back
+            const auto rq = engine.requests();
+            CHECK(rq.size() == 2 && has(rq[0].last(), "a1: all the tests pass") && has(rq[1].last(), "there is no SCOPE line for a1"));
+            const auto review = reviewFromJson(slurp(passDir(d, 1) / "review-2.json"));
+            CHECK(review && review->scope.size() == 2 && review->scope[0].sameMeaning && !review->scope[1].sameMeaning);
+            CHECK(!fs::exists(passDir(d, 1) / "review.json"));
+        }
+        removeTree(d);
+    }
+    {   // The author's next pass is told what the review found (after its gate text) and asked for its scope; both through `llm-agent`.
+        const fs::path d = workflow("author-guidance");
+        failedAttempt(d, 1, bad);
+        Review review;
+        review.node = kItem;
+        review.verdict = "revise";
+        review.findings.push_back({"f1", "the division is not a modulo", "calc/engine.py:12", "a1", fingerprintOf("x", ""), Question::wrong, 3, 'S', Disposition::now});
+        review.findings.push_back({"f2", "a history of results is welcome", "", "extra", fingerprintOf("y", ""), Question::more, 1, 'M', Disposition::registered});
+        put(passDir(d, 1) / "review.json", toJson(review));
+        const std::string scopeBlock = "=== SCOPE ===\na1: the engine's tests all pass\nassume: Python 3\n=== END SCOPE ===\n";
+        const int bugLine = lineOf(bad, "v = v / d");
+        const std::string edit = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n" + lines(ref)[static_cast<std::size_t>(bugLine) - 1] + "\n=== END EDIT ===\n";
+        fake::Engine engine({{scopeBlock + edit}});
+        CHECK_EQ(runLlmAgent(agentArgs(d, engine, 2, 0, {"--scope", "echo"})), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(1));
+        const std::string asked = rq.empty() ? std::string{} : rq[0].last();
+        CHECK(has(asked, "GATE FAIL") || has(asked, "failed"));
+        CHECK(has(asked, "the division is not a modulo (at calc/engine.py:12)") && !has(asked, "a history of results"));
+        CHECK(asked.find("the division is not a modulo") > asked.find("Your best earlier draft"));          // after its gate text
+        CHECK(has(asked, "=== SCOPE ===") && has(asked, "a1:"));
+        CHECK_EQ(slurp(passDir(d, 2) / "out" / kFile), ref);
+        const auto scope = scopeFromJson(slurp(passDir(d, 2) / "scope.json"));
+        CHECK(scope && scope->statements.size() == 1 && scope->statements[0].second == "the engine's tests all pass" && scope->assumptions == std::vector<std::string>{"Python 3"});
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(scope && plan && scopeProblems(*scope, *plan->find(kItem)).size() == 1);                      // a2 is missing: the echo check names it
+        {   // once written for the revision, it is not asked for again
+            fake::Engine again({{edit}});
+            CHECK_EQ(runLlmAgent(agentArgs(d, again, 3, 0, {"--scope", "echo"})), 0);
+            const auto rq2 = again.requests();
+            CHECK(!rq2.empty() && !has(rq2[0].last(), "=== SCOPE ==="));
+        }
+        removeTree(d);
+    }
+    {   // The model-driven architect: a revision of a contract, an arbitration of a node and of the root.
+        const fs::path d = workflow("llm-architect-roles");
+        put(passDir(d, 2) / "concerns.md", "## CONCERN: contradictory  (dev-engine, turn 0)\n\nThe contract asks for no network and for a download.\n\n");
+        const std::string revise = "{\"decision\":\"revised\",\"answer\":\"The download is dropped.\",\"changes\":{\"card.contract\":\"evaluate(text) returns a float; no network.\",\"card.acceptance\":[\"every test passes\",\"no network\"]}}";
+        std::string result;
+        {
+            fake::Engine engine({{revise}});
+            CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}); }), 0);
+            const auto rq = engine.requests();
+            CHECK(!rq.empty() && has(rq[0].last(), "asks for no network and for a download") && has(rq[0].all(), "card.contract"));
+            const auto change = contractChangeFromJson(slurp(passDir(d, 2) / "contract.json"));
+            CHECK(change && change->decision == "revised" && change->node == kItem && change->pass == 2 && change->changes.size() == 2);
+            CHECK(has(result, "\"decision\":\"revised\"") && has(result, "The download is dropped."));
+            CHECK(!fs::exists(d / "items" / kItem / "card-override.json"));                                  // the one way a contract changes is a revision
+            CHECK(coverageOf(d).unaccounted.empty());
+        }
+        {   // a change to a field no revision may touch is sent back, and a decline is a decision too
+            fs::remove(passDir(d, 2) / "contract.json");
+            fake::Engine engine({{"{\"decision\":\"revised\",\"answer\":\"x\",\"changes\":{\"files\":[\"a.py\"]}}"}, {"{\"decision\":\"declined\",\"answer\":\"Test only what the contract states.\"}"}});
+            CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}); }), 0);
+            const auto rq = engine.requests();
+            CHECK(rq.size() == 2 && has(rq[1].last(), "'files' is not a field a revision may change"));
+            const auto change = contractChangeFromJson(slurp(passDir(d, 2) / "contract.json"));
+            CHECK(change && change->decision == "declined" && change->changes.empty() && has(result, "\"decision\":\"declined\""));
+        }
+        {   // no request, no job
+            fake::Engine engine({{revise}});
+            CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "7", "--engine", engine.profile(), "--timeout", "30"}), 1);
+            CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(0));
+        }
+        {   // arbitration: the evidence is the reviews and the author's concerns; the reply is the decision
+            put(passDir(d, 2) / "review.json", toJson([&] { Review r; r.node = kItem; r.pass = 2; r.verdict = "revise"; r.reviewer = "reviewer:x";
+                                                           r.findings.push_back({"f1", "scene is blank", "", "a1", "fp", Question::wrong, 3, 'S', Disposition::now}); return r; }()));
+            fake::Engine engine({{"Decision: {\"decision\":\"overturn\",\"intent\":true,\"reasons\":[\"the scene is not blank\"],\"findings\":{\"f1\":\"overturn\"}}"}});
+            CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect({"--mode", "arbitrate", "--question", "dispute", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}); }), 0);
+            const auto rq = engine.requests();
+            CHECK(!rq.empty() && has(rq[0].last(), "Question: dispute") && has(rq[0].last(), "scene is blank") && has(rq[0].last(), "asks for no network"));
+            const auto a = arbitrationFromJson(slurp(passDir(d, 2) / "arbitration.json"));
+            CHECK(a && a->decision == "overturn" && a->intent && a->question == "dispute" && a->node == kItem && a->pass == 2 && a->findings.at("f1") == "overturn");
+            CHECK(has(result, "\"decision\":\"overturn\""));
+        }
+        {   // the root arbitrates too, with no item and no kit; a decision that is no decision is refused
+            fake::Engine engine({{"{\"decision\":\"maybe\"}"}, {"{\"decision\":\"continue\",\"reasons\":[\"one more pass\"]}"}});
+            CHECK_EQ(runLlmArchitect({"--mode", "arbitrate", "--question", "ceiling", "--workflow-dir", d.string(), "--item", "", "--attempt", "1", "--engine", engine.profile(), "--timeout", "30"}), 0);
+            const auto rq = engine.requests();
+            CHECK(rq.size() == 2 && has(rq[0].last(), "The whole project") && has(rq[1].last(), "is not one of"));
+            CHECK(has(slurp(d / "root" / "attempt-1" / "arbitration.json"), "\"decision\":\"continue\""));
+            CHECK_EQ(runLlmArchitect({"--mode", "arbitrate", "--question", "whim", "--workflow-dir", d.string(), "--item", "", "--attempt", "1", "--engine", engine.profile()}), 64);
+        }
+        removeTree(d);
+    }
+    {   // contract-1 and the scope block as formats
+        ContractChange c;
+        c.node = "x"; c.pass = 2; c.decision = "revised"; c.answer = "ok"; c.changes["complexity"] = {{"3"}, false};
+        const auto back = contractChangeFromJson(toJson(c));
+        CHECK(back && *back == c);
+        CHECK(!contractChangeFromJson("{\"schema\":\"contract-1\",\"node\":\"x\",\"pass\":1,\"decision\":\"revised\",\"answer\":\"a\"}").has_value());
+        CHECK(!contractChangeFromReply("{\"decision\":\"declined\",\"answer\":\"a\",\"changes\":{\"complexity\":2}}").has_value());
+        CHECK(!contractChangeFromReply("{\"schema\":\"contract-1\",\"decision\":\"declined\",\"answer\":\"a\"}").has_value());
+        CHECK(!arbitrationFromReply("{\"node\":\"x\",\"decision\":\"fail\"}").has_value());
+        WorkItem item; item.id = "n"; item.card.acceptance = {"one", "two"};
+        std::string reply = "words\n=== FILE: a ===\n=== SCOPE ===\nlooks like a scope\n=== END FILE ===\n";
+        CHECK(!takeScope(reply, item).has_value() && has(reply, "looks like a scope"));                    // after a file header it is file text
+    }
+    return finish();
+}

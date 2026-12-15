@@ -298,6 +298,60 @@ template <class T, class W> void writePerPass(json::Writer& w, const char* name,
     w.endObject();
 }
 
+/// A revision's changes by revisable path: `{"card.acceptance": ["..."], "complexity": 3}` (the one form a script, a parent's reply and `contract-1` share).
+std::map<std::string, FieldChange> readChanges(Value v, const std::string& where)
+{
+    std::map<std::string, FieldChange> changes;
+    fields(v, where, [&](std::string_view path, Value cv) {
+        const std::string ca = where + "." + std::string{path};
+        const std::string_view kind = revisableKind(path);
+        if (kind.empty()) bad(where, "'" + std::string{path} + "' is not a field a revision may change (" + joined(revisablePaths()) + ")");
+        FieldChange c;
+        if (kind == "list") { c.list = true; c.values = texts(cv, ca); }
+        else if (kind == "number") c.values.push_back(std::to_string(whole(cv, ca, 0, 1000)));
+        else c.values.push_back(text(cv, ca));
+        changes[std::string{path}] = std::move(c);
+    });
+    return changes;
+}
+
+void writeChanges(json::Writer& o, const std::map<std::string, FieldChange>& changes)
+{
+    o.beginObject();
+    for (const auto& [path, change] : changes) {
+        o.key(path);
+        if (change.list) { o.beginArray(); for (const auto& v : change.values) o.str(v); o.endArray(); }
+        else if (revisableKind(path) == "number") o.num(static_cast<std::int64_t>(std::stoll(change.values.front())));
+        else o.str(change.values.front());
+    }
+    o.endObject();
+}
+
+/// `contract-1`; in a model's reply the identity keys (`schema`, `node`, `pass`) are refused: the job names them.
+ContractChange readContractChange(Value v, const std::string& where, bool reply)
+{
+    ContractChange c;
+    bool haveSchema = reply, haveNode = reply, haveDecision = false, haveAnswer = false;
+    fields(v, where, [&](std::string_view k, Value x) {
+        const std::string at = where + "." + std::string{k};
+        if (reply && (k == "schema" || k == "node" || k == "pass")) bad(at, "is not written in a reply: the job names the node and the pass");
+        if (k == "schema") { if (text(x, at, 32) != "contract-1") bad(at, "must be contract-1"); haveSchema = true; }
+        else if (k == "node") { c.node = text(x, at, 80); haveNode = !c.node.empty(); }
+        else if (k == "pass") c.pass = whole(x, at, 1, 1000);
+        else if (k == "decision") { c.decision = word(x, at, {"revised", "declined"}); haveDecision = true; }
+        else if (k == "answer") { c.answer = text(x, at, 2000); haveAnswer = !c.answer.empty(); }
+        else if (k == "changes") c.changes = readChanges(x, at);
+        else unknownKey(where, k);
+    });
+    if (!haveSchema) bad(where, "needs \"schema\": \"contract-1\"");
+    if (!haveNode) bad(where, "needs a node");
+    if (!haveDecision) bad(where, "needs a decision (revised, declined)");
+    if (!haveAnswer) bad(where, "needs an answer: tell the node what was decided and why");
+    if (c.decision == "revised" && c.changes.empty()) bad(where, "a revision needs at least one change");
+    if (c.decision == "declined" && !c.changes.empty()) bad(where, "a declined request changes nothing");
+    return c;
+}
+
 std::string lower(std::string_view s)
 {
     std::string out{s};
@@ -532,16 +586,7 @@ std::string toJson(const LoopScript& s)
     writePerPass(w, "reviews", s.reviews, [](json::Writer& o, const Review& r) { writeReview(o, r, true); });
     writePerPass(w, "panel2", s.panel2, [](json::Writer& o, const Review& r) { writeReview(o, r, true); });
     writePerPass(w, "arbitrations", s.arbitrations, [](json::Writer& o, const Arbitration& a) { writeArbitration(o, a, true); });
-    writePerPass(w, "revisions", s.revisions, [](json::Writer& o, const std::map<std::string, FieldChange>& changes) {
-        o.beginObject();
-        for (const auto& [path, change] : changes) {
-            o.key(path);
-            if (change.list) { o.beginArray(); for (const auto& v : change.values) o.str(v); o.endArray(); }
-            else if (revisableKind(path) == "number") o.num(static_cast<std::int64_t>(std::stoll(change.values.front())));
-            else o.str(change.values.front());
-        }
-        o.endObject();
-    });
+    writePerPass(w, "revisions", s.revisions, [](json::Writer& o, const std::map<std::string, FieldChange>& changes) { writeChanges(o, changes); });
     w.endObject();
     return w.take();
 }
@@ -578,24 +623,121 @@ std::expected<LoopScript, std::string> loopScriptFromJson(std::string_view json)
             else if (k == "arbitrations")
                 perPass(x, at, [&](const std::string& n, int p, Value e, const std::string& ea) { s.arbitrations[n][p] = readArbitration(e, ea, true); });
             else if (k == "revisions")
-                perPass(x, at, [&](const std::string& n, int p, Value e, const std::string& ea) {
-                    std::map<std::string, FieldChange> changes;
-                    fields(e, ea, [&](std::string_view path, Value cv) {
-                        const std::string ca = ea + "." + std::string{path};
-                        const std::string_view kind = revisableKind(path);
-                        if (kind.empty()) bad(ea, "'" + std::string{path} + "' is not a field a revision may change (" + joined(revisablePaths()) + ")");
-                        FieldChange c;
-                        if (kind == "list") { c.list = true; c.values = texts(cv, ca); }
-                        else if (kind == "number") c.values.push_back(std::to_string(whole(cv, ca, 0, 1000)));
-                        else c.values.push_back(text(cv, ca));
-                        changes[std::string{path}] = std::move(c);
-                    });
-                    s.revisions[n][p] = std::move(changes);
-                });
+                perPass(x, at, [&](const std::string& n, int p, Value e, const std::string& ea) { s.revisions[n][p] = readChanges(e, ea); });
             else unknownKey(where, k);
         });
         if (!haveSchema) bad(where, "needs \"schema\": \"loop-script-1\"");
     });
+}
+
+std::string reviewProblem(const Plan& plan, const WorkItem& item, const Review& review)
+{
+    const auto statements = statementIds(item);
+    const auto clauses = rootClauseIds(plan);
+    const auto has = [](const std::vector<std::string>& list, const std::string& id) { return std::ranges::find(list, id) != list.end(); };
+    for (const auto& s : review.statements)
+        if (!has(statements, s.id)) return "the review judges statement '" + s.id + "', which '" + item.id + "' does not have";
+    for (const auto& a : review.scope)
+        if (!has(statements, a.id)) return "the review answers for statement '" + a.id + "', which '" + item.id + "' does not have";
+    for (const auto& f : review.findings) {
+        if (statementId(f.trace, 'a') && !has(statements, f.trace)) return "finding '" + f.id + "' is traced to statement '" + f.trace + "', which '" + item.id + "' does not have";
+        if (statementId(f.trace, 'R') && !has(clauses, f.trace)) return "finding '" + f.id + "' is traced to root clause '" + f.trace + "', which the plan does not have";
+    }
+    return {};
+}
+
+std::string scopeSyntax(const WorkItem& item)
+{
+    std::string out = "Before you write any file, say in your own words what you understand each statement of your contract to ask of you, in one block:\n"
+                      "=== SCOPE ===\n";
+    for (const auto& id : statementIds(item)) out += id + ": (what this statement asks of your files, in your words)\n";
+    out += "assume: (anything you take for granted; leave the line out when there is none)\n"
+           "exclude: (anything you will not do; leave the line out when there is none)\n"
+           "ask: (anything you cannot do without an answer; leave the line out when there is none)\n"
+           "=== END SCOPE ===\n"
+           "Then do the work. The block is checked against the statements and read by a reviewer: do not copy the statements.\n";
+    return out;
+}
+
+std::optional<Scope> takeScope(std::string& reply, const WorkItem& item)
+{
+    static constexpr std::string_view head = "=== SCOPE ===", tail = "=== END SCOPE ===";
+    auto atLineStart = [&](std::string_view needle, std::size_t from) {
+        std::size_t at = reply.find(needle, from);
+        while (at != std::string::npos && at > 0 && reply[at - 1] != '\n') at = reply.find(needle, at + 1);
+        return at;
+    };
+    const std::size_t at = atLineStart(head, 0), fileAt = atLineStart("=== FILE:", 0);
+    if (at == std::string::npos || (fileAt != std::string::npos && fileAt < at)) return std::nullopt;
+    const std::size_t bodyFrom = std::min(reply.find('\n', at), reply.size());
+    std::size_t bodyTo = reply.size(), next = reply.size();
+    for (std::size_t line = bodyFrom < reply.size() ? bodyFrom + 1 : reply.size(); line < reply.size();) {
+        const std::size_t e = std::min(reply.find('\n', line), reply.size());
+        const std::string_view l{reply.data() + line, e - line};
+        if (l.substr(0, tail.size()) == tail) { bodyTo = line; next = e < reply.size() ? e + 1 : e; break; }
+        if (l.substr(0, 4) == "=== ") { bodyTo = line; next = line; break; }
+        line = e + 1;
+    }
+    Scope scope;
+    scope.node = item.id;
+    scope.contractRev = item.rev;
+    std::set<std::string> seen;
+    for (std::size_t line = bodyFrom < reply.size() ? bodyFrom + 1 : reply.size(); line < bodyTo;) {
+        const std::size_t e = std::min(reply.find('\n', line), bodyTo);
+        std::string l = reply.substr(line, e - line);
+        line = e + 1;
+        l.erase(0, l.find_first_not_of(" \t-*"));
+        while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+        const std::size_t colon = l.find(':');
+        if (colon == std::string::npos) continue;
+        std::string key = lower(l.substr(0, colon)), value = l.substr(colon + 1);
+        value.erase(0, value.find_first_not_of(" \t"));
+        if (value.empty()) continue;
+        if (value.size() > kMaxText) value.resize(kMaxText);
+        if (statementId(key, 'a')) { if (seen.insert(key).second) scope.statements.emplace_back(key, value); }
+        else if (key == "assume" && scope.assumptions.size() < kMaxList) scope.assumptions.push_back(value);
+        else if (key == "exclude" && scope.exclusions.size() < kMaxList) scope.exclusions.push_back(value);
+        else if (key == "ask" && scope.questions.size() < kMaxList) scope.questions.push_back(value);
+    }
+    reply = reply.substr(0, at) + reply.substr(next);
+    return scope;
+}
+
+std::string toJson(const ContractChange& c)
+{
+    json::Writer w;
+    w.beginObject().kv("schema", "contract-1").kv("node", c.node).kv("pass", c.pass).kv("decision", c.decision).kv("answer", c.answer);
+    if (!c.changes.empty()) { w.key("changes"); writeChanges(w, c.changes); }
+    w.endObject();
+    return w.take();
+}
+std::expected<ContractChange, std::string> contractChangeFromJson(std::string_view json)
+{
+    return readRecord<ContractChange>(json, "contract-1", [](ContractChange& c, Value v) { c = readContractChange(v, "the contract change", false); });
+}
+std::expected<ContractChange, std::string> contractChangeFromReply(std::string_view json)
+{
+    return readRecord<ContractChange>(json, "the revision", [](ContractChange& c, Value v) { c = readContractChange(v, "the reply", true); });
+}
+std::expected<Arbitration, std::string> arbitrationFromReply(std::string_view json)
+{
+    return readRecord<Arbitration>(json, "the arbitration", [](Arbitration& a, Value v) { a = readArbitration(v, "the reply", true); });
+}
+
+std::string reviewSummary(const Review& r)
+{
+    int now = 0;
+    for (const auto& f : r.findings) now += f.proposed == Disposition::now ? 1 : 0;
+    json::Writer w;
+    w.beginObject().key("review").beginObject().kv("verdict", r.verdict).kv("now", now).kv("findings", static_cast<std::int64_t>(r.findings.size()))
+        .kv("independence", r.independence).endObject().endObject();
+    return w.take();
+}
+std::string arbitrationSummary(const Arbitration& a)
+{
+    json::Writer w;
+    w.beginObject().key("arbitration").beginObject().kv("decision", a.decision).kvBool("intent", a.intent).endObject().endObject();
+    return w.take();
 }
 
 }  // namespace sub0squad

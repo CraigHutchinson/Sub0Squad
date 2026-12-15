@@ -1,6 +1,8 @@
 // Shared parts of the model-driven workers (docs/COMPONENTS.md cleanup step 4): the fixed system block, the work card, the numbered draft view and the
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "agent_impl.hpp"
+#include "sub0squad/briefing.hpp"
+#include "sub0squad/review.hpp"
 
 #include "json_util.hpp"
 #include "sub0squad/outline.hpp"
@@ -333,6 +335,28 @@ DeltaSink combineDeltaSinks(DeltaSink a, DeltaSink b)
         fa(content, reasoning);
         fb(content, reasoning);
     };
+}
+
+
+std::string takeDispute(const fs::path& dir, const std::string& itemId, int attempt)
+{
+    const fs::path itemDir = dir / "items" / itemId, file = itemDir / "dispute.txt";
+    std::error_code ec;
+    if (!fs::exists(file, ec)) return {};
+    std::string text = clip(slurp(file), 1500);
+    fs::rename(file, itemDir / ("dispute-used-" + std::to_string(attempt) + ".txt"), ec);
+    return text;
+}
+
+std::string reviewFindingsFor(const fs::path& dir, const std::string& itemId, int attempt)
+{
+    for (int n = attempt - 1; n >= 1; --n) {
+        const std::string text = slurp(dir / "items" / itemId / ("attempt-" + std::to_string(n)) / "review.json");
+        if (text.empty()) continue;
+        const auto review = reviewFromJson(text);
+        return review ? findingsGuidance(*review) : std::string{};
+    }
+    return {};
 }
 
 }  // namespace sub0squad::agent

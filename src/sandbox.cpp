@@ -1,14 +1,20 @@
 #include "sub0squad/design.hpp"
 #include "sub0squad/sandbox.hpp"
 
+#include "file_util.hpp"
 #include "job_args.hpp"
 #include "json_util.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/item_checks.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/stance.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0platform/proc.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <print>
 #include <cstdlib>
@@ -33,7 +39,88 @@ std::optional<Plan> loadPlan(const fs::path& dir, std::string& error)
     return std::move(*plan);
 }
 
+/// The plan and the item a role job is about (`""`: the root, which has no item), or why it cannot be: the message is printed by the caller.
+struct RoleTarget
+{
+    fs::path dir;
+    std::string node;
+    int pass = 1;
+    std::optional<Plan> plan;
+    const WorkItem* item = nullptr;   ///< into `plan`, which this struct owns and never moves again
+    RoleTarget() = default;
+    RoleTarget(const RoleTarget&) = delete;
+    RoleTarget& operator=(const RoleTarget&) = delete;
+};
+
+/// Reads the arguments every role tool takes (`--workflow-dir`, `--item`, `--attempt`) and loads the plan. Returns the exit code to stop with, or -1 to go on.
+int openRoleTarget(const char* tool, const JobArgs& a, bool rootAllowed, RoleTarget& target)
+{
+    target.dir = jobArg(a, "workflow-dir");
+    target.node = jobArg(a, "item");
+    target.pass = std::atoi(jobArg(a, "attempt", "1").c_str());
+    if (target.dir.empty() || target.pass < 1) { std::println(stderr, "{}: --workflow-dir and --attempt (1 or more) are required", tool); return 64; }
+    if (target.node.empty() && !rootAllowed) { std::println(stderr, "{}: --item is required", tool); return 64; }
+    std::string error;
+    target.plan = loadPlan(target.dir, error);
+    if (!target.plan) { std::println(stderr, "{}: {}", tool, error); return 1; }
+    if (!target.node.empty()) {
+        target.item = target.plan->find(target.node);
+        if (!target.item) { std::println(stderr, "{}: no item '{}' in the plan", tool, target.node); return 1; }
+    }
+    return -1;
+}
+
+bool oneOf(std::string_view v, std::initializer_list<std::string_view> allowed) { return std::ranges::find(allowed, v) != allowed.end(); }
+
+bool writeRecord(const fs::path& file, const std::string& text) { return sub0platform::writeFileAtomic(file, text).has_value(); }
+
 }  // namespace
+
+std::expected<LoopScript, std::string> readLoopScript(const fs::path& workflowDir)
+{
+    const fs::path file = workflowDir / kLoopScriptFile;
+    std::error_code ec;
+    if (!fs::exists(file, ec)) return LoopScript{};
+    auto script = loopScriptFromJson(sub0platform::readFileText(file));
+    if (!script) return std::unexpected(std::string{kLoopScriptFile} + ": " + script.error());
+    return std::move(*script);
+}
+
+fs::path passDirectory(const fs::path& workflowDir, std::string_view node, int pass)
+{
+    const std::string attempt = "attempt-" + std::to_string(pass);
+    return node.empty() ? workflowDir / "root" / attempt : workflowDir / "items" / std::string{node} / attempt;
+}
+
+std::string outputTreeId(const fs::path& outDir)
+{
+    std::vector<std::string> names;
+    std::error_code ec;
+    if (fs::exists(outDir, ec))
+        for (const auto& e : fs::recursive_directory_iterator(outDir, ec))
+            if (e.is_regular_file()) names.push_back(fs::relative(e.path(), outDir).generic_string());
+    std::ranges::sort(names);
+    std::string all;
+    for (const auto& name : names) all += name + " " + sub0canvas::contentId(files::slurp(outDir / name)) + "\n";
+    return sub0canvas::contentId(all);
+}
+
+std::optional<Scope> latestScope(const fs::path& workflowDir, std::string_view node, int pass)
+{
+    for (int n = pass; n >= 1; --n) {
+        const std::string text = files::slurp(passDirectory(workflowDir, node, n) / "scope.json");
+        if (text.empty()) continue;
+        if (auto scope = scopeFromJson(text)) return std::move(*scope);
+    }
+    return std::nullopt;
+}
+
+bool publishResult(std::string_view json)
+{
+    const auto runDir = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR");
+    if (!runDir || runDir->empty()) return true;
+    return sub0platform::writeFileAtomic(fs::path{*runDir} / "result.json", std::string{json} + "\n").has_value();
+}
 
 // ---- planner --------------------------------------------------------------------------------------------------------
 int runMockPlanner(const std::vector<std::string>& args)
@@ -97,10 +184,21 @@ int runMockAgent(const std::vector<std::string>& args)
                 const int limit = colon == std::string::npos ? 1 << 30 : std::atoi(spec.c_str() + colon + 1);
                 if (name == itemId && attempt <= limit) buggy = true;
             }
+    // The loop script (loop-core.md section 5.5) says per node and pass what the author does, and which concerns it raises; what it does not name is as above.
+    const auto script = readLoopScript(dir);
+    if (!script) { std::println(stderr, "mock-agent: {}", script.error()); return 1; }
+    const std::string* scripted = script->author(itemId, attempt);
+    const bool same = scripted && *scripted == "same";
+    if (scripted) buggy = *scripted == "bug" && tier != "frontier-stub";
+    const fs::path previousOut = passDirectory(dir, itemId, attempt - 1) / "out";
+    if (same && (attempt < 2 || !fs::exists(previousOut))) { std::println(stderr, "mock-agent: the script says 'same' for pass {} of '{}', which has no earlier output", attempt, itemId); return 1; }
+    const std::string scopeMode = jobArg(a, "scope", "off");
+    if (scopeMode != "off" && scopeMode != "echo" && scopeMode != "reviewed") { std::println(stderr, "mock-agent: --scope must be off, echo or reviewed"); return 64; }
     const KitFixture* fixture = mockFixture(plan->task, plan->kit);
     if (!fixture) { std::println(stderr, "mock-agent: the plan's kit '{}' has no mock deliverables", plan->kit); return 1; }
     const std::string bugFile = fixture->bugTarget(itemId);
-    const fs::path out = dir / "items" / itemId / ("attempt-" + std::to_string(attempt)) / "out";
+    const fs::path attemptDir = passDirectory(dir, itemId, attempt);
+    const fs::path out = attemptDir / "out";
     std::error_code ec;
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);
@@ -113,17 +211,37 @@ int runMockAgent(const std::vector<std::string>& args)
     for (const auto& f : item->files) {
         std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
         const bool useBug = buggy && f == bugFile;
-        std::string text = fixture->file(f, useBug);
+        std::string text = same ? files::slurp(previousOut / f) : fixture->file(f, useBug);
         if (text.empty()) { std::println(stderr, "mock-agent: no template for '{}' (or its defect no longer matches)", f); return 1; }
         if (!sub0platform::writeFileAtomic(out / f, text)) { std::println(stderr, "mock-agent: cannot write {}", f); return 1; }
         tokensOut += static_cast<double>(text.size()) / 4.0;
         events::metric("tokens.out", tokensOut);
         events::progress(++done, total, "writing");
-        std::println("wrote {} ({} bytes){}", f, text.size(), useBug ? " [injected defect]" : "");
+        std::println("wrote {} ({} bytes){}", f, text.size(), useBug ? " [injected defect]" : same ? " [as in the pass before]" : "");
     }
     json::Writer w;
-    w.beginObject().kv("item", itemId).kv("tier", tier).kv("attempt", attempt).kvBool("injectedDefect", buggy).endObject();
-    (void)sub0platform::writeFileAtomic(out.parent_path() / "agent.json", w.take());   // a note for the reader, not the deliverable
+    w.beginObject().kv("item", itemId).kv("tier", tier).kv("attempt", attempt).kvBool("injectedDefect", buggy || (same && files::slurp(passDirectory(dir, itemId, attempt - 1) / "agent.json").contains("\"injectedDefect\":true")));
+    if (scripted) w.kv("scripted", *scripted);
+    w.endObject();
+    (void)sub0platform::writeFileAtomic(attemptDir / "agent.json", w.take());   // a note for the reader, not the deliverable
+    if (const auto* concerns = script->concern(itemId, attempt)) {   // the scripted author objects as a model does: recorded with the pass, and the job's result
+        std::vector<Concern> raised;
+        for (const auto& c : *concerns) raised.push_back({c.kind, c.text});
+        std::filesystem::remove(attemptDir / "concerns.md", ec);
+        (void)recordConcerns(attemptDir, itemId, 0, raised);
+        publishConcerns(raised);
+    }
+    if (scopeMode != "off") {   // asked for once per contract revision: this author reads each statement as it is written
+        const auto before = latestScope(dir, itemId, attempt - 1);
+        if (!before || before->contractRev != item->rev) {
+            Scope scope;
+            scope.node = itemId;
+            scope.contractRev = item->rev;
+            const auto ids = statementIds(*item);
+            for (std::size_t i = 0; i < ids.size(); ++i) scope.statements.emplace_back(ids[i], item->card.acceptance[i]);
+            if (!writeRecord(attemptDir / "scope.json", toJson(scope))) { std::println(stderr, "mock-agent: cannot write scope.json"); return 1; }
+        }
+    }
     {   // a mock still reports the metrics the harness KPIs use: all of it is deliverable work, the card is the only input
         double cardTokens = 0;
         cardTokens += static_cast<double>(item->card.estimatedTokens());
@@ -134,6 +252,66 @@ int runMockAgent(const std::vector<std::string>& args)
         events::metric("tokens.waste", 0);
         events::metric("harness.bytes", static_cast<double>(ItemChecks{dir, *plan, itemId}.scaffoldBytes()));
     }
+    return 0;
+}
+
+// ---- reviewer and arbitrator -----------------------------------------------------------------------------------------
+int runMockReviewer(const std::vector<std::string>& args)
+{
+    const auto a = parseJobArgs(args);
+    RoleTarget t;
+    if (const int rc = openRoleTarget("mock-reviewer", a, false, t); rc >= 0) return rc;
+    const int panel = std::atoi(jobArg(a, "panel", "1").c_str());
+    if (panel != 1 && panel != 2) { std::println(stderr, "mock-reviewer: --panel must be 1 or 2"); return 64; }
+    const auto script = readLoopScript(t.dir);
+    if (!script) { std::println(stderr, "mock-reviewer: {}", script.error()); return 1; }
+    events::progress(0, 1, "reviewing");
+    const Review* scripted = panel == 2 ? script->secondReview(t.node, t.pass) : script->review(t.node, t.pass);
+    Review review;
+    if (scripted) review = *scripted;
+    else review.independence = jobArg(a, "independence", "other-engine");
+    if (review.independence != "other-engine" && review.independence != "fresh-context" && review.independence != "mechanical") {
+        std::println(stderr, "mock-reviewer: --independence must be other-engine, fresh-context or mechanical");
+        return 64;
+    }
+    review.node = t.node;
+    review.pass = t.pass;
+    review.reviewer = "reviewer:mock";
+    review.scripted = true;
+    review.contractRev = t.item->rev;
+    const fs::path passDir = passDirectory(t.dir, t.node, t.pass);
+    review.artefact = outputTreeId(passDir / "out");
+    if (const std::string problem = reviewProblem(*t.plan, *t.item, review); !problem.empty()) { std::println(stderr, "mock-reviewer: {}", problem); return 1; }
+    if (!writeRecord(passDir / (panel == 2 ? "review-2.json" : "review.json"), toJson(review))) { std::println(stderr, "mock-reviewer: cannot write the review"); return 1; }
+    if (!publishResult(reviewSummary(review))) return 1;
+    events::progress(1, 1, "reviewed");
+    std::println("reviewed '{}' pass {}: {} ({} finding(s), {})", t.node, t.pass, review.verdict, review.findings.size(), review.independence);
+    return 0;
+}
+
+int runMockArbitrator(const std::vector<std::string>& args)
+{
+    const auto a = parseJobArgs(args);
+    RoleTarget t;
+    if (const int rc = openRoleTarget("mock-arbitrator", a, true, t); rc >= 0) return rc;
+    const std::string question = jobArg(a, "question");
+    if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) {
+        std::println(stderr, "mock-arbitrator: --question must be conflict, dispute, converged, oscillation, ceiling or child-failed");
+        return 64;
+    }
+    const auto script = readLoopScript(t.dir);
+    if (!script) { std::println(stderr, "mock-arbitrator: {}", script.error()); return 1; }
+    events::progress(0, 1, "arbitrating");
+    Arbitration arbitration;
+    if (const Arbitration* scripted = script->arbitration(t.node, t.pass)) arbitration = *scripted;
+    else { arbitration.decision = "fail"; arbitration.reasons = {"(mock arbitrator) no arbitration is scripted for this node and pass"}; }
+    arbitration.node = t.node;
+    arbitration.pass = t.pass;
+    arbitration.question = question;
+    if (!writeRecord(passDirectory(t.dir, t.node, t.pass) / "arbitration.json", toJson(arbitration))) { std::println(stderr, "mock-arbitrator: cannot write the arbitration"); return 1; }
+    if (!publishResult(arbitrationSummary(arbitration))) return 1;
+    events::progress(1, 1, "arbitrated");
+    std::println("arbitrated '{}' pass {} ({}): {}", t.node.empty() ? "root" : t.node, t.pass, question, arbitration.decision);
     return 0;
 }
 

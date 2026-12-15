@@ -25,6 +25,7 @@
 #include "sub0squad/scenario.hpp"
 #include "sub0squad/host_guard.hpp"
 #include "sub0squad/planner.hpp"
+#include "sub0squad/reviewer.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/shim.hpp"
 #include "sub0platform/proc.hpp"
@@ -144,6 +145,9 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "mock-agent") == 0) return sub0squad::runMockAgent(rest);
         if (std::strcmp(argv[1], "guard") == 0) return sub0squad::runGuard(rest);
         if (std::strcmp(argv[1], "fetch-model") == 0) return sub0squad::runFetchModel(rest);
+        if (std::strcmp(argv[1], "mock-reviewer") == 0) return sub0squad::runMockReviewer(rest);
+        if (std::strcmp(argv[1], "llm-reviewer") == 0) return sub0squad::runLlmReviewer(rest);
+        if (std::strcmp(argv[1], "mock-arbitrator") == 0) return sub0squad::runMockArbitrator(rest);
         if (std::strcmp(argv[1], "mock-architect") == 0) return sub0squad::runMockArchitect(rest);
         if (std::strcmp(argv[1], "llm-architect") == 0) return sub0squad::runLlmArchitect(rest);
         if (std::strcmp(argv[1], "scenario") == 0) return sub0squad::runScenarioCommand(rest);

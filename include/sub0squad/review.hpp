@@ -11,6 +11,7 @@
 
 #include <expected>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -95,6 +96,20 @@ struct Arbitration
     bool operator==(const Arbitration&) const = default;
 };
 
+/// `contract-1` (`contract.json`): what a parent's `revise` job decided about a child's contract request. A revision names its changes by revisable path
+/// (`revisablePaths()`), not a whole item: the daemon applies them with `revisedItem`, which raises the revision by one, so a contract changes in one way only (the design
+/// said the job writes "a revised WorkItem"; the changes are the sounder form: nothing the revision may not touch can be in it, and the revision number is not the job's to
+/// set). A declined request holds an `answer` only, as `answer.json` does.
+struct ContractChange
+{
+    std::string node;
+    int pass = 1;
+    std::string decision;                           ///< revised | declined
+    std::string answer;                             ///< to the node: what was decided and why; the journal's reason, and the node's feedback
+    std::map<std::string, FieldChange> changes;     ///< revised only, at least one
+    bool operator==(const ContractChange&) const = default;
+};
+
 /// A concern the scripted author raises (`kind` as a worker's CONCERN block: wrong, contradictory, underspecified, missing, too-big, better-idea).
 struct ScriptedConcern
 {
@@ -137,8 +152,29 @@ private:
 [[nodiscard]] std::expected<Scope, std::string> scopeFromJson(std::string_view text);
 [[nodiscard]] std::string toJson(const Arbitration& arbitration);
 [[nodiscard]] std::expected<Arbitration, std::string> arbitrationFromJson(std::string_view text);
+[[nodiscard]] std::string toJson(const ContractChange& change);
+[[nodiscard]] std::expected<ContractChange, std::string> contractChangeFromJson(std::string_view text);
+/// A model's reply as a contract change: the keys of `contract-1` without `schema`, `node` and `pass` (the job names them).
+[[nodiscard]] std::expected<ContractChange, std::string> contractChangeFromReply(std::string_view text);
+/// A model's reply as an arbitration: the keys of `arbitration-1` without `schema`, `node`, `pass` and `question` (the job names them); `decision` is required.
+[[nodiscard]] std::expected<Arbitration, std::string> arbitrationFromReply(std::string_view text);
+/// What a review and an arbitration put in their job's `result.json`, which the engine reads: `{"review": {"verdict", "now", "findings", "independence"}}` (`now`: the
+/// findings the reviewer proposed to take now) and `{"arbitration": {"decision", "intent"}}`.
+[[nodiscard]] std::string reviewSummary(const Review& review);
+[[nodiscard]] std::string arbitrationSummary(const Arbitration& arbitration);
 [[nodiscard]] std::string toJson(const LoopScript& script);
 [[nodiscard]] std::expected<LoopScript, std::string> loopScriptFromJson(std::string_view text);
+
+/// "" or the first thing `review` names that `item` and `plan` do not have: a statement or scope answer for a statement the item lacks, or a finding traced to a statement
+/// the item lacks or a root clause the plan lacks. (A review is read in isolation by `reviewFromJson`; only the plan knows whose `a1` it is.)
+[[nodiscard]] std::string reviewProblem(const Plan& plan, const WorkItem& item, const Review& review);
+
+/// What an author is asked for before it works (`critique.scope` not `off`): its own words for each statement of its contract, in a block it writes before its files:
+/// `=== SCOPE ===`, a line `a1: pressing W accelerates the car` per statement, optional `assume:`, `exclude:` and `ask:` lines, `=== END SCOPE ===`.
+[[nodiscard]] std::string scopeSyntax(const WorkItem& item);
+/// Takes the scope block out of `reply` (nullopt, and the reply untouched, when there is none) and reads it as `item`'s `scope-1`. A line it cannot read is left out:
+/// the echo check (`scopeProblems`) reports the statement that is missing. A block after the first file header is file text, not a scope.
+[[nodiscard]] std::optional<Scope> takeScope(std::string& reply, const WorkItem& item);
 
 /// What a finding is the same as: a hash (16 hex digits) of its text lower-cased, without digits and with the white space collapsed, and of the file of its anchor
 /// (the anchor up to the last `:`). A review that leaves `fingerprint` out gets this one.

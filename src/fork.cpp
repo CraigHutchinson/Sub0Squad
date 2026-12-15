@@ -439,12 +439,9 @@ ForkResult runCanvasFork(const ForkOptions& o)
     fs::create_directories(out, ec);
     const std::set<std::string> allowed(item.files.begin(), item.files.end());
     long testCount = 0;
-    std::string disputeText;
-    if (const fs::path disputeFile = itemDir / "dispute.txt"; fs::exists(disputeFile, ec)) {
-        disputeText = clip(slurp(disputeFile), 1500);
-        fs::rename(disputeFile, itemDir / ("dispute-used-" + std::to_string(o.attempt) + ".txt"), ec);
-    }
-    const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount);
+    const std::string disputeText = agent::takeDispute(o.dir, o.itemId, o.attempt);
+    const std::string findings = agent::reviewFindingsFor(o.dir, o.itemId, o.attempt);
+    const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + (findings.empty() ? std::string{} : findings + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount);
     const fs::path storeDir = o.dir / "store";
     const std::string docName = o.dir.filename().string();
     const bool storeOn = storeEnabled();

@@ -1,6 +1,6 @@
 # Prompts, Stances, and Concerns
 
-What every worker is told, how system messages are ordered for caching, and how push-back works. Code: `src/stance.cpp`, `src/agent_card.cpp`, `src/canvas_agent.cpp`, `src/fork.cpp`, `src/planner.cpp`, `src/architect.cpp`.
+What every worker is told, how system messages are ordered for caching, and how push-back works. Code: `src/stance.cpp`, `src/agent_card.cpp`, `src/canvas_agent.cpp`, `src/fork.cpp`, `src/planner.cpp`, `src/architect.cpp`, `src/reviewer.cpp` (the reviewer is shown no author conversation).
 
 ## Shared Glossary (8 Terms)
 

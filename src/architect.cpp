@@ -15,8 +15,10 @@
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/review.hpp"
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <cstdio>
 #include <cstdlib>
@@ -70,6 +72,11 @@ std::string failureHistory(const fs::path& dir, const std::string& item, int bef
     return out;
 }
 
+bool oneOf(const std::string& v, std::initializer_list<const char*> allowed)
+{
+    return std::ranges::any_of(allowed, [&](const char* a) { return v == a; });
+}
+
 std::string cardText(const WorkItem& it)
 {
     std::ostringstream o;
@@ -103,14 +110,18 @@ std::string examplesText(const WorkCard& c)
 }
 
 /// The job's result, carried into the journal by the shim: what the workflow engine hands the tester.
+bool publishDecision(const std::string& decision, const std::string& answer)
+{
+    json::Writer w;
+    w.beginObject().kv("decision", decision).kv("answer", answer).endObject();
+    return publishResult(w.take());
+}
+
 bool publishAnswer(const fs::path& attemptDir, const std::string& decision, const std::string& answer)
 {
     json::Writer w;
     w.beginObject().kv("decision", decision).kv("answer", answer).endObject();
-    const std::string result = w.take();
-    if (!writeFile(attemptDir / "answer.json", result)) return false;
-    const char* runDir = std::getenv("SUB0SQUAD_RUN_DIR");
-    return !runDir || !*runDir || writeFile(fs::path{runDir} / "result.json", result + "\n");
+    return writeFile(attemptDir / "answer.json", w.take()) && publishDecision(decision, answer);
 }
 
 bool parseCard(const std::string& text, WorkCard& card)
@@ -142,6 +153,43 @@ std::string cardJson(const WorkCard& c)
     return w.take();
 }
 
+
+/// "" or why `changes` do not make a valid revision of `itemId` in `plan`: they are applied with `revisedItem` (the one way a contract changes), the item replaced in the
+/// plan and the result validated, as the daemon will, so a revision that would be refused there is sent back here.
+std::string revisionProblem(const Plan& plan, const fs::path& dir, const std::string& itemId, const std::map<std::string, FieldChange>& changes)
+{
+    const WorkItem* before = plan.find(itemId);
+    if (!before) return "the plan has no item '" + itemId + "'";
+    auto revised = revisedItem(*before, changes);
+    if (!revised) return revised.error();
+    Plan candidate = plan;
+    for (auto& item : candidate.items) if (item.id == itemId) item = *revised;
+    if (const auto ok = candidate.validate(); !ok) return ok.error();
+    if (const auto held = validateAgainstSnapshot(candidate, dir); !held) return held.error();
+    return {};
+}
+
+/// The request a revise job answers: `--request`, else what the node's pass raised (its concerns).
+std::string requestText(const std::vector<std::string>& args, const fs::path& dir, const std::string& itemId, int pass)
+{
+    if (const std::string given = arg(args, "request"); !given.empty()) return given;
+    return slurp(passDirectory(dir, itemId, pass) / "concerns.md");
+}
+
+/// The evidence an arbitrator reads about a pass: both reviews as written, the author's concerns (which are evidence, not conversation), the gate's text and why the
+/// earlier passes failed.
+std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, int pass)
+{
+    const fs::path passDir = passDirectory(dir, itemId, pass);
+    std::string out;
+    for (const char* name : {"review.json", "review-2.json"})
+        if (const std::string text = slurp(passDir / name); !text.empty()) out += std::string{"The review "} + name + ":\n" + clipped(text, 4000) + "\n";
+    if (const std::string concerns = slurp(passDir / "concerns.md"); !concerns.empty()) out += "What the author objected to:\n" + clipped(concerns, 2000) + "\n";
+    if (const std::string gate = slurp(passDir / "gate.txt"); !gate.empty()) out += "The harness's text for this pass:\n" + clipped(gate, 1500) + "\n";
+    if (const std::string history = failureHistory(dir, itemId, pass); !history.empty()) out += "Why earlier passes failed:\n" + history;
+    return out;
+}
+
 }  // namespace
 
 bool readCardOverride(const fs::path& file, WorkCard& card)
@@ -159,10 +207,31 @@ int runMockArchitect(const std::vector<std::string>& args)
     const std::string mode = arg(args, "mode"), itemId = arg(args, "item");
     const fs::path dir = arg(args, "workflow-dir");
     const int attempt = std::atoi(arg(args, "attempt", "1").c_str());
+    if (mode == "arbitrate") return runMockArbitrator(args);   // one scripted arbitrator, whoever the job is run as
     auto plan = Plan::fromJson(slurp(dir / "plan.json"));
     if (!plan || !plan->find(itemId)) { std::fprintf(stderr, "mock-architect: cannot load the plan or item\n"); return 1; }
     const WorkItem& it = *plan->find(itemId);
     events::progress(0, 1, mode);
+    if (mode == "revise") {   // the loop script's revision for this node and pass, else a decline
+        const auto script = readLoopScript(dir);
+        if (!script) { std::fprintf(stderr, "mock-architect: %s\n", script.error().c_str()); return 1; }
+        ContractChange change;
+        change.node = itemId;
+        change.pass = attempt;
+        if (const auto* scripted = script->revision(itemId, attempt)) {
+            if (const std::string problem = revisionProblem(*plan, dir, itemId, *scripted); !problem.empty()) { std::fprintf(stderr, "mock-architect: the scripted revision is no revision: %s\n", problem.c_str()); return 1; }
+            change.decision = "revised";
+            change.changes = *scripted;
+            change.answer = "(mock parent) the contract is revised";
+        } else {
+            change.decision = "declined";
+            change.answer = "(mock parent) do what the contract says";
+        }
+        if (!writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(change))) return 1;
+        if (!publishDecision(change.decision, change.answer)) return 1;
+        std::printf("mock parent %s the request of '%s'\n", change.decision.c_str(), itemId.c_str());
+        return 0;
+    }
     if (mode == "decompose") {  // deterministic stand-in: it cannot divide (a real division needs tests per part), so the ladder moves on
         std::printf("mock architect declines to divide '%s'\n", itemId.c_str());
         return 3;
@@ -197,15 +266,20 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const fs::path dir = arg(args, "workflow-dir");
     const int attempt = std::atoi(arg(args, "attempt", "1").c_str());
     const int timeoutSec = std::atoi(arg(args, "timeout", "1700").c_str());
+    const std::string question = arg(args, "question");
     auto engine = EngineProfile::parse(arg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-architect: %s\n", engine.error().c_str()); return 64; }
     auto plan = Plan::fromJson(slurp(dir / "plan.json"));
-    if (!plan || !plan->find(itemId)) { std::fprintf(stderr, "llm-architect: cannot load the plan or item\n"); return 1; }
-    const WorkItem& it = *plan->find(itemId);
+    const bool ofRoot = mode == "arbitrate" && itemId.empty();   // the root has no item, no kit and no card
+    if (!plan || (!ofRoot && !plan->find(itemId))) { std::fprintf(stderr, "llm-architect: cannot load the plan or item\n"); return 1; }
+    const WorkItem noItem;
+    const WorkItem* found = plan->find(itemId);
+    const WorkItem& it = found ? *found : noItem;
     const std::string failure = latestFailure(dir, itemId, attempt);
-    const auto kit = kitOfItem(dir, *plan, itemId);   // from the workflow's snapshot
-    if (!kit) { std::fprintf(stderr, "llm-architect: %s\n", kit.error().c_str()); return 1; }
-    const std::string tsuffix = kit->testSuffix;
+    std::expected<KitManifest, std::string> kit = std::unexpected(std::string{"the root has no kit of its own"});
+    if (!ofRoot) kit = kitOfItem(dir, *plan, itemId);   // from the workflow's snapshot
+    if (!ofRoot && !kit) { std::fprintf(stderr, "llm-architect: %s\n", kit.error().c_str()); return 1; }
+    const std::string tsuffix = ofRoot ? std::string{} : kit->testSuffix;
     std::string system, user;
     if (mode == "decompose") {
         system = "You are the architect of a small software squad. Workers are small models: a work item that fails repeatedly is too big. "
@@ -241,12 +315,36 @@ int runLlmArchitect(const std::vector<std::string>& args)
         const std::string asked = slurp(dir / "items" / itemId / ("attempt-" + std::to_string(attempt - 1)) / "concerns.md");
         if (asked.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' asked nothing\n", attempt - 1, itemId.c_str()); return 1; }
         user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
+    } else if (mode == "revise") {
+        system = "You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, "
+                 "underspecified or too big for its budget. Either REVISE the contract (change the smallest set of fields that settles the request, and keep everything the "
+                 "contract already says) or DECLINE with the reason and what the node is to do instead. Never leave the node to invent a rule. Reply with ONE JSON object and "
+                 "nothing else. To revise: {\"decision\":\"revised\",\"answer\":\"one or two sentences to the node\",\"changes\":{\"card.contract\":\"the whole new text\","
+                 "\"card.acceptance\":[\"every check, as it is to stand\"]}}. To decline: {\"decision\":\"declined\",\"answer\":\"why, and what to do instead\"}. "
+                 "The fields a change may name are: " + [] { std::string l; for (const auto& p : revisablePaths()) l += (l.empty() ? "" : ", ") + p; return l; }() +
+                 ". A list field is replaced whole; `constraints` is added to, never replaced.";
+        const std::string asked = requestText(args, dir, itemId, attempt);
+        if (asked.empty()) { std::fprintf(stderr, "llm-architect: pass %d of '%s' asked nothing\n", attempt, itemId.c_str()); return 1; }
+        std::string constraints;
+        for (const auto& c : constraintsOf(*plan, itemId)) constraints += "- " + c + "\n";
+        user = "The request of the whole project: " + plan->task + "\n" + (constraints.empty() ? "" : "Constraints:\n" + constraints) + cardText(it) + examplesText(it.card) +
+               "\nThe node asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
+    } else if (mode == "arbitrate") {
+        if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) { std::fprintf(stderr, "llm-architect: --question must name what is to be decided\n"); return 64; }
+        system = "You are the arbitrator of a small software squad. A reviewer and an author, or two reviewers, or the loop's own rules, have reached a point they cannot settle. "
+                 "Decide it from the evidence below and the contract only. The question is one of: conflict (two reviews disagree: say which findings stand), dispute (the "
+                 "author says a finding is wrong: uphold or overturn each), converged (passes no longer change the result), oscillation (the work flips between two states), "
+                 "ceiling (the passes are spent and the work is not done) or child-failed (a part failed). The decision is one of: uphold, overturn, accept-with-deficiencies "
+                 "(the work is good enough; the gaps are recorded), divide (split the node), ask-parent (the contract is the problem), continue (one more pass is worth it) or fail. "
+                 "Set \"intent\":true only when the decision settles what the owner meant, so that the owner is asked. Reply with ONE JSON object and nothing else: "
+                 "{\"decision\":\"...\",\"intent\":false,\"reasons\":[\"...\"],\"findings\":{\"f1\":\"uphold\"}} (findings only for conflict and dispute).";
+        user = "Question: " + question + "\n" + (ofRoot ? "The whole project: " + plan->task + "\n" : cardText(it)) + "\n" + arbitrationEvidence(dir, itemId, attempt) + "\nDecide it.";
     } else {
         std::fprintf(stderr, "llm-architect: unknown mode '%s'\n", mode.c_str());
         return 64;
     }
     if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); slot && *slot) events::metric("engine.slot", static_cast<double>(std::atoi(slot)));  // so the portal can show this on the node that raised it
-    const fs::path attemptDir = dir / "items" / itemId / ("attempt-" + std::to_string(attempt));
+    const fs::path attemptDir = passDirectory(dir, itemId, attempt);
     std::error_code made;
     fs::create_directories(attemptDir, made);
     // Iterate: a division with one defect (a part without test files, a part graded by the parent's tests) is sent back with the reason, up to
@@ -328,6 +426,32 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 if (!publishAnswer(attemptDir, decision, reply)) return 1;
                 events::progress(kTurns, kTurns, "answered");
                 std::printf("answered '%s': %s\n", itemId.c_str(), decision.c_str());
+                return 0;
+            }
+        } else if (mode == "revise") {
+            auto change = contractChangeFromReply(json);
+            if (!change) error = change.error();
+            else if (const std::string problem = change->decision == "revised" ? revisionProblem(*plan, dir, itemId, change->changes) : std::string{}; !problem.empty()) error = problem;
+            else {
+                change->node = itemId;
+                change->pass = attempt;
+                agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: the request is " + change->decision);
+                if (!writeFile(attemptDir / "contract.json", toJson(*change)) || !publishDecision(change->decision, change->answer)) return 1;
+                events::progress(kTurns, kTurns, "answered");
+                std::printf("answered '%s': %s\n", itemId.c_str(), change->decision.c_str());
+                return 0;
+            }
+        } else if (mode == "arbitrate") {
+            auto decided = arbitrationFromReply(json);
+            if (!decided) error = decided.error();
+            else {
+                decided->node = itemId;
+                decided->pass = attempt;
+                decided->question = question;
+                agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: " + decided->decision);
+                if (!writeFile(attemptDir / "arbitration.json", toJson(*decided)) || !publishResult(arbitrationSummary(*decided))) return 1;
+                events::progress(kTurns, kTurns, "arbitrated");
+                std::printf("arbitrated '%s': %s\n", ofRoot ? "root" : itemId.c_str(), decided->decision.c_str());
                 return 0;
             }
         } else {

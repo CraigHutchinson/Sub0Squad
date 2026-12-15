@@ -1,5 +1,7 @@
 #include "sub0squad/briefing.hpp"
 
+#include <algorithm>
+
 namespace sub0squad {
 
 namespace {
@@ -29,6 +31,23 @@ std::string buildBriefing(const BriefingInput& in)
     for (const auto& c : in.options) o += "- " + c + "\n";
     o += "- Give guidance in your own words: it becomes the feedback of the node's next attempt.\n- Change the requirement or the node's contract: say what, and which nodes it concerns.\n";
     return o;
+}
+
+std::string findingsGuidance(const Review& review)
+{
+    std::vector<const Finding*> now;
+    for (const auto& f : review.findings)
+        if (f.proposed == Disposition::now) now.push_back(&f);
+    if (now.empty()) return {};
+    std::ranges::stable_sort(now, [](const Finding* a, const Finding* b) { return a->value > b->value; });
+    std::string out = "A reviewer read your last pass and found " + std::to_string(now.size()) + (now.size() == 1 ? " thing" : " things") +
+                      " to fix in this one, the most valuable first. Fix these and change nothing else:\n";
+    for (const Finding* f : now) {
+        out += "- [" + std::string{toString(f->question)} + (f->trace.empty() ? "" : ", " + f->trace) + "] " + f->text;
+        if (!f->anchor.empty()) out += " (at " + f->anchor + ")";
+        out += "\n";
+    }
+    return out;
 }
 
 }  // namespace sub0squad

@@ -12,6 +12,8 @@
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/review.hpp"
+#include "sub0squad/briefing.hpp"
 
 #include <algorithm>
 #include <regex>
@@ -76,13 +78,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     card << buildCard(dir, *plan, *item, itemId, treatment, testCount);
     std::string feedback;
     std::map<std::string, std::string> baselineFiles;  // the best earlier version a retry starts from: its edits apply to these
-    const fs::path disputeFile = dir / "items" / itemId / "dispute.txt";
-    std::string disputeText;
-    if (fs::exists(disputeFile)) {  // guidance for this item (a disputed test, a send-down, the manager): consumed once
-        disputeText = clip(slurp(disputeFile), 1500);
-        std::error_code mv;
-        fs::rename(disputeFile, dir / "items" / itemId / ("dispute-used-" + std::to_string(attempt) + ".txt"), mv);
-    }
+    const std::string disputeText = takeDispute(dir, itemId, attempt);   // guidance for this item (a disputed test, a send-down, the manager): consumed once
     // Progress is never thrown away. Whatever this node's files looked like at their best is handed back, with the failure text, whether this is a retry, a redo after
     // guidance, or the first attempt of a part whose parent already tried (the draft from before the division). An attempt cut off at the token limit or crashing on a
     // syntax error still counts: it is the closest thing there is, and a fix to it is smaller than a rewrite. Edits then apply to these drafts.
@@ -126,6 +122,13 @@ int runLlmAgent(const std::vector<std::string>& args)
         else if (attempt > 1) feedback = "Your previous attempt produced nothing usable. Reply in the required file format.\n";
         if (!disputeText.empty()) feedback = disputeText + (feedback.empty() ? std::string{} : "\n" + feedback);
     }
+    // A reviewer's findings of the last pass come after the gate's text (loop-core.md section 4.2); the scope block is asked for once per contract revision.
+    const std::string findings = reviewFindingsFor(dir, itemId, attempt);
+    if (!findings.empty()) feedback += (feedback.empty() ? "" : "\n") + findings;
+    const std::string scopeMode = arg(args, "scope", "off");
+    if (scopeMode != "off" && scopeMode != "echo" && scopeMode != "reviewed") { std::fprintf(stderr, "llm-agent: --scope must be off, echo or reviewed\n"); return 64; }
+    const bool askScope = scopeMode != "off" && [&] { const auto had = latestScope(dir, itemId, attempt - 1); return !had || had->contractRev != item->rev; }();
+    if (askScope) feedback += (feedback.empty() ? "" : "\n") + scopeSyntax(*item);
     // ---- plan phase: size the work before writing any of it. Calibrated on the first real run: about 350 tokens plus 30 per test
     // (69 tests came to about 2,400 tokens). Too big for the budget and still divisible: exit 4 hands the item back to be divided.
     const long estimate = std::max(350 + 30 * testCount, 1200L * static_cast<long>(item->files.size()));  // tests-based, with a floor of about 1,200 tokens per file (the 9B wrote an engine of three files past 3,500)
@@ -153,7 +156,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         ctx.dir = dir; ctx.itemId = itemId; ctx.tier = tier; ctx.treatment = treatment; ctx.stance = stance;
         ctx.attempt = attempt; ctx.maxTokens = maxTokens; ctx.timeoutSec = timeoutSec; ctx.repairTurns = repairTurns;
         ctx.engine = *engine; ctx.plan = &*plan; ctx.item = item;
-        ctx.card = card.str(); ctx.guidance = disputeText;
+        ctx.card = card.str(); ctx.guidance = disputeText + (findings.empty() ? "" : (disputeText.empty() ? "" : "\n") + findings);
         ctx.baselineFiles = baselineFiles; ctx.draftGate = draftGate; ctx.draftOrigin = origin;
         ctx.began = began;
         return runCanvasAttempt(ctx);
@@ -270,6 +273,12 @@ int runLlmAgent(const std::vector<std::string>& args)
                 if (turn == turnLimit) break;
                 continueWith(reply->content, false, concernAcknowledgement(concerns));
                 continue;
+            }
+        }
+        if (askScope) {   // the author's own reading of its statements: written beside its files, checked by the engine (`scopeProblems`)
+            if (const auto scope = takeScope(reply->content, *item)) {
+                (void)writeFile(attemptDir / "scope.json", toJson(*scope));
+                recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "scope.json written: " + std::to_string(scope->statements.size()) + " statement(s) in the author's words");
             }
         }
         const auto replyBlocks = parseCanvasReply(reply->content);

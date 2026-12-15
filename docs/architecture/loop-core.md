@@ -932,6 +932,26 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    tools against scripts and defaults; `llm-reviewer` with the fake engine: the request holds the contract and evidence and **not** the
    author's `conversation*.md` or reply text (asserted by content); a good and a malformed reply; `architect --mode revise|arbitrate` with
    mock and fake engine. Done means: tools run alone; no engine calls them; full tier green.
+   *Built (2026-12-15), with these corrections to the text above and to 5.4 and 5.5. (1) `contract.json` holds `contract-1`: the decision (`revised` or `declined`), the
+   `answer` to the node and, for a revision, its **changes by revisable path** (the form of the loop script's `revisions`), not a whole `WorkItem`: the daemon applies them with
+   `revisedItem`, which raises `rev`, so a contract changes in one way only and a job cannot touch what a revision may not. The tool checks the result as the daemon will (the item
+   replaced in the plan, `validate`, the kit snapshot). The job's result is `{"decision", "answer"}`, as `answer` has it, so the engine reads both with one reader. A revise job
+   belongs to the pass of the node that asked (`attempt-N/` of the child; `--request TEXT`, else that pass's `concerns.md`). (2) `arbitrate` is a mode of `mock-architect` and
+   `llm-architect` (the mock delegates to `mock-arbitrator`, the one scripted arbitrator) with `--question Q`; `--item ""` is the root, whose passes live in `<sandbox>/root/attempt-N/`
+   (`passDirectory`); its result is `{"arbitration": {"decision", "intent"}}`. (3) A review's result is `{"review": {"verdict", "now", "findings", "independence"}}` (`now`: findings
+   proposed `now`, before the guard); a second panel reviewer (`--panel 2`, the script's `panel2`) writes `review-2.json`. A script's review or revision that names a statement,
+   a root clause or a field the node lacks is refused by the tool (exit 1). (4) `llm-reviewer` is shown the request, the root clauses, the constraints, the contract and statements,
+   the pass's files (7,000 characters each, 28,000 in all), the gate's text and the verdict's passing tests, and the author's `scope.json` under `--scope`: never `conversation*`, the
+   replies or `concerns.md` (asserted by content). Its reply is lines (`VERDICT:`, `STATEMENT | a1 | met | test:NAME`, `SCOPE | a1 | same`, `FINDING | question | trace | value | cost |
+   proposed | anchor | text`), not "one line per question": the question is a field of each finding line. It is sent back once with the reason (a missing verdict or statement, a
+   `revise` with nothing proposed `now`, an `accept` with one); the second failure exits 3, which the engine turns into a mechanical critique. (5) The next pass is told the review's
+   `now`-proposed findings by `findingsGuidance` (`briefing.cpp`) read through `agent::reviewFindingsFor` (`agent_card.cpp`, the nearest earlier `review.json`), appended after the gate
+   text by `llm-agent`, the canvas guidance and the fork card; the guard's own decisions (demotions, `askParent`) are not known to the author, so step 6 may instead write the guard's
+   take into `dispute.txt`, the guidance channel that already exists (`takeDispute` now reads it for `llm-agent` and `llm-fork`, one place). (6) `--scope echo|reviewed` on `llm-agent`
+   (session executor only; the canvas and fork executors do not write a scope, so under `iterative` their nodes need the echo check to treat a missing scope as not asked) asks for a
+   `=== SCOPE ===` block (`scopeSyntax`, `takeScope`) once per contract revision; `mock-agent --scope` writes an echo of each statement under the same rule (`latestScope`).
+   (7) `mock-agent`: `bug` is never applied on the frontier-stub tier, and `same` needs an earlier pass. The loop script is read from `<sandbox>/loop-script.json` (`readLoopScript`).
+   Step 6 starts from `passDirectory`, `outputTreeId` (the review's `artefact`), `publishResult` and `latestScope` in `sandbox.hpp`, and the summaries in `review.hpp`.
 6. **The loop engine beside the old one.**
    Files: extract `workflow_jobs.{hpp,cpp}` from `workflow.cpp` (no behaviour change: the old engine calls it, passing the `author` and
    `wallSeconds` parameters of `fromProcess1(wf.spec.process)`); add `loop_engine.{hpp,cpp}`

@@ -51,6 +51,10 @@ fails; do not add features.
     Step 4 (work kinds; Linux only): the embedded `registry/fixtures/*/plan.json` are plan-4 (no CRLF, `test_kit`'s embedded-bytes check covers them); `stanceText`,
     `systemBlock`, `canvasSystemBlock` and `forkSystemBlock` take a `Work` and print the same words; `test_topic`'s persona guard walks `src/` with
     `recursive_directory_iterator` as the topic guard does; `--engine-for ROLE=NAME` refuses `developer`, `tester` and `integrator` on every platform alike.
+    Step 5 (roles as jobs; Linux only): `test_reviewer` runs the scripted author, reviewer, arbitrator and revision and the model-driven reviewer and architect modes
+    against the fake engine. On Windows check: `mock-reviewer`, `mock-arbitrator` and `llm-reviewer` with a workflow directory holding spaces; `outputTreeId` (a
+    path-order walk with generic separators, so equal on every system); `loop-script.json`, `review.json` and `contract.json` written with LF only; `SUB0SQUAD_RUN_DIR`
+    `result.json` written by `publishResult` (atomic rename over an existing file); the `scope.json` of a `=== SCOPE ===` block with CRLF replies (`takeScope` trims `\r`).
 
 ## Done Means
 
