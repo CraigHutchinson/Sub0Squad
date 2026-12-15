@@ -1,0 +1,6 @@
+{
+  "name": "kit-designer",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/" }
+}
