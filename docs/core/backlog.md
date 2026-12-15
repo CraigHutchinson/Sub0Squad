@@ -43,6 +43,14 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
    rule on model-written tests (unmeasured with real models); retry after a gate failure and the moves ladder; reviewer critique (real gaps found, budget
    kept); visual inspection (screenshot and reading it); budget and termination records. One record per element in `docs/proving/`, real-model failures
    filed here. Browser OS reruns stay parked.
+   Watch the run's own reports as it goes (tokens in and out per job from the ledger, the gate's pass and fail counts, budget left, stop reasons) and
+   stop a run that runs away from its budget. Record for every run, as files and not from memory: metrics (tokens in, out and cached, wall time, jobs,
+   tool pass, fail and skip counts, retries and moves, budget spent against allowed, stop reason), access (endpoint, model, bridge, who authorised it,
+   session-scoped) and provenance (commit, process id and hash, kit ids and hashes, prompt census hash, exact command line, request and fixture hash, date),
+   with the ledger, verdicts and decisions kept beside the record; reuse the column definitions of `docs/proving/shootout/results/columns.md`. Write a run
+   recipe in `docs/proving/` so later runs use the codified workflow: the commands, the checks first (binary, process and kit versions, engine reachable,
+   budgets set), what makes a run valid, what to record; refuse a run whose binary or process differs from the recipe (as the shootout's CLI identity
+   check does) and mark records without provenance as not comparable.
 5. **The final consistency and structure pass** below.
 
 **Final task, after the work above (owner, 2026-12-15): a consistency and structure pass over the docs.** One Opus review, then a Sonnet agent
