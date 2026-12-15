@@ -38,6 +38,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/3d-modelling-kits.md](architecture/3d-modelling-kits.md) | 3D world, mesh, volume and character kit proposals, interchange and preview |
 | [architecture/kit-core.md](architecture/kit-core.md) | Build design for the kit core: types, gate flow, judgement and the ordered steps |
 | [architecture/iterative-workflow.md](architecture/iterative-workflow.md) | Design review of one iterative plan, spike, critique and delegate loop (next major planning session) |
+| [architecture/kit-designer.md](architecture/kit-designer.md) | Design of a kit for making kits (Kit-Kit), proof by fixtures, and `unity/project@1` as the first project |
 | [architecture/loop-core.md](architecture/loop-core.md) | Build design of the loop and acceptance core: nine steps, increment A of the iterative workflow |
 
 ## `dev/` — Build, Engine & Operations

@@ -87,7 +87,7 @@ void checkBuiltins()
     const KitCatalogue& kits = builtinKits();
     std::vector<std::string> ids;
     for (const KitManifest& kit : kits.all()) ids.push_back(kit.id.str());
-    CHECK_EQ(ids, (std::vector<std::string>{"cpp/app@1", "py/app@1", "web/app@1", "web/library@1"}));
+    CHECK_EQ(ids, (std::vector<std::string>{"cpp/app@1", "kit/designer@1", "py/app@1", "web/app@1", "web/library@1"}));
     const auto matches = kits.query({.task = "VISUALIZATION", .theme = "SVG", .target = "browser", .runner = "node-test",
                                      .text = "Inline SVG"});
     CHECK_EQ(matches.size(), std::size_t{1});
@@ -97,11 +97,15 @@ void checkBuiltins()
     CHECK(kits.query({.text = "third-party packages"}).empty());
     CHECK(kits.query({.text = "node-test xyzzy"}).empty());
     const auto tied = kits.query({.text = "node-test"});
-    CHECK_EQ(tied.size(), std::size_t{2});
-    if (tied.size() == 2) {
-        CHECK_EQ(tied[0]->id.str(), std::string{"web/app@1"});
-        CHECK_EQ(tied[1]->id.str(), std::string{"web/library@1"});
+    CHECK_EQ(tied.size(), std::size_t{3});
+    if (tied.size() == 3) {
+        CHECK_EQ(tied[0]->id.str(), std::string{"kit/designer@1"});
+        CHECK_EQ(tied[1]->id.str(), std::string{"web/app@1"});
+        CHECK_EQ(tied[2]->id.str(), std::string{"web/library@1"});
     }
+    const auto designers = kits.query({.task = "kit authoring", .runner = "node-test"});   // the kit that designs kits, found by what it produces
+    CHECK_EQ(designers.size(), std::size_t{1});
+    if (designers.size() == 1) CHECK(designers.front()->cannot.size() >= 1 && designers.front()->children.empty());
     const auto all = kits.query();
     CHECK_EQ(all.size(), ids.size());
     CHECK(kitIndexPage(all, 2).contains("Page is outside 1-1"));
