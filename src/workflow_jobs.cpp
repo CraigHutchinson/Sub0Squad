@@ -664,7 +664,7 @@ bool retryLostGate(const WorkflowRecord& wf, const WorkflowSettings& st, const N
 {
     const auto lost = std::count_if(v.gates.begin(), v.gates.end(), [&](const JobRecord* g) { return g->spec.attempt == n && gateLost(*g); });
     const auto said = verdictOf(gate);
-    const std::string fault = !said ? std::string{"gate_lost: the gate left no verdict (it was killed, or could not start)"}
+    const std::string fault = !said ? std::string{toString(FailureClass::gateLost)} + ": the gate left no verdict (it was killed, or could not start)"
                                     : std::string{said->cls ? toString(*said->cls) : "harness_defect"} + ": see the gate.txt of the attempt";
     return retryLost(wf, v.item->id, n, lost, "The gate of '" + v.item->id + "' cannot run",
                      "Attempt " + std::to_string(n) + " could not be judged twice, and it is not the worker's fault (" + fault + "). Repair the cause, then answer retry; no attempt is spent.",
