@@ -38,7 +38,7 @@ int main()
                 WorkflowSpec spec;
                 spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm";
                 spec.engines = {"e=http://127.0.0.1:9/v1,slots=4"}; spec.process = *process;
-                s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+                s.submit(spec);
                 const auto acts = advance(*s.wfs.find("w-000001"), s.jobs, s.settings, s.policy);
                 CHECK(acts.size() == 1);
                 if (!acts.empty()) {
@@ -146,7 +146,7 @@ int main()
             s.settings.offMachine.policy = OffMachinePolicy::off;
             WorkflowSpec spec;
             spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; spec.executor = "fork";
-            s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+            s.submit(spec);
             Plan p;
             p.task = "t"; p.kit = "web/app@1";
             WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");

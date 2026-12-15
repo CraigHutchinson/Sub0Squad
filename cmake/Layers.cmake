@@ -4,7 +4,7 @@
 set(SUB0SQUAD_LAYER_NAMES kernel runtime domain harnesses agents orchestration presentation)
 set(LAYER0 build_id paths frame journal job_spec job_store progress event_channel host_guard)
 set(LAYER1 shim supervisor status mock_worker)
-set(LAYER2 attempt_failure failure_class clarify stance engine engine_ladder engine_health plan design shared_page division policy predicate mends contract scenario_compare process moves loop_process node budget review termination plan_lint plan_checks ledger workflow workflow_status orchestration_layer event_log run_store run_document coverage overseer briefing recall triage edits outline canvas doc_layers throughput qa registry_files kit fixtures kit_snapshot test_report verdict gate_records)
+set(LAYER2 attempt_failure failure_class clarify stance engine engine_ladder engine_health plan design shared_page division policy predicate mends contract scenario_compare process moves loop_process node budget review termination plan_lint plan_checks ledger workflow workflow_jobs loop_engine workflow_status orchestration_layer event_log run_store run_document coverage overseer briefing recall triage edits outline canvas doc_layers throughput qa registry_files kit fixtures kit_snapshot test_report verdict gate_records)
 set(LAYER3 kit_process runner runner_node runner_ctest runner_unittest kit_gate kit_replay plan_scaffold item_checks sandbox)
 set(LAYER4 llm_agent agent_card canvas_agent fork architect reviewer planner designer optimizer replay scenario blocks worker_contract cli_backend)
 set(LAYER5 daemon daemon_impl daemon_jobs daemon_workflow daemon_governance daemon_mock_controls)

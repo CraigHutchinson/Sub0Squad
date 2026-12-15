@@ -1,0 +1,252 @@
+// The loop engine's own scenarios (docs/architecture/loop-core.md 12.3, 12.5, 12.9, 12.11): the Sim over a journal held in memory, with the reviews written
+// into a real sandbox as the review tool writes them. No model runs. Goldens: tests/data/loop-actions/<scenario>.ndjson.
+#include "workflow_sim.hpp"
+
+#include "sub0squad/review.hpp"
+
+#include <algorithm>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+/// A sandbox directory that is removed when the scenario ends.
+struct Sandbox
+{
+    fs::path dir = makeTempDir("loop-engine");
+    ~Sandbox() { removeTree(dir); }
+    void write(const std::string& node, int pass, const std::string& file, const std::string& text) const
+    {
+        const fs::path d = dir / "items" / node / ("attempt-" + std::to_string(pass));
+        fs::create_directories(d);
+        std::ofstream{d / file, std::ios::binary | std::ios::trunc} << text;
+    }
+};
+
+Finding finding(const std::string& id, const std::string& text, int value = 1)
+{
+    Finding f;
+    f.id = id; f.text = text; f.value = value; f.trace = "contract"; f.question = Question::gap; f.proposed = Disposition::now;
+    f.fingerprint = "fp-" + id;
+    return f;
+}
+
+Review reviewOfPass(const std::string& node, int pass, std::string independence, std::vector<Finding> findings, std::string artefact = "tree-1")
+{
+    Review r;
+    r.node = node; r.pass = pass; r.reviewer = "reviewer:scripted"; r.independence = std::move(independence); r.artefact = std::move(artefact);
+    r.verdict = findings.empty() ? "accept" : "revise";
+    r.findings = std::move(findings);
+    return r;
+}
+
+Sim startLoop(const Sandbox& sb, const LoopProcess& process, Plan plan)
+{
+    Sim s;
+    WorkflowSpec spec;
+    spec.task = "t";
+    spec.sandboxDir = sb.dir.string();
+    spec.loopCore = true;
+    spec.loop = process;
+    spec.maxLocalAttempts = 2;
+    s.submit(spec);
+    s.feed("workflowPlanned", wfbody::planned("w-000001", plan));
+    return s;
+}
+
+LoopProcess iterative()
+{
+    auto p = findLoopProcess("iterative", {});
+    CHECK(p.has_value());
+    return p ? *p : LoopProcess{};
+}
+
+const JobRecord* jobOf(Sim& s, const std::vector<std::string>& ids, std::string_view role)
+{
+    for (const auto& id : ids) if (const JobRecord* j = s.job(id); j && j->spec.role == role) return j;
+    return nullptr;
+}
+
+bool hasDecision(const std::vector<WorkflowAction>& acts, std::string_view action) { return std::ranges::any_of(acts, [&](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::recordDecision && a.decisionAction == action; }); }
+
+const WorkflowAction* decisionOf(const std::vector<WorkflowAction>& acts, std::string_view action)
+{
+    for (const auto& a : acts) if (a.kind == WorkflowAction::Kind::recordDecision && a.decisionAction == action) return &a;
+    return nullptr;
+}
+
+std::string reviewResult(const Review& r) { return "{\"code\":0,\"result\":{\"review\":{\"verdict\":\"" + r.verdict + "\",\"independence\":\"" + r.independence + "\",\"now\":" + std::to_string(r.findings.size()) + ",\"findings\":" + std::to_string(r.findings.size()) + "}}}"; }
+
+/// One pass of a node through its author and gate, up to the point the engine asks for the review (or decides): the actions of that step.
+std::vector<WorkflowAction> authorAndGate(Sim& s, const std::string& node, int pass, std::vector<std::string> ids = {})
+{
+    if (ids.empty()) ids = s.run(s.step());
+    const JobRecord* author = jobOf(s, ids, "agent");
+    CHECK(author && author->spec.item == node && author->spec.attempt == pass);
+    if (!author) return {};
+    s.finishJob(ids[0], JobState::succeeded);
+    ids = s.run(s.step());
+    CHECK(ids.size() == 1 && s.job(ids[0])->spec.role == "gate");
+    if (ids.empty()) return {};
+    s.finishJob(ids[0], JobState::succeeded);
+    return s.step();
+}
+
+/// The review job the actions start: it writes `review` as the tool does, finishes, and the engine's next step is returned.
+std::vector<WorkflowAction> reviewed(Sim& s, const Sandbox& sb, const std::vector<WorkflowAction>& acts, const Review& review)
+{
+    CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "review");
+    const auto ids = s.run(acts);
+    if (ids.empty()) return {};
+    sb.write(review.node, review.pass, "review.json", toJson(review));
+    s.finishJob(ids[0], JobState::succeeded, reviewResult(review));
+    return s.step();
+}
+
+Plan planOf(int complexity = 2)
+{
+    Plan p = onePlan();
+    p.items[0].complexity = complexity;
+    return p;
+}
+
+}  // namespace
+
+int main()
+{
+    const LoopProcess process = iterative();
+    {   // 12.3 (a): a pass that resolves only findings worth 1 ends the loop by rule 5, and what is left open is registered, not dropped
+        SCENARIO("loop-endless-small-findings");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "name the helper")}));
+        CHECK(decisionOf(acts, "revise") != nullptr);   // pass 1: one finding to take now
+        CHECK(acts.size() == 2 && acts[1].kind == WorkflowAction::Kind::startJob && acts[1].job.role == "agent" && acts[1].job.attempt == 2);
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f2", "rename the other helper")}, "tree-2"));   // f1 resolved (worth 1), f2 raised
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept != nullptr);
+        CHECK(accept && accept->decisionJson.find("diminishing") != std::string::npos);
+        CHECK(accept && accept->decisionJson.find("\"id\":\"f2\"") != std::string::npos);
+        s.run(acts);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].job.role == "integrator");
+    }
+    {   // 12.3 (b): new findings past the pass budget end it by rule 2: accepted with `budget-spent`, the findings registered
+        SCENARIO("loop-pass-budget-spent");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("budget.passes.leaf", "2").has_value());
+        p.stop.diminishing = false;
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "first", 3)}));
+        CHECK(hasDecision(acts, "revise"));
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f9", "new thing", 3)}, "tree-2"));
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept && accept->decisionJson.find("budget-spent") != std::string::npos);
+        CHECK(accept && accept->decisionJson.find("accepted-with-deficiencies") != std::string::npos);
+        CHECK(!hasDecision(acts, "revise") && !hasDecision(acts, "fail"));
+        s.run(acts);
+        const auto after = s.step();
+        CHECK(after.size() == 1 && after[0].job.role == "integrator");
+    }
+    {   // 12.5: a contract that changes after a dependant was accepted: the author reopens, the dependant is judged again (no pass spent), or reopens if that fails
+        for (const bool regatePasses : {true, false}) {
+            SCENARIO(regatePasses ? "loop-stale-regate-passes" : "loop-stale-regate-fails");
+            Sandbox sb;
+            Plan plan = simPlan({{"a", "A", "goal a", {"src/calc.js"}, {}, 1}, {"b", "B", "goal b", {"src/ui.js"}, {"a"}, 1}});
+            Sim s = startLoop(sb, process, plan);
+            auto acts = authorAndGate(s, "a", 1);
+            CHECK(hasDecision(acts, "accept"));   // trivial: judged by its gate, marked mechanical, no deficiency
+            s.run(acts);
+            acts = authorAndGate(s, "b", 1);
+            CHECK(hasDecision(acts, "accept"));
+            s.run(acts);
+            Plan revised = plan;
+            revised.items[0].rev = 2;
+            revised.items[0].goal = "goal a, changed";
+            s.feed("workflowContractRevised", wfbody::contractRevised("w-000001", "a", 2, "the interface changed", "architect", revised));
+            auto statuses = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
+            CHECK(statuses.size() == 2 && statuses[0].status == "pending" && statuses[1].status == "pending");
+            acts = authorAndGate(s, "a", 2);   // a works again; b waits for it
+            CHECK(hasDecision(acts, "accept"));
+            s.run(acts);
+            acts = s.step();   // b's accepted output is judged again against the new contract
+            CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "regate" && acts[0].job.item == "b" && acts[0].job.attempt == 1);
+            if (acts.empty()) continue;
+            auto ids = s.run(acts);
+            s.finishJob(ids[0], regatePasses ? JobState::succeeded : JobState::failed);
+            acts = s.step();
+            if (regatePasses) {
+                CHECK(acts.size() == 1 && acts[0].job.role == "integrator");   // b stays accepted at pass 1: no pass was spent
+                statuses = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
+                CHECK(statuses[1].status == "accepted" && statuses[1].attempts == 1);
+            } else {
+                CHECK(acts.size() == 1 && acts[0].job.role == "agent" && acts[0].job.item == "b" && acts[0].job.attempt == 2);   // it reopens at the next pass
+            }
+        }
+    }
+    {   // 12.9: no reviewer available: the node is marked by what reviewed it; a trivial node is mechanical and carries no deficiency
+        SCENARIO("loop-no-reviewer");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "mechanical", {}));
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept && accept->decisionJson.find("accepted-with-deficiencies") != std::string::npos);
+        CHECK(accept && accept->decisionJson.find("unreviewed") != std::string::npos);
+    }
+    {
+        SCENARIO("loop-fresh-context-reviewer");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {}));
+        const WorkflowAction* ok = decisionOf(acts, "accept");
+        CHECK(ok && ok->decisionJson.find("\"review\":\"fresh-context\"") != std::string::npos);   // marked fresh-context
+        CHECK(ok && ok->decisionJson.find("\"outcome\":\"accepted\"") != std::string::npos);
+    }
+    {
+        SCENARIO("loop-trivial-node");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf(1));
+        const auto acts = authorAndGate(s, "a", 1);
+        const WorkflowAction* trivial = decisionOf(acts, "accept");
+        CHECK(trivial && trivial->decisionJson.find("\"review\":\"mechanical\"") != std::string::npos);
+        CHECK(trivial && trivial->decisionJson.find("\"outcome\":\"accepted\"") != std::string::npos);
+        CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "review"; }));
+    }
+    {   // 12.11: an author job and a review job that end `lost` are run again at the same pass, nothing spent; a second loss raises the `harness` blocker
+        SCENARIO("loop-lost-author");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        auto ids = s.run(s.step());
+        s.finishJob(ids[0], JobState::lost);
+        auto acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].job.role == "agent" && acts[0].job.attempt == 1);   // the same pass again
+        CHECK(!hasDecision(acts, "retry") && !hasDecision(acts, "fail"));
+        ids = s.run(acts);
+        s.finishJob(ids[0], JobState::lost);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::raiseRequest && acts[0].request.kind == "blocker" && acts[0].request.from == "harness");
+    }
+    {
+        SCENARIO("loop-lost-review");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        CHECK(acts.size() == 1 && acts[0].job.role == "review");
+        const auto started = s.run(acts);
+        if (!started.empty()) s.finishJob(started[0], JobState::lost);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].job.role == "review" && acts[0].job.attempt == 1);
+        CHECK(!hasDecision(acts, "revise") && !hasDecision(acts, "accept"));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {}));
+        CHECK(hasDecision(acts, "accept"));
+    }
+    checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "loop-actions", "loop");
+    return finish();
+}

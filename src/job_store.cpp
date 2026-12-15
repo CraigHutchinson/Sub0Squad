@@ -117,6 +117,7 @@ void JobStore::apply(const JournalRecord& rec)
         j.id = id;
         j.spec = std::move(*spec);
         j.submittedAt = rec.ts;
+        j.submittedSeq = rec.seq;
         jobs_.push_back(std::move(j));
         return;
     }

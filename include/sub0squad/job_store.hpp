@@ -33,6 +33,7 @@ struct JobRecord
     std::int64_t shimPid = 0;          ///< 0 until started
     std::uint64_t shimStartTicks = 0;  ///< /proc starttime of the shim (pid-reuse defence)
     double submittedAt = 0, startedAt = 0, finishedAt = 0;  ///< wall-clock UTC seconds
+    std::uint64_t submittedSeq = 0;    ///< the journal sequence of its submission (in memory only, not serialised): which contract revisions the job consumed (loop-core.md B11)
     std::string exitJson;              ///< raw `exit-1` object from the shim, when known
     std::string note;                  ///< why a state was reached (e.g. "shim vanished without an exit record")
 };

@@ -253,7 +253,7 @@ int main()
         s.settings.offMachine.policy = OffMachinePolicy::off;
         WorkflowSpec spec;
         spec.task = "t"; spec.sandboxDir = sandbox.generic_string(); spec.maxLocalAttempts = 1; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"};
-        s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+        s.submit(spec);
         Plan p = Plan::fromJson(findFixture("calculator-cpp")->plan).value();
         s.feed("workflowPlanned", wfbody::planned("w-000001", p));
         bool sawSections = false, sawDecompose = false, sawFork = false;
@@ -283,7 +283,7 @@ int main()
             if (given) { spec.maxTokens = 24000; spec.maxTokensGiven = true; }
             const auto back = WorkflowSpec::fromJson(spec.toJson());
             CHECK(back && back->maxTokensGiven == given);
-            s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+            s.submit(spec);
             std::string cap = "none";
             for (const auto& a : advance(*s.wfs.find("w-000001"), s.jobs, s.settings, s.policy))
                 if (a.kind == WorkflowAction::Kind::startJob && a.job.role == "planner")
@@ -628,7 +628,7 @@ int main()
                 rungs.front().name = "small";
                 rungs.back().name = "big";
             }
-            s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+            s.submit(spec);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             std::vector<std::string> strategies, engineOfAgent;
             for (int guard = 0; guard < 40 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {

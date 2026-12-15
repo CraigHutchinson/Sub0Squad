@@ -4,10 +4,14 @@
 /// `advance()` is the level-triggered engine, a pure function from (workflow, which carries its process, its labelled jobs, settings, policy) to the next
 /// actions: it walks the STAGES of the workflow's process (process.hpp), deriving each one's state from the record, so a restarted daemon derives exactly the same next steps and needs no special recovery. No I/O happens here.
 
+#include "sub0squad/budget.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/engine_health.hpp"
 #include "sub0squad/engine_ladder.hpp"
 #include "sub0squad/job_store.hpp"
+#include "sub0squad/ledger.hpp"
+#include "sub0squad/loop_process.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
 #include "sub0squad/process.hpp"
@@ -17,6 +21,7 @@
 
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -56,6 +61,21 @@ struct WorkflowSpec
     std::optional<LadderSpec> ladder;             ///< optional configurable multi-engine ladder (`ladder-1`)
     std::string dataClass = "private";            ///< data classification governing off-machine admission ("private", "synthetic", "public")
     std::vector<std::pair<std::string, std::string>> kits{};  ///< `{id, contentHash}` of the kits snapshotted into the sandbox at submit
+    /// The loop core (docs/architecture/loop-core.md, steps 6 to 8; the only engine from step 9): the workflow runs under `loop`, the node loop as data, and `advance`
+    /// is `advanceLoop`. Written only when set, so a spec reads as before. `loop` is the process in `process-2` form (`fromProcess1` of `process` for a process-1).
+    bool loopCore = false;
+    LoopProcess loop;
+    std::string loopScript;                       ///< `loop-script-1` JSON (review.hpp) for the scripted agents, "" for none: written to `<sandbox>/loop-script.json` by the daemon
+    Envelope rootBudget;                          ///< `do --budget-tokens N --budget-cost C --budget-wall S` (0 = the process's own)
+
+    /// The process this workflow runs, whichever format it is in (`loop` under the loop core, else `process`): the questions the daemon and the command line ask of it.
+    [[nodiscard]] std::string processName() const { return loopCore ? loop.name : process.name; }
+    [[nodiscard]] int processVersion() const { return loopCore ? loop.version : process.version; }
+    [[nodiscard]] bool producesPlan() const { return loopCore ? loop.producesPlan() : process.producesPlan(); }
+    /// The parameters of the job the process runs as `name` (a stage of kind `job`, a root step), or nullptr.
+    [[nodiscard]] const JobParams* jobStep(std::string_view name) const;
+    /// Whether a job of the process accepts a brief (a planning stage that asks the owner what the request leaves open).
+    [[nodiscard]] bool asksBrief() const;
 
     /// The engine profile for a role (route, else the first engine), or nullopt when none is configured.
     [[nodiscard]] std::optional<EngineProfile> engineFor(const std::string& role) const;
@@ -96,6 +116,7 @@ struct WorkflowRecord
     std::vector<DecisionRecord> decisions;
     std::vector<RequestRecord> requests;
     std::string brief;                      ///< the `brief-1` record of a planning stage ("" until it is settled): what the workflow runs with and why
+    std::vector<ContractRevision> revisions;   ///< `workflowContractRevised` records in journal order (loop core): what a node consumed is read from them (`stalenessOf`)
     std::set<std::string> rejectedAmends;   ///< "item#attempt": a decomposition the daemon refused (invalid plan), which counts as a failed attempt
     std::vector<std::string> amendedItems;  ///< items that were replaced by a division, in order (history)
     bool cancelRequested = false;
@@ -112,6 +133,8 @@ namespace wfbody {
 [[nodiscard]] std::string briefed(const std::string& id, const std::string& task, const std::string& executor, const std::string& briefJson);
 [[nodiscard]] std::string decision(const std::string& id, const std::string& item, int attempt, const std::string& action, const std::string& tier, const std::string& decisionJson);
 [[nodiscard]] std::string planAmended(const std::string& id, const std::string& replaced, const Plan& plan);
+/// A node's contract changed (loop core): the whole new plan, as `planAmended` carries it, and which node, to which revision, why and by whom.
+[[nodiscard]] std::string contractRevised(const std::string& id, const std::string& node, int rev, const std::string& reason, const std::string& by, const Plan& plan);
 [[nodiscard]] std::string amendRejected(const std::string& id, const std::string& item, int attempt, const std::string& reason);
 [[nodiscard]] std::string requestRaised(const std::string& id, const RequestRecord& r);
 [[nodiscard]] std::string requestAnalysed(const std::string& id, const std::string& rid, const std::string& triage, const std::string& analysis);
@@ -140,16 +163,19 @@ struct WorkflowSettings
     const EngineHealthStore* engineHealth = nullptr;
     double nowSec = 0.0;
     int reservedCalls = 0;  ///< Rebuilt for each advance from this run’s submitted jobs.
+    /// The ledger records of this workflow (loop core): where tokens and cost units are read for the budgets (docs/architecture/loop-core.md B7). The daemon keeps them in
+    /// memory; `advance` reads no file for them. Empty: nothing spent.
+    std::span<const LedgerRecord> ledger{};
 };
 
 /// What the engine asks the daemon to do, in order.
 struct WorkflowAction
 {
-    enum class Kind { startJob, loadPlan, recordDecision, cancelJob, finish, amendPlan, writeDispute, sendDown, raiseRequest, setStrategy, settleBrief, answerRequest } kind = Kind::finish;
+    enum class Kind { startJob, loadPlan, recordDecision, cancelJob, finish, amendPlan, writeDispute, sendDown, raiseRequest, setStrategy, settleBrief, answerRequest, reviseContract } kind = Kind::finish;
     JobSpec job;                                       ///< startJob
     std::string jobId;                                 ///< cancelJob
-    std::string item;                                  ///< recordDecision
-    int attempt = 0;                                   ///< recordDecision
+    std::string item;                                  ///< recordDecision; reviseContract: the node whose `contract.json` of pass `attempt` the daemon validates, writes into `plan.json` and journals
+    int attempt = 0;                                   ///< recordDecision, reviseContract
     std::string decisionAction, decisionTier, decisionJson;  ///< recordDecision
     RequestRecord request;                             ///< raiseRequest (the daemon assigns the id); answerRequest: its id and the answer
     std::string fromItem;                              ///< writeDispute: the item whose failure disputes `item`'s output (attempt is that item's attempt)

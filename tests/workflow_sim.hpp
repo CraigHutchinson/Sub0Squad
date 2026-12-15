@@ -9,9 +9,30 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "sub0squad/loop_process.hpp"
 #include "sub0squad/workflow.hpp"
 
 using namespace sub0squad;
+
+/// True in the `<name>_loop` build of a workflow test program (SUB0SQUAD_TEST_LOOP_CORE=1, docs/architecture/loop-core.md 11.1): every workflow the program submits runs
+/// under the loop core, with its process converted by `fromProcess1`, and must reproduce the same golden action logs byte for byte.
+#ifdef SUB0SQUAD_TEST_LOOP_CORE
+inline constexpr bool kLoopCore = true;
+#else
+inline constexpr bool kLoopCore = false;
+#endif
+
+/// The spec as the program submits it: under the loop core, `loopCore` is on and `loop` is the (already `set`) process in loop form.
+inline WorkflowSpec& underTest(WorkflowSpec& spec)
+{
+    if (!kLoopCore) return spec;
+    if (spec.loopCore) return spec;   // a scenario of the loop engine brings its own process
+    const auto loop = fromProcess1(spec.process);
+    if (!loop) { std::fprintf(stderr, "process '%s' has no loop form: %s\n", spec.process.name.c_str(), loop.error().c_str()); CHECK(false); return spec; }
+    spec.loopCore = true;
+    spec.loop = *loop;
+    return spec;
+}
 
 // A scenario says how a failed gate ended by a number (kitGateCode's in kit_run.hpp); the job's record carries the verdict of that class.
 
@@ -59,6 +80,8 @@ struct Sim
     bool rawGates = false;   ///< a failed gate keeps exactly what the test gave: a test of the gate's own records says its verdict (or none) itself
     ClarifyPlan questions;   ///< what the planning job "wrote" (questions.json), for a process with a stage that accepts a brief
 
+    /// Submit a workflow as w-000001 (under the loop core in the `_loop` build).
+    void submit(WorkflowSpec spec) { feed("workflowSubmitted", wfbody::submitted("w-000001", underTest(spec))); }
     void feed(const char* type, const std::string& body)
     {
         JournalRecord r{++seq, 1000.0 + static_cast<double>(seq), type, body};
@@ -69,6 +92,7 @@ struct Sim
     std::vector<WorkflowAction> step()
     {
         const WorkflowRecord& wf = *wfs.find("w-000001");
+        CHECK(wf.spec.loopCore == kLoopCore);   // the `_loop` build runs every scenario under the loop core, the other build under none
         auto acts = advance(wf, jobs, settings, policy);
         std::string line = "{\"scenario\":\"" + gScenario + "\",\"pass\":" + std::to_string(gTrace[gScenario].size() + 1) + ",\"actions\":[";
         for (std::size_t i = 0; i < acts.size(); ++i) line += (i ? "," : "") + acts[i].toJson();
@@ -95,6 +119,7 @@ struct Sim
                 case WorkflowAction::Kind::loadPlan: break;
                 case WorkflowAction::Kind::writeDispute: break;
                 case WorkflowAction::Kind::setStrategy: break;
+                case WorkflowAction::Kind::reviseContract: break;   // the loop-engine program applies what a scenario scripts (test_loop_engine.cpp)
                 case WorkflowAction::Kind::settleBrief: {   // as the daemon does: ask once, or record the brief
                     const BriefStep step = nextBriefStep(*wfs.find("w-000001"), questions);
                     if (step.kind == BriefStep::Kind::ask) { RequestRecord r = step.request; r.id = "r-" + std::to_string(wfs.find("w-000001")->requests.size() + 1); feed("workflowRequestRaised", wfbody::requestRaised("w-000001", r)); }
@@ -149,7 +174,7 @@ inline Sim startSim(int maxLocal = 2, OffMachinePolicy fm = OffMachinePolicy::st
     spec.ask = ask;
     spec.process = process;
     if (llm) { spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; }
-    s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+    s.submit(spec);
     return s;
 }
 
@@ -157,6 +182,7 @@ inline Sim startSim(int maxLocal = 2, OffMachinePolicy fm = OffMachinePolicy::st
 /// engine's own (everything else). Every name has exactly one owner, so a stale log is always some program's failure.
 inline std::string goldenOwner(const std::string& scenario)
 {
+    if (scenario.starts_with("loop-")) return "loop";
     if (scenario.starts_with("mend-")) return "mends";
     if (scenario.starts_with("process-") || scenario.starts_with("stages-")) return "stages";
     return "engine";

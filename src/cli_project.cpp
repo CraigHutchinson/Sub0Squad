@@ -14,6 +14,7 @@
 #include "sub0squad/portal.hpp"
 #include "sub0squad/qa.hpp"
 #include "sub0squad/recall.hpp"
+#include "sub0squad/review.hpp"
 #include "sub0squad/replay.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/journal.hpp"
@@ -251,11 +252,24 @@ std::string resolveEngineArg(const std::string& text, const std::filesystem::pat
     return {};
 }
 
+/// Under `--loop-core 1` the run's process is in loop form: the one `--process` named (a loop process, `iterative` among them), else today's process converted.
+/// Without the switch nothing here runs and the spec is what it always was.
+std::string settleLoop(WorkflowSpec& spec)
+{
+    if (!spec.loopCore || !spec.loop.name.empty()) return {};
+    auto loop = fromProcess1(spec.process);
+    if (!loop) return "--loop-core: process '" + spec.process.name + "' has no loop form: " + loop.error();
+    spec.loop = std::move(*loop);
+    return {};
+}
+
 int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
 {
     std::vector<std::string> offMachine;   // engines whose prompts would leave this machine (GW8): refused unless --allow-off-machine
     bool allowOffMachine = false;
     for (int i = from; i < argc; ++i) if (std::string_view{argv[i]} == "--allow-off-machine") allowOffMachine = true;
+    bool loopCore = false, loopOnly = false;   // `--loop-core 1` is read first: `--process` means a loop process (iterative) only under it
+    for (int i = from; i + 1 < argc; ++i) if (std::string_view{argv[i]} == "--loop-core") loopCore = std::string_view{argv[i + 1]} == "1";
     for (int i = from; i < argc; ++i) {
         const std::string a = argv[i];
         auto val = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -300,6 +314,32 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--treatment") spec.treatment = val();
         else if (a == "--stance") spec.stance = val();
         else if (a == "--executor") spec.executor = val();
+        else if (a == "--loop-core") {
+            const std::string v = val();
+            if (v != "1" && v != "0") { std::fprintf(stderr, "--loop-core takes 1 (the loop core runs the workflow) or 0 (today's engine, the default)\n"); return 2; }
+            spec.loopCore = v == "1";
+        }
+        else if (a == "--loop-script") {
+            const std::string file = val();
+            const std::string text = slurpFile(file);
+            const auto script = text.empty() ? std::expected<LoopScript, std::string>{std::unexpected(std::string{"cannot read the file"})} : loopScriptFromJson(text);
+            if (!script) { std::fprintf(stderr, "--loop-script %s: %s\n", file.c_str(), script.error().c_str()); return 2; }
+            spec.loopScript = text;
+            loopOnly = true;
+        }
+        else if (a == "--budget-tokens" || a == "--budget-cost" || a == "--budget-wall") {
+            const std::string v = val();
+            char* end = nullptr;
+            const double n = std::strtod(v.c_str(), &end);
+            if (v.empty() || *end != '\0' || n < 0) { std::fprintf(stderr, "%s takes a number of 0 or more (0: the process's own)\n", a.c_str()); return 2; }
+            (a == "--budget-tokens" ? spec.rootBudget.tokens : a == "--budget-cost" ? spec.rootBudget.costUnits : spec.rootBudget.wallSeconds) = n;
+            loopOnly = true;
+        }
+        else if (a == "--process" && loopCore) {
+            auto p = findLoopProcess(val(), RuntimePaths::fromEnvironment().stateDir / "processes");
+            if (!p) { std::fprintf(stderr, "--process: %s\n", p.error().c_str()); return 2; }
+            spec.loop = std::move(*p);
+        }
         else if (a == "--process") {
             auto p = findProcess(val(), RuntimePaths::fromEnvironment().stateDir / "processes");
             if (!p) { std::fprintf(stderr, "--process: %s\n", p.error().c_str()); return 2; }
@@ -309,6 +349,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--allow-off-machine") {}   // read above, before the engines
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
     }
+    if (loopOnly && !spec.loopCore) { std::fprintf(stderr, "--loop-script and --budget-tokens, --budget-cost and --budget-wall are read by the loop core only: add --loop-core 1\n"); return 2; }
     if (!offMachine.empty() && !allowOffMachine) {
         std::string names;
         for (const auto& n : offMachine) names += (names.empty() ? "" : ", ") + n;
@@ -333,6 +374,7 @@ int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* rep
     // (`--blueprint`, a machinery test) or names a process of their own.
     const bool modelPlans = spec.agent == "llm" && !spec.useBlueprint && spec.process.name == "standard";
     if (modelPlans) spec.process = plannedProcess();
+    if (const std::string why = settleLoop(spec); !why.empty()) { std::fprintf(stderr, "%s\n", why.c_str()); return 2; }
     spec.task = t.blueprint.empty() || modelPlans ? "custom" : t.blueprint;
     spec.taskText = text;
     spec.triage = t.toJson();
@@ -601,6 +643,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         const bool allowMismatch = takeAllowMismatch(argc, argv);
         WorkflowSpec spec;
         if (int rc = parseWorkflowFlags(argc, argv, 1, spec)) return rc;
+        if (const std::string why = settleLoop(spec); !why.empty()) { std::fprintf(stderr, "%s\n", why.c_str()); return 2; }
         if (!spec.sandboxDir.empty() && std::filesystem::path(spec.sandboxDir).is_relative()) { std::error_code cwdErr; spec.sandboxDir = (std::filesystem::current_path(cwdErr) / spec.sandboxDir).string(); }
         auto client = ControlClient::connect(paths);
         if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }

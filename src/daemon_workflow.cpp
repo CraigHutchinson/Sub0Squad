@@ -6,6 +6,8 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/review.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 #include "sub0platform/file.hpp"
 
 namespace sub0squad {
@@ -181,6 +183,39 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             logf("workflow %s: integration of '%s' failed: sent down to '%s' (attempt %d redone)", wfId.c_str(), a.item.c_str(), pick->id.c_str(), childAttempt + 1);
             break;
         }
+        case WorkflowAction::Kind::reviseContract: {
+            // A parent's `revise` job decided a child's contract request (`contract.json`, contract-1): its changes are applied to the node with `revisedItem` (which raises the
+            // revision: a contract changes in one way only), the whole new plan is checked as a division is, written to plan.json and journalled with the reason. A refusal is
+            // recorded as a rejected amendment, which the engine reads as a declined request.
+            const WorkflowRecord* wf = wfStore.find(wfId);
+            if (!wf || !wf->plan) break;
+            const std::filesystem::path sandbox{wf->spec.sandboxDir};
+            const std::filesystem::path file = sandbox / "items" / a.item / ("attempt-" + std::to_string(a.attempt)) / "contract.json";
+            std::string reason;
+            const WorkItem* before = wf->plan->find(a.item);
+            auto change = contractChangeFromJson(sub0platform::readFileText(file));
+            if (!before) reason = "no such node: '" + a.item + "'";
+            else if (!change) reason = "contract.json: " + change.error();
+            else if (change->decision != "revised") reason = "the request was declined";
+            else if (auto revised = revisedItem(*before, change->changes)) {
+                Plan next = *wf->plan;
+                for (auto& item : next.items) if (item.id == a.item) item = *revised;
+                if (const auto bad = next.validate(); !bad) reason = bad.error();
+                else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.loopCore ? wf->spec.loop.mayNarrow : std::vector<std::string>{}); !narrower.empty()) reason = narrower;
+                else if (const auto ok = validateAgainstSnapshot(next, sandbox); !ok) reason = ok.error();
+                else {
+                    std::string by = "architect";
+                    for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.role == "revise" && j.spec.item == a.item && j.spec.attempt == a.attempt) by = actorOf(j.spec);
+                    (void)sub0platform::writeFile(sandbox / "plan.json", next.toJson());
+                    record("workflowContractRevised", wfbody::contractRevised(wfId, a.item, revised->rev, change->answer, by, next));
+                    logf("workflow %s: the contract of '%s' is revision %d (%s)", wfId.c_str(), a.item.c_str(), revised->rev, by.c_str());
+                    break;
+                }
+            } else reason = revised.error();
+            record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, reason));
+            logf("workflow %s: the revision of '%s' was refused: %s", wfId.c_str(), a.item.c_str(), reason.c_str());
+            break;
+        }
         case WorkflowAction::Kind::finish:
             record("workflowFinished", wfbody::finished(wfId, a.finalState, a.note));
             logf("workflow %s finished: %s (%s)", wfId.c_str(), toString(a.finalState), a.note.c_str());
@@ -271,6 +306,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         spec->kits = std::move(*taken);
     }
     if (!spec->mends.empty()) (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "mends.json", spec->mends + "\n");   // the gate reads the workflow's own mends from its sandbox
+    if (!spec->loopScript.empty()) (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "loop-script.json", spec->loopScript + "\n");   // the scripted agents read the loop script from their sandbox
     if (storeEnabled()) {
         // Traceability T8-rest: full engine identity, resolved defaults, and switches in `<sandbox>/store/manifest.json`.
         using namespace std::chrono;
@@ -278,7 +314,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         json::Writer mw;
         mw.beginObject().kv("schema", "run-manifest-1").kv("workflow", id).kv("build", buildId())
             .kv("createdAtMs", static_cast<std::int64_t>(nowMs)).kv("task", spec->task)
-            .kv("agent", spec->agent).kv("executor", spec->executor).kv("process", spec->process.name)
+            .kv("agent", spec->agent).kv("executor", spec->executor).kv("process", spec->processName())
             .kv("frontier", toString(authorization.policy))
             .key("switches").beginObject();
         for (const auto& [k, val] : currentSquadSwitches()) mw.kv(k, val);
@@ -313,7 +349,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     }
     // A process with a planning stage: what is known about the request, for its `plan-questions` job (the facts are data in the sandbox, so the job
     // is a pure function of a file; the project's remembered answers are among them).
-    if (std::any_of(spec->process.stages.begin(), spec->process.stages.end(), [](const Stage& s) { return s.kind == StageKind::job && s.job.accept == "brief"; })) {
+    if (spec->asksBrief()) {
         ClarifyFacts facts;
         facts.taskText = spec->taskText; facts.task = spec->task; facts.agent = spec->agent; facts.executor = spec->executor; facts.acceptDefaults = spec->defaults;
         std::ifstream had(opts.paths.projectAnswersFile());
@@ -325,9 +361,9 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     record("workflowSubmitted", wfbody::submitted(id, *spec));
     if (const auto* submitted = wfStore.find(id)) registerMockScope(*submitted);
     logf("workflow %s submitted: task '%s', sandbox %s", id.c_str(), spec->task.c_str(), spec->sandboxDir.c_str());
-    const Stage* planStage = spec->process.stage("plan");
-    const bool plannedByModel = planStage && planStage->job.tool == "llm-planner";
-    if (!plannedByModel && !isKnownTask(spec->task) && spec->process.producesPlan()) {  // the process plans, and no blueprint exists: the architect role is deferred as a file handoff
+    const JobParams* planStep = spec->jobStep("plan");
+    const bool plannedByModel = planStep && planStep->tool == "llm-planner";
+    if (!plannedByModel && !isKnownTask(spec->task) && spec->producesPlan()) {  // the process plans, and no blueprint exists: the architect role is deferred as a file handoff
         // The request is sorted, and the handoff written, over the kits of the workflow's snapshot.
         const auto snapshot = KitCatalogue::readSnapshot(kitSnapshotDir(spec->sandboxDir));
         if (!snapshot) return errorReply("cannot read the kit snapshot: " + snapshot.error());

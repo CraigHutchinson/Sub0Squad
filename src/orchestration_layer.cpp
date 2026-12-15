@@ -230,7 +230,7 @@ sub0canvas::ItemInput orchestrationRunItem(const WorkflowRecord& wf, const JobSt
     ii.item.key = wf.id;
     ii.item.kind = stateStr;
     ii.item.title = wf.id + (label.empty() ? std::string{} : ": " + label);
-    ii.item.detail = "state " + stateStr + "; process " + wf.spec.process.name + (wf.note.empty() ? std::string{} : "; " + wf.note);
+    ii.item.detail = "state " + stateStr + "; process " + wf.spec.processName() + (wf.note.empty() ? std::string{} : "; " + wf.note);
 
     json::Writer w;
     w.beginObject()
@@ -239,7 +239,7 @@ sub0canvas::ItemInput orchestrationRunItem(const WorkflowRecord& wf, const JobSt
         .kv("task", wf.spec.task)
         .kv("agent", wf.spec.agent)
         .kv("executor", wf.spec.executor)
-        .kv("process", wf.spec.process.name)
+        .kv("process", wf.spec.processName())
         .kv("sandboxDir", wf.spec.sandboxDir)
         .key("jobIds").beginArray();
     for (const auto& jid : jobIds) w.str(jid);

@@ -1,0 +1,821 @@
+#include "sub0squad/loop_engine.hpp"
+
+#include "json_util.hpp"
+
+#include "sub0squad/budget.hpp"
+#include "sub0squad/moves.hpp"
+#include "sub0squad/node.hpp"
+#include "sub0squad/predicate.hpp"
+#include "sub0squad/review.hpp"
+#include "sub0squad/termination.hpp"
+#include "sub0squad/verdict.hpp"
+#include "sub0squad/workflow_jobs.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <set>
+#include <sstream>
+
+namespace sub0squad {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// ---- the root's steps ------------------------------------------------------------------------------------------------------
+
+/// One step of the root's pass in the order it runs: the frame and shape steps, the delegate block, the integrate steps.
+struct Step
+{
+    const std::string* name = nullptr;
+    const RootStep* job = nullptr;          ///< nullptr: the delegate block
+    const std::string* when = nullptr;
+    const std::string* done = nullptr;
+};
+
+std::vector<Step> stepsOf(const LoopProcess& p)
+{
+    std::vector<Step> steps;
+    const auto add = [&](const RootStep& s) { steps.push_back({&s.name, &s, &s.when, &s.done}); };
+    for (const RootStep& s : p.root) if (s.stage != LoopStage::integrate) add(s);
+    if (p.delegate) steps.push_back({&p.delegate->name, nullptr, &p.delegate->when, &p.delegate->done});
+    for (const RootStep& s : p.root) if (s.stage == LoopStage::integrate) add(s);
+    return steps;
+}
+
+struct StepView
+{
+    Step step;
+    bool entered = false, done = false, failed = false;
+    std::string waitingOn;   ///< the first atom that keeps it from being entered, or from being done
+};
+
+struct Derived
+{
+    Snapshot snapshot;
+    std::vector<StepView> steps;
+};
+
+// ---- what a process asks of a node ------------------------------------------------------------------------------------------
+
+/// Whether the process asks for any stage beyond today's: a reviewer, acceptance statements or a reviewer other than the author, a termination rule. When it does not
+/// (today's six processes, converted) a passing gate is the whole of a node's acceptance and no record is written that the old engine does not write.
+bool asksCritique(const LoopProcess& p)
+{
+    return p.critique.reviewer != "none" || p.acceptance.statements != "off" || p.acceptance.reviewer != "none" || p.stop.converged > 0 || p.stop.oscillation > 0 || p.stop.diminishing;
+}
+
+std::string readText(const fs::path& file)
+{
+    std::ifstream in(file, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+/// The directory of one pass of a node (sandbox.hpp's `passDirectory`, which this layer may not include): `items/<node>/attempt-N/`.
+fs::path passDir(const WorkflowRecord& wf, std::string_view node, int pass)
+{
+    return fs::path{wf.spec.sandboxDir} / "items" / std::string{node} / ("attempt-" + std::to_string(pass));
+}
+
+bool hasAction(const WorkflowRecord& wf, const std::string& node, int pass, std::string_view action)
+{
+    return std::ranges::any_of(wf.decisions, [&](const DecisionRecord& d) { return d.item == node && d.attempt == pass && d.action == action; });
+}
+
+/// The latest decision of the loop's own kinds at a node's pass (a pass can hold several: `arbitrate`, then what the arbitrator decided).
+const DecisionRecord* lastLoopDecision(const WorkflowRecord& wf, const std::string& node, int pass)
+{
+    const DecisionRecord* last = nullptr;
+    for (const auto& d : wf.decisions)
+        if (d.item == node && d.attempt == pass && (d.action == "accept" || d.action == "revise" || d.action == "continue" || d.action == "arbitrate" || d.action == "decompose-by-arbitrator" || d.action == "fail")) last = &d;
+    return last;
+}
+
+// ---- nodes as the loop sees them ------------------------------------------------------------------------------------------
+
+/// A node and what only the loop reads of it: which pass counts, whether the pass is settled, whether a revision of a contract reopens or stales it.
+struct LoopNode
+{
+    NodeView view;                           ///< `accepted` is the loop's: the process's critique and the contracts included
+    int passed = 0;                          ///< the pass whose gate passed and is the node's latest (0: none)
+    const JobRecord* author = nullptr;       ///< the author job of that pass
+    bool reopen = false;                     ///< its own contract was revised since it was accepted
+    bool stale = false;                      ///< a contract it consumed was revised since it was accepted, and its accepted output has not been re-gated
+    std::uint64_t staleSeq = 0;              ///< the journal sequence of the latest such revision
+    const JobRecord* regate = nullptr;       ///< the latest `regate` job submitted since
+};
+
+/// The latest revision (by journal sequence) after `since` of a contract `node` consumed: its own, every ancestor's and its direct dependencies'.
+std::uint64_t latestRevisionAfter(const WorkflowRecord& wf, const WorkItem& item, std::uint64_t since)
+{
+    std::set<std::string> read{item.id};
+    for (const auto& a : ancestorsOf(item.id)) read.insert(a);
+    for (const auto& d : item.deps) read.insert(d);
+    std::uint64_t latest = 0;
+    for (const auto& r : wf.revisions) if (r.seq > since && read.contains(r.node)) latest = std::max(latest, r.seq);
+    return latest;
+}
+
+std::vector<LoopNode> nodesOf(const WorkflowRecord& wf, const Mine& mine, bool asks)
+{
+    std::vector<LoopNode> nodes;
+    if (!wf.plan) return nodes;
+    const bool strict = asks || !wf.revisions.empty();   // a node is accepted by its latest pass, not by any gate that ever passed
+    for (const auto& it : wf.plan->items) {
+        LoopNode n;
+        n.view = viewOf(it, mine, wf);
+        NodeView& v = n.view;
+        if (strict && workOf(it) != Work::compose) {
+            int disputedAt = 0;
+            bool restored = false;
+            for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "disputed") disputedAt = std::max(disputedAt, d.attempt);
+            for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "restored" && d.attempt > disputedAt) restored = true;
+            const int latest = v.maxAttempt;
+            const JobRecord* gate = nullptr;
+            for (const JobRecord* g : v.gates) if (g->spec.attempt == latest) gate = g;
+            const bool passed = latest > disputedAt && gate && gate->state == JobState::succeeded;
+            if (passed) {
+                n.passed = latest;
+                for (const JobRecord* a : v.attempts) if (a->spec.role == "agent" && a->spec.attempt == latest) n.author = a;
+            }
+            v.accepted = restored || (passed && (!asks || hasAction(wf, it.id, latest, "accept")));
+            if (v.accepted && passed && !restored && !wf.revisions.empty()) {
+                switch (stalenessOf(*wf.plan, wf.revisions, it.id, n.author ? n.author->submittedSeq : 0)) {
+                    case Staleness::fresh: break;
+                    case Staleness::reopen: v.accepted = false; n.reopen = true; break;
+                    case Staleness::stale: {
+                        n.staleSeq = latestRevisionAfter(wf, it, n.author ? n.author->submittedSeq : 0);
+                        for (const JobRecord* j : mine.of(it.id)) if (j->spec.role == "regate" && j->submittedSeq > n.staleSeq) n.regate = j;
+                        if (!(n.regate && n.regate->state == JobState::succeeded)) { v.accepted = false; n.stale = true; }
+                        break;
+                    }
+                }
+            }
+        }
+        nodes.push_back(std::move(n));
+    }
+    return nodes;
+}
+
+/// A node's state as the status output reads it. Under a process that asks for more than a gate, a node whose last decision is `fail` is failed whatever else was decided at its pass.
+std::string nodeState(const LoopNode& n, const WorkflowRecord& wf, bool strict)
+{
+    if (!strict || workOf(*n.view.item) == Work::compose) return stateOf(n.view, wf);
+    if (n.view.accepted) return "accepted";
+    if (n.view.active) return "running";
+    if (n.stale) return "stale";
+    const DecisionRecord* d = n.view.maxAttempt ? lastLoopDecision(wf, n.view.item->id, n.view.maxAttempt) : nullptr;
+    if (hasAction(wf, n.view.item->id, n.view.maxAttempt, "fail") || (d && d->action == "fail")) return "failed";
+    return stateOf(n.view, wf);
+}
+
+// ---- the root's step derivation -------------------------------------------------------------------------------------------
+
+/// The facts of the root as a node: what a root step's predicates may read beside the stages and jobs.
+NodeFacts rootFacts(const WorkflowRecord& wf, const std::vector<LoopNode>& nodes, const std::string& rootState, bool strict, const Snapshot& snap)
+{
+    (void)rootState;
+    NodeFacts f;
+    f.root = true;
+    f.delegates = wf.plan && !wf.plan->items.empty();
+    f.held = snap.openBlocking;
+    f.depth = 0;
+    int complexity = 1;
+    for (const LoopNode& n : nodes) {
+        if (!parentOf(n.view.item->id).empty()) continue;   // the direct children of the root
+        complexity = std::max(complexity, n.view.item->complexity);
+        const std::string state = nodeState(n, wf, strict);
+        ++f.children.total;
+        ++(state == "accepted" ? f.children.accepted : state == "running" ? f.children.running : state == "failed" ? f.children.failed : f.children.pending);
+        if (n.stale) ++f.children.stale;
+        if (blockedByRequest(wf, n.view.item->id)) ++f.children.held;
+    }
+    f.complexity = complexity;
+    return f;
+}
+
+/// The steps as derived this pass. Nothing here is stored: it is a function of the workflow record and its jobs, so a dispute that voids an accepted node re-opens
+/// the step it belongs to and closes the ones that waited for it, with no bookkeeping to repair.
+Derived derive(const WorkflowRecord& wf, const Mine& mine, const std::vector<LoopNode>& nodes, bool strict)
+{
+    const LoopProcess& process = wf.spec.loop;
+    Derived d;
+    Snapshot& snap = d.snapshot;
+    snap.planPresent = wf.plan.has_value();
+    snap.briefPresent = !wf.brief.empty();
+    snap.openBlocking = anyOpenBlocking(wf);
+    for (const LoopNode& n : nodes) {
+        const std::string state = nodeState(n, wf, strict);
+        ++(state == "accepted" ? snap.accepted : state == "running" ? snap.running : state == "failed" ? snap.failed : snap.pending);
+    }
+    snap.node = rootFacts(wf, nodes, {}, strict, snap);
+    Vocabulary vocabulary;
+    vocabulary.nodeFacts = true;
+    for (const RootStep& s : process.root) vocabulary.steps.push_back(s.job.step);
+    for (const JobRecord* j : mine.all) {
+        if (!j->spec.item.empty() || std::find(vocabulary.steps.begin(), vocabulary.steps.end(), j->spec.role) == vocabulary.steps.end()) continue;
+        Snapshot::JobFacts& f = snap.jobs[j->spec.role];   // jobs are in submission order: the last one seen is the latest
+        ++f.tries;
+        f.active = !terminalJob(j);
+        f.succeeded = j->state == JobState::succeeded;
+        f.failed = terminalJob(j) && !f.succeeded;
+    }
+    for (const Step& step : stepsOf(process)) {
+        StepView sv;
+        sv.step = step;
+        const auto entry = Predicate::parse(*step.when, vocabulary), exit = Predicate::parse(*step.done, vocabulary);   // checked when the process was loaded
+        sv.entered = entry && entry->eval(snap);
+        sv.done = sv.entered && exit && exit->eval(snap);
+        if (!sv.entered) sv.waitingOn = entry ? entry->firstFalse(snap) : entry.error();
+        else if (!sv.done) sv.waitingOn = exit ? exit->firstFalse(snap) : exit.error();
+        if (step.job) { const auto it = snap.jobs.find(step.job->job.step); sv.failed = !sv.done && it != snap.jobs.end() && it->second.failed && it->second.tries >= 1 + step.job->job.retries; }
+        else sv.failed = sv.entered && snap.failed > 0;
+        snap.stages[*step.name] = {sv.done, sv.entered && !sv.done, sv.failed};
+        vocabulary.stages.push_back(*step.name);
+        d.steps.push_back(std::move(sv));
+    }
+    return d;
+}
+
+/// What a finished workflow achieved, from its steps: the standard process reads "all items accepted; integration passed".
+std::string successNote(const LoopProcess& process, bool asks)
+{
+    std::string note;
+    for (const Step& s : stepsOf(process)) {
+        if (s.job && s.job->job.accept == "plan") continue;   // that there was a plan goes without saying
+        note += (note.empty() ? "" : "; ") + (s.job ? s.job->job.label + " passed" : std::string{asks ? "all nodes accepted" : "all items accepted"});
+    }
+    return note.empty() ? "every stage is done" : note;
+}
+
+// ---- what a decision recorded --------------------------------------------------------------------------------------------
+
+/// What an earlier decision of the loop says about its pass: the findings it took, the statements it found met and the artefact (written by `decisionJson`).
+struct PassFacts
+{
+    std::vector<std::pair<std::string, int>> raised;   ///< fingerprint and value of the `now` findings of the pass
+    int met = 0;
+    std::string artefact, rule;
+    std::vector<std::string> deficiencies;
+};
+
+PassFacts passFactsOf(const DecisionRecord& d)
+{
+    PassFacts f;
+    try {
+        json::withObject(d.json, [&](simdjson::ondemand::object& obj) {
+            for (auto field : obj) {
+                const std::string_view k = json::keyOf(field);
+                if (k == "met") f.met = static_cast<int>(field.value().get_int64());
+                else if (k == "artefact") f.artefact = json::toString(field.value());
+                else if (k == "rule") f.rule = json::toString(field.value());
+                else if (k == "deficiencies") { for (auto x : field.value().get_array()) f.deficiencies.push_back(json::toString(x.value())); }
+                else if (k == "raised") {
+                    for (auto x : field.value().get_array()) {
+                        std::string fp;
+                        int value = 1;
+                        for (auto y : x.get_object()) {
+                            const std::string_view yk = json::keyOf(y);
+                            if (yk == "fp") fp = json::toString(y.value());
+                            else if (yk == "value") value = static_cast<int>(y.value().get_int64());
+                        }
+                        f.raised.emplace_back(std::move(fp), value);
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}
+    return f;
+}
+
+/// The passes of `node` before `pass` as the termination rules read them: one record per pass that was decided, oldest first, the findings each resolved worked out
+/// from the pass before.
+std::vector<PassRecord> historyOf(const WorkflowRecord& wf, const std::string& node, int pass)
+{
+    std::vector<PassRecord> history;
+    const std::vector<std::pair<std::string, int>>* before = nullptr;
+    std::vector<PassFacts> facts;
+    for (int k = 1; k < pass; ++k) {
+        for (const auto& d : wf.decisions) {
+            if (d.item != node || d.attempt != k || (d.action != "revise" && d.action != "continue" && d.action != "arbitrate" && d.action != "accept")) continue;
+            PassFacts f = passFactsOf(d);
+            PassRecord r;
+            r.pass = k;
+            r.gatePassed = true;
+            r.statementsMet = f.met;
+            r.nowOpen = static_cast<int>(f.raised.size());
+            r.artefact = f.artefact;
+            facts.push_back(std::move(f));
+            history.push_back(std::move(r));
+            break;
+        }
+    }
+    for (std::size_t i = 0; i < history.size(); ++i) {
+        for (const auto& [fp, value] : facts[i].raised) history[i].raised.push_back(fp);
+        if (i == 0) continue;
+        before = &facts[i - 1].raised;
+        for (const auto& [fp, value] : *before) {
+            if (std::ranges::any_of(facts[i].raised, [&](const auto& x) { return x.first == fp; })) continue;
+            history[i].resolved.push_back(fp);
+            history[i].maxResolvedValue = std::max(history[i].maxResolvedValue, value);
+        }
+        history[i].nowResolved = static_cast<int>(history[i].resolved.size());
+    }
+    return history;
+}
+
+// ---- one pass of a node: critique and decide ------------------------------------------------------------------------------
+
+/// Everything the critique and decide stages of one node's pass read and write.
+struct PassCtx
+{
+    const WorkflowRecord& wf;
+    const Mine& mine;
+    WorkflowSettings& st;
+    const LoopProcess& process;
+    const NodeRules& rules;
+    const WorkflowSettings& settings;
+    std::vector<WorkflowAction>& out;
+};
+
+WorkflowAction record(const std::string& node, int pass, std::string action, std::string tier, std::string json)
+{
+    WorkflowAction a;
+    a.kind = WorkflowAction::Kind::recordDecision;
+    a.item = node; a.attempt = pass; a.decisionAction = std::move(action); a.decisionTier = std::move(tier); a.decisionJson = std::move(json);
+    return a;
+}
+
+const JobRecord* lastJob(const Mine& mine, std::string_view role, const std::string& node, int pass)
+{
+    const JobRecord* found = nullptr;
+    for (const JobRecord* j : mine.of(node)) if (j->spec.role == role && j->spec.attempt == pass) found = j;
+    return found;
+}
+
+long lostCount(const Mine& mine, std::string_view role, const std::string& node, int pass)
+{
+    return std::ranges::count_if(mine.of(node), [&](const JobRecord* j) { return j->spec.role == role && j->spec.attempt == pass && j->state == JobState::lost; });
+}
+
+/// Whether `critique.trivialWhen` holds for the node: it is then reviewed mechanically.
+bool trivialNode(const WorkflowRecord& wf, const LoopProcess& process, const WorkItem& item, int pass, const Envelope& env, const Spend& spent)
+{
+    Vocabulary vocabulary;
+    vocabulary.nodeFacts = true;
+    const auto predicate = Predicate::parse(process.critique.trivialWhen, vocabulary);   // checked when the process was loaded
+    if (!predicate) return false;
+    Snapshot snap;
+    NodeFacts& f = snap.node;
+    f.delegates = false;
+    f.depth = depthOf(item.id);
+    f.complexity = item.complexity;
+    f.contractRev = item.rev;
+    f.pass = pass;
+    for (int k = 0; k < NodeFacts::budgetKinds; ++k) f.left[k] = leftPercent(env, spent, static_cast<NodeFacts::Budget>(k));
+    f.held = blockedByRequest(wf, item.id);
+    return predicate->eval(snap);
+}
+
+void writeFindings(json::Writer& w, const char* key, const std::vector<Finding>& list)
+{
+    w.key(key).beginArray();
+    for (const auto& f : list) w.beginObject().kv("id", f.id).kv("text", f.text).kv("value", f.value).kv("cost", std::string(1, f.cost)).kv("trace", f.trace).kv("fp", f.fingerprint).endObject();
+    w.endArray();
+}
+
+/// The critique and decide stages of a leaf whose gate passed at `pass` and that no decision settles yet. Returns the node's id when it failed.
+std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
+{
+    const WorkflowRecord& wf = c.wf;
+    const LoopProcess& process = c.process;
+    const WorkItem& item = *node.view.item;
+    const std::string& id = item.id;
+    const int pass = node.passed;
+    const bool rerun = process.lostJob == "rerun";
+
+    // A decision of this pass that its follow-up has not carried out yet, or an arbitration to read.
+    if (const DecisionRecord* last = lastLoopDecision(wf, id, pass)) {
+        if (last->action == "fail") return id;
+        if (last->action == "revise" || last->action == "continue") { c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall))); return {}; }
+        if (last->action == "decompose-by-arbitrator") { c.out.push_back(start(architectJob(wf, c.st, item, pass + 1, "decompose", c.rules.wall))); return {}; }
+        if (last->action == "arbitrate") {
+            const JobRecord* job = lastJob(c.mine, "arbitrate", id, pass);
+            const PassFacts facts = passFactsOf(*last);
+            std::string question = "converged";
+            try {
+                json::withObject(last->json, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "question") question = json::toString(f.value()); });
+            } catch (const simdjson::simdjson_error&) {}
+            const auto startIt = [&] { return start(arbitrateJob(wf, c.st, id, pass, question, c.rules.wall)); };
+            if (!job) { c.out.push_back(startIt()); return {}; }
+            if (job->state == JobState::lost && rerun) {
+                if (!retryLost(wf, id, pass, lostCount(c.mine, "arbitrate", id, pass), "The arbitrator of '" + id + "' cannot run", "The arbitration of pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", startIt, c.out)) return id;
+                return {};
+            }
+            const auto said = job->state == JobState::succeeded ? arbitrationOf(*job) : std::nullopt;
+            const std::string decision = said ? said->decision : std::string{};
+            json::Writer w;
+            if (decision == "continue") {
+                w.beginObject().kv("action", "continue").kv("node", id).kv("pass", pass).kv("rule", "arbitrator").kv("question", question).key("reasons").beginArray().str("the arbitrator allows the node to go on past its pass budget (" + question + ")").endArray().endObject();
+                c.out.push_back(record(id, pass, "continue", "arbitrator", w.take()));
+                c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall)));
+            } else if (decision == "accept-with-deficiencies") {
+                std::vector<std::string> deficiencies = facts.deficiencies;
+                deficiencies.push_back(question == "oscillation" ? "oscillating" : question);
+                w.beginObject().kv("action", "accept").kv("node", id).kv("pass", pass).kv("outcome", "accepted-with-deficiencies").kv("review", "arbitrated").key("deficiencies").beginArray();
+                for (const auto& d : deficiencies) w.str(d);
+                w.endArray().kv("met", facts.met).kv("artefact", facts.artefact).key("reasons").beginArray().str("the arbitrator accepts the node with its deficiencies (" + question + ")").endArray().endObject();
+                c.out.push_back(record(id, pass, "accept", "arbitrator", w.take()));
+            } else if (decision == "divide") {
+                w.beginObject().kv("action", "decompose-by-arbitrator").kv("node", id).kv("pass", pass).key("reasons").beginArray().str("the arbitrator divides the node").endArray().endObject();
+                c.out.push_back(record(id, pass, "decompose-by-arbitrator", "arbitrator", w.take()));
+                c.out.push_back(start(architectJob(wf, c.st, item, pass + 1, "decompose", c.rules.wall)));
+            } else {
+                w.beginObject().kv("action", "fail").kv("node", id).kv("pass", pass).key("reasons").beginArray()
+                    .str(said ? "the arbitrator decided '" + decision + "', which ends the node" : "the arbitrator could not decide (" + question + ")").endArray().endObject();
+                c.out.push_back(record(id, pass, "fail", "arbitrator", w.take()));
+            }
+            if (said && said->intent) {   // a decision that settles what the owner meant: asked, with the decision as the provisional default
+                WorkflowAction rq;
+                rq.kind = WorkflowAction::Kind::raiseRequest;
+                rq.request.kind = "question"; rq.request.from = "arbitrator"; rq.request.attempt = pass; rq.request.blocking = false; rq.request.scope = {id};
+                rq.request.title = "'" + id + "': the arbitrator decided what you meant";
+                rq.request.detail = "Question '" + question + "' at pass " + std::to_string(pass) + ": the decision '" + decision + "' stands unless you say otherwise.";
+                rq.request.options = {decision, "decide differently"};
+                c.out.push_back(std::move(rq));
+            }
+            return {};
+        }
+    }
+
+    // ---- critique -------------------------------------------------------------------------------------------------------
+    const Envelope env = envelopeOf(process, *wf.plan, id, wf.spec.rootBudget);
+    const Spend spent = spendOf(id, c.settings.ledger, std::span<const JobRecord* const>{c.mine.of(id)}, pass);
+    const bool trivial = trivialNode(wf, process, item, pass, env, spent);
+    const std::string authorActor = node.author ? actorOf(node.author->spec) : std::string{};
+    std::string independence = process.critique.reviewer == "independent" && !trivial ? independenceFor(wf, c.st, process.critique.fallback, engineOf(authorActor)) : std::string{"mechanical"};
+    const JobRecord* reviewJobRecord = lastJob(c.mine, "review", id, pass);
+    Review review;
+    review.node = id; review.pass = pass; review.independence = "mechanical"; review.contractRev = item.rev;
+    int summaryNow = 0;
+    if (independence != "mechanical") {
+        if (!reviewJobRecord) {
+            auto job = reviewJob(wf, c.st, item, pass, independence, engineOf(authorActor), process.critique, c.rules.wall);
+            if (job) { c.out.push_back(start(std::move(*job))); return {}; }
+            independence = "mechanical";   // no engine can review it: the critique is the gate's, and the node says so (`unreviewed`)
+        } else if (reviewJobRecord->state == JobState::lost && rerun) {
+            const auto begin = [&] { return start(reviewJob(wf, c.st, item, pass, independence, engineOf(authorActor), process.critique, c.rules.wall)); };
+            if (!retryLost(wf, id, pass, lostCount(c.mine, "review", id, pass), "The review of '" + id + "' cannot run", "The review of pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", begin, c.out)) return id;
+            return {};
+        } else if (reviewJobRecord->state == JobState::succeeded) {
+            const auto said = reviewOf(*reviewJobRecord);
+            if (auto parsed = reviewFromJson(readText(passDir(wf, id, pass) / "review.json"))) review = std::move(*parsed);
+            else if (said) { review.verdict = said->verdict; review.independence = said->independence.empty() ? independence : said->independence; }
+            if (said) summaryNow = said->now;
+        }
+    }
+
+    // ---- findings: the review's, and the scope check's -------------------------------------------------------------------------
+    std::vector<Finding> findings = review.findings;
+    if (findings.empty() && summaryNow > 0)   // a review whose file cannot be read still said how many findings it wants taken now
+        for (int k = 1; k <= summaryNow; ++k) { Finding f; f.id = "f" + std::to_string(k); f.text = "(finding " + std::to_string(k) + " of the review: its file is unreadable)"; f.fingerprint = "unreadable-" + std::to_string(k); f.trace = "contract"; findings.push_back(std::move(f)); }
+    if (process.critique.scope != "off") {
+        const std::string latest = readText(passDir(wf, id, pass) / "scope.json");   // what the author of THIS pass said it was asked
+        if (!latest.empty()) {   // a node whose author wrote none (canvas, fork) was not asked
+            if (const auto scope = scopeFromJson(latest)) {
+                int k = 0;
+                for (const std::string& problem : scopeProblems(*scope, item)) {
+                    Finding f;
+                    f.id = "s" + std::to_string(++k); f.question = Question::gap; f.text = problem; f.trace = "contract"; f.proposed = Disposition::now;
+                    f.fingerprint = fingerprintOf(problem, "");
+                    findings.push_back(std::move(f));
+                }
+            }
+        }
+    }
+    for (auto& f : findings) if (f.fingerprint.empty()) f.fingerprint = fingerprintOf(f.text, f.anchor);
+    const MergedFindings merged = mergeFindings(findings);
+    std::vector<Finding> now, registered, declined, askParent;
+    const int tokensLeft = leftPercent(env, spent, NodeFacts::tokens);
+    bool extraTaken = false;
+    for (const Finding& f : merged.findings) {
+        const Disposition d = guardDisposition(f, tokensLeft, extraTaken, false);
+        if (d == Disposition::now) { now.push_back(f); extraTaken = extraTaken || f.trace == "extra"; }
+        else if (d == Disposition::registered) registered.push_back(f);
+        else if (d == Disposition::declined) declined.push_back(f);
+        else askParent.push_back(f);
+    }
+
+    // ---- the floor ------------------------------------------------------------------------------------------------------------
+    FloorInput in;
+    in.acceptance = process.acceptance;
+    in.statements = statementIds(item);
+    in.gatePassed = true;
+    in.trivial = trivial;
+    in.authorActor = authorActor;
+    in.review = review;
+    if (const auto verdict = in.statements.empty() ? std::expected<Verdict, std::string>{std::unexpected(std::string{})} : verdictFromJson(readText(passDir(wf, id, pass) / "verdict.json"))) {   // only a node with statements has evidence to read
+        for (const auto& s : verdict->statements) if (!s.tests.empty()) in.coveredByTests.push_back(s.id);
+        in.passingTests = verdict->passing;
+    }
+    for (const JobRecord* j : c.mine.of(id))
+        if (j->spec.attempt == pass && (j->spec.role == "gate" || j->spec.role == "regate")) in.harnessArtefacts.push_back(j->id);
+    for (const auto& r : wf.requests) {
+        const bool inScope = r.scope.empty() || std::ranges::find(r.scope, id) != r.scope.end();
+        if (r.status == "open" && inScope && !r.blocking) in.openNonBlocking = true;
+    }
+    in.nowOpen = static_cast<int>(now.size());
+    Floor floor = floorOf(in);
+
+    // ---- decide ---------------------------------------------------------------------------------------------------------------
+    std::vector<PassRecord> history = historyOf(wf, id, pass);
+    PassRecord current;
+    current.pass = pass;
+    current.gatePassed = true;
+    current.nowOpen = in.nowOpen;
+    current.artefact = review.artefact;
+    for (const auto& s : floor.statements) current.statementsMet += s.met ? 1 : 0;
+    for (const auto& f : now) current.raised.push_back(f.fingerprint);
+    if (!history.empty()) {
+        const PassRecord& before = history.back();
+        for (const auto& d : wf.decisions) {   // the findings the pass before took, with their values: what this pass resolved is those it no longer raises
+            if (d.item != id || d.attempt != before.pass || (d.action != "revise" && d.action != "continue" && d.action != "arbitrate" && d.action != "accept")) continue;
+            for (const auto& [fp, value] : passFactsOf(d).raised) {
+                if (std::ranges::find(current.raised, fp) != current.raised.end()) continue;
+                current.resolved.push_back(fp);
+                current.maxResolvedValue = std::max(current.maxResolvedValue, value);
+            }
+            break;
+        }
+        current.nowResolved = static_cast<int>(current.resolved.size());
+    }
+    history.push_back(current);
+    bool continueUsed = false, ceilingGranted = false;
+    for (const auto& d : wf.decisions)
+        if (d.item == id && d.action == "continue") (passFactsOf(d).rule == "arbitrator" ? ceilingGranted : continueUsed) = true;
+    StopInput si;
+    si.history = history;
+    si.stop = process.stop;
+    si.envelope = env;
+    si.spent = spent;
+    si.held = blockedByRequest(wf, id);
+    si.floorMet = floor.met;
+    si.continueUsed = continueUsed;
+    si.ceilingGranted = ceilingGranted;
+    const StopVerdict verdict = stopRule(si);
+    if (verdict.kind == StopKind::held) return {};
+    if (verdict.kind == StopKind::budget) { in.budgetSpent = true; floor = floorOf(in); }
+    const StopAction action = actionOf(verdict, process.decide.arbitrator);
+
+    const auto raised = [&](json::Writer& w) {
+        w.key("raised").beginArray();
+        for (const auto& f : now) w.beginObject().kv("fp", f.fingerprint).kv("value", f.value).endObject();
+        w.endArray();
+    };
+    const auto spendOut = [&](json::Writer& w) {
+        w.key("spend").beginObject().kv("passes", spent.passes).kv("tokens", spent.tokens).kv("costUnits", spent.costUnits).kv("wallSeconds", spent.wallSeconds).endObject();
+    };
+    const auto reasons = [&](json::Writer& w, const std::vector<std::string>& extra) {
+        w.key("reasons").beginArray();
+        for (const auto& r : verdict.reasons) w.str(r);
+        for (const auto& r : extra) w.str(r);
+        w.endArray();
+    };
+    const auto base = [&](json::Writer& w, const char* what) {
+        w.beginObject().kv("action", what).kv("node", id).kv("pass", pass).kv("review", review.independence);
+    };
+    const auto findingsOut = [&](json::Writer& w, const std::vector<Finding>& moved) {
+        w.key("findings").beginObject().kv("now", static_cast<int>(now.size())).kv("duplicates", merged.duplicates);
+        writeFindings(w, "registered", registered);
+        writeFindings(w, "moved", moved);
+        w.key("declined").beginArray();
+        for (const auto& f : declined) w.beginObject().kv("id", f.id).kv("reason", "declined by the reviewer").endObject();
+        w.endArray();
+        writeFindings(w, "askParent", askParent);
+        w.endObject();
+    };
+
+    const bool accept = action == StopAction::accept || action == StopAction::acceptWithDeficiency || (action == StopAction::proceed && !verdict.continued && now.empty());
+    if (accept) {
+        std::vector<std::string> deficiencies = floor.deficiencies;
+        if (action == StopAction::acceptWithDeficiency) deficiencies.emplace_back(deficiencyOf(verdict.kind));
+        const std::vector<Finding> moved = verdict.kind != StopKind::none && verdict.kind != StopKind::done ? now : std::vector<Finding>{};   // the findings the budget leaves open are registered, none is dropped
+        json::Writer w;
+        base(w, "accept");
+        w.kv("outcome", deficiencies.empty() ? "accepted" : "accepted-with-deficiencies").key("deficiencies").beginArray();
+        for (const auto& d : deficiencies) w.str(d);
+        w.endArray().key("marks").beginArray();
+        for (const auto& m : floor.marks) w.str(m);
+        w.endArray().key("statements").beginArray();
+        for (const auto& s : floor.statements) w.beginObject().kv("id", s.id).kvBool("met", s.met).kv("by", s.by).kv("evidence", s.evidence).endObject();
+        w.endArray().kv("met", current.statementsMet).kv("artefact", review.artefact);
+        raised(w);
+        findingsOut(w, moved);
+        spendOut(w);
+        w.kv("stop", verdict.kind == StopKind::none ? std::string{"floor"} : std::string{toString(verdict.kind)});
+        reasons(w, verdict.kind == StopKind::none ? std::vector<std::string>{"nothing is left to take now"} : std::vector<std::string>{});
+        w.endObject();
+        c.out.push_back(record(id, pass, "accept", review.independence, w.take()));
+        return {};
+    }
+    if (action == StopAction::arbitrate) {
+        const std::string question{toString(verdict.kind)};
+        json::Writer w;
+        base(w, "arbitrate");
+        w.kv("question", question).kv("met", current.statementsMet).kv("artefact", review.artefact);
+        raised(w);
+        w.key("deficiencies").beginArray();
+        for (const auto& d : floor.deficiencies) w.str(d);
+        w.endArray();
+        reasons(w, {});
+        w.endObject();
+        c.out.push_back(record(id, pass, "arbitrate", "arbitrator", w.take()));
+        c.out.push_back(start(arbitrateJob(wf, c.st, id, pass, question, c.rules.wall)));
+        return {};
+    }
+    // proceed: the next pass takes the findings that are `now` (the review's `continue` of rule 5 is granted once)
+    json::Writer w;
+    base(w, verdict.continued ? "continue" : "revise");
+    w.kv("rule", verdict.continued ? "diminishing" : "findings").key("take").beginArray();
+    for (const auto& f : now) w.str(f.id);
+    w.endArray().kv("met", current.statementsMet).kv("artefact", review.artefact);
+    raised(w);
+    findingsOut(w, {});
+    reasons(w, {});
+    w.endObject();
+    c.out.push_back(record(id, pass, verdict.continued ? "continue" : "revise", "local", w.take()));
+    c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall)));
+    return {};
+}
+
+/// The delegate block: every node of the plan, in plan order (a division puts a node's parts right after it, so this is the tree depth first), each under its work: a
+/// coordinator ascends, anything else is a leaf. Returns true when `advanceLoop` must return what is in `out` now.
+bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActive)
+{
+    const WorkflowRecord& wf = c.wf;
+    std::vector<NodeView> views;
+    views.reserve(nodes.size());
+    for (const LoopNode& n : nodes) views.push_back(n.view);
+    const MovePolicy policy{c.process.decide.moves};
+    const NodeCtx nc{wf, c.st, c.rules, policy, views};
+    if (advanceLimitations(nc, anyActive, c.out)) return true;
+    const bool asks = asksCritique(c.process);
+    std::string failedNode;
+    const auto isAccepted = [&](const std::string& id) { for (const auto& v : views) if (v.item->id == id) return v.accepted; return false; };
+    for (const LoopNode& n : nodes) {
+        const NodeView& v = n.view;
+        if (v.accepted || v.active) continue;
+        if (!std::all_of(v.item->deps.begin(), v.item->deps.end(), isAccepted)) continue;
+        if (blockedByRequest(wf, v.item->id)) continue;  // waiting for the owner or the architect: nothing new starts for this node
+        if (workOf(*v.item) == Work::compose) { advanceBranch(nc, v, c.out, failedNode); continue; }
+        const std::string tier = v.latestTier.empty() ? std::string{"local"} : v.latestTier;
+        if (n.reopen) {   // its own contract changed after it was accepted: it works again, and the revision is its feedback
+            c.out.push_back(start(agentJob(wf, c.st, *v.item, n.passed + 1, "local", c.rules.author, c.rules.wall)));
+        } else if (n.stale) {   // a contract it consumed changed: its accepted output is judged again, and it reopens only if that fails
+            const long lost = n.regate && n.regate->state == JobState::lost ? lostCount(c.mine, "regate", v.item->id, n.passed) : 0;
+            const auto regate = [&] { return start(gateJob(wf, c.st, *v.item, n.passed, tier, c.rules.wall.gate, "regate")); };
+            if (!n.regate) c.out.push_back(regate());
+            else if (lost > 0) { if (!retryLost(wf, v.item->id, n.passed, lost, "The re-gate of '" + v.item->id + "' cannot run", "The accepted output of '" + v.item->id + "' could not be judged again twice. Repair the cause, then answer retry; nothing is spent.", regate, c.out)) failedNode = v.item->id; }
+            else c.out.push_back(start(agentJob(wf, c.st, *v.item, n.passed + 1, "local", c.rules.author, c.rules.wall)));   // the re-gate failed: the node reopens at the next pass
+        } else if (asks && n.passed) {
+            if (const std::string failed = critiqueAndDecide(c, n); !failed.empty()) failedNode = failed;
+        } else if (c.process.lostJob == "rerun" && v.latest && v.latest->state == JobState::lost && v.latest->spec.role == "agent" && !hasAction(wf, v.item->id, v.maxAttempt, "fail")) {
+            const int attempt = v.maxAttempt;
+            const long lost = lostCount(c.mine, "agent", v.item->id, attempt);
+            const auto again = [&] { return start(agentJob(wf, c.st, *v.item, attempt, v.latest->spec.tier, c.rules.author, c.rules.wall)); };
+            if (!retryLost(wf, v.item->id, attempt, lost, "The author of '" + v.item->id + "' cannot run", "Pass " + std::to_string(attempt) + " was lost twice. Repair the cause, then answer retry; no attempt is spent.", again, c.out)) failedNode = v.item->id;
+        } else advanceLeaf(nc, v, c.out, failedNode);
+    }
+    return closeFailed(wf, failedNode, anyActive, c.out);
+}
+
+/// "; accepted with deficiencies: game (unevidenced:a4), ..." from the accept decisions (the latest of each node), or nothing.
+std::string deficiencyNote(const WorkflowRecord& wf)
+{
+    std::vector<std::pair<std::string, std::vector<std::string>>> latest;
+    for (const auto& d : wf.decisions) {
+        if (d.action != "accept") continue;
+        PassFacts f = passFactsOf(d);
+        const auto at = std::ranges::find_if(latest, [&](const auto& x) { return x.first == d.item; });
+        if (at == latest.end()) latest.emplace_back(d.item, std::move(f.deficiencies));
+        else at->second = std::move(f.deficiencies);
+    }
+    std::string note;
+    for (const auto& [node, list] : latest) {
+        if (list.empty()) continue;
+        std::string joined;
+        for (const auto& x : list) joined += (joined.empty() ? "" : ", ") + x;
+        note += (note.empty() ? "" : ", ") + node + " (" + joined + ")";
+    }
+    return note.empty() ? note : "; accepted with deficiencies: " + note;
+}
+
+}  // namespace
+
+std::vector<WorkflowAction> advanceLoop(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings& settings)
+{
+    const LoopProcess& process = wf.spec.loop;
+    WorkflowSettings st = settings;
+    st.offMachine = settings.offMachine.forWorkflow(wf.id);
+    st.reservedCalls = 0;
+    std::vector<WorkflowAction> out;
+    if (wf.state != WorkflowState::running) return out;
+    const Mine mine = jobsOf(wf, store);
+    bool anyActive = false;
+    for (const JobRecord* j : mine.all) {
+        if (!terminalJob(j)) anyActive = true;
+        if (j->spec.reservesOffMachineCall) ++st.reservedCalls;
+    }
+
+    if (wf.cancelRequested) {
+        for (const JobRecord* j : mine.all) if (!terminalJob(j) && j->state != JobState::cancelling) {
+            WorkflowAction a; a.kind = WorkflowAction::Kind::cancelJob; a.jobId = j->id; out.push_back(std::move(a));
+        }
+        if (!anyActive) out.push_back(finish(WorkflowState::cancelled, "cancelled by request"));
+        return out;
+    }
+
+    const bool asks = asksCritique(process);
+    const bool strict = asks || !wf.revisions.empty();
+    const NodeRules rules = rulesOf(process);
+    const std::vector<LoopNode> nodes = nodesOf(wf, mine, asks);
+    const Derived derived = derive(wf, mine, nodes, strict);
+    const PassCtx ctx{wf, mine, st, process, rules, settings, out};
+    bool allDone = true;
+    for (const StepView& sv : derived.steps) {
+        allDone = allDone && sv.done;
+        if (!sv.entered) continue;
+        if (sv.step.job) { if (!sv.done && advanceJobStep(wf, mine, st, *sv.step.name, sv.step.job->job, derived.snapshot, out)) return out; }
+        else if (wf.plan && delegate(ctx, nodes, anyActive)) return out;
+    }
+    if (allDone) {
+        std::string note = successNote(process, asks), unanswered;
+        if (asks) note += deficiencyNote(wf);
+        for (const auto& r : wf.requests)
+            if (r.kind == "question" && r.status == "open") unanswered += (unanswered.empty() ? "" : ", ") + r.id + " from '" + r.from + "'";
+        if (!unanswered.empty()) note += "; NOT a clean pass, unanswered requests: " + unanswered;   // what was asked and never answered is never lost
+        out.push_back(finish(WorkflowState::succeeded, note));
+    }
+    return out;
+}
+
+std::vector<StageStatus> loopStageStatuses(const WorkflowRecord& wf, const JobStore& store)
+{
+    const Mine mine = jobsOf(wf, store);
+    const bool asks = asksCritique(wf.spec.loop);
+    const std::vector<LoopNode> nodes = nodesOf(wf, mine, asks);
+    std::vector<StageStatus> r;
+    for (const StepView& sv : derive(wf, mine, nodes, asks || !wf.revisions.empty()).steps)
+        r.push_back({*sv.step.name, sv.step.job ? "job" : "items", sv.done ? "done" : sv.failed ? "failed" : sv.entered ? "active" : "waiting", sv.waitingOn});
+    return r;
+}
+
+std::vector<ItemStatus> loopItemStatuses(const WorkflowRecord& wf, const JobStore& store)
+{
+    std::vector<ItemStatus> r;
+    if (!wf.plan) return r;
+    const Mine mine = jobsOf(wf, store);
+    const bool asks = asksCritique(wf.spec.loop);
+    const bool strict = asks || !wf.revisions.empty();
+    for (const LoopNode& n : nodesOf(wf, mine, asks)) {
+        const NodeView& v = n.view;
+        ItemStatus s;
+        s.id = v.item->id; s.title = v.item->title; s.attempts = v.maxAttempt; s.tier = v.latestTier;
+        if (workOf(*v.item) == Work::compose) { for (const JobRecord* x : v.gates) s.attempts = std::max<int>(s.attempts, static_cast<int>(x->spec.attempt)); s.tier = v.gates.empty() ? "" : "local"; }
+        const std::string state = nodeState(n, wf, strict);
+        s.status = state == "stale" ? "pending" : state;   // today's four states; `stale` is the loop's own (nodeStatuses)
+        r.push_back(std::move(s));
+    }
+    return r;
+}
+
+std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings&)
+{
+    std::vector<NodeStatus> r;
+    if (!wf.plan) return r;
+    const Mine mine = jobsOf(wf, store);
+    const bool asks = asksCritique(wf.spec.loop);
+    const bool strict = asks || !wf.revisions.empty();
+    for (const LoopNode& n : nodesOf(wf, mine, asks)) {
+        const NodeView& v = n.view;
+        NodeStatus s;
+        s.id = v.item->id; s.parent = parentOf(s.id); s.work = std::string{toString(workOf(*v.item))}; s.state = nodeState(n, wf, strict);
+        s.stale = n.stale;
+        s.pass = v.maxAttempt; s.contractRev = v.item->rev;
+        s.passBudget = envelopeOf(wf.spec.loop, *wf.plan, s.id, wf.spec.rootBudget).passes;
+        for (const auto& d : wf.decisions)
+            if (d.item == s.id && d.action == "accept") {
+                const PassFacts f = passFactsOf(d);
+                s.deficiencies = f.deficiencies;
+                s.outcome = f.deficiencies.empty() ? "accepted" : "accepted-with-deficiencies";
+            }
+        if (s.state == "failed") s.outcome = "failed";
+        s.stage = s.state == "accepted" || s.state == "failed" ? "done" : v.maxAttempt == 0 ? "shape" : n.passed ? "decide" : "shape";
+        r.push_back(std::move(s));
+    }
+    return r;
+}
+
+}  // namespace sub0squad

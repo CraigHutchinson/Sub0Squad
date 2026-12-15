@@ -963,6 +963,27 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `project submit`. Tests: `<name>_loop` variants of the three workflow programs (11.1); `test_loop_engine` (new, workflow, full) with
    scenarios 12.3 (a and b), 12.5, 12.9 and 12.11 and their goldens; measure F1 and write it in the commit message. Done means: every
    golden equal under the loop core; full tier green.
+   *Built (2026-12-15), with these corrections to the design above.* (1) **One set of per-node steps, two ways to find the nodes.** The old engine's
+   `advanceItems` was split in `workflow_jobs.cpp` into `advanceLimitations`, `advanceBranch`, `advanceLeaf` and `closeFailed`, which both engines
+   call; they read a `NodeRules` (author, wall times, allowed moves, depth and pass limits) that `rulesOf(LeafParams, AscentParams)` fills for the old
+   engine and `rulesOf(LoopProcess)` for the loop engine, instead of the old engine being handed `fromProcess1(wf.spec.process)`. Parity is therefore
+   structural: the `_loop` variants pass byte for byte because the same code builds the jobs. `loop_engine.cpp` holds only what is new: the step walk, the
+   delegate block over the plan in plan order, and the critique and decide stages. (2) **The review and the evidence are read from the pass directory**
+   (`review.json`, `scope.json`, `verdict.json`), as `attemptFailureClass` already reads `gate.txt`; the job's result summary is the fallback for a review
+   whose file is gone. `loop_engine.cpp` is layer 2 and cannot include `sandbox.hpp`, so it builds `items/<node>/attempt-N/` itself. (3) **Acceptance is
+   strict only where the process asks for more than a gate** (a reviewer, statements, a reviewer other than the author, or a termination rule), or once a
+   contract was revised: a node is then accepted by its latest pass and, where asked, by an `accept` decision at that pass. The six converted processes
+   ask for none of it, so they keep today's meaning and write no record the old engine does not. (4) **`decisionFor` stays as it is** (first match); the
+   loop engine looks decisions up by action. (5) `reviewJob` takes the author's engine and `independenceFor` picks the first way of the process's
+   fallback list that exists; `retryLost` is the one lost-job rule (a first loss runs again, a second raises the `harness` blocker) for gates, authors,
+   reviews, arbitrations and re-gates. (6) The `loopScript` is kept as raw `loop-script-1` JSON, validated at submit, and the daemon writes it to
+   `<sandbox>/loop-script.json`. (7) `--process NAME` under `--loop-core 1` names a loop process (`iterative`); the three budget flags and
+   `--loop-script` are refused without `--loop-core 1`.
+   *Not built in this step, for step 7 and 8:* conflicting reviews of a panel (12.1), the `revise` job and `askParent` flow that emits `reviseContract` (the
+   action, the daemon's execution and the staleness it causes are built and tested; the engine only reacts to a revision, it does not yet ask for one),
+   the budget estimate check (12.12), `handUp` records for branches and the root, and the per-workflow ledger (`WorkflowSettings::ledger` is empty, so
+   token and cost spend read 0 and only passes and wall time count until step 7). `nodeStatuses` is built but no status output prints it yet.
+   *F1, measured on this host (one pass of `advance` over 200 nodes and 2,000 jobs):* see the commit message of this step.
 7. **Daemon, status, budgets from the ledger, resume, end-to-end parity.**
    Files: `daemon_impl.hpp`, `daemon_jobs.cpp` (the per-workflow ledger cache of 5.9 with the start-up gap fill); `daemon_workflow.cpp`
    passes it in `WorkflowSettings`; `workflow_status.cpp`, `status.cpp`, `cli_project.cpp` (`project status` lists nodes with pass,
