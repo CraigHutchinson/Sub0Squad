@@ -36,6 +36,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/kits-and-parts.md](architecture/kits-and-parts.md) | Review of kits and parts, with work packages K0 to K11 |
 | [architecture/kit-core.md](architecture/kit-core.md) | Build design for the kit core: types, gate flow, judgement and the ordered steps |
 | [architecture/iterative-workflow.md](architecture/iterative-workflow.md) | Design review of one iterative plan, spike, critique and delegate loop (next major planning session) |
+| [architecture/loop-core.md](architecture/loop-core.md) | Build design of the loop and acceptance core: nine steps, increment A of the iterative workflow |
 
 ## `dev/` — Build, Engine & Operations
 

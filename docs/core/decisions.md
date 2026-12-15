@@ -22,7 +22,18 @@ Active technical decisions that constrain the codebase. Historical prototypes an
 16. **Tester rule `share-70`, provisional (2026-12-15):** at least 7 in 10 tests must fail against the stub. The rule is each kit's
     `judge.testerRule` (`share-70`, `justified`, `one-fails`), recorded in every verdict. Chosen by replay: all three tied
     ([record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)). Tests-first itself is in question
-    ([iterative workflow](../sessions/iterative-workflow.md)).
+    ([iterative workflow](../sessions/iterative-workflow.md)). Replaced by the test-intent rule of decision 17 at
+    [loop core](../architecture/loop-core.md) step 9.
+17. **One iterative loop, provisional (2026-12-15):** the eight decisions of the
+    [workflow design](../architecture/iterative-workflow.md#15-decisions-for-the-owner), taken with their recommended answers and
+    built as increment A ([build design](../architecture/loop-core.md)): (1) an acceptance floor of contract statements, harness evidence
+    and a non-author reviewer, as process settings (`iterative` asks for it; trivial leaves are reviewed mechanically); (2) the agent
+    proposes stop, the harness enforces budget, convergence, oscillation and diminishing returns, defaults set by measurement;
+    (3) an integrate-and-hand-up stage, so a child's contract can be revised from below; (4) `process-2`, a bounded node loop, replaces
+    `process-1`, the `items` stage, personas, the fixed ladder order and `AscentParams`; (5) a test-intent rule (new, preserve, fix,
+    guard against a baseline) replaces fail-on-stub; (6) a fresh context of the same engine counts as review but is marked, and
+    `unreviewed` is a deficiency; (7) one `ideas` register per project, built in increment B (increment A records ideas in decisions);
+    (8) built after the kit core and before U4 to U7, replacing the backlog items its section 12 lists.
 
 ## Working-Title Rename Checklist
 

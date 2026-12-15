@@ -4,6 +4,15 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 
 ## Now (Immediate Blockers & Active Milestone)
 
+0. **Loop and acceptance core (increment A of the [iterative workflow](../architecture/iterative-workflow.md); owner, 2026-12-15):**
+   one node loop at every depth (`process-2`), contracts with revisions, roles author, reviewer and arbitrator, the acceptance floor,
+   the test-intent rule, budgets from the ledger, termination rules, stale marking, resume at stage grain; nine steps in the
+   [build design](../architecture/loop-core.md). It replaces or absorbs: U4 (one cycle for all disciplines), U7's stale marking and
+   GW28 (layered iterative planning) of [unified-workflow.md](../sessions/unified-workflow.md); D3 (card review), D5 (test push-back)
+   and D6 (rounds after green) of [design-first.md](../sessions/design-first.md); the interim tester rule
+   ([decision 16](decisions.md#active-adrs)); canvas-reasoning items 4 (isolated second attempt, issue #2) and 6 (progress-gated turns)
+   of [canvas-reasoning-workflow.md](../sessions/canvas-reasoning-workflow.md). Then increment B (critique as data, lenses, the `ideas`
+   register, node views) and C (measured adoption).
 1. **Backbone remainder:**
    - Backbone adoption remainder (job journal onto Sub0Fabric log, GW22 planner push-back: harness gaps are declared and held in the inbox; still open: re-planning from the owner's answer; real-model S0–S4/T0 runs; Front Door F1–F5 / SQ0–SQ7 landed): [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md).
 2. **Many writers on one file (open follow-ons):** real-model T0 regression cases for R1/M1 and D3–D6 (`K0`–`K4`, `R1`, `L2-rest`, `M1` `three-leaves-one-page` fixture, daemon `run_document`, and `shared_page` refactor landed): [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).
@@ -12,10 +21,10 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 
 ## Next (Unified Workflow, CLI Tooling & Design-First)
 
-- **Unified workflow phases U0–U8:** one cycle for all disciplines, plan as canvas docs, kept work & arbitrator, generic sizing/parallelism ceiling, telemetry, micro-delegation: [../sessions/unified-workflow.md](../sessions/unified-workflow.md).
-  - Open groundwork: GW5 (pack-class & invisible-module fixtures), GW6a (`run salvage`), GW6b (`plan consolidate`), GW7b (turns/calls in compact status), GW9 (neutral telemetry snapshot & client floor), GW11 (Sub0Canvas CG1/CG3), GW12 (L2/L3 + faulted daemon runs), GW13 (infra retry-then-pause), GW14 (parked behind GW21), GW15 (viewer migration), GW16 (`run coverage` real-run baseline), GW18 (`READ` in forked sections), GW22 (planner push-back behind switch), GW24 (parked page outline-then-delegate), GW25/GW26 (contradicting suites, concern routing, remaining status gaps), GW28 (layered iterative planning), GW29 (test-on-standin precheck).
+- **Unified workflow phases U0–U8:** plan as canvas docs, kept work, generic sizing/parallelism ceiling, telemetry, micro-delegation: [../sessions/unified-workflow.md](../sessions/unified-workflow.md). U4 (one cycle) and U7's stale marking are absorbed by the loop core (Now, item 0).
+  - Open groundwork: GW5 (pack-class & invisible-module fixtures), GW6a (`run salvage`), GW6b (`plan consolidate`), GW7b (turns/calls in compact status), GW9 (neutral telemetry snapshot & client floor), GW11 (Sub0Canvas CG1/CG3), GW12 (L2/L3 + faulted daemon runs), GW13 (infra retry-then-pause), GW14 (parked behind GW21), GW15 (viewer migration), GW16 (`run coverage` real-run baseline), GW18 (`READ` in forked sections), GW22 (planner push-back behind switch), GW24 (parked page outline-then-delegate), GW25/GW26 (contradicting suites, concern routing, remaining status gaps), GW29 (test-on-standin precheck).
 - **Agent tooling on the command line (owner, 2026-12-02):** `sub0squad metrics`, `--json` on `project wait`, a workflow resume verb, agents raising inbox requests, and `project watch` reading a canvas subscription (Sub0Canvas backlog #23). *(Note: `preflight` and `process mends` are built.)*
-- **Design-first & fidelity past green:** build S1 (scoping), A1-rest, P1 (prompt lineage), D3 (card review), D4 (expert charter + H2–H6), D5 (test push-back), D6 (rounds after green), rating kit, contradicting-suites check (`designed` built-in process landed): [../sessions/design-first.md](../sessions/design-first.md).
+- **Design-first & fidelity past green:** build S1 (scoping), A1-rest, P1 (prompt lineage), D4 (expert charter + H2–H6), rating kit, contradicting-suites check (`designed` built-in process landed; D3, D5 and D6 are absorbed by the loop core): [../sessions/design-first.md](../sessions/design-first.md).
 - **Built-page gates:** web workspaces now ship a real-browser helper (`tests/helpers/browser.mjs`: installed Chrome over its DevTools protocol, no dependencies), so worker tests can check layout, WebGL/WebGPU, motion, sound and input. Still open: gates that drive the delivered page against the request (close and reopen windows, tie the page to tested modules), comparing screenshots, judging play, Firefox and Safari (WebDriver BiDi), and running the browser inside an OS sandbox.
 - **Dynamic context by default (owner, 2026-11-16):** soft target `squadCtx` vs unified KV (`llama_n_ctx_seq`, `--kv-unified-per-slot N`), compact/split on `finish_reason: "length"`.
 - **Slot model (L2/L3 statement/expression grain):** [../sessions/slot-model.md](../sessions/slot-model.md).
@@ -55,8 +64,6 @@ of its own receives from the default fixture; move that text to the fixture so t
 - The same for terminal screens and native windows, through their kits.
 - Review and testing through capture and control: scripted control of a running app, and a dry run that exercises it before anything is judged.
 
-**One iterative workflow at every level (owner, 2026-12-14; next major planning session):** plan, critique and delegate at every depth, with tests arising from the work instead of gating it from the start, and a review that asks what is missing or could be richer: [brief](../sessions/iterative-workflow.md). The kit core's tester rule is only an interim.
-
 **Per-test limit on Node 22 (2026-12-15):** Node 22 and older limit whole test files, so the web runner asks for no limit there and the run's deadline is the only one.
 
 **Test hygiene (2026-12-15):** `test_idle` failed once in a full run (daemon CPU over its one-tick limit) and passed three times alone and in the next full run. Tests also leave their directories under the build tree's `test-tmp`, gigabytes over a long session.
@@ -68,7 +75,7 @@ of its own receives from the default fixture; move that text to the fixture so t
 ## Experiments & Measurement Queue
 
 - **Core queue E1–E10:** [../proving/experiments.md](../proving/experiments.md#5-experiment-queue-e1e10) (E1 specialist stance & planner wording A/B, E2 KV window plan, E3 plan-lint in repair, E4/E5 plan format, E6 slot save/restore, E7 executor A/B, E8 decode curve, E9 spec-check turn, E10 20-seed clean-slate campaign).
-- **T0 reasoning & workflow seams:** structured alternatives, compact repair context, scratch checks ([../sessions/canvas-reasoning-workflow.md](../sessions/canvas-reasoning-workflow.md)); GitHub Issues #2 (manager-led isolated retry), #3 (workflow extension seams), #4 (prompt restatement diagnostic), #6 (staged unary-minus proving grounds).
+- **T0 reasoning & workflow seams:** structured alternatives, compact repair context, scratch checks ([../sessions/canvas-reasoning-workflow.md](../sessions/canvas-reasoning-workflow.md)); GitHub Issues #3 (workflow extension seams), #4 (prompt restatement diagnostic), #6 (staged unary-minus proving grounds). Issue #2 and progress-gated turns are absorbed by the loop core.
 - **Issues layer A/B:** off vs adaptive (`SUB0SQUAD_ISSUE_LAYER=0|2`) and inline (`SUB0SQUAD_ISSUE_INLINE=0|3`) on clipped cases (`bugs-10`+, n=10).
 - **Metrics & reconciliation:** per-session ledger rows with `purpose`, 2% engine reconciliation, engine ticks, `sub0squad metrics`, Craft Score ([../proving/metrics.md](../proving/metrics.md)).
 - **T0 DAG Step 5:** switch `GATE` to tops + `RELEASE` to all 30 nodes, wire `REQUIRES` in `gate_t0.py` ([../proving/block-proving-grounds.md](../proving/block-proving-grounds.md)).

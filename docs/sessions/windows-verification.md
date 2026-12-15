@@ -35,6 +35,9 @@ fails; do not add features.
 11. `validation/tiers/product_tiers.py` finds the built program as `app.exe`.
 12. Run the Windows job of the full CI workflow and record the result.
 13. Known from hosted CI: the MinGW build fails at `src/run_store.cpp` (`kv` with a `long` is ambiguous).
+14. Once built, the [loop core](../architecture/loop-core.md#17-windows): embedded `process-2` files and loop scripts without CRLF;
+    the baseline workspace under a held file; `crash-resume` (daemon stop and restart, `lost` jobs); the scripted reviewer and
+    arbitrator with spaces in paths; the `_loop` end-to-end variants on MinGW; `os-mini-web` single-file delivery.
 
 ## Done Means
 

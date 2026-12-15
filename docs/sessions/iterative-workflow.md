@@ -1,6 +1,7 @@
 # Follow-up Session: one iterative workflow at every level
 
-Status: parked for the next major planning session *(owner, 2026-12-14)*. Backlog: [../core/backlog.md](../core/backlog.md).
+Status: designed; increment A has a build design, [loop-core.md](../architecture/loop-core.md) *(owner, 2026-12-15: "Continue, plan
+steps and implement")*. Backlog: [../core/backlog.md](../core/backlog.md).
 
 ## Goal
 
@@ -61,10 +62,18 @@ the direction above. In short:
 Challenges to the direction, for the owner: tests after the code must not become self-certification; the agent's "enough" needs a
 harness that can overrule it; process data forbids cycles, so the loop is a bounded construct (`process-2`), rebuilt clean-room.
 
-Increments: A loop and acceptance core; B critique, register and visibility; C measured adoption. Eight decisions are listed in its
-section 15.
+Increments: A loop and acceptance core; B critique, register and visibility; C measured adoption.
+
+## Decisions and build design (2026-12-15)
+
+The eight decisions of the design's section 15 are taken with their recommended answers, **provisional**
+([decision 17](../core/decisions.md#active-adrs)). Increment A is planned in nine steps in [loop-core.md](../architecture/loop-core.md):
+pure process and judgement parts first, then the engine beside today's, parity on the scripted suite, then the flip that deletes
+`process-1`, personas and the tester rules. Its deviations: trivial leaves are reviewed mechanically without a deficiency; today's
+processes keep their behaviour and `iterative` stays opt-in until increment C; no re-plan of the whole request yet; ladder rungs L2 and
+L3 wait for the slot model. The backlog items it replaces are folded into one entry.
 
 ## Done Means
 
-A design an Opus-class agent has reviewed, with its increments, and the backlog items it replaces removed. *(Review done; the owner's
-decisions and the backlog removals remain.)*
+A reviewed design with its increments, the owner's decisions recorded and the replaced backlog items removed. *(Done; the build is
+tracked in the [backlog](../core/backlog.md).)*

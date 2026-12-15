@@ -1,0 +1,919 @@
+# Loop core: build design
+
+Status: increment A of [iterative-workflow.md](iterative-workflow.md) (section 14), after the finished [kit core](kit-core.md). Design by an
+Opus-class agent, to be built step by step from this document by implementing agents working from its text alone. The eight decisions
+of the workflow design's section 15 are **taken with their recommended answers, provisional** (owner, 2026-12-15: "Continue, plan steps
+and implement"; [decisions.md](../core/decisions.md#active-adrs) decision 17). Proposals marked **(provisional)** are taken under "Automate with
+best judgement" ([status.md](../core/status.md#5-standing-rules)); everything else is settled for the implementer. Method: the owner's
+"strong foundational increments" (same rules): clean room, no legacy, new capability off until the flip step. Backlog:
+[../core/backlog.md](../core/backlog.md).
+
+## 0. What is built
+
+One **node loop** run by the one engine (`advance`, ADR 1) at every depth: the root node is the workflow, every plan item is a node, a
+divided item is a node with children. Each node passes through six stages, **frame, shape, critique, decide, delegate, integrate**; a
+**pass** is one way through them and passes are counted, so each pass is acyclic and the loop is bounded. A process (`process-2`, data)
+says which jobs the root runs, how a node's author works, who reviews, which moves the decide stage may take and in what order, the
+budgets, the termination rules and the acceptance floor. Today's six `process-1` processes become `process-2` files with the same
+behaviour; a seventh, `iterative`, switches the new capabilities on (independent review, acceptance statements, the test-intent rule,
+termination rules). The old engine runs beside the new one until the new one reproduces every golden action log and every scripted
+end-to-end run, then it is deleted with `process-1`, the `items` stage kind, personas, the tester rules, `RulePolicy`'s fixed order,
+`AscentParams` and the depth cap of `Plan::amended` (step 9).
+
+Not built here (increment B): the critique rubric and scope guard as data, lenses, the `ideas` canvas layer, hand-up reports and node
+views in the front door. Not built here (increment C): defaults from measurement, making `iterative` the default process. Not built at
+all yet: a second pass of the root (re-planning the whole item set from below), the slot model's rungs L2 and L3 (section 10).
+
+## 1. Requirements
+
+| Id | Requirement | Checked by |
+|---|---|---|
+| **L1** | One loop: every node, at every depth, runs the six stages in the one engine; no second scheduler, no stage state stored. | `test_loop_engine`; `layering`; step 9 grep guard (no `StageKind`, no `advanceItems`) |
+| L2 | A process is data: `process-2` files, unknown keys refused, every parameter written, built-ins read from the embedded registry (no C++ builder). | `test_loop_process` |
+| L3 | Bounded: a predicate reads only earlier steps (no cycle in one pass); passes, tokens, cost and wall time are budgeted per node; nothing loops unbounded. | `test_loop_process` refusals; `test_nodes` budget cases; `test_loop_engine` `budget-spent` |
+| **C1** | Node contracts carry revisions; a node's consumption of contracts is derivable from the journal; a changed contract marks consumers **stale**; a stale node re-runs its evidence and reopens only if it fails. | `test_nodes` pins; `test_loop_engine` `changed-contract-stale` |
+| C2 | Inherit or narrow, never widen: a child's budget, constraints and process can only be narrower than its parent's. | `test_nodes` narrowing; `reviseContract` refusal case |
+| **R1** | Roles author, reviewer, arbitrator, harness: every workflow job has a derivable actor; a reviewer never sees the author's transcript; independence (`other-engine`, `fresh-context`, `mechanical`, `scripted`) is recorded. | `test_reviewer` (prompt holds no transcript); `test_loop_engine` independence cases |
+| **A1** | The acceptance floor (section 5.6) holds before a node is accepted under a process that asks for it; anything missing is a recorded deficiency and the workflow's note never reads as a clean pass. | `test_nodes` `floorOf`; `test_loop_cases` notes |
+| A2 | The test-intent rule (new, preserve, fix, guard) against a baseline replaces fail-on-stub; a `new` test must fail for an assertion, not a crash, a timeout or a missing tool. | `test_judge` intent rows; `test_kit_gate` baseline cases |
+| **B1** | Budgets are read from the ledger (tokens, cost), job records (wall) and decisions (passes): a daemon restart never resets one. | `test_loop_cases` `crash-resume` |
+| **S1** | Termination rules 1 to 6 (section 5.8), each overriding the agent's proposal as a recorded decision with reasons. | `test_nodes` `stopRule`; one `test_loop_engine` scenario per rule |
+| S2 | Resume at stage grain: a lost job re-runs at the same pass with no budget spent (once, then a blocking request); a recorded decision is never taken again. | `test_loop_engine` `lost-job`; `test_loop_cases` `crash-resume` |
+| **P1** | Parity: under the loop core every golden action log of `test_workflow`, `test_workflow_stages` and `test_workflow_mends` is reproduced byte for byte, and every scripted end-to-end suite passes unchanged. | `<test>_loop` variants (steps 6, 7) |
+| P2 | Hello world costs what it does today: the same jobs and the same model calls under `standard`, `planned` and `iterative`. | `test_loop_cases` `l0-hello` (job list, fake-engine request count) |
+| **D1** | DRY: one set of job builders, one ladder (the move list), one decision record format, one way a contract changes (revision; `card-override.json` gone), processes only as files. | step 9 grep guards |
+| **X1** | Scripted agents drive the ladder rungs L0, L1, L4 and L5 end to end with zero model calls, and one fixture per edge case of the workflow design's section 9. | `test_loop_cases`, `test_loop_engine` |
+| E1 | Extensible: a new move is one enum value, one guard function and one table row; a new root step is a file edit; a new role tool is one registration. | code review rule; section 9 table |
+| F1 | Fast: `advance` stays a pure function of the record; one pass over a 200-node plan with 2,000 jobs takes under 50 ms on this host (measured in step 6 and recorded, not a test: timing tests have flaked here). | step 6 measurement |
+
+Within the standing rules: one binary (ADR 2); scripted first (ADR 5); `std::format`/`std::print`, Doxygen, `[[nodiscard]]`, `#pragma once`,
+`simdjson` out of headers; new behaviour off until step 9; Windows in [its own session](../sessions/windows-verification.md).
+
+## 2. Decisions
+
+### 2.1 The eight decisions of the workflow design, taken (provisional)
+
+1. **Acceptance floor:** yes, as a process setting (`acceptance.*`): `iterative` asks for all six points; today's processes, re-expressed,
+   ask for none of the new ones, so their behaviour does not change (section 8).
+2. **Termination:** yes; the defaults in `iterative@2` are provisional until increment C measures them.
+3. **Integrate and hand up:** yes. A branch node integrates its children (today's coordinator gate rounds) and hands up a decision record;
+   a child's contract request re-enters its parent's loop as a contract revision. The root's hand-up is the workflow's finish.
+4. **`process-2` as a bounded loop:** yes; `process-1`, the `items` kind, personas, the fixed ladder order and `AscentParams` are deleted
+   in step 9 once parity is shown.
+5. **Test-intent rule:** yes; built and replayed in step 3, the only rule from step 9 (the kit core's replay settled the interim rule:
+   [record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)).
+6. **Reviewer independence for small models:** yes: a fresh context of the same engine counts as review and is marked; `unreviewed` is a
+   deficiency where the process asks for review (but see 2.3, item 1).
+7. **Register scope:** yes; in increment A an idea is never dropped: `extra` findings and `better-idea` concerns are recorded in decision
+   records (`registered`), and increment B projects them into the `ideas` layer.
+8. **Order:** after the kit core, before U4 to U7; the backlog items of the design's section 12 are replaced by one entry
+   ([backlog](../core/backlog.md)).
+
+### 2.2 Build decisions (provisional)
+
+| # | Decision | Reason | Alternative dropped |
+|---|---|---|---|
+| B1 | The root node is the workflow (node id `""`, shown as `root`); a plan item's id is its node id; a node's parent is its id up to the last `.`. `plan.json` stays the one flat projection of the tree. | Every tool already reads `plan.json` by item id; `Plan::amended` already writes dotted children with the parent as their coordinator; item-less jobs are already the root's. | One plan file per node: every reader changes, nothing gained. |
+| B2 | Pass N of a node is attempt N; directories stay `items/<id>/attempt-N/`. | Today's attempt is exactly one way through author, gate and decision. | A `pass-N` directory tree: churn across agents, replay and the portal. |
+| B3 | Built-in processes are embedded files under `registry/processes/` (as kits and fixtures are); the C++ builders go. | One copy, not code plus an equality test. | Keep `standardProcess()` builders. |
+| B4 | Root steps keep their names and the `stage.NAME` vocabulary; the delegate block has a name (`build`). | Status strings, `waitingOn` texts and goldens stay byte for byte; user predicates keep working. | Rename to `step.NAME`: a format change with no gain. |
+| B5 | The ladder is an ordered list of named **moves** in the process; each move's guard stays C++ and is tested. | The guards read some twenty facts and history; as predicates they would need arithmetic over history and break the closed, total language. | Guards as predicates. |
+| B6 | A job's actor is derived (`actorOf(JobSpec)`), not stored. | No change to `JobSpec`'s JSON, so goldens hold; `ledgerFor` already derives the engine the same way. | An `actor` field in every job. |
+| B7 | Token and cost spend come from ledger records handed to `advance` in `WorkflowSettings`; wall time from job timestamps; passes from decisions. | `advance` stays pure (no file read); the ledger is already per job with workflow, item, role and attempt. | Reading the run store inside `advance`. |
+| B8 | A review is its own job that sees the contract, the artefact and the harness evidence, never the author's conversation. | Fresh context by construction; independence is a fact of the job, not a promise. | A review turn inside the author's session. |
+| B9 | A mechanical critique runs no job: the gate's verdict is its evidence. | Hello world gains no job and no call. | A `review` job that only copies the verdict. |
+| B10 | One new journal record, `workflowContractRevised`; everything else the loop needs is a decision record or a job record. | The journal stays small and every new fact is derived. | Records for stage changes, findings, stale marks. |
+| B11 | Contract consumption (pins) is derived from journal order: the revision in force when the consuming job was submitted. | No pin field in jobs; JobStore keeps the submission's journal sequence in memory. | A `pins` field per job. |
+| B12 | Scope confirmation needs no extra call: the author's first attempt writes `scope.json` beside its files, the mechanical check runs in the engine, and the review answers "same meaning?" per statement. | The design's step 3 and 4 fold into calls that happen anyway. | A frame job per node. |
+| B13 | Increment A's decide stage applies the scope guard and the termination rules mechanically; the reviewer proposes dispositions. A model choosing among them is increment B's (rubric and guard as data). | Deterministic and scripted-testable first. | A decide job per pass. |
+
+### 2.3 Where this design corrects or narrows the workflow design
+
+1. **Trivial leaves and the floor contradict each other in the design** (section 3: a trivial leaf's critique is mechanical; section 5:
+   no non-author reviewer means a deficiency). Resolved: a node for which `critique.trivialWhen` holds is reviewed mechanically and marked
+   `mechanical`, which is not a deficiency; `unreviewed` is a deficiency only for a non-trivial node under `acceptance.reviewer:
+   "not-author"`. Hello world stays one cheap pass and an honest record.
+2. The root does not run a second pass in increment A (`budget.passes.root` is 1). "Plans revised from below" is built as contract
+   revisions of children and division, not as a new plan of the whole request.
+3. Ladder rungs L2 and L3 need the slot model (U6) and are not run; L1 and L5 need new fixtures, which step 8 writes (section 10).
+4. The test-intent rule applies to the tests a node itself writes in that pass; a node that consumes another node's tests is judged as
+   today's developer is (they must pass). Section 5.7.
+
+## 3. Today, verified in the code (2026-12-15, `main` at `fa48e7b`)
+
+The workflow design's table (its section 1) holds, with these corrections:
+
+| Design says | The code says |
+|---|---|
+| Five processes (`standard`, `planned`, `designed`, `clarified`, `reviewed`). | **Six**: also `sections` ([process.cpp](../../src/process.cpp) `sectionsProcess`, `registry/processes/sections@1.json`): developers fork, testers use the canvas, no division. All six are mapped in section 8. |
+| `mustFailOnStub` to delete. | Gone since kit core step 9: a plan has no such field; a tester's item is judged as one by `Role::tester` in [verdict.hpp](../../include/sub0squad/verdict.hpp). What step 9 deletes is that role and the tester rules `share-70`, `justified`, `one-fails`. |
+| `justified` "when switched on". | It is a kit's `judge.testerRule` value; no environment switch remains (kit core step 8). |
+| The arbitrator is kept. | **No arbitrator exists in code.** Requests are answered by the owner or by the planner's `architect --mode answer` job; this increment builds the arbitrator role. |
+| Deficiencies are never shown as clean, as today. | Acceptance has no deficiencies today. The only honesty marks are "NOT a clean pass, unanswered requests" in the success note and the design stage's `design.md` deficiencies. |
+| Every model call is in the ledger. | The ledger has one record per **job** (tokens summed from the job's metrics); per-call records are each tool's `calls.ndjson`. Budgets read the per-job records. |
+| Personas tester, developer, integrator. | `integrator` is only produced by `Plan::amended` (a divided item becomes the coordinator of its parts); `plan.hpp` still calls `reviewer` reserved. 125 references to `persona` in 29 sources and headers besides `workflow.cpp`, `plan.cpp` and `policy.cpp`. |
+| A rewritten card. | `rearchitect` and an `answer` that changes the card write `items/<id>/card-override.json`, read by `llm_agent`, `fork` and later answers: a contract change outside the journal. Step 9 makes it a revision. |
+| The ladder L0 to L5 runs scripted. | Only L0 is a test ([test_ladder.cpp](../../tests/test_ladder.cpp)): the planner takes the recorded two-item hello-world plan in **one** call (the "3 calls" counts planner, tests and code); L1 is pending data; L2 and L3 are not written; L4 and L5 are not rungs yet. |
+| The depth cap is `Plan::amended`'s. | Two places: `Plan::amended(..., maxDepth = 2)` and `DecisionContext::maxDepth = 2`. |
+
+Facts the design relies on, confirmed: a process is an ordered stage list with at most one `items` stage and predicates over earlier stages
+only (`Process::validate`); state is derived on every pass (`derive` in [workflow.cpp](../../src/workflow.cpp)); a coordinator's
+integration failure is sent down at most `ascent.maxRoundTrips` (3) times; `maxTotalAttempts` is 10; a failed item stops its branch and
+"integration cannot return to planning in this process"; a `better-idea` concern is dropped (`requestIn`); `reviewed@1`'s review is a
+`qa` job whose findings nothing reads; every policy decision is recorded with its inputs (`toJson(DecisionContext, Decision)`); a job may
+end `lost` (`JobState::lost`) and today a lost agent job counts as a failed attempt.
+
+## 4. The loop as built
+
+### 4.1 Nodes and their kinds
+
+| Kind | Which node | Shape | Delegate | Integrate |
+|---|---|---|---|---|
+| root | the workflow (id `""`) | the process's root steps: clarify, design, plan | the plan's top-level items | the process's integrate steps (`kit:integrate`, `qa`) |
+| branch | an item with children (ids `x.*`) | none of its own (its division made the children) | its children | its own gate over the children's outputs, in rounds (today's coordinator) |
+| leaf | an item without children | the author's attempt, then the harness gate | none (a `divide` move makes it a branch) | none |
+
+A node's **work** is derived from its files (`workOf`, section 6.2): `tests` (every file is a test file of its kit), `code` (no test
+file), `mixed` (both; new, plan-4 only) or `compose` (no files: a branch). It replaces the persona.
+
+### 4.2 One pass of a leaf
+
+1. **Frame.** Before the first author job: the budget check (estimate over envelope sends a request to the parent, rule 9.12); the
+   held check (an open blocking request in scope waits). The author's first attempt writes `scope.json` (B12); the engine checks it
+   mechanically when the next stage starts.
+2. **Shape.** The author job (`agent`, or `mend-apply`, `decompose`, `rearchitect`, `answer` as today), then the `kit-gate` job.
+3. **Critique.** Gate failed: the gate's verdict is the critique. Gate passed: if the process has a reviewer and `trivialWhen` does not
+   hold, a `review` job (B8); else mechanical (B9).
+4. **Decide.** Gate failed: the **moves** (section 9), today's ladder. Gate passed: the termination rules, then the scope guard on the
+   review's findings: `accept` (floor met, no `now` finding), `revise` (next pass with the `now` findings), or `arbitrate`.
+5. Delegate and integrate do not apply to a leaf; `divide` turns it into a branch.
+
+Under today's processes (reviewer `none`, statements `off`, stop rules off) step 3 is always mechanical and step 4 on a passing gate is an
+implicit acceptance, exactly as today: no decision record is written, so goldens do not move.
+
+### 4.3 One pass of a branch and of the root
+
+A branch's delegate stage starts its children in dependency order (today's `advanceItems` loop, per parent). Its integrate stage runs its
+gate in rounds; a failing round sends the failure down to the child it points at (`sendDown`, unchanged) until `budget.passes.branch` rounds
+are spent. A passing round is critiqued and decided like a leaf's passing gate, and the decision is a `handUp` record under `iterative`.
+
+The root runs its frame steps, its shape steps (one of which accepts the plan: the root's delegation), its delegate stage over the top-level
+items and its integrate steps, each step a job with `when` and `done` predicates as today's job stages. Under `iterative`, the root's
+`handUp` decision closes the workflow and its note lists deficiencies.
+
+### 4.4 What a trivial leaf costs
+
+`iterative@2` sets `critique.trivialWhen` to `node.complexity <= 1 && !node.delegates` and `scope` to `echo`: a trivial leaf's frame is the
+mechanical echo check, its critique is the gate (no job), its decide is `accept` with review `mechanical`. Hello world under `iterative` runs
+exactly the jobs it runs under `standard` (section 13).
+
+## 5. Data formats
+
+### 5.1 `process-2`
+
+Every key is written; an unknown key is refused naming it; numbers are whole except `budget.costUnits`. The file for `standard`:
+
+```json
+{"schema": "process-2", "name": "standard", "version": 2,
+ "description": "Plan, build every node under the moves (retry, divide, send the tests back, rewrite the card, escalate), integrate.",
+ "root": [
+  {"name": "plan", "stage": "shape", "when": "always", "done": "plan.present",
+   "job": {"step": "planner", "label": "planner", "tool": "mock-planner", "args": ["--task", "${task}", "--out", "${sandbox}/plan.json"],
+           "tier": "stub", "wallSeconds": 60, "retries": 1, "accept": "plan"}},
+  {"name": "integrate", "stage": "integrate", "when": "stage.build.done && !requests.openBlocking", "done": "job(integrator).succeeded",
+   "job": {"step": "integrator", "label": "integration", "tool": "kit:integrate", "args": ["--workflow-dir", "${sandbox}"],
+           "tier": "stub", "wallSeconds": 300, "retries": 0, "accept": ""}}],
+ "delegate": {"name": "build", "when": "stage.plan.done", "done": "items.all(accepted)", "maxDepth": 2},
+ "author": {"executor": {"code": "session", "tests": "session"}, "contractSections": true, "memberSections": true, "thrashControl": true,
+            "mends": {"enabled": true, "disabled": []}},
+ "critique": {"reviewer": "none", "fallback": [], "trivialWhen": "always", "scope": "off", "panel": 1},
+ "decide": {"moves": ["pause-harness", "failover-provider", "budget-spent", "think-if-stuck", "resume-section", "tests-disputed",
+                      "tests-repeat", "interface-gap", "sections-if-oversize", "divide-if-oversize", "retry", "near-pass-retry", "sections",
+                      "divide", "revise-tests", "rearchitect", "escalate"],
+            "strategies": ["think", "engine"], "requests": false, "arbitrator": false},
+ "budget": {"passes": {"leaf": 10, "branch": 4, "root": 1, "ceiling": 0}, "tokens": 0, "costUnits": 0, "wallSeconds": 0,
+            "reservePercent": 20, "estimateFactor": 0},
+ "stop": {"converged": 0, "oscillation": 0, "diminishing": false},
+ "acceptance": {"statements": "off", "reviewer": "none", "testRule": "kit"},
+ "wallSeconds": {"agentLlm": 10800, "agentOther": 120, "gate": 120, "architectLlm": 5400, "architectOther": 120,
+                 "reviewLlm": 1800, "reviewOther": 120},
+ "resume": {"lostJob": "attempt"},
+ "child": {"process": "inherit", "mayNarrow": ["budget", "critique", "delegate", "kit"]}}
+```
+
+| Key | Values | Meaning |
+|---|---|---|
+| `root[]` | up to 12 steps | Today's job stages. `stage` is `frame`, `shape` or `integrate`, and the list is ordered frame, then shape, then integrate (refused otherwise). `name` unique among steps and the delegate block; `job` is today's `JobParams` unchanged (closed tool registry, placeholders, accept `plan` or `brief`). `when` defaults to `always`; `done` defaults as today (`job(STEP).succeeded`; a `plan` accept: `plan.present`; `brief`: `brief.present`). A predicate may read steps before it and the delegate block if it comes before it. |
+| `delegate` | object or absent | Absent: the root does not delegate (a process of jobs only). `name` (default `build`) is what `stage.NAME.*` reads; `when` and `done` as today's items stage; `maxDepth` (1 to 8) is the deepest division (replaces the cap in `Plan::amended` and `DecisionContext`). |
+| `author.executor` | `code`: session, canvas, fork; `tests`: session, canvas | Today's `leaf.executor.developer` and `.tester`, by work kind; a `mixed` node uses `code`'s. |
+| `author.*` | as today | `contractSections`, `memberSections`, `thrashControl`, `mends`: today's leaf parameters, unchanged. |
+| `critique.reviewer` | `none`, `independent` | `independent`: a passing gate of a non-trivial node is reviewed by a `review` job. |
+| `critique.fallback` | ordered subset of `other-engine`, `fresh-context`, `mechanical` | How a reviewer is found (section 5.4). |
+| `critique.trivialWhen` | predicate (node facts) | A node for which it holds is reviewed mechanically and its scope check is the echo. |
+| `critique.scope` | `off`, `echo`, `reviewed` | `echo`: the mechanical check of `scope.json`; `reviewed`: also the reviewer's "same meaning?" per statement (always for weak engines, section 12). |
+| `critique.panel` | 1, 2 | Reviewers per review; 2 makes conflicting reviews possible (rule 12.1). |
+| `decide.moves` | ordered move names (section 9) | The ladder on a failing gate. `pause-harness`, `failover-provider`, `budget-spent` must come first, in that order. |
+| `decide.strategies` | ordered subset of `think`, `engine` | The manager's strategies when the moves are spent (today's `allow.strategies`; empty list = off). |
+| `decide.requests` | bool | Today's `allow.requests`, and under the loop core also contract requests to the parent (section 5.3). |
+| `decide.arbitrator` | bool | The termination rules 3 and 4, review conflicts, disputed findings and failed children go to an `arbitrate` job. |
+| `budget.passes` | `leaf` 1 to 20, `branch` 1 to 11, `root` 1 (only), `ceiling` 0 to 20 | Passes per node kind; `branch` counts integration rounds (`ascent.maxRoundTrips + 1`); `ceiling` > `leaf`: passes beyond `leaf` up to `ceiling` need an arbitrator's `continue`. |
+| `budget.tokens`, `costUnits`, `wallSeconds` | 0 = unlimited | The root's envelope; overridden by `do --budget-tokens N --budget-cost C --budget-wall S`; divided among children (section 5.9). |
+| `budget.reservePercent` | 0 to 50 | What a parent keeps for its own integration and critique. |
+| `budget.estimateFactor` | 0 to 20 | The "budget too small" check: a leaf whose `card.estimatedTokens() × factor` is over its token envelope asks its parent before working; 0 = off. |
+| `stop.converged`, `stop.oscillation` | 0 (off) to 5 | Passes in the window of rules 3 and 4. |
+| `stop.diminishing` | bool | Rule 5. |
+| `acceptance.statements` | `off`, `required` | Floor point 1 (section 5.6). |
+| `acceptance.reviewer` | `none`, `not-author` | Floor point 4. |
+| `acceptance.testRule` | `kit`, `intent` | `intent` makes the gate apply the test-intent rule whatever the kit says (removed in step 9, when `intent` is the only rule). |
+| `wallSeconds.*` | as today, plus `reviewLlm`, `reviewOther` | Job wall times. |
+| `resume.lostJob` | `attempt`, `rerun` | A `lost` job: counted as a failed attempt (today), or run again at the same pass, no budget spent (rule 5.11). Step 9 sets `rerun` in every built-in. |
+| `child.mayNarrow` | subset of `budget`, `critique`, `delegate`, `kit` | What a plan-4 node's `narrow` may set (section 5.3). `process` is always `inherit` in increment A. |
+
+`LoopProcess::set(path, value)` keeps today's all-or-nothing contract with paths `STEP.job.wallSeconds`, `STEP.when`, `delegate.maxDepth`,
+`author.executor.code`, `critique.reviewer`, `budget.passes.leaf`, `stop.converged`, `acceptance.testRule`, `wallSeconds.gate`, and lists
+(`decide.moves`) set as comma-separated text.
+
+### 5.2 Loop facts in the predicate language
+
+The grammar and the existing vocabulary of [predicate.hpp](../../include/sub0squad/predicate.hpp) are unchanged. New atoms read the facts of
+**the node the predicate belongs to** (a root step: the root; `trivialWhen`: the node judged). A process is refused when a node fact appears
+where no node is in scope (none is today; every place in `process-2` has one).
+
+| Atom | Type | Value |
+|---|---|---|
+| `node.root`, `node.delegates`, `node.held`, `contract.stale` | truth | the root; has children; an open blocking request holds it; a consumed contract changed since it was accepted |
+| `node.pass`, `node.depth`, `node.complexity`, `contract.rev` | number | current pass (0 before the first); dots + 1 (root 0); the plan's 1 to 5 (root: the maximum of its children); revision |
+| `budget.left(passes \| tokens \| costUnits \| wallSeconds)` | number | percent of the node's envelope left, 0 to 100; 100 when unlimited |
+| `critique.now`, `critique.findings` | number | `now` findings open after the last critique; all findings of it |
+| `acceptance.met` | truth | the floor of section 5.6 holds now |
+| `evidence.unverified` | number | acceptance statements claimed met without harness evidence |
+| `children.all(S)`, `children.any(S)`, `children.count(S)`, `children.count()` | truth, number | over direct children; `S` is `pending`, `running`, `accepted`, `failed`, `held`, `stale`; `all` over none is false |
+
+`Snapshot` gains `struct NodeFacts` (one per evaluation) and `Vocabulary` gains `bool nodeFacts`. `items.*` keeps its meaning (every item of
+the plan) until step 9 renames it `nodes.*`.
+
+### 5.3 `plan-4` and the node contract
+
+`plan-4` is `plan-3` without `persona`, with a contract revision, constraints, an optional budget and narrowing per node, and acceptance and
+constraints at the root:
+
+```json
+{"schema": "plan-4", "task": "...", "kit": "web/app@1", "project": "city",
+ "acceptance": ["the page opens from disk in Chrome", "at least five applications"],
+ "constraints": ["one script file", "no network"],
+ "items": [
+  {"id": "game", "title": "...", "goal": "...", "files": ["src/game.js", "tests/game.test.mjs"], "deps": ["shell"], "complexity": 3,
+   "card": {"context": "...", "contract": "...", "acceptance": ["WASD moves the car", "police respond to the wanted level"],
+            "include": [], "notes": [], "examples": []},
+   "gate": {"tests": ["tests/game.test.mjs"], "minTests": 3},
+   "rev": 1, "constraints": [], "budget": {"passes": 3, "tokens": 0}, "narrow": {"critique.reviewer": "none"}}],
+ "scaffold": [], "given": [], "limitations": [], "reasons": []}
+```
+
+- **Acceptance statement ids** are `a1`, `a2`, ... by position in `card.acceptance` (root: in `acceptance`). A revision that inserts a
+  statement renumbers the ones after it; the revision's reason says so.
+- **Constraints** are inherited: a node's effective constraints are its own plus every ancestor's; a revision may add, never remove.
+- **Budget** (`passes`, `tokens`, `costUnits`, `wallSeconds`) may only be smaller than the parent's division gives (C2); absent: the
+  division's share.
+- **Narrow** holds `process-2` paths from `child.mayNarrow` with values that narrow (fewer passes, `reviewer: none` only under a parent
+  that allows `critique`, `delegate.maxDepth` smaller). Anything else is refused at plan validation, naming the key.
+- **Work kind** (`workOf`) replaces `persona`; plan-4 allows `mixed` nodes. A `compose` node must have children or deps and gate tests (today's
+  integrator rule). Today's rules "a tester writes only under `tests/`" and "a developer writes no test" become the derivation itself.
+- **Revisions.** A contract changes only through `reviseContract` (section 5.4), which journals `workflowContractRevised` with the whole
+  new plan (as `workflowPlanAmended` does): `{"id": "w-000001", "node": "game", "rev": 2, "reason": "r-3 contradictory: ...", "by":
+  "architect:qwen3-6", "plan": {...}}`. The daemon validates the new plan (structure, kits, C2) before writing it.
+
+`plan-3` is read beside `plan-4` from step 2 (its `persona` must agree with the derived work kind, as today's validation already forces) and
+refused from step 9 ("plan-3 is retired: write plan-4 without persona").
+
+### 5.4 Roles, actors and the jobs of a pass
+
+| Role | Job `role` | Tools | Actor (`actorOf`) |
+|---|---|---|---|
+| author | `agent`, `decompose`, `rearchitect`, `answer`, `mend-apply` | `mock-agent`, `llm-agent`, `llm-fork`, `cli-agent`, `mock-architect`, `llm-architect`, `mend-apply` | `author:<engine>`; `author:mock`; `harness:mend` |
+| harness | `gate`, `regate`, and the root's `integrator`, `qa` | `kit-gate`, `kit-integrate`, `qa` | `harness:<tool>` |
+| reviewer | `review` (new) | `mock-reviewer`, `llm-reviewer` | `reviewer:<engine>`; `reviewer:mock` |
+| arbitrator | `arbitrate` (new) | `mock-arbitrator`, `llm-architect --mode arbitrate` | `arbitrator:<engine>`; `arbitrator:mock` |
+| parent | `revise` (new) | `mock-architect --mode revise`, `llm-architect --mode revise` | `author:<engine>` of the parent |
+| planner, designer, clarifier | the root's step names | as today | `planner:<engine>` ... |
+
+`actorOf` reads `role`, `tool` and the `--engine` argument (as `ledgerFor` does). The step names `review`, `arbitrate`, `revise`, `regate`
+join `agent`, `gate`, `decompose`, `rearchitect`, `answer` as names a root step may not take.
+
+**Finding a reviewer** (`critique.fallback`, in order): `other-engine` is the first configured engine whose name is not the author's and
+that `resolveEngine("reviewer")` allows; `fresh-context` is the author's engine in a separate job; `mechanical` is no job. A run with mock
+agents uses `mock-reviewer`, whose independence is what the loop script says (default `other-engine`), recorded with `"scripted": true`.
+Engine routes and ladder roles are keyed by role from step 4: `author`, `test-author` (a `tests` node), `reviewer`, `arbitrator`,
+`planner`, `architect`, `designer`; the persona keys `developer` and `tester` are refused naming their replacement.
+
+### 5.5 Records a role writes
+
+All four are written atomically into the pass directory `items/<node>/attempt-N/` (the root's into `<sandbox>/root/attempt-1/`), and the
+job's `result.json` carries the summary the engine reads from `exitJson`, as a gate's verdict is read today.
+
+`review-1` (`review.json`), result summary `{"review": {"verdict": "revise", "now": 2, "findings": 5, "independence": "fresh-context"}}`:
+
+```json
+{"schema": "review-1", "node": "game", "pass": 1, "reviewer": "reviewer:qwen3-6", "independence": "fresh-context", "scripted": false,
+ "contractRev": 1, "artefact": "<content id of the pass's output tree>", "verdict": "revise",
+ "statements": [{"id": "a1", "met": true, "evidence": "test:WASD moves the car"}, {"id": "a2", "met": false, "evidence": ""}],
+ "scope": [{"id": "a1", "sameMeaning": true}],
+ "findings": [{"id": "f1", "question": "wrong", "text": "test asserts colours === 0 for a non-blank scene", "anchor": "tests/game.test.mjs:32",
+               "trace": "a3", "value": 3, "cost": "S", "proposed": "now", "fingerprint": "9c1e..."}]}
+```
+
+`question` is `gap`, `depth`, `more`, `constraint`, `wrong` or `evidence`; `trace` a statement id, a root clause id (`R1` ...), `contract`
+or `extra`; `cost` `S`, `M` or `L`; `proposed` `now`, `register` or `decline`. `fingerprint` defaults to a hash of the lower-cased text with
+digits removed plus the anchor's file. At most 20 findings; a statement's `evidence` must name a test in the pass's verdict or a harness
+artefact id, else it counts as unverified.
+
+`scope-1` (`scope.json`, written by the author's first attempt beside its files): `{"schema": "scope-1", "node": "game", "contractRev": 1,
+"statements": [{"id": "a1", "own": "pressing W accelerates the car"}], "assumptions": [], "exclusions": [], "questions": []}`. The echo check:
+every statement id present, none empty, no exclusion repeating a statement's words. A failed check is a finding `{question: "gap", proposed:
+"now"}` of the next critique; open `questions` become a contract request to the parent.
+
+`arbitration-1` (`arbitration.json`), result summary `{"arbitration": {"decision": "accept-with-deficiencies"}}`:
+`{"schema": "arbitration-1", "node": "game", "pass": 3, "question": "converged", "decision": "accept-with-deficiencies", "intent": false,
+"reasons": ["..."], "findings": {"f2": "uphold", "f5": "overturn"}}`. `question` is `conflict`, `dispute`, `converged`, `oscillation`,
+`ceiling` or `child-failed`; `decision` is one of `uphold`, `overturn` (a dispute), `accept-with-deficiencies`, `divide`, `ask-parent`,
+`continue`, `fail`. `intent: true` raises a non-blocking `question` to the owner with the decision as its provisional default.
+
+`loop-script-1` (`<sandbox>/loop-script.json`, copied from `do --loop-script FILE` at submit; read only by the mock tools), the scripted
+agents' whole input beyond today's `--inject`:
+
+```json
+{"schema": "loop-script-1",
+ "authors":   {"game": {"2": "bug", "3": "ok"}},
+ "concerns":  {"game": {"2": [{"kind": "wrong", "text": "finding f1 is wrong: the scene is not blank"}]}},
+ "reviews":   {"game": {"1": {"verdict": "revise", "independence": "other-engine", "findings": [ ... ]}, "2": {"verdict": "accept"}}},
+ "panel2":    {"game": {"1": {"verdict": "accept"}}},
+ "arbitrations": {"game": {"3": {"decision": "accept-with-deficiencies"}}},
+ "revisions": {"game": {"2": {"card.acceptance": ["...", "..."]}}}}
+```
+
+`authors` per pass: `ok` (reference files), `bug` (the fixture's defect), `same` (the previous pass's files). A node or pass not named:
+reviews `accept` with no findings, arbitrations `fail`, authors as `--inject` says.
+
+### 5.6 The acceptance floor and the records of a decision
+
+`floorOf(node)` (pure) evaluates the design's six points from the record:
+
+| Point | Holds when | Deficiency otherwise |
+|---|---|---|
+| 1 statements | `acceptance.statements` is `off`; or every statement is met by a passing test that `covers` it (5.7) or by a review statement citing harness evidence | `unevidenced:aN` |
+| 2 harness evidence | the evidence named is a `kit-gate` (or `regate`, root `kit-integrate`) job's verdict | `unverified:aN` |
+| 3 test intent | the gate's verdict passed (it applies the rule) | (the gate fails instead) |
+| 4 reviewer | `acceptance.reviewer` is `none`; or a review by a reviewer whose actor is not the author's; or the node is trivial (mark `mechanical`) | `unreviewed` (marks: `fresh-context`, `scripted`) |
+| 5 requests | no open blocking request in scope | holds the node; an open non-blocking one adds `open-requests` |
+| 6 children | a branch's last integration round passed after every child was accepted | holds the node |
+
+Plus `budget-spent` (accepted at the budget's end with `now` findings open), `contract-request-declined:<rid>` and `restored` (an earlier
+pass's output stands).
+
+Decision records keep today's shape (`workflowDecision`: item, attempt, action, tier, JSON). New actions, written only when the process asks
+for critique, statements or stop rules (so today's processes write none):
+
+```json
+{"action": "accept", "node": "game", "pass": 2, "outcome": "accepted-with-deficiencies", "review": "fresh-context",
+ "deficiencies": ["unevidenced:a4"], "statements": [{"id": "a1", "met": true, "by": "harness:kit-gate", "evidence": "test:WASD moves the car"}],
+ "findings": {"now": 0, "registered": [{"id": "f6", "text": "day and night cycle", "value": 2, "cost": "M", "trace": "extra"}],
+              "declined": [{"id": "f7", "reason": "cost L over the remaining budget"}]},
+ "spend": {"passes": 2, "tokens": 5321, "costUnits": 0.0, "wallSeconds": 95.2}, "stop": "done", "reasons": ["..."]}
+```
+
+`revise` (`take`: the finding ids of the next pass, plus `registered`, `declined`, `reasons`), `arbitrate` (the question), `continue`
+(rule 5's one-time reason), `askParent` (budget too small, contract request), `handUp` (a branch or the root: `outcome` accepted,
+accepted-with-deficiencies, held or failed; `statements`; `contractRequests`; `registered`; `spend`; `children` counts). The tier field holds
+the review's independence for `accept`. A workflow under `iterative` ends with "all nodes accepted; integration passed" plus "; accepted with
+deficiencies: game (unevidenced:a4)" when any node carries one: never the clean note.
+
+### 5.7 The test-intent rule (judge)
+
+A test declares its intent in a comment on one of the three lines above its declaration (the lines `passOnStubExplained` reads today), in
+the test file's comment syntax:
+
+```
+// intent: guard: the stub already returns an empty list   covers: a2
+test('an empty input gives no tokens', () => { ... });
+```
+
+`intent:` is `new`, `preserve`, `fix` or `guard: <reason>` (the reason required); `covers:` lists statement ids of the node whose gate runs
+the test. No `intent:`: `preserve` when a test of that name passed in the node's last accepted verdict, else `new`.
+
+The **baseline** of a pass: the starting files (kit, fixture stubs, plan scaffold and given tests), the accepted outputs of the dependency
+closure, the node's own last accepted output if any, then this pass's **test files only**. The **after** workspace is today's.
+
+| Intent | On the baseline | After |
+|---|---|---|
+| `new` | fails, by an assertion (not a load error, a timeout, a crash or `S0Q-INFRA`) | passes |
+| `preserve` | passes | passes |
+| `fix` | fails, by an assertion | passes |
+| `guard` | either | passes |
+
+Which tests the rule judges: the tests the node itself wrote in this pass (its `tests` or `mixed` files). A `tests` node has no code of its
+own, so only the baseline column applies (it is today's stub run); its tests' "after" is the gate of the node that consumes them. A `code`
+node consumes others' tests and is judged as today's developer: every test passes. A `mixed` node gets both runs in one gate job.
+
+In the judge ([verdict.cpp](../../src/verdict.cpp), section 7.1 of the kit core) the rule is row 9 when `testerRule` (from step 9:
+`testRule`) is `intent`: rows 6 and 8 first, as for every tester rule; then each judged test against the table; a mismatch is the new class
+`intentMismatch` (task category, spends a pass) whose finding names the test, its intent, the baseline outcome and one next step ("a `new`
+test must fail before the change; this one passes on the baseline, so it does not test the new behaviour; if it rightly passes, write
+`intent: guard: <reason>`"). Skipped and todo tests count neither way. `GateObservation` gains `std::optional<RunReport> baseline`,
+`std::vector<std::string> ownTests` and `std::vector<std::string> statementIds`; `Verdict` gains `std::vector<StatementEvidence> statements`
+(ids met by passing tests that cover them). `describeRules` renders the rule for the worker's facts.
+
+### 5.8 Termination rules
+
+`stopRule(history, ...)` (pure) runs after every critique of a passing gate, first that holds:
+
+| # | Rule | Precise test over the node's passes | Result |
+|---|---|---|---|
+| 1 | done | floor met and no `now` finding after the guard | `accept` |
+| 2 | budget spent | passes ≥ `budget.passes` (with `ceiling`: an arbitrator's `continue` lets it reach the ceiling once), or tokens, cost or wall at 100 % of the envelope | `accept` with `budget-spent` and the open findings registered; a node whose gate never passed fails (the moves' `budget-spent`) |
+| 3 | converged without done | `stop.converged` passes in a row with the same count of met statements and no `now` finding resolved | `arbitrate` (`converged`) |
+| 4 | oscillation | a fingerprint resolved at pass k is raised again by pass k + `stop.oscillation`; or the pass's artefact content id equals an earlier pass's other than the one before | `arbitrate` (`oscillation`), both sides recorded |
+| 5 | diminishing returns | `stop.diminishing` and the last pass resolved only value-1 findings, or spent more than twice the tokens of the pass before for fewer resolved findings | `accept` unless the review asked `continue` with a reason; one `continue` per node |
+| 6 | held | an open blocking request in scope | wait; wall time is the sum of job durations, so it pauses by itself |
+
+On a failing gate the moves decide (section 9); their `budget-spent` is rule 2 for that path. Without an arbitrator (`decide.arbitrator`
+false) rules 3 and 4 accept with deficiencies `converged` or `oscillating`.
+
+**The scope guard** (`guardDisposition`, pure, the design's section 6): `constraint` and `wrong` are always `now`; a finding traced to a
+statement, a root clause or `contract` is `now` when its cost fits `budget.left(tokens)` (S ≥ 10 %, M ≥ 25 %, L ≥ 50 %), else an
+`askParent` contract request; an `extra` finding is `register`, except one per pass with cost S, value 3, more than half the budget left
+and no change to a contract outside the node. Duplicate fingerprints within a node merge (the register-flood rule's first line).
+
+### 5.9 Budgets
+
+- **Envelope** per node: the root's from the process or the run's flags; each parent keeps `reservePercent` and divides the rest among its
+  children in proportion to `complexity` (a node's own `budget` narrows its share); passes per node kind come from `budget.passes`, never
+  divided. Zero stays unlimited all the way down.
+- **Spend** of a node is over its subtree: tokens in plus out and cost units from the ledger records whose `item` is the node or starts
+  with `node + "."` (the root: every record of the workflow); wall time the sum of `finishedAt − startedAt` of those jobs; passes the
+  node's attempt count as today's `totalAttempts` counts it (mends, answers, failovers and lost re-runs excluded).
+- **Where it is read:** `WorkflowSettings` gains `std::span<const LedgerRecord> ledger`. The daemon keeps each running workflow's records
+  in memory, loads them at start from `store/` (`readStoreLedger`), writes any missing one for a finished job of the workflow (a crash
+  between `jobFinished` and `ledgerFor`), and appends in `ledgerFor` before `advanceWorkflows`, which already follows it.
+- A pass is never cut short: spend is checked at decisions, so one pass can overshoot; the record says by how much.
+
+### 5.10 Stale marking
+
+A node consumed its own contract, its parent's (for constraints) and its dependencies' contracts as they stood when its author job was
+submitted (B11: `JobRecord` keeps the journal sequence of its submission in memory; `workflowContractRevised` records keep theirs).
+
+- Its **own** contract revised after its accepting pass: it reopens; the next pass's feedback is the revision.
+- A **dependency's or the parent's** contract revised after its accepting pass: it is `stale`. When its dependencies are accepted again,
+  a `regate` job runs its gate on its accepted output in today's workspace. Pass: it is accepted again (no pass spent). Fail: it reopens at
+  the next pass with that verdict as its failure. Accepted work is never thrown away while stale; dependants of a stale node wait.
+
+### 5.11 Resume at stage grain
+
+State is derived on every pass, as today. Added: a job of a pass that ended `lost` (or a gate with no verdict, as today) under
+`resume.lostJob: rerun` runs again at the same pass and role, once, spending nothing; a second loss raises today's blocking `blocker`
+request from `harness`. A decision for a node and pass is looked up before deciding and never taken twice (today's `decisionFor`). Budget
+spend is re-read from the ledger at start (5.9). The stage of a node is a function of its jobs and decisions, so a restarted daemon derives the
+same next actions; `test_loop_cases` `crash-resume` kills the daemon between the author job and the review and compares.
+
+## 6. Types and signatures
+
+New headers in `include/sub0squad/`, sources in `src/`. Sketches show members and signatures; Doxygen on each in the code.
+
+### 6.1 `loop_process.hpp` (L2)
+
+```cpp
+enum class LoopStage { frame, shape, critique, decide, delegate, integrate };
+
+struct RootStep { std::string name; LoopStage stage = LoopStage::shape; std::string when = "always", done; JobParams job; };
+struct DelegateParams { std::string name = "build", when = "always", done = "items.all(accepted)"; int maxDepth = 2; };
+struct AuthorParams { std::string codeExecutor = "session", testsExecutor = "session"; bool contractSections = true, memberSections = true,
+                      thrashControl = true, mendsEnabled = true; std::vector<std::string> mendsDisabled; };
+struct CritiqueParams { std::string reviewer = "none"; std::vector<std::string> fallback; std::string trivialWhen = "always", scope = "off"; int panel = 1; };
+struct DecideParams { std::vector<Move> moves; std::vector<std::string> strategies; bool requests = false, arbitrator = false; };
+struct BudgetParams { int leafPasses = 10, branchPasses = 4, rootPasses = 1, ceiling = 0; long long tokens = 0; double costUnits = 0;
+                      int wallSeconds = 0, reservePercent = 20, estimateFactor = 0; };
+struct StopParams { int converged = 0, oscillation = 0; bool diminishing = false; };
+struct AcceptanceParams { std::string statements = "off", reviewer = "none", testRule = "kit"; };
+struct WallParams { int agentLlm = 10800, agentOther = 120, gate = 120, architectLlm = 5400, architectOther = 120, reviewLlm = 1800, reviewOther = 120; };
+
+/// `process-2`: the node loop as data (docs/architecture/loop-core.md section 5.1).
+struct LoopProcess
+{
+    std::string name; int version = 2; std::string description;
+    std::vector<RootStep> root;
+    std::optional<DelegateParams> delegate;
+    AuthorParams author; CritiqueParams critique; DecideParams decide; BudgetParams budget; StopParams stop;
+    AcceptanceParams acceptance; WallParams wall; std::string lostJob = "attempt"; std::vector<std::string> mayNarrow;
+
+    [[nodiscard]] const RootStep* step(std::string_view name) const;
+    [[nodiscard]] bool producesPlan() const;
+    [[nodiscard]] std::string validate() const;                 ///< "" or the first problem, naming the key
+    [[nodiscard]] std::string toJson() const;                   ///< every key, in the order of section 5.1
+    [[nodiscard]] static std::expected<LoopProcess, std::string> fromJson(std::string_view text);
+    [[nodiscard]] std::expected<void, std::string> set(std::string_view path, std::string_view value);
+    [[nodiscard]] std::expected<void, std::string> removeStep(std::string_view name);
+    [[nodiscard]] std::vector<std::string> parameterPaths() const;
+    bool operator==(const LoopProcess&) const = default;
+};
+
+/// Today's process in loop form (steps 1 to 8 only; deleted in step 9). Refuses a process-1 with no loop form, naming the stage.
+[[nodiscard]] std::expected<LoopProcess, std::string> fromProcess1(const Process& old);
+[[nodiscard]] const std::vector<LoopProcess>& builtinLoopProcesses();        ///< parsed once from the embedded registry/processes/*@2.json
+[[nodiscard]] std::expected<LoopProcess, std::string> findLoopProcess(std::string_view name, const std::filesystem::path& userDir);
+[[nodiscard]] std::vector<std::string> loopProcessNames(const std::filesystem::path& userDir);
+```
+
+`JobParams`, `StageTool` and `stageTools()` move from `process.hpp` to `loop_process.hpp` in step 9 (step 1 includes `process.hpp`).
+
+### 6.2 `node.hpp` (L2)
+
+```cpp
+enum class Work { code, tests, mixed, compose };
+[[nodiscard]] Work workOf(const WorkItem& item, std::string_view testSuffix);       ///< from its files (section 4.1)
+[[nodiscard]] std::string parentOf(std::string_view id);                             ///< "" for a top-level item and for the root
+[[nodiscard]] int depthOf(std::string_view id);                                      ///< root 0, "a" 1, "a.b" 2
+[[nodiscard]] std::vector<const WorkItem*> childrenOf(const Plan& plan, std::string_view id);
+[[nodiscard]] std::vector<std::string> statementIds(const WorkItem& item);           ///< a1..aN
+[[nodiscard]] std::vector<std::string> constraintsOf(const Plan& plan, std::string_view id);   ///< own and inherited
+/// "" or why `revised` widens `before` (budget, constraints, narrow keys) or breaks the plan.
+[[nodiscard]] std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, const std::vector<std::string>& mayNarrow);
+
+struct ContractRevision { std::string node; int rev = 1; std::string reason, by; std::uint64_t seq = 0; };
+/// The revision of `node`'s contract in force at journal sequence `seq` (1 when never revised).
+[[nodiscard]] int revisionAt(std::span<const ContractRevision> revisions, std::string_view node, std::uint64_t seq);
+/// Own-contract change (reopen) or consumed-contract change (stale) since the accepting author job's submission.
+enum class Staleness { fresh, reopen, stale };
+[[nodiscard]] Staleness stalenessOf(const Plan& plan, std::span<const ContractRevision> revisions, std::string_view node, std::uint64_t acceptedSeq);
+```
+
+### 6.3 `budget.hpp` (L2)
+
+```cpp
+struct Envelope { int passes = 0; double tokens = 0, costUnits = 0, wallSeconds = 0; };   ///< 0: unlimited
+struct Spend { int passes = 0; double tokens = 0, costUnits = 0, wallSeconds = 0; };
+[[nodiscard]] Envelope envelopeOf(const LoopProcess& process, const Plan& plan, std::string_view node, const Envelope& root);
+[[nodiscard]] Spend spendOf(std::string_view node, std::span<const LedgerRecord> ledger, std::span<const JobRecord* const> jobs, int passes);
+[[nodiscard]] int leftPercent(const Envelope& e, const Spend& s, std::string_view kind);   ///< "passes", "tokens", "costUnits", "wallSeconds"
+```
+
+### 6.4 `review.hpp` and `termination.hpp` (L2)
+
+```cpp
+enum class Question { gap, depth, more, constraint, wrong, evidence };
+enum class Disposition { now, registered, declined };
+struct Finding { std::string id, text, anchor, trace, fingerprint; Question question = Question::gap; int value = 1; char cost = 'S'; Disposition proposed = Disposition::now; };
+struct StatementCheck { std::string id; bool met = false; std::string evidence; };
+struct Review { std::string node; int pass = 1; std::string reviewer, independence, artefact, verdict; bool scripted = false; int contractRev = 1;
+                std::vector<StatementCheck> statements; std::vector<std::pair<std::string, bool>> scope; std::vector<Finding> findings; };
+struct Scope { std::string node; int contractRev = 1; std::vector<std::pair<std::string, std::string>> statements;
+               std::vector<std::string> assumptions, exclusions, questions; };
+struct Arbitration { std::string node, question, decision; int pass = 1; bool intent = false; std::vector<std::string> reasons; std::map<std::string, std::string> findings; };
+struct LoopScript { /* authors, concerns, reviews, panel2, arbitrations, revisions, as section 5.5 */ };
+// toJson / ...FromJson for each (unknown keys refused, limits as 5.5); fingerprintOf(text, anchor).
+[[nodiscard]] Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract);
+[[nodiscard]] std::vector<std::string> scopeProblems(const Scope& scope, const WorkItem& item);
+struct Floor { bool met = false; bool holds = false; std::vector<std::string> deficiencies, marks; std::vector<StatementCheck> statements; };
+[[nodiscard]] Floor floorOf(const FloorInput& in);   ///< FloorInput: process acceptance, node, trivial, latest verdict, review, requests, children
+
+struct PassRecord { int pass = 0; bool gatePassed = false; int statementsMet = 0, nowOpen = 0, nowResolved = 0, maxResolvedValue = 0;
+                    std::vector<std::string> raised, resolved; double tokens = 0; std::string artefact; bool continueAsked = false; };
+enum class StopKind { none, done, budget, converged, oscillation, diminishing, held };
+struct StopVerdict { StopKind kind = StopKind::none; std::vector<std::string> reasons; };
+[[nodiscard]] StopVerdict stopRule(std::span<const PassRecord> history, const StopParams& stop, const Envelope& env, const Spend& spent,
+                                   int passBudget, bool held, bool floorMet, bool continueUsed);
+```
+
+### 6.5 `moves.hpp` (L2)
+
+```cpp
+enum class Move { pauseHarness, failoverProvider, budgetSpent, thinkIfStuck, resumeSection, testsDisputed, testsRepeat, interfaceGap,
+                  sectionsIfOversize, divideIfOversize, retry, nearPassRetry, sections, divide, reviseTests, rearchitect, escalate };
+[[nodiscard]] std::optional<Move> parseMove(std::string_view name);
+[[nodiscard]] std::string_view toString(Move m);
+[[nodiscard]] const std::vector<Move>& allMoves();                          ///< today's order
+/// The ladder: the first move in `order` whose guard holds, else fail. Equal to RulePolicy::decide for movesOf(allows) (step 1 proves it).
+[[nodiscard]] Decision chooseMove(const DecisionContext& ctx, std::span<const Move> order);
+/// The rungs a move list lacks, in the names `processLacks` writes today (decompose, sections, reviseTests, rearchitect, escalate, thinkFirst).
+[[nodiscard]] std::vector<std::string> lacksOf(std::span<const Move> order);
+class MovePolicy final : public IDecisionPolicy { public: explicit MovePolicy(std::vector<Move> order);
+    [[nodiscard]] Decision decide(const DecisionContext& ctx) const override; [[nodiscard]] const char* name() const override { return "moves-1"; } };
+```
+
+### 6.6 `workflow_jobs.hpp` and `loop_engine.hpp` (L2)
+
+```cpp
+// workflow_jobs.hpp: what both engines build (extracted from workflow.cpp in step 6, unchanged in behaviour)
+[[nodiscard]] std::expected<JobSpec, std::string> agentJob(const WorkflowRecord&, WorkflowSettings&, const WorkItem&, int attempt, const std::string& tier, const AuthorParams&, const WallParams&);
+[[nodiscard]] JobSpec gateJob(const WorkflowRecord&, const WorkflowSettings&, const WorkItem&, int attempt, const std::string& tier, int wallSeconds, std::string_view role = "gate");
+[[nodiscard]] JobSpec architectJob(const WorkflowRecord&, const WorkflowSettings&, const WorkItem&, int attempt, const char* mode, const WallParams&);
+[[nodiscard]] std::expected<JobSpec, std::string> reviewJob(const WorkflowRecord&, WorkflowSettings&, const WorkItem&, int attempt, const std::string& independence, const WallParams&);
+[[nodiscard]] std::expected<JobSpec, std::string> arbitrateJob(const WorkflowRecord&, WorkflowSettings&, std::string_view node, int attempt, std::string_view question, const WallParams&);
+[[nodiscard]] std::string actorOf(const JobSpec& spec);
+// and: retryLost (today's retryLostGate, for any role), the mend, request and strategy decisions, mendIn, verdictOf, gateTestsIn, requestIn,
+// concernDisputesTests, answerIn, reviewOf (exitJson -> review summary), arbitrationOf.
+
+// loop_engine.hpp
+[[nodiscard]] std::vector<WorkflowAction> advanceLoop(const WorkflowRecord& wf, const JobStore& jobs, const WorkflowSettings& settings);
+struct NodeStatus { std::string id, parent, work, stage, state, outcome, waitingOn; int pass = 0, passBudget = 0, contractRev = 1;
+                    bool stale = false; std::vector<std::string> deficiencies; };
+[[nodiscard]] std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& jobs, const WorkflowSettings& settings);
+```
+
+`advance` dispatches to `advanceLoop` when `wf.spec.loopCore` (steps 6 to 8) and is `advanceLoop` from step 9; `stageStatuses` and
+`itemStatuses` are projections of the derived loop state under the loop core with today's strings. `WorkflowAction::Kind` gains
+`reviseContract` (the node and the pass whose `contract.json` the daemon validates, writes into `plan.json` and journals). `WorkflowRecord`
+gains `std::vector<ContractRevision> revisions`; `JobRecord` gains `std::uint64_t submittedSeq` (in memory, set by `JobStore::apply`, not
+serialised). `WorkflowSpec` gains `bool loopCore` (written only when true, so specs read as before), `std::string loopScript` and
+`Envelope rootBudget` (written only when set).
+
+## 7. Module layout and layering
+
+| Unit | Layer ([Layers.cmake](../../cmake/Layers.cmake)) | Holds |
+|---|---|---|
+| `loop_process` | L2 domain | `process-2`, converter (until step 9), built-in processes from the embedded registry |
+| `moves` | L2 | the ladder as an ordered list |
+| `node`, `budget`, `review`, `termination` | L2 | contracts, revisions, staleness; envelopes and spend; role records, scope guard, floor; stop rules |
+| `workflow_jobs` | L2 | job builders and exitJson readers shared by both engines (from `workflow.cpp`) |
+| `loop_engine` | L2 | `advanceLoop`, `nodeStatuses` |
+| `predicate`, `verdict`, `plan`, `policy`, `ledger`, `workflow` | L2 (existing) | loop facts; intent rule; plan-4; `RulePolicy` deleted in step 9; unchanged; dispatch and records |
+| `kit_gate`, `kit_replay` | L3 (existing) | baseline run, statements, `--test-rule`; replay under `intent` |
+| `sandbox` | L3 (existing) | `mock-reviewer`, `mock-arbitrator`, loop-script authors in `mock-agent`, `mock-architect --mode revise\|arbitrate` |
+| `reviewer` | L4 agents (new) | `llm-reviewer` |
+| `architect`, `briefing`, `llm_agent`, `fork`, `canvas_agent` | L4 (existing) | modes `revise`, `arbitrate`; feedback reads the previous pass's `review.json`; the author writes `scope.json` under `iterative` |
+| `daemon_workflow`, `daemon_jobs` | L5 | `reviseContract`; ledger cache for budgets |
+| `cli*`, `cmd_process`, `portal_work` | L6 | `--loop-core`, `--loop-script`, `--budget-*`; `process` verbs on `process-2` (step 9); node status |
+
+No L2 unit includes an L3 header: `loop_engine` reads verdicts and reviews from job records, as `workflow.cpp` does. `kit_snapshot` (L2)
+stays the one reader of kits for the engine (`kitOfItem` gives `testSuffix` for `workOf`).
+
+## 8. Today's processes on `process-2`
+
+Every `process-1` built-in becomes one `@2` file that `fromProcess1` produces byte for byte (step 1 proves it); the converter rule per
+stage: a job stage before the items stage whose `accept` is `brief` is a `frame` step, any other before it a `shape` step, any after it an
+`integrate` step; the items stage becomes `delegate` (name, entry, exit), `author` (executors, sections, mends), `decide` (moves from the
+allow flags, section 9; `strategies` `[think, engine]` or `[]`; `requests`), `budget.passes.branch = ascent.maxRoundTrips + 1`,
+`budget.passes.leaf = 10`, `wallSeconds` from the leaf's; a process with no items stage has no `delegate`. Refused: a plan-accepting stage
+after the items stage, or a job stage before it whose tool integrates the plan (`needsPlan`) when a delegate follows.
+
+| Process | Root steps (stage: name tool) | Delegate | Author | Decide |
+|---|---|---|---|---|
+| `standard` | shape: plan `mock-planner`; integrate: integrate `kit:integrate` | build | session, session | all 17 moves |
+| `sections` | as standard | build | fork, canvas | without `divide-if-oversize`, `divide` |
+| `reviewed` | as standard, then integrate: review `qa` (when `stage.integrate.done`) | build | session, session | all 17 |
+| `planned` | shape: plan `llm-planner` (tier local, 7200 s, 2 retries) ; integrate as standard | build | session, session | all 17 |
+| `clarified` | frame: clarify `plan-questions` (accept brief); shape: plan `mock-planner` (when `stage.clarify.done`); integrate | build | session, session | all 17 |
+| `designed` | shape: design `llm-designer`, plan `llm-planner --design` (when `stage.design.done`); integrate | build | session, session | all 17 |
+| `iterative` (new) | as `planned` | build (`maxDepth` 4) | session, session | all 17, `requests` and `arbitrator` on |
+
+All six keep `critique.reviewer: none`, `scope: off`, `acceptance` all off and `stop` off: their behaviour is today's, which is what the
+parity steps prove. `iterative@2` differs only in its settings: `critique {reviewer: independent, fallback: [other-engine, fresh-context,
+mechanical], trivialWhen: "node.complexity <= 1 && !node.delegates", scope: echo, panel: 1}`, `budget {passes: {leaf: 3, branch: 4, root: 1,
+ceiling: 5}, reservePercent: 20, estimateFactor: 6}`, `stop {converged: 2, oscillation: 2, diminishing: true}`, `acceptance {statements:
+required, reviewer: not-author, testRule: intent}`, `resume {lostJob: rerun}`. These are the "settings of one process" the design asks for:
+the processes differ in root steps, executors and moves, and every other setting is shared.
+
+## 9. Moves: the ladder as data
+
+| Move | Today's `RulePolicy` branch | Removed by today's flag |
+|---|---|---|
+| `pause-harness` | failure class of the harness category: `pause` | (always present) |
+| `failover-provider` | provider category: `failover` to the next sibling engine, else `pause` | (always present) |
+| `budget-spent` | `totalAttempts >= maxTotalAttempts`: `fail` | (always present) |
+| `think-if-stuck` | stuck near pass, think not tried: `think` | `allow.thinkFirst` |
+| `resume-section` | unaccepted section, think not tried: `retry`, or `think` when the attempt before also left one | `allow.thinkFirst` |
+| `tests-disputed` | a concern disputes the tests and names a test file: `reviseTests` | `allow.reviseTests` |
+| `tests-repeat` | the same failures again: `reviseTests` | `allow.reviseTests` |
+| `interface-gap` | a missing name: `rearchitect` | `allow.rearchitect` |
+| `sections-if-oversize` | oversize, divides by sections: `sections` | `allow.sections` |
+| `divide-if-oversize` | oversize, splittable, under `maxDepth`: `decompose` | `allow.decompose` |
+| `retry` | local attempts left: `retry` | — |
+| `near-pass-retry` | near pass within the repair allowance: `retry` | `allow.nearPassRepair` |
+| `sections` | first rung where the kit divides by sections | `allow.sections` |
+| `divide` | first rung where it does not | `allow.decompose` |
+| `revise-tests` | tests not yet sent back and some test has failed: `reviseTests` | `allow.reviseTests` |
+| `rearchitect` | `rearchitect` | `allow.rearchitect` |
+| `escalate` | the frontier stub, once, when it has a reference | `allow.escalate` |
+| (end) | `fail`, with today's reason | — |
+
+Each guard is a function `std::optional<Decision> guard<Move>(const DecisionContext&)` holding today's condition and reason text verbatim;
+"tester" in a guard becomes "a `tests` node" in step 9 only. `DecisionContext` loses the six `allow*` flags and `maxDepth` in step 9
+(`lacksOf(order)` writes `processLacks`; `maxDepth` comes from `delegate.maxDepth`) and `persona` becomes `work` there; until then the loop
+engine fills them from the process so the decision JSON is byte for byte today's.
+
+## 10. Scripted agents and the ladder
+
+Every role has a scripted tool that makes no model call: `mock-planner` (fixtures' plans), `mock-agent` (fixtures' files, `--inject`, and the
+loop script's `authors`), `mock-architect` (`decompose`, `rearchitect`, `answer`, and new `revise`, `arbitrate` from the loop script),
+`mock-reviewer` (reviews from the loop script, default accept), `mock-arbitrator` (arbitrations from the loop script, default `fail`).
+Model-backed tests use the fake engine of [fake_engine.hpp](../../tests/fake_engine.hpp) (no real call).
+
+| Rung | Fixture | Process | What runs | Step |
+|---|---|---|---|---|
+| L0 | `registry/fixtures/hello-cpp` (new: today's `tests/data/ladder/l0-hello.plan.json` as plan-4, with reference files) | `standard@2`, `iterative@2` | plan (fake engine: 1 call), one `tests` node, one `code` node, gates, integration; with the fake engine for the workers too: 3 calls | 8 |
+| L1 | `hello-cpp-fn` (new: `l1-hello.pending.plan.json` made a fixture with files; no longer pending) | both | function grain: more nodes, same calls per node | 8 |
+| L2, L3 | not written | — | need the slot model (U6, [slot-model.md](../sessions/slot-model.md)) | — |
+| L4 | `calculator-web` (exists) | `iterative@2` | four nodes; one scripted `revise` pass on `dev-engine` taking two `now` findings | 8 |
+| L5 | `os-mini-web` (new, small): a `web/app@1` root, a shell node, a window-manager branch with two app children (one `web/library@1`), single-file delivery | `iterative@2` | depth 3, a `more` finding traced to the root's clause taken in pass 2, two `extra` findings registered, delivery checked | 8 |
+
+## 11. Parity
+
+1. **Pure engine (step 6).** `test_workflow`, `test_workflow_stages` and `test_workflow_mends` are built a second time as
+   `<name>_loop` with the compile definition `SUB0SQUAD_TEST_LOOP_CORE=1`, which makes `startSim` submit with `loopCore = true` and the
+   process converted by `fromProcess1` (after the scenario's own `set` calls). Both builds compare against the same files in
+   `tests/data/actions/` byte for byte: actions, decision JSON, stage and item status strings. No normalisation.
+2. **The ladder (step 1).** `test_policy` checks `chooseMove(ctx, movesOf(ctx's allows)) == RulePolicy::decide(ctx)` (action, tier,
+   target engine, every reason) over a grid: every boolean of `DecisionContext` once flipped from three base contexts, local attempts 0
+   to 3, total attempts 0, 9 and 10, failure class none, a harness one and a provider one with and without a sibling, the six allow flags
+   each off.
+3. **Daemon and end to end (step 7).** `test_e2e`, `test_scenarios`, `test_kit_cases`, `test_readme`, `test_executors`, `test_project`,
+   `test_heal`, `test_nearpass` and `test_thrash` are registered a second time as `<name>_loop` with `SUB0SQUAD_TEST_LOOP_CORE=1` in their
+   environment; their helpers (`e2e.hpp`, `kit_run.hpp`, `readme_commands.hpp`) then add `--loop-core 1` to `do`, `project submit` and
+   `scenario run`. Same assertions, same outcomes, same per-item verdict sequences.
+4. **What changes at the flip (step 9),** reviewed as one golden diff: the decision JSON's `persona` key becomes `work` (`code`, `tests`,
+   `compose`) and `hasTesterDep` becomes `hasTestDep`; a `rearchitect` or a card-changing `answer` now produces a `reviseContract` action
+   after its job (the card override becomes a revision); a lost agent job re-runs instead of spending an attempt (no golden has one; the
+   e2e suites are checked). Everything else is byte for byte.
+
+## 12. Fixtures for the edge cases (the design's section 9)
+
+Pure scenarios run in `test_loop_engine` (the Sim of [workflow_sim.hpp](../../tests/workflow_sim.hpp), goldens in
+`tests/data/loop-actions/<name>.ndjson`); those that need processes, files or a restart run in `test_loop_cases` (real daemon, scripted
+tools, `tests/data/loop/<name>/script.json`, a user process `tests/data/loop/processes/iterative-scripted.json`: `iterative@2` with
+`standard`'s `mock-planner` step). Every one asserts zero model calls.
+
+| # | Case | Where | Script and setting | Asserts |
+|---|---|---|---|---|
+| 12.1 | Conflicting reviews | engine | `panel: 2`; the two reviews disagree on `a2` | one `arbitrate` (`conflict`) job; its decision applied; an `intent: true` decision raises a non-blocking owner question with the default |
+| 12.2 | Reviewer wrong | engine | pass 2 author concern `wrong` naming `f1`; arbitration `overturn` | `f1` dropped from `take`; the decision lists the overturn; the reviewer's overturn count is in the `accept` record |
+| 12.3 | Endless refinement | engine | (a) value-1 findings every pass; (b) new findings past the pass budget; (c) same met count twice; (d) `f3` resolved then raised again; (e) artefact `ok`, `bug`, `ok` | (a) rule 5 `accept`; (b) rule 2 `accept` with `budget-spent` and registered findings; (c) rule 3 arbitrate; (d), (e) rule 4 arbitrate |
+| 12.4 | Child disputes its parent's design | cases | child concern `contradictory` on its contract, `requests` on; revision script | request to the parent; `revise` job; `workflowContractRevised` rev 2; the child's next pass uses it. Declined variant: accepted with `contract-request-declined:r-N` |
+| 12.5 | A changed contract invalidates siblings | engine | `b` depends on `a`; `a` revised after `b` accepted | `b` `stale`; `regate` after `a` is accepted again; passes: `b` accepted, no pass spent; failing variant: `b` reopens at the next pass |
+| 12.6 | Parallel work colliding | engine | two children ask for incompatible changes to `a`'s contract; a plan with overlapping regions | one `revise` job for both requests (one decision); the overlapping plan is refused as today |
+| 12.7 | Crash and resume mid-loop | cases | daemon stopped after the author job of pass 1, before the review; restarted | the same next action (the review job); no decision repeated; spend equal to the ledger's |
+| 12.8 | Weak or small models | engine | `critique.scope: reviewed`, `budget.passes.leaf: 2` (the narrowing a weak engine gets) | the review carries `scope` answers for every statement; the node stops at pass 2 |
+| 12.9 | No reviewer available | engine | one engine (author's): `fresh-context`; mock agents with `--loop-script` `independence: mechanical` | marks `fresh-context` (accepted, marked) and `unreviewed` (deficiency) on a non-trivial node; trivial node `mechanical`, no deficiency |
+| 12.10 | Human inbox | engine | arbitration with `intent: true` | a non-blocking `question` to the owner with the default; the node proceeds |
+| 12.11 | Infrastructure fault mid-pass | engine, cases | the review job and the author job end `lost` | re-run at the same pass, nothing spent; a second loss raises the `harness` blocker |
+| 12.12 | Budget too small | engine | `estimateFactor: 6`, a 1,000-token envelope, a 400-token card | `askParent` before any author job; the request names the estimate and the envelope |
+| 12.13 | Register flood | engine | 30 `extra` findings, 10 duplicate fingerprints | 20 registered entries, merged duplicates counted; none taken |
+| 12.14 | Hello world cost | cases | L0 under `standard@2` and `iterative@2` | identical job role lists; fake engine 3 requests in both |
+
+## 13. Hello world stays cheap
+
+Under `iterative@2` the two hello-world nodes are trivial (`complexity` 1, no children), so: no `review` job (B9), no scope call (B12), the
+`tests` node's gate is today's stub run, the `code` node's gate today's developer gate (no baseline run: it writes no tests), no decision
+records but `accept`. Jobs: planner, two authors, two gates, integration, exactly as under `standard`; model calls: planner 1 + 2 authors.
+`test_loop_cases` 12.14 holds it.
+
+## 14. Files
+
+**Add:** `include/sub0squad/{loop_process,moves,node,budget,review,termination,workflow_jobs,loop_engine}.hpp` and their sources;
+`src/reviewer.cpp`, `include/sub0squad/reviewer.hpp`; `registry/processes/{standard,sections,reviewed,planned,clarified,designed,iterative}@2.json`;
+`registry/fixtures/{hello-cpp,hello-cpp-fn,os-mini-web}/`; tests `test_loop_process`, `test_nodes`, `test_reviewer`, `test_loop_engine`,
+`test_loop_cases`; `tests/data/loop/`, `tests/data/loop-actions/`.
+
+**Rewrite (in the step named):** `predicate.*` (1), `policy.*` and `test_policy` (1, 9), `plan.*` (2, 9), `verdict.*`, `failure_class.*`,
+`kit.cpp`, `kit_gate.cpp`, `kit_replay.cpp` (3, 9), the persona readers (4: `agent_card`, `architect`, `briefing`, `canvas_agent`,
+`clarify`, `daemon_governance`, `daemon_workflow`, `division`, `fork`, `gate_records`, `kit_gate`, `kit_replay`, `llm_agent`,
+`orchestration_layer`, `plan_checks`, `plan_lint`, `planner`, `stance`, `triage`, `workflow_status`, `agent_impl.hpp` and the headers
+`briefing`, `orchestration_layer`, `overseer`, `stance`, `triage`, `workflow`), `sandbox.cpp`,
+`architect.cpp`, `briefing.cpp` (5), `workflow.*`, `daemon_workflow.cpp`, `cli_project.cpp`, `cli.cpp` (6), `daemon_jobs.cpp`,
+`daemon_impl.hpp`, `workflow_status.cpp`, `status.cpp`, `portal_work.cpp` (7), `process.*` deleted and `cmd_process.cpp` on process-2 (9),
+`cmake/EmbedTree.cmake` and `CMakeLists.txt` (1), `cmake/TestTiers.cmake` (every step that adds a test).
+
+**Keep unchanged, and why:** the journal and job store formats (one record added, B10; `submittedSeq` in memory only); the gate flow of
+the kit core but for the baseline run; mends; the shim and supervisor; the run store; `Plan::amended`'s splice (only its depth cap goes);
+the planner's checks; the canvas and fork executors.
+
+**Delete (step 9):** `include/sub0squad/process.hpp` and `src/process.cpp`, `registry/processes/*@1.json`, `fromProcess1`; `StageKind`,
+`LeafParams`, `AscentParams`, `advanceItems`, `itemsStageOf`; `RulePolicy`; the `allow*` flags and `maxDepth` of `DecisionContext`;
+`Plan::amended`'s `maxDepth` default; `WorkItem::persona` and `plan-3`; `Role::tester`, `share-70`, `justified`, `one-fails` and
+`JudgeRules::testerRule` (renamed `testRule`, value `intent`); `acceptance.testRule` and `--test-rule`; `card-override.json` and
+`readCardOverride`; `WorkflowSpec::loopCore`, `--loop-core`, `SUB0SQUAD_TEST_LOOP_CORE` and every `<name>_loop` test.
+
+## 15. Steps
+
+Each step is one sitting for one implementing agent: build all targets and read the result, run the **full** tier (`ctest --test-dir
+out/build/dev`, about 9 minutes; longer in steps 7 and 8 with the `_loop` variants), commit. Before each step: no real model run uses the
+host. New behaviour is reachable only with `--loop-core` until step 9; `iterative` only with `--loop-core --process iterative`.
+
+1. **`process-2`, loop facts and moves (pure).**
+   Files: add `loop_process.{hpp,cpp}`, `moves.{hpp,cpp}` (L2); the seven `registry/processes/*@2.json`; embed `registry/processes` with
+   the kits and fixtures (`EmbedTree.cmake`); `predicate.{hpp,cpp}` gain `NodeFacts` and the atoms of 5.2; `Layers.cmake`.
+   Interfaces: 6.1, 6.5. Tests: `test_loop_process` (new, workflow area, smoke): every built-in parses and round-trips byte for byte;
+   `fromProcess1` of each `@1` built-in equals its `@2` file; it converts every process the stage tests build (custom parameters, no
+   integration, jobs only, integrate without plan) and refuses a plan stage after the items stage; refusals for every key rule of 5.1
+   (unknown key, step order, unknown move, missing leading moves, a predicate reading a later step, a taken step name, out-of-range
+   budgets); `set`, `removeStep`, `parameterPaths`. `test_predicate`: each new atom true and false, type errors, node facts refused where
+   `nodeFacts` is false. `test_policy`: the grid of section 11.2. Done means: full tier green; nothing calls the new code but tests.
+2. **Nodes, contracts, budgets, termination, role records (pure).**
+   Files: add `node`, `budget`, `review`, `termination` (L2); `plan.{hpp,cpp}`: `plan-4` (5.3) read and written, `plan-3` still read (persona
+   must agree with `workOf`), `WorkItem` gains `rev`, `constraints`, `budget`, `narrow`; `Plan` gains `acceptance`, `constraints`.
+   Interfaces: 6.2 to 6.4. Tests: `test_nodes` (new, workflow, full): tree helpers; `revisionAt`, `stalenessOf` (own, dependency, parent);
+   `narrowingProblem` for each widening; `envelopeOf` division and reserve, `spendOf` over synthetic ledger and job records, `leftPercent`;
+   `stopRule` for every row of 5.8 and its boundary; `guardDisposition` for every row of the scope guard; `scopeProblems`; `floorOf` for
+   every point and mark of 5.6; parse, refuse and round-trip `review-1`, `scope-1`, `arbitration-1`, `loop-script-1`. `test_plan`: plan-4
+   round trip, `persona` refused in plan-4, plan-3 still read. Done means: full tier green; no engine change.
+3. **The test-intent rule in the judge and the gate.**
+   Files: `verdict.{hpp,cpp}` (`TestIntent`, `intentsOf(sources, names)` generalising `passOnStubExplained`, row 9 for `intent`,
+   `describeRules`, statements); `failure_class.*` (`intentMismatch`, task category); `kit.cpp` accepts `testerRule: "intent"`;
+   `kit_gate.cpp`: the baseline workspace (5.7) and run when the rule is `intent` and the node wrote tests this pass, `covers` evidence,
+   the observation-reuse key includes the baseline, `kit-gate --test-rule intent` overrides the kit; `kit_replay.cpp`: `--rules intent`.
+   Run `kit replay --rules intent` over `tests/data/gate-replay/` and the scripted fixtures' tester suites; annotate fixture tests that
+   rightly pass on the stub with `intent: guard: <reason>`; record the table in [experiments.md](../proving/experiments.md). Tests:
+   `test_judge` (each intent against each baseline outcome; guard without reason; a `new` test failing by load error, timeout or infra is a
+   mismatch; skipped tests neutral; statements); `test_kit_gate` (a `mixed` node runs both workspaces in one job; a `tests` node's run is
+   today's stub run; reuse hit and miss with the baseline). Done means: kits still `share-70`; full tier green.
+4. **Work kinds instead of personas.**
+   Files: every reader in section 14's step-4 list asks `workOf(item, kit.testSuffix)` instead of `persona`; `WorkflowSpec::route` and
+   ladder roles keyed by role (5.4) with the persona keys refused; `DecisionContext::persona` still filled with today's words from the
+   work kind (goldens unchanged); every plan file the repository writes by hand becomes plan-4: `registry/fixtures/*/plan.json`,
+   `tests/data/**` plans that are not recorded model replies, `docs/requests/plans/*.plan.json`. Recorded planner replies stay plan-3.
+   Tests: the full tier unchanged; a grep guard in `test_topic`: `persona` appears in `src/` only in `plan.cpp` (plan-3 reading),
+   `planner.cpp` (prompt text until step 9) and `policy.cpp` (the decision JSON key until step 9). Done means: full tier green, no golden moved.
+5. **Roles as jobs: reviewer, arbitrator, contract revision, scripts.**
+   Files: `sandbox.cpp` (`mock-reviewer`, `mock-arbitrator`; `mock-agent` reads the loop script's `authors` and `concerns`);
+   `architect.cpp` (modes `revise`: writes `attempt-N/contract.json`, a revised `WorkItem`, or `{"decision": "declined", "answer"}`;
+   `arbitrate`: writes `arbitration.json`; both mock and model); new `reviewer.{hpp,cpp}` (L4) `llm-reviewer --workflow-dir D --item I
+   --attempt N --engine E --independence K`: one completion call with the contract, statements, the pass's files (clipped as the card's
+   include), the verdict's findings and `scope.json`; the reply is the six questions as one line each per finding; parsed into `review-1`;
+   a malformed reply is asked once more, then the job fails (the engine's fallback then makes it `mechanical`); `briefing.cpp`: the next
+   pass's feedback carries the previous pass's `now` findings after its gate text; the author's first attempt under a process with
+   `scope` not `off` is asked for a `scope.json` block; verbs in `sub0squad.cpp`, documented in
+   [cli-reference.md](../tooling/cli-reference.md) and the card (`test_cli_docs`). Tests: `test_reviewer` (new, agents, full): the mock
+   tools against scripts and defaults; `llm-reviewer` with the fake engine: the request holds the contract and evidence and **not** the
+   author's `conversation*.md` or reply text (asserted by content); a good and a malformed reply; `architect --mode revise|arbitrate` with
+   mock and fake engine. Done means: tools run alone; no engine calls them; full tier green.
+6. **The loop engine beside the old one.**
+   Files: extract `workflow_jobs.{hpp,cpp}` from `workflow.cpp` (no behaviour change: the old engine calls it, passing the `author` and
+   `wallSeconds` parameters of `fromProcess1(wf.spec.process)`); add `loop_engine.{hpp,cpp}`
+   implementing sections 4 and 5 over the record (frame, shape, critique, decide with `chooseMove`, `stopRule`, `guardDisposition`,
+   `floorOf`, delegate per parent, integrate rounds, `regate`, lost re-runs, `askParent`, `reviseContract`); `workflow.{hpp,cpp}`:
+   `WorkflowSpec::loopCore`, `loopScript`, `rootBudget`; `WorkflowRecord::revisions`; `wfbody::contractRevised`;
+   `WorkflowAction::Kind::reviseContract`; `advance` dispatch; `JobRecord::submittedSeq`; `daemon_workflow.cpp` executes `reviseContract`;
+   `cli.cpp` and `cli_project.cpp`: `--loop-core 1`, `--loop-script FILE`, `--budget-tokens`, `--budget-cost`, `--budget-wall` on `do` and
+   `project submit`. Tests: `<name>_loop` variants of the three workflow programs (11.1); `test_loop_engine` (new, workflow, full) with
+   scenarios 12.3 (a and b), 12.5, 12.9 and 12.11 and their goldens; measure F1 and write it in the commit message. Done means: every
+   golden equal under the loop core; full tier green.
+7. **Daemon, status, budgets from the ledger, resume, end-to-end parity.**
+   Files: `daemon_impl.hpp`, `daemon_jobs.cpp` (the per-workflow ledger cache of 5.9 with the start-up gap fill); `daemon_workflow.cpp`
+   passes it in `WorkflowSettings`; `workflow_status.cpp`, `status.cpp`, `cli_project.cpp` (`project status` lists nodes with pass,
+   stage, revision, stale and deficiencies under the loop core), `portal_work.cpp` (the same fields in the work overview's JSON); the
+   e2e helpers' switch (11.3). Tests: the nine `<name>_loop` registrations; `test_loop_cases` (new, e2e, full) with 12.7 and 12.11 through
+   the daemon. Done means: every `_loop` suite green with the same assertions; full tier green.
+8. **`iterative`, every edge case, the ladder.**
+   Files: `tests/data/loop/` scripts and `processes/iterative-scripted.json`; `tests/data/loop-actions/` goldens; fixtures `hello-cpp`,
+   `hello-cpp-fn`, `os-mini-web` (each `parseFixture`-valid, with a defect per item for `bug`); the remaining scenarios of section 12 in
+   `test_loop_engine` and `test_loop_cases`; the rungs of section 10; `test_ladder` runs L0 and L1 under both engines; the `iterative`
+   process documented in [cli-reference.md](../tooling/cli-reference.md). Done means: every row of sections 10 and 12 asserted with zero
+   model calls; 12.14 holds; full tier green.
+9. **Flip and delete.**
+   The loop core is the only engine: delete everything in section 14's delete list; `advance` is `advanceLoop` and takes no policy;
+   `findProcess` and `processNames` read `process-2` only (a `process-1` user file is refused: "process-1 is retired: write process-2");
+   `cmd_process.cpp` (`process list|show|set|tools`) on process-2; every built-in `@2` file sets `resume.lostJob: rerun`; the kits'
+   `judge.testerRule` becomes `testRule: "intent"` (a kit naming `testerRule` is refused with the replacement); `Role` becomes
+   `{code, tests, compose}` in the judge and the verdict file; the planner writes plan-4 (prompt text without personas, golden prompts in
+   `tests/data/planner/golden/` and recorded replies rewritten; plan-3 refused); `rearchitect` and a card-changing `answer` produce a
+   contract revision (`reviseContract`), `card-override.json` gone; `items.*` facts renamed `nodes.*` in the files; goldens regenerated
+   once with exactly the diff of 11.4; `test_policy` cases rewritten against `chooseMove(ctx, allMoves())`. Grep guards in `test_topic`:
+   no `persona`, `StageKind`, `RulePolicy`, `AscentParams`, `card-override`, `share-70`, `process-1` in `src/` and `include/`. Update
+   [components.md](components.md), [process-design.md](process-design.md), [kit-core.md](kit-core.md) (section 7.3 points here),
+   [iterative-workflow.md](iterative-workflow.md) (built), [../tooling/cli-card.md](../tooling/cli-card.md),
+   [../tooling/cli-reference.md](../tooling/cli-reference.md), [../core/status.md](../core/status.md), decision 16 in
+   [decisions.md](../core/decisions.md). Done means: full tier green on Linux; Windows follows in its own session; no tag without the
+   owner asking.
+
+## 16. Risks
+
+- **The intent rule is stricter than `share-70`.** Every `new` test must fail on the baseline; model-written suites that pass partly on
+  the stub will be refused until the model writes `intent: guard` lines. Step 3's replay sizes it on recorded runs; real-model behaviour is
+  unmeasured until increment C. The prompt text comes from `describeRules`, so it cannot disagree with the judge.
+- **Byte-for-byte parity of decision JSON** constrains step 6: the loop engine must fill `DecisionContext` exactly as today (persona
+  words, allow flags, `maxDepth`). The grid of 11.2 and the goldens catch drift; do not "improve" a reason text before step 9.
+- **Full-tier time** grows by the `_loop` variants in steps 6 to 8 (estimate 3 to 4 minutes); it returns in step 9.
+- **Budgets lag:** spend is known only when a job has finished and its ledger item is written; a pass can overshoot an envelope. Stated in
+  records; increment C sets envelopes with that margin.
+- **Contract revisions while children run:** a revision never cancels a running job; its output is checked against the new contract
+  through staleness or reopening. A cascade (a revision making many siblings stale) is bounded by their regates, which spend no pass.
+- **Planner prompt change at the flip** (plan-4, no personas) touches real-model behaviour with no measurement in this increment; keep the
+  wording change minimal (persona words replaced by "a node that writes only tests").
+- **Hidden uses of `persona`** in prompts and portal text: step 4's grep guard lists the allowed files; the topic test catches new ones.
+- **`card-override.json` readers** (`llm_agent`, `fork`, answers) must all move to the plan's contract at once in step 9.
+- **Host safety:** the e2e and fixture runs start Chrome and compilers; one build at a time at `-j2`; never during a real run; the shared
+  engine on port 8092 is not used by anything here (scripted and fake engines only).
+
+## 17. Windows
+
+Not verified here (this host is Linux only). Items for [the Windows session](../sessions/windows-verification.md): the embedded
+`registry/processes/*@2.json` and loop scripts carry no CRLF; the baseline workspace of a `mixed` node is built and removed under a held file;
+`test_loop_cases` `crash-resume` stops and restarts the daemon (job objects, `JobState::lost`); `mock-reviewer` and `mock-arbitrator` as
+child processes with paths holding spaces; the `_loop` e2e variants on MinGW; the `os-mini-web` single-file delivery.
+
+## 18. Deviations from the workflow design, for the owner
+
+1. Trivial leaves are reviewed mechanically without a deficiency (2.3.1); `unreviewed` is a deficiency only for non-trivial nodes under a
+   process that asks for review.
+2. Today's six processes keep their behaviour; the new floor and review run only under `iterative`, which stays opt-in until increment C
+   (the design's decision 1 applies to `iterative`, and to the others only when the owner says so).
+3. No root re-plan in increment A (2.3.2); the arbitrator is new code, not kept code (section 3).
+4. L2 and L3 are not run (slot model); L1 and L5 need new fixtures (section 10).
+5. Six processes, not five, are mapped (`sections` included).
