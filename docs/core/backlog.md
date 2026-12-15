@@ -57,6 +57,8 @@ of its own receives from the default fixture; move that text to the fixture so t
 
 **One iterative workflow at every level (owner, 2026-12-14; next major planning session):** plan, critique and delegate at every depth, with tests arising from the work instead of gating it from the start, and a review that asks what is missing or could be richer: [brief](../sessions/iterative-workflow.md). The kit core's tester rule is only an interim.
 
+**Per-test limit on Node 22 (2026-12-15):** Node 22 and older limit whole test files, so the web runner asks for no limit there and the run's deadline is the only one.
+
 **Test hygiene (2026-12-15):** `test_idle` failed once in a full run (daemon CPU over its one-tick limit) and passed three times alone and in the next full run. Tests also leave their directories under the build tree's `test-tmp`, gigabytes over a long session.
 
 ## Vision: the tool box

@@ -2,7 +2,7 @@
 // No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
@@ -51,8 +51,13 @@ function serve(root, pages) {
   return new Promise((r) => server.listen(0, '127.0.0.1', () => { server.unref(); r(server); }));
 }
 
+// A display device alone renders nothing (virtual machines have one): the GPU is used only where there is a render node.
+function hasRenderNode() {
+  try { return readdirSync('/dev/dri').some((name) => name.startsWith('renderD')); } catch { return false; }
+}
+
 function flags(profile, width, height) {
-  const gpu = process.env.SUB0SQUAD_BROWSER_GPU !== '0' && process.platform === 'linux' && existsSync('/dev/dri');
+  const gpu = process.env.SUB0SQUAD_BROWSER_GPU !== '0' && process.platform === 'linux' && hasRenderNode();
   const list = ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + profile, `--window-size=${width},${height}`, '--no-first-run',
     '--no-default-browser-check', '--disable-background-networking', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
     '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-webgpu',

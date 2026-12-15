@@ -287,6 +287,17 @@ process.exit(0);
     return d;
 }
 
+/// Whether this Node's `--test-timeout` limits each test. Node 22 applies it to a whole test file, which would cut a long suite short, so
+/// there the run's deadline is the only limit.
+[[nodiscard]] bool limitsEachTest(const RunRequest& req)
+{
+    static const bool each = [&] {
+        const ProcResult v = runTree(std::vector<std::string>{programFor("node", "node"), "--version"}, req.ws.root, within(req, req.perCheck));
+        return v.exitCode == 0 && v.output.starts_with('v') && std::atoi(v.output.c_str() + 1) >= 24;
+    }();
+    return each;
+}
+
 class NodeRunner final : public IRunner
 {
 public:
@@ -369,8 +380,8 @@ private:
     [[nodiscard]] static Program testRun(const RunRequest& req, std::span<const std::pair<std::string, std::string>> env)
     {
         // Two files at a time: the host is shared (node's default is one per core).
-        std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap", "--test-concurrency=2",
-                                         std::format("--test-timeout={}", req.perTest.count())};
+        std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap", "--test-concurrency=2"};
+        if (limitsEachTest(req)) argv.push_back(std::format("--test-timeout={}", req.perTest.count()));
         argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;
         p.name = "tests";

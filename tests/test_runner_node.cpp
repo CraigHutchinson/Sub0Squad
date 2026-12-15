@@ -57,17 +57,18 @@ void checkLoadError()
 void checkHangs()
 {
     const KitWorkspace ws("web/app@1", "node-hang");
-    // A wait that never ends is the test's own limit: the others still run.
+    // A wait that never ends is the test's own limit: the others still run. Node 22 and older limit whole files, so no limit is asked of them.
+    const bool eachTest = std::atoi(sub0squad::runTree(std::vector<std::string>{"node", "--version"}, ws.root, sub0squad::Deadline{10s}).output.c_str() + 1) >= 24;
     ws.put("tests/wait.test.mjs", std::string{kImports} +
            "test('waits for ever', () => new Promise((r) => setTimeout(r, 3000)));\ntest('still runs', () => {});\n");
     RunRequest req = ws.request({"tests/wait.test.mjs"});
     req.perTest = 1s;
     const RunReport waited = ws.runner->run(req);
     CHECK(!waited.timedOut);
-    CHECK_EQ(waited.leafFailed(), 1);
+    CHECK_EQ(waited.leafFailed(), eachTest ? 1 : 0);
     CHECK_EQ(waited.leafCount(), 2);
     const TestResult* t = testNamed(waited, "waits for ever");
-    CHECK(t != nullptr && t->message.find("timed out") != std::string::npos);
+    CHECK(t != nullptr && (!eachTest || t->message.find("timed out") != std::string::npos));
 
     // A loop cannot be interrupted from inside: the run's deadline ends the tree and the verdict says time ran out.
     ws.put("tests/loop.test.mjs", std::string{kImports} + "test('loops', () => { for (;;) {} });\n");

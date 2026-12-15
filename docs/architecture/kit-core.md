@@ -638,7 +638,7 @@ fault (GW13's pause, when built, replaces the request); **provider** classes do 
 
 - **Nested time:** gate job wall `W` (process `leaf.wallSeconds.gate`, 120 s) → `GateRequest::budget = W − 10 s` (passed as
   `--budget-ms`) → probe and prepare ≤ 10 % → precheck ≤ 20 % → run = the rest → per-test limit `min(30 s, run / 2)` given to the
-  runner (`node --test --test-timeout`, the C++ runner's per-executable deadline, `tap.py --timeout`). The integrator job: 300 s → 290 s.
+  runner (`node --test --test-timeout` on Node 24 or newer; older Node limits whole files, so none is asked there, the C++ runner's per-executable deadline, `tap.py --timeout`). The integrator job: 300 s → 290 s.
   An agent's self-check uses its own remaining time as budget. No constant timeout remains in a runner (today: 100, 240, 60, 90, 15,
   30, 20, 120 s literals).
 - **Trees:** every child through `runTree` (new group or job object). The browser helper keeps its pipe link (Chrome exits when its

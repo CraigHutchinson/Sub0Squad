@@ -34,6 +34,7 @@ fails; do not add features.
     build kept per item (the lock, the mirror, compiler paths rewritten to the attempt's); `kit replay`, both modes.
 11. `validation/tiers/product_tiers.py` finds the built program as `app.exe`.
 12. Run the Windows job of the full CI workflow and record the result.
+7. Known from hosted CI: the MinGW build fails at `src/run_store.cpp` (`kv` with a `long` is ambiguous).
 
 ## Done Means
 
