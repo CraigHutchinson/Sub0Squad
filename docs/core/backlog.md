@@ -20,6 +20,31 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Prompt composer (design only, awaiting the owner's go-ahead):** fitting prompts to a context window, [prompt-composer.md](../architecture/prompt-composer.md). Build nothing until the owner agrees.
 - **Prompt experiment: the plan-3 `minTests` disagreement.** The planner, architect decompose and triage prompts carry three copies of the plan-4 schema that say `minTests` 5, 3 and 6. Merging them changes bytes, so it is a paired prompt experiment ([experiments.md](../proving/experiments.md)), not part of the move.
 
+**Queue after step 9, in order (owner, 2026-12-15):**
+1. **Retire legacy, fallback and redundant behaviour.** Audit and remove what a test can prove unneeded: old formats and readers, "use the old one if the
+   new is missing" branches, duplicated helpers, flags with one value left, test scaffolding for retired behaviour. Method: list each candidate and what it
+   protects; add the test that would fail if a real use broke (the proof comes first); delete code and dead tests in separate commits; keep a candidate
+   only with a stated reason. Include the harness healing processes (`mends.cpp`, `failure_class.cpp`, `attempt_failure.cpp`, `engine_health.cpp`, the fork
+   mend path, `test_heal`), which were built for earlier tooling and prototypes: for each piece decide replaced (by gate failure classes, the moves ladder,
+   resume), rehomed (as registry data with its own tests) or still unique (with a test that says why). Then check each survivor's place: its layer (for
+   example the pure mend rules in the domain layer, only their fork application in agents), its level in the concepts model (job, workflow or
+   installation), and move the source, data, docs and tests together in their own commits.
+2. **Opus review of the concept model** below, with `discipline` as the settled name for the domain way of authoring or reviewing a node type (the review
+   checks for clashes, it does not reopen the choice). It writes a review document and changes no code.
+3. **Concepts document and the node-types increment.** `docs/architecture/concepts.md`: the top-down tree (installation, project, workflow, node, pass, job)
+   and three axes: **kit** (what: artefact kinds, node types, instruments, its own processes), **process** (how: stages and moves, domain-free),
+   **executor with a discipline** (who). Node types are kit data (`author: <discipline>`, `review: <discipline>`), tests are a node type, review is a
+   role in every node's loop and becomes a node with a subject when large; kits ship their own processes and triage picks the kit's default. Use the
+   project word for the long-lived owner-level thing and `product` for the built output (`<workflow>/product/`). Renames: `stanceText` to `disciplineText`,
+   `registry/prompts/stance/` to `registry/prompts/disciplines/`. The term table (node and item, job and run, stage, step and move, role and work kind,
+   runner and executor and engine) is settled against this tree first.
+4. **Model smoke tests on the Qwen 35B cloud endpoint** (owner, 2026-12-15; hosted-bridge permission granted for this session's work only: each later
+   session asks again). Web calculator scale only, one element at a time: the planner writing plan-4 and the architect revising a contract; the test-intent
+   rule on model-written tests (unmeasured with real models); retry after a gate failure and the moves ladder; reviewer critique (real gaps found, budget
+   kept); visual inspection (screenshot and reading it); budget and termination records. One record per element in `docs/proving/`, real-model failures
+   filed here. Browser OS reruns stay parked.
+5. **The final consistency and structure pass** below.
+
 **Final task, after the work above (owner, 2026-12-15): a consistency and structure pass over the docs.** One Opus review, then a Sonnet agent
 applies it, with the full tier green after:
 - check and update this backlog (tick what landed, drop what is stale, merge duplicates, keep the order honest);
