@@ -266,10 +266,13 @@ int main()
                  std::string("Parser::Parser(const std::string& expr, bool degrees)\n    : expr_(e), pos_{0}, degrees_(d)\n{\n}\n"));
         // every failed attempt says why (row 72): the record round-trips, quotes and newlines included, and is gone when cleared
         const fs::path dir = makeTempDir("why");
-        recordAttemptFailure(dir, "agent", "format", "no reply was kept: 6 call(s)\nthe last refusal: too many arguments to function 'app::Result app::run(const std::string&)' \"x\"");
-        CHECK_EQ(attemptFailureJson(dir), std::string("{\"schema\":\"attempt-failure-1\",\"role\":\"agent\",\"kind\":\"format\",\"reason\":\"no reply was kept: 6 call(s)\\nthe last refusal: too many arguments to function 'app::Result app::run(const std::string&)' \\\"x\\\"\"}"));
+        recordAttemptFailure(dir, "agent", FailureClass::formatError, "no reply was kept: 6 call(s)\nthe last refusal: too many arguments to function 'app::Result app::run(const std::string&)' \"x\"");
+        CHECK_EQ(attemptFailureJson(dir), std::string("{\"schema\":\"attempt-failure-1\",\"role\":\"agent\",\"kind\":\"format_error\",\"reason\":\"no reply was kept: 6 call(s)\\nthe last refusal: too many arguments to function 'app::Result app::run(const std::string&)' \\\"x\\\"\"}"));
         clearAttemptFailure(dir);
         CHECK(attemptFailureJson(dir).empty());
+        recordAttemptExit(dir, "gate", "failed: killed (python3)");   // the daemon's record of a job that wrote none: not a failure class
+        CHECK_EQ(attemptFailureJson(dir), std::string("{\"schema\":\"attempt-failure-1\",\"role\":\"gate\",\"kind\":\"exit\",\"reason\":\"failed: killed (python3)\"}"));
+        clearAttemptFailure(dir);
         removeTree(dir);
     }
     // `mend-apply`, the job the engine starts for `silence-unused`: attempt N is attempt N-1's output with the one edit, everything else kept; a place the

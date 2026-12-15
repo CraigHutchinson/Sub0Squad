@@ -232,7 +232,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
         clearAttemptFailure(attemptDir);
     } else if (v.outcome == Outcome::fail) {
         const std::string first = firstErrorLine(v.forWorker);
-        recordAttemptFailure(attemptDir, "gate", "gate",
+        recordAttemptFailure(attemptDir, "gate", v.cls,
                              v.forWorker.substr(0, v.forWorker.find('\n')) + (first.empty() || v.forWorker.starts_with(first) ? std::string{} : "\n" + first));
     }
     if (req.runDir.empty()) return;

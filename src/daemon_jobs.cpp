@@ -292,7 +292,7 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
             const std::string have = attemptFailureJson(attemptDir);
             const std::string role = job->spec.role == "gate" ? "gate" : job->spec.role == "agent" ? "agent" : job->spec.role;
             if (have.find("\"role\":\"" + role + "\"") == std::string::npos)
-                recordAttemptFailure(attemptDir, role, "exit", std::string{toString(state)} + (finalNote.empty() ? std::string{} : ": " + finalNote) + " (" + job->spec.tool + ")");
+                recordAttemptExit(attemptDir, role, std::string{toString(state)} + (finalNote.empty() ? std::string{} : ": " + finalNote) + " (" + job->spec.tool + ")");
         }
     if (job && job->spec.role == "agent" && !job->spec.workflow.empty() && !job->spec.item.empty() && job->spec.attempt > 0) {
         std::string engineId;

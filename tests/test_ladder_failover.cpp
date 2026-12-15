@@ -272,7 +272,7 @@ int main()
                 const std::string j1 = jobs.nextId();
                 feed("jobSubmitted", journalbody::submitted(j1, acts[0].job), 1002.0);
                 feed("jobFinished", journalbody::finished(j1, 1, JobState::failed, R"({"code":1})", "quota empty"), 1003.0);
-                recordAttemptFailure(sb / "items" / "core" / "attempt-1", "agent", "quota_exhausted", "out of quota");
+                recordAttemptFailure(sb / "items" / "core" / "attempt-1", "agent", FailureClass::quotaExhausted, "out of quota");
                 feed("engine.fault", enginebody::fault("eng-a", FailureClass::quotaExhausted, "out of quota"), 1003.0);
 
                 // Step B: advance emits failover decision + attempt 2 on eng-b.
@@ -287,7 +287,7 @@ int main()
                     const std::string j2 = jobs.nextId();
                     feed("jobSubmitted", journalbody::submitted(j2, acts[1].job), 1004.0);
                     feed("jobFinished", journalbody::finished(j2, 1, JobState::failed, R"({"code":1})", "429"), 1005.0);
-                    recordAttemptFailure(sb / "items" / "core" / "attempt-2", "agent", "rate_limited", "429 rate limited");
+                    recordAttemptFailure(sb / "items" / "core" / "attempt-2", "agent", FailureClass::rateLimited, "429 rate limited");
                     feed("engine.fault", enginebody::fault("eng-b", FailureClass::rateLimited, "429 rate limited", 30.0), 1005.0);
 
                     // Step C: advance at t=1015 (cooldown active) emits pause decision + blocking request (no workflow fail).

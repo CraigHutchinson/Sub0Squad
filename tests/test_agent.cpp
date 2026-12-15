@@ -7,6 +7,7 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/coverage.hpp"
+#include "sub0squad/failure_class.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/stance.hpp"
@@ -24,6 +25,15 @@ static void setRunDir(const std::string& dir)
 #else
     if (dir.empty()) unsetenv("SUB0SQUAD_RUN_DIR"); else setenv("SUB0SQUAD_RUN_DIR", dir.c_str(), 1);
 #endif
+}
+
+/// The `kind` of an attempt's `failure.json` ("" when it has none).
+static std::string failureKind(const fs::path& attempt)
+{
+    const std::string text = attemptFailureJson(attempt);
+    const std::string key = "\"kind\":\"";
+    const auto at = text.find(key);
+    return at == std::string::npos ? std::string{} : text.substr(at + key.size(), text.find('"', at + key.size()) - at - key.size());
 }
 
 int main()
@@ -254,8 +264,8 @@ int main()
         const fs::path d = makeTempDir("rewrite-evidence");
         adoptKits(d);
         put(d / "plan.json", slurp(fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"));
-        recordAttemptFailure(d / "items" / "test-games" / "attempt-1", "agent", "format", "no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop");
-        recordAttemptFailure(d / "items" / "test-games" / "attempt-2", "gate", "gate", "GATE FAIL: only 6 of 15 tests fail against the stub");
+        recordAttemptFailure(d / "items" / "test-games" / "attempt-1", "agent", FailureClass::formatError, "no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop");
+        recordAttemptFailure(d / "items" / "test-games" / "attempt-2", "gate", FailureClass::testFailure, "GATE FAIL: only 6 of 15 tests fail against the stub");
         put(d / "items" / "test-games" / "attempt-2" / "gate.txt", "GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract\n");
         fake::Engine engine({{"{\"context\":\"games\",\"contract\":\"createSnake(doc) and createPong(doc).\",\"acceptance\":[\"snake and pong behave as specified\"],\"notes\":[\"Do not test food.\"]}"}});
         CHECK_EQ(runLlmArchitect({"--mode", "rearchitect", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "3", "--engine", engine.profile(), "--timeout", "30"}), 0);
@@ -282,6 +292,18 @@ int main()
         fake::Engine engine({{"I think the answer is to use a recursive descent parser."}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 1)), 3);
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(2));
+        // The record says why in the one vocabulary the harness has: a failure class (the daemon's own `exit` records are the only other kind).
+        CHECK_EQ(failureKind(attemptDir(d, 1)), std::string{"format_error"});
+    }
+    {   // An engine that answers with an error fails the attempt as an outage: the class the daemon's engine health reads.
+        const fs::path d = workflow("agent-engine-error");
+        fake::Reply broken;
+        broken.status = 500;
+        fake::Engine engine({{broken}});
+        CHECK(runLlmAgent(agentArgs(d, engine, 1, 0)) != 0);
+        const std::string kind = failureKind(attemptDir(d, 1));
+        CHECK_EQ(kind, std::string{"engine_unavailable"});
+        CHECK(parseFailureClass(kind).has_value());
     }
     return finish();
 }

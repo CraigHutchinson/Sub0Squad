@@ -700,10 +700,8 @@ int runCliAgent(const std::vector<std::string>& args)
         if (outcome.ok) {
             clearAttemptFailure(attemptDir);
         } else {
-            const std::string kind = outcome.failureClass.has_value()
-                                         ? std::string{toString(*outcome.failureClass)}
-                                         : std::string{"engine_unavailable"};
-            recordAttemptFailure(attemptDir, "agent", kind, outcome.errorDetail.empty() ? kind : outcome.errorDetail);
+            const FailureClass kind = outcome.failureClass.value_or(FailureClass::engineUnavailable);
+            recordAttemptFailure(attemptDir, "agent", kind, outcome.errorDetail.empty() ? std::string{toString(kind)} : outcome.errorDetail);
         }
         const fs::path storeDir = fs::path{workflowDir} / "store";
         std::error_code ec;

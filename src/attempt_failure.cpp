@@ -8,7 +8,9 @@ namespace sub0squad {
 
 namespace fs = std::filesystem;
 
-void recordAttemptFailure(const fs::path& attemptDir, const std::string& role, const std::string& kind, const std::string& reason)
+namespace {
+
+void writeAttemptRecord(const fs::path& attemptDir, const std::string& role, const std::string& kind, const std::string& reason)
 {
     const auto escaped = [](const std::string& text) {
         std::string out;
@@ -26,6 +28,18 @@ void recordAttemptFailure(const fs::path& attemptDir, const std::string& role, c
     std::error_code ec;
     fs::create_directories(attemptDir, ec);
     (void)sub0platform::writeFile(attemptDir / "failure.json", "{\"schema\":\"attempt-failure-1\",\"role\":\"" + escaped(role) + "\",\"kind\":\"" + escaped(kind) + "\",\"reason\":\"" + escaped(why) + "\"}\n");
+}
+
+}  // namespace
+
+void recordAttemptFailure(const fs::path& attemptDir, const std::string& role, FailureClass kind, const std::string& reason)
+{
+    writeAttemptRecord(attemptDir, role, std::string{toString(kind)}, reason);
+}
+
+void recordAttemptExit(const fs::path& attemptDir, const std::string& role, const std::string& reason)
+{
+    writeAttemptRecord(attemptDir, role, "exit", reason);
 }
 
 void clearAttemptFailure(const fs::path& attemptDir)

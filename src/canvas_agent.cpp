@@ -767,7 +767,7 @@ int runCanvasAttempt(const AttemptContext& a)
                                 "shown", "refused", "", "", 0, 0, a.itemId, reply.error());
             recordVerdictInStore(runStore.get(), storeDir, a.itemId, "", a.attempt, call, "the engine call failed: " + reply.error());
             std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
-            if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", "engine", "the engine call of turn " + std::to_string(call) + " failed: " + reply.error()); return 2; }
+            if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", FailureClass::engineUnavailable, "the engine call of turn " + std::to_string(call) + " failed: " + reply.error()); return 2; }
             break;
         }
         if (feed) feed->finish(docName, "control", callKey, reply->promptTokens + reply->completionTokens);
@@ -1134,13 +1134,13 @@ int runCanvasAttempt(const AttemptContext& a)
     }
     if (!haveFiles) {
         std::fprintf(stderr, "llm-agent: no turn produced the requested files\n");
-        recordAttemptFailure(attemptDir, "agent", "format", "no reply was kept: " + std::to_string(calls) + " call(s), " + std::to_string(rejects) + " transaction(s) refused" + (sameRefusals >= 3 ? ", the same refusal three times running" : "") +
+        recordAttemptFailure(attemptDir, "agent", FailureClass::formatError, "no reply was kept: " + std::to_string(calls) + " call(s), " + std::to_string(rejects) + " transaction(s) refused" + (sameRefusals >= 3 ? ", the same refusal three times running" : "") +
                                                                            (lastRefusal.empty() ? std::string{"; last finish "} + lastFinish : ". The last refusal: " + lastRefusal));
         return 3;
     }
     events::progress(a.repairTurns + 1, a.repairTurns + 1, "written");
     if (!verified && lastFinish == "length") {
-        recordAttemptFailure(attemptDir, "agent", "oversize", "the reply was cut off at the " + std::to_string(a.maxTokens) + " token limit and the item's tests do not pass: it does not fit one attempt");
+        recordAttemptFailure(attemptDir, "agent", FailureClass::oversize, "the reply was cut off at the " + std::to_string(a.maxTokens) + " token limit and the item's tests do not pass: it does not fit one attempt");
         events::note("reply cut off at the token limit: the item is too big for one attempt");
         std::printf("size verdict: split (the reply was cut off at the %d token limit)\n", a.maxTokens);
         return 4;

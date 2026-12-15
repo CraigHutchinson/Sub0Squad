@@ -156,6 +156,7 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(has(text(dir / "items/dev-engine/attempt-1/gate.txt"), "tests failed"));
     CHECK(has(text(dir / "items/dev-engine/attempt-1/failures.txt"), "FAIL "));
     CHECK(fs::exists(dir / "items/dev-engine/attempt-1/failure.json"));
+    CHECK(has(text(dir / "items/dev-engine/attempt-1/failure.json"), "\"role\":\"gate\",\"kind\":\"" + std::string{toString(bad.verdict.cls)} + "\""));   // the gate's record names its verdict's class
     CHECK(!fs::exists(dir / "items/dev-engine/accepted.json"));
 
     // identical bytes: the observation is read back; what was left by a killed gate is swept

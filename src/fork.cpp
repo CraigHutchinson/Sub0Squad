@@ -384,6 +384,15 @@ std::string ForkResult::toJson() const
 
 namespace {
 
+/// The failure class an attempt's `failure.json` gives for one of the fork's own stopping reasons (`ForkResult::failure`, which `fork.json` keeps in the fork's words).
+FailureClass forkFailureClass(const std::string& failure)
+{
+    if (failure == "budget") return FailureClass::engineTimeout;
+    if (failure == "skeleton" || failure == "sections-missing") return FailureClass::unacceptedSection;
+    if (failure == "compile" || failure == "compile-outside-sections" || failure == "mendable") return FailureClass::compileError;
+    return FailureClass::testFailure;   // "tests"
+}
+
 /// What an earlier attempt left for this one to continue: its sections and why it stopped ("" when there is nothing to resume).
 struct Earlier { std::string failure; int testsTotal = -1, testsFailed = -1; std::vector<ForkSection> sections; };
 Earlier readEarlier(const fs::path& forkJson)
@@ -506,7 +515,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         for (const auto& [path, text] : canvas.files()) (void)writeFile(out / path, text);   // what stands, always: the next attempt continues from it
         (void)writeFile(attemptDir / "fork.json", res.toJson() + "\n");
         if (code == 0) clearAttemptFailure(attemptDir);
-        else recordAttemptFailure(attemptDir, "agent", failure, res.error + (res.testsTotal > 0 ? " (best state: " + std::to_string(res.testsFailed) + " of " + std::to_string(res.testsTotal) + " tests failing)" : std::string{}));
+        else recordAttemptFailure(attemptDir, "agent", forkFailureClass(failure), res.error + (res.testsTotal > 0 ? " (best state: " + std::to_string(res.testsFailed) + " of " + std::to_string(res.testsTotal) + " tests failing)" : std::string{}));
         return res;
     };
 
