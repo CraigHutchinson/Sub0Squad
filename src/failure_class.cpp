@@ -14,7 +14,7 @@ struct FailureClassMeta
     bool circuitBreaker;
 };
 
-constexpr std::array<FailureClassMeta, 21> kFailureTable{{
+constexpr std::array<FailureClassMeta, 22> kFailureTable{{
     {FailureClass::quotaExhausted, "quota_exhausted", FailureCategory::provider, true},
     {FailureClass::rateLimited, "rate_limited", FailureCategory::provider, true},
     {FailureClass::authRequired, "auth_required", FailureCategory::provider, true},
@@ -32,6 +32,7 @@ constexpr std::array<FailureClassMeta, 21> kFailureTable{{
     {FailureClass::formatError, "format_error", FailureCategory::task, false},
     {FailureClass::scopeViolation, "scope_violation", FailureCategory::task, false},
     {FailureClass::unacceptedSection, "unaccepted_section", FailureCategory::task, false},
+    {FailureClass::intentMismatch, "intent_mismatch", FailureCategory::task, false},
     {FailureClass::harnessDefect, "harness_defect", FailureCategory::harness, false},
     {FailureClass::workspaceCorrupt, "workspace_corrupt", FailureCategory::harness, false},
     {FailureClass::toolMissing, "tool_missing", FailureCategory::harness, false},

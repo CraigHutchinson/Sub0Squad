@@ -7,6 +7,7 @@
 #include "sub0squad/test_report.hpp"
 
 #include <expected>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -17,6 +18,23 @@ namespace sub0squad {
 
 /// Who wrote what is judged. A coordinator writes nothing and is judged as a developer.
 enum class Role { developer, tester, coordinator };
+
+/// What a test says it is for (docs/architecture/loop-core.md section 5.7), written in a comment on one of the three lines above its declaration:
+/// `// intent: guard: the stub already returns an empty list   covers: a2`. `unstated` is no `intent:` at all.
+enum class IntentKind { unstated, fresh, preserve, fix, guard };
+[[nodiscard]] std::string_view toString(IntentKind kind);   ///< `new` for `fresh`: the word a file uses
+
+struct TestIntent
+{
+    IntentKind kind = IntentKind::unstated;
+    std::string reason;                ///< a `guard`'s: why the test rightly passes before the change
+    std::vector<std::string> covers;   ///< statement ids (`a2`, `R1`) the test is evidence for
+    std::string problem;               ///< "" or what is wrong with the comment: an unknown word, a guard with no reason, a `covers:` entry that is no id
+};
+
+/// The intents the test files declare, by test name (a runner's `Class.method` is looked up as `method`). A test with no `intent:` and no `covers:` comment, and a
+/// test whose declaration is not found, has no entry. The one reader of these comments: the judge and `passOnStubExplained` both use it.
+[[nodiscard]] std::map<std::string, TestIntent> intentsOf(const std::vector<std::string>& sources, const std::vector<std::string>& names);
 
 /// What the judge reads. Built by the gate from files; built by a replay from recorded runs.
 struct GateObservation
@@ -35,13 +53,27 @@ struct GateObservation
     std::vector<Diagnostic> scope;                ///< allowlist and missing-file findings (scopeViolation, formatError)
     std::vector<Diagnostic> precheck;             ///< compile findings from the runner's precheck
     std::optional<RunReport> run;                 ///< absent when scope or precheck failed
-    std::vector<std::string> testSources;         ///< the tester's test files' text (the "passes on stub:" comments)
+    /// The test-intent rule's baseline (a node that wrote tests and code): the same tests run before the change. Absent for a tester (its `run` is its baseline) and
+    /// for a node that wrote no test.
+    std::optional<RunReport> baseline;
+    std::vector<std::string> ownTests;            ///< the test files this node itself wrote in this pass: the tests the test-intent rule judges (a tester with none named: all; a developer with none is judged as ever)
+    std::vector<std::string> statementIds;        ///< the node's acceptance statements (`a1`..), for the evidence a verdict carries
+    std::vector<std::string> lastPassing;         ///< names of the tests that passed in the node's last accepted verdict: what an unstated intent means (`preserve`)
+    std::vector<std::string> testSources;         ///< the gate's test files' text (the "passes on stub:" and `intent:` comments)
     std::vector<std::string> unacceptedSections;  ///< fork sections still stubbed
     std::optional<Previous> previous;             ///< for "same failures" and "stuck near pass"
     std::vector<std::string> importedNames;       ///< "tests/x imports {a, b} from '../src/y'", for interface findings
 };
 
 enum class Outcome { pass, fail, infra };
+
+/// A statement of the node that passing tests cover (`covers:`): what the acceptance floor calls "met by a passing test".
+struct StatementEvidence
+{
+    std::string id;
+    std::vector<std::string> tests;   ///< the names of the passing tests that cover it
+    bool operator==(const StatementEvidence&) const = default;
+};
 
 /// The judge's answer, serialized as `verdict-1`.
 struct Verdict
@@ -52,6 +84,10 @@ struct Verdict
     std::vector<Diagnostic> findings;              ///< first cause first; forWorker shows the first few, the file holds all
     std::string forWorker;                         ///< the text `gate.txt` carries: the findings, then one next step
     std::string rules;                             ///< JudgeRules::id() that judged it
+    /// Filled for a node that has acceptance statements and was run after its change (not a tester's stub run): the statements a passing test covers, and the names
+    /// of every test that passed. Both stay out of the file when empty, so a node with no statements has the verdict it always had.
+    std::vector<StatementEvidence> statements;
+    std::vector<std::string> passing;
 };
 
 [[nodiscard]] Verdict judge(const GateObservation& seen, const JudgeRules& rules);

@@ -233,6 +233,7 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
         row.recordedPass = gate.starts_with("GATE PASS");
         GateObservation seen = observationOf(item, attempt, dir);
         row.role = seen.role;
+        if (seen.role != Role::tester) seen.ownTests.clear();   // no baseline run was kept: a node that wrote tests and code is judged as a developer here
 
         if (!runner) row.note = "no built-in kit is called '" + plan.kitOf(item) + "'";
         else if (options.observe) row.note = observedObservation(dir, scratch, *kit, *runner, item, scratch / "kept" / std::to_string(report.workflows) / item.id, seen, row.ms);
@@ -401,7 +402,7 @@ int runKitReplay(const std::vector<std::string>& args)
         else options.dirs.emplace_back(args[i]);
     }
     if (bad || options.dirs.empty()) {
-        std::println("usage: sub0squad kit replay <workflow-dir>... [--rules share-70,justified,one-fails] [--observe] [--json]");
+        std::println("usage: sub0squad kit replay <workflow-dir>... [--rules share-70,justified,one-fails,intent] [--observe] [--json]");
         return 2;
     }
     const ReplayReport report = replayRuns(options);

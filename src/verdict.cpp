@@ -14,16 +14,35 @@ namespace {
 
 constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 1300, kNamed = 12;
 constexpr int kStubFailPercent = 70;   // the "share-70" rule's share
+constexpr std::string_view kIntentRule = "intent";
 
-/// Whether the line above the test called `name` says why it passes on the stub.
-[[nodiscard]] bool passOnStubExplained(const std::vector<std::string>& sources, const std::string& name)
+/// Whether a line is a comment in the syntax of any kit's test files (`//`, `/*`, `*`, `#`).
+[[nodiscard]] bool isCommentLine(const std::string& line)
+{
+    const auto at = line.find_first_not_of(" \t\r");
+    if (at == std::string::npos) return false;
+    return line.compare(at, 2, "//") == 0 || line.compare(at, 2, "/*") == 0 || line[at] == '*' || line[at] == '#';
+}
+
+/// A comment line as plain text: its leader (`//`, `/*`, `*`, `#`) and a closing `*/` taken off.
+[[nodiscard]] std::string commentText(std::string line)
+{
+    const auto start = line.find_first_not_of(" \t\r/*#");
+    line = start == std::string::npos ? std::string{} : line.substr(start);
+    while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r' || line.back() == '/' || line.back() == '*')) line.pop_back();
+    return line;
+}
+
+/// The comment lines (at most three, blank lines between them and the declaration ignored) above each declaration of the test `name`, one text per declaration.
+[[nodiscard]] std::vector<std::string> notesAbove(const std::vector<std::string>& sources, const std::string& name)
 {
     // A runner may report `Class.method`; the source declares the method alone. A JavaScript title has spaces and stays whole.
     const auto dot = name.contains(' ') ? std::string::npos : name.rfind('.');
     const std::string declared = dot == std::string::npos ? name : name.substr(dot + 1);
+    std::vector<std::string> notes;
     for (const auto& source : sources) {
         std::istringstream in(source);
-        std::string previous;
+        std::vector<std::string> above;   // the lines before, blank ones left out
         for (std::string line; std::getline(in, line);) {
             if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
             // the name must end where it is written, so `test_case_1` does not claim `test_case_10`
@@ -31,11 +50,80 @@ constexpr int kStubFailPercent = 70;   // the "share-70" rule's share
             const auto after = at == std::string::npos ? std::string::npos : at + declared.size();
             const bool whole = at != std::string::npos && (after >= line.size() || (!std::isalnum(static_cast<unsigned char>(line[after])) && line[after] != '_'));
             const bool declares = whole && (line.contains("test(") || line.contains("it(") || line.contains("def " + declared) || line.contains("TEST"));
-            if (declares && previous.contains("passes on stub:")) return true;
-            previous = line;
+            if (declares) {
+                std::string text;
+                for (std::size_t back = 0; back < 3 && back < above.size() && isCommentLine(above[above.size() - 1 - back]); ++back)
+                    text = commentText(above[above.size() - 1 - back]) + (text.empty() ? "" : "\n") + text;
+                notes.push_back(std::move(text));
+            }
+            above.push_back(line);
         }
     }
-    return false;
+    return notes;
+}
+
+/// Whether the comment above the test called `name` says why it passes on the stub.
+[[nodiscard]] bool passOnStubExplained(const std::vector<std::string>& sources, const std::string& name)
+{
+    return std::ranges::any_of(notesAbove(sources, name), [](const std::string& note) { return note.contains("passes on stub:"); });
+}
+
+[[nodiscard]] std::string trimmed(std::string text)
+{
+    const auto first = text.find_first_not_of(" \t\r");
+    text = first == std::string::npos ? std::string{} : text.substr(first);
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r')) text.pop_back();
+    return text;
+}
+
+/// The text after `marker` up to `stop` (or the end of the line); nullopt when the line has no marker.
+[[nodiscard]] std::optional<std::string> textAfter(const std::string& line, std::string_view marker, std::string_view stop = {})
+{
+    const auto at = line.find(marker);
+    if (at == std::string::npos) return std::nullopt;
+    std::string rest = line.substr(at + marker.size());
+    if (!stop.empty())
+        if (const auto cut = rest.find(stop); cut != std::string::npos) rest.erase(cut);
+    return trimmed(std::move(rest));
+}
+
+/// The intent a block of comment lines declares.
+[[nodiscard]] TestIntent intentOfNotes(const std::string& notes)
+{
+    TestIntent intent;
+    std::istringstream in(notes);
+    for (std::string line; std::getline(in, line);) {
+        if (const auto said = textAfter(line, "intent:", "covers:"); said && intent.kind == IntentKind::unstated && intent.problem.empty()) {
+            const auto end = said->find_first_not_of("abcdefghijklmnopqrstuvwxyz-");
+            const std::string word = said->substr(0, end);
+            std::string rest = end == std::string::npos ? std::string{} : trimmed(said->substr(end));
+            if (word == "new") intent.kind = IntentKind::fresh;
+            else if (word == "preserve") intent.kind = IntentKind::preserve;
+            else if (word == "fix") intent.kind = IntentKind::fix;
+            else if (word == "guard") intent.kind = IntentKind::guard;
+            else intent.problem = word.empty() ? std::string{"`intent:` names nothing"} : std::format("`intent: {}` is not an intent", word);
+            if (intent.kind == IntentKind::guard) {
+                if (rest.starts_with(':')) intent.reason = trimmed(rest.substr(1));
+                if (intent.reason.empty()) intent.problem = "a `guard` says why the test rightly passes before the change: write `intent: guard: <reason>`";
+            }
+        }
+        if (const auto ids = textAfter(line, "covers:")) {
+            std::string token;
+            const auto take = [&] {
+                if (token.empty()) return;
+                const bool id = (token[0] == 'a' || token[0] == 'R') && token.size() > 1 && std::ranges::all_of(token.substr(1), [](unsigned char c) { return std::isdigit(c) != 0; });
+                if (id) intent.covers.push_back(token);
+                else if (intent.problem.empty()) intent.problem = std::format("`covers: {}` is not a statement id (a1, a2, ... or R1, ...)", token);
+                token.clear();
+            };
+            for (const char c : *ids) {
+                if (c == ',' || c == ' ' || c == '\t') take();
+                else token += c;
+            }
+            take();
+        }
+    }
+    return intent;
 }
 
 /// Whether the FIRST error says that a module does not provide what another needs. Only the first counts: after a syntax error a compiler
@@ -206,6 +294,111 @@ void refuseLoad(Verdict& v, const GateObservation& seen, const RunReport& run)
            "make the file load: fix the first error above.");
 }
 
+/// Whether a failed test failed because the run was cut off (a time limit, a kill, a crash), not because something it checks was false.
+[[nodiscard]] bool endedInCrash(const TestResult& t)
+{
+    std::string text = t.message;
+    std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const std::string_view sign : {"timed out", "did not finish", "cancelled", "segmentation fault", "aborted", "core dumped", "killed", "terminated by signal"})
+        if (text.contains(sign)) return true;
+    return false;
+}
+
+/// How a test came out where the intent rule looks at it (the baseline, or the stub run of a tester).
+enum class Before { passed, assertion, crashed, absent, neutral };
+
+[[nodiscard]] Before beforeOf(const TestResult& t)
+{
+    switch (t.outcome) {
+    case TestOutcome::passed: return Before::passed;
+    case TestOutcome::failed: return endedInCrash(t) ? Before::crashed : Before::assertion;
+    default: return Before::neutral;   // skipped and todo tests did not run: they count neither way
+    }
+}
+
+/// The baseline's test that is `t` (same name, and the same file where both say one); absent when it did not run there.
+[[nodiscard]] Before baselineOf(const RunReport* baseline, const TestResult& t)
+{
+    if (!baseline) return Before::absent;
+    for (const auto& b : baseline->tests)
+        if (b.leaf && b.name == t.name && b.parent == t.parent && (b.file.empty() || t.file.empty() || b.file == t.file)) return beforeOf(b);
+    return Before::absent;
+}
+
+[[nodiscard]] bool owns(const GateObservation& seen, const TestResult& t)
+{
+    return t.file.empty() || seen.ownTests.empty() || std::ranges::find(seen.ownTests, t.file) != seen.ownTests.end();
+}
+
+/// Row 9 for `intent`: each test the node wrote this pass against what it says it is for. A tester's tests are judged on the stub run (they have no code to run
+/// against: the node that consumes them is judged on them after); a node that wrote tests and code is judged on the baseline run too. Empty when every test does what it says.
+[[nodiscard]] std::vector<Diagnostic> intentMismatches(const GateObservation& seen, std::size_t& judged)
+{
+    const bool tester = seen.role == Role::tester;
+    const RunReport& run = *seen.run;
+    std::vector<const TestResult*> mine;
+    for (const auto* t : run.leaves())
+        if ((t->outcome == TestOutcome::passed || t->outcome == TestOutcome::failed) && owns(seen, *t)) mine.push_back(t);
+    judged = mine.size();
+    std::vector<std::string> names;
+    for (const auto* t : mine) names.push_back(t->name);
+    const auto intents = intentsOf(seen.testSources, names);
+    const std::string where = tester ? "the stub" : "the baseline";
+
+    std::vector<Diagnostic> found;
+    for (const TestResult* t : mine) {
+        TestIntent intent;
+        if (const auto at = intents.find(t->name); at != intents.end()) intent = at->second;
+        IntentKind kind = intent.kind;
+        if (kind == IntentKind::unstated)
+            kind = std::ranges::find(seen.lastPassing, t->name) != seen.lastPassing.end() ? IntentKind::preserve : IntentKind::fresh;
+        const Before before = tester ? beforeOf(*t) : baselineOf(seen.baseline ? &*seen.baseline : nullptr, *t);
+
+        std::string what, hint;
+        if (!intent.problem.empty()) {
+            what = intent.problem;
+            hint = "write the intent as `intent: new`, `preserve`, `fix` or `guard: <reason>`, and `covers: a1, a2` for the statements it checks";
+        } else if (before != Before::neutral && kind != IntentKind::guard) {
+            const bool wantsFailure = kind != IntentKind::preserve;
+            if (before == Before::absent) {
+                what = std::format("`intent: {}` but it did not run on {} (its file failed to load or to build there)", toString(kind), where);
+                hint = "make the test file load against what exists before the change (a missing name should fail the test, not the file), or write `intent: guard: <reason>`";
+            } else if (wantsFailure && before == Before::passed) {
+                what = std::format("`intent: {}` but it passes on {}, so it does not test the new behaviour", toString(kind), where);
+                hint = "a `new` test must fail before the change; if it rightly passes, write `intent: guard: <reason>`";
+            } else if (wantsFailure && before == Before::crashed) {
+                what = std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion", toString(kind), where);
+                hint = "make it fail by what it checks, not by running out of time or crashing";
+            } else if (!wantsFailure && before != Before::passed) {
+                what = std::format("`intent: preserve` but it fails on {}", where);
+                hint = "a `preserve` test passes before the change; if it checks new behaviour, write `intent: new`";
+            }
+        }
+        if (what.empty()) continue;
+        Diagnostic d;
+        d.cls = FailureClass::intentMismatch;
+        d.test = t->name;
+        d.file = t->file;
+        d.line = t->line;
+        d.message = std::move(what);
+        d.hint = std::move(hint);
+        found.push_back(std::move(d));
+    }
+    return found;
+}
+
+/// Refuse with the tests that do not do what their intent says.
+void refuseIntent(Verdict& v, std::vector<Diagnostic> found, std::size_t judged)
+{
+    const std::string headline = std::format("{} of {} tests do not do what their intent says", found.size(), judged);
+    std::string body;
+    for (std::size_t i = 0; i < found.size() && i < kNamed; ++i) body += std::format("- {}: {}\n", found[i].test, found[i].message);
+    if (found.size() > kNamed) body += std::format("(and {} more)\n", found.size() - kNamed);
+    refuse(v, FailureClass::intentMismatch, std::move(found), headline, body,
+           "make each test do what its intent says: a `new` or `fix` test must fail by an assertion before the change (a test that rightly passes there says so with "
+           "`intent: guard: <reason>` in a comment above it), and a `preserve` test must pass.");
+}
+
 /// Rows 3 to 13: what a run says about the code. `warning` is what a passing verdict says besides its pass line.
 void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules, std::string& warning)
 {
@@ -239,6 +432,14 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules, 
         if (namesMissingSymbol(failures)) return refuseGap(v, seen, std::move(found), std::format("{}\n{}", headline, body));
         return refuse(v, seen.role == Role::tester ? FailureClass::formatError : FailureClass::testFailure, std::move(found), headline, body,
                       std::format("write {} separate tests, one `test()` call (or test function) for each behaviour.", required));
+    }
+
+    // Row 9 under `intent`: the tests this node wrote, each against its own intent. A node with no test of its own is judged below as a developer.
+    if (rules.testerRule == kIntentRule && (seen.role == Role::tester || !seen.ownTests.empty())) {
+        std::size_t judged = 0;
+        std::vector<Diagnostic> found = intentMismatches(seen, judged);
+        if (!found.empty()) return refuseIntent(v, std::move(found), judged);
+        if (seen.role == Role::tester) return;
     }
 
     if (seen.role == Role::tester) {
@@ -316,6 +517,32 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules, 
 
 }  // namespace
 
+std::string_view toString(IntentKind kind)
+{
+    switch (kind) {
+    case IntentKind::unstated: return "";
+    case IntentKind::fresh: return "new";
+    case IntentKind::preserve: return "preserve";
+    case IntentKind::fix: return "fix";
+    case IntentKind::guard: return "guard";
+    }
+    return "";
+}
+
+std::map<std::string, TestIntent> intentsOf(const std::vector<std::string>& sources, const std::vector<std::string>& names)
+{
+    std::map<std::string, TestIntent> intents;
+    for (const auto& name : names) {
+        for (const auto& note : notesAbove(sources, name)) {   // a name declared twice: the first declaration that says something
+            TestIntent intent = intentOfNotes(note);
+            if (intent.kind == IntentKind::unstated && intent.covers.empty() && intent.problem.empty()) continue;
+            intents.emplace(name, std::move(intent));
+            break;
+        }
+    }
+    return intents;
+}
+
 std::string allFailuresText(const RunReport& report)
 {
     std::string out;
@@ -355,7 +582,12 @@ std::string withoutAdvice(const std::string& gateText)
 std::string describeRules(const JudgeRules& rules)
 {
     const std::string count = rules.countSubtests ? "subtests count one each" : "only top-level tests count";
-    const std::string stub = rules.testerRule == "one-fails"
+    const bool intent = rules.testerRule == kIntentRule;
+    const std::string stub = intent
+        ? std::string{"each says what it is for in a comment above it: `intent: new` (the default: it must FAIL by an assertion against the stubs, so it checks what the "
+                      "stubs cannot give), `intent: preserve` (it passes against the stubs and keeps passing), `intent: fix` (it fails there by an assertion today) or "
+                      "`intent: guard: <reason>` (it rightly passes against the stubs, and says why); `covers: a1, a2` names the acceptance statements it checks"}
+        : rules.testerRule == "one-fails"
         ? std::string{"at least one must FAIL against the stubs (a test that passes against a stub checks nothing: it is accepted, and named as a warning)"}
         : rules.testerRule == "justified"
         ? std::format("at least {} % must FAIL against the stubs, or at least half when every test that passes against them says why in a "
@@ -365,11 +597,46 @@ std::string describeRules(const JudgeRules& rules)
                        "never a test.\n"
                        "- Developer gate: every test of the item's test files must pass. A failure with at least {} tests and at most {} % failing is a near "
                        "pass and is repaired rather than divided; the same tests failing again, with at least {} tests and at most {} % failing, sends the tests "
-                       "back to the tester.\n",
-                       count, stub, rules.nearPassMinTests, rules.nearPassMaxFailPercent, rules.sameFailuresMinTests, rules.sameFailuresMaxFailPercent);
+                       "back to the tester.{}\n",
+                       count, stub, rules.nearPassMinTests, rules.nearPassMaxFailPercent, rules.sameFailuresMinTests, rules.sameFailuresMaxFailPercent,
+                       intent ? " A node that writes tests as well as code has its own tests run before its change too, and judged by their intent there." : "");
 }
 
+namespace {
+
+/// The statements a passing test covers, and every test that passed: what the acceptance floor reads from a verdict. Not for a tester's stub run, where a passing
+/// test is a guard, not evidence: the node that consumes its tests is judged on them.
+void addEvidence(Verdict& v, const GateObservation& seen)
+{
+    if (seen.statementIds.empty() || !seen.run || seen.role == Role::tester || !seen.precheck.empty()) return;
+    for (const auto* t : seen.run->leaves())
+        if (t->outcome == TestOutcome::passed) v.passing.push_back(t->name);
+    std::ranges::sort(v.passing);
+    const auto repeats = std::ranges::unique(v.passing);
+    v.passing.erase(repeats.begin(), repeats.end());
+    const auto intents = intentsOf(seen.testSources, v.passing);
+    for (const auto& id : seen.statementIds) {
+        StatementEvidence evidence{id, {}};
+        for (const auto& name : v.passing)
+            if (const auto at = intents.find(name); at != intents.end() && std::ranges::find(at->second.covers, id) != at->second.covers.end()) evidence.tests.push_back(name);
+        if (!evidence.tests.empty()) v.statements.push_back(std::move(evidence));
+    }
+}
+
+[[nodiscard]] Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules);
+
+}  // namespace
+
 Verdict judge(const GateObservation& seen, const JudgeRules& rules)
+{
+    Verdict v = judgeObserved(seen, rules);
+    addEvidence(v, seen);
+    return v;
+}
+
+namespace {
+
+Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
 {
     Verdict v;
     v.rules = rules.id();
@@ -399,6 +666,15 @@ Verdict judge(const GateObservation& seen, const JudgeRules& rules)
 
     // Row 3, before anything that would blame the worker.
     if (seen.run && seen.run->infra) { refuseInfra(v, *seen.run->infra); return v; }
+    if (seen.baseline && seen.baseline->infra) { refuseInfra(v, *seen.baseline->infra); return v; }
+    if (seen.baseline)
+        for (const auto& t : seen.baseline->tests)
+            if (t.infra) {
+                Diagnostic d = testFinding(t, FailureClass::testFailure);
+                d.hint.clear();
+                refuseInfra(v, std::move(d));
+                return v;
+            }
     for (const auto& d : seen.precheck)
         if (failureCategory(d.cls) == FailureCategory::harness) { refuseInfra(v, d); return v; }
     if (seen.run)
@@ -438,6 +714,8 @@ Verdict judge(const GateObservation& seen, const JudgeRules& rules)
     return v;
 }
 
+}  // namespace
+
 std::string toJson(const Verdict& verdict)
 {
     const bool passed = verdict.outcome == Outcome::pass;
@@ -446,7 +724,22 @@ std::string toJson(const Verdict& verdict)
     if (!passed) w.kv("class", toString(verdict.cls)).kv("category", toString(failureCategory(verdict.cls)));
     w.kvBool("burnsAttempt", !passed && burnsTaskAttempt(verdict.cls)).kv("tests", verdict.tests).kv("failed", verdict.failed).key("findings").beginArray();
     for (const auto& d : verdict.findings) json::writeDiagnostic(w, d);
-    w.endArray().kv("forWorker", verdict.forWorker).endObject();
+    w.endArray();
+    if (!verdict.statements.empty()) {
+        w.key("statements").beginArray();
+        for (const auto& e : verdict.statements) {
+            w.beginObject().kv("id", e.id).key("tests").beginArray();
+            for (const auto& t : e.tests) w.str(t);
+            w.endArray().endObject();
+        }
+        w.endArray();
+    }
+    if (!verdict.passing.empty()) {
+        w.key("passing").beginArray();
+        for (const auto& t : verdict.passing) w.str(t);
+        w.endArray();
+    }
+    w.kv("forWorker", verdict.forWorker).endObject();
     return w.take();
 }
 
@@ -466,6 +759,18 @@ std::expected<Verdict, std::string> verdictFromJson(std::string_view text)
                 else if (key == "failed") v.failed = static_cast<int>(f.value().get_int64());
                 else if (key == "forWorker") v.forWorker = json::toString(f.value());
                 else if (key == "findings") { for (auto entry : f.value().get_array()) v.findings.push_back(json::readDiagnostic(entry.get_object())); }
+                else if (key == "passing") { for (auto entry : f.value().get_array()) v.passing.push_back(json::toString(entry.value())); }
+                else if (key == "statements") {
+                    for (auto entry : f.value().get_array()) {
+                        StatementEvidence e;
+                        for (auto field : entry.get_object()) {
+                            const std::string name{json::keyOf(field)};
+                            if (name == "id") e.id = json::toString(field.value());
+                            else if (name == "tests") { for (auto t : field.value().get_array()) e.tests.push_back(json::toString(t.value())); }
+                        }
+                        v.statements.push_back(std::move(e));
+                    }
+                }
             }
         });
     } catch (const simdjson::simdjson_error& e) {

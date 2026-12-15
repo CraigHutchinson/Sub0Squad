@@ -77,3 +77,38 @@ Gate wall time (milliseconds) before and after the step 8 speed work, same host,
 Against F1 ([kit core](../architecture/kit-core.md)): tester median (3 s) and worst case (15 s) met; **web developer median (4 s) not met, 5.0 s**.
 What is left is the suites' own time: tests run one after another in a file, hold keys and watch motion for fixed spans, and a failing
 developer attempt waits out each limit the test asked for (5 s in one suite).
+
+## 7. The test-intent rule by replay (2026-12-15)
+
+The [test-intent rule](../architecture/loop-core.md#57-the-test-intent-rule-judge) (loop core step 3) judged against `share-70` over what can still be replayed, no model called. Kits stay on
+`share-70` until step 9; the rule is reached with `kit-gate --test-rule intent` and `kit replay --rules intent`.
+
+**Scripted fixtures' tester suites** (`replayRuns`, the code behind `kit replay`, over each fixture's reference tests gated once under `intent`; fixtures as they stood
+before the one annotation below):
+
+| Fixture | Suite | Failing on the stub | `share-70` | `intent` |
+|---|---|---|---|---|
+| calculator-cpp | test-engine, test-app | 16 of 16, 6 of 6 | accepted | accepted |
+| calculator-py | test-engine, test-app | 16 of 16, 6 of 6 | accepted | accepted |
+| calculator-web | test-engine | 12 of 12 | accepted | accepted |
+| calculator-web | test-ui | 7 of 8 | accepted | **refused**: "C clears the expression and the result" passes on the stub, says nothing of why |
+| text-stats-web | test-stats, test-page | 5 of 5, 3 of 3 | accepted | accepted |
+
+Eight suites: `share-70` accepts 8 and refuses 0; `intent` accepts 7 and refuses 1. The test that rightly passes (the stub page leaves both fields empty, which is what
+clearing must give) now carries `intent: guard: <reason>`, after which both rules accept all eight (`test_kit_gate` asserts it).
+
+**Recorded real-model slice** (`tests/data/gate-replay/`, run 8 of the browser-OS runs; recorded outputs without a plan, so `kit replay` cannot walk them and `test_judge`
+judges them under every rule):
+
+| Attempt | Recorded | `share-70`, `justified`, `one-fails` | `intent` |
+|---|---|---|---|
+| test-wallpaper a1 (1 test, 3 required) | fail | refused (format error) | refused (format error): rows 6 and 8 come first under every rule |
+| test-gta-game a1 (6 of 7 fail on the stub) | pass | accepted | **refused**: `destroy() cleans up canvas and resources` passes on the stub unexplained; accepted once it says `intent: guard: <reason>` |
+| dev-gta-game a2, dev-utility-apps a1 (developers) | fail | test failure | test failure (a developer's tests are another node's: judged as ever) |
+
+- **What it shows:** the rule is stricter than `share-70` exactly where a suite partly passes on the stub: both such suites in the two sets (one scripted, one recorded) were
+  refused until their one test said why, and every suite that fails wholly on the stub (7 of 8 scripted) is accepted with no comment. A suite that passes wholly on the stub is
+  refused by default, as under every rule. The prompt text comes from `describeRules`, so the worker is told the comment it needs.
+- **What it cannot show:** how a model writes the comments. The kit core's recorded runs (22 web and 106 older tester suites) hold `plan-2` files, which are retired, so
+  that corpus can no longer be replayed; real-model refusal rates stay unmeasured until increment C ([risks](../architecture/loop-core.md#16-risks)). A node that wrote tests and
+  code has no recorded baseline anywhere yet; `kit replay` judges such a node as a developer.

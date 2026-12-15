@@ -411,7 +411,8 @@ void everyRow()
         for (const auto rule : kTesterRules) {
             JudgeRules each;
             each.testerRule = rule;
-            EXPECT_CLASS(judged(seenAs(Role::tester, report(10, 0)), each), testFailure);
+            // `intent` refuses it by its own class: a `new` test that passes on the stub does not test the new behaviour
+            expect(judged(seenAs(Role::tester, report(10, 0)), each), rule == "intent" ? FailureClass::intentMismatch : FailureClass::testFailure, __FILE__, __LINE__);
             EXPECT_CLASS(judged(seenAs(Role::tester, report(2, 2), 3), each), formatError);
         }
         CHECK(describeRules(one).contains("at least one must FAIL against the stubs"));
@@ -510,12 +511,29 @@ void recordedRun()
             CHECK(r.oldGate.starts_with("GATE FAIL: only 1 test(s) ran"));
         }
         {   // a suite of seven of which one rightly passes on the stub
-            const Recorded r = recorded("test-gta-game-a1", Role::tester, "gta-game.test.mjs");
-            const Verdict v = judged(r.seen, rules);
-            EXPECT_PASS(v);
-            // the same line as the recorded gate's; `one-fails` then names what passes against the stub
-            if (rules.testerRule == "one-fails") CHECK(v.forWorker.starts_with(r.oldGate + "WARNING: "));
-            else CHECK_EQ(v.forWorker, r.oldGate);
+            Recorded r = recorded("test-gta-game-a1", Role::tester, "gta-game.test.mjs");
+            r.seen.ownTests = {"tests/gta-game.test.mjs"};
+            if (rules.testerRule == "intent") {
+                // as the model wrote it the intent rule refuses it: that test passes on the stub and says nothing of why
+                const Verdict plain = judged(r.seen, rules);
+                EXPECT_CLASS(plain, intentMismatch);
+                CHECK(plain.forWorker.starts_with("GATE FAIL: 1 of 7 tests do not do what their intent says\n- destroy() cleans up canvas and resources: `intent: new` but it passes"));
+                // with the line the rule asks for it is accepted, with the line the recorded gate gave
+                std::string source = r.seen.testSources.front();
+                const auto at = source.find("  test('destroy() cleans up canvas");
+                CHECK(at != std::string::npos);
+                source.insert(at, "  // intent: guard: destroy() of a stub that created nothing is already a clean no-op\n");
+                r.seen.testSources = {source};
+                const Verdict annotated = judged(r.seen, rules);
+                EXPECT_PASS(annotated);
+                CHECK_EQ(annotated.forWorker, r.oldGate);
+            } else {
+                const Verdict v = judged(r.seen, rules);
+                EXPECT_PASS(v);
+                // the same line as the recorded gate's; `one-fails` then names what passes against the stub
+                if (rules.testerRule == "one-fails") CHECK(v.forWorker.starts_with(r.oldGate + "WARNING: "));
+                else CHECK_EQ(v.forWorker, r.oldGate);
+            }
         }
         {   // one failure of seven
             const Recorded r = recorded("dev-gta-game-a2", Role::developer);
@@ -617,6 +635,275 @@ void oldFixtures()
     EXPECT_CLASS(judged(stray), scopeViolation);
 }
 
+
+// ---- the test-intent rule (docs/architecture/loop-core.md section 5.7) ------------------------------------------------------------
+
+/// One test of a hand-built run.
+struct Spec
+{
+    std::string name;
+    bool passes = false;
+    std::string message = "1 !== 2";
+    std::string file = "tests/a.test.mjs";
+    bool skipped = false;
+};
+
+/// A report of `specs`, each with the location of its file.
+RunReport suiteOf(const std::vector<Spec>& specs)
+{
+    std::string tap = "TAP version 13\n";
+    int n = 0, ran = 0, failed = 0;
+    for (const auto& t : specs) {
+        ++n;
+        const std::string where = std::format("  location: '/ws/{}:{}:1'\n", t.file, n);
+        if (t.skipped) tap += std::format("ok {} - {} # SKIP not yet\n  ---\n{}  ...\n", n, t.name, where);
+        else if (t.passes) { tap += std::format("ok {} - {}\n  ---\n{}  ...\n", n, t.name, where); ++ran; }
+        else { tap += std::format("not ok {} - {}\n  ---\n  error: '{}'\n  expected: 2\n  actual: 1\n{}  ...\n", n, t.name, t.message, where); ++ran; ++failed; }
+    }
+    tap += std::format("1..{}\n# tests {}\n# pass {}\n# fail {}\n", n, ran, ran - failed, failed);
+    return parseTap(tap, "/ws");
+}
+
+/// `count` tests t1..tN of which the first `failing` fail.
+std::vector<Spec> tests(int count, int failing)
+{
+    std::vector<Spec> out;
+    for (int i = 1; i <= count; ++i) out.push_back({std::format("t{}", i), i > failing});
+    return out;
+}
+
+/// The text of a test file that declares each test under the comment lines given for it ("" for none).
+std::string sourceOf(const std::vector<std::pair<std::string, std::string>>& declared)
+{
+    std::string out;
+    for (const auto& [name, comment] : declared) out += (comment.empty() ? "" : comment + "\n") + std::format("test('{}', () => {{}});\n", name);
+    return out;
+}
+
+JudgeRules intentRules()
+{
+    JudgeRules rules;
+    rules.testerRule = "intent";
+    return rules;
+}
+
+/// What the gate gives the judge: `own` are the files this node wrote (none: it wrote no test).
+GateObservation intentSeen(Role role, RunReport run, const std::vector<std::pair<std::string, std::string>>& declared, std::vector<std::string> own = {"tests/a.test.mjs"})
+{
+    GateObservation seen = seenAs(role, std::move(run));
+    seen.ownTests = std::move(own);
+    seen.testSources = {sourceOf(declared)};
+    return seen;
+}
+
+void intentComments()
+{
+    const std::string source =
+        "// intent: guard: the stub already returns an empty list   covers: a2\ntest('empty', f);\n"
+        "/* intent: fix */\ntest('fixed', f);\n"
+        "# intent: preserve covers: a1, R3\n    def test_kept(self):\n"
+        "// intent: new\n// covers: a4\ntest('two lines', f);\n"
+        "// intent: fix\n\ntest('after a blank', f);\n"
+        "// intent: fix\n// b\n// c\n// d\ntest('too far', f);\n"
+        "// intent: fix\nconst x = 1;\ntest('apart', f);\n"
+        "test('bare', f);\n"
+        "// intent: guard\ntest('no reason', f);\n"
+        "// intent: maybe\ntest('unknown', f);\n"
+        "// covers: a1, banana\ntest('bad id', f);\n"
+        "// intent: fix\ntest('t10', f);\ntest('t1', f);\n"
+        "# intent: fix\n    def test_add(self):\n";
+    const auto intents = intentsOf({source}, {"empty", "fixed", "test_kept", "two lines", "after a blank", "too far", "apart", "bare", "no reason", "unknown", "bad id", "t1",
+                                              "Eval.test_add", "missing"});
+    CHECK_EQ(intents.size(), std::size_t{9});
+    const auto at = [&](const char* name) { return intents.at(name); };
+    CHECK(at("empty").kind == IntentKind::guard && at("empty").reason == "the stub already returns an empty list" && at("empty").covers == std::vector<std::string>{"a2"});
+    CHECK(at("empty").problem.empty());
+    CHECK(at("fixed").kind == IntentKind::fix && at("fixed").covers.empty());
+    CHECK(at("test_kept").kind == IntentKind::preserve && (at("test_kept").covers == std::vector<std::string>{"a1", "R3"}));
+    CHECK(at("two lines").kind == IntentKind::fresh && at("two lines").covers == std::vector<std::string>{"a4"});
+    CHECK(at("after a blank").kind == IntentKind::fix);   // blank lines between the comment and the test do not matter
+    CHECK(at("Eval.test_add").kind == IntentKind::fix);   // a runner's `Class.method` is the method the source declares
+    for (const char* none : {"too far", "apart", "bare", "t1", "missing"}) CHECK(!intents.contains(none));   // three lines at most; a line of code ends the comment
+    CHECK(at("no reason").problem.contains("`intent: guard: <reason>`"));
+    CHECK(at("unknown").problem.contains("`intent: maybe` is not an intent"));
+    CHECK(at("bad id").problem.contains("`covers: banana`"));
+    CHECK_EQ(std::string{toString(IntentKind::fresh)} + std::string{toString(IntentKind::guard)}, std::string{"newguard"});
+}
+
+void intentRule()
+{
+    const JudgeRules rules = intentRules();
+    const auto refusedWith = [&](const Verdict& v, const std::string& part) {
+        EXPECT_CLASS(v, intentMismatch);
+        CHECK(failureCategory(v.cls) == FailureCategory::task && burnsTaskAttempt(v.cls));
+        if (!v.forWorker.contains(part)) std::fprintf(stderr, "expected \"%s\" in:\n%s", part.c_str(), v.forWorker.c_str());
+        CHECK(v.forWorker.contains(part));
+    };
+
+    {   // a tests node: against the stub, a test with no intent is `new` and must fail by an assertion
+        EXPECT_PASS(judged(intentSeen(Role::tester, suiteOf(tests(10, 10)), {}), rules));
+        const GateObservation vacuous = intentSeen(Role::tester, suiteOf(tests(10, 7)), {});
+        EXPECT_PASS(judged(vacuous, JudgeRules{}));   // share-70 accepts seven of ten failing: the intent rule is the stricter
+        const Verdict v = judged(vacuous, rules);
+        refusedWith(v, "GATE FAIL: 3 of 10 tests do not do what their intent says\n- t8: `intent: new` but it passes on the stub, so it does not test the new behaviour\n");
+        CHECK(v.forWorker.contains("- t10: ") && v.forWorker.contains("\nNext: make each test do what its intent says"));
+        CHECK_EQ(v.findings.size(), std::size_t{3});
+        CHECK(v.findings[0].test == "t8" && v.findings[0].file == "tests/a.test.mjs" && v.findings[0].line == 8);
+        CHECK(v.findings[0].hint.contains("a `new` test must fail before the change; if it rightly passes, write `intent: guard: <reason>`"));
+        CHECK_EQ(v.failed, 7);
+        CHECK_EQ(v.rules, rules.id());
+
+        // each passing test says why, and the suite is accepted with the line it always had
+        GateObservation guarded = vacuous;
+        guarded.testSources = {sourceOf({{"t8", "// intent: guard: the stub is already empty"}, {"t9", "# intent: preserve"}, {"t10", "/* intent: guard: a constant */"}})};
+        const Verdict ok = judged(guarded, rules);
+        EXPECT_PASS(ok);
+        CHECK_EQ(ok.forWorker, std::string{"GATE PASS: item attempt 1 (10 tests, 7 failing against stubs where expected)\n"});
+    }
+    {   // every intent against every outcome on the stub: `fix` and `new` fail by an assertion, `preserve` passes, `guard` is either
+        const std::vector<Spec> run = {{"fails", false}, {"passes", true}, {"crashes", false, "test timed out after 5000 ms"}, {"cut", false, "Segmentation fault"}};
+        const auto judgedAs = [&](const char* intent) {
+            std::vector<std::pair<std::string, std::string>> declared;
+            for (const auto& t : run) declared.emplace_back(t.name, std::string{"// intent: "} + intent);
+            GateObservation seen = intentSeen(Role::tester, suiteOf(run), declared);
+            seen.minTests = 4;
+            return judged(seen, rules);
+        };
+        const Verdict fresh = judgedAs("new");
+        refusedWith(fresh, "3 of 4 tests do not do what their intent says\n- passes: `intent: new` but it passes on the stub");
+        CHECK(fresh.forWorker.contains("- crashes: `intent: new` but it fails on the stub by a crash or a time limit, not by an assertion"));
+        CHECK(fresh.forWorker.contains("- cut: `intent: new` but it fails on the stub by a crash or a time limit"));
+        refusedWith(judgedAs("fix"), "- passes: `intent: fix` but it passes on the stub");
+        const Verdict kept = judgedAs("preserve");
+        refusedWith(kept, "- fails: `intent: preserve` but it fails on the stub\n- crashes: `intent: preserve` but it fails on the stub");
+        CHECK(kept.findings[0].hint.contains("write `intent: new`"));
+        EXPECT_PASS(judgedAs("guard: whatever the stub does"));
+    }
+    {   // an intent that is not one is a mismatch that says so, and a guard needs its reason
+        GateObservation seen = intentSeen(Role::tester, suiteOf(tests(3, 3)), {{"t1", "// intent: guard"}, {"t2", "// intent: maybe"}, {"t3", "// covers: a1, banana"}});
+        const Verdict v = judged(seen, rules);
+        refusedWith(v, "3 of 3 tests do not do what their intent says\n- t1: a `guard` says why the test rightly passes");
+        CHECK(v.forWorker.contains("- t2: `intent: maybe` is not an intent") && v.forWorker.contains("- t3: `covers: banana` is not a statement id"));
+        CHECK(v.findings[0].hint.contains("`intent: new`, `preserve`, `fix` or `guard: <reason>`"));
+    }
+    {   // a skipped or todo test did not run: it counts neither way; the files that are not this node's are not its tests
+        std::vector<Spec> run = tests(4, 4);
+        run[1].skipped = true;
+        run.push_back({"given", true, "", "tests/given.test.mjs"});
+        GateObservation seen = intentSeen(Role::tester, suiteOf(run), {});
+        EXPECT_PASS(judged(seen, rules));
+        CHECK_EQ(judge(seen, rules).tests, 4);
+        seen.ownTests = {"tests/a.test.mjs", "tests/given.test.mjs"};
+        refusedWith(judged(seen, rules), "- given: `intent: new` but it passes on the stub");
+    }
+    {   // row 6 and row 8 come first, as for every tester rule
+        EXPECT_CLASS(judged(seenAs(Role::tester, report(1, 1), 3), rules), formatError);
+        RunReport loading;
+        loading.loadErrors = {found("Error: boom at top", "tests/x.test.mjs", 2, FailureClass::testFailure)};
+        EXPECT_CLASS(judged(intentSeen(Role::tester, loading, {}), rules), formatError);
+    }
+    {   // a node that wrote no test of its own is judged as a developer: every test passes
+        GateObservation seen = intentSeen(Role::developer, suiteOf(tests(3, 1)), {}, {});
+        EXPECT_CLASS(judged(seen, rules), testFailure);
+        seen.run = suiteOf(tests(3, 0));
+        EXPECT_PASS(judged(seen, rules));
+        EXPECT_PASS(judged(seenAs(Role::coordinator, report(3, 0)), rules));
+    }
+    {   // a node that wrote tests and code: its tests judged on the baseline run, then everything on the run after
+        const auto before = [](std::vector<Spec> run) { return std::optional<RunReport>{suiteOf(run)}; };
+        const auto mixed = [&](std::vector<Spec> after, std::optional<RunReport> base, const std::vector<std::pair<std::string, std::string>>& declared) {
+            GateObservation seen = intentSeen(Role::developer, suiteOf(after), declared);
+            seen.baseline = std::move(base);
+            return seen;
+        };
+        const std::vector<Spec> allPass = {{"t1", true}, {"t2", true}};
+        EXPECT_PASS(judged(mixed(allPass, before({{"t1", false}, {"t2", false}}), {}), rules));   // new: fails before, passes after
+
+        refusedWith(judged(mixed(allPass, before({{"t1", false}, {"t2", true}}), {}), rules), "1 of 2 tests do not do what their intent says\n- t2: `intent: new` but it passes on the baseline");
+        refusedWith(judged(mixed(allPass, before({{"t1", false}, {"t2", false, "test timed out after 3000 ms"}}), {}), rules), "- t2: `intent: new` but it fails on the baseline by a crash");
+        RunReport dead;   // the test file does not load before the change
+        dead.loadErrors = {found("SyntaxError: x", "tests/a.test.mjs", 1, FailureClass::testFailure)};
+        refusedWith(judged(mixed(allPass, dead, {}), rules), "- t1: `intent: new` but it did not run on the baseline (its file failed to load or to build there)");
+        refusedWith(judged(mixed(allPass, std::nullopt, {}), rules), "did not run on the baseline");
+        EXPECT_PASS(judged(mixed(allPass, dead, {{"t1", "// intent: guard: loads only with the code"}, {"t2", "// intent: guard: the same"}}), rules));
+
+        // guard: either before; preserve: passing before; fix: failing before
+        const auto declared = std::vector<std::pair<std::string, std::string>>{{"t1", "// intent: guard: constant"}, {"t2", "// intent: preserve"}};
+        EXPECT_PASS(judged(mixed(allPass, before({{"t1", false}, {"t2", true}}), declared), rules));
+        refusedWith(judged(mixed(allPass, before({{"t1", true}, {"t2", false}}), declared), rules), "- t2: `intent: preserve` but it fails on the baseline");
+        EXPECT_PASS(judged(mixed(allPass, before({{"t1", false}, {"t2", false}}), {{"t1", "// intent: fix"}, {"t2", "// intent: fix"}}), rules));
+
+        // no intent said, and the test passed in the last accepted verdict: it is `preserve`
+        GateObservation again = mixed(allPass, before({{"t1", true}, {"t2", false}}), {});
+        again.lastPassing = {"t1"};
+        EXPECT_PASS(judged(again, rules));
+        again.baseline = suiteOf({{"t1", false}, {"t2", false}});
+        refusedWith(judged(again, rules), "- t1: `intent: preserve` but it fails on the baseline");
+
+        // a test of a file that is not this node's, and one that was skipped before, are not judged
+        std::vector<Spec> run = {{"t1", true}, {"theirs", true, "", "tests/other.test.mjs"}};
+        EXPECT_PASS(judged(mixed(run, before({{"t1", false}, {"theirs", true, "", "tests/other.test.mjs"}}), {}), rules));
+        Spec skipped{"t2", false};
+        skipped.skipped = true;
+        EXPECT_PASS(judged(mixed(allPass, before({{"t1", false}, skipped}), {}), rules));
+
+        // after the change a test still fails, but each does what it says: the developer's rows decide
+        const Verdict broken = judged(mixed({{"t1", true}, {"t2", false}}, before({{"t1", false}, {"t2", false}}), {}), rules);
+        EXPECT_CLASS(broken, testFailure);
+        CHECK(broken.forWorker.starts_with("GATE FAIL: 1 of 2 tests failed\n"));
+        // a test that does not do what it says is named before the code that fails, whatever the run after says
+        EXPECT_CLASS(judged(mixed({{"t1", true}, {"t2", false}}, before({{"t1", true}, {"t2", false}}), {}), rules), intentMismatch);
+
+        // the baseline's own infrastructure fault is the harness's, never the worker's
+        RunReport broke;
+        broke.infra = found("node is not on this host", {}, 0, FailureClass::toolMissing);
+        const Verdict infra = judged(mixed(allPass, broke, {}), rules);
+        EXPECT_CLASS(infra, toolMissing);
+        CHECK(infra.outcome == Outcome::infra);
+        EXPECT_CLASS(judged(mixed(allPass, before({{"t1", false}, {"t2", false, "S0Q-INFRA: no Chrome or Chromium found"}}), {}), rules), toolMissing);
+    }
+    {   // the other rules know nothing of intents
+        EXPECT_CLASS(judged(intentSeen(Role::tester, suiteOf(tests(10, 6)), {{"t7", "// intent: guard: a"}}), JudgeRules{}), testFailure);
+        CHECK_EQ(judge(intentSeen(Role::tester, suiteOf(tests(10, 6)), {}), JudgeRules{}).rules, JudgeRules{}.id());
+        CHECK(describeRules(rules).contains("`intent: guard: <reason>`") && describeRules(rules).contains("`covers: a1, a2`"));
+        CHECK(describeRules(rules).contains("judged by their intent there") && !describeRules(JudgeRules{}).contains("intent"));
+        CHECK(describeRules(rules).starts_with("- Tester gate: ") && describeRules(rules).contains("\n- Developer gate: ") && describeRules(rules).ends_with("\n"));
+    }
+}
+
+/// What a verdict says about the node's acceptance statements: the ones a passing test covers.
+void statementsAreEvidenced()
+{
+    const std::vector<std::pair<std::string, std::string>> declared = {{"t1", "// covers: a1"}, {"t2", "// intent: preserve covers: a1, a2"}, {"t3", ""}, {"t4", "// covers: a3"}};
+    GateObservation seen = intentSeen(Role::developer, suiteOf({{"t1", true}, {"t2", true}, {"t3", true}, {"t4", false}}), declared, {});
+    seen.statementIds = {"a1", "a2", "a3"};
+    const Verdict failing = judged(seen, JudgeRules{});   // t4 fails: a3 is not met
+    CHECK((failing.statements == std::vector<StatementEvidence>{{"a1", {"t1", "t2"}}, {"a2", {"t2"}}}));
+    CHECK((failing.passing == std::vector<std::string>{"t1", "t2", "t3"}));
+    seen.run = suiteOf({{"t1", true}, {"t2", true}, {"t3", true}, {"t4", true}});
+    const Verdict v = judged(seen, JudgeRules{});
+    EXPECT_PASS(v);
+    CHECK((v.statements == std::vector<StatementEvidence>{{"a1", {"t1", "t2"}}, {"a2", {"t2"}}, {"a3", {"t4"}}}));
+    const auto back = verdictFromJson(toJson(v));
+    CHECK(back.has_value() && back->statements == v.statements && back->passing == v.passing);
+    CHECK(toJson(v).contains("\"statements\":[{\"id\":\"a1\",\"tests\":[\"t1\",\"t2\"]}") && toJson(v).contains("\"passing\":[\"t1\",\"t2\",\"t3\",\"t4\"]"));
+
+    // none for a tester (a test that passes on the stub is a guard, not evidence), for a precheck that failed, or for a node with no statements
+    GateObservation tester = seen;
+    tester.role = Role::tester;
+    tester.run = suiteOf({{"t1", false}, {"t2", true}, {"t3", false}, {"t4", false}});
+    const Verdict stub = judged(tester, JudgeRules{});
+    CHECK(stub.statements.empty() && stub.passing.empty());
+    GateObservation none = seen;
+    none.statementIds.clear();
+    const Verdict plain = judged(none, JudgeRules{});
+    CHECK(plain.statements.empty() && plain.passing.empty());
+    CHECK(!toJson(plain).contains("statements") && !toJson(plain).contains("passing"));
+    GateObservation broken = seen;
+    broken.precheck = {found("missing terminating \" character", "src/a.js", 1)};
+    CHECK(judged(broken, JudgeRules{}).statements.empty());
+}
+
 }  // namespace
 
 int main()
@@ -628,5 +915,8 @@ int main()
     rulesAreDescribed();
     recordedRun();
     oldFixtures();
+    intentComments();
+    intentRule();
+    statementsAreEvidenced();
     return finish();
 }

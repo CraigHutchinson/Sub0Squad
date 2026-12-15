@@ -53,8 +53,10 @@ struct AcceptanceRun
     bool capture = false;
 };
 
-/// The tester rules the judge knows (docs/architecture/kit-core.md 7.3), strictest first.
-inline constexpr std::array<std::string_view, 3> kTesterRules{"share-70", "justified", "one-fails"};
+/// The test rules the judge knows (docs/architecture/kit-core.md 7.3; `intent`: docs/architecture/loop-core.md 5.7). The first three judge a tester's suite by how much of
+/// it fails on the stub, strictest first; `intent` judges each test by what it says it is for, and is the rule the loop core ends with (every kit stays on `share-70`
+/// until then).
+inline constexpr std::array<std::string_view, 4> kTesterRules{"share-70", "justified", "one-fails", "intent"};
 
 /// What the judge needs; a rule set is named so a run records which one judged it.
 struct JudgeRules

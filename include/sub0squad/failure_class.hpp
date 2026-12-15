@@ -35,6 +35,7 @@ enum class FailureClass
     formatError,
     scopeViolation,
     unacceptedSection,
+    intentMismatch,
     harnessDefect,
     workspaceCorrupt,
     toolMissing,

@@ -31,6 +31,7 @@ test('equals shows the result', () => {
   type(dom, ['2', '+', '3', '*', '4', '=']);
   assert.equal(dom.result.textContent, '14');
 });
+// intent: guard: the stub page leaves both fields empty, which is what clearing must give
 test('C clears the expression and the result', () => {
   const dom = setup();
   type(dom, ['7', '=', 'C']);

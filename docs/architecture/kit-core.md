@@ -589,6 +589,7 @@ The worker-facing gate rules (the "Tester gate: ..." and "Developer gate: ..." l
 | `share-70` | at least 70 % of leaves fail on the stub (today) |
 | `justified` | `share-70` accepts, or at least half fail and every leaf that passes on the stub has a `passes on stub: <reason>` comment on the line above it (today's switch, unchanged) |
 | `one-fails` | at least one leaf fails; passing leaves are listed as a warning in `gate.txt`, never a refusal |
+| `intent` | each test the node wrote does what its `intent:` comment says (new, preserve, fix, guard) against a baseline; built by [loop core](loop-core.md#57-the-test-intent-rule-judge) step 3, off in every kit until its step 9 |
 
 All rules first require rows 6 and 8 (loads, enough leaves). Skipped and todo tests did not run: they count neither way. Step 1 built `share-70` and
 `justified`; step 8 adds `one-fails` to `judge` and `parseKit` (which refuses it until then). The environment variable `SUB0SQUAD_TESTER_GATE` is deleted in step 8;

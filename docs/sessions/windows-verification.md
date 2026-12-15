@@ -44,6 +44,10 @@ fails; do not add features.
     Step 2 (nodes, budgets, termination, role records, plan-4; Linux only): `test_nodes` and `test_plan` pass; `plan.cpp`, `review.cpp` write
     every number through `int` or `std::int64_t` (no `long long` in `kv`), and `review.cpp` reads with simdjson `get_int64`, so only a MinGW
     build can still show a trap; `fingerprintOf` is FNV-1a over bytes (no `std::hash`), so fingerprints are equal on every platform.
+    Step 3 (the test-intent rule; Linux only): `test_kit_gate`'s `intentGate` (a plan-4 node that writes tests and code, Python kit) builds `attempt-N/ws-base/`
+    beside `ws/` and removes it at the end, also under a file a killed program still holds; `ws/baseline/` is a second `keep` directory of a C++ build (`.lock`
+    file next to it); `kit-gate --test-rule intent` reaches the job through `runTree`'s argv; `endedInCrash` reads the message texts `tap.py`'s watchdog
+    ("test timed out after N ms"), node's and the C++ harness's give, so Windows crash texts (an access violation, exit code 0xC0000005) may need adding.
 
 ## Done Means
 

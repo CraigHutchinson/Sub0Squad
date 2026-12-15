@@ -13,6 +13,7 @@
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/kit_process.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0squad/qa.hpp"
 
 #include <algorithm>
@@ -99,6 +100,7 @@ struct Seen
 {
     std::vector<Diagnostic> precheck;
     std::optional<RunReport> run;
+    std::optional<RunReport> baseline;   ///< the test-intent rule's run before the change (loop-core.md 5.7)
 };
 
 void writeSeen(json::Writer& w, const Seen& seen)
@@ -106,6 +108,7 @@ void writeSeen(json::Writer& w, const Seen& seen)
     w.key("precheck").beginArray();
     for (const auto& d : seen.precheck) json::writeDiagnostic(w, d);
     w.endArray();
+    if (seen.baseline) w.kv("baseline", toJson(*seen.baseline));
     if (!seen.run) return;
     w.kv("run", toJson(*seen.run)).key("failingTests").beginArray();
     for (const auto& name : failingTestNames(*seen.run)) w.str(name);
@@ -130,6 +133,10 @@ void writeSeen(json::Writer& w, const Seen& seen)
                     auto run = runReportFromJson(json::toString(f.value()));
                     if (run) seen.run = std::move(*run);
                     else bad = true;
+                } else if (key == "baseline") {
+                    auto run = runReportFromJson(json::toString(f.value()));
+                    if (run) seen.baseline = std::move(*run);
+                    else bad = true;
                 } else if (key == "failingTests" && failing) {
                     for (auto e : f.value().get_array()) failing->push_back(json::toString(e.value()));
                 }
@@ -141,13 +148,23 @@ void writeSeen(json::Writer& w, const Seen& seen)
     return seen;
 }
 
-/// What a run depends on: the kit, the rules, the runner, the network, the tests and every byte of the workspace.
-[[nodiscard]] std::string observationKey(const Loaded& l, const JudgeRules& rules, const fs::path& ws)
+/// The files of a workspace by content, as a run depends on them (the scratch directory is not part of it).
+void addTree(std::string& all, const fs::path& ws)
+{
+    for (const auto& file : sortedFilesUnder(ws))
+        if (!file.starts_with(".s0q/")) all += file + " " + sub0canvas::contentId(slurp(ws / file)) + "\n";
+}
+
+/// What a run depends on: the kit, the rules, the runner, the network, the tests and every byte of the workspace, and of the baseline's when there is one.
+[[nodiscard]] std::string observationKey(const Loaded& l, const JudgeRules& rules, const fs::path& ws, const fs::path* baseline)
 {
     std::string all = std::format("{}\n{}\n{}\n{}\n{}\n", l.kit.contentHash, rules.id(), l.runner->id(), networkAllowed(), l.item->persona);
     for (const auto& t : l.item->gate.tests) all += "test " + t + "\n";
-    for (const auto& file : sortedFilesUnder(ws))
-        if (!file.starts_with(".s0q/")) all += file + " " + sub0canvas::contentId(slurp(ws / file)) + "\n";
+    addTree(all, ws);
+    if (baseline) {
+        all += "baseline\n";
+        addTree(all, *baseline);
+    }
     std::string key = sub0canvas::contentId(all);
     std::ranges::replace(key, ':', '-');
     return key;
@@ -158,8 +175,9 @@ void writeSeen(json::Writer& w, const Seen& seen)
 {
     for (const auto& d : seen.precheck)
         if (failureCategory(d.cls) == FailureCategory::harness || d.message.ends_with("in time") || d.message.starts_with("no time was left")) return false;
-    if (!seen.run) return true;
-    return !seen.run->timedOut && !seen.run->infra && std::ranges::none_of(seen.run->tests, &TestResult::infra);
+    for (const auto* run : {&seen.run, &seen.baseline})
+        if (*run && ((*run)->timedOut || (*run)->infra || std::ranges::any_of((*run)->tests, &TestResult::infra))) return false;
+    return true;
 }
 
 struct Timings { std::int64_t prepare = 0, precheck = 0, run = 0; };
@@ -252,6 +270,7 @@ void sweep(const fs::path& itemDir)
         if (!it->is_directory(ec) || !it->path().filename().string().starts_with("attempt-")) continue;
         (void)sub0platform::removeTree(it->path() / "ws" / ".s0q");
         (void)sub0platform::removeTree(it->path() / "ws-pre");
+        (void)sub0platform::removeTree(it->path() / "ws-base");
     }
 }
 
@@ -294,6 +313,22 @@ void sweep(const fs::path& itemDir)
     return w.take();
 }
 
+/// The names of the tests that passed in the item's last accepted verdict: the latest earlier attempt whose verdict passed, read from what it observed.
+[[nodiscard]] std::vector<std::string> lastPassingBefore(const fs::path& workflowDir, const std::string& item, int attempt)
+{
+    for (int earlier = attempt - 1; earlier >= 1; --earlier) {
+        const fs::path dir = attemptDirOf(workflowDir, item, earlier);
+        const auto verdict = verdictFromJson(slurp(dir / "verdict.json"));
+        if (!verdict || verdict->outcome != Outcome::pass) continue;
+        std::vector<std::string> names;
+        if (const auto before = readSeen(dir / "observation.json"); before && before->run)
+            for (const auto* t : before->run->leaves())
+                if (t->outcome == TestOutcome::passed) names.push_back(t->name);
+        return names;
+    }
+    return {};
+}
+
 void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, GateObservation& seen)
 {
     const Deadline total{req.budget};
@@ -321,6 +356,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     const WorkItem& item = *l->item;
     const bool coordinator = item.persona == "integrator";   // writes nothing: its tests run over the merged outputs of its parts
     rules = l->kit.judge;
+    if (!req.testRule.empty()) rules.testerRule = req.testRule;
     seen = observationOf(item, req.attempt, attemptDir);
     seen.item = req.itemId;
     const fs::path mine = attemptDir / "out";
@@ -331,6 +367,13 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         previous.sameFiles = std::ranges::all_of(item.files, [&](const std::string& f) { return slurp(mine / f) == slurp(before / "out" / f); });
         seen.previous = std::move(previous);
     }
+    const bool intent = rules.testerRule == "intent";
+    // Evidence and own tests belong to the loop core's rule: under every other rule a verdict is byte for byte what it was.
+    if (!intent) {
+        seen.ownTests.clear();
+        seen.statementIds.clear();
+    }
+    if (intent && req.attempt > 1 && !seen.ownTests.empty()) seen.lastPassing = lastPassingBefore(req.workflowDir, req.itemId, req.attempt);
     ScopedRunStore store(req.workflowDir, req.itemId, req.attempt, false);
     sweep(req.workflowDir / "items" / req.itemId);
 
@@ -361,7 +404,24 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         seen.precheck = std::move(missing);
         return done();
     }
-    key = observationKey(*l, rules, ws.root);
+    // The test-intent rule's baseline (loop-core.md 5.7): a node that wrote tests and code has its own tests run before its change as well. A tester's own run
+    // against the stubs is its baseline; a node that wrote no test has none.
+    std::vector<std::string> baselineTests;
+    if (intent && !coordinator && seen.role != Role::tester)
+        for (const auto& t : seen.ownTests)
+            if (std::ranges::find(item.gate.tests, t) != item.gate.tests.end()) baselineTests.push_back(t);
+    const Workspace baseWs{attemptDir / "ws-base", {}};
+    const RemovedAtEnd baseCleanup{baseWs.root};
+    std::optional<ScratchDir> baseScratch;
+    if (!baselineTests.empty()) {
+        fs::remove_all(baseWs.root, ec);
+        if (const auto built = buildBaseline(l->kit, l->plan, req.itemId, req.workflowDir, mine, seen.ownTests, baseWs); !built) {
+            seen.precheck = {finding(FailureClass::workspaceCorrupt, built.error())};
+            return done();
+        }
+        baseScratch.emplace(baseWs);
+    }
+    key = observationKey(*l, rules, ws.root, baselineTests.empty() ? nullptr : &baseWs.root);
     const fs::path kept = req.workflowDir / "items" / req.itemId / "observations" / (key + ".json");
     took.prepare = sinceMs(began);
 
@@ -382,9 +442,20 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         observed = std::move(*before);
         out.reused = true;
     } else {
+        if (!baselineTests.empty()) {   // first, so that the run a replay reads back from the store is the one after the change
+            RunRequest before = run;
+            before.ws = baseWs;
+            before.tests = baselineTests;
+            before.stubRun = true;
+            before.keep = run.keep / "baseline";
+            before.deadline = total.share(0.3, std::chrono::seconds(2));
+            Observed base = observeWorkspace(*l->runner, before, {});
+            took.run += base.runMs;
+            observed.baseline = std::move(base.run);
+        }
         Observed now = observeWorkspace(*l->runner, run, coordinator ? std::vector<std::string>{} : sortedFilesUnder(mine));
         took.precheck = now.precheckMs;
-        took.run = now.runMs;
+        took.run += now.runMs;
         if (!now.missing.empty()) {
             seen.scope = std::move(now.missing);
             return done();
@@ -393,7 +464,10 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         observed.run = std::move(now.run);
     }
     seen.precheck = observed.precheck;
-    if (observed.precheck.empty()) seen.run = observed.run;
+    if (observed.precheck.empty()) {
+        seen.run = observed.run;
+        seen.baseline = observed.baseline;
+    }
     {
         json::Writer w;
         w.beginObject().kv("schema", "observation-1").kv("item", req.itemId).kv("attempt", req.attempt).kv("key", key);
@@ -415,6 +489,9 @@ GateObservation observationOf(const WorkItem& item, int attempt, const std::file
     seen.attempt = attempt;
     seen.role = item.persona == "tester" ? Role::tester : item.persona == "integrator" ? Role::coordinator : Role::developer;
     seen.minTests = item.gate.minTests;
+    seen.statementIds = statementIds(item);
+    for (const auto& f : item.files)
+        if (isTestPath(f)) seen.ownTests.push_back(f);
     if (item.persona == "developer")
         if (const std::string sections = unacceptedSections(slurp(attemptDir / "fork.json")); !sections.empty()) seen.unacceptedSections = {sections};
     return seen;
@@ -422,11 +499,19 @@ GateObservation observationOf(const WorkItem& item, int attempt, const std::file
 
 void describeSources(GateObservation& seen, const std::filesystem::path& ws, const std::vector<std::string>& tests)
 {
-    if (seen.role != Role::tester) {
-        seen.importedNames = importedLines(ws, tests);
-        return;
-    }
-    for (const auto& t : tests) seen.testSources.push_back(slurp(ws / t));
+    if (seen.role != Role::tester) seen.importedNames = importedLines(ws, tests);
+    if (seen.role == Role::tester || !seen.ownTests.empty() || !seen.statementIds.empty())
+        for (const auto& t : tests) seen.testSources.push_back(slurp(ws / t));
+}
+
+std::expected<void, std::string> buildBaseline(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
+                                               const std::filesystem::path& out, const std::vector<std::string>& ownTests, const Workspace& ws)
+{
+    if (auto built = buildWorkspace(kit, plan, itemId, workflowDir, ws); !built) return built;
+    copyTree(workflowDir / "items" / itemId / "accepted", ws.root);   // what the node itself last had accepted
+    for (const auto& t : ownTests)
+        if (!writeFile(ws.root / t, slurp(out / t))) return std::unexpected("cannot write '" + (ws.root / t).generic_string() + "'");
+    return {};
 }
 
 Observed observeWorkspace(const IRunner& runner, const RunRequest& request, const std::vector<std::string>& files)
@@ -650,10 +735,11 @@ int runKitGate(const std::vector<std::string>& args)
     req.attempt = std::atoi(jobArg(a, "attempt", "1").c_str());
     req.publish = jobArg(a, "no-publish").empty();
     req.ratchet = jobArg(a, "ratchet") == "1";
+    req.testRule = jobArg(a, "test-rule");
     if (const std::string budget = jobArg(a, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
     req.runDir = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
     if (req.workflowDir.empty() || req.itemId.empty()) {
-        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]");
+        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--test-rule R] [--budget-ms B]");
         return 1;
     }
     const GateOutcome out = runGate(req);

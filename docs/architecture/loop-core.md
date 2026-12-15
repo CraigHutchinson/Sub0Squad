@@ -407,8 +407,10 @@ deficiencies: game (unevidenced:a4)" when any node carries one: never the clean 
 
 ### 5.7 The test-intent rule (judge)
 
-A test declares its intent in a comment on one of the three lines above its declaration (the lines `passOnStubExplained` reads today), in
-the test file's comment syntax:
+A test declares its intent in a comment on one of the (at most three) comment lines directly above its declaration, in the test file's comment
+syntax (`//`, `/* */`, `#`); blank lines between the comment and the declaration do not matter and a line of code ends the comment. (The design
+said these are the lines `passOnStubExplained` reads today. It read the one non-blank line above; built, `intentsOf` is the one reader of these comments and
+`passOnStubExplained` is written over it, so no earlier use is lost.)
 
 ```
 // intent: guard: the stub already returns an empty list   covers: a2
@@ -416,10 +418,13 @@ test('an empty input gives no tokens', () => { ... });
 ```
 
 `intent:` is `new`, `preserve`, `fix` or `guard: <reason>` (the reason required); `covers:` lists statement ids of the node whose gate runs
-the test. No `intent:`: `preserve` when a test of that name passed in the node's last accepted verdict, else `new`.
+the test. No `intent:`: `preserve` when a test of that name passed in the node's last accepted verdict (`GateObservation::lastPassing`, read by the gate from the
+latest earlier attempt whose verdict passed), else `new`. A comment that is wrong (an intent that is none, a `guard` with no reason, a `covers:` entry that is no
+id) is a mismatch of its test with its own explanation, never silently `new`; `covers:` ids are checked for form only (whose statement `a2` is depends on which
+node's gate runs the test).
 
 The **baseline** of a pass: the starting files (kit, fixture stubs, plan scaffold and given tests), the accepted outputs of the dependency
-closure, the node's own last accepted output if any, then this pass's **test files only**. The **after** workspace is today's.
+closure, the node's own last accepted output if any, then this pass's **test files only** (`buildBaseline`). The **after** workspace is today's.
 
 | Intent | On the baseline | After |
 |---|---|---|
@@ -428,17 +433,34 @@ closure, the node's own last accepted output if any, then this pass's **test fil
 | `fix` | fails, by an assertion | passes |
 | `guard` | either | passes |
 
-Which tests the rule judges: the tests the node itself wrote in this pass (its `tests` or `mixed` files). A `tests` node has no code of its
-own, so only the baseline column applies (it is today's stub run); its tests' "after" is the gate of the node that consumes them. A `code`
-node consumes others' tests and is judged as today's developer: every test passes. A `mixed` node gets both runs in one gate job.
+Which tests the rule judges: the tests the node itself wrote in this pass (its `tests` or `mixed` files): a test is the node's own when its file is in
+`GateObservation::ownTests`, the paths of the item's files under `tests/` (`observationOf`; a tester with none named: every test). A `tests` node has no code of
+its own, so only the baseline column applies (it is today's stub run, so no second run is made); its tests' "after" is the gate of the node that consumes them. A
+`code` node consumes others' tests and is judged as today's developer: every test passes. A `mixed` node gets both runs in one gate job, the baseline first.
+
+A test **fails by an assertion** when it ran, failed and was not cut off: its message does not say it timed out, was cancelled, killed or crashed (`endedInCrash`:
+the harnesses' "test timed out after N ms", node's "cancelled by parent", a segmentation fault, an abort). A test whose file failed to load or to build on the
+baseline never ran there (`absent`): a mismatch for `new`, `fix` and `preserve` (a `guard` needs nothing of the baseline), so a `mixed` node's tests import only
+what exists before the change, or reach new names through the module so that a missing name fails the test and not the file. A skipped or todo test counts
+neither way.
 
 In the judge ([verdict.cpp](../../src/verdict.cpp), section 7.1 of the kit core) the rule is row 9 when `testerRule` (from step 9:
 `testRule`) is `intent`: rows 6 and 8 first, as for every tester rule; then each judged test against the table; a mismatch is the new class
 `intentMismatch` (task category, spends a pass) whose finding names the test, its intent, the baseline outcome and one next step ("a `new`
 test must fail before the change; this one passes on the baseline, so it does not test the new behaviour; if it rightly passes, write
 `intent: guard: <reason>`"). Skipped and todo tests count neither way. `GateObservation` gains `std::optional<RunReport> baseline`,
-`std::vector<std::string> ownTests` and `std::vector<std::string> statementIds`; `Verdict` gains `std::vector<StatementEvidence> statements`
-(ids met by passing tests that cover them). `describeRules` renders the rule for the worker's facts.
+`std::vector<std::string> ownTests` (paths), `statementIds` and `lastPassing`; `Verdict` gains `std::vector<StatementEvidence> statements` (`{id, tests}`: the
+statements a passing test covers) and `passing` (the names of every test that passed), which is what `FloorInput::coveredByTests` and `passingTests` are filled
+from. Both are filled for a node that has statements and was run after its change, not for a tester (a test that passes on its stub is a guard, not evidence; the
+node that consumes its tests is judged on them), and are written to `verdict-1` only when there are some; the gate supplies `ownTests` and `statementIds` only under `intent`, so under every other rule a verdict is byte for byte as before. `describeRules` renders the rule for the worker's facts.
+
+In the gate ([kit_gate.cpp](../../src/kit_gate.cpp)): `GateRequest::testRule` (`kit-gate --test-rule R`) replaces the kit's rule for that run; a name that is no rule
+is not refused at the command line (a gate job with no `result.json` is a lost gate) but judged: a harness-category verdict that says so. When the rule is `intent`
+and the node is not a tester but wrote test files that its gate runs, the gate builds the baseline workspace `attempt-N/ws-base/` (removed at the end, and by the sweep
+of a killed gate), runs those tests in it first (`stubRun`, within 30 % of the budget, the build kept in `ws/baseline/` so that a C++ build is configured once) and
+records the report as `baseline` in `observation.json`. The observation-reuse key adds the baseline workspace's bytes, so identical bytes with another baseline (the
+node's own accepted output changed in between) are observed again. `kit replay` judges every attempt it reads under `--rules intent` too; it has no baseline to
+rebuild, so a node that wrote tests and code is judged there as a developer, and a tester's recorded stub run is its baseline as it is in the gate.
 
 ### 5.8 Termination rules
 
@@ -867,6 +889,13 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `test_judge` (each intent against each baseline outcome; guard without reason; a `new` test failing by load error, timeout or infra is a
    mismatch; skipped tests neutral; statements); `test_kit_gate` (a `mixed` node runs both workspaces in one job; a `tests` node's run is
    today's stub run; reuse hit and miss with the baseline). Done means: kits still `share-70`; full tier green.
+   *Built (2026-12-15), with the corrections noted in 5.7. `kTesterRules` holds `intent` as its fourth rule, so `kit.cpp`, `kit replay --rules` and the judge accept it
+   from one list (the tests that loop over the list gained the `intent` expectation beside each of theirs). `tests/data/gate-replay/` holds recorded outputs with no
+   `plan.json`, which `kit replay` cannot walk: `test_judge` judges them under `intent` (the same judge), and `test_kit_gate` replays the scripted fixtures' tester
+   suites through `replayRuns`; [the record](../proving/experiments.md#7-the-test-intent-rule-by-replay-2026-12-15) holds the table. One fixture test, `calculator-web`'s
+   "C clears the expression and the result", rightly passes on the stub and says so. The recorded real-model corpus of the kit core's replay is plan-2 and can no longer be
+   read. Step 4 starts from `workOf(item)`; the gate already reads `ownTests` from the item's files under `tests/` and derives nothing from `persona` that step 4 will not
+   keep (its role still comes from `item.persona` until then).*
 4. **Work kinds instead of personas.**
    Files: every reader in section 14's step-4 list asks `workOf(item)` instead of `persona` (a test file is a file under `tests/`, 5.3); `WorkflowSpec::route` and
    ladder roles keyed by role (5.4) with the persona keys refused; `DecisionContext::persona` still filled with today's words from the
@@ -929,7 +958,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
 ## 16. Risks
 
 - **The intent rule is stricter than `share-70`.** Every `new` test must fail on the baseline; model-written suites that pass partly on
-  the stub will be refused until the model writes `intent: guard` lines. Step 3's replay sizes it on recorded runs; real-model behaviour is
+  the stub will be refused until the model writes `intent: guard` lines. Step 3's replay sizes it on the scripted fixtures and the one recorded slice that can still be read ([record](../proving/experiments.md#7-the-test-intent-rule-by-replay-2026-12-15)); real-model behaviour is
   unmeasured until increment C. The prompt text comes from `describeRules`, so it cannot disagree with the judge.
 - **Byte-for-byte parity of decision JSON** constrains step 6: the loop engine must fill `DecisionContext` exactly as today (persona
   words, allow flags, `maxDepth`). The grid of 11.2 and the goldens catch drift; do not "improve" a reason text before step 9.

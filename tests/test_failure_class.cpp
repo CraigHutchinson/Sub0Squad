@@ -7,7 +7,7 @@ using namespace sub0squad;
 
 int main()
 {
-    constexpr std::array<FailureClass, 21> kAllClasses{{
+    constexpr std::array<FailureClass, 22> kAllClasses{{
         FailureClass::quotaExhausted,
         FailureClass::rateLimited,
         FailureClass::authRequired,
@@ -24,6 +24,7 @@ int main()
         FailureClass::formatError,
         FailureClass::scopeViolation,
         FailureClass::unacceptedSection,
+        FailureClass::intentMismatch,
         FailureClass::harnessDefect,
         FailureClass::workspaceCorrupt,
         FailureClass::sameFailures,
@@ -70,6 +71,11 @@ int main()
     CHECK(failureCategory(FailureClass::gateLost) == FailureCategory::harness);
     CHECK(!burnsTaskAttempt(FailureClass::toolMissing) && !burnsTaskAttempt(FailureClass::gateLost));
     CHECK(!triggersCircuitBreaker(FailureClass::toolMissing) && !triggersCircuitBreaker(FailureClass::gateLost));
+
+    // The test-intent rule's refusal is the worker's: a test that does not do what it says spends a pass.
+    CHECK(failureCategory(FailureClass::intentMismatch) == FailureCategory::task);
+    CHECK(burnsTaskAttempt(FailureClass::intentMismatch) && !triggersCircuitBreaker(FailureClass::intentMismatch));
+    CHECK_EQ(toString(FailureClass::intentMismatch), std::string_view{"intent_mismatch"});
 
     CHECK(classifyLegacyFailureKind("engine") == FailureClass::engineUnavailable);
     CHECK(classifyLegacyFailureKind("oversize") == FailureClass::oversize);

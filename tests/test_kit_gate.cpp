@@ -466,6 +466,130 @@ void dataOnly(const fs::path& base)
     CHECK(!has(text(dir / "deliverables.json"), "web-page") && !fs::exists(dir / "project" / "index.html"));
 }
 
+
+/// The tester suites of every scripted fixture under the test-intent rule (docs/architecture/loop-core.md section 5.7): each is gated once as `kit-gate --test-rule
+/// intent` runs it, and the recorded run is judged again under share-70 and intent. A fixture test that rightly passes on the stub says so (`intent: guard: <reason>`),
+/// so both rules accept every suite; a tests node's own run against the stubs is its baseline, so no second run is made.
+void fixtureSuites(const fs::path& base)
+{
+    ReplayOptions options;
+    options.rules = {"share-70", "intent"};
+    std::size_t suites = 0;
+    for (const KitFixture& fixture : builtinFixtures()) {
+        const Plan plan = fixturePlan(fixture.name.c_str());
+        const KitManifest& kit = builtinKit(fixture.kit.str());
+        const IRunner* runner = findRunner(kit.runner);
+        if (!runner || !runner->probe(kit).empty()) continue;   // no tool for this kit on this host: the missing-tool cases cover it
+        const std::string name = "suites-" + fixture.name;
+        const fs::path dir = workflow(base, name.c_str(), plan);
+        options.dirs.push_back(dir);
+        for (const WorkItem& item : plan.items) {
+            if (item.persona != "tester") continue;
+            ++suites;
+            writeAttempt(dir, item.id, 1, fixture, plan);
+            GateRequest req{.workflowDir = dir, .itemId = item.id, .attempt = 1};
+            req.testRule = "intent";
+            const GateOutcome out = runGate(req);
+            CHECK(out.verdict.outcome == Outcome::pass);
+            if (out.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s attempt 1 under intent:\n%s", item.id.c_str(), out.verdict.forWorker.c_str());
+            CHECK(has(text(out.verdictFile), "\"rules\":\"intent;"));
+            CHECK(!has(text(dir / "items" / item.id / "attempt-1/observation.json"), "\"baseline\""));
+        }
+    }
+    const ReplayReport replayed = replayRuns(options);
+    CHECK_EQ(replayed.rows.size(), suites);
+    for (const ReplayRow& row : replayed.rows) {
+        CHECK(row.judged && row.verdicts.size() == 2);
+        if (row.judged && row.verdicts.size() == 2) CHECK(row.verdicts[0].outcome == Outcome::pass && row.verdicts[1].outcome == Outcome::pass);
+    }
+}
+
+/// A node that writes tests and code (plan-4) under the test-intent rule: its own tests run against a baseline first, in the same job; a pass is refused for a test that
+/// does not do what it says; the observation of identical bytes is read back only when the baseline is the same too.
+void intentGate(const fs::path& base, const fs::path& exe)
+{
+    const auto plan = Plan::fromJson(R"J({"schema":"plan-4","task":"a function that doubles","kit":"py/app@1","project":"double",
+"items":[{"id":"double","title":"doubling","goal":"write double and its tests","files":["calc/double.py","tests/double_test.py"],"deps":[],"complexity":1,
+  "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["double(2) is 4"],"include":[],"notes":[],"examples":["double(2) = 4"]},
+  "gate":{"minTests":1,"tests":["tests/double_test.py"]},"rev":1}],
+"scaffold":[{"path":"calc/double.py","content":"def double(n):\n    return None\n"}]})J");
+    CHECK(plan.has_value());
+    if (!plan) { std::fprintf(stderr, "%s\n", plan.error().c_str()); return; }
+    if (!findRunner("unittest")->probe(builtinKit("py/app@1")).empty()) return;
+    const fs::path dir = workflow(base, "intent-gate", *plan);
+    const auto write = [&](int n, const std::string& code, const std::string& tests) {
+        const fs::path out = dir / "items/double" / std::format("attempt-{}", n) / "out";
+        put(out / "calc/double.py", code);
+        put(out / "tests/double_test.py", tests);
+    };
+    const auto gateAs = [&](int n, bool publish) {
+        GateRequest req{.workflowDir = dir, .itemId = "double", .attempt = n, .publish = publish};
+        req.testRule = "intent";
+        return runGate(req);
+    };
+    const std::string doubled = "def double(n):\n    return n * 2\n", added = "def double(n):\n    return n + n\n";
+    const std::string head = "import unittest\n\nfrom calc.double import double\n\n\nclass DoubleTests(unittest.TestCase):\n"
+                             "    # covers: a1\n    def test_doubles_two(self):\n        self.assertEqual(double(2), 4)\n\n"
+                             "    def test_doubles_zero(self):\n        self.assertEqual(double(0), 0)\n\n";
+    const std::string plain = head + "    def test_is_callable(self):\n        self.assertTrue(callable(double))\n";
+    const std::string guarded = head + "    # intent: guard: the function exists before the change\n    def test_is_callable(self):\n        self.assertTrue(callable(double))\n";
+
+    // A test that passes before the change and says nothing of why is `new` and does not test anything new: refused, in the one job that ran both.
+    put(dir / "items/double/attempt-1/ws-base/left", "x");
+    write(1, doubled, plain);
+    const GateOutcome refused = gateAs(1, true);
+    CHECK(refused.verdict.outcome == Outcome::fail && refused.verdict.cls == FailureClass::intentMismatch);
+    CHECK(has(refused.verdict.forWorker, "GATE FAIL: 1 of 3 tests do not do what their intent says\n- DoubleTests.test_is_callable: `intent: new` but it passes on the baseline"));
+    CHECK(has(text(refused.verdictFile), "\"class\":\"intent_mismatch\"") && has(text(refused.verdictFile), "\"burnsAttempt\":true"));
+    CHECK(has(text(dir / "items/double/attempt-1/observation.json"), "\"baseline\""));
+    CHECK(!fs::exists(dir / "items/double/attempt-1/ws-base") && !fs::exists(dir / "items/double/accepted.json"));
+
+    // With its reason it is accepted, the acceptance statement it covers is evidenced, and the verdict says which rule judged.
+    write(2, doubled, guarded);
+    const GateOutcome accepted = gateAs(2, true);
+    CHECK(accepted.verdict.outcome == Outcome::pass);
+    if (accepted.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s", accepted.verdict.forWorker.c_str());
+    CHECK(has(text(accepted.verdictFile), "\"rules\":\"intent;min=1;"));
+    CHECK(has(text(accepted.verdictFile), "\"statements\":[{\"id\":\"a1\",\"tests\":[\"DoubleTests.test_doubles_two\"]}]"));
+    CHECK(!accepted.reused && fs::exists(dir / "items/double/accepted.json"));
+
+    // The next pass starts from what was accepted: its baseline holds the accepted code, so the tests that passed are `preserve` (nothing said, and they passed in the last
+    // accepted verdict). New code: observed. The same bytes once more, now that the accepted code is the other one: observed again, since the baseline is not the one they
+    // were run against; and a third time, with the same baseline: read back.
+    write(3, added, guarded);
+    const GateOutcome next = gateAs(3, true);
+    CHECK(next.verdict.outcome == Outcome::pass && !next.reused);
+    write(4, added, guarded);
+    const GateOutcome again = gateAs(4, false);
+    CHECK(again.verdict.outcome == Outcome::pass && !again.reused);   // the same workspace, another baseline: not read back
+    write(5, added, guarded);
+    const GateOutcome third = gateAs(5, false);
+    CHECK(third.verdict.outcome == Outcome::pass && third.reused);    // the same workspace and baseline
+
+    // A new test that fails before the change does what it says; that it fails after the change too is the code's failure, and the developer's rows say so.
+    write(6, added, head + "    def test_is_callable(self):\n        self.assertTrue(callable(double))\n\n    def test_triples(self):\n        self.assertEqual(double.__name__, 'triple')\n");
+    const GateOutcome triples = gateAs(6, false);
+    CHECK(triples.verdict.outcome == Outcome::fail);
+    CHECK(triples.verdict.cls == FailureClass::testFailure && has(triples.verdict.forWorker, "test_triples"));
+
+    // The job, as the daemon runs it: --test-rule reaches the judge, and a rule that is none is the harness's fault, never the worker's.
+    write(7, added, guarded);
+    const fs::path run = base / "intent-run";
+    fs::create_directories(run);
+    const auto argvFor = [&](const std::string& rule) {
+        return std::vector<std::string>{exe.string(), "kit-gate", "--workflow-dir", dir.string(), "--item", "double", "--attempt", "7", "--test-rule", rule, "--budget-ms", "60000"};
+    };
+    const std::vector<std::pair<std::string, std::string>> env = {{"SUB0SQUAD_RUN_DIR", run.string()}};
+    const ProcResult job = runTree(argvFor("intent"), base, Deadline{std::chrono::seconds(90)}, env);
+    CHECK_EQ(job.exitCode, 0);
+    CHECK(has(job.output, "GATE PASS: double attempt 7"));
+    CHECK(has(text(dir / "items/double/attempt-7/verdict.json"), "\"rules\":\"intent;"));
+    const ProcResult none = runTree(argvFor("vibes"), base, Deadline{std::chrono::seconds(90)}, env);
+    CHECK_EQ(none.exitCode, 1);
+    CHECK(has(none.output, "GATE NOT RUN") && has(none.output, "unknown tester rule 'vibes'"));
+    CHECK(has(text(run / "result.json"), "\"class\":\"harness_defect\""));
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -480,6 +604,8 @@ int main(int argc, char** argv)
     keptBuild(base);
     stubRun(base);
     dataOnly(base);
+    fixtureSuites(base);
+    intentGate(base, fs::absolute(argv[1]));
     removeTree(base);
     return finish();
 }
