@@ -134,9 +134,6 @@ int runReplay(const ReplayOptions& o)
         for (const auto* item : loaded.store.items(cq)) {
             if (item->item.kind == "transcript" && item->item.key.starts_with(storePrefix)) ++turns;
         }
-        if (turns == 0) {
-            for (const auto& e : fs::directory_iterator(attempt, ec)) if (e.path().filename().string().starts_with("reply-")) ++turns;
-        }
         long completion = 0;
         for (std::size_t at = 0; (at = log.find(" completion tokens", at)) != std::string::npos; at += 18) {
             std::size_t b = at;
