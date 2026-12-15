@@ -1,9 +1,7 @@
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/run_store.hpp"
 
-#include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <set>
@@ -14,16 +12,6 @@ namespace sub0squad {
 namespace fs = std::filesystem;
 
 namespace {
-
-bool startsWith(const std::string& s, const char* p) { return s.rfind(p, 0) == 0; }
-
-bool hasControlLayer(const fs::path& dir)
-{
-    std::ifstream in(dir / "store" / "events.ndjson", std::ios::binary);
-    std::stringstream ss;
-    ss << in.rdbuf();
-    return ss.str().find("\"control\"") != std::string::npos;
-}
 
 int countUnifiedControlCalls(const fs::path& at, std::map<fs::path, LoadedRunStore>& cache)
 {
@@ -77,13 +65,6 @@ int linesIn(const fs::path& p)
     return n;
 }
 
-/// The turn a `reply-N...` or `turn-N...` file name gives, so `reply-2` comes before `reply-10`.
-int turnOf(const fs::path& p)
-{
-    const std::string name = p.filename().string();
-    return std::atoi(name.c_str() + name.find('-') + 1);
-}
-
 }  // namespace
 
 CoverageReport coverageOf(const fs::path& dir)
@@ -94,10 +75,9 @@ CoverageReport coverageOf(const fs::path& dir)
     std::set<fs::path> jobDirs;
     std::set<fs::path> storeDirs;
     if (fs::is_directory(dir / "store", ec)) storeDirs.insert(dir / "store");
-    // A directory with a `calls.ndjson` has one record per engine call (D3 of the backbone review): the records are the calls, and a `reply-N.txt` beyond them is a
-    // call nobody recorded. A directory without one is counted by its reply files or unified store `control` transcript items.
+    // A directory with a `calls.ndjson` has one record per engine call (D3 of the backbone review): the records are the calls, and each is reached when the
+    // workflow store holds a `control` transcript item for it.
     std::map<fs::path, int> recorded;
-    std::map<fs::path, std::vector<fs::path>> replyFiles;
     for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
         const fs::path p = it->path();
         const std::string name = p.filename().string();
@@ -107,40 +87,22 @@ CoverageReport coverageOf(const fs::path& dir)
             continue;
         }
         if (!it->is_regular_file(ec)) continue;
-        const std::string parent = p.parent_path().filename().string();
-        const bool agentReply = startsWith(name, "reply-") && p.extension() == ".txt";
-        const bool plannerTurn = parent == "planner" && startsWith(name, "turn-") && p.extension() == ".txt";
         if (name == "calls.ndjson") recorded[p.parent_path()] = linesIn(p);
-        else if (agentReply || plannerTurn) replyFiles[p.parent_path()].push_back(p);
-        else if (parent == "journal") r.journalRecords += linesIn(p);
+        else if (p.parent_path().filename() == "journal") r.journalRecords += linesIn(p);
     }
     std::map<fs::path, LoadedRunStore> storeCache;
     std::set<fs::path> accountedBuckets;
-    const auto countCall = [&](const fs::path& at, const std::string& label, int& unifiedRemaining) {
+    const auto countCall = [&](const std::string& label, int& unifiedRemaining) {
         ++r.calls;
-        if (hasControlLayer(at)) { ++r.reached; return; }
         if (unifiedRemaining > 0) { --unifiedRemaining; ++r.reached; return; }
         r.unaccounted.push_back(label);
     };
     for (const auto& [at, n] : recorded) {
         accountedBuckets.insert(at);
         int unified = countUnifiedControlCalls(at, storeCache);
-        for (int i = 1; i <= n; ++i) countCall(at, fs::relative(at, dir, ec).generic_string() + "/calls.ndjson:" + std::to_string(i), unified);
+        for (int i = 1; i <= n; ++i) countCall(fs::relative(at, dir, ec).generic_string() + "/calls.ndjson:" + std::to_string(i), unified);
     }
-    for (auto& [at, files] : replyFiles) {
-        // A directory is listed in no promised order, and which files are "past the recorded calls" depends on it.
-        std::sort(files.begin(), files.end(), [](const fs::path& a, const fs::path& b) { return std::pair{turnOf(a), a.filename()} < std::pair{turnOf(b), b.filename()}; });
-        const int have = recorded.count(at) ? recorded[at] : 0;
-        if (!recorded.count(at)) {
-            accountedBuckets.insert(at);
-            int unified = countUnifiedControlCalls(at, storeCache);
-            for (const auto& f : files) countCall(at, fs::relative(f, dir, ec).generic_string(), unified);
-            continue;
-        }
-        // records exist: only the reply files past the recorded calls are calls without a record (each is unaccounted whatever the control layer says)
-        for (std::size_t i = static_cast<std::size_t>(have); i < files.size(); ++i) { ++r.calls; r.unaccounted.push_back(fs::relative(files[i], dir, ec).generic_string() + " (no call record)"); }
-    }
-    // Any workflow store transcript calls in buckets without `calls.ndjson` or legacy reply files (e.g. architect/designer).
+    // Any workflow store transcript calls in buckets without `calls.ndjson` (e.g. architect/designer).
     for (const auto& storeDir : storeDirs) {
         auto it = storeCache.find(storeDir);
         if (it == storeCache.end()) it = storeCache.emplace(storeDir, loadRunStore(storeDir)).first;

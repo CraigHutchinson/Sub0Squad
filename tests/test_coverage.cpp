@@ -1,5 +1,5 @@
-// `run coverage` (GW16): a saved run's model calls and the ones no canvas node reaches. Report only; today nothing writes a control layer, so every call is
-// unaccounted, and a run that has one in an attempt's store counts that attempt's calls as reached.
+// `run coverage` (GW16): a saved run's model calls (the `calls.ndjson` records) and the ones no canvas node reaches (no `control` transcript item in the
+// workflow store). Report only.
 #include "check.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/run_store.hpp"
@@ -19,48 +19,21 @@ int main()
 {
     const fs::path root = fs::temp_directory_path() / "sub0squad-coverage-test";
     fs::remove_all(root);
-    put(root / "workflows/w-1/planner/turn-1.txt", "plan");
-    put(root / "workflows/w-1/planner/turn-2-read-1.txt", "read");
-    put(root / "workflows/w-1/items/a/attempt-1/reply-1.txt", "x");
-    put(root / "workflows/w-1/items/a/attempt-1/reply-2.txt", "y");
+    put(root / "workflows/w-1/planner/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":1}\n");
+    put(root / "workflows/w-1/items/a/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
     put(root / "workflows/w-1/items/a/attempt-1/conversation.md", "not a call");
     put(root / "journal/j.ndjson", "{}\n{}\n");
     put(root / "jobs/j-1.json", "{}");
     const auto before = sub0squad::coverageOf(root);
-    CHECK_EQ(before.calls, 4);
+    CHECK_EQ(before.calls, 3);
     CHECK_EQ(before.reached, 0);
-    CHECK_EQ(before.unaccounted.size(), 4u);
+    CHECK_EQ(before.unaccounted.size(), 3u);
     CHECK_EQ(before.jobs, 1);
     // the journal directory's own lines are counted when the folder is named `journal`
     CHECK_EQ(before.journalRecords, 2);
-    // an attempt that has a control layer in its store: its two calls are reached
-    put(root / "workflows/w-1/items/a/attempt-1/store/events.ndjson", "{\"layer\":\"control\"}\n");
-    const auto after = sub0squad::coverageOf(root);
-    CHECK_EQ(after.calls, 4);
-    CHECK_EQ(after.reached, 2);
-    CHECK_EQ(after.unaccounted.size(), 2u);
-    CHECK(sub0squad::coverageText(after).find("unaccounted: workflows/w-1/planner/turn-1.txt") != std::string::npos);
-    {   // D3: an attempt with call records counts its records, and a reply file beyond them is a call with no record
-        const fs::path rec = root / "workflows/w-2/items/b/attempt-1";
-        put(rec / "calls.ndjson", R"({"schema":"call-1","turn":1})" "\n" R"({"schema":"call-1","turn":2})" "\n");
-        put(rec / "reply-1.txt", "a");
-        put(rec / "reply-2.txt", "b");
-        const auto same = sub0squad::coverageOf(root);
-        CHECK_EQ(same.calls, after.calls + 2);                         // two records, two reply files: two calls, not four
-        put(rec / "reply-3.txt", "c");
-        const auto extra = sub0squad::coverageOf(root);
-        CHECK_EQ(extra.calls, after.calls + 3);
-        CHECK(sub0squad::coverageText(extra).find("reply-3.txt (no call record)") != std::string::npos);
-        CHECK(sub0squad::coverageText(extra).find("calls.ndjson:2") != std::string::npos);
-        put(rec / "reply-10.txt", "d");                                 // the unrecorded ones are the last by turn number, not by name or listing order
-        const std::string ten = sub0squad::coverageText(sub0squad::coverageOf(root));
-        CHECK(ten.find("reply-10.txt (no call record)") != std::string::npos && ten.find("reply-3.txt (no call record)") != std::string::npos);
-        CHECK(ten.find("reply-2.txt (no call record)") == std::string::npos);
-    }
+    CHECK(sub0squad::coverageText(before).find("unaccounted: workflows/w-1/planner/calls.ndjson:1") != std::string::npos);
     {   // Unified workflow store (`<wf>/store/segments/`): planner and attempt calls reached by control layer items.
         const fs::path wf = root / "workflows/w-3";
-        put(wf / "planner/turn-1.txt", "p1");
-        put(wf / "items/x/attempt-1/reply-1.txt", "x1");
         {
             sub0squad::RunStoreWriter pw(sub0squad::RunStoreWriter::segmentPath(wf / "store", "planner"), "w-3", "planner");
             sub0canvas::ItemInput in;
@@ -78,7 +51,7 @@ int main()
         CHECK_EQ(unified.reached, 2);
         CHECK(unified.unaccounted.empty());
     }
-    {   // Unified-store-only workflow (zero legacy reply-*.txt / turn-*.txt files): calls.ndjson matched one-to-one against store `control` transcript items.
+    {   // Unified-store-only workflow: calls.ndjson matched one-to-one against store `control` transcript items.
         const fs::path wf = root / "workflows/w-4";
         put(wf / "planner/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":1}\n");
         put(wf / "items/z/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
