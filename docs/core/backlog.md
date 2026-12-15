@@ -47,7 +47,8 @@ The kit core is the only path: kits are data over built-in runners, a plan names
    browser into two versions to compare them.
 
 **Visual specialisations:** add acceptance fixtures for standalone SVG, geometry artifacts and local image generation after
-planner discovery. See [Kit discovery and visual specialisations](../architecture/kit-discovery.md).
+planner discovery. The 3D work starts with an editable mesh, runtime export and target preview. See
+[Kit discovery and visual specialisations](../architecture/kit-discovery.md) and [3D modelling kits and interchange](../architecture/3d-modelling-kits.md).
 
 **In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.
 

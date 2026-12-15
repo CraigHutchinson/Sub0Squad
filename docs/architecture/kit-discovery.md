@@ -21,6 +21,8 @@ Each entry first needs a representative deliverable and a scripted acceptance fi
 | 3D geometry | Use `web/library@1` for vector, matrix, mesh and projection math that can be checked in Node. | Test mesh topology, index bounds, winding and transforms on known fixtures. Establish artifact delivery and prove renderer-dependent checks separately if the requested output needs them. |
 | Image generation | An installed browser kit can exercise placement and accessibility of assets the app already has. | Establish an explicitly configured local generation capability, an artifact path, provenance and seed or parameter recording. Use a scripted fixture to test format, dimensions, decoding and delivery. Use reviewer evidence for visual criteria. |
 
+See [3D modelling kits and interchange](3d-modelling-kits.md) for the world, mesh, volume and character workflows and the target preview proof.
+
 An unmet need stays visible as a plan limitation while the planner covers the parts the snapshot can handle. Future reusable packs should be discoverable by task, theme and compatible kit. Their drill-down will also need version, content identity, origin, licence and declared dependencies. Installation and trust follow the [in-house-first rule](tool-box.md#in-house-first-owner-2026-12-14).
 
 ## Integration with loop core
