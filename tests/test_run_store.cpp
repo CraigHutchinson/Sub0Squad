@@ -22,14 +22,6 @@ int main()
     const fs::path root = makeTempDir("run-store");
     const fs::path storeDir = root / "store";
 
-    // 1. storeEnabled defaults to true and honours SUB0SQUAD_STORE=0.
-    CHECK(sub0squad::storeEnabled());
-    sub0platform::setEnvironment("SUB0SQUAD_STORE", "0");
-    CHECK(!sub0squad::storeEnabled());
-    sub0platform::setEnvironment("SUB0SQUAD_STORE", "1");
-    CHECK(sub0squad::storeEnabled());
-    sub0platform::setEnvironment("SUB0SQUAD_STORE", "");
-
     // 2. Content-addressed body store round-trips and catches corruption.
     const std::string bodyA = "hello run store\nline 2\n";
     const std::string idA = sub0squad::storeBody(storeDir, bodyA);

@@ -64,7 +64,7 @@ thread_local ScopedRunStore::State* gStore = nullptr;
 
 ScopedRunStore::ScopedRunStore(const fs::path& workflowDir, const std::string& itemId, int attempt, bool precheck) : previous_(gStore)
 {
-    if (!storeEnabled() || workflowDir.empty() || itemId.empty()) return;
+    if (workflowDir.empty() || itemId.empty()) return;
     state_ = std::make_unique<State>();
     state_->storeDir = workflowDir / "store";
     const std::string writerName = std::format("gate-{}-a{}", itemId, attempt);

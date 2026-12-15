@@ -251,10 +251,8 @@ void Daemon::Impl::advanceWorkflows()
         }
         if (!acted) break;
     }
-    if (storeEnabled()) {
-        for (const auto& wf : wfStore.workflows())
-            if (wfStores.contains(wf.id)) consumeWorkflowInbox(wf.id);
-    }
+    for (const auto& wf : wfStore.workflows())
+        if (wfStores.contains(wf.id)) consumeWorkflowInbox(wf.id);
     inAdvance = false;
     scheduleQueued();
 }
@@ -312,46 +310,44 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     }
     if (!spec->mends.empty()) (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "mends.json", spec->mends + "\n");   // the gate reads the workflow's own mends from its sandbox
     if (!spec->loopScript.empty()) (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "loop-script.json", spec->loopScript + "\n");   // the scripted agents read the loop script from their sandbox
-    if (storeEnabled()) {
-        // Traceability T8-rest: full engine identity, resolved defaults, and switches in `<sandbox>/store/manifest.json`.
-        using namespace std::chrono;
-        const auto nowMs = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
-        json::Writer mw;
-        mw.beginObject().kv("schema", "run-manifest-1").kv("workflow", id).kv("build", buildId())
-            .kv("createdAtMs", static_cast<std::int64_t>(nowMs)).kv("task", spec->task)
-            .kv("agent", spec->agent).kv("executor", spec->executor).kv("process", spec->processName())
-            .kv("frontier", toString(authorization.policy))
-            .key("switches").beginObject();
-        for (const auto& [k, val] : currentSquadSwitches()) mw.kv(k, val);
-        mw.endObject().key("engines").beginArray();
-        for (const auto& rawEngine : spec->engines) {
-            mw.beginObject().kv("raw", rawEngine);
-            if (const auto ep = EngineProfile::parse(rawEngine)) {
-                mw.kv("name", ep->name).kv("kind", ep->kind).kv("endpoint", ep->endpoint).kv("model", ep->model)
-                    .kv("contextTokens", ep->contextTokens).kv("maxConcurrent", ep->maxConcurrent)
-                    .kvBool("thinking", ep->thinking)
-                    .kv("effectiveTemperature", ep->effectiveTemperature())
-                    .kv("effectiveTopP", ep->effectiveTopP())
-                    .kv("effectiveTopK", ep->effectiveTopK())
-                    .kv("minP", ep->minP).kv("presencePenalty", ep->presencePenalty)
-                    .kv("seed", static_cast<std::int64_t>(ep->seed))
-                    .kvBool("cachePrompt", ep->cachePrompt)
-                    .kv("replyTokens", ep->replyTokens).kv("reasoningBudget", ep->reasoningBudget)
-                    .kv("reasoningEffort", ep->reasoningEffort)
-                    .kvBool("offMachine", ep->leavesMachine());
-            }
-            mw.endObject();
+    // Traceability T8-rest: full engine identity, resolved defaults, and switches in `<sandbox>/store/manifest.json`.
+    using namespace std::chrono;
+    const auto nowMs = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    json::Writer mw;
+    mw.beginObject().kv("schema", "run-manifest-1").kv("workflow", id).kv("build", buildId())
+        .kv("createdAtMs", static_cast<std::int64_t>(nowMs)).kv("task", spec->task)
+        .kv("agent", spec->agent).kv("executor", spec->executor).kv("process", spec->processName())
+        .kv("frontier", toString(authorization.policy))
+        .key("switches").beginObject();
+    for (const auto& [k, val] : currentSquadSwitches()) mw.kv(k, val);
+    mw.endObject().key("engines").beginArray();
+    for (const auto& rawEngine : spec->engines) {
+        mw.beginObject().kv("raw", rawEngine);
+        if (const auto ep = EngineProfile::parse(rawEngine)) {
+            mw.kv("name", ep->name).kv("kind", ep->kind).kv("endpoint", ep->endpoint).kv("model", ep->model)
+                .kv("contextTokens", ep->contextTokens).kv("maxConcurrent", ep->maxConcurrent)
+                .kvBool("thinking", ep->thinking)
+                .kv("effectiveTemperature", ep->effectiveTemperature())
+                .kv("effectiveTopP", ep->effectiveTopP())
+                .kv("effectiveTopK", ep->effectiveTopK())
+                .kv("minP", ep->minP).kv("presencePenalty", ep->presencePenalty)
+                .kv("seed", static_cast<std::int64_t>(ep->seed))
+                .kvBool("cachePrompt", ep->cachePrompt)
+                .kv("replyTokens", ep->replyTokens).kv("reasoningBudget", ep->reasoningBudget)
+                .kv("reasoningEffort", ep->reasoningEffort)
+                .kvBool("offMachine", ep->leavesMachine());
         }
-        mw.endArray().key("route").beginObject();
-        for (const auto& [role, eng] : spec->route) mw.kv(role, eng);
         mw.endObject();
-        mw.kv("offMachinePolicy", toString(authorization.policy));
-        if (spec->ladder) mw.kvRaw("ladder", spec->ladder->toJson());
-        mw.endObject();
-        const std::filesystem::path storeDir = std::filesystem::path{spec->sandboxDir} / "store";
-        std::filesystem::create_directories(storeDir, ec);
-        (void)sub0platform::writeFileAtomic(storeDir / "manifest.json", mw.take() + "\n");
     }
+    mw.endArray().key("route").beginObject();
+    for (const auto& [role, eng] : spec->route) mw.kv(role, eng);
+    mw.endObject();
+    mw.kv("offMachinePolicy", toString(authorization.policy));
+    if (spec->ladder) mw.kvRaw("ladder", spec->ladder->toJson());
+    mw.endObject();
+    const std::filesystem::path storeDir = std::filesystem::path{spec->sandboxDir} / "store";
+    std::filesystem::create_directories(storeDir, ec);
+    (void)sub0platform::writeFileAtomic(storeDir / "manifest.json", mw.take() + "\n");
     // A process with a planning stage: what is known about the request, for its `plan-questions` job (the facts are data in the sandbox, so the job
     // is a pure function of a file; the project's remembered answers are among them).
     if (spec->asksBrief()) {
@@ -471,7 +467,7 @@ std::string Daemon::Impl::workflowIdForJournalRecord(std::string_view type, std:
 
 void Daemon::Impl::syncWorkflowProjection(const std::string& wfId, std::uint64_t seq)
 {
-    if (!storeEnabled() || wfId.empty()) return;
+    if (wfId.empty()) return;
     const WorkflowRecord* wf = wfStore.find(wfId);
     if (!wf || wf->spec.sandboxDir.empty()) return;
     DaemonWorkflowStore& ws = wfStores[wfId];
@@ -492,7 +488,7 @@ void Daemon::Impl::syncWorkflowProjection(const std::string& wfId, std::uint64_t
 
 void Daemon::Impl::consumeWorkflowInbox(const std::string& wfId)
 {
-    if (!storeEnabled() || wfId.empty()) return;
+    if (wfId.empty()) return;
     if (wfStores.find(wfId) == wfStores.end()) syncWorkflowProjection(wfId, 0);
     auto it = wfStores.find(wfId);
     if (it == wfStores.end() || !it->second.orchWriter) return;

@@ -809,8 +809,8 @@ int main()
         }
         setLayer("2");
     }
-    {   // Backbone phase 3 (default on; opt out with SUB0SQUAD_STORE=0): with SUB0SQUAD_STORE=1 the verdict's issues, turns, refused edits, and bench go into the
-        // unified run store (`<workflow>/store/`) and every request the worker sees is byte-identical (0 changed bytes) to SUB0SQUAD_STORE=0.
+    {   // Backbone phase 3: the verdict's issues, turns, refused edits, and bench go into the unified run store (`<workflow>/store/`). That the worker's requests are the
+        // same bytes with the store as before it existed is proven by the prompt census (prompts_census_test_canvas_agent), not here.
         const auto setEnv = [](const char* name, const char* v) {
 #ifdef _WIN32
             _putenv_s(name, v);
@@ -819,33 +819,23 @@ int main()
 #endif
         };
         const std::string wrong = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n                v = v * d  # still wrong\n=== END EDIT ===\n";
-        std::vector<std::string> asked[2];
-        std::string stats[2], eventsFile[2];
-        fs::path storeDirs[2];
         setEnv("SUB0SQUAD_ISSUE_LAYER", "1");
-        for (int on = 0; on < 2; ++on) {
-            setEnv("SUB0SQUAD_STORE", on ? "1" : "0");
-            const fs::path d = workflow(on ? "canvas-store-on" : "canvas-store-off");
-            storeDirs[on] = d / "store";
-            failedAttempt(d, 1, bad);
-            fake::Engine engine(std::vector<fake::Reply>{fake::Reply{wrong}, fake::Reply{"=== READ: ISSUE 1 ===\n"}, fake::Reply{fixByLine}});
-            CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
-            CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
-            for (const auto& rq : engine.requests()) asked[on].push_back(rq.last());
-            stats[on] = slurp(attemptDir(d, 2) / "agent.json");
-            eventsFile[on] = slurp(RunStoreWriter::segmentPath(d / "store", std::string{"item-"} + kItem + "-a2"));
-            CHECK(fs::exists(attemptDir(d, 2) / "layers") && (fs::exists(d / "store") == (on == 1)));
-        }
-        setEnv("SUB0SQUAD_STORE", "");
+        const fs::path d = workflow("canvas-store");
+        const fs::path storeDir = d / "store";
+        failedAttempt(d, 1, bad);
+        fake::Engine engine(std::vector<fake::Reply>{fake::Reply{wrong}, fake::Reply{"=== READ: ISSUE 1 ===\n"}, fake::Reply{fixByLine}});
+        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
+        CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
+        const std::string stats = slurp(attemptDir(d, 2) / "agent.json");
+        const std::string eventsFile = slurp(RunStoreWriter::segmentPath(storeDir, std::string{"item-"} + kItem + "-a2"));
+        CHECK(fs::exists(attemptDir(d, 2) / "layers") && fs::exists(storeDir));
         setEnv("SUB0SQUAD_ISSUE_LAYER", "2");
-        CHECK_EQ(asked[0].size(), static_cast<std::size_t>(3));
-        CHECK(asked[0] == asked[1]);   // the verdicts, the READ answer and every message: the same bytes
-        CHECK(stats[0].find("\"store\":false,\"storeEvents\":0") != std::string::npos);
-        CHECK(stats[1].find("\"store\":true") != std::string::npos && stats[1].find("\"storeEvents\":0") == std::string::npos);
-        // Step 2: the segment on disk is `canvas-events-1`, replaying cleanly via loadRunStore with control, bench, issues, and test items.
-        CHECK(eventsFile[0].empty() && !eventsFile[1].empty());
+        CHECK_EQ(engine.requests().size(), static_cast<std::size_t>(3));
+        CHECK(stats.find("\"storeEvents\":0") == std::string::npos);
+        // The segment on disk is `canvas-events-1`, replaying cleanly via loadRunStore with control, bench, issues, and test items.
+        CHECK(!eventsFile.empty());
         {
-            std::istringstream in(eventsFile[1]);
+            std::istringstream in(eventsFile);
             std::string line;
             std::getline(in, line);
             CHECK(line.find("\"schema\":\"canvas-events-1\"") != std::string::npos);
@@ -853,8 +843,8 @@ int main()
             bool allParse = true;
             while (std::getline(in, line)) { ++events; if (!sub0canvas::parseEvent(line)) allParse = false; }
             CHECK(allParse && events > 0);
-            CHECK(stats[1].find("\"storeEvents\":" + std::to_string(events) + ",") != std::string::npos);
-            const auto loaded = sub0squad::loadRunStore(storeDirs[1]);
+            CHECK(stats.find("\"storeEvents\":" + std::to_string(events) + ",") != std::string::npos);
+            const auto loaded = sub0squad::loadRunStore(storeDir);
             CHECK(loaded.store.item(std::string{"call/"} + kItem + "/a2/t0") != nullptr);
             CHECK(loaded.store.item(std::string{"bench/call/"} + kItem + "/a2/t0") != nullptr);
         }

@@ -304,7 +304,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     const fs::path storeDir = dir / "store";
     const std::string docName = dir.filename().string();
     std::unique_ptr<RunStoreWriter> runStore;
-    if (storeEnabled()) runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "planner"), docName, "planner");
+    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "planner"), docName, "planner");
     int callSeq = 0;
     // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
     // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.

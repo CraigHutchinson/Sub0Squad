@@ -135,10 +135,9 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
         send(c, doWorkflowSubmit(req->specJson));
     } else if (cmd == "workflowStatus") {
         // Projection only: sync every matching workflow's `orchestration`/`runs` store projection on demand; reply is still derived from the journal.
-        if (storeEnabled())
-            for (const auto& wf : wfStore.workflows())
-                if (!wf.spec.sandboxDir.empty() && (req->id.empty() || wf.id == req->id))
-                    syncWorkflowProjection(wf.id);
+        for (const auto& wf : wfStore.workflows())
+            if (!wf.spec.sandboxDir.empty() && (req->id.empty() || wf.id == req->id))
+                syncWorkflowProjection(wf.id);
         send(c, workflowStatusJson(opts.paths, wfStore, store, req->id, "live", &engineHealth, &opts.offMachine, &mockScopes));
     } else if (cmd == "workflowPlan") {
         send(c, doWorkflowPlan(req->id, req->specJson));

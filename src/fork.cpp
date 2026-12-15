@@ -452,7 +452,6 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + (findings.empty() ? std::string{} : findings + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount);
     const fs::path storeDir = o.dir / "store";
     const std::string docName = o.dir.filename().string();
-    const bool storeOn = storeEnabled();
     // Every engine call of the attempt, whichever section makes it, leaves one record in calls.ndjson (backbone review D3). Sections run at once, so the number is atomic.
     const ChatFn rawChat = o.chat ? o.chat : ChatFn{[](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) { return chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard); }};
     const auto callNumber = std::make_shared<std::atomic<int>>(0);
@@ -644,10 +643,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
         // No limit of its own: a constant of 1,500 cut the index page's outline off in four attempts of the local2 run (the model spent most of it reasoning).
         const int skeletonTokens = o.engine.thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens;
         std::unique_ptr<RunStoreWriter> primerStore;
-        if (storeOn) {
-            const std::string writerName = "item-" + o.itemId + "-a" + std::to_string(o.attempt) + "-primer";
-            primerStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
-        }
+        const std::string writerName = "item-" + o.itemId + "-a" + std::to_string(o.attempt) + "-primer";
+        primerStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
         for (int tryNo = 0; tryNo < 2; ++tryNo) {
             if (remainingSec() <= 0) { res.budgetSpent = true; res.error = "the attempt's wall budget (" + std::to_string(budget.load()) + " s) was spent before a skeleton was accepted"; return finish(2, "budget"); }
             ++res.skeletonTries;
@@ -773,10 +770,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
     // revision of each file the prompt showed.
     const auto runSection = [&](ForkSection& s, std::vector<ChatMessage> convo, int base, const std::string& tag, long& phaseTokens) {
         std::unique_ptr<RunStoreWriter> secStore;
-        if (storeOn) {
-            const std::string writerName = "item-" + o.itemId + "-a" + std::to_string(o.attempt) + "-sec-" + s.name;
-            secStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
-        }
+        const std::string writerName = "item-" + o.itemId + "-a" + std::to_string(o.attempt) + "-sec-" + s.name;
+        secStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
         const sub0canvas::ClaimPolicy claimPolicy = sub0canvas::ClaimPolicy::standard();
         const auto nowEpochSec = []() -> sub0canvas::Instant {
             return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -1248,10 +1243,8 @@ int runLlmFork(const std::vector<std::string>& args)
         o.chat = [decode, storeDir = o.dir / "store", docName = o.dir.filename().string(), itemId = o.itemId, attempt = o.attempt](
                      const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
             std::unique_ptr<LiveFeedWriter> feed;
-            if (storeEnabled()) {
-                const std::string key = "call/" + itemId + "/a" + std::to_string(attempt) + "/" + e.label;
-                feed = std::make_unique<LiveFeedWriter>(storeDir, key, itemId + " " + e.label, "control/" + key, maxTokens);
-            }
+            const std::string key = "call/" + itemId + "/a" + std::to_string(attempt) + "/" + e.label;
+            feed = std::make_unique<LiveFeedWriter>(storeDir, key, itemId + " " + e.label, "control/" + key, maxTokens);
             auto reply = chatCompleteMessages(e, m, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{}, guard);
             if (feed) {
                 const std::string key = "call/" + itemId + "/a" + std::to_string(attempt) + "/" + e.label;

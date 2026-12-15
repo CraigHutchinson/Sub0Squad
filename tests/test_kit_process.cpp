@@ -145,7 +145,6 @@ void checkShortDeadline(const fs::path& dir)
 
 void checkRunStore(const fs::path& dir)
 {
-    if (!storeEnabled()) return;
     const fs::path workflow = dir / "w-000001";
     fs::create_directories(workflow);
     ProcResult first, second, outside;

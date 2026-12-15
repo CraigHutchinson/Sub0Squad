@@ -186,10 +186,8 @@ int runLlmAgent(const std::vector<std::string>& args)
     const fs::path storeDir = dir / "store";
     const std::string docName = dir.filename().string();
     std::unique_ptr<RunStoreWriter> runStore;
-    if (storeEnabled()) {
-        const std::string writerName = "item-" + itemId + "-a" + std::to_string(attempt);
-        runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
-    }
+    const std::string writerName = "item-" + itemId + "-a" + std::to_string(attempt);
+    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
 
     // The agent checks its own work: write the files, run the item's tests (the same gate, without publishing), and on failure continue the
     // SAME conversation with the failure excerpt, up to `repairTurns` more times. Only then is it done.

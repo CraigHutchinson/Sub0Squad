@@ -205,12 +205,6 @@ void writeFeedEntry(const fs::path& feedsDir, const FeedState& mine)
 
 }  // namespace
 
-bool storeEnabled()
-{
-    const char* v = std::getenv("SUB0SQUAD_STORE");
-    return !v || std::string_view{v} != "0";
-}
-
 std::string safeSegmentName(std::string_view writer)
 {
     std::string out;

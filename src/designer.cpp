@@ -219,7 +219,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
     const fs::path storeDir = dir / "store";
     const std::string docName = dir.filename().string();
     std::unique_ptr<RunStoreWriter> runStore;
-    if (storeEnabled()) runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "designer"), docName, "designer");
+    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "designer"), docName, "designer");
 
     Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .observable = {}, .needs = {}, .size = 0};
     std::string design = root.text + "\n";

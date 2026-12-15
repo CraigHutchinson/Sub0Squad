@@ -318,14 +318,11 @@ int runCanvasAttempt(const AttemptContext& a)
     // every turn stopped). kRestructureAfter scope stops in a row, with no tested revision between them, widen the scope too.
     // Backbone phase 3 (docs/sessions/canvas-backbone-adoption.md; on by default, opt out with SUB0SQUAD_STORE=0):
     // unified run store segment for this attempt, plus live streaming feeds and content-addressed bodies.
-    const bool storeOn = storeEnabled();
     const fs::path storeDir = a.dir / "store";
     const std::string docName = a.dir.filename().string();
     std::unique_ptr<RunStoreWriter> runStore;
-    if (storeOn) {
-        const std::string writerName = "item-" + a.itemId + "-a" + std::to_string(a.attempt);
-        runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
-    }
+    const std::string writerName = "item-" + a.itemId + "-a" + std::to_string(a.attempt);
+    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
     int scopeStops = 0;
     const auto widen = [&](const std::string& why, int call, std::string& verdictOut) {
         restructure = true;
@@ -1126,7 +1123,7 @@ int runCanvasAttempt(const AttemptContext& a)
         const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - a.began).count();
         std::ostringstream m;
         m << "{\"treatment\":\"" << a.treatment << "\",\"stance\":\"" << a.stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << a.engine.name << "\",\"offMachine\":" << (a.engine.leavesMachine() ? "true" : "false") << ",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut << ",\"turns\":" << calls << ",\"issueLayer\":" << (issueLayer ? "true" : "false") << ",\"issueMode\":" << issueMode
-          << ",\"issueInline\":" << inlineIssues << ",\"store\":" << (storeOn ? "true" : "false") << ",\"storeEvents\":" << (runStore ? runStore->store().eventCount() : 0) << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
+          << ",\"issueInline\":" << inlineIssues << ",\"storeEvents\":" << (runStore ? runStore->store().eventCount() : 0) << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
           << ",\"selfcheck\":" << (verified ? "true" : "false") << ",\"seconds\":" << secs
           << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << readReplies << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
           << ",\"reverted\":" << reverts << ",\"restructuredAt\":" << restructuredAt << ",\"staged\":" << staged << ",\"thinkingStops\":" << thinkingStops << ",\"changedLines\":" << changedLines << ",\"fileLines\":" << fileLines << "}}";

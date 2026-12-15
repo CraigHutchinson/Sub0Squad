@@ -316,10 +316,8 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const fs::path storeDir = dir / "store";
     const std::string docName = dir.filename().string();
     std::unique_ptr<RunStoreWriter> runStore;
-    if (storeEnabled()) {
-        const std::string writerName = "architect-" + itemId + "-a" + std::to_string(attempt);
-        runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
-    }
+    const std::string writerName = "architect-" + itemId + "-a" + std::to_string(attempt);
+    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
     std::vector<ChatMessage> convo = {{"system", system}, {"user", user}};
     constexpr int kTurns = 3;
     double tokensIn = 0, tokensOut = 0;

@@ -20,9 +20,6 @@
 
 namespace sub0squad {
 
-/// Whether the Sub0Canvas run store is enabled (on by default; opt out with `SUB0SQUAD_STORE=0`).
-[[nodiscard]] bool storeEnabled();
-
 /// Sanitizes an arbitrary writer name into a safe segment filename stem (`[A-Za-z0-9._-]+`).
 [[nodiscard]] std::string safeSegmentName(std::string_view writer);
 

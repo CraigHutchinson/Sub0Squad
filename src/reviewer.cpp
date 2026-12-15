@@ -212,10 +212,8 @@ int runLlmReviewer(const std::vector<std::string>& args)
     const fs::path storeDir = dir / "store";
     const std::string docName = dir.filename().string(), part = "reviewer-" + std::to_string(panel);
     std::unique_ptr<RunStoreWriter> runStore;
-    if (storeEnabled()) {
-        const std::string writerName = "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel);
-        runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
-    }
+    const std::string writerName = "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel);
+    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
     std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode)}};
     constexpr int kTurns = 2;
     double tokensIn = 0, tokensOut = 0;

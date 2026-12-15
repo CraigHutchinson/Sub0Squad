@@ -20,10 +20,8 @@ bool Daemon::Impl::record(std::string_view type, const std::string& body)
     store.apply(rec);
     wfStore.apply(rec);
     engineHealth.apply(rec);
-    if (storeEnabled()) {
-        const std::string wfId = workflowIdForJournalRecord(type, body);
-        if (!wfId.empty()) syncWorkflowProjection(wfId, rec.seq);
-    }
+    const std::string wfId = workflowIdForJournalRecord(type, body);
+    if (!wfId.empty()) syncWorkflowProjection(wfId, rec.seq);
     return true;
 }
 
