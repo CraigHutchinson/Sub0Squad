@@ -1,6 +1,6 @@
 # Follow-up Session: Design First and Fidelity Past Green
 
-Status: partially built (`design.md` projection, `mock-designer`, `llm-designer`, nested region claims, one-page skeleton, shared-page calls, test-name ratchet, and opt-in built-in `designed` process `registry/processes/designed@1.json` landed 2026-12-13; remaining slices S1, A1-rest, P1, D3–D6, and rating kit below). Absorbs reconciled `contradicting-suites.md` (archived at `9902b38`). Slice order for multi-writer steps is governed by [many-writers-after-backbone.md](many-writers-after-backbone.md). Open owner decisions (#12) live in [../core/status.md](../core/status.md#4-open-owner-decisions).
+Status: partially built — `design.md`, designers and the opt-in `designed` process (`registry/processes/designed@1.json`) exist; the slices below remain. Absorbs reconciled `contradicting-suites.md` (archived at `9902b38`). Slice order for multi-writer steps is governed by [many-writers-after-backbone.md](many-writers-after-backbone.md). Open owner decisions (#12) live in [../core/status.md](../core/status.md#4-open-owner-decisions).
 
 ## Goal
 

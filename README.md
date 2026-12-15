@@ -10,7 +10,7 @@ Instead of flooding small-model workers with whole files, workers collaborate th
 | I want to | go to |
 |---|---|
 | try it without a model | [First use](#first-use-no-model) |
-| see multi-agent savings & plots | [Demonstrated Effectiveness (plots & tables)](#demonstrated-effectiveness-multi-agent-sandboxes) |
+| see multi-agent savings | [Demonstrated Effectiveness](#demonstrated-effectiveness-multi-agent-sandboxes) |
 | build something with my local model | [Run a request on a local model](#run-a-request-on-a-local-model) |
 | understand how it works | [How it works](#how-it-works) |
 | work on the code | [Developing](#developing) |
@@ -79,12 +79,9 @@ sub0squad project status                      # the workflow and each item
   `sub0squad project submit --task calculator-py`. A task with no blueprint stops at "awaiting a plan" and says where the request is.
 * **Kits:** how a kind of deliverable is planned, built and checked is data (`registry/kits/`, or `<state>/kits/` for your own),
   chosen for each node of a plan; `sub0squad kit list` shows them ([design](docs/architecture/kit-core.md)).
-* **A workflow of your own.** A workflow is a **process**: a file that lists its **stages** in order. A stage either runs one registered tool as a job (the
-  planner, the final integration, a review) or runs the plan's items (which executor writes developers' and testers' items, which rungs of the escalation
-  ladder exist, how long each kind of job may run). When a stage starts and when it is done are conditions, such as `stage.build.done && !requests.openBlocking`.
-  Built in: `standard` (plan, build, integrate), `sections` (the same stages; developers' items are written as forked sections and never divided into modules),
-  `reviewed` (the standard stages and a `review` stage after integration), `planned` (a bare request planned by `llm-planner`) and
-  `clarified` (adds a `clarify` stage). A new one is a copy with changes, or a file you wrote:
+* **A workflow of your own.** A workflow is a **process**: a file listing its **stages** in order (job stages run one registered tool; item stages run the plan's
+  items), with start/done conditions such as `stage.build.done && !requests.openBlocking` ([docs/architecture/process-design.md](docs/architecture/process-design.md) §§1–2).
+  Built in: `standard`, `sections`, `reviewed`, `planned`, `clarified`, `designed` and `iterative`. A new one is a copy with changes, or a file you wrote:
 
   ```sh
   sub0squad process list                        # built-in processes and the files in $SUB0SQUAD_HOME/state/processes/
@@ -94,11 +91,9 @@ sub0squad project status                      # the workflow and each item
   sub0squad process show my-flow                # the file: every stage and parameter, so it says what runs
   ```
 
-  The engine has no stage of its own: it walks the process's stages, so `--without integrate` (a process with a stage fewer), a stage added in the file
-  (`process tools` lists what a job stage may run; `process check FILE` says what is wrong with a file; `process add NAME --file FILE` registers it) or another
-  condition is a new workflow with no code changed. `project status --json` shows each stage's state and, for one that waits, the condition it waits on. The
-  workflow keeps a copy of its process, so editing the file later changes nothing that is already running. With the mock agent the executors are not used (the
-  mock writes reference files); the stages, the ladder's rungs and the wall times are.
+  `--without integrate`, a stage added in the file (`process tools` lists job-stage tools; `process check FILE` validates; `process add NAME --file FILE`
+  registers it), or another condition is a new workflow with no code changed. `project status --json` shows each stage's state and what a waiting stage waits on;
+  a running workflow keeps its own copy of the process. With the mock agent the executors are unused, but the stages, ladder rungs and wall times are real.
 * **If something is wrong:** `sub0squad doctor` again; `sub0squad status` and `sub0squad logs ID` show the jobs; the daemon's log is under `state/up/`.
   After a rebuild restart the daemon (`down`, `up`): a submit from a different build than the running daemon is refused and says so. `sub0squad archive --label NAME`
   (daemon stopped) sets the finished runs aside under `$SUB0SQUAD_HOME/archive/` and leaves a fresh, empty state.
@@ -180,15 +175,7 @@ xychart-beta
 
 ## Developing
 
-| | |
-|---|---|
-| Start here | [AGENTS.md](AGENTS.md): rules, state, briefs, build |
-| Code | `src/`, `include/sub0squad/`: one unit per file with its header ([docs/architecture/components.md](docs/architecture/components.md)) |
-| Data the harness reads | `registry/` (kits, fixtures, processes, diagnostics, mends) |
-| CLI & tooling | [docs/tooling/cli-card.md](docs/tooling/cli-card.md) (card), [docs/tooling/cli-reference.md](docs/tooling/cli-reference.md) (foldable reference) |
-| Tests | `tests/`; tiers and areas in [docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Test Tiers & CI" |
-| Scripts | `scripts/` (daemon, new request, development environment) |
-| Experiments and model tiers | `validation/`, `experiments/`, [docs/proving/experiments.md](docs/proving/experiments.md), [docs/proving/shootout/README.md](docs/proving/shootout/README.md) |
+Start with [AGENTS.md](AGENTS.md) (rules, state, briefs, build) and the [docs/README.md](docs/README.md) index. Code is in `src/` + `include/sub0squad/` (layers: [docs/architecture/components.md](docs/architecture/components.md)); data the harness reads is in `registry/` (kits, fixtures, processes, diagnostics, mends); CLI: [docs/tooling/cli-card.md](docs/tooling/cli-card.md) / [docs/tooling/cli-reference.md](docs/tooling/cli-reference.md); test tiers: [docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Test Tiers & CI"; experiments and model tiers: `validation/`, `experiments/`, [docs/proving/experiments.md](docs/proving/experiments.md), [docs/proving/shootout/README.md](docs/proving/shootout/README.md).
 
 ## Documents
 
