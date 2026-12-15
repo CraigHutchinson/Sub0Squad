@@ -72,6 +72,26 @@ of its own receives from the default fixture; move that text to the fixture so t
 
 **Test hygiene (2026-12-15):** `test_idle` failed once in a full run (daemon CPU over its one-tick limit) and passed three times alone and in the next full run. Tests also leave their directories under the build tree's `test-tmp`, gigabytes over a long session.
 
+## Left over from the merged drafts (owner, 2026-12-15)
+
+- **Prompts as files (draft #28, still open):** verify and merge. Nothing was built or run: record the census baselines from unchanged `main`, make
+  `test_prompts_census` and `prompts_census_*` pass, prove every moved prompt byte-identical, then re-baseline once for the loop core's wording. Prose
+  still in code (inline nudges in the agents, canvas and fork, architect user turns, daemon guidance, kit frames, wizard, CLI worker) is listed in
+  `tests/data/prompts/p1-allowlist.txt`; the prompt composer that fits prompts to a context window is design only
+  (`docs/architecture/prompt-composer.md` on the #28 branch; link it when #28 merges). The PR's author could not build with a toolchain that lacks `<print>`.
+- **Kit designer ([kit-designer.md](../architecture/kit-designer.md), merged from #27):** the skeleton `kit/designer@1` is data only and its instrument was
+  checked by a Node run alone. Still to do: a fixture that runs it through the gate, the owner decisions at the end of its design, a check that its
+  request words ("new kit", "create a kit") do not capture triage, a `kit/runner@1` child that turns a runner request into a reviewed patch, and
+  `unity/project@1` as the first project.
+- **Compiler floor (merged from #21):** no compiler or version floor is enforced; the docs say the tested versions only. Decide whether to enforce one in
+  `CMakeLists.txt`. Clang 19 is claimed by the shared workflow and not verified on this host.
+- **Documentation review remainder ([issue #19](https://github.com/CraigHutchinson/Sub0Squad/issues/19), closed):** merged drafts settled D1, D6, D7,
+  D10, D11, D13, D16, C1 to C10, C19 and C21. Open: D2 (`decisions.md` shows unbuilt designs as active), D3 (the CLI parity checker cannot see flags),
+  D4 (broken anchor and checker slug), D5 (MCP version story), D8 (README build), D9 (uncited issues), D12 (size-budget claims), D14 (stale brief
+  status lines), D15 (effectiveness framing), the gaps G1 to G15 (portal HTTP surface, worker verbs, environment variables, process-file and
+  versioned-format references, directory and header maps, adding an executor, troubleshooting, glossary, changelog) and the compaction items the drafts
+  did not take. Several are outdated by the loop-core steps: re-check each against `main` before doing it.
+
 ## Vision: the tool box
 
 - **A growing library the squad builds from (owner, 2026-12-14):** earlier squad modules, off-the-shelf code, and plugged-in sources (registries, marketplaces, GitHub search) answer a plan's subsystem needs, then get refined. Needs its own design step; first prerequisite is a module name, contract and origin in `plan.json`. Concept and prerequisites: [../architecture/tool-box.md](../architecture/tool-box.md).
