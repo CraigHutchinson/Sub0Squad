@@ -70,6 +70,17 @@ int main()
         golden("prose-1.txt", prosePlannerPrompt(1));
         golden("prose-3.txt", prosePlannerPrompt(3));
         golden("needs-plan.txt", needsPlanPacket("write a word counter", triage("write a word counter"), "w-000001"));
+        struct Pair { const char* request; const char* guidance; };
+        for (const auto& example : {Pair{"an inline SVG diagram", "assert SVG namespace"},
+                                   Pair{"a 2D geometry module", "tolerances and degenerate cases"},
+                                   Pair{"a 3D geometry module", "Vertices, indices and normals"}}) {
+            const auto jsonPrompt = plannerSystemPrompt(1, "baseline", builtinKits(), example.request);
+            const auto prosePrompt = prosePlannerPrompt(1, builtinKits(), example.request);
+            const auto manual = needsPlanPacket(example.request, triage(example.request), "w-000001");
+            CHECK(!plannerSystemPrompt(1).contains(example.guidance) && jsonPrompt.contains(example.guidance));
+            CHECK(!prosePlannerPrompt(1).contains(example.guidance) && prosePrompt.contains(example.guidance));
+            CHECK(manual.contains(example.guidance) && manual.contains("--workflow-dir"));
+        }
         const fs::path d = makeTempDir("architect-golden");
         CHECK(snapshotKits(builtinKits(), d).has_value());
         put(d / "plan.json", good);
@@ -313,7 +324,7 @@ Split: write
             const KitCatalogue& kits = builtinKits();
             CHECK(prosePlannerPrompt(1, kits).find("- py/app@1: ") != std::string::npos);
             const std::string packet = needsPlanPacket("write a word counter", triage("write a word counter", kits), "w-000001", kits);
-            CHECK(packet.find("`plan-3`") != std::string::npos && packet.find("- \"py/app@1\"") != std::string::npos && packet.find("\"kind\"") == std::string::npos);
+            CHECK(packet.find("`plan-3`") != std::string::npos && packet.find("- py/app@1: ") != std::string::npos && packet.find("\"kind\"") == std::string::npos);
         }
     }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
@@ -437,6 +448,38 @@ Split: write
         const std::string record = slurp(d / "planner.json");
         CHECK(record.find("\"reads\":2") != std::string::npos && record.find("\"readAllowanceSpent\":true") != std::string::npos);
         CHECK(record.find("the read allowance is spent") != std::string::npos);
+    }
+    {   // Discover and select a user kit from the frozen catalogue before the first plan.
+        const fs::path d = makeTempDir("planner-discover-kit");
+        auto plan = Plan::fromJson(good);
+        CHECK(plan.has_value());
+        if (plan) {
+            plan->kit = "cpp/word-tools@1";
+            KitManifest custom = builtinKit("cpp/app@1");
+            custom.id.kind = "word-tools";
+            custom.tasks = {"word counting"};
+            custom.themes = {"tokenization"};
+            custom.discoveryBrief = "WORD-TOOLS-SNAPSHOT-GUIDANCE " + std::string(2700, 'x');
+            fake::Engine engine({{"=== READ: kit-catalogue SYMBOL list task=word counting;runner=ctest;query=tokenization ==="},
+                                 {"=== READ: kit-catalogue SYMBOL show cpp/word-tools@1 ==="}, {plan->toJson()}});
+            auto args = plannerArgs(d, engine, 2);
+            CHECK(writeKitDir(custom, kitSnapshotDir(d) / "cpp" / "word-tools@1").has_value());
+            args.push_back("--kit-discovery");
+            CHECK_EQ(runLlmPlanner(args), 0);
+            const auto calls = engine.requests();
+            CHECK_EQ(calls.size(), std::size_t{3});
+            if (calls.size() == 3) {
+                const auto& system = calls[0].messages.front().second;
+                CHECK(system.contains("cpp/word-tools@1 (inspect the full detail)"));
+                CHECK(!system.contains("WORD-TOOLS-SNAPSHOT-GUIDANCE"));
+                CHECK(calls[1].last().contains("cpp/word-tools@1") && !calls[1].last().contains("- cpp/app@1"));
+                CHECK(calls[2].last().contains("WORD-TOOLS-SNAPSHOT-GUIDANCE"));
+                CHECK(calls[2].last().contains("Its plan must supply") && calls[2].last().contains("Needs: cmake, ninja, cxx"));
+            }
+            const auto saved = Plan::fromJson(slurp(d / "plan.json"));
+            CHECK(saved && saved->kit == custom.id.str());
+            CHECK(slurp(d / "planner.json").contains("\"reads\":2"));
+        }
     }
     {   // A real planner's scaffold whose main calls `calc::run`, declared in a header and defined in no stub: it compiles file by file and does not link.
         const std::string bad = scaffoldProblems(data("planner-unlinked.json"));
@@ -601,6 +644,18 @@ Split: write
             CHECK(rq[1].messages.front().second.find("PLANNER of a small software squad") != std::string::npos && rq[1].last().find("ITEM test-wc (tester)") != std::string::npos);
         }
         CHECK(slurp(d / "planner" / "prose.md").find("PROJECT: wordcount") != std::string::npos);
+        const fs::path discoveryDir = makeTempDir("planner-prose-discovery");
+        fake::Engine discovery({{"=== READ: kit-catalogue SYMBOL show cpp/app@1 ==="}, {lead}, {good}});
+        auto discoveryArgs = plannerArgs(discoveryDir, discovery, 1);
+        discoveryArgs.insert(discoveryArgs.end(), {"--prose", "--kit-discovery"});
+        CHECK_EQ(runLlmPlanner(discoveryArgs), 0);
+        const auto discoveryCalls = discovery.requests();
+        CHECK_EQ(discoveryCalls.size(), std::size_t{3});
+        if (discoveryCalls.size() == 3) {
+            CHECK(discoveryCalls[1].last().contains("Kit catalogue (show cpp/app@1)") && discoveryCalls[1].last().contains("Its plan must supply"));
+            CHECK(discoveryCalls[2].last().contains("PROJECT: wordcount"));
+            CHECK(discoveryCalls[2].last().contains("Kit catalogue (show cpp/app@1)") && discoveryCalls[2].last().contains("Its plan must supply"));
+        }
     }
     {   // The scaffold as plain FILE blocks after the JSON (no escaping to get wrong): the same plan results, and the blocks fill in what the JSON leaves out.
         const fs::path d = makeTempDir("planner-blocks");

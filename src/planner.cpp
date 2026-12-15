@@ -15,6 +15,7 @@
 #include "sub0squad/stance.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -36,6 +37,61 @@ std::string arg(const std::vector<std::string>& a, const std::string& key, const
 {
     for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + key) return a[i + 1];
     return d;
+}
+
+constexpr std::string_view kKitReadPath = "kit-catalogue";
+constexpr std::string_view kKitDetailPath = "kit-catalogue/";
+
+bool isKitRead(const ReadRequest& read)
+{
+    return read.path == kKitReadPath || read.path.starts_with(kKitDetailPath);
+}
+
+std::string plannerKitIndex(const KitCatalogue& kits, std::string_view request)
+{
+    return kitPlanningIndex(kits, request) +
+           "\nTo inspect a kit before choosing it, send ONLY one or more catalogue READ lines. The next call shows the results. "
+           "Read the chosen kit's detail before planning its scaffold, tests and limitations if its detail is absent above.\n"
+           "=== READ: kit-catalogue SYMBOL show web/app@1 ===\n"
+           "=== READ: kit-catalogue SYMBOL list target=browser;theme=SVG;query=inline svg ===\n"
+           "For part of a long detail use === READ: kit-catalogue/web/app@1 LINES 1-20 ===.\n"
+           "To list kits use === READ: kit-catalogue === and add page=2 to list for the next page. List filters are optional and intersect. Filter names are task, theme, target, runner and query.\n\n";
+}
+
+std::string readKitCatalogue(const KitCatalogue& kits, const ReadRequest& read)
+{
+    if (read.path.starts_with(kKitDetailPath)) {
+        const auto* kit = kits.find(std::string_view{read.path}.substr(kKitDetailPath.size()));
+        return kit ? answerRead(read, kitDetail(*kit)) : "No kit with that exact ID. Read kit-catalogue to list the IDs.\n";
+    }
+    const std::string_view action = read.symbol;
+    const std::string heading = "=== Kit catalogue (" + (read.symbol.empty() ? std::string{"list"} : read.symbol) + ") ===\n";
+    if (read.from != 0 || read.to != 0) return heading + "Use SYMBOL show ID or SYMBOL list with optional filters.\n";
+    if (action.starts_with("show ")) {
+        const auto* kit = kits.find(action.substr(5));
+        return heading + (kit ? kitDetail(*kit) : "No kit with that exact ID. Read kit-catalogue to list the IDs.\n");
+    }
+    if (action.empty() || action == "list") return heading + kitIndexPage(kits.query());
+    if (!action.starts_with("list ")) return heading + "Use SYMBOL show ID or SYMBOL list with optional filters.\n";
+    KitQuery query;
+    std::size_t page = 0;
+    std::string_view filters = action.substr(5);
+    while (!filters.empty()) {
+        const auto end = filters.find(';');
+        const auto filter = filters.substr(0, end);
+        const auto eq = filter.find('=');
+        const auto key = filter.substr(0, eq);
+        const auto value = eq == filter.npos ? std::string_view{} : filter.substr(eq + 1);
+        if (key == "page" && page == 0 && !value.empty()) {
+            const auto [ptr, ec] = std::from_chars(value.data(), value.data() + value.size(), page);
+            if (ec != std::errc{} || ptr != value.data() + value.size() || page == 0) return heading + "Use page=N with N starting at 1.\n";
+        } else if (!query.set(key, value)) {
+            return heading + "Use task=, theme=, target=, runner=, query= or page= once each, separated by semicolons.\n";
+        }
+        if (end == filters.npos) break;
+        filters.remove_prefix(end + 1);
+    }
+    return heading + kitIndexPage(kits.query(query), page == 0 ? 1 : page);
 }
 
 }  // namespace
@@ -152,13 +208,14 @@ static std::string layoutJson(const std::string& s)
     return out;
 }
 
-std::string prosePlannerPrompt(int slots, const KitCatalogue& kits)
+std::string prosePlannerPrompt(int slots, const KitCatalogue& kits, std::string_view discoveryRequest)
 {
     std::string projects;
     for (const KitManifest& kit : kits.all()) projects += "- " + kit.id.str() + ": " + kit.description + "\n";
     std::string s;
     s += "You are the PLANNING LEAD of a small software squad. Think about WHAT to build and how to split it, and write the plan in plain prose. Do NOT write JSON, code or file contents: a formatter turns your prose into the exact plan form afterwards, and a different worker writes each file.\n\n";
-    s += "Project kinds the squad can build (name the one that fits, or the one the request names):\n" + projects + "\n";
+    if (discoveryRequest.empty()) s += "Project kinds the squad can build (name the one that fits, or the one the request names):\n" + projects + "\n";
+    else s += plannerKitIndex(kits, discoveryRequest);
     s += "Write these parts, with these headings, in as much detail as the work needs (leave out only repetition and filler):\n";
     s += "Plan the full scope and ambition of the request on reusable foundations (modules another project could lift out); never settle for something smaller or plainer than asked.\n";
     s += "PROJECT: a short name and the kind.\n";
@@ -173,7 +230,7 @@ std::string prosePlannerPrompt(int slots, const KitCatalogue& kits)
     return s;
 }
 
-std::string plannerSystemPrompt(int slots, const std::string& stance, const KitCatalogue& kits)
+std::string plannerSystemPrompt(int slots, const std::string& stance, const KitCatalogue& kits, std::string_view discoveryRequest)
 {
     std::string s;
     if (stance == "specialist")
@@ -183,10 +240,14 @@ std::string plannerSystemPrompt(int slots, const std::string& stance, const KitC
              "line of why in the context), its exact interface, and the worked facts it is checked against. ";
     else
         s += "You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. ";
-    s += "Reply with ONE JSON object in `plan-3` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).\n\n";
-    s += "KITS (set \"kit\" to the id of the one that fits the request; if the request names a platform, use it):\n";
-    for (const KitManifest& kit : kits.all()) s += describeKit(kit);
-    s += "\n";
+    if (!discoveryRequest.empty()) s += "After any catalogue lookup, ";
+    s += discoveryRequest.empty() ? "Reply" : "reply";
+    s += " with ONE JSON object in `plan-3` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).\n\n";
+    if (discoveryRequest.empty()) {
+        s += "KITS (set \"kit\" to the id of the one that fits the request; if the request names a platform, use it):\n";
+        for (const KitManifest& kit : kits.all()) s += describeKit(kit);
+        s += "\n";
+    } else s += plannerKitIndex(kits, discoveryRequest);
     s += "THE FORM (angle brackets are placeholders):\n";
     s += "{\"schema\":\"plan-3\",\"task\":\"<the request>\",\"kit\":\"<kit id>\",\"project\":\"<short-name>\",\"reasons\":[\"<why this split>\"],\n";
     s += " \"limitations\":[{\"need\":\"<part of the request>\",\"missing\":\"<what the kit lacks>\",\"proposal\":\"<what would handle it>\",\"blocking\":true,\"kit\":\"<kit id>\",\"wants\":\"<a kit that would have it, or empty>\"}],\n";
@@ -309,6 +370,16 @@ int runLlmPlanner(const std::vector<std::string>& args)
     int callSeq = 0;
     // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
     // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
+    const std::string_view discoveryRequest = std::ranges::find(args, "--kit-discovery") != args.end() ? std::string_view{request} : std::string_view{};
+    const std::size_t readRoom = static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 4;
+    const auto appendReadAnswer = [&](const ReadRequest& read, std::string answer, std::string& accumulated, std::size_t earlier = 0) {
+        if (answer.size() + accumulated.size() + earlier <= readRoom) {
+            accumulated += answer;
+            return true;
+        }
+        accumulated += "=== " + read.path + ": read exceeds the remaining room. Use a narrower lookup or return the plan. ===\n";
+        return false;
+    };
     int freeReads = 0;
     bool readAllowanceSpent = false;
     std::string readAnswers;   ///< what was read since the last turn: no history is carried, so each repair prompt holds all of it
@@ -325,25 +396,51 @@ int runLlmPlanner(const std::vector<std::string>& args)
     // Two disciplines, two steps (docs/CLEAN_SLATE.md section 8): the planning lead writes the plan in PROSE, a formatter turns the prose into the plan form. The
     // prose is kept on disk (planner/prose.md): it is the layer a formatting or a building problem is raised to.
     std::string prose;
+    std::string proseReads;
+    long promptTokens = 0, completionTokens = 0;
     if (std::find(args.begin(), args.end(), "--prose") != args.end()) {
         events::progress(0, 1, "writing the plan in prose");
         const auto capacity = engineSlots(*engine);
         const int configured = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
         const int available = capacity ? std::min(configured, capacity->total) : configured;
-        const std::vector<ChatMessage> proseMessages = {{"system", prosePlannerPrompt(std::max(1, available), kits)}, {"user", user + "\nWrite the plan in prose."}};
-        const int proseBudget = budgetFor(0, proseMessages);
-        std::unique_ptr<LiveFeedWriter> proseFeed;
-        if (runStore) proseFeed = std::make_unique<LiveFeedWriter>(storeDir, "call/planner/a1/prose/t0", "planner prose", "control/call/planner/a1/prose/t0", proseBudget);
-        auto lead = chatCompleteMessages(*engine, proseMessages, proseBudget, std::min(timeoutSec, wallSec), proseFeed ? proseFeed->deltaSink() : DeltaSink{});
-        if (proseFeed) proseFeed->finish(docName, "control", "call/planner/a1/prose/t0", lead ? lead->promptTokens + lead->completionTokens : 0);
-        if (!lead) { std::fprintf(stderr, "llm-planner: the prose step failed: %s\n", lead.error().c_str()); return 2; }
-        agent::recordTurnInStore(runStore.get(), storeDir,
-                                 {docName, "planner", "prose", "", "planner", 1, 0, *engine, engine->seed,
-                                  agent::formatMessagesForStore(proseMessages), *lead, lead->finishReason, ""});
-        prose = lead->content;
+        const std::string proseSystem = prosePlannerPrompt(std::max(1, available), kits, discoveryRequest);
+        for (int call = 0; ; ++call) {
+            const int left = wallSec - static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count());
+            if (left <= 0) { std::fprintf(stderr, "llm-planner: wall budget spent during the prose step\n"); return 1; }
+            std::string prompt = user + "\nWrite the plan in prose.\n" + proseReads;
+            if (!discoveryRequest.empty() && freeReads >= maxTurns)
+                prompt += "\nThe catalogue read allowance is spent. Return the prose plan now.\n";
+            const std::vector<ChatMessage> proseMessages = {{"system", proseSystem}, {"user", std::move(prompt)}};
+            const int proseBudget = budgetFor(0, proseMessages);
+            const std::string key = "call/planner/a1/prose/t" + std::to_string(call);
+            std::unique_ptr<LiveFeedWriter> proseFeed;
+            if (runStore) proseFeed = std::make_unique<LiveFeedWriter>(storeDir, key, "planner prose", "control/" + key, proseBudget);
+            auto lead = chatCompleteMessages(*engine, proseMessages, proseBudget, std::min(timeoutSec, left), proseFeed ? proseFeed->deltaSink() : DeltaSink{});
+            if (proseFeed) proseFeed->finish(docName, "control", key, lead ? lead->promptTokens + lead->completionTokens : 0);
+            if (!lead) { std::fprintf(stderr, "llm-planner: the prose step failed: %s\n", lead.error().c_str()); return 2; }
+            agent::recordTurnInStore(runStore.get(), storeDir,
+                                     {docName, "planner", "prose", "", "planner", 1, call, *engine, engine->seed,
+                                      agent::formatMessagesForStore(proseMessages), *lead, lead->finishReason, ""});
+            if (!discoveryRequest.empty()) {
+                recordCall(dir / "planner", 0, engine->name, *lead);
+                promptTokens += lead->promptTokens;
+                completionTokens += lead->completionTokens;
+            }
+            auto reads = discoveryRequest.empty() ? std::vector<ReadRequest>{} : parseReadRequests(lead->content);
+            if (reads.empty() || lead->content.contains("PROJECT:") ||
+                !std::ranges::all_of(reads, isKitRead)) {
+                prose = std::move(lead->content);
+                break;
+            }
+            if (freeReads >= maxTurns) { std::fprintf(stderr, "llm-planner: catalogue read allowance spent during the prose step\n"); return 1; }
+            ++freeReads;
+            for (const auto& read : reads)
+                if (!appendReadAnswer(read, readKitCatalogue(kits, read), proseReads)) break;
+        }
         writeFile(dir / "planner" / "prose.md", prose + "\n");
         if (prose.size() < 200) { std::fprintf(stderr, "llm-planner: the prose plan is too short (%zu characters)\n", prose.size()); return 1; }
         user += "\nThe planning lead has decided the split, the contracts and the examples, in prose, below. Turn them into the plan form: keep every decision, example and name, and invent nothing.\n\n--- the lead's plan ---\n" + prose + "\n--- end ---\n";
+        if (!proseReads.empty()) user += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
     }
     // A module design (--design, written by an earlier stage): the planner is told its leaves and the plan is held to them.
     std::optional<DesignProjection> design;
@@ -366,8 +463,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
     // slot there is none.
     const double bar = slots < 2 ? 0.0 : std::min(minSpeedup, 0.75 * slots);
     barMet = bar <= 0;
-    std::vector<ChatMessage> messages = {{"system", plannerSystemPrompt(slots, stance, kits)}, {"user", user}};
-    long promptTokens = 0, completionTokens = 0;
+    const std::string systemPrompt = plannerSystemPrompt(slots, stance, kits, discoveryRequest);
+    std::vector<ChatMessage> messages = {{"system", systemPrompt}, {"user", user}};
     std::string lintText;
     std::vector<std::vector<std::string>> problemsByTurn;
     std::vector<std::string> kindByTurn;                       ///< how each turn's reply was taken: "plan" (a first or whole plan), "edit" (edits to the document), "unreadable"
@@ -439,39 +536,45 @@ int runLlmPlanner(const std::vector<std::string>& args)
             std::string fix = "Request: " + request + "\n\nYou wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:\n";
             for (const auto& p : lastProblems) fix += "- " + p + "\n";
             fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.\n\n" + documentView(lastProblems) + "\n" + agent::kEditSyntax + "\n";
-            if (!readAnswers.empty()) fix += "\nThe lines you asked to read:\n" + readAnswers;
-            messages = {{"system", plannerSystemPrompt(slots, stance, kits)}, {"user", fix}};
+            if (!proseReads.empty()) fix += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
+            messages = {{"system", systemPrompt}, {"user", fix}};
         }
-        const int turnBudget = budgetFor(turn, messages);
+        auto askedMessages = messages;
+        if (!readAnswers.empty())
+            askedMessages.back().content += (discoveryRequest.empty() ? "\nThe lines you asked to read:\n" : "\nThe results you asked to read:\n") + readAnswers;
+        if (!discoveryRequest.empty() && freeReads >= maxTurns)
+            askedMessages.back().content += "\nThe read allowance is spent. Return the plan or requested edits now.\n";
+        const int turnBudget = budgetFor(turn, askedMessages);
         const int callId = ++callSeq;
         const std::string callKey = "call/planner/a1/t" + std::to_string(callId);
         std::unique_ptr<LiveFeedWriter> feed;
         if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "planner turn " + std::to_string(turn), "control/" + callKey, turnBudget);
-        auto reply = chatCompleteMessages(*engine, messages, turnBudget, std::min(timeoutSec, left), feed ? feed->deltaSink() : DeltaSink{});
+        auto reply = chatCompleteMessages(*engine, askedMessages, turnBudget, std::min(timeoutSec, left), feed ? feed->deltaSink() : DeltaSink{});
         if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
         if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
         agent::recordTurnInStore(runStore.get(), storeDir,
                                  {docName, "planner", "", "", "planner", 1, callId, *engine, engine->seed,
-                                  agent::formatMessagesForStore(messages), *reply, reply->finishReason, ""});
+                                  agent::formatMessagesForStore(askedMessages), *reply, reply->finishReason, ""});
         promptTokens += reply->promptTokens; completionTokens += reply->completionTokens;
-        const std::vector<ReadRequest> asked = haveDocument ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
+        auto asked = haveDocument || !discoveryRequest.empty() ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
+        if (!haveDocument) std::erase_if(asked, [](const ReadRequest& read) { return !isKitRead(read); });
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
         const bool freeRead = onlyReads && freeReads < maxTurns;
         recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         // What is read: from the document, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
         const auto answerReads = [&](const std::map<std::string, std::string>& from) {
-            const std::size_t room = static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 4;
             for (const auto& r : asked) {
-                const auto file = from.find(r.path);
-                const std::string answer = file == from.end() ? "=== " + r.path + ": the plan document has no such file ===\n" : answerRead(r, file->second);
-                if (readAnswers.size() + answer.size() > room) { readAnswers += "=== " + r.path + ": not shown, there is no more room for reads: reply with your edits ===\n"; break; }
-                readAnswers += answer;
+                std::string answer;
+                if (!discoveryRequest.empty() && isKitRead(r)) answer = readKitCatalogue(kits, r);
+                else if (const auto file = from.find(r.path); file != from.end()) answer = answerRead(r, file->second);
+                else answer = "=== " + r.path + ": the plan document has no such file ===\n";
+                if (!appendReadAnswer(r, std::move(answer), readAnswers, proseReads.size())) break;
             }
         };
         if (freeRead) {
             ++freeReads;
             answerReads(doc);
-            std::fprintf(stderr, "llm-planner: turn %d: answered %zu read request(s) from the plan document (read %d of %d)\n", turn, asked.size(), freeReads, maxTurns);
+            std::fprintf(stderr, "llm-planner: turn %d: answered %zu read request(s) (read %d of %d)\n", turn, asked.size(), freeReads, maxTurns);
             --turn;   // the same turn is asked again, with the answers
             continue;
         }
@@ -486,7 +589,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             readAllowanceSpent = true;
             answerReads(doc);
             problems = lastProblems;
-            problems.insert(problems.begin(), "the read allowance is spent (" + std::to_string(freeReads) + " free reads): this reply only reads, so it used a turn; reply with your edits");
+            problems.insert(problems.begin(), "the read allowance is spent (" + std::to_string(freeReads) + " free reads): this reply only reads, so it used a turn; return the plan or requested edits");
         } else if (haveDocument && withoutBlocks.find("\"schema\"") == std::string::npos) {   // not a second plan: the edits apply to the document
             std::set<std::string> allowed;
             for (const auto& [path, text] : doc) allowed.insert(path);
@@ -580,7 +683,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (!haveDocument) {   // nothing to edit (no JSON at all, or cut off): the request is asked again with the reasons
             std::string again = user + "\n\nAn earlier reply was refused for these reasons; write the COMPLETE plan again, fixing them:\n";
             for (const auto& p : problems) again += "- " + p + "\n";
-            messages = {{"system", plannerSystemPrompt(slots, stance, kits)}, {"user", again}};
+            messages = {{"system", systemPrompt}, {"user", again}};
         }
         if (!onlyReads && !asked.empty()) answerReads(doc);   // reads sent beside edits: answered from the document as it now is
         // The document is kept on disk, every turn: the planner can be resumed from it, and a reader sees what each repair changed.

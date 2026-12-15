@@ -34,6 +34,8 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/multi-engine-backbone.md](architecture/multi-engine-backbone.md) | Unified multi-engine & ladder backbone: P1–P5 feasibility gates, two-axis failover, `engine-adapter-1`, M0–M6 milestones |
 | [architecture/tool-box.md](architecture/tool-box.md) | Vision: a growing, pluggable library of modules the squad plans from, and its prerequisites |
 | [architecture/kits-and-parts.md](architecture/kits-and-parts.md) | Review of kits and parts, with work packages K0 to K11 |
+| [architecture/kit-discovery.md](architecture/kit-discovery.md) | Catalogue discovery for operators and planners, plus proof requirements for visual specialisations |
+| [architecture/3d-modelling-kits.md](architecture/3d-modelling-kits.md) | 3D world, mesh, volume and character kit proposals, interchange and preview |
 | [architecture/kit-core.md](architecture/kit-core.md) | Build design for the kit core: types, gate flow, judgement and the ordered steps |
 | [architecture/iterative-workflow.md](architecture/iterative-workflow.md) | Design review of one iterative plan, spike, critique and delegate loop (next major planning session) |
 | [architecture/loop-core.md](architecture/loop-core.md) | Build design of the loop and acceptance core: nine steps, increment A of the iterative workflow |

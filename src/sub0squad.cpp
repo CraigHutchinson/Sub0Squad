@@ -13,6 +13,7 @@
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/clarify.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/cli_backend.hpp"
@@ -33,6 +34,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <print>
 #include <string>
 #include <vector>
 #include <thread>
@@ -107,22 +109,59 @@ int selftest()
     return 0;
 }
 
-/// `kit list` and `kit show ID`: the installed kits, the built-in ones and `<state>/kits`.
+/// List and inspect the live or pinned catalogue without modifying the workflow.
 int kitCommand(const std::vector<std::string>& args)
 {
-    const bool list = args.size() == 1 && args[0] == "list", show = args.size() == 2 && args[0] == "show";
-    if (!list && !show) { std::fputs("usage: sub0squad kit list | kit show ID | kit replay DIR...\n", stderr); return 2; }
-    const auto kits = sub0squad::KitCatalogue::load(sub0squad::RuntimePaths::fromEnvironment().stateDir / "kits");
-    if (!kits) { std::fprintf(stderr, "kit: %s\n", kits.error().c_str()); return 1; }
+    using namespace sub0squad;
+    const auto usage = [] {
+        std::println(stderr, "usage: sub0squad kit list [--task T] [--theme T] [--target T] [--runner R] [--query TEXT] [--workflow-dir DIR] [--json]");
+        std::println(stderr, "       sub0squad kit show ID [--workflow-dir DIR] [--json] | kit replay DIR...");
+        return 2;
+    };
+    if (args.empty()) return usage();
+    const bool list = args.front() == "list";
+    const bool show = args.front() == "show";
+    if (!list && (!show || args.size() < 2 || args[1].starts_with("--"))) return usage();
+    bool asJson = false;
+    std::filesystem::path workflow;
+    KitQuery filters;
+    for (std::size_t i = show ? 2 : 1; i < args.size(); ++i) {
+        const std::string_view option = args[i];
+        if (option == "--json") {
+            if (asJson) return usage();
+            asJson = true;
+            continue;
+        }
+        if (!option.starts_with("--") || i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) return usage();
+        const std::string& value = args[++i];
+        if (option == "--workflow-dir" && workflow.empty()) workflow = value;
+        else if (!list || !filters.set(option.substr(2), value)) return usage();
+    }
+    const auto kits = workflow.empty() ? KitCatalogue::load(RuntimePaths::fromEnvironment().stateDir / "kits")
+                                       : KitCatalogue::readSnapshot(kitSnapshotDir(workflow));
+    if (!kits) {
+        std::println(stderr, "kit: {}", kits.error());
+        return 1;
+    }
+    if (!workflow.empty() && kits->all().empty()) {
+        std::println(stderr, "kit: no kit snapshot in '{}'", workflow.string());
+        return 1;
+    }
     if (list) {
-        for (const auto& kit : kits->all()) std::printf("%-16s %s\n", kit.id.str().c_str(), kit.description.c_str());
+        const auto matching = kits->query(filters);
+        if (!asJson && filters.task.empty() && filters.theme.empty() && filters.target.empty() && filters.runner.empty() && filters.text.empty()) {
+            for (const auto* kit : matching) std::println("{:<16} {}", kit->id.str(), kit->description);
+        } else {
+            std::print("{}{}", kitIndex(matching, asJson), asJson ? "\n" : "");
+        }
         return 0;
     }
-    const sub0squad::KitManifest* kit = kits->find(args[1]);
-    if (!kit) { std::fprintf(stderr, "kit: there is no kit '%s' (kit list)\n", args[1].c_str()); return 1; }
-    std::printf("%srunner: %s\ncontent: %s\nfiles:\n", sub0squad::describeKit(*kit).c_str(), kit->runner.c_str(), kit->contentHash.c_str());
-    for (const auto& file : kit->files)
-        std::printf("  %-10s %s\n", file.role == sub0squad::KitFile::Role::stub ? "stub" : "instrument", file.path.c_str());
+    const auto* kit = kits->find(args[1]);
+    if (!kit) {
+        std::println(stderr, "kit: there is no kit '{}' (kit list)", args[1]);
+        return 1;
+    }
+    std::print("{}{}", kitDetail(*kit, asJson), asJson ? "\n" : "");
     return 0;
 }
 

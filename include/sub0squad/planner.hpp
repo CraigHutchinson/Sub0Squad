@@ -15,18 +15,20 @@
 namespace sub0squad {
 
 /// `llm-planner --workflow-dir DIR --engine PROFILE --request TEXT [--max-turns N] [--timeout SEC] [--max-tokens N] [--wall SEC] [--slots N] [--prose] [--min-speedup X]
-/// [--stance baseline|specialist]` (slots default to the engine profile's): exit 0 plan written (with `--min-speedup`, the plan that reaches that expected speedup on the
+/// [--stance baseline|specialist] [--kit-discovery]` (slots default to the engine profile's): exit 0 plan written (with `--min-speedup`, the plan that reaches that expected speedup on the
 /// slots, else the best valid one, said so in `planner.json` as `barMet`), 1 no valid plan within the turns, 2 the engine failed, 64 usage.
 [[nodiscard]] int runLlmPlanner(const std::vector<std::string>& args);
 
 /// The system prompt: the planner's role, the plan form and its rules, and what each kit is and does. Exposed so a test can read it.
 /// `slots` > 0 tells the planner how many requests the engine runs at once and asks it to over-allocate ready work (plan-lint measures the result).
 /// `stance` (stance.hpp): `specialist` says every item becomes a dedicated assignment whose owner may contest the plan, so cards must carry the why.
-/// `kits`: the catalogue the plan-3 asked for names one of.
-[[nodiscard]] std::string plannerSystemPrompt(int slots = 0, const std::string& stance = "baseline", const KitCatalogue& kits = builtinKits());
+/// `kits`: the catalogue the plan-3 asked for names one of. A nonempty `discoveryRequest` offers the compact catalogue and read-only lookup.
+[[nodiscard]] std::string plannerSystemPrompt(int slots = 0, const std::string& stance = "baseline", const KitCatalogue& kits = builtinKits(),
+                                              std::string_view discoveryRequest = {});
 
 /// The prompt of the prose step (`--prose`): the planning lead decides the split, contracts and examples in plain words; a formatter turns them into the plan form.
-[[nodiscard]] std::string prosePlannerPrompt(int slots = 0, const KitCatalogue& kits = builtinKits());
+[[nodiscard]] std::string prosePlannerPrompt(int slots = 0, const KitCatalogue& kits = builtinKits(),
+                                              std::string_view discoveryRequest = {});
 
 /// The `=== FILE: path === ... === END FILE ===` blocks of a reply (the plan's scaffold, as plain text); `rest` is the reply without them.
 [[nodiscard]] std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& rest);
