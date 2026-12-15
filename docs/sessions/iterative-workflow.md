@@ -67,8 +67,8 @@ Increments: A loop and acceptance core; B critique, register and visibility; C m
 ## Decisions and build design (2026-12-15)
 
 The eight decisions of the design's section 15 are taken with their recommended answers, **provisional**
-([decision 17](../core/decisions.md#active-adrs)). Increment A is planned in nine steps in [loop-core.md](../architecture/loop-core.md):
-pure process and judgement parts first, then the engine beside today's, parity on the scripted suite, then the flip that deletes
+([decision 17](../core/decisions.md#active-adrs)). Increment A is built (nine steps, [loop-core.md](../architecture/loop-core.md)):
+pure process and judgement parts first, then the engine beside the old one, parity on the scripted suite, then the flip that deleted
 `process-1`, personas and the tester rules. Its deviations: trivial leaves are reviewed mechanically without a deficiency; today's
 processes keep their behaviour and `iterative` stays opt-in until increment C; no re-plan of the whole request yet; ladder rungs L2 and
 L3 wait for the slot model. The backlog items it replaces are folded into one entry.

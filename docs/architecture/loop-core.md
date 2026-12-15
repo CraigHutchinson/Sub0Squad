@@ -1,6 +1,6 @@
 # Loop core: build design
 
-Status: increment A of [iterative-workflow.md](iterative-workflow.md) (section 14), after the finished [kit core](kit-core.md). Design by an
+Status: increment A of [iterative-workflow.md](iterative-workflow.md) (section 14), after the finished [kit core](kit-core.md). **Built: steps 1 to 9; the loop core is the only engine** (step 9 deleted the old one; sections 3, 8 and 14 describe what it replaced). Design by an
 Opus-class agent, to be built step by step from this document by implementing agents working from its text alone. The eight decisions
 of the workflow design's section 15 are **taken with their recommended answers, provisional** (owner, 2026-12-15: "Continue, plan steps
 and implement"; [decisions.md](../core/decisions.md#active-adrs) decision 17). Proposals marked **(provisional)** are taken under "Automate with
@@ -14,10 +14,10 @@ One **node loop** run by the one engine (`advance`, ADR 1) at every depth: the r
 divided item is a node with children. Each node passes through six stages, **frame, shape, critique, decide, delegate, integrate**; a
 **pass** is one way through them and passes are counted, so each pass is acyclic and the loop is bounded. A process (`process-2`, data)
 says which jobs the root runs, how a node's author works, who reviews, which moves the decide stage may take and in what order, the
-budgets, the termination rules and the acceptance floor. Today's six `process-1` processes become `process-2` files with the same
+budgets, the termination rules and the acceptance floor. The six former `process-1` processes are `process-2` files with the same
 behaviour; a seventh, `iterative`, switches the new capabilities on (independent review, acceptance statements, the test-intent rule,
-termination rules). The old engine runs beside the new one until the new one reproduces every golden action log and every scripted
-end-to-end run, then it is deleted with `process-1`, the `items` stage kind, personas, the tester rules, `RulePolicy`'s fixed order,
+termination rules). The old engine ran beside the new one until the new one reproduced every golden action log and every scripted
+end-to-end run (steps 6 to 8); step 9 deleted it with `process-1`, the `items` stage kind, personas, the tester rules, `RulePolicy`'s fixed order,
 `AscentParams` and the depth cap of `Plan::amended` (step 9).
 
 Not built here (increment B): the critique rubric and scope guard as data, lenses, the `ideas` canvas layer, hand-up reports and node
@@ -105,7 +105,7 @@ The workflow design's table (its section 1) holds, with these corrections:
 
 | Design says | The code says |
 |---|---|
-| Five processes (`standard`, `planned`, `designed`, `clarified`, `reviewed`). | **Six**: also `sections` ([process.cpp](../../src/process.cpp) `sectionsProcess`, `registry/processes/sections@1.json`): developers fork, testers use the canvas, no division. All six are mapped in section 8. |
+| Five processes (`standard`, `planned`, `designed`, `clarified`, `reviewed`). | **Six**: also `sections` (`process.cpp`'s `sectionsProcess`, `registry/processes/sections@1.json`): developers fork, testers use the canvas, no division. All six are mapped in section 8. |
 | `mustFailOnStub` to delete. | Gone since kit core step 9: a plan has no such field; a tester's item is judged as one by `Role::tester` in [verdict.hpp](../../include/sub0squad/verdict.hpp). What step 9 deletes is that role and the tester rules `share-70`, `justified`, `one-fails`. |
 | `justified` "when switched on". | It is a kit's `judge.testerRule` value; no environment switch remains (kit core step 8). |
 | The arbitrator is kept. | **No arbitrator exists in code.** Requests are answered by the owner or by the planner's `architect --mode answer` job; this increment builds the arbitrator role. |
@@ -183,7 +183,7 @@ Every key is written; an unknown key is refused naming it; numbers are whole exc
   {"name": "integrate", "stage": "integrate", "when": "stage.build.done && !requests.openBlocking", "done": "job(integrator).succeeded",
    "job": {"step": "integrator", "label": "integration", "tool": "kit:integrate", "args": ["--workflow-dir", "${sandbox}"],
            "tier": "stub", "wallSeconds": 300, "retries": 0, "accept": ""}}],
- "delegate": {"name": "build", "when": "stage.plan.done", "done": "items.all(accepted)", "maxDepth": 2},
+ "delegate": {"name": "build", "when": "stage.plan.done", "done": "nodes.all(accepted)", "maxDepth": 2},
  "author": {"executor": {"code": "session", "tests": "session"}, "contractSections": true, "memberSections": true, "thrashControl": true,
             "mends": {"enabled": true, "disabled": []}},
  "critique": {"reviewer": "none", "fallback": [], "trivialWhen": "always", "scope": "off", "panel": 1},
@@ -194,10 +194,10 @@ Every key is written; an unknown key is refused naming it; numbers are whole exc
  "budget": {"passes": {"leaf": 10, "branch": 4, "root": 1, "ceiling": 0}, "tokens": 0, "costUnits": 0, "wallSeconds": 0,
             "reservePercent": 20, "estimateFactor": 0},
  "stop": {"converged": 0, "oscillation": 0, "diminishing": false},
- "acceptance": {"statements": "off", "reviewer": "none", "testRule": "kit"},
+ "acceptance": {"statements": "off", "reviewer": "none"},
  "wallSeconds": {"agentLlm": 10800, "agentOther": 120, "gate": 120, "architectLlm": 5400, "architectOther": 120,
                  "reviewLlm": 1800, "reviewOther": 120},
- "resume": {"lostJob": "attempt"},
+ "resume": {"lostJob": "rerun"},
  "child": {"process": "inherit", "mayNarrow": ["budget", "critique", "delegate", "kit"]}}
 ```
 
@@ -231,13 +231,12 @@ Cross rules the validator adds, because each names a review or a rule that could
 | `stop.diminishing` | bool | Rule 5. |
 | `acceptance.statements` | `off`, `required` | Floor point 1 (section 5.6). |
 | `acceptance.reviewer` | `none`, `not-author` | Floor point 4. |
-| `acceptance.testRule` | `kit`, `intent` | `intent` makes the gate apply the test-intent rule whatever the kit says (removed in step 9, when `intent` is the only rule). |
 | `wallSeconds.*` | as today, plus `reviewLlm`, `reviewOther` | Job wall times. |
-| `resume.lostJob` | `attempt`, `rerun` | A `lost` job: counted as a failed attempt (today), or run again at the same pass, no budget spent (rule 5.11). Step 9 sets `rerun` in every built-in. |
+| `resume.lostJob` | `attempt`, `rerun` | A `lost` job: counted as a failed attempt (today), or run again at the same pass, no budget spent (rule 5.11). Every built-in sets `rerun` (step 9); `attempt` stays for a file that wants the old counting. |
 | `child.mayNarrow` | subset of `budget`, `critique`, `delegate`, `kit` | What a plan-4 node's `narrow` may set (section 5.3). `process` is always `inherit` in increment A. |
 
 `LoopProcess::set(path, value)` keeps today's all-or-nothing contract with paths `STEP.job.wallSeconds`, `STEP.when`, `delegate.maxDepth`,
-`author.executor.code`, `critique.reviewer`, `budget.passes.leaf`, `stop.converged`, `acceptance.testRule`, `wallSeconds.gate`, and lists
+`author.executor.code`, `critique.reviewer`, `budget.passes.leaf`, `stop.converged`, `wallSeconds.gate`, and lists
 (`decide.moves`, `critique.fallback`) set as comma-separated text. `STEP.job.args` is edited in the file (an argument may hold a comma), and a step's `name` and `stage` are not parameters.
 
 ### 5.2 Loop facts in the predicate language
@@ -257,7 +256,7 @@ where no node is in scope (none is today; every place in `process-2` has one).
 | `children.all(S)`, `children.any(S)`, `children.count(S)`, `children.count()` | truth, number | over direct children; `S` is `pending`, `running`, `accepted`, `failed`, `held`, `stale`; `all` over none is false |
 
 `Snapshot` gains `struct NodeFacts` (one per evaluation) and `Vocabulary` gains `bool nodeFacts` (built in step 1: a process-1 predicate has none and refuses every atom above, naming it). `children.*` states are not exclusive (a child can be `pending` and `held`, or `accepted` and `stale`), so `NodeFacts::Children` holds `total` as well, and `all(S)` is `count(S) == total`, false over no children. `items.*` keeps its meaning (every item of
-the plan) until step 9 renames it `nodes.*`.
+the plan); the atom is `nodes.*` (renamed from `items.*` in step 9).
 
 ### 5.3 `plan-4` and the node contract
 
@@ -450,23 +449,28 @@ baseline never ran there (`absent`): a mismatch for `new`, `fix` and `preserve` 
 what exists before the change, or reach new names through the module so that a missing name fails the test and not the file. A skipped or todo test counts
 neither way.
 
-In the judge ([verdict.cpp](../../src/verdict.cpp), section 7.1 of the kit core) the rule is row 9 when `testerRule` (from step 9:
-`testRule`) is `intent`: rows 6 and 8 first, as for every tester rule; then each judged test against the table; a mismatch is the new class
+In the judge ([verdict.cpp](../../src/verdict.cpp), section 7.1 of the kit core) the rule is row 9, the only test rule since step 9 (`judge.testRule: "intent"`; a kit that names `testerRule` is refused with the replacement): rows 6 and 8 first; then each judged test against the table; a mismatch is the new class
 `intentMismatch` (task category, spends a pass) whose finding names the test, its intent, the baseline outcome and one next step ("a `new`
 test must fail before the change; this one passes on the baseline, so it does not test the new behaviour; if it rightly passes, write
 `intent: guard: <reason>`"). Skipped and todo tests count neither way. `GateObservation` gains `std::optional<RunReport> baseline`,
 `std::vector<std::string> ownTests` (paths), `statementIds` and `lastPassing`; `Verdict` gains `std::vector<StatementEvidence> statements` (`{id, tests}`: the
 statements a passing test covers) and `passing` (the names of every test that passed), which is what `FloorInput::coveredByTests` and `passingTests` are filled
 from. Both are filled for a node that has statements and was run after its change, not for a tester (a test that passes on its stub is a guard, not evidence; the
-node that consumes its tests is judged on them), and are written to `verdict-1` only when there are some; the gate supplies `ownTests` and `statementIds` only under `intent`, so under every other rule a verdict is byte for byte as before. `describeRules` renders the rule for the worker's facts.
+node that consumes its tests is judged on them), and are written to `verdict-1` only when there are some; since step 9 the gate always supplies `ownTests`, `statementIds` and `lastPassing` (intent is the only rule), so a verdict file of a node with tests lists its passing tests. `describeRules` renders the rule for the worker's facts.
 
-In the gate ([kit_gate.cpp](../../src/kit_gate.cpp)): `GateRequest::testRule` (`kit-gate --test-rule R`) replaces the kit's rule for that run; a name that is no rule
-is not refused at the command line (a gate job with no `result.json` is a lost gate) but judged: a harness-category verdict that says so. When the rule is `intent`
-and the node is not a tester but wrote test files that its gate runs, the gate builds the baseline workspace `attempt-N/ws-base/` (removed at the end, and by the sweep
+In the gate ([kit_gate.cpp](../../src/kit_gate.cpp)): there is no `--test-rule` (step 9 removed it, with `acceptance.testRule`); a kit's rule that is no rule is judged as a
+harness-category verdict that says so. When the node is not a tests node but wrote test files that its gate runs, the gate builds the baseline workspace `attempt-N/ws-base/` (removed at the end, and by the sweep
 of a killed gate), runs those tests in it first (`stubRun`, within 30 % of the budget, the build kept in `ws/baseline/` so that a C++ build is configured once) and
 records the report as `baseline` in `observation.json`. The observation-reuse key adds the baseline workspace's bytes, so identical bytes with another baseline (the
 node's own accepted output changed in between) are observed again. `kit replay` judges every attempt it reads under `--rules intent` too; it has no baseline to
 rebuild, so a node that wrote tests and code is judged there as a developer, and a tester's recorded stub run is its baseline as it is in the gate.
+
+**Evidence for a tests node's statements (decided in step 9).** A tests node's statements are NOT evidenced by its own run: its tests are judged by their intent (a `new`
+test fails on the baseline, a `guard` carries its reason), a pass on its stub is a guard and never evidence (`addEvidence` skips `Role::tests`), and the node is
+accepted by that intent verdict alone. A statement is evidenced only when a passing test that `covers:` it passes in a node that integrates with the code (a `code` or
+`mixed` node, or the root's integrate), and the plan-level floor checks statements across the whole tree, so a tests node therefore states no acceptance of its own
+and the plan check does not ask for it (`planCheck` exempts a node that writes only tests; its tests' `covers:` ids name the statements of the node that consumes them).
+The census of the reviewer's requests shows the consequence: a code node's verdict now lists `Passing tests (the only evidence that a statement is met)`.
 
 ### 5.8 Termination rules
 
@@ -532,7 +536,7 @@ New headers in `include/sub0squad/`, sources in `src/`. Sketches show members an
 enum class LoopStage { frame, shape, critique, decide, delegate, integrate };
 
 struct RootStep { std::string name; LoopStage stage = LoopStage::shape; std::string when = "always", done; JobParams job; };
-struct DelegateParams { std::string name = "build", when = "always", done = "items.all(accepted)"; int maxDepth = 2; };
+struct DelegateParams { std::string name = "build", when = "always", done = "nodes.all(accepted)"; int maxDepth = 2; };
 struct AuthorParams { std::string codeExecutor = "session", testsExecutor = "session"; bool contractSections = true, memberSections = true,
                       thrashControl = true, mendsEnabled = true; std::vector<std::string> mendsDisabled; };
 struct CritiqueParams { std::string reviewer = "none"; std::vector<std::string> fallback; std::string trivialWhen = "always", scope = "off"; int panel = 1; };
@@ -1036,12 +1040,12 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `contract-request-declined:r-N`. (3) **`acceptance.testRule` was never passed to the gate** (steps 6 and 7): `gateJob` now adds `--test-rule`, so statement evidence exists in a
    daemon; the 15 loop-actions goldens differ from before only by that argument. (4) **An answer to a request no longer voids an accepted node under the loop core**
    (`answerRequest`: the engine decides; a declined contract request had redone the node and lost `contract-request-declined`). (5) **`iterative-scripted` stays built in test code**
-   (`installProcess` in `tests/loop_run.hpp`: `iterative` with the standard planner), so it can never drift from `iterative@2`; the scripts are data in `tests/data/loop/<case>/script.json`.
+   (`installProcess` in `tests/daemon_cases.hpp`: `iterative` with the standard planner), so it can never drift from `iterative@2`; the scripts are data in `tests/data/loop/<case>/script.json`.
    (6) **Tests nodes state no acceptance in the three fixtures**: a tester's tests fail on the stub, so no passing test can evidence a statement (`addEvidence`) and the node would carry
-   `unevidenced`; the plan checks ask for acceptance on every item, so a model-written plan has it (12.14 adds it to the reply). Open for step 9: either exempt tests nodes from the
-   plan check or let their gate pass evidence them. (7) **12.14** is in `test_ladder` (the fake engine: three requests, the same jobs by role under today's engine and `iterative`);
+   `unevidenced`; the plan checks ask for acceptance on every item, so a model-written plan has it (12.14 adds it to the reply). Decided in step 9: a tests node's statements are
+   not evidenced by its own run; it is accepted by the intent verdict, and evidence comes from a passing test in a node that integrates with the code (section 5.7). (7) **12.14** is in `test_ladder` (the fake engine: three requests, the same jobs by role under today's engine and `iterative`);
    L0 and L1 run under both engines there, L4 and L5 and the contract cases in `test_loop_cases`; `test_ladder_*` L2 and L3 are not written (slot model). `l1-hello.pending.plan.json` is
-   gone: `hello-cpp-fn` is the L1 plan. Shared daemon helpers moved to `tests/loop_run.hpp`.
+   gone: `hello-cpp-fn` is the L1 plan. Shared daemon helpers moved to `tests/loop_run.hpp` (renamed `tests/daemon_cases.hpp` in step 9).
 9. **Flip and delete.**
    The loop core is the only engine: delete everything in section 14's delete list; `advance` is `advanceLoop` and takes no policy;
    `findProcess` and `processNames` read `process-2` only (a `process-1` user file is refused: "process-1 is retired: write process-2");
@@ -1057,6 +1061,14 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    [../tooling/cli-reference.md](../tooling/cli-reference.md), [../core/status.md](../core/status.md), decision 16 in
    [decisions.md](../core/decisions.md). Done means: full tier green on Linux; Windows follows in its own session; no tag without the
    owner asking.
+   *Built (2026-12-15), with these corrections.* The loop core is the only engine. Deleted: `process.hpp`/`process.cpp`, the six `@1` files, `test_process`, `tests/loop_core.hpp`,
+   `--loop-core`, `SUB0SQUAD_TEST_LOOP_CORE`, the `_loop` test variants, `RulePolicy`, `IDecisionPolicy`, `MovePolicy`, `MoveAllows`, `AscentParams`, `StageKind`, `workWord`, the
+   personas, `Plan::schema`, `acceptance.testRule`, `--test-rule`, the tester rules `share-70`, `justified` and `one-fails`, `card-override.json` and `readCardOverride`. `Plan::amended`'s depth
+   cap moved to the daemon's amendPlan (`delegate.maxDepth`). `tests/loop_run.hpp` is `tests/daemon_cases.hpp`. `reviseContract` follows a `rearchitect` or `answer` job that wrote
+   `attempt-N/contract.json` (a `ContractChange`). `triage-1`'s `personas` key is `work` (`tests`, `code`). The goldens moved only by the renames of 11.4 (`persona` to `work`,
+   `hasTesterDep` to `hasTestDep`, no `--test-rule` argument) plus the new `interface-gap-revises-contract` scenario, whose log shows `reviseContract` after the rearchitect job; no
+   old-engine golden moved otherwise. The prompt census moved by plan-4 wording, the kit manifests (`testRule`, so every kit's content hash) and the reviewer's `Passing tests` block.
+   Three lines of `triage/needs-plan.md` changed (the personas line and two statements about failing on the stub that no longer hold).
 
 ## 16. Risks
 

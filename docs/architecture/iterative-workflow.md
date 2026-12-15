@@ -1,6 +1,6 @@
 # One iterative workflow at every level: design review and expansion
 
-Status: design, **provisional** throughout (2026-12-14, Opus-class review asked for by the owner). Nothing here is built. The owner's
+Status: design, **provisional** throughout (2026-12-14, Opus-class review asked for by the owner). Increment A (the loop core) is built (2026-12-15, [loop-core.md](loop-core.md)); increments B and C are not. The owner's
 direction is in the brief [../sessions/iterative-workflow.md](../sessions/iterative-workflow.md); this document keeps it, says openly
 where it challenges it (section 2), and expands it into a design to plan from. **(owner)** marks the owner's words; everything else is a
 proposal under "Automate with best judgement" ([standing rules](../core/status.md#5-standing-rules)).
@@ -41,19 +41,19 @@ Related: [project.md](../core/project.md) (goal and method), [unified-workflow.m
 - Critique asks for more, not only for faults: is something missing, is there a gap in the detail, could there be more to it.
 - The agent decides how many passes are enough, within a budget. Ideas not taken go into a register on a canvas layer.
 
-### Today, verified in the code
+### Before the flip, verified in the code (all of it now deleted: [loop-core.md](loop-core.md) step 9)
 
 | Fact | Where |
 |---|---|
-| A process is an ordered list of stages of two kinds, `job` (one tool) and `items` (the plan's items). At most one `items` stage. | [process.hpp](../../include/sub0squad/process.hpp) |
-| Stage entry and exit are predicates over journal facts; a stage may read only earlier stages, **so a process cannot describe a cycle**. Iteration exists only inside one item (the escalation ladder) and as job retries. | `Process::validate`, [process.hpp](../../include/sub0squad/process.hpp) header comment |
+| A process is an ordered list of stages of two kinds, `job` (one tool) and `items` (the plan's items). At most one `items` stage. | the old `process.hpp` |
+| Stage entry and exit are predicates over journal facts; a stage may read only earlier stages, **so a process cannot describe a cycle**. Iteration exists only inside one item (the escalation ladder) and as job retries. | `Process::validate`, the old `process.hpp` header comment |
 | State is derived from the journal on every pass and never stored, so a voided item reopens its stage with no repair. | `derive()` in [workflow.cpp](../../src/workflow.cpp) |
 | Work is split by persona: tester items write tests, developer items are graded by them, an integrator composes. | `registry/processes/*.json`, `WorkItem::persona` |
 | A tester's suite is refused unless 70 % of its tests fail on the stub (`share-70`), or `justified` when switched on. | [verdict.cpp](../../src/verdict.cpp), [kit_gate.cpp](../../src/kit_gate.cpp) |
 | A failed item climbs a fixed ladder: think, sections, decompose, revise tests, rearchitect, escalate; at most 10 attempts in all; a coordinator sends integration failures down at most 3 times. | [policy.cpp](../../src/policy.cpp), `AscentParams` |
 | Once accepted, a plan is never revised: "integration cannot return to planning in this process". A failed item stops its branch; dependants never start. | `advanceItems` in [workflow.cpp](../../src/workflow.cpp) |
 | Nesting is `Plan::amended` (a fragment replaces an item, depth 2); a node cannot run its own process. | [plan.hpp](../../include/sub0squad/plan.hpp) |
-| The only "review" stage (`reviewed@1`) runs a mechanical quality scan whose findings are a log; nothing acts on them. | [reviewed@1.json](../../registry/processes/reviewed@1.json) |
+| The only "review" stage (`reviewed@1`) runs a mechanical quality scan whose findings are a log; nothing acts on them. | the old `reviewed@1.json` |
 | Workers may raise concerns: `wrong`, `contradictory`, `underspecified`, `missing`, `too-big`, `better-idea`. A `better-idea` "asks for nothing" and is dropped. | [stance.cpp](../../src/stance.cpp), `requestIn` in workflow.cpp |
 | Every model call is in the ledger with tokens in and out, cost units and duration. Every policy decision records its reasons. | [ledger.cpp](../../src/ledger.cpp), `toJson(DecisionContext, Decision)` |
 
@@ -404,7 +404,7 @@ reviewer question block, not a reviewer. Lens findings use the same rubric field
 
 ### Rebuilt clean-room
 
-| Today | Becomes |
+| Before | Becomes |
 |---|---|
 | `process-1`: a flat stage list, one `items` stage, acyclic | `process-2`: a **node loop** definition (the six stages), budgets, termination rules, lenses, acceptance floor; applied at every node. Each pass is acyclic; passes are counted. Predicates gain `node.pass`, `budget.left(kind)`, `critique.now`, `acceptance.met`, `evidence.unverified`, `children.all(STATE)`, `contract.stale`. |
 | `items` stage with leaf and coordinator executors, personas tester, developer, integrator | Nodes with roles author, reviewer, arbitrator. A leaf is a node that does not delegate; a coordinator is a node in stage 5 and 6. |
@@ -430,7 +430,7 @@ reviewer question block, not a reviewer. Lens findings use the same rubric field
 Today's `standard`, `planned`, `designed` and `clarified` become settings of this one process (a clarify step is stage 1 at the root;
 design-first is stage 2 at the root writing `design.md`), not separate stage lists.
 
-### Deleted once the new path matches on the scripted suite
+### Deleted once the new path matched on the scripted suite (built: step 9 of [loop-core.md](loop-core.md))
 
 `process-1` and its six files, the `items` stage kind, the tester and developer personas in plans, `mustFailOnStub`, the fixed ladder
 order in `RulePolicy`, `AscentParams`, `Plan::amended`'s depth cap. Per the owner's rule the old path is deleted in the increment that

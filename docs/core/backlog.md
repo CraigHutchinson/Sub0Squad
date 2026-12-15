@@ -4,15 +4,13 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 
 ## Now (Immediate Blockers & Active Milestone)
 
-0. **Loop and acceptance core (increment A of the [iterative workflow](../architecture/iterative-workflow.md); owner, 2026-12-15):**
-   one node loop at every depth (`process-2`), contracts with revisions, roles author, reviewer and arbitrator, the acceptance floor,
-   the test-intent rule, budgets from the ledger, termination rules, stale marking, resume at stage grain; nine steps in the
-   [build design](../architecture/loop-core.md). It replaces or absorbs: U4 (one cycle for all disciplines), U7's stale marking and
-   GW28 (layered iterative planning) of [unified-workflow.md](../sessions/unified-workflow.md); D3 (card review), D5 (test push-back)
-   and D6 (rounds after green) of [design-first.md](../sessions/design-first.md); the interim tester rule
-   ([decision 16](decisions.md#active-adrs)); canvas-reasoning items 4 (isolated second attempt, issue #2) and 6 (progress-gated turns)
-   of [canvas-reasoning-workflow.md](../sessions/canvas-reasoning-workflow.md). Then increment B (critique as data, lenses, the `ideas`
-   register, node views) and C (measured adoption).
+0. **Loop and acceptance core: done (increment A, steps 1 to 9; owner, 2026-12-15).** One node loop at every depth (`process-2`) is the only engine; the old
+   engine, `process-1`, personas, the fixed ladder, the tester rules and `card-override.json` are deleted ([build design](../architecture/loop-core.md)).
+   It absorbed U4, U7's stale marking and GW28 of [unified-workflow.md](../sessions/unified-workflow.md); D3, D5 and D6 of
+   [design-first.md](../sessions/design-first.md); decision 16 (now superseded); and canvas-reasoning items 4 and 6. **Leftovers, still open:** increment B
+   (critique rubric and scope guard as data, lenses, the `ideas` register, hand-up reports, node views in the front door); increment C (defaults from
+   measurement, making `iterative` the default process); a second pass of the root (re-planning the whole item set from below); the slot model's rungs L2
+   and L3 and their ladder tests; real-model runs of `iterative`; the Windows run of the flip ([windows-verification.md](../sessions/windows-verification.md)).
 1. **Backbone remainder:**
    - Backbone adoption remainder (job journal onto Sub0Fabric log, GW22 planner push-back: harness gaps are declared and held in the inbox; still open: re-planning from the owner's answer; real-model S0–S4/T0 runs; Front Door F1–F5 / SQ0–SQ7 landed): [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md).
 2. **Many writers on one file (open follow-ons):** real-model T0 regression cases for R1/M1 and D3–D6 (`K0`–`K4`, `R1`, `L2-rest`, `M1` `three-leaves-one-page` fixture, daemon `run_document`, and `shared_page` refactor landed): [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).
@@ -20,7 +18,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
    - **Context vs. visibility trade-off (`isolated` flip-side):** `isolated: true` + `returnFold: false` achieves single-file/multi-file token parity, but hiding sibling blocks, shared imports/types/constants, invariants, callers, or concurrent sibling edits can blind workers in coupled modules. Follow up with configurable visibility modes (`isolated` / `signatures` / `deps` / `neighbors` / `full`), pinned file-level imports/shared declarations, or sibling-change/drift notices, and evaluate both sides on `S3`/`S4` ([../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md)).
 
 - **Prompt composer (design only, awaiting the owner's go-ahead):** fitting prompts to a context window, [prompt-composer.md](../architecture/prompt-composer.md). Build nothing until the owner agrees.
-- **Prompt experiment: the plan-3 `minTests` disagreement.** The planner, architect decompose and triage prompts carry three copies of the plan-3 schema that say `minTests` 5, 3 and 6. Merging them changes bytes, so it is a paired prompt experiment ([experiments.md](../proving/experiments.md)), not part of the move.
+- **Prompt experiment: the plan-3 `minTests` disagreement.** The planner, architect decompose and triage prompts carry three copies of the plan-4 schema that say `minTests` 5, 3 and 6. Merging them changes bytes, so it is a paired prompt experiment ([experiments.md](../proving/experiments.md)), not part of the move.
 
 **Final task, after the work above (owner, 2026-12-15): a consistency and structure pass over the docs.** One Opus review, then a Sonnet agent
 applies it, with the full tier green after:
@@ -28,7 +26,7 @@ applies it, with the full tier green after:
 - check every doc against `main`: counts, command names, file paths, status lines, links (the checkers in `test_cli_docs` and `test_topic` help,
   they do not replace reading);
 - naming consistency: one word per concept across docs, code, CLI, registry files and tests (kit, part, node, work kind, role, process,
-  stage, move), no retired term left (persona, process-1, `share-70`, `testerRule`), en-GB throughout;
+  stage, move), no retired term left (persona, process-1, `share-70`, `testerRule`; step 9 removed them from the code), en-GB throughout;
 - consolidate and simplify: one home per fact, merge overlapping docs, remove history that no longer helps a reader, keep briefs under their size cap;
 - structural documents for new and extended features: each built feature (kit core, loop core, prompts as files, kit designer, iterative workflow)
   has its design doc, a reference entry (CLI card and reference), a place in the components map and a line in the docs index; list each gap found
@@ -97,8 +95,8 @@ of its own receives from the default fixture; move that text to the fixture so t
   briefs, and the mends and diagnostics tables render from `registry/prompts/` and `registry/`, proven byte-identical to the code they replaced by the census
   ([prompt-sources.md](../architecture/prompt-sources.md#8-the-census-and-how-to-record-it-again)). Still prose in code (inline nudges in the agents, canvas and
   fork, architect user turns, designer clauses, daemon guidance, kit frames, wizard, CLI worker) is listed in `tests/data/prompts/p1-allowlist.txt`. The prompt
-  composer that fits prompts to a context window is design only: [prompt-composer.md](../architecture/prompt-composer.md). Loop core step 9 changes wording on
-  purpose: edit the files, then record the census again with the one command of that section and review the diff.
+  composer that fits prompts to a context window is design only: [prompt-composer.md](../architecture/prompt-composer.md). Loop core step 9 changed wording on
+  purpose (plan-4 syntax, no personas, the test-intent rule); the census was recorded again once and reviewed.
 - **Kit designer ([kit-designer.md](../architecture/kit-designer.md), merged from #27):** the skeleton `kit/designer@1` is data only and its instrument was
   checked by a Node run alone. Still to do: a fixture that runs it through the gate, the owner decisions at the end of its design, a check that its
   request words ("new kit", "create a kit") do not capture triage, a `kit/runner@1` child that turns a runner request into a reviewed patch, and

@@ -41,7 +41,7 @@ is therefore explicit that Unity is outcome B: no existing runner drives the Uni
 | `needs` | `node`; the kit under construction declares its own |
 | `cannot` | reach the internet, run the tool the kit is for, install a host tool, write or load a runner, put a command in a manifest (ADR 8) |
 | `tasks`, `themes` | tasks `kit authoring`, `tool integration`; themes `new kit`, `runner request`, `fixtures`, `unity`, `engine project` (catalogue discovery facets) |
-| `judge` | `testerRule` `share-70` and the same judge numbers as the other `node-test` kits; tests are the kit's fixtures |
+| `judge` | `testRule` `intent` and the same judge numbers as the other `node-test` kits; tests are the kit's fixtures |
 
 The skeleton's scaffold (harness-owned files) is `package.json`, `tests/helpers/kit-lint.mjs` and `tests/helpers/net-guard.mjs`; its brief states ADR 8 and the runner-request rule, so a worker cannot invent a shell command. A kit schema reference, a manifest template and one worked example per built-in kit are still to add (F1).
 

@@ -10,7 +10,7 @@ export SUB0SQUAD_HOME="$PWD/out/home"          # isolate state/ and run/
 sub0squad preflight [--engine NAME=URL]        # doctor + build match + idle slot check
 sub0squad up [--frontier off] [--portal-port 0]# start detached daemon + portal
 sub0squad do "task..." --agent llm --engine "$ENGINE" --executor fork --process planned
-sub0squad do "task..." --loop-core 1 --process iterative [--loop-script F] [--budget-tokens N] [--budget-cost C] [--budget-wall S]  # the loop core, opt in
+sub0squad do "task..." --process iterative [--loop-script F] [--budget-tokens N] [--budget-cost C] [--budget-wall S]  # the loop core is the one engine
 sub0squad project watch w-000001 --json        # event-driven follow (returns cursor)
 sub0squad project wait w-000001 --timeout 900  # block until terminal (0=ok, 1=fail, 124=timeout)
 sub0squad project status w-000001 --json       # works offline from journal

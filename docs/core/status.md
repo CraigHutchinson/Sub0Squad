@@ -7,7 +7,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Capability | Proof (`ctest`) |
 |---|---|
 | Durable jobs: journal, store, spec, shim, supervisor, resume, host guards, memory shedding | `test_journal`, `test_job_store`, `test_job_spec`, `test_shim`, `test_idle`, `test_host_guard`, `test_e2e` |
-| Workflow engine: processes as stage lists, predicates, decision ladder, action goldens | `test_workflow`, `test_workflow_stages`, `test_workflow_mends`, `test_process`, `test_predicate`, `test_policy` |
+| Workflow engine: the loop core (`process-2`, nodes, moves, contracts, budgets, the test-intent rule), predicates, action goldens | `test_workflow`, `test_workflow_stages`, `test_workflow_mends`, `test_loop_process`, `test_loop_engine`, `test_loop_cases`, `test_nodes`, `test_predicate`, `test_policy` |
 | Kits as data, chosen per plan node: one gate, judge and integrator over three runners (web app, web library, C++ and Python applications), fixtures, replay | `test_kit`, `test_judge`, `test_kit_gate`, `test_kit_cases`, `test_kit_process`, `test_runner_node`, `test_runner_ctest`, `test_runner_unittest`, `test_platforms`, `test_project`, `test_plan` |
 | README mock path end to end | `test_readme` |
 | Fresh-build guard (fails on stale/unlinked Ninja builds) | `build_current` |
@@ -17,7 +17,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Near-pass keep, class members as sections, thrash control, first-cause attribution | `test_nearpass`, `test_thrash`, `test_mends` |
 | Planner from bare request: validation, plan checks, repair edits, JSON mends, prose mode | `test_planner` |
 | Clarify stage (`--process clarified`, remembered answers) & `sub0squad wizard` | `test_clarify`, `test_wizard` |
-| Stances, `CONCERN` channel, tester→planner request loop (`leaf.allow.requests`, off by default) | `test_stance`, `test_agent`, `test_workflow`, `test_executors` |
+| Stances, `CONCERN` channel, tester→planner request loop (`decide.requests`, off by default) | `test_stance`, `test_agent`, `test_workflow`, `test_executors` |
 | Portal, archive, model-free blocks, scenarios, coverage, topic guard, design, ladder, single-file | `test_portal`, `test_portal_page` (node), `test_archive`, `test_blocks`, `test_scenarios`, `test_coverage`, `test_topic`, `test_design`, `test_ladder`, `test_single_file` |
 | Unified run store (`runs`/`orchestration`/`control`/`bench`/`issues`/`concerns`, `.bodies/`, `feeds/`), scheduler inbox (`B4`), daemon `run_document` & section claims (`B3`, `K2`–`K4`, `R1`, `M1`), Sub0Canvas front door (`F1`–`F5`: controls, scoping, `presence@1`, `resolve`, `?archive=1`), opt-in `designed` process, legacy side-file retirement (`B5`) | `test_run_store`, `test_backbone`, `test_run_document`, `test_process`, `test_coverage`, `test_portal`, `test_portal_page`, `test_single_file` |
 | Codified CLI docs parity, doc-hygiene/link guard, and MCP multi-agent sandbox/replay | `test_cli_docs`, `test_agent_sandbox`, `test_agent_multi_sandbox` |
@@ -45,7 +45,7 @@ All open owner decisions live here (provisional defaults apply per "Automate wit
 | 5 | Clarify stage: should "bar for done" and "which engine" become questions? | Wait until process/engines are replaceable post-submit | [../architecture/process-design.md](../architecture/process-design.md) |
 | 6 | Remembered answers scope: one record per state dir? | Yes | [../architecture/process-design.md](../architecture/process-design.md) |
 | 7 | `registry/diagnostics.json`: grow only from real runs or pre-seed? | Real runs only | [../architecture/process-design.md](../architecture/process-design.md) |
-| 8 | Confirm `leaf.thrashControl`, `leaf.memberSections`, `leaf.allow.thinkFirst` ON by default | Keep ON (defect fixes with off-switches) | [../architecture/process-design.md](../architecture/process-design.md) |
+| 8 | Confirm `author.thrashControl`, `author.memberSections` and the `think-if-stuck` move ON by default | Keep ON (defect fixes with off-switches) | [../architecture/process-design.md](../architecture/process-design.md) |
 | 9 | Separate format model + grammar/JSON-schema for JSON plan | Moot once JSON plan retires in U8 | [../proving/experiments.md](../proving/experiments.md) |
 | 10 | Metrics: (a) oracle (ref suite vs human acceptance); (b) healed run counts as success?; (c) show load-dependent wall time beside ticks? | (a) ref + human on large; (b) healed=yes, manual=no; (c) show both, label wall time | [../proving/metrics.md](../proving/metrics.md) |
 | 11 | Unified workflow: (a) per-role local engine profile for architect/arbitrator; (b) arbitrator limits/escalation order; (c) approve U8 planning-only local engine time (~30 h) | (a) yes, local only; (b) as in unified-workflow; (c) approve planning stage first | [../sessions/unified-workflow.md](../sessions/unified-workflow.md) |

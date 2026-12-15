@@ -48,6 +48,11 @@ fails; do not add features.
     byte for byte: LF only on a Windows checkout); `registry/prompts` embedded without CRLF; `sub0squad prompts list|show`
     with `std::print` and `<format>` (MinGW 13 lacks `<print>`: check every `std::print` file builds); `json::Writer::kv` fed `std::int64_t` only.
 
+16. The loop core flip ([loop-core.md](../architecture/loop-core.md) step 9; Linux only so far): `process-1` and the `_loop` variants are gone, so the daemon
+    end-to-end tests run every workflow under `process-2`; `test_topic`'s grep guards read `src/` and `include/` (LF and CRLF); `reviseContract` after a
+    `rearchitect` or `answer` job reads `attempt-N/contract.json` (LF only, a path with spaces); `kit.json` files say `testRule` (a CRLF checkout must
+    not change a kit's content hash); a user `process-1` file under `state/processes` is refused with its message; `process add --set` paths, `--without STEP`.
+
 ## Done Means
 
 The full tier is green on a Windows machine and in the Windows CI job, or each remaining failure is a backlog item with

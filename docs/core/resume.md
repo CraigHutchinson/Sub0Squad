@@ -6,9 +6,9 @@ Current state and immediate priorities. **Done work is in `git log`.** Direction
 
 Ordered pointers; each brief owns its detail, and [backlog.md](backlog.md) owns the full queue.
 
-0. **Loop core (increment A of the [iterative workflow](../architecture/iterative-workflow.md)):** the eight decisions are taken,
-   provisional ([decision 17](decisions.md#active-adrs)); build the nine steps of [loop-core.md](../architecture/loop-core.md) in order,
-   steps 1 to 8 are built (`process-2` and moves; nodes, contracts and budgets; the test-intent rule; work kinds; roles as jobs; the loop engine beside the old one; the daemon, status, ledger-fed budgets, resume and the nine `_loop` end-to-end variants; `iterative`, the edge cases, the fixture ladder); step 9 (flip and delete) next.
+0. **Loop core (increment A of the [iterative workflow](../architecture/iterative-workflow.md)): built, steps 1 to 9.** `process-2` and the node loop
+   are the only engine; the old engine, personas and tester rules are deleted ([loop-core.md](../architecture/loop-core.md), [decision 17](decisions.md#active-adrs)).
+   Next: the Windows run ([windows-verification.md](../sessions/windows-verification.md)), then increments B and C ([backlog](backlog.md)).
 1. **Kits:** the [kit core](../architecture/kit-core.md) is the only path (built and proven on Linux). Next: the [Windows verification](../sessions/windows-verification.md), then planning with kits ([backlog](backlog.md#kits-owner-2026-12-14)).
 2. **Canvas backbone remainder:** [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md) (job journal onto Sub0Fabric log, GW22/real-model S0–S4 & T0 runs remain; Front Door F1–F5 / SQ0–SQ7, unified run store, B3–B5, and S3/S4 fault routing landed).
 3. **Many writers on one file:** [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md) (`K0`–`K4`, `R1`, `L2-rest`, `M1` `three-leaves-one-page` fixture landed; real-model T0 regression cases, D3–D6, and rating kit remain; 6 owner choices in [status.md](status.md#4-open-owner-decisions)).

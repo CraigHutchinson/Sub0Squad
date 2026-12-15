@@ -80,7 +80,7 @@ developer attempt waits out each limit the test asked for (5 s in one suite).
 
 ## 7. The test-intent rule by replay (2026-12-15)
 
-The [test-intent rule](../architecture/loop-core.md#57-the-test-intent-rule-judge) (loop core step 3) judged against `share-70` over what can still be replayed, no model called. Kits stay on
+The [test-intent rule](../architecture/loop-core.md#57-the-test-intent-rule-judge) (loop core step 3) judged against `share-70` over what can still be replayed, no model called. Kits stayed on
 `share-70` until step 9; the rule is reached with `kit-gate --test-rule intent` and `kit replay --rules intent`.
 
 **Scripted fixtures' tester suites** (`replayRuns`, the code behind `kit replay`, over each fixture's reference tests gated once under `intent`; fixtures as they stood

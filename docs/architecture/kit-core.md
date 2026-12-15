@@ -45,7 +45,7 @@ legacy (step 9 deletes the old path); `std::format`/`std::print`, Doxygen, `[[no
    with a `-m` entry point, so `app`, not `library`), and the new `web/library@1`.
 2. **Old path deleted** in step 9, once the parity test is green on Linux (owner, 2026-12-14: this host is Linux only; Windows
    is verified in [its own session](../sessions/windows-verification.md)).
-3. **Tester rule:** the default is chosen by replay (section 7.4); until then the kits carry `share-70` (today's behaviour). The
+3. **Tester rule:** the default is chosen by replay (section 7.4); since loop core step 9 every kit says `testRule: "intent"` (section 7.3). The
    recommendation going in is `justified` (already built behind `SUB0SQUAD_TESTER_GATE=justified`).
 4. **Calculator content leaves the kits:** blueprints, mock references and the `2^3^2` smoke check move to fixtures (section 4.5).
 5. **Kits are snapshotted into the workflow directory at submit**; gates read the snapshot, never the live catalogue.
@@ -84,7 +84,7 @@ struct KitFile
 /// What the judge needs per role; a rule set is named so a run records which one judged it.
 struct JudgeRules
 {
-    std::string testerRule = "share-70";     ///< "share-70" | "justified" | "one-fails" (section 7.3)
+    std::string testRule = "intent";         ///< the one test rule (section 7.3)
     int defaultMinTests = 1;                 ///< used when an item gives none
     int nearPassMinTests = 10;               ///< a near pass needs at least this many tests ...
     int nearPassMaxFailPercent = 15;         ///< ... and at most this share failing
@@ -408,7 +408,7 @@ a `roles.json` with another field or naming an absent file. A directory's id mus
   "divideBySections": false,
   "planRules": "web-modules", "planBrief": "@file:plan.md",
   "requestWords": ["html", "css", "javascript", "browser", "web page", "web app", "canvas", "webgl", "web", "website", "page", "frontend"],
-  "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }
 ```
@@ -437,7 +437,7 @@ byte for byte (step 2), then changed only as sections 9 and 10 say. `brief.md` a
   "divideBySections": true,
   "planRules": "cpp-interface", "planBrief": "@file:plan.md",
   "requestWords": ["native", "c++", "cpp", "cmake", "command line", "command-line", "terminal"],
-  "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }
 ```
@@ -582,18 +582,13 @@ Coordinators (today's `integrator` persona) follow rows 3 to 13 as developers do
 The worker-facing gate rules (the "Tester gate: ..." and "Developer gate: ..." lines of `facts`) are rendered from `JudgeRules` by
 `describeRules(rules)` in `verdict.cpp`, so the card and the judge cannot disagree.
 
-### 7.3 Tester rules
+### 7.3 Test rule
 
-| Rule | Accepts a tester's suite when |
-|---|---|
-| `share-70` | at least 70 % of leaves fail on the stub (today) |
-| `justified` | `share-70` accepts, or at least half fail and every leaf that passes on the stub has a `passes on stub: <reason>` comment on the line above it (today's switch, unchanged) |
-| `one-fails` | at least one leaf fails; passing leaves are listed as a warning in `gate.txt`, never a refusal |
-| `intent` | each test the node wrote does what its `intent:` comment says (new, preserve, fix, guard) against a baseline; built by [loop core](loop-core.md#57-the-test-intent-rule-judge) step 3, off in every kit until its step 9 |
-
-All rules first require rows 6 and 8 (loads, enough leaves). Skipped and todo tests did not run: they count neither way. Step 1 built `share-70` and
-`justified`; step 8 adds `one-fails` to `judge` and `parseKit` (which refuses it until then). The environment variable `SUB0SQUAD_TESTER_GATE` is deleted in step 8;
-the rule is the kit's, recorded in every verdict.
+One rule, since [loop core](loop-core.md#57-the-test-intent-rule-judge) step 9: `intent` (`judge.testRule: "intent"`, recorded in every verdict). Each test the node wrote
+does what its `intent:` comment says (new, preserve, fix, guard) against a baseline. A kit that names `testerRule` is refused with this replacement. The rules
+`share-70` (at least 70 % of leaves fail on the stub), `justified` and `one-fails`, and the environment variable `SUB0SQUAD_TESTER_GATE`, were deleted
+(the replay that chose between them is kept in [the record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)). Rows 6 and 8 (loads, enough leaves)
+come first; skipped and todo tests did not run and count neither way. A tests node's statements are not evidenced by its own run (loop core 5.7).
 
 ### 7.4 Replay and the rule decision
 
@@ -622,7 +617,7 @@ a1, `dev-gta-game` a2, `dev-utility-apps` a1, plus synthetic cases for every row
 ## 8. Verdict file and fault classes
 
 ```json
-{"schema": "verdict-1", "item": "dev-gta-game", "attempt": 2, "kit": "web/app@1", "kitHash": "…", "rules": "share-70;min=1;np=10/15;sf=5/40;sub=1",
+{"schema": "verdict-1", "item": "dev-gta-game", "attempt": 2, "kit": "web/app@1", "kitHash": "…", "rules": "intent;min=1;np=10/15;sf=5/40;sub=1",
  "role": "developer", "outcome": "fail", "class": "test_failure", "category": "task", "burnsAttempt": true,
  "tests": 7, "failed": 1,
  "findings": [{"class": "test_failure", "test": "loads without errors and renders a 3D city scene", "file": "tests/gta-game.test.mjs", "line": 32,
@@ -826,7 +821,7 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
    `testerRule` in the kits; delete `SUB0SQUAD_TESTER_GATE`; land the speed techniques of section 10 and re-measure against F1.
    Tests: `test_judge` replays the fixture slice under all rules; a reuse case and a stub-run case in `test_kit_gate`.
    **As built (step 8)**, where it differs from the text above:
-   - The rule stays `share-70` in every kit ([tester rule record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)).
+   - The rule was `share-70` in every kit until loop core step 9 (now `intent`) ([tester rule record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)).
    - `SUB0SQUAD_TESTER_GATE` is gone from the kit core only: the harness gates read it until step 9 deletes them, so `justified` stays held
      by `test_platforms` there (its kit core run sets the kit's rule in the workflow's snapshot).
    - `kit replay` takes the old verdict from `gate.txt` alone. Recorded mode reads the gate's command records in the run store; attempts

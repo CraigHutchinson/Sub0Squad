@@ -21,8 +21,8 @@ hierarchies.
 - One harness per plan (`Plan::harness`, `plan.hpp`), read in 43 places across 13 source files.
 - The gate is a CLI verb per harness (`harness-gate`, `cpp-gate`, `py-gate`) run as a job under the shim; the agent's self-check and the
   canvas precheck call the same code in process. Its body is `runGateFlow` in `harness_common.cpp`.
-- Processes are versioned data (`registry/processes/<name>@1.json`) resolved into the workflow spec at submit
-  ([process.hpp](../../include/sub0squad/process.hpp)): the model for kits.
+- Processes are versioned data (`registry/processes/<name>@2.json`) resolved into the workflow spec at submit
+  ([loop_process.hpp](../../include/sub0squad/loop_process.hpp)): the model for kits.
 - Nesting exists as `Plan::amended` (fragments, depth 2) and coordinator items that run their own tests over their parts. Harness gaps are
   `PlanLimitation`s, always sent to the owner's inbox before any item runs.
 

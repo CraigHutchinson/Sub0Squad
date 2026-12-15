@@ -4,26 +4,24 @@ How workflows are defined as data, driven by predicates, self-mended, clarified,
 
 ## 1. Processes & Stages as Data
 
-A workflow is a `Process` (`name`, `version`, `description`, `stages[]`) loaded from `registry/processes/` or `$SUB0SQUAD_HOME/state/processes/`. The full process definition is copied into `workflowSubmitted` so running workflows are immutable.
+A workflow is a `LoopProcess` (`process-2`: [loop-core.md](loop-core.md) section 5.1; `name`, `version`, `description`, `root[]`, `delegate`, `author`, `critique`, `decide`, `budget`, `stop`, `acceptance`, `wallSeconds`, `resume`, `child`) loaded from `registry/processes/*@2.json` or `$SUB0SQUAD_HOME/state/processes/`. The full process definition is copied into `workflowSubmitted` so running workflows are immutable. A `process-1` file is refused: "process-1 is retired: write process-2".
 
-- **Two stage kinds:**
-  - `job`: runs one tool from the closed stage-tool registry (`mock-designer`, `llm-designer`, `mock-planner`, `llm-planner`, `kit:integrate`, `qa`, `plan-lint`, `plan-questions`) with `${task}`, `${sandbox}`, `${workflow}`, `${engine}`, `${request}`, `${maxTokens}` placeholders. Stage `tier` cannot enable frontier.
-  - `items`: executes the plan's work items (executors, escalation ladder rungs, wall-time budgets).
-- **Built-in processes:** `standard` (plan, build, integrate), `sections` (forked sections, no module division), `reviewed` (adds `review` QA stage), `planned` (bare-request `llm-planner`), `clarified` (adds `clarify` stage).
-- **CLI:** `sub0squad process list|show|add|check|tools|mends` (`--from`, `--set`, `--without`, `--file`).
+- **Root steps** run one job each from the closed stage-tool registry (`mock-designer`, `llm-designer`, `mock-planner`, `llm-planner`, `kit:integrate`, `qa`, `plan-lint`, `plan-questions`) with `${task}`, `${sandbox}`, `${workflow}`, `${engine}`, `${request}`, `${maxTokens}` placeholders; a step's `stage` is `frame`, `shape` or `integrate`. The `delegate` block builds the plan's nodes (executors, the move list, wall-time budgets); every node runs the six stages under the one engine, `advanceLoop`.
+- **Built-in processes:** `standard` (plan, build, integrate), `sections` (forked sections, no module division), `reviewed` (adds `review` QA step), `planned` (bare-request `llm-planner`), `clarified` (adds `clarify` step), `designed` (design first), `iterative` (independent review, acceptance statements, termination rules). Every one sets `resume.lostJob: rerun`.
+- **CLI:** `sub0squad process list|show|add|check|tools|mends` (`--from`, `--set PATH=VALUE`, `--without STEP`, `--file`); `process show standard` lists every `--set` path.
 - **Action goldens:** set `SUB0SQUAD_WRITE_GOLDENS=1` when running `test_workflow` to regenerate `tests/data/actions/<scenario>.ndjson`.
 
 ## 2. Predicate Language (`predicate.hpp`)
 
-Stage `startWhen` / `doneWhen` conditions use a small pure predicate language evaluated on every `advance()` pass:
-- Vocabulary: `always`, `plan.present`, `brief.present`, `stage.NAME.done|active|failed`, `items.all|any|count(STATE)`, `job(STEP).succeeded|failed|active|tries`, `requests.openBlocking`, boolean `!`, `&&`, `||`.
+A step's `when` / `done` conditions use a small pure predicate language evaluated on every `advance()` pass:
+- Vocabulary: `always`, `plan.present`, `brief.present`, `stage.NAME.done|active|failed`, `nodes.all|any|count(STATE)`, `job(STEP).succeeded|failed|active|tries`, `requests.openBlocking`, boolean `!`, `&&`, `||`.
 - Invariants: stages may reference only earlier stages (acyclic); `all()` over an empty set is `false`; stage status is derived every pass (`derive()`, `stageStatuses()` reports `waitingOn = Predicate::firstFalse`).
 
 ## 3. Self-Mending, Diagnostics & Gate Exit Codes
 
 - **Mends (`registry/mends.json`, schema `mends-1`):** closed action set (`add-section`, `silence-unused`). Built-in mends: `undefined-contract-symbol`, `helper-never-defined`, `unused-entity`, `undefined-declared-member`. `contract.hpp` treats scaffold stubs as the contract. Workflows install custom tables via `project submit --mends FILE` (process files may only *disable* mends).
 - **Diagnostics (`registry/diagnostics.json`, schema `diagnostics-1`):** known compiler-diagnostic hints (currently `iterator-for-const-iterator-ref` for GCC, edit `const-iterators`).
-- **Fork resilience:** keeps best passing state across rounds; thrash detection + one `think` turn (`leaf.thrashControl`, `leaf.memberSections`, `leaf.allow.thinkFirst` are ON by default with off-switches); `attempt-N/failure.json` records `lastFailure`.
+- **Fork resilience:** keeps best passing state across rounds; thrash detection + one `think` turn (`author.thrashControl`, `author.memberSections` and the `think-if-stuck` move are ON by default with off-switches); `attempt-N/failure.json` records `lastFailure`.
 - **Gate & agent exit codes:**
 
 | Exit | Meaning | Engine response |
