@@ -235,19 +235,6 @@ int main()
         CHECK(!parseDiagnostics("{\"schema\":\"diagnostics-1\",\"diagnostics\":[{\"name\":\"x\",\"match\":[\"(\"],\"hint\":\"h\"}]}").has_value());
         CHECK(!parseDiagnostics("{\"schema\":\"diagnostics-1\",\"diagnostics\":[{\"name\":\"x\",\"match\":[\"a\"],\"hint\":\"h\",\"command\":\"rm\"}]}").has_value());
     }
-    // Row 75, from run-v12's attempt 1: `fork.json` names the section that was never accepted; the gate's first error is a `-Wunused` consequence, which
-    // the table WOULD mend by pattern (the real run spent three mends on it) and which is not a mend while that section is missing.
-    {
-        const std::string forkJson = slurp(root / "tests/data/mends/run-v12-fork.json"), gate = slurp(root / "tests/data/mends/run-v12-gate.txt");
-        CHECK_EQ(unacceptedSections(forkJson), std::string("evaluate"));
-        CHECK(unacceptedSections("{\"passed\":true,\"failure\":\"\"}").empty() && unacceptedSections("").empty());
-        CHECK(unacceptedSections("{\"failure\":\"sections-missing\",\"error\":\"sections never accepted: a, b::c\"}") == "a, b::c");
-        const auto would = matchMend(mends, gate);
-        CHECK(would && would->name == "unused-entity" && would->symbol == "hasDot");
-        CHECK(isUnusedConsequence(firstErrorLine(gate)));
-        CHECK(isUnusedConsequence("src/calc.cpp:269:15: error: 'double calc::parsePrimary(int)' defined but not used [-Werror=unused-function]"));
-        CHECK(!isUnusedConsequence("src/calc.cpp:9:1: error: expected ';' before '}' token"));
-    }
     // Rows 25/26 and 70, from run-v11's real near pass: the failing tests are found by name and quoted as they are written.
     {
         const std::string gate = slurp(root / "tests/data/mends/near-pass.txt");

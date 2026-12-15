@@ -732,4 +732,23 @@ std::expected<Verdict, std::string> verdictFromJson(std::string_view text)
     return v;
 }
 
+std::string unacceptedSections(const std::string& forkJson)
+{
+    if (forkJson.find("\"failure\":\"sections-missing\"") == std::string::npos) return {};
+    static const std::string key = "sections never accepted: ";
+    const auto at = forkJson.find(key);
+    if (at == std::string::npos) return {};
+    const auto end = forkJson.find_first_of("\"(;", at + key.size());
+    std::string names = forkJson.substr(at + key.size(), end == std::string::npos ? std::string::npos : end - at - key.size());
+    while (!names.empty() && names.back() == ' ') names.pop_back();
+    return names;
+}
+
+bool isUnusedConsequence(const std::string& firstError)
+{
+    for (const char* mark : {"-Wunused", "-Werror=unused", "set but not used", "defined but not used", "unused variable", "unused parameter", "unused function"})
+        if (firstError.find(mark) != std::string::npos) return true;
+    return false;
+}
+
 }  // namespace sub0squad

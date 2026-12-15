@@ -104,6 +104,13 @@ struct Verdict
 /// type`) is not "0 failing", which once ranked a draft that did not compile as the best one to restart from.
 [[nodiscard]] std::pair<int, int> gateTestCounts(const std::string& gateText);
 
+/// The sections a fork attempt never accepted, from its `fork.json` (`"failure":"sections-missing"`), as the comma-separated list the fork wrote; ""
+/// when every section was accepted or the text is not such a record. Their stubs stand in the file, so every error about unused code is a CONSEQUENCE
+/// (the gate's first cause, catalogue row 75).
+[[nodiscard]] std::string unacceptedSections(const std::string& forkJson);
+/// Whether a first error is of the `-Wunused-*` class (set but not used, defined but not used, unused variable, parameter or function).
+[[nodiscard]] bool isUnusedConsequence(const std::string& firstError);
+
 /// A gate's text without the verdict's advice lines (`Next: ...`): what a reader may search for names of the code. The advice is prose, and its words
 /// ("name", "run") are also names of functions.
 [[nodiscard]] std::string withoutAdvice(const std::string& gateText);

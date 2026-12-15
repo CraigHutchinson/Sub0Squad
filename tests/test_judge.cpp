@@ -860,6 +860,20 @@ void statementsAreEvidenced()
     CHECK(judged(broken, JudgeRules{}).statements.empty());
 }
 
+/// Row 75, the gate's first cause (kit_gate.cpp and verdict.cpp read it): the sections a fork never accepted and the `-Wunused` errors that are only their consequence.
+void firstCauseIsTheUnwrittenSection()
+{
+    const std::string forkJson = slurp(data("mends/run-v12-fork.json")), gate = slurp(data("mends/run-v12-gate.txt"));
+    CHECK_EQ(unacceptedSections(forkJson), std::string("evaluate"));
+    CHECK(unacceptedSections("{\"passed\":true,\"failure\":\"\"}").empty() && unacceptedSections("").empty());
+    CHECK(unacceptedSections("{\"failure\":\"sections-missing\",\"error\":\"sections never accepted: a, b::c\"}") == "a, b::c");
+    const auto would = matchMend(builtinMends(), gate);
+    CHECK(would && would->name == "unused-entity" && would->symbol == "hasDot");
+    CHECK(isUnusedConsequence(firstErrorLine(gate)));
+    CHECK(isUnusedConsequence("src/calc.cpp:269:15: error: 'double calc::parsePrimary(int)' defined but not used [-Werror=unused-function]"));
+    CHECK(!isUnusedConsequence("src/calc.cpp:9:1: error: expected ';' before '}' token"));
+}
+
 }  // namespace
 
 int main()
@@ -874,5 +888,6 @@ int main()
     intentComments();
     intentRule();
     statementsAreEvidenced();
+    firstCauseIsTheUnwrittenSection();
     return finish();
 }

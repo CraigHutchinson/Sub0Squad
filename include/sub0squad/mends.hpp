@@ -97,12 +97,4 @@ struct KnownDiagnostic
 /// of a section turn: a first error that CHANGED is progress, one that repeated is thrash (docs/proving/metrics.md).
 [[nodiscard]] std::string errorKind(const std::string& output);
 
-// ---- The first cause of a fork that left a section unwritten (catalogue row 75) ----
-
-/// The sections a fork attempt never accepted, from its `fork.json` (`"failure":"sections-missing"`), as the comma-separated list the fork wrote; ""
-/// when every section was accepted or the text is not such a record. Their stubs stand in the file, so every error about unused code is a CONSEQUENCE.
-[[nodiscard]] std::string unacceptedSections(const std::string& forkJson);
-/// Whether a first error is of the `-Wunused-*` class (set but not used, defined but not used, unused variable, parameter or function).
-[[nodiscard]] bool isUnusedConsequence(const std::string& firstError);
-
 }  // namespace sub0squad
