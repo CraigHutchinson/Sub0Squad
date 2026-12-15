@@ -91,6 +91,7 @@ Low-level durable process-job submission, logs, and lifecycle control.
 
 Replay, quality checks, proving blocks, scenarios, coverage, and utilities.
 
+- `prompts list` prints every embedded prompt (`registry/prompts/**.md`, [design](../architecture/prompt-sources.md)) with the value names its tags read, partials followed. `prompts show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...` renders one with those values; a missing value, a value no tag reads or an unknown prompt exits `1`.
 - `replay WF NODE` `[--seeds 1] [--think] [--decompose] [--fork] [--parallel 0] [--sequential-reason TEXT] [--engine PROFILE] [--max-tokens 3500] [--repair-turns 2] [--treatment baseline] [--stance baseline|specialist] [--accepted ITEM:FILE=PATH]...` — exits `0` if ≥1 variant passes, `1` if none, `2` setup error.
 - `qa DIR|WORKFLOW` — checks source tree or accepted outputs for duplication/long functions.
 - `recall WF words...` `[--item NODE] [--limit 20]` — searches conversations, replies, gate outputs, briefings.
