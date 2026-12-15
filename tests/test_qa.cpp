@@ -2,7 +2,6 @@
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/test_report.hpp"
 #include "workflow_sim.hpp"
-#include "sub0squad/runner.hpp"
 #include <sstream>
 #include <filesystem>
 #include <fstream>
@@ -15,12 +14,10 @@
 #include "sub0squad/qa.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/triage.hpp"
-#include "sub0squad/mends.hpp"
 #include "sub0squad/workflow.hpp"
 
 int main()
 {
-    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     { // failure detail: expected and actual values reach the worker
         const std::string tap = "TAP version 13\nnot ok 1 - adds\n  ---\n  location: '/x/a.test.mjs:2:1'\n  error: |-\n    Expected values to be strictly equal:\n  code: 'ERR_ASSERTION'\n  expected: 3\n  actual: 2\n  ...\n# tests 1\n# pass 0\n# fail 1\n";
         const std::string ex = allFailuresText(parseTap(tap, "/x"));
