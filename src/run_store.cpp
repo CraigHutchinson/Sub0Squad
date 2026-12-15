@@ -465,8 +465,6 @@ LoadedRunStore loadRunStore(const fs::path& storeDir)
         std::sort(segs.begin(), segs.end());
         files.insert(files.end(), segs.begin(), segs.end());
     }
-    const fs::path legacyEvents = storeDir / "events.ndjson";
-    if (fs::is_regular_file(legacyEvents, ec)) files.push_back(legacyEvents);
 
     for (const auto& f : files) {
         bool hasHeader = false, hadTornTail = false;
