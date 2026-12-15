@@ -22,6 +22,18 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Prompt composer (design only, awaiting the owner's go-ahead):** fitting prompts to a context window, [prompt-composer.md](../architecture/prompt-composer.md). Build nothing until the owner agrees.
 - **Prompt experiment: the plan-3 `minTests` disagreement.** The planner, architect decompose and triage prompts carry three copies of the plan-3 schema that say `minTests` 5, 3 and 6. Merging them changes bytes, so it is a paired prompt experiment ([experiments.md](../proving/experiments.md)), not part of the move.
 
+**Final task, after the work above (owner, 2026-12-15): a consistency and structure pass over the docs.** One Opus review, then a Sonnet agent
+applies it, with the full tier green after:
+- check and update this backlog (tick what landed, drop what is stale, merge duplicates, keep the order honest);
+- check every doc against `main`: counts, command names, file paths, status lines, links (the checkers in `test_cli_docs` and `test_topic` help,
+  they do not replace reading);
+- naming consistency: one word per concept across docs, code, CLI, registry files and tests (kit, part, node, work kind, role, process,
+  stage, move), no retired term left (persona, process-1, `share-70`, `testerRule`), en-GB throughout;
+- consolidate and simplify: one home per fact, merge overlapping docs, remove history that no longer helps a reader, keep briefs under their size cap;
+- structural documents for new and extended features: each built feature (kit core, loop core, prompts as files, kit designer, iterative workflow)
+  has its design doc, a reference entry (CLI card and reference), a place in the components map and a line in the docs index; list each gap found
+  and fill it.
+
 ## Next (Unified Workflow, CLI Tooling & Design-First)
 
 - **Unified workflow phases U0–U8:** plan as canvas docs, kept work, generic sizing/parallelism ceiling, telemetry, micro-delegation: [../sessions/unified-workflow.md](../sessions/unified-workflow.md). U4 (one cycle) and U7's stale marking are absorbed by the loop core (Now, item 0).
