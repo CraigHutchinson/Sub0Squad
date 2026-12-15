@@ -12,6 +12,7 @@
 #include "sub0squad/verdict.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <map>
@@ -43,6 +44,27 @@ struct GateOutcome
     std::optional<MendMatch> mend;       ///< the known repair of a failing developer's first error
     bool reused = false;                 ///< the observation of identical bytes was read back: nothing was run
 };
+
+// ---- the parts of the gate a replay of a recorded run shares (kit_replay.hpp) -------------------------------------------------
+
+/// What an item and the record of one of its attempts say before anything is run: the role, the minimum and the sections never accepted.
+[[nodiscard]] GateObservation observationOf(const WorkItem& item, int attempt, const std::filesystem::path& attemptDir);
+
+/// What the judge reads beside a run: a tester's test sources (the reasons it gives), else the names the tests import.
+void describeSources(GateObservation& seen, const std::filesystem::path& ws, const std::vector<std::string>& tests);
+
+/// What checking and running a built workspace gave.
+struct Observed
+{
+    std::vector<Diagnostic> precheck;     ///< the runner's cheap check of the attempt's files
+    std::vector<Diagnostic> missing;      ///< gate test files that are not in the workspace (nothing was run)
+    std::optional<RunReport> run;         ///< absent when the precheck found something or a test file is missing
+    std::int64_t precheckMs = 0, runMs = 0;
+};
+
+/// The runner's precheck of `files` (none: a coordinator writes nothing) within its share of `request.deadline`, then `request.tests` within the
+/// rest. `request.onPhase` is told "test" before the tests run.
+[[nodiscard]] Observed observeWorkspace(const IRunner& runner, const RunRequest& request, const std::vector<std::string>& files);
 
 /// The gate: scope, workspace, probe, precheck, run, judge, publish. It does not throw: what goes wrong in the gate itself is a verdict of the
 /// harness category.

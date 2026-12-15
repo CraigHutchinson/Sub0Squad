@@ -31,10 +31,10 @@ constexpr std::string_view kGuard = "tests/helpers/net-guard.mjs";
     return url;
 }
 
-/// What the browser helper reads: where its profile goes, and whether the page may reach other machines.
+/// What the browser helper reads: where its profile goes, whether the page may reach other machines, and whether the code under test is stubs.
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> browserEnv(const RunRequest& req, const fs::path& scratch)
 {
-    return {{"S0Q_SCRATCH", scratch.string()}, {"SUB0SQUAD_WEB_NETWORK", req.network ? "1" : "0"}};
+    return {{"S0Q_SCRATCH", scratch.string()}, {"SUB0SQUAD_WEB_NETWORK", req.network ? "1" : "0"}, {"S0Q_STUB_RUN", req.stubRun ? "1" : "0"}};
 }
 
 /// Put the network guard in front of every node process of a test run. The guard is the kit's instrument, put back if the workspace lost it.
@@ -368,7 +368,8 @@ private:
     /// The test files by name: node 22 and later no longer take a directory.
     [[nodiscard]] static Program testRun(const RunRequest& req, std::span<const std::pair<std::string, std::string>> env)
     {
-        std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap",
+        // Two files at a time: the host is shared (node's default is one per core).
+        std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap", "--test-concurrency=2",
                                          std::format("--test-timeout={}", req.perTest.count())};
         argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;

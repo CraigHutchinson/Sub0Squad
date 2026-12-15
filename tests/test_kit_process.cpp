@@ -313,9 +313,13 @@ try {
 
     if (!hostTool("chrome")) { std::printf("no Chrome: the browser itself is not checked\n"); return; }
     const auto ran = node(program, ws, "open.mjs", open, Deadline{60s}, {}, toScratch);
-    const bool used = ran.output.contains("open profiles: 1\n") && ran.output.contains("closed profiles: 0\n");
+    // The browser outlives its pages (the next one of the process reuses it): the profile stays past close() and is gone when the process is.
+    const bool used = ran.output.contains("open profiles: 1\n") && ran.output.contains("closed profiles: 1\n");
     if (!used) std::fprintf(stderr, "%s\n", ran.output.c_str());
     CHECK(used);
+    CHECK(!ran.timedOut);
+    CHECK(fs::exists(scratch) && fs::is_empty(scratch));
+    CHECK(naming(scratch.string()).empty());
 
     CHECK(sub0platform::writeFile(ws / "open.mjs", open).has_value());
     const std::vector<std::string> hang{program.string(), "open.mjs", "hang"};

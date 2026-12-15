@@ -84,7 +84,7 @@ struct KitFile
 /// What the judge needs per role; a rule set is named so a run records which one judged it.
 struct JudgeRules
 {
-    std::string testerRule = "share-70";     ///< "share-70" | "justified" (section 7.3; "one-fails" arrives with step 8)
+    std::string testerRule = "share-70";     ///< "share-70" | "justified" | "one-fails" (section 7.3)
     int defaultMinTests = 1;                 ///< used when an item gives none
     int nearPassMinTests = 10;               ///< a near pass needs at least this many tests ...
     int nearPassMaxFailPercent = 15;         ///< ... and at most this share failing
@@ -613,7 +613,7 @@ and about 220 kept attempts without bodies for observe mode (`out/run-v5`, `out/
 **Decision rule (provisional):** pick the rule that (a) refuses every suite that passes entirely on the stub, and (b) refuses the
 fewest suites that a developer was later accepted against without revision. Ties go to the stricter rule. Record the table in
 [../proving/experiments.md](../proving/experiments.md) and the choice in [decisions.md](../core/decisions.md); set it in every kit's
-`judge.testerRule`; this closes [tester-gate.md](../sessions/tester-gate.md).
+`judge.testerRule`; this closes the tester-gate brief (done: [tester rule record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)).
 
 `test_judge` carries a small slice of this corpus as fixtures (`tests/data/gate-replay/`: run 8's `test-wallpaper` a1, `test-gta-game`
 a1, `dev-gta-game` a2, `dev-utility-apps` a1, plus synthetic cases for every row of 7.1) with expected verdicts.
@@ -824,6 +824,17 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
    node and Chrome; one replay at a time, never during a real run); record the rule table and timings; set the chosen
    `testerRule` in the kits; delete `SUB0SQUAD_TESTER_GATE`; land the speed techniques of section 10 and re-measure against F1.
    Tests: `test_judge` replays the fixture slice under all rules; a reuse case and a stub-run case in `test_kit_gate`.
+   **As built (step 8)**, where it differs from the text above:
+   - The rule stays `share-70` in every kit ([tester rule record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)).
+   - `SUB0SQUAD_TESTER_GATE` is gone from the kit core only: the harness gates read it until step 9 deletes them, so `justified` stays held
+     by `test_platforms` there (its kit core run sets the kit's rule in the workflow's snapshot).
+   - `kit replay` takes the old verdict from `gate.txt` alone. Recorded mode reads the gate's command records in the run store; attempts
+     without a `gate.txt` are counted, not judged.
+   - On a tester's run every `waitFor` is capped at 1 s, an explicit `timeout` too: the slow suites asked for 5 s.
+   - The precheck stays one process per file: `node --check` costs about 10 ms here, and one process would reword what the mends read.
+   - The kept C++ build is `items/<id>/ws/{tree,build}`: a mirror of the attempt's sources, so CMake is configured once; a removed source
+     discards the build, and a second gate of the item at once builds in its own workspace.
+   - The web developer median misses F1 ([tester rule record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)).
 9. **Flip, delete, extend.** `kitCore` becomes the only path: remove the field and flag; planner writes only `plan-3`; `plan-2`
    refused with "plan-2 is retired: write plan-3 with \"kit\""; rewrite the 17 fixtures; delete every file and verb in section 12;
    `kit:integrate` in the processes; `--drive 1` replaces `SUB0SQUAD_WEB_DRIVE`; update [components.md](components.md), the status

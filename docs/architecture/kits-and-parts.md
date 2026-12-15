@@ -76,7 +76,7 @@ the tester rule, so the tester-gate redesign belongs in the first increment (bel
 **Goal:** one gate flow, data-defined kits over a few built-in runners, a kit per plan node, and a pure, replayable judgement, running
 the three existing harnesses as kits plus one new data-only kit, robust on Linux and Windows. **Size:** L. **Tester gate: inside**,
 as a judgement rule that can be swapped and replayed; the default rule is chosen by replaying recorded attempts (run 8 and the
-2026-12-03 run) through the judge, which closes [tester-gate.md](../sessions/tester-gate.md).
+2026-12-03 run) through the judge (done: [tester rule record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)).
 
 ### Layers
 

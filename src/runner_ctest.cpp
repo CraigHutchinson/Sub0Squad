@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 namespace sub0squad {
@@ -123,6 +124,68 @@ void place(std::string_view text, const std::string& root, Diagnostic& d)
     return found.empty() ? fs::path{} : found.front();
 }
 
+/// Every `from` of `text` as `to`: what a program said about the kept sources, said about the attempt's workspace.
+void rename(std::string& text, const std::string& from, const std::string& to)
+{
+    for (auto at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) text.replace(at, from.size(), to);
+}
+
+/// The build of one item's attempts, kept in `RunRequest::keep`: `tree` mirrors the workspace's sources at one path, so `build` is configured once and
+/// ninja compiles only what an attempt changed. Held by one gate at a time; a second one builds in its own workspace.
+class KeptBuild
+{
+public:
+    explicit KeptBuild(const RunRequest& req)
+    {
+        if (req.keep.empty()) return;
+        std::error_code ec;
+        fs::create_directories(req.keep, ec);
+        auto lock = sub0platform::FileLock::tryExclusive(req.keep / "build.lock");
+        if (!lock || !*lock) return;
+        lock_ = std::move(**lock);
+        tree_ = fs::absolute(req.keep / "tree");
+        build_ = fs::absolute(req.keep / "build");
+        mirror(req.ws.root);
+    }
+
+    [[nodiscard]] bool held() const { return !tree_.empty(); }
+    [[nodiscard]] const fs::path& tree() const { return tree_; }
+    [[nodiscard]] const fs::path& build() const { return build_; }
+    /// After a build that was ended part-way: what it left may look finished.
+    void discard() const { (void)sub0platform::removeTree(build_); }
+
+private:
+    /// Write what differs and remove what is gone. A removed file takes the build with it: its object and program would linger.
+    void mirror(const fs::path& from) const
+    {
+        std::error_code ec;
+        std::set<std::string> wanted;
+        for (fs::recursive_directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string name = it->path().filename().string();
+            if (it->is_directory(ec) && it.depth() == 0 && (name == "build" || name == ".s0q")) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (!it->is_regular_file(ec)) continue;
+            const std::string rel = it->path().lexically_relative(from).generic_string();
+            wanted.insert(rel);
+            const std::string content = sub0platform::readFileText(it->path());
+            const auto had = sub0platform::readFile(tree_ / rel);
+            if (had && *had == content) continue;
+            fs::create_directories((tree_ / rel).parent_path(), ec);
+            (void)sub0platform::writeFile(tree_ / rel, content);
+        }
+        std::vector<fs::path> gone;
+        for (fs::recursive_directory_iterator it(tree_, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec) && !wanted.contains(it->path().lexically_relative(tree_).generic_string())) gone.push_back(it->path());
+        for (const fs::path& p : gone) fs::remove(p, ec);
+        if (!gone.empty()) discard();
+    }
+
+    std::optional<sub0platform::FileLock> lock_;
+    fs::path tree_, build_;
+};
+
 /// Configure and build `targets` (none: everything). False: `log`, `errors` and `timedOut` say why.
 struct Build
 {
@@ -133,10 +196,12 @@ struct Build
 };
 
 [[nodiscard]] Build configureAndBuild(const RunRequest& req, const std::vector<std::string>& targets, bool sanitize, const Env& env,
-                                      std::vector<Program>* record)
+                                      std::vector<Program>* record, const KeptBuild* kept = nullptr)
 {
     Build b;
-    const fs::path src = req.ws.root, build = src / "build";
+    const bool reuse = kept && kept->held();
+    const fs::path src = reuse ? kept->tree() : req.ws.root, build = reuse ? kept->build() : src / "build";
+    const std::string tree = src.generic_string(), ws = fs::absolute(req.ws.root).generic_string();
     const auto fail = [&](std::string log, const std::string& output) {
         b.log = std::move(log);
         b.errors = compilerFindings(output, src);
@@ -149,21 +214,30 @@ struct Build
     };
     const auto step = [&](const std::string& name, const std::vector<std::string>& argv) {
         ProcResult r = runTree(argv, src, within(req, req.perStep), env);
+        if (reuse) rename(r.output, tree, ws);
         if (record) record->push_back({name, {}, r, std::nullopt});
         return r;
     };
     std::vector<std::string> cfg = {programFor("cmake", "cmake"), "-S", src.string(), "-B", build.string(), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug",
                                     "-DCMAKE_CXX_COMPILER=" + compiler()};
     if (sanitize) cfg.push_back("-DSANITIZE=ON");
-    const ProcResult c = step("configure", cfg);
-    if (c.timedOut) {
-        b.timedOut = true;
-        b.log = "cmake configure failed:\n" + c.output.substr(0, 800);
-        return b;
-    }
-    if (c.exitCode != 0) {
-        fail("cmake configure failed:\n" + c.output.substr(0, 800), c.output);
-        return b;
+    // A kept build is configured once: ninja runs CMake again itself when CMakeLists.txt or what it globs changes. Another compiler starts afresh.
+    std::string configured;
+    for (const auto& word : cfg) configured += word + "\n";
+    std::error_code ec;
+    if (reuse && sub0platform::readFileText(build / "s0q-configured") != configured) kept->discard();
+    if (!reuse || !fs::exists(build / "build.ninja", ec)) {
+        const ProcResult c = step("configure", cfg);
+        if (c.timedOut) {
+            b.timedOut = true;
+            b.log = "cmake configure failed:\n" + c.output.substr(0, 800);
+            return b;
+        }
+        if (c.exitCode != 0) {
+            fail("cmake configure failed:\n" + c.output.substr(0, 800), c.output);
+            return b;
+        }
+        if (reuse) (void)sub0platform::writeFile(build / "s0q-configured", configured);
     }
     std::vector<std::string> bld = {programFor("cmake", "cmake"), "--build", build.string()};
     if (!targets.empty()) {
@@ -172,6 +246,7 @@ struct Build
     }
     const ProcResult r = step("build", bld);
     if (r.timedOut) {
+        if (reuse) kept->discard();
         b.timedOut = true;
         b.log = "the build timed out";
         return b;
@@ -204,13 +279,13 @@ struct Build
     return req.perStep > milliseconds::zero() ? std::min(req.perTest, req.perStep) : req.perTest;
 }
 
-/// Run the test executable of `testFile`.
-[[nodiscard]] Program testRun(const RunRequest& req, const std::string& testFile)
+/// Run the test executable of `testFile`, built in `build`.
+[[nodiscard]] Program testRun(const RunRequest& req, const std::string& testFile, const fs::path& build)
 {
     Program p;
     p.name = testTarget(testFile);
     p.file = testFile;
-    p.proc = runTree(std::vector<std::string>{(req.ws.root / "build" / p.name).string()}, req.ws.root, within(req, programLimit(req)));
+    p.proc = runTree(std::vector<std::string>{(build / p.name).string()}, req.ws.root, within(req, programLimit(req)));
     Diagnostic d;   // say which: an endless loop and a crash are fixed differently
     d.file = testFile;
     d.message = std::format("the test program {} crashed (exit code {}) before it reported a result", p.name, p.proc.exitCode);
@@ -283,11 +358,12 @@ public:
     [[nodiscard]] Execution execute(const RunRequest& req) const override
     {
         Execution done;
+        const KeptBuild kept{req};
         {
             const ScratchDir scratch{req.ws};
             std::vector<std::string> targets;
             for (const auto& t : req.tests) targets.push_back(testTarget(t));
-            Build build = configureAndBuild(req, targets, false, temporaryFilesIn(scratch.path()), nullptr);
+            Build build = configureAndBuild(req, targets, false, temporaryFilesIn(scratch.path()), nullptr, &kept);
             if (!build.ok) {
                 done.buildLog = std::move(build.log);
                 done.buildTimedOut = build.timedOut;
@@ -297,7 +373,11 @@ public:
                 return done;
             }
         }
-        for (const auto& t : req.tests) done.programs.push_back(testRun(req, t));
+        for (const auto& t : req.tests) {
+            done.programs.push_back(testRun(req, t, kept.held() ? kept.build() : req.ws.root / "build"));
+            // Test programs name their own sources: said of the workspace, like the compiler's.
+            if (kept.held()) rename(done.programs.back().proc.output, kept.tree().generic_string(), fs::absolute(req.ws.root).generic_string());
+        }
         return done;
     }
 
@@ -340,7 +420,7 @@ private:
 
         phase("test");
         for (const auto& t : req.tests) {
-            d.programs.push_back(testRun(req, t));
+            d.programs.push_back(testRun(req, t, req.ws.root / "build"));
             const Program& p = d.programs.back();
             const RunReport report = parseTap(p.proc.output);
             if (p.proc.exitCode != 0 || report.leafCount() == 0 || report.leafFailed() != 0)

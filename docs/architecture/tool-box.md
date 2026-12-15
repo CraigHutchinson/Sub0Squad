@@ -75,7 +75,7 @@ To design: what trust names (a source, publisher, package or exact version), whe
 | Plans split work into self-contained, reusable modules | Planner prompt | Asked for now; not checked |
 | Harness gaps are declared, so a package or harness change can answer one | GW22, [unified workflow](../sessions/unified-workflow.md) | Built; re-planning from the answer is open |
 | A module name and origin in `plan.json` (items already carry a contract) | `plan-2` form | Missing: the first step |
-| Tests that travel with a module and mean something | [Tester gate](../sessions/tester-gate.md) | Open decision |
+| Tests that travel with a module and mean something | A kit's tester rule ([decision 16](../core/decisions.md#active-adrs)) | Provisional |
 | Kept work and run records that a package can be cut from | [Unified workflow](../sessions/unified-workflow.md) | Open |
 | Checks that drive what was built | Built-page gates (backlog) | Report only |
 | Reading and re-shaping large existing code cheaply | Sub0Canvas structured rows and folding (backlog) | Open |

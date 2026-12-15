@@ -32,7 +32,10 @@ fails; do not add features.
 9. Planner, triage, doctor on the kit core (step 7): the check of a plan's own scaffold (`plan_scaffold`: compile and link of
    the stubs, `test_planner`), `doctor` naming each kit's missing tools (`python` against `python3`, Chrome's path), and the
    data-only kit end to end (`test_executors`, `test_kit_gate`: a user kits directory, paths with `@`).
-10. Run the Windows job of the full CI workflow and record the result.
+10. Step 8: the browser helper's one browser per test process (`test_runner_node`: its profile is removed and no Chrome is left
+    when the tests end or are ended); the C++ build kept per item (`items/<id>/ws/tree` and `build`: the lock, the mirror and
+    compiler paths rewritten to the attempt's); `kit replay`, both modes, on a run made there.
+11. Run the Windows job of the full CI workflow and record the result.
 
 ## Done Means
 

@@ -294,8 +294,8 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
     if (!parsed) return std::unexpected(std::format("kit.json: {}", parsed.error()));
     kit.id = std::move(*parsed);
     if (kit.runner.empty()) return std::unexpected(std::format("kit {}: no runner is named", kit.id.str()));
-    if (kit.judge.testerRule != "share-70" && kit.judge.testerRule != "justified")
-        return std::unexpected(std::format("kit {}: unknown tester rule '{}' (share-70 or justified)", kit.id.str(), kit.judge.testerRule));
+    if (std::ranges::find(kTesterRules, kit.judge.testerRule) == kTesterRules.end())
+        return std::unexpected(std::format("kit {}: unknown tester rule '{}' (share-70, justified or one-fails)", kit.id.str(), kit.judge.testerRule));
 
     if (!kit.planRules.empty() && kit.planRules != "cpp-interface" && kit.planRules != "web-modules")
         return std::unexpected(std::format("kit {}: unknown plan rules '{}' (cpp-interface or web-modules)", kit.id.str(), kit.planRules));

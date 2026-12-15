@@ -19,6 +19,10 @@ Active technical decisions that constrain the codebase. Historical prototypes an
 13. **Linux and Windows first-class:** OS specifics live solely in `Sub0Platform` ([../architecture/components.md](../architecture/components.md)); done-ness is claimed per platform.
 14. **Public repo & licence:** `CraigHutchinson/Sub0Squad`, MIT licence. Engine learnings feed back to `Sub0Llm` (#100 model provider plug-ins, #101 chat template/thinking/accounting).
 15. **Formatting rule (#25):** use `std::format` / `std::print` / `std::println` (no `printf` or `libfmt`) and `contains` / `starts_with` / `ends_with`. Keep `<format>` out of public headers (compile time). When migrating legacy `printf` code, preserve output byte-for-byte (`%g`→`{:g}`, `%.2f`→`{:.2f}`, `%-12s`→`{:<12}`, `%5d`→`{:5}`; beware bare `{}` on `double`, which prints shortest round-trip).
+16. **Tester rule `share-70`, provisional (2026-12-15):** at least 7 in 10 tests must fail against the stub. The rule is each kit's
+    `judge.testerRule` (`share-70`, `justified`, `one-fails`), recorded in every verdict. Chosen by replay: all three tied
+    ([record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)). Tests-first itself is in question
+    ([iterative workflow](../sessions/iterative-workflow.md)).
 
 ## Working-Title Rename Checklist
 

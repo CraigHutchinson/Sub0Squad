@@ -6,6 +6,7 @@
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/kit_replay.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/triage.hpp"
@@ -305,6 +306,90 @@ void capture(const fs::path& base)
     CHECK(has(text(dir / "report.md"), "## The app's screen (capture)"));
 }
 
+/// A C++ item is configured once: its attempts share one build of a mirror of their sources, and what the compiler says is still about the attempt.
+void keptBuild(const fs::path& base)
+{
+    const KitFixture& fixture = *findFixture("calculator-cpp");
+    const Plan plan = planThree("calculator-cpp", "cpp/app@1");
+    const fs::path dir = workflow(base, "kept", plan);
+    writeAttempt(dir, "test-engine", 1, fixture, plan);
+    CHECK(gate(dir, "test-engine", 1).verdict.outcome == Outcome::pass);
+    const std::string file = plan.find("dev-engine")->files.back();
+    writeAttempt(dir, "dev-engine", 1, fixture, plan);
+    for (const auto& f : plan.find("dev-engine")->files)
+        if (f.ends_with(".cpp")) put(dir / "items/dev-engine/attempt-1/out" / f, "int broken( {\n");
+    const GateOutcome broken = gate(dir, "dev-engine", 1);
+    CHECK(broken.verdict.cls == FailureClass::compileError);
+    writeAttempt(dir, "dev-engine", 2, fixture, plan, true);
+    const GateOutcome defect = gate(dir, "dev-engine", 2);
+    CHECK(defect.verdict.outcome == Outcome::fail && defect.verdict.failed > 0);
+    writeAttempt(dir, "dev-engine", 3, fixture, plan);
+    const GateOutcome good = gate(dir, "dev-engine", 3);
+    CHECK(good.verdict.outcome == Outcome::pass);
+    if (good.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", good.verdict.forWorker.c_str());
+    CHECK(fs::exists(dir / "items/dev-engine/ws/build/build.ninja"));
+    CHECK(!fs::exists(dir / "items/dev-engine/attempt-3/ws/build"));
+    for (const auto* v : {&broken.verdict, &defect.verdict}) {
+        CHECK(!has(v->forWorker, "dev-engine/ws/tree"));
+        for (const auto& f : v->findings) CHECK(!has(f.file, "tree/") && !has(f.message, "dev-engine/ws/tree"));
+    }
+    int configures = 0;
+    for (int attempt = 1; attempt <= 3; ++attempt)
+        configures += has(text(dir / std::format("store/segments/gate-dev-engine-a{}.ndjson", attempt)), "\"-S\"") ? 1 : 0;
+    CHECK_EQ(configures, 1);
+
+    // The recorded run is judged again from what the store kept, as the gate judged it, and again by running the kept workspaces.
+    ReplayOptions options;
+    options.dirs = {dir};
+    for (const bool observe : {false, true}) {
+        options.observe = observe;
+        const ReplayReport replayed = replayRuns(options);
+        CHECK_EQ(replayed.rows.size(), std::size_t{4});
+        CHECK_EQ(replayed.rules.size(), kTesterRules.size());
+        for (const ReplayRow& row : replayed.rows) {
+            CHECK(row.judged);
+            if (!row.judged) { std::fprintf(stderr, "%s %d: %s\n", row.item.c_str(), row.attempt, row.note.c_str()); continue; }
+            for (const Verdict& v : row.verdicts) CHECK_EQ(v.outcome == Outcome::pass, row.recordedPass);
+            if (row.role == Role::tester) CHECK(row.developerAccepted && !row.revised && !row.passesOnStub);
+            CHECK(!observe || row.ms > 0);
+        }
+        CHECK(has(replayText(replayed), "| share-70 | 1 | 1 | 0 | 0 |"));
+        CHECK(has(replayJson(replayed), "\"schema\":\"replay-1\""));
+    }
+    CHECK_EQ(runKitReplay({dir.string(), "--rules", "no-such-rule"}), 2);
+}
+
+/// A tester's run is against stubs: a wait gives up after a second however long it asked, so a suite against stubs is judged quickly. A developer's
+/// waits are its own.
+void stubRun(const fs::path& base)
+{
+    const std::string json = R"J({"schema":"plan-3","task":"a page that says ready","kit":"web/app@1","project":"ready",
+"items":[{"id":"test-ready","title":"tests","persona":"tester","goal":"test ready","files":["tests/ready.test.mjs"],"deps":[],"complexity":1,
+  "gate":{"minTests":1,"tests":["tests/ready.test.mjs"]}},
+ {"id":"dev-ready","title":"code","persona":"developer","goal":"write ready","files":["src/ready.js"],"deps":["test-ready"],"complexity":1,
+  "gate":{"minTests":1,"tests":["tests/ready.test.mjs"]}}],
+"scaffold":[{"path":"src/ready.js","content":"export function ready() {}\n"}]})J";
+    const auto plan = Plan::fromJson(json);
+    CHECK(plan.has_value());
+    if (!plan || !findRunner("node-test")->probe(builtinKit("web/app@1")).empty()) return;   // no node or Chrome: the missing-tool cases cover it
+    const fs::path dir = workflow(base, "stub-run", *plan);
+    put(dir / "items/test-ready/attempt-1/out/tests/ready.test.mjs",
+        "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { openPage } from './helpers/browser.mjs';\n"
+        "test('says ready', async () => {\n"
+        "  const page = await openPage({ html: '<script type=\"module\">import { ready } from \"/src/ready.js\"; ready();</script>' });\n"
+        "  try { await page.waitFor(() => document.title === 'ready', { timeout: 20000 }); } finally { await page.close(); }\n});\n");
+    const auto began = std::chrono::steady_clock::now();
+    const GateOutcome tester = gate(dir, "test-ready", 1);
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(12));
+    CHECK(tester.verdict.outcome == Outcome::pass);
+    CHECK(has(text(dir / "items/test-ready/attempt-1/observation.json"), "not true within 1000 ms"));
+    // The developer's run keeps what the test asked for: what arrives after a second is still waited for.
+    put(dir / "items/dev-ready/attempt-1/out/src/ready.js", "export function ready() { setTimeout(() => { document.title = 'ready'; }, 1500); }\n");
+    const GateOutcome developer = gate(dir, "dev-ready", 1);
+    CHECK(developer.verdict.outcome == Outcome::pass);
+    if (developer.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", developer.verdict.forWorker.c_str());
+}
+
 /// The engine under `kitCore`: the gate job it starts, and what it does with a gate that could not judge.
 void engine()
 {
@@ -418,6 +503,8 @@ int main(int argc, char** argv)
     engine();
     flow(base, fs::absolute(argv[1]));
     capture(base);
+    keptBuild(base);
+    stubRun(base);
     dataOnly(base);
     removeTree(base);
     return finish();

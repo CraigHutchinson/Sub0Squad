@@ -8,6 +8,7 @@
 ///   `files/<path>`  every KitFile, at its workspace path
 ///   `roles.json`    `{"stub": ["<path>", ...]}`; absent: every file is an instrument
 
+#include <array>
 #include <compare>
 #include <expected>
 #include <filesystem>
@@ -52,10 +53,13 @@ struct AcceptanceRun
     bool capture = false;
 };
 
+/// The tester rules the judge knows (docs/architecture/kit-core.md 7.3), strictest first.
+inline constexpr std::array<std::string_view, 3> kTesterRules{"share-70", "justified", "one-fails"};
+
 /// What the judge needs; a rule set is named so a run records which one judged it.
 struct JudgeRules
 {
-    std::string testerRule = "share-70";  ///< "share-70" | "justified" (verdict.hpp)
+    std::string testerRule = "share-70";  ///< one of kTesterRules (verdict.hpp applies it)
     int defaultMinTests = 1;              ///< used when an item gives none
     int nearPassMinTests = 10;            ///< a near pass needs at least this many tests ...
     int nearPassMaxFailPercent = 15;      ///< ... and at most this share failing

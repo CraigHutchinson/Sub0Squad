@@ -8,6 +8,7 @@
 #include <string_view>
 #include <Version.hpp>
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/kit_replay.hpp"
 #include "sub0squad/designer.hpp"
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/clarify.hpp"
@@ -137,6 +138,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "mend-apply") == 0) return sub0squad::runMendApply(rest);
         if (std::strcmp(argv[1], "kit-gate") == 0) return sub0squad::runKitGate(rest);
         if (std::strcmp(argv[1], "kit-integrate") == 0) return sub0squad::runKitIntegrate(rest);
+        if (std::strcmp(argv[1], "kit") == 0 && !rest.empty() && rest.front() == "replay") return sub0squad::runKitReplay({rest.begin() + 1, rest.end()});
         if (std::strcmp(argv[1], "harness-gate") == 0) return sub0squad::runHarnessGate(rest);
         if (std::strcmp(argv[1], "harness-integrate") == 0) return sub0squad::runHarnessIntegrate(rest);
         if (std::strcmp(argv[1], "py-gate") == 0) return sub0squad::runPyGate(rest);

@@ -56,6 +56,8 @@ function flags(profile, width, height) {
   const list = ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + profile, `--window-size=${width},${height}`, '--no-first-run',
     '--no-default-browser-check', '--disable-background-networking', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
     '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-webgpu',
+    // Every page of a process shares the browser: none may be slowed because another is in front.
+    '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
     ...(gpu ? ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])];
   // Everything but this machine goes to a proxy that is not there.
   if (process.env.SUB0SQUAD_WEB_NETWORK !== '1')
@@ -73,24 +75,26 @@ function newProfile() {
   return mkdtempSync(join(root, 's0q-browser-'));
 }
 
-/** Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`. */
-export async function openPage({ root = process.cwd(), path = '/', html, url, width = 1280, height = 800 } = {}) {
-  const found = findChrome();
-  if (!found) throw infra('no Chrome or Chromium found (SUB0SQUAD_CHROME names one)');
-  const pages = new Map();
-  const server = await serve(root, pages);
-  const origin = 'http://127.0.0.1:' + server.address().port;
+// Against stubs a wait is for something that never comes (a stub does nothing later than it loads): the gate says so, and each wait gives up after a
+// second, whatever it asked for.
+const waitLimit = (asked = 3000) => (process.env.S0Q_STUB_RUN === '1' ? Math.min(asked, 1000) : asked);
+
+// ONE browser serves every page of a test process, because starting one costs more than most tests. Each page has a browser context of its own, so no
+// storage, permission or script passes between pages.
+let shared = null;
+
+async function startBrowser(found, width, height) {
   const profile = newProfile();
-  const clean = () => { try { rmSync(profile, { recursive: true, force: true }); } catch {} };
-  const unstarted = (why) => { server.close(); clean(); return infra('Chrome did not start: ' + why); };
+  const clean = () => { try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch {} };
+  const unstarted = (why) => { clean(); return infra('Chrome did not start: ' + why); };
   // Talks over a pipe, not a port: Chrome ends by itself if this process is killed.
   let chrome;
   try { chrome = spawn(found, flags(profile, width, height), { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] }); }
   catch (e) { throw unstarted(e.message); }
   const pending = new Map();
-  const listeners = new Map();
-  let id = 0, buffer = '', gone = null, session;
-  const lost = (why) => { gone ??= why; for (const p of pending.values()) p.reject(new Error(gone)); pending.clear(); };
+  const browser = { pages: new Map(), open: 0, gone: null };   // pages: DevTools session -> its listeners
+  let id = 0, buffer = '';
+  const lost = (why) => { browser.gone ??= why; for (const p of pending.values()) p.reject(new Error(browser.gone)); pending.clear(); };
   chrome.on('error', (e) => lost(e.message));
   chrome.on('exit', () => lost('Chrome exited'));
   // A spawn that fails says so later, and may leave no pipes at all.
@@ -104,22 +108,79 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
       const message = JSON.parse(buffer.slice(0, end));
       buffer = buffer.slice(end + 1);
       const p = pending.get(message.id);
-      if (p) { pending.delete(message.id); message.error ? p.reject(new Error(p.method + ': ' + message.error.message)) : p.resolve(message.result); }
-      else for (const fn of listeners.get(message.method) ?? []) fn(message.params);
+      if (p) { pending.delete(message.id); message.error ? p.reject(new Error(p.method + ': ' + message.error.message)) : p.resolve(message.result); continue; }
+      const own = browser.pages.get(message.sessionId);
+      // A worker or frame a page attached to speaks under a session of its own: it is that page's. What belongs to no page is told to every page.
+      if (own && message.method === 'Target.attachedToTarget') browser.pages.set(message.params.sessionId, own);
+      for (const listeners of own ? [own] : new Set(browser.pages.values())) for (const fn of listeners.get(message.method) ?? []) fn(message.params);
     }
   });
-  /** Any DevTools protocol method, so nothing the browser can do is out of reach. */
-  const send = (method, params = {}, sessionId = session) => new Promise((resolveIt, reject) => {
-    if (gone) return reject(new Error(gone));
+  browser.send = (method, params, sessionId) => new Promise((resolveIt, reject) => {
+    if (browser.gone) return reject(new Error(browser.gone));
     pending.set(++id, { resolve: resolveIt, reject, method });
     chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
   });
-  const on = (method, fn) => listeners.set(method, [...(listeners.get(method) ?? []), fn]);
+  // While no page is open the browser does not keep this process alive; when nothing else does either, it is closed.
+  browser.hold = (on) => { for (const h of [chrome, chrome.stdio[3], chrome.stdio[4]]) on ? h.ref() : h.unref(); };
+  const atExit = () => { chrome.kill(); clean(); };
+  browser.end = async () => {
+    if (shared?.browser === browser) shared = null;
+    browser.hold(true);
+    const exited = new Promise((r) => (chrome.exitCode !== null || chrome.signalCode !== null ? r() : chrome.once('exit', r)));
+    browser.send('Browser.close', {}).catch(() => {});
+    const hung = setTimeout(() => chrome.kill('SIGKILL'), 3000);
+    await exited;
+    clearTimeout(hung);
+    process.off('exit', atExit);
+    process.off('beforeExit', atIdle);
+    clean();
+  };
+  const atIdle = () => { if (browser.open === 0) browser.end(); };
+  process.on('exit', atExit);
+  process.on('beforeExit', atIdle);
 
   // The first word from the browser: none means it never came up.
-  const { targetInfos } = await send('Target.getTargets', {}, undefined).catch((e) => { chrome.kill('SIGKILL'); throw unstarted(e.message); });
-  const targetId = targetInfos.find((t) => t.type === 'page')?.targetId ?? (await send('Target.createTarget', { url: 'about:blank' }, undefined)).targetId;
-  ({ sessionId: session } = await send('Target.attachToTarget', { targetId, flatten: true }, undefined));
+  try { await browser.send('Target.getTargets', {}); }
+  catch (e) { chrome.kill('SIGKILL'); process.off('exit', atExit); process.off('beforeExit', atIdle); throw unstarted(e.message); }
+  return browser;
+}
+
+/** The process's browser, started when there is none (or the one there was has gone). */
+async function sharedBrowser(found, width, height) {
+  if (shared?.browser?.gone) await shared.browser.end();
+  if (!shared) {
+    const starting = shared = {};
+    starting.ready = startBrowser(found, width, height).then((b) => (starting.browser = b), (e) => { if (shared === starting) shared = null; throw e; });
+  }
+  return shared.ready;
+}
+
+/** Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`. */
+export async function openPage({ root = process.cwd(), path = '/', html, url, width = 1280, height = 800 } = {}) {
+  const found = findChrome();
+  if (!found) throw infra('no Chrome or Chromium found (SUB0SQUAD_CHROME names one)');
+  const browser = await sharedBrowser(found, width, height);
+  if (browser.open++ === 0) browser.hold(true);
+  const release = () => { if (--browser.open === 0) browser.hold(false); };
+
+  const pages = new Map();
+  let server, origin, browserContextId, session;
+  const listeners = new Map();
+  try {
+    server = await serve(root, pages);
+    origin = 'http://127.0.0.1:' + server.address().port;
+    ({ browserContextId } = await browser.send('Target.createBrowserContext', {}));
+    const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true, width, height });
+    ({ sessionId: session } = await browser.send('Target.attachToTarget', { targetId, flatten: true }));
+  } catch (e) {
+    server?.close();
+    release();
+    throw infra('Chrome did not open a page: ' + e.message);
+  }
+  browser.pages.set(session, listeners);
+  /** Any DevTools protocol method, so nothing the browser can do is out of reach. */
+  const send = (method, params = {}, sessionId = session) => browser.send(method, params, sessionId);
+  const on = (method, fn) => listeners.set(method, [...(listeners.get(method) ?? []), fn]);
 
   const errors = [], logs = [], dialogs = [];
   const page = { errors, logs, dialogs, origin, send, on, dialogAnswer: { accept: true, promptText: '' } };
@@ -134,6 +195,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   on('Page.loadEventFired', () => { for (const done of loads.splice(0)) done(); });
   await send('Runtime.enable');
   await send('Page.enable');
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP_AUDIO });
 
@@ -144,7 +206,8 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     if (r.exceptionDetails) throw new Error('in the page: ' + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text));
     return r.result.value;
   };
-  page.waitFor = async (code, { timeout = 3000, args = [] } = {}) => {
+  page.waitFor = async (code, { timeout: asked, args = [] } = {}) => {
+    const timeout = waitLimit(asked);
     for (const until = Date.now() + timeout; ; await wait(25)) {
       const value = await page.eval(code, ...args).catch((e) => (Date.now() < until ? false : Promise.reject(e)));
       if (value) return value;
@@ -269,19 +332,21 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     return false;
   }, ms);
 
-  const atExit = () => { chrome.kill(); clean(); };
-  process.on('exit', atExit);
-  page.close = async () => {
-    const exited = new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once('exit', r)));
-    send('Browser.close', {}, undefined).catch(() => {});
-    const hung = setTimeout(() => chrome.kill('SIGKILL'), 3000);
-    await exited;
+  let closed = null;
+  page.close = () => (closed ??= (async () => {
+    // A page that will not go takes the browser with it; the next page starts another.
+    let hung;
+    const gone = await Promise.race([
+      browser.send('Target.disposeBrowserContext', { browserContextId }).then(() => true, () => false),
+      new Promise((r) => { hung = setTimeout(r, 3000, false); }),
+    ]);
     clearTimeout(hung);
-    process.off('exit', atExit);
+    for (const [key, value] of browser.pages) if (value === listeners) browser.pages.delete(key);
     server.closeAllConnections();
     server.close();
-    clean();
-  };
+    release();
+    if (!gone) await browser.end();
+  })());
   try {
     if (url) await page.goto(url);
     else if (html !== undefined) await page.setContent(html);

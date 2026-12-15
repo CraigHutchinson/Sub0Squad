@@ -6,7 +6,7 @@ where it challenges it (section 2), and expands it into a design to plan from. *
 proposal under "Automate with best judgement" ([standing rules](../core/status.md#5-standing-rules)).
 
 Related: [project.md](../core/project.md) (goal and method), [unified-workflow.md](../sessions/unified-workflow.md) (U4 "one cycle"),
-[design-first.md](../sessions/design-first.md) (D3 to D6), [tester-gate.md](../sessions/tester-gate.md),
+[design-first.md](../sessions/design-first.md) (D3 to D6), the [tester rule record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15),
 [kits-and-parts.md](kits-and-parts.md) and [kit-core.md](kit-core.md) (the judge this builds on), [process-design.md](process-design.md).
 
 ## Contents
@@ -439,8 +439,8 @@ replaces it.
 ### Backlog items this replaces or absorbs (for the owner to confirm)
 
 U4 (one cycle for all disciplines) and GW28 (layered iterative planning) in [unified-workflow.md](../sessions/unified-workflow.md);
-D3 (card review), D5 (test push-back), D6 (rounds after green) in [design-first.md](../sessions/design-first.md); the tester-gate brief
-after the kit core's replay; canvas-reasoning items 4 and 6 (isolated second attempt, progress-gated turns) become loop moves and rule 3.
+D3 (card review), D5 (test push-back), D6 (rounds after green) in [design-first.md](../sessions/design-first.md); the interim tester
+rule ([decision 16](../core/decisions.md#active-adrs)); canvas-reasoning items 4 and 6 (isolated second attempt, progress-gated turns) become loop moves and rule 3.
 
 ## 13. Measurement
 

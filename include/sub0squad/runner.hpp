@@ -72,6 +72,8 @@ struct RunRequest
     const KitManifest* kit = nullptr;
     Workspace ws;
     std::vector<std::string> tests;                 ///< workspace-relative test files
+    std::filesystem::path keep{};                   ///< a directory kept between the attempts of one item, where a runner may keep what it can reuse (ctest: a
+                                                    ///< mirror of the sources and their build, so CMake configures once); empty: nothing is kept
     Deadline deadline{std::chrono::hours(1)};       ///< all of the work; no program outlives it
     std::chrono::milliseconds perTest{30'000};      ///< one test (`ctest`: one test executable, the smallest thing that can be limited)
     std::chrono::milliseconds perStep{0};           ///< one build, or one run of the tests of a file or a suite
@@ -79,6 +81,7 @@ struct RunRequest
     bool network = false;                           ///< false: the network guard is installed (node-test)
     bool startProgram = true;                       ///< delivery: start the built program with no arguments (ctest)
     bool drive = false;                             ///< delivery: drive the page in the browser and report what was seen (node-test)
+    bool stubRun = false;                           ///< the tests run against stubs, where a wait is mostly for what never comes (node-test: shorter waits)
     std::vector<AcceptanceRun> acceptance;          ///< delivery: runs of the program that must pass, after the tests
     std::function<void(std::string_view)> onPhase;  ///< told as delivery goes from one phase to the next; may be empty
 };

@@ -38,7 +38,7 @@ game: the mechanics exist, but is the city alive (people, traffic, birds), is th
 2. How a pass budget is set, spent and reported, and what ends a loop.
 3. The register: what an entry holds, who may add and take one, and how it is shown.
 4. What a gate is when tests arrive during the work: what must still be true before work is accepted, and by whom.
-5. What replaces the tester and developer split, and the fail-on-stub rule ([tester-gate.md](tester-gate.md)).
+5. What replaces the tester and developer split, and the fail-on-stub rule ([decision 16](../core/decisions.md#active-adrs)).
 6. How this meets [unified-workflow.md](unified-workflow.md) and [kits and parts](../architecture/kits-and-parts.md):
    each kit supplies the checks and evidence a review can use.
 

@@ -396,6 +396,25 @@ void everyRow()
                             "// passes on stub: y\ntest('t9', f);\n// passes on stub: z\ntest('t10', f);\n"};
         EXPECT_PASS(judged(seen, justified));
         EXPECT_CLASS(judged(seen), testFailure);   // share-70 does not read the comments
+
+        JudgeRules one;
+        one.testerRule = "one-fails";
+        const Verdict warned = judged(seenAs(Role::tester, report(10, 1)), one);
+        EXPECT_PASS(warned);
+        CHECK(warned.forWorker.starts_with("GATE PASS: item attempt 1 (10 tests, 1 failing against stubs where expected)\nWARNING: "));
+        CHECK(warned.forWorker.contains("would pass with nothing implemented: t2, t3"));
+        CHECK_EQ(judged(seenAs(Role::tester, report(10, 10)), one).forWorker,
+                 std::string{"GATE PASS: item attempt 1 (10 tests, 10 failing against stubs where expected)\n"});
+        const Verdict vacuousSuite = judged(seenAs(Role::tester, report(10, 0)), one);
+        EXPECT_CLASS(vacuousSuite, testFailure);   // a suite that passes wholly on the stub is refused by every rule
+        CHECK(vacuousSuite.forWorker.starts_with("GATE FAIL: only 0 of 10 tests fail against the stub"));
+        for (const auto rule : kTesterRules) {
+            JudgeRules each;
+            each.testerRule = rule;
+            EXPECT_CLASS(judged(seenAs(Role::tester, report(10, 0)), each), testFailure);
+            EXPECT_CLASS(judged(seenAs(Role::tester, report(2, 2), 3), each), formatError);
+        }
+        CHECK(describeRules(one).contains("at least one must FAIL against the stubs"));
         seen.testSources = {"// passes on stub: a constant\ntest('t6', () => {});\ntest('t7', f);\n"};
         const Verdict unexplained = judged(seen, justified);
         EXPECT_CLASS(unexplained, testFailure);
@@ -478,7 +497,7 @@ Recorded recorded(const std::string& name, Role role, const std::string& testFil
 
 void recordedRun()
 {
-    for (const char* rule : {"share-70", "justified"}) {
+    for (const auto rule : kTesterRules) {   // the recorded suites are judged alike by every rule
         JudgeRules rules;
         rules.testerRule = rule;
         {   // one test() where three are needed, and the blank-canvas check misread
@@ -494,7 +513,9 @@ void recordedRun()
             const Recorded r = recorded("test-gta-game-a1", Role::tester, "gta-game.test.mjs");
             const Verdict v = judged(r.seen, rules);
             EXPECT_PASS(v);
-            CHECK_EQ(v.forWorker, r.oldGate);   // the same line as the recorded gate's
+            // the same line as the recorded gate's; `one-fails` then names what passes against the stub
+            if (rules.testerRule == "one-fails") CHECK(v.forWorker.starts_with(r.oldGate + "WARNING: "));
+            else CHECK_EQ(v.forWorker, r.oldGate);
         }
         {   // one failure of seven
             const Recorded r = recorded("dev-gta-game-a2", Role::developer);

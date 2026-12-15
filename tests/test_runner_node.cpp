@@ -1,5 +1,5 @@
 // The `node-test` runner on tiny workspaces of web/app@1: a pass, a failure with its values, a file that does not load, a test that never ends (by its
-// own limit and by the run's), the network guard, the syntax check of scripts and pages, and delivery. No browser is started here.
+// own limit and by the run's), the network guard, the syntax check of scripts and pages, delivery, and the browser helper's one shared browser.
 #include "runner_workspace.hpp"
 
 using namespace sub0squad;
@@ -123,6 +123,41 @@ test('a process the test starts is guarded', () => {
     CHECK_EQ(ws.runner->run(open).leafFailed(), 0);
 }
 
+// One browser serves a whole test process. Each page is still alone with its own storage, none is slowed by another in front, and the process ends
+// when its tests have, with the pages closed or not asked for again.
+void checkSharedBrowser()
+{
+    const KitWorkspace ws("web/app@1", "node-browser");
+    if (!ws.runner->probe(ws.kit).empty()) return;   // no Chrome: checkProbe says what is missing
+    ws.put("tests/pages.test.mjs", std::string{kImports} + R"J(import { readdirSync } from 'node:fs';
+import { openPage } from './helpers/browser.mjs';
+const profiles = () => readdirSync(process.env.S0Q_SCRATCH).filter((name) => name.startsWith('s0q-browser-')).length;
+test('two pages share one browser and nothing else', async () => {
+  const one = await openPage(), two = await openPage();
+  try {
+    assert.equal(profiles(), 1);
+    await one.eval(() => localStorage.setItem('k', 'one'));
+    await one.goto('/'), await two.goto('/');
+    assert.equal(await two.eval(() => localStorage.getItem('k')), null);
+    await one.eval(() => console.error('only here'));
+    await one.waitFor(() => true);
+    assert.ok(await one.fps(300) > 5, 'the page behind still animates');
+    assert.ok(await two.fps(300) > 5);
+    assert.deepEqual(two.errors.filter((e) => e.includes('only here')), []);
+  } finally { await one.close(); await two.close(); await two.close(); }
+});
+test('the browser is still there for the next test', async () => {
+  const page = await openPage({ html: '<p>again</p>' });
+  try { assert.equal(await page.eval(() => document.querySelector('p').textContent), 'again'); assert.equal(profiles(), 1); } finally { await page.close(); }
+});
+)J");
+    const RunReport r = ws.runner->run(ws.request({"tests/pages.test.mjs"}));
+    CHECK(r.complete && !r.timedOut);
+    CHECK_EQ(r.leafCount(), 2);
+    CHECK_EQ(r.leafFailed(), 0);
+    if (r.leafFailed() != 0 || r.timedOut) std::fprintf(stderr, "%s\n", toJson(r).c_str());
+}
+
 void checkPrecheck()
 {
     const KitWorkspace ws("web/app@1", "node-check");
@@ -182,6 +217,7 @@ int main()
     checkLoadError();
     checkHangs();
     checkNetworkGuard();
+    checkSharedBrowser();
     checkPrecheck();
     checkDeliver();
     checkProbe(KitWorkspace("web/app@1", "node-probe"));

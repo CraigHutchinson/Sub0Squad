@@ -233,6 +233,11 @@ struct RemovedAtEnd
     ~RemovedAtEnd() { (void)sub0platform::removeTree(path); }
 };
 
+[[nodiscard]] std::int64_t sinceMs(std::chrono::steady_clock::time_point from)
+{
+    return static_cast<std::int64_t>(std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - from).count());
+}
+
 /// What an earlier gate that was killed left behind: the scratch directories of this item's attempts.
 void sweep(const fs::path& itemDir)
 {
@@ -262,9 +267,6 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
 {
     const Deadline total{req.budget};
     const auto began = std::chrono::steady_clock::now();
-    const auto sinceMs = [](std::chrono::steady_clock::time_point from) {
-        return static_cast<std::int64_t>(std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - from).count());
-    };
     Timings took;
     std::string key;
     const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
@@ -288,12 +290,9 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     const WorkItem& item = *l->item;
     const bool coordinator = item.persona == "integrator";   // writes nothing: its tests run over the merged outputs of its parts
     rules = l->kit.judge;
-    if (sub0platform::getEnvironment("SUB0SQUAD_TESTER_GATE").value_or("") == "justified") rules.testerRule = "justified";
-    seen.role = item.gate.mustFailOnStub ? Role::tester : coordinator ? Role::coordinator : Role::developer;
-    seen.minTests = item.gate.minTests;
+    seen = observationOf(item, req.attempt, attemptDir);
+    seen.item = req.itemId;
     const fs::path mine = attemptDir / "out";
-    if (item.persona == "developer")
-        if (const std::string sections = unacceptedSections(slurp(attemptDir / "fork.json")); !sections.empty()) seen.unacceptedSections = {sections};
     if (req.attempt > 1) {
         const fs::path before = attemptDirOf(req.workflowDir, req.itemId, req.attempt - 1);
         GateObservation::Previous previous;
@@ -340,6 +339,11 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     run.ws = ws;
     run.tests = item.gate.tests;
     run.network = networkAllowed();
+    run.stubRun = seen.role == Role::tester;
+    // Named `ws`, like an attempt's workspace: what walks a workflow's files passes over it.
+    run.keep = req.workflowDir / "items" / req.itemId / "ws";
+    run.deadline = total;
+    run.onPhase = [](std::string_view) { events::progress(2, 4, "test"); };
 
     Seen observed;
     events::progress(1, 4, "check");
@@ -347,34 +351,18 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         observed = std::move(*before);
         out.reused = true;
     } else {
-        const auto precheckBegan = std::chrono::steady_clock::now();
-        if (!coordinator) {
-            run.deadline = total.share(kPrecheckShare, std::chrono::seconds(5));
-            const std::vector<std::string> files = sortedFilesUnder(mine);
-            observed.precheck = l->runner->precheck(run, files, false);
+        Observed now = observeWorkspace(*l->runner, run, coordinator ? std::vector<std::string>{} : sortedFilesUnder(mine));
+        took.precheck = now.precheckMs;
+        took.run = now.runMs;
+        if (!now.missing.empty()) {
+            seen.scope = std::move(now.missing);
+            return done();
         }
-        took.precheck = sinceMs(precheckBegan);
+        observed.precheck = std::move(now.precheck);
+        observed.run = std::move(now.run);
     }
-
     seen.precheck = observed.precheck;
-    if (observed.precheck.empty()) {
-        for (const auto& t : item.gate.tests)
-            if (!fs::exists(ws.root / t, ec)) seen.scope.push_back(finding(FailureClass::formatError, "gate test file '" + t + "' does not exist in the workspace", t));
-        if (!seen.scope.empty()) return done();
-        if (!out.reused) {
-            events::progress(2, 4, "test");
-            const auto runBegan = std::chrono::steady_clock::now();
-            run.deadline = total.share(1.0, std::chrono::seconds(1));
-            run.perTest = perTestLimit(run.deadline);
-            const Execution execution = l->runner->execute(run);
-            RunReport report = reportOf(execution, ws.root);
-            if (!execution.buildLog.empty() && report.buildErrors.empty() && !report.timedOut && !report.infra)
-                report.buildErrors = {finding(FailureClass::compileError, execution.buildLog.substr(0, 600))};
-            observed.run = std::move(report);
-            took.run = sinceMs(runBegan);
-        }
-        seen.run = observed.run;
-    }
+    if (observed.precheck.empty()) seen.run = observed.run;
     {
         json::Writer w;
         w.beginObject().kv("schema", "observation-1").kv("item", req.itemId).kv("attempt", req.attempt).kv("key", key);
@@ -383,13 +371,60 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         writeFile(attemptDir / "observation.json", text);
         if (!out.reused && keepable(observed)) writeFile(kept, text);
     }
-    if (seen.role == Role::tester)
-        for (const auto& t : item.gate.tests) seen.testSources.push_back(slurp(ws.root / t));
-    else seen.importedNames = importedLines(ws.root, item.gate.tests);
+    describeSources(seen, ws.root, item.gate.tests);
     done();
 }
 
 }  // namespace
+
+GateObservation observationOf(const WorkItem& item, int attempt, const std::filesystem::path& attemptDir)
+{
+    GateObservation seen;
+    seen.item = item.id;
+    seen.attempt = attempt;
+    seen.role = item.gate.mustFailOnStub ? Role::tester : item.persona == "integrator" ? Role::coordinator : Role::developer;
+    seen.minTests = item.gate.minTests;
+    if (item.persona == "developer")
+        if (const std::string sections = unacceptedSections(slurp(attemptDir / "fork.json")); !sections.empty()) seen.unacceptedSections = {sections};
+    return seen;
+}
+
+void describeSources(GateObservation& seen, const std::filesystem::path& ws, const std::vector<std::string>& tests)
+{
+    if (seen.role != Role::tester) {
+        seen.importedNames = importedLines(ws, tests);
+        return;
+    }
+    for (const auto& t : tests) seen.testSources.push_back(slurp(ws / t));
+}
+
+Observed observeWorkspace(const IRunner& runner, const RunRequest& request, const std::vector<std::string>& files)
+{
+    Observed seen;
+    RunRequest run = request;
+    const auto precheckBegan = std::chrono::steady_clock::now();
+    if (!files.empty()) {
+        run.deadline = request.deadline.share(kPrecheckShare, std::chrono::seconds(5));
+        seen.precheck = runner.precheck(run, files, false);
+    }
+    seen.precheckMs = sinceMs(precheckBegan);
+    if (!seen.precheck.empty()) return seen;
+    std::error_code ec;
+    for (const auto& t : request.tests)
+        if (!fs::exists(run.ws.root / t, ec)) seen.missing.push_back(finding(FailureClass::formatError, "gate test file '" + t + "' does not exist in the workspace", t));
+    if (!seen.missing.empty()) return seen;
+    if (run.onPhase) run.onPhase("test");
+    const auto runBegan = std::chrono::steady_clock::now();
+    run.deadline = request.deadline.share(1.0, std::chrono::seconds(1));
+    run.perTest = perTestLimit(run.deadline);
+    const Execution execution = runner.execute(run);
+    RunReport report = reportOf(execution, run.ws.root);
+    if (!execution.buildLog.empty() && report.buildErrors.empty() && !report.timedOut && !report.infra)
+        report.buildErrors = {finding(FailureClass::compileError, execution.buildLog.substr(0, 600))};
+    seen.run = std::move(report);
+    seen.runMs = sinceMs(runBegan);
+    return seen;
+}
 
 GateOutcome runGate(const GateRequest& req)
 {

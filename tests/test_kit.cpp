@@ -329,7 +329,8 @@ int main()
     refused(minimal(R"J(,"judge":{"countSubtests":true,"countSubtests":false})J"), "given twice");
     refused(minimal(R"J(,"targets":"browser")J"), "the field 'targets'");
     refused(minimal(R"J(,"divideBySections":"yes")J"), "divideBySections");
-    refused(minimal(R"J(,"judge":{"testerRule":"one-fails"})J"), "unknown tester rule");
+    refused(minimal(R"J(,"judge":{"testerRule":"none-fails"})J"), "unknown tester rule");
+    for (const auto rule : kTesterRules) CHECK(parseKit(minimal(",\"judge\":{\"testerRule\":\"" + std::string{rule} + "\"}"), {}).has_value());
     refused(minimal(R"J(,"planRules":"make-it-up")J"), "unknown plan rules");
     refused(minimal(R"J(,"judge":{"nearPassMaxFailPercent":101})J"), "outside");
     refused(minimal(R"J(,"judge":{"defaultMinTests":-1})J"), "outside");

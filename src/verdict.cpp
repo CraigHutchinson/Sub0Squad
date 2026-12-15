@@ -205,8 +205,8 @@ void refuseLoad(Verdict& v, const GateObservation& seen, const RunReport& run)
            "make the file load: fix the first error above.");
 }
 
-/// Rows 3 to 13: what a run says about the code.
-void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
+/// Rows 3 to 13: what a run says about the code. `warning` is what a passing verdict says besides its pass line.
+void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules, std::string& warning)
 {
     const RunReport& run = *seen.run;
     std::vector<Diagnostic> failures;
@@ -251,9 +251,14 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
             unexplained.push_back(t->name);
             vacuous.push_back(t);
         }
+        const bool oneFails = rules.testerRule == "one-fails";
+        if (oneFails && failed > 0) {
+            if (!passing.empty()) warning = std::format("WARNING: these pass against the stub, so they would pass with nothing implemented: {}\n", listed(passing));
+            return;
+        }
         const bool share = failed * 100 >= total * kStubFailPercent;
         const bool excused = justified && unexplained.empty() && !passing.empty() && failed * 2 >= total;
-        if (share || excused) return;
+        if (!oneFails && (share || excused)) return;
         const std::string headline = std::format("only {} of {} tests fail against the stub: they do not exercise the contract", failed, total);
         std::string body = passing.empty() ? std::string{} : std::format("These pass against the stub, so they would pass with nothing implemented: {}\n", listed(passing));
         if (justified)
@@ -330,7 +335,9 @@ std::vector<std::string> failingTestNames(const RunReport& report)
 std::string describeRules(const JudgeRules& rules)
 {
     const std::string count = rules.countSubtests ? "subtests count one each" : "only top-level tests count";
-    const std::string stub = rules.testerRule == "justified"
+    const std::string stub = rules.testerRule == "one-fails"
+        ? std::string{"at least one must FAIL against the stubs (a test that passes against a stub checks nothing: it is accepted, and named as a warning)"}
+        : rules.testerRule == "justified"
         ? std::format("at least {} % must FAIL against the stubs, or at least half when every test that passes against them says why in a "
                       "`passes on stub: <reason>` comment on the line above it", kStubFailPercent)
         : std::format("at least {} % must FAIL against the stubs (a test that passes against a stub checks nothing)", kStubFailPercent);
@@ -357,7 +364,7 @@ Verdict judge(const GateObservation& seen, const JudgeRules& rules)
         refuseInfra(v, std::move(d));
         return v;
     };
-    if (rules.testerRule != "share-70" && rules.testerRule != "justified") return fault(std::format("unknown tester rule '{}'", rules.testerRule));
+    if (std::ranges::find(kTesterRules, rules.testerRule) == kTesterRules.end()) return fault(std::format("unknown tester rule '{}'", rules.testerRule));
 
     if (!seen.scope.empty()) {   // row 1
         std::string body;
@@ -383,14 +390,15 @@ Verdict judge(const GateObservation& seen, const JudgeRules& rules)
                 return v;
             }
 
+    std::string warning;
     if (!seen.precheck.empty()) refuseCompile(v, seen, seen.precheck, "does not compile");
-    else if (seen.run) judgeRun(v, seen, rules);
+    else if (seen.run) judgeRun(v, seen, rules, warning);
     else return fault("the gate observed no test run");
 
     if (v.forWorker.empty()) {   // nothing refused it
         v.outcome = Outcome::pass;
         v.findings.clear();
-        v.forWorker = std::format("GATE PASS: {} attempt {} ({} tests, {} failing against stubs where expected)\n", seen.item, seen.attempt, v.tests, v.failed);
+        v.forWorker = std::format("GATE PASS: {} attempt {} ({} tests, {} failing against stubs where expected)\n{}", seen.item, seen.attempt, v.tests, v.failed, warning);
         return v;
     }
 

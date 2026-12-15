@@ -105,9 +105,16 @@ void checkRealBrowser()
     fs::remove_all(d);
 }
 
-/// SUB0SQUAD_TESTER_GATE for the gate processes this test starts.
-void setSwitch(const char* value)
+/// The tester rule of the gates this test runs next: the project harness's switch, SUB0SQUAD_TESTER_GATE ("" or "justified"), or in a kit core run the
+/// rule of the Python kit in the workflow's snapshot, which is where a kit core gate reads it.
+void setSwitch(const std::filesystem::path& workflow, const char* value)
 {
+    if (kitCoreRun()) {
+        sub0squad::KitManifest kit = *sub0squad::builtinKits().find("py/app@1");
+        kit.judge.testerRule = *value ? value : "share-70";
+        CHECK(sub0squad::writeKitDir(kit, workflow / "kits" / "py" / "app@1").has_value());
+        return;
+    }
 #ifdef _WIN32
     _putenv_s("SUB0SQUAD_TESTER_GATE", value);
 #else
@@ -226,11 +233,11 @@ int main()
                          (i <= 5 ? "self.assertTrue(True)" : "self.assertEqual(evaluate('1+1'), 2)") + "\n\n";
             put(vacuous, mixed);
             CHECK(gate(p, d, "test-engine", 9) != 0);   // the switch is off
-            setSwitch("justified");
+            setSwitch(d, "justified");
             CHECK_EQ(gate(p, d, "test-engine", 9), 0);
             put(vacuous, file);                          // eight pass and none says why
             CHECK(gate(p, d, "test-engine", 9) != 0);
-            setSwitch("");
+            setSwitch(d, "");
             CHECK_EQ(gate(p, d, "test-engine", 1), 0);   // put the reference tests back as the accepted ones
         }
         CHECK_EQ(agent(d, "test-app", 1), 0);

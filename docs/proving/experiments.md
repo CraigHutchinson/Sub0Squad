@@ -46,3 +46,34 @@ Method, tools, failure taxonomy, and the experiment queue. Historical Nov 2026 r
 8. **E8 (aggregate decode curve):** throughput vs concurrency slots.
 9. **E9 (spec-check first turn):** unbuilt; thin card + forced spec check before coding.
 10. **E10 (20-seed clean-slate campaign):** unbuilt; headline project proof.
+
+## 6. Tester rule and gate speed by replay (2026-12-15)
+
+`sub0squad kit replay <run>... --observe` over the recorded runs on the Linux development host, no model called. Web: browser-OS runs 8 and 9.
+Older: `run-v5` to `run-v12`, `run-ornith1`, `campaign`, `e2e` (mostly C++ and Python). Attempts that failed before a gate are not counted.
+
+| Rule | Web suites accepted / refused | Older suites accepted / refused | Refused, though a developer was later accepted against it unrevised | Wholly passing on the stub, refused |
+|---|---|---|---|---|
+| `share-70` | 11 / 11 | 73 / 33 | 0 | 5 of 5 |
+| `justified` | 11 / 11 | 73 / 33 | 0 | 5 of 5 |
+| `one-fails` | 12 / 10 | 76 / 30 | 0 | 5 of 5 |
+
+- **Choice: `share-70`** ([decision 16](../core/decisions.md#active-adrs)): all three tie on both counts and a tie goes to the stricter rule.
+- **What this cannot show:** no developer ever ran against a refused suite, so the second count is zero by construction wherever the run used
+  `share-70` or `justified`. It does not say the refused suites were bad. `justified` equalled `share-70`: no recorded suite was saved by its comments.
+  The 2026-12-03 run's records are not on this host, so its three refused suites were not read.
+- **One-fails only:** run 8 `test-ai-assistant` attempt 2 (1 of 6 failing) and three older suites (1 of 4, 16 of 24, 18 of 27).
+- Developer verdicts: run 8 15 of 15 as recorded. Older 92 of 101; the others are recorded runs judged by a gate since changed.
+
+Gate wall time (milliseconds) before and after the step 8 speed work, same host, same kept workspaces, verdicts unchanged:
+
+| Corpus | Role | Gates | Median before / after | Worst before / after |
+|---|---|---|---|---|
+| Web (runs 8, 9) | developer | 15 | 5761 / 5011 | 9846 / 8859 |
+| Web (runs 8, 9) | tester | 22 | 3289 / 1329 | 31241 / 8720 |
+| Older | developer | 97 | 386 / 341 | 1707 / 1637 |
+| Older | tester | 106 | 1219 / 834 | 1503 / 1449 |
+
+Against F1 ([kit core](../architecture/kit-core.md)): tester median (3 s) and worst case (15 s) met; **web developer median (4 s) not met, 5.0 s**.
+What is left is the suites' own time: tests run one after another in a file, hold keys and watch motion for fixed spans, and a failing
+developer attempt waits out each limit the test asked for (5 s in one suite).
