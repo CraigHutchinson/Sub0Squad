@@ -318,7 +318,7 @@ def workflow(args, plan, trial, engine):
     plan_file = trial / "plan.json"
     save(plan_file, plan)
     env = dict(os.environ, SUB0SQUAD_HOME=str(home))
-    for knob in ("SUB0SQUAD_CUTOFF", "SUB0SQUAD_ISSUE_LAYER", "SUB0SQUAD_ISSUE_INLINE"):
+    for knob in ("SUB0SQUAD_ISSUE_LAYER", "SUB0SQUAD_ISSUE_INLINE"):
         env.pop(knob, None)
 
     def cli(*argv):
