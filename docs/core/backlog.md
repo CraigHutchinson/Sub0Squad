@@ -21,24 +21,16 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Prompt experiment: the plan-3 `minTests` disagreement.** The planner, architect decompose and triage prompts carry three copies of the plan-4 schema that say `minTests` 5, 3 and 6. Merging them changes bytes, so it is a paired prompt experiment ([experiments.md](../proving/experiments.md)), not part of the move.
 
 **Queue after step 9, in order (owner, 2026-12-15):**
-1. **Retire legacy, fallback and redundant behaviour.** Audit and remove what a test can prove unneeded: old formats and readers, "use the old one if the
-   new is missing" branches, duplicated helpers, flags with one value left, test scaffolding for retired behaviour. Method: list each candidate and what it
-   protects; add the test that would fail if a real use broke (the proof comes first); delete code and dead tests in separate commits; keep a candidate
-   only with a stated reason. Include the harness healing processes (`mends.cpp`, `failure_class.cpp`, `attempt_failure.cpp`, `engine_health.cpp`, the fork
-   mend path, `test_heal`), which were built for earlier tooling and prototypes: for each piece decide replaced (by gate failure classes, the moves ladder,
-   resume), rehomed (as registry data with its own tests) or still unique (with a test that says why). Then check each survivor's place: its layer (for
-   example the pure mend rules in the domain layer, only their fork application in agents), its level in the concepts model (job, workflow or
-   installation), and move the source, data, docs and tests together in their own commits.
-2. **Opus review of the concept model** below, with `discipline` as the settled name for the domain way of authoring or reviewing a node type (the review
+1. **Opus review of the concept model** below, with `discipline` as the settled name for the domain way of authoring or reviewing a node type (the review
    checks for clashes, it does not reopen the choice). It writes a review document and changes no code.
-3. **Concepts document and the node-types increment.** `docs/architecture/concepts.md`: the top-down tree (installation, project, workflow, node, pass, job)
+2. **Concepts document and the node-types increment.** `docs/architecture/concepts.md`: the top-down tree (installation, project, workflow, node, pass, job)
    and three axes: **kit** (what: artefact kinds, node types, instruments, its own processes), **process** (how: stages and moves, domain-free),
    **executor with a discipline** (who). Node types are kit data (`author: <discipline>`, `review: <discipline>`), tests are a node type, review is a
    role in every node's loop and becomes a node with a subject when large; kits ship their own processes and triage picks the kit's default. Use the
    project word for the long-lived owner-level thing and `product` for the built output (`<workflow>/product/`). Renames: `stanceText` to `disciplineText`,
    `registry/prompts/stance/` to `registry/prompts/disciplines/`. The term table (node and item, job and run, stage, step and move, role and work kind,
    runner and executor and engine) is settled against this tree first.
-4. **Model smoke tests on the Qwen 35B cloud endpoint** (owner, 2026-12-15; hosted-bridge permission granted for this session's work only: each later
+3. **Model smoke tests on the Qwen 35B cloud endpoint** (owner, 2026-12-15; hosted-bridge permission granted for this session's work only: each later
    session asks again). Web calculator scale only, one element at a time: the planner writing plan-4 and the architect revising a contract; the test-intent
    rule on model-written tests (unmeasured with real models); retry after a gate failure and the moves ladder; reviewer critique (real gaps found, budget
    kept); visual inspection (screenshot and reading it); budget and termination records. One record per element in `docs/proving/`, real-model failures
@@ -51,7 +43,16 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
    recipe in `docs/proving/` so later runs use the codified workflow: the commands, the checks first (binary, process and kit versions, engine reachable,
    budgets set), what makes a run valid, what to record; refuse a run whose binary or process differs from the recipe (as the shootout's CLI identity
    check does) and mark records without provenance as not comparable.
-5. **The final consistency and structure pass** below.
+4. **The final consistency and structure pass** below.
+
+**Left over from retiring legacy behaviour (done 2026-12-15; [legacy-audit.md](../architecture/legacy-audit.md) has the status of every item).** Held for the owner, Windows or hosted CI:
+- **Owner decision, timeouts and the breaker:** the daemon trips the engine breaker on every provider-category failure, so `engine_timeout` and `protocol_error` cool an engine down (pinned in `test_engine_health`). The deleted `circuitBreaker` column said they should not. Decide which rule is meant; a change is a behaviour change, not a deletion.
+- **`optimize-job`** and `llm-agent --treatment index|planfirst` (no test; a campaign tool): retire both together on the owner's word.
+- **Experiment switches** forwarded by `shim.cpp` (`SUB0SQUAD_FIXSITE` and the rest): each closes when its experiment record does.
+- **Retired-form refusals** (plan-2/3, process-N, `testerRule`, old route keys): drop with the next minor release.
+- **Windows:** the Windows names in `shim.cpp` and the `_putenv_s` branches of the tests; check on the [Windows run](../sessions/windows-verification.md). The e2e heal tests build real C++ and run only in the `full` tier.
+- **Gap, not a retirement:** known-diagnostic hints and edits (`registry/diagnostics.json`) reach only the `fork` executor; `session` and `canvas` never see them.
+- **Leftover wording:** `kit.cpp` "legacy kits" comment (a facet-less user kit, not legacy). The audit's H8 resume proof is at advance level (`test_ladder_failover`: the class comes from the journaled author result with no `failure.json`); a daemon-kill proof in `test_loop_cases` was not added.
 
 **Final task, after the work above (owner, 2026-12-15): a consistency and structure pass over the docs.** One Opus review, then a Sonnet agent
 applies it, with the full tier green after:

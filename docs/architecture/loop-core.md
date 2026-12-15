@@ -972,7 +972,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    engine and `rulesOf(LoopProcess)` for the loop engine, instead of the old engine being handed `fromProcess1(wf.spec.process)`. Parity is therefore
    structural: the `_loop` variants pass byte for byte because the same code builds the jobs. `loop_engine.cpp` holds only what is new: the step walk, the
    delegate block over the plan in plan order, and the critique and decide stages. (2) **The review and the evidence are read from the pass directory**
-   (`review.json`, `scope.json`, `verdict.json`), as `attemptFailureClass` already reads `gate.txt`; the job's result summary is the fallback for a review
+   (`review.json`, `scope.json`, `verdict.json`), as the gate files already are; the job's result summary is the fallback for a review
    whose file is gone. `loop_engine.cpp` is layer 2 and cannot include `sandbox.hpp`, so it builds `items/<node>/attempt-N/` itself. (3) **Acceptance is
    strict only where the process asks for more than a gate** (a reviewer, statements, a reviewer other than the author, or a termination rule), or once a
    contract was revised: a node is then accepted by its latest pass and, where asked, by an `accept` decision at that pass. The six converted processes

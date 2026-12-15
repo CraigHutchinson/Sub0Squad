@@ -13,8 +13,8 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Fresh-build guard (fails on stale/unlinked Ninja builds) | `build_current` |
 | Executors `session`, `canvas`, `fork` (recorded replies + real daemon) | `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors` |
 | Turn control: early abort, continuation, overlap trimming, bounded reads | `test_stream`, `test_agent` |
-| Self-healing: mends table, `add-section`, `silence-unused`, per-workflow mends | `test_mends`, `test_workflow_mends`, `test_heal` |
-| Near-pass keep, class members as sections, thrash control, first-cause attribution | `test_nearpass`, `test_thrash`, `test_mends` |
+| Self-healing: mends table, `add-section`, `silence-unused`, per-workflow mends | `test_mends`, `test_mends_harness`, `test_workflow_mends`, `test_heal` |
+| Near-pass keep, class members as sections, thrash control, first-cause attribution | `test_nearpass`, `test_thrash`, `test_judge` |
 | Planner from bare request: validation, plan checks, repair edits, JSON mends, prose mode | `test_planner` |
 | Clarify stage (`--process clarified`, remembered answers) & `sub0squad wizard` | `test_clarify`, `test_wizard` |
 | Stances, `CONCERN` channel, tester→planner request loop (`decide.requests`, off by default) | `test_stance`, `test_agent`, `test_workflow`, `test_executors` |
