@@ -3,18 +3,16 @@
 // name, typographic quotes), the `silence-unused` code edit, and the contract of a file read from the harness's own stub (which is what decides whether an
 // undefined name is mechanically mendable). The fixtures undefined-reference.txt, unused-but-set.txt and tests-failed.txt are the gate outputs of the real
 // run-v10 (attempts 1, 3 and 6, the workflow path shortened); never-defined.txt is written by hand in GCC's wording.
-// That the ENGINE applies a mend at most twice and then lets the ladder go on is in test_workflow; the whole loop through a daemon is in test_heal.
+// That the ENGINE applies a mend at most twice and then lets the ladder go on is in test_workflow; the whole loop through a daemon is in test_heal; the
+// `mend-apply` job is in test_mends_harness and the fork's failing-test quotes in test_fork_text (they need layers this test does not link).
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/test_report.hpp"
-#include "sub0squad/kit_gate.hpp"
 #include "check.hpp"
-#include "sub0squad/runner.hpp"
 #include "sub0squad/contract.hpp"
-#include "sub0squad/fork.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/outline.hpp"
-#include "sub0squad/sandbox.hpp"
+#include "sub0squad/plan.hpp"
 
 #include <fstream>
 #include <sstream>
@@ -29,7 +27,6 @@ static std::string table(const std::string& mend) { return "{\"schema\":\"mends-
 
 int main()
 {
-    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const fs::path root = SUB0SQUAD_SOURCE_DIR;
     // The table: the file in the registry is the built-in one, byte for byte; it parses; every mend names a fixture that exists and that IT matches.
     CHECK_EQ(slurp(root / "registry" / "mends.json"), builtinMendsJson());
@@ -129,16 +126,6 @@ int main()
     }
     // The contract of a file is what the kit's own stub of it defines, with the header's signature (parameter names, no default arguments).
     {
-        const auto cpp = startingFiles(builtinKit("cpp/app@1"), Plan{});
-        const auto c = contractIn(cpp, "src/calc.cpp");
-        CHECK_EQ(c.size(), static_cast<std::size_t>(1));
-        if (c.size() == 1) CHECK(c[0].name == "evaluate" && c[0].scope == "calc" && c[0].signature == "double evaluate(const std::string& expr, bool degrees)");
-        CHECK(contractIn(cpp, "src/nothing.cpp").empty() && contractIn({}, "src/calc.cpp").empty());
-        const auto py = contractIn(startingFiles(builtinKit("py/app@1"), Plan{}), "calc/engine.py");
-        CHECK(!py.empty());
-        bool evaluate = false;
-        for (const auto& f : py) { evaluate = evaluate || f.name == "evaluate"; CHECK(f.name[0] != '_' && f.signature.rfind("def ", 0) == 0 && f.scope.empty()); }
-        CHECK(evaluate);
         // a stub with a static helper, a main and two contract functions; the header declares one of them with defaults
         const std::string stub = "#include \"x.hpp\"\nnamespace geo {\nstatic int helper(int)\n{\n    return 0;\n}\ndouble area(double, double)\n{\n    return 0;\n}\nint sides(int)\n{\n    return 0;\n}\n}\nint main()\n{\n    return 0;\n}\n";
         const auto g = contractFunctions("src/geo.cpp", stub, {"namespace geo {\n// area of a rectangle\ndouble area(double width, double height = 1.0);\n}\n"});
@@ -235,22 +222,7 @@ int main()
         CHECK(!parseDiagnostics("{\"schema\":\"diagnostics-1\",\"diagnostics\":[{\"name\":\"x\",\"match\":[\"(\"],\"hint\":\"h\"}]}").has_value());
         CHECK(!parseDiagnostics("{\"schema\":\"diagnostics-1\",\"diagnostics\":[{\"name\":\"x\",\"match\":[\"a\"],\"hint\":\"h\",\"command\":\"rm\"}]}").has_value());
     }
-    // Rows 25/26 and 70, from run-v11's real near pass: the failing tests are found by name and quoted as they are written.
     {
-        const std::string gate = slurp(root / "tests/data/mends/near-pass.txt");
-        CHECK(gate.rfind("GATE FAIL: 2 of 22 tests failed", 0) == 0);
-        const std::string tests = "#include \"helpers/check.hpp\"\nstatic double ev(const char* e) { return calc::evaluate(e); }\n\nTEST(basic_addition) { CHECK_NEAR(ev(\"1+2\"), 3, 1e-9); }\n"
-                                  "TEST(basic_power_right_associativity) {\n    CHECK_NEAR(ev(\"2^3^2\"), 512, 1e-9);\n}\n\nTEST(precedence_and_unary_minus)\n{\n    CHECK_NEAR(ev(\"-2^2\"), -4, 1e-9);\n    CHECK_NEAR(ev(\"2+3*4\"), 14, 1e-9);\n}\n";
-        const std::string quoted = failingTestSources(gate, {{"tests/eval.test.cpp", tests}});
-        CHECK(quoted.rfind("The failing tests as they are written:\n--- tests/eval.test.cpp, basic_power_right_associativity\nTEST(basic_power_right_associativity) {\n    CHECK_NEAR(ev(\"2^3^2\"), 512, 1e-9);\n}\n", 0) == 0);
-        CHECK(contains(quoted, "--- tests/eval.test.cpp, precedence_and_unary_minus\nTEST(precedence_and_unary_minus)\n{\n    CHECK_NEAR(ev(\"-2^2\"), -4, 1e-9);\n    CHECK_NEAR(ev(\"2+3*4\"), 14, 1e-9);\n}\n"));
-        CHECK(!contains(quoted, "basic_addition"));                                           // only the tests that fail
-        CHECK(failingTestSources("GATE FAIL: does not compile: src/calc.cpp\n", {{"tests/eval.test.cpp", tests}}).empty());
-        const std::string py = "def test_add():\n    assert ev('1+2') == 3\n\ndef test_power():\n    assert ev('2^3^2') == 512\n    assert ev('2^0') == 1\n\ndef test_last():\n    pass\n";
-        CHECK_EQ(failingTestSources("GATE FAIL: 1 of 3 tests failed\nnot ok 2 - test_power\n", {{"tests/test_calc.py", py}}), std::string("The failing tests as they are written:\n--- tests/test_calc.py, test_power\ndef test_power():\n    assert ev('2^3^2') == 512\n    assert ev('2^0') == 1\n\n"));
-        // a constructor's member-initializer list is the section's to write: the declaration is the skeleton's, the list is kept
-        CHECK_EQ(applySectionSignature("Parser::Parser(const std::string& e, bool d) : expr_(e), pos_{0}, degrees_(d)\n{\n}\n", "Parser::Parser(const std::string& expr, bool degrees)", "", "src/calc.cpp"),
-                 std::string("Parser::Parser(const std::string& expr, bool degrees)\n    : expr_(e), pos_{0}, degrees_(d)\n{\n}\n"));
         // every failed attempt says why (row 72): the record round-trips, quotes and newlines included, and is gone when cleared
         const fs::path dir = makeTempDir("why");
         recordAttemptFailure(dir, "agent", FailureClass::formatError, "no reply was kept: 6 call(s)\nthe last refusal: too many arguments to function 'app::Result app::run(const std::string&)' \"x\"");
@@ -261,27 +233,6 @@ int main()
         CHECK_EQ(attemptFailureJson(dir), std::string("{\"schema\":\"attempt-failure-1\",\"role\":\"gate\",\"kind\":\"exit\",\"reason\":\"failed: killed (python3)\"}"));
         clearAttemptFailure(dir);
         removeTree(dir);
-    }
-    // `mend-apply`, the job the engine starts for `silence-unused`: attempt N is attempt N-1's output with the one edit, everything else kept; a place the
-    // harness cannot mend fails the job (the ladder then decides), and nothing but silence-unused is applied without a model.
-    {
-        const fs::path d = makeTempDir("mend-apply");
-        const fs::path before = d / "items" / "dev" / "attempt-3" / "out";
-        fs::create_directories(before / "src");
-        { std::ofstream(before / "src" / "calc.cpp", std::ios::binary) << "static double parseNumber()\n{\n    bool hasExp = false;\n    return 0;\n}\n"; std::ofstream(before / "src" / "other.cpp", std::ios::binary) << "int other;\n"; }
-        { std::ofstream(d / "items" / "dev" / "attempt-3" / "fork.json") << "{\"failure\":\"compile\"}\n"; }
-        const std::vector<std::string> base = {"--workflow-dir", d.string(), "--item", "dev", "--attempt", "4", "--file", "src/calc.cpp", "--symbol", "hasExp"};
-        const auto with = [&](std::vector<std::string> extra) { auto a = base; a.insert(a.end(), extra.begin(), extra.end()); return a; };
-        CHECK_EQ(runMendApply(with({"--action", "silence-unused", "--line", "3", "--column", "10"})), 0);
-        const fs::path now = d / "items" / "dev" / "attempt-4";
-        CHECK_EQ(slurp(now / "out" / "src" / "calc.cpp"), std::string("static double parseNumber()\n{\n    [[maybe_unused]] bool hasExp = false;\n    return 0;\n}\n"));
-        CHECK_EQ(slurp(now / "out" / "src" / "other.cpp"), std::string("int other;\n"));                       // the rest of the attempt is carried over untouched
-        CHECK(fs::exists(now / "fork.json") && contains(slurp(now / "mend.txt"), "silence-unused: `hasExp` at src/calc.cpp:3"));
-        CHECK_EQ(slurp(before / "src" / "calc.cpp").find("maybe_unused"), std::string::npos);                    // the earlier attempt is evidence: not edited
-        CHECK_EQ(runMendApply(with({"--action", "silence-unused", "--line", "4", "--column", "1"})), 1);        // the name is not on that line
-        CHECK_EQ(runMendApply(with({"--action", "add-section", "--line", "3", "--column", "10"})), 64);         // needs a model: not this command's
-        CHECK_EQ(runMendApply({"--workflow-dir", d.string(), "--item", "dev", "--attempt", "4", "--action", "silence-unused", "--file", "../../etc/passwd", "--symbol", "x", "--line", "1"}), 64);
-        removeTree(d);
     }
     {   // A CHECK_EQ of multi-line text is laid out line by line with the first difference, not clipped inside one escaped line (tier 0 write-file).
         const std::string t = allFailuresText(parseTap("not ok 1 - screen_frame\n  ---\n  error: CHECK_EQ failed: out is +--+\\n| = 4 |\\n+--+\\n but expected is +--+\\n| = 4  |\\n+--+\\n\n  ...\n# tests 1\n# pass 0\n# fail 1\n"));

@@ -34,4 +34,3 @@ Below layer 0 sits **[Sub0Platform](https://github.com/CraigHutchinson/Sub0Platf
 
 - `fork.cpp` (1,270 lines) and `workflow.cpp` (628 lines) combine multiple concerns.
 - L5 (`sub0squad_orchestration`) has no direct unit test (exercised only via binary/e2e tests).
-- `test_mends` links L4 (`agents`) instead of L2 (`domain`) because it exercises fork mend application.

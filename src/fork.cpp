@@ -1178,29 +1178,6 @@ ForkResult runCanvasFork(const ForkOptions& o)
     }
 }
 
-int runMendApply(const std::vector<std::string>& args)
-{
-    const fs::path dir = arg(args, "workflow-dir");
-    const std::string itemId = arg(args, "item"), action = arg(args, "action"), file = arg(args, "file"), symbol = arg(args, "symbol");
-    const int attempt = std::atoi(arg(args, "attempt", "0").c_str()), line = std::atoi(arg(args, "line", "0").c_str()), column = std::atoi(arg(args, "column", "0").c_str());
-    if (dir.empty() || itemId.empty() || attempt < 2 || file.empty() || std::filesystem::path{file}.has_root_path() || file.find("..") != std::string::npos) { std::fprintf(stderr, "mend-apply: --workflow-dir D --item I --attempt N (2 or more) --action A --file F --line L --column C --symbol S\n"); return 64; }
-    if (action != "silence-unused") { std::fprintf(stderr, "mend-apply: '%s' is not an action the harness applies without a model (silence-unused is)\n", action.c_str()); return 64; }
-    const fs::path itemDir = dir / "items" / itemId, before = itemDir / ("attempt-" + std::to_string(attempt - 1)), now = itemDir / ("attempt-" + std::to_string(attempt));
-    const std::string text = slurp(before / "out" / file);
-    if (text.empty()) { std::fprintf(stderr, "mend-apply: attempt %d left no %s\n", attempt - 1, file.c_str()); return 1; }
-    const auto mended = silenceUnused(text, file, line, column, symbol);
-    if (!mended) { std::fprintf(stderr, "mend-apply: `%s` is not declared at %s:%d in a way the harness can mark unused\n", symbol.c_str(), file.c_str(), line); return 1; }
-    std::error_code ec;
-    fs::remove_all(now / "out", ec);
-    fs::create_directories(now / "out", ec);
-    fs::copy(before / "out", now / "out", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);   // everything the attempt before wrote is kept
-    if (ec || !writeFile(now / "out" / file, *mended)) { std::fprintf(stderr, "mend-apply: cannot write attempt %d\n", attempt); return 1; }
-    if (fs::exists(before / "fork.json")) fs::copy_file(before / "fork.json", now / "fork.json", fs::copy_options::overwrite_existing, ec);   // a later fork attempt resumes from here as from the attempt before
-    (void)writeFile(now / "mend.txt", "silence-unused: `" + symbol + "` at " + file + ":" + std::to_string(line) + " marked [[maybe_unused]] by the harness; nothing else was changed\n");
-    std::printf("mend silence-unused: `%s` at %s:%d marked [[maybe_unused]]\n", symbol.c_str(), file.c_str(), line);
-    return 0;
-}
-
 int runLlmFork(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);

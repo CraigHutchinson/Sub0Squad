@@ -68,7 +68,7 @@ Tests carry one tier (`smoke`/`full`) and one area label in `cmake/TestTiers.cma
 | `kernel` | `test_job_spec`, `test_journal` | `job_store`, `shim`, `idle`, `host_guard`, `archive`, `adapter`, `m0_graph_growth` (POSIX) |
 | `workflow` | `test_coverage`, `test_policy`, `test_workflow`, `test_plan` | `workflow_stages`, `workflow_mends`, `process`, `predicate`, `stance`, `clarify`, `design` |
 | `harness` | `test_diagnostics` | `platforms`, `project` |
-| `agents` | `test_agent`, `test_mends` | `canvas_agent`, `fork`, `planner`, `ladder`, `blocks`, `stream`, `agent_sandbox`, `agent_multi_sandbox` |
+| `agents` | `test_agent`, `test_mends`, `test_mends_harness`, `test_fork_text` | `canvas_agent`, `fork`, `planner`, `ladder`, `blocks`, `stream`, `agent_sandbox`, `agent_multi_sandbox` |
 | `portal` | `test_portal`, `test_portal_page` (node) | `wizard` |
 | `e2e` | `test_e2e` | `readme`, `scenarios`, `executors`, `single_file`, `heal`, `nearpass`, `thrash` |
 
