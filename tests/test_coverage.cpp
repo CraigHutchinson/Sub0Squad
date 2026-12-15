@@ -110,6 +110,37 @@ int main()
         CHECK_EQ(full.reached, 3);
         CHECK(full.unaccounted.empty());
     }
+    {   // The live layout alone (L1 proof): call records and store transcripts, no reply file, no `store/events.ndjson`.
+        const fs::path wf = root / "workflows/w-5";
+        put(wf / "planner/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":1}\n");
+        put(wf / "items/q/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
+        const auto putTranscript = [&](const std::string& segment, const std::string& key) {
+            sub0squad::RunStoreWriter w(sub0squad::RunStoreWriter::segmentPath(wf / "store", segment), "w-5", segment);
+            sub0canvas::ItemInput in;
+            in.item = {"control", 0, "transcript", segment, "ok", {}, key};
+            CHECK(w.putItem("control", "squad-agent", in).has_value());
+        };
+        putTranscript("planner", "call/planner/a1/t1");
+        putTranscript("item-q-a1", "call/q/a1/t0");
+        putTranscript("item-q-a1", "call/q/a1/t1");
+        const auto live = sub0squad::coverageOf(wf);
+        CHECK_EQ(live.calls, 3);
+        CHECK_EQ(live.reached, 3);
+        CHECK(live.unaccounted.empty());
+        // a store transcript in a bucket with no call record (an architect or designer call) is a reached call
+        putTranscript("architect", "call/architect/a1/t0");
+        const auto stored = sub0squad::coverageOf(wf);
+        CHECK_EQ(stored.calls, 4);
+        CHECK_EQ(stored.reached, 4);
+        CHECK(stored.unaccounted.empty());
+        // a call record with no transcript is unaccounted, by the record's own line
+        put(wf / "items/r/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n");
+        const auto lost = sub0squad::coverageOf(wf);
+        CHECK_EQ(lost.calls, 5);
+        CHECK_EQ(lost.reached, 4);
+        CHECK_EQ(lost.unaccounted.size(), 1u);
+        CHECK(sub0squad::coverageText(lost).find("items/r/attempt-1/calls.ndjson:1") != std::string::npos);
+    }
     CHECK_EQ(sub0squad::coverageOf(root / "missing").calls, 0);
     fs::remove_all(root);
     return finish();
