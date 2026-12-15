@@ -1,0 +1,178 @@
+agent_card| are named as follows (the file itself is not sh
+agent_card|\nWorked examples (facts the contract commits to
+architect|(The worked examples stay on the card whatever y
+architect|(mock planner) do what the card says and test on
+architect|The new card does not keep these acceptance line
+architect|\"answer\" is missing: tell the tester what was 
+architect|\nKeep every acceptance line the work still has 
+briefing| to fix in this one, the most valuable first. Fi
+briefing|- Give guidance in your own words: it becomes th
+briefing|\n## What the worker last saw and answered (tail
+canvas_agent| characters with no edit begun: the reasoning is
+canvas_agent| characters): carried into the next turn, which 
+canvas_agent| includes lines outside the numbered canvas view
+canvas_agent| inside a block that is never closed. Finish it 
+canvas_agent| tested revisions in a row have not reduced the 
+canvas_agent| token limit and the item's tests do not pass: i
+canvas_agent|' was divided (keep what is right, fix the rest)
+canvas_agent|(its first part, then the remaining functions as
+canvas_agent|) and was stopped where the loop began. What cam
+canvas_agent|): change them with edits, or write one whole wh
+canvas_agent|): no revision of the worker's was tested, so th
+canvas_agent|): rolled back to where it began and carried int
+canvas_agent|, so the approach itself may be wrong (its struc
+canvas_agent|, so the files below are back at the better revi
+canvas_agent|, which exists and is not a stub. Improve it wit
+canvas_agent|3. For a local edit use LINES with the visible s
+canvas_agent|; nothing was thrown away), but the files do not
+canvas_agent|=== EDIT: src/counter.cpp LINES 7-8 ===\n    cou
+canvas_agent|Before you answer, think about the problem, not 
+canvas_agent|Before you answer, think in three short steps an
+canvas_agent|Committed. Still to write (whole, with === FILE:
+canvas_agent|Cover all affected lines and write only their re
+canvas_agent|FOLDED to `... B5 ...`, meaning the body is hidd
+canvas_agent|FOLDED to `...(B5@5lines)...`, meaning five sour
+canvas_agent|For numbered replacements, use an EDIT header en
+canvas_agent|If calls can cycle, verify that each cycle consu
+canvas_agent|Keep the numbered margin out of the body. Every 
+canvas_agent|No file exists yet. Write every file whole: === 
+canvas_agent|Preserve indentation and any unchanged lines wit
+canvas_agent|Preserve the completed prefix. Finish the open s
+canvas_agent|Reply with the transaction that fixes EVERYTHING
+canvas_agent|Review all of these errors together before you e
+canvas_agent|Suppose line 7 should add two and line 8 should 
+canvas_agent|The line numbers are those of the files shown be
+canvas_agent|The lines you read earlier in this attempt, as t
+canvas_agent|The read allowance is used up. Work from the sou
+canvas_agent|The view shows\n  7|     count += 1;\n  8|     r
+canvas_agent|This turn, reply with your plan only between ===
+canvas_agent|To see a hidden body, reply `READ B5` on its own
+canvas_agent|Use more detail when the next edit needs it. Not
+canvas_agent|Use normal formatting and short comments for non
+canvas_agent|You have used your reads: your next reply MUST b
+canvas_agent|Your reads are used up, so this read was not ans
+canvas_agent|Your reply held no transaction. Reply with one t
+canvas_agent|Your reply was cut off at the token limit before
+canvas_agent|Your transaction crashed the test program before
+canvas_agent|[your reply so far is kept; it was cut off at th
+canvas_agent|\nApply the plan using the source already shown.
+canvas_agent|\nCarry it out now: reply with the transaction i
+canvas_agent|\nFollow the single failing input through the cu
+canvas_agent|\nOn a plan turn, follow the plan-only instructi
+canvas_agent|\nThe current tested revision still has this fai
+canvas_agent|\nThe files are as shown below. Reply with a cor
+canvas_agent|\nThe implementation passes every other test. Pr
+canvas_agent|\nThe line numbers are those of the files shown 
+canvas_agent|\nThe plan ran out of room. Use the current evid
+canvas_agent|\nThink about the root cause, the next useful ed
+canvas_agent|\nThis is the second loop in a row, so the reply
+canvas_agent|\nWalk the failing input through the proposed co
+canvas_agent|\nYour reasoning from the last turn is kept: it 
+canvas_agent|\nYour reply so far is above, rolled back to whe
+canvas_agent|\n[end of reasoning]\nDo not reason over it agai
+canvas_agent|\n[end of reasoning]\nDo not start the reasoning
+canvas_agent|^      \.\.\. \(([0-9]+) lines folded: ([0-9]+)-
+canvas_agent|a few functions wrong, edit just them; the appro
+canvas_agent|a few lines wrong, SEARCH/REPLACE; a function wr
+canvas_agent|a few visible lines wrong, LINES; a function wro
+canvas_agent|acting on it, one line each with its main risk; 
+canvas_agent|and preserve every check the contract requires. 
+canvas_agent|and the affected callers. Check that the propose
+canvas_agent|bounded plan cut off; continuing to the edit wit
+canvas_agent|canvas turn %d: %ld prompt tokens, %ld completio
+canvas_agent|canvas turn %d: the same compile error three tim
+canvas_agent|canvas turn %d: the same refusal three times run
+canvas_agent|committed (revision log in canvas.json); self-ch
+canvas_agent|done after %d call(s): canvas, %d commit(s), %d 
+canvas_agent|functions or lines change, in what order, and wh
+canvas_agent|now replace a file whole: FILE, the complete new
+canvas_agent|only what is still missing, nothing already writ
+canvas_agent|read request refused: the reads are used up (a t
+canvas_agent|reply cut off at the token limit: the item is to
+canvas_agent|rewrite scope closed after the implementation re
+canvas_agent|size verdict: split (the reply was cut off at th
+canvas_agent|stopped: the same compile error three times runn
+canvas_agent|the starting files were checked before the first
+canvas_agent|the starting implementation fails at least three
+canvas_agent|the transaction changes nothing: the files are e
+canvas_agent|them open from now on while it has room. Do not 
+canvas_agent|when it is new), SEARCH/REPLACE for a few lines;
+canvas_agent|where the compiler noticed it, which is not alwa
+designer|
+First sort the request's clauses. A clause that
+designer|
+Name the shared core first: a section `## app.c
+designer| restates its parent: its Provides and Observabl
+designer|, which is no module: name an id written here, o
+designer|: directive-cited: its reason not to divide only
+designer|\nCheck: every clause of the request is met in t
+designer|\nDecided for the whole deliverable; never a rea
+designer|` needs one kind: delivery, stack, target or lic
+designer|` quotes no clause of the request: quote the req
+designer|there is no `## app.core` section with a Provide
+llm_agent| token limit and the item's tests do not pass: i
+llm_agent|' was divided is below (it may be incomplete or 
+llm_agent|You have used your reads: your next reply MUST b
+llm_agent|Your previous attempt produced nothing usable. R
+llm_agent|Your reply was cut off at the token limit before
+llm_agent|Your reply was cut off at the token limit, so th
+llm_agent|[your previous reply is not repeated: the files 
+llm_agent|[your previous reply was cut off at the token li
+llm_agent|\nBefore writing any code, reply with a short pl
+llm_agent|\nContinue the open block and finish it with the
+llm_agent|done after %d turn(s): %sself-check %s, finish=%
+llm_agent|llm-agent: --executor must be session or canvas 
+llm_agent|reply cut off at the token limit: the item is to
+llm_agent|size verdict: split (estimate %ld tokens for %ld
+llm_agent|size verdict: split (the reply was cut off at th
+llm_agent|stagnated: the repair turn returned identical fi
+llm_agent|turn %d returned files identical to the previous
+llm_agent|turn %d, engine %s: %ld prompt tokens (system %l
+overseer|. Do not read files or call the code under test 
+overseer|Most of the tests pass against the stub, so they
+overseer|Reply with the complete content of every file yo
+overseer|The reply did not contain the required files in 
+overseer|The same tests failed with the same messages acr
+overseer|Too many of your tests pass against the stub, so
+overseer|You wrote a file outside the files you were give
+overseer|\"). No worker can fix this: start or repair it,
+planner| free reads): this reply only reads, so it used 
+planner|. Check the JSON: every string on ONE line with 
+planner|. Raise it by splitting the work into more INDEP
+planner|: read exceeds the remaining room. Use a narrowe
+planner|No kit with that exact ID. Read kit-catalogue to
+planner|Use task=, theme=, target=, runner=, query= or p
+planner|\nFix exactly these problems with the SMALLEST e
+planner|\nThe catalogue read allowance is spent. Return 
+planner|\nThe module design is settled. Write a tester i
+planner|\nThe owner's answers to the planning questions 
+planner|\nThe planning lead has decided the split, the c
+planner|\nThe planning lead inspected these kits in the 
+planner|\nThe read allowance is spent. Return the plan o
+planner|\n\nAn earlier reply was refused for these reaso
+planner|\n\nYou wrote the plan below (as files; `N| ` is
+planner|llm-planner: %d s of the wall budget left, too l
+planner|llm-planner: catalogue read allowance spent duri
+planner|llm-planner: turn %d: answered %zu read request(
+planner|llm-planner: turn %d: the JSON was mended (quote
+planner|llm-planner: turn %d: valid, but %.2fx is below 
+planner|planned with the BAR NOT MET: best expected spee
+planner|the plan is refused: 'given' is for the owner's 
+planner|the plan is valid but too serial: its expected s
+planner|the reply holds no JSON object: reply with ONE p
+planner|the reply was cut off at the token limit: reply 
+reviewer|' is not one of gap, depth, more, constraint, wr
+reviewer|Answer one SCOPE line per statement above: does 
+reviewer|a FINDING line has eight parts: `FINDING | quest
+reviewer|a STATEMENT line is `STATEMENT | a1 | met | evid
+reviewer|an accept verdict cannot have a finding proposed
+reviewer|llm-reviewer: --workflow-dir, --item, --attempt 
+stance| recorded with this attempt; no one can answer d
+stance|the required form. Where you questioned an expec
+triage|') covers this task: no architect, no project ma
+triage|a calculator with no web wording: header-only C+
+triage|blueprint is a single item: splitting would cost
+triage|mentions Python: the kit py/app@1 (standard libr
+triage|mentions a native or command-line program: the k
+triage|mentions a web page or browser: the kit web/app@
+triage|no blueprint: an architect must write the plan; 
