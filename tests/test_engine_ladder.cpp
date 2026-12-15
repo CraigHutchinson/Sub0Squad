@@ -37,12 +37,14 @@ int main()
     CHECK(!auth.permits("gemini-pro", true, "synthetic", 0));   // engine not allowlisted
     CHECK(!auth.permits("codex-mid", true, "synthetic", 2));    // budget exhausted
 
-    // defaultLocal synthesis + JSON round-trip.
-    const LadderSpec def = LadderSpec::defaultLocal("basalt-35b", 3);
-    const auto defRound = LadderSpec::fromJson(def.toJson());
-    CHECK(defRound.has_value());
-    if (defRound) {
-        const auto* rungs = defRound->rungsFor("default");
+    // A one-rung local ladder (what a single-engine run needs): parse, check the rung, and round-trip through JSON.
+    const auto single = LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"default":[{"level":0,"name":"local-default","requiresOffMachine":false,
+        "candidates":["basalt-35b"],"selection":"ordered","maxTaskAttempts":3}]}})");
+    CHECK(single.has_value());
+    if (single) {
+        const auto defRound = LadderSpec::fromJson(single->toJson());
+        CHECK(defRound.has_value());
+        const auto* rungs = defRound ? defRound->rungsFor("default") : nullptr;
         CHECK(rungs != nullptr && rungs->size() == 1);
         if (rungs && !rungs->empty()) {
             CHECK_EQ((*rungs)[0].level, 0);
