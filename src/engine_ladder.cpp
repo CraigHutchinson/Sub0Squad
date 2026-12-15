@@ -243,18 +243,4 @@ std::expected<LadderSpec, std::string> LadderSpec::fromJson(std::string_view tex
     return spec;
 }
 
-LadderSpec LadderSpec::defaultLocal(std::string engineName, int maxLocalAttempts)
-{
-    LadderSpec spec;
-    LadderRung rung;
-    rung.level = 0;
-    rung.name = "local-default";
-    rung.requiresOffMachine = false;
-    rung.candidates = {std::move(engineName)};
-    rung.selection = "ordered";
-    rung.maxTaskAttempts = std::max(1, maxLocalAttempts);
-    spec.roles["default"] = {std::move(rung)};
-    return spec;
-}
-
 }  // namespace sub0squad

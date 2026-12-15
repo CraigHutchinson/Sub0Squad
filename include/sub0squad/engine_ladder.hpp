@@ -79,9 +79,6 @@ struct LadderSpec
 
     /// Parses and validates a `ladder-1` JSON payload.
     [[nodiscard]] static std::expected<LadderSpec, std::string> fromJson(std::string_view text);
-
-    /// Builds a single-rung local default ladder for backwards compatibility with single-engine CLI runs.
-    [[nodiscard]] static LadderSpec defaultLocal(std::string engineName, int maxLocalAttempts = 2);
 };
 
 }  // namespace sub0squad
