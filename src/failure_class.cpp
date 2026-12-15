@@ -11,32 +11,31 @@ struct FailureClassMeta
     FailureClass value;
     std::string_view name;
     FailureCategory category;
-    bool circuitBreaker;
 };
 
 constexpr std::array<FailureClassMeta, 22> kFailureTable{{
-    {FailureClass::quotaExhausted, "quota_exhausted", FailureCategory::provider, true},
-    {FailureClass::rateLimited, "rate_limited", FailureCategory::provider, true},
-    {FailureClass::authRequired, "auth_required", FailureCategory::provider, true},
-    {FailureClass::engineUnavailable, "engine_unavailable", FailureCategory::provider, true},
-    {FailureClass::engineTimeout, "engine_timeout", FailureCategory::provider, false},
-    {FailureClass::protocolError, "protocol_error", FailureCategory::provider, false},
-    {FailureClass::adapterMissing, "adapter_missing", FailureCategory::provider, true},
-    {FailureClass::compileError, "compile_error", FailureCategory::task, false},
-    {FailureClass::testFailure, "test_failure", FailureCategory::task, false},
-    {FailureClass::interfaceGap, "interface_gap", FailureCategory::task, false},
-    {FailureClass::nearPass, "near_pass", FailureCategory::task, false},
-    {FailureClass::stuckNearPass, "stuck_near_pass", FailureCategory::task, false},
-    {FailureClass::sameFailures, "same_failures", FailureCategory::task, false},
-    {FailureClass::oversize, "oversize", FailureCategory::task, false},
-    {FailureClass::formatError, "format_error", FailureCategory::task, false},
-    {FailureClass::scopeViolation, "scope_violation", FailureCategory::task, false},
-    {FailureClass::unacceptedSection, "unaccepted_section", FailureCategory::task, false},
-    {FailureClass::intentMismatch, "intent_mismatch", FailureCategory::task, false},
-    {FailureClass::harnessDefect, "harness_defect", FailureCategory::harness, false},
-    {FailureClass::workspaceCorrupt, "workspace_corrupt", FailureCategory::harness, false},
-    {FailureClass::toolMissing, "tool_missing", FailureCategory::harness, false},
-    {FailureClass::gateLost, "gate_lost", FailureCategory::harness, false},
+    {FailureClass::quotaExhausted, "quota_exhausted", FailureCategory::provider},
+    {FailureClass::rateLimited, "rate_limited", FailureCategory::provider},
+    {FailureClass::authRequired, "auth_required", FailureCategory::provider},
+    {FailureClass::engineUnavailable, "engine_unavailable", FailureCategory::provider},
+    {FailureClass::engineTimeout, "engine_timeout", FailureCategory::provider},
+    {FailureClass::protocolError, "protocol_error", FailureCategory::provider},
+    {FailureClass::adapterMissing, "adapter_missing", FailureCategory::provider},
+    {FailureClass::compileError, "compile_error", FailureCategory::task},
+    {FailureClass::testFailure, "test_failure", FailureCategory::task},
+    {FailureClass::interfaceGap, "interface_gap", FailureCategory::task},
+    {FailureClass::nearPass, "near_pass", FailureCategory::task},
+    {FailureClass::stuckNearPass, "stuck_near_pass", FailureCategory::task},
+    {FailureClass::sameFailures, "same_failures", FailureCategory::task},
+    {FailureClass::oversize, "oversize", FailureCategory::task},
+    {FailureClass::formatError, "format_error", FailureCategory::task},
+    {FailureClass::scopeViolation, "scope_violation", FailureCategory::task},
+    {FailureClass::unacceptedSection, "unaccepted_section", FailureCategory::task},
+    {FailureClass::intentMismatch, "intent_mismatch", FailureCategory::task},
+    {FailureClass::harnessDefect, "harness_defect", FailureCategory::harness},
+    {FailureClass::workspaceCorrupt, "workspace_corrupt", FailureCategory::harness},
+    {FailureClass::toolMissing, "tool_missing", FailureCategory::harness},
+    {FailureClass::gateLost, "gate_lost", FailureCategory::harness},
 }};
 
 struct LegacyFailureMapping
@@ -76,11 +75,6 @@ FailureCategory failureCategory(FailureClass fc) noexcept
 bool burnsTaskAttempt(FailureClass fc) noexcept
 {
     return failureCategory(fc) == FailureCategory::task;
-}
-
-bool triggersCircuitBreaker(FailureClass fc) noexcept
-{
-    return metaFor(fc).circuitBreaker;
 }
 
 std::string_view toString(FailureCategory cat) noexcept

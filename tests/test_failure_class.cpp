@@ -49,32 +49,22 @@ int main()
 
     CHECK(failureCategory(FailureClass::quotaExhausted) == FailureCategory::provider);
     CHECK(!burnsTaskAttempt(FailureClass::quotaExhausted));
-    CHECK(triggersCircuitBreaker(FailureClass::quotaExhausted));
-    CHECK(triggersCircuitBreaker(FailureClass::rateLimited));
-    CHECK(triggersCircuitBreaker(FailureClass::authRequired));
-    CHECK(triggersCircuitBreaker(FailureClass::engineUnavailable));
-    CHECK(triggersCircuitBreaker(FailureClass::adapterMissing));
-    CHECK(!triggersCircuitBreaker(FailureClass::engineTimeout));
-    CHECK(!triggersCircuitBreaker(FailureClass::protocolError));
 
     CHECK(failureCategory(FailureClass::compileError) == FailureCategory::task);
     CHECK(burnsTaskAttempt(FailureClass::compileError));
-    CHECK(!triggersCircuitBreaker(FailureClass::compileError));
 
     CHECK(failureCategory(FailureClass::harnessDefect) == FailureCategory::harness);
     CHECK(!burnsTaskAttempt(FailureClass::harnessDefect));
-    CHECK(!triggersCircuitBreaker(FailureClass::harnessDefect));
 
     // What the kit core adds: the same tests again is the worker's; a missing tool or a lost gate is never charged to it.
     CHECK(burnsTaskAttempt(FailureClass::sameFailures));
     CHECK(failureCategory(FailureClass::toolMissing) == FailureCategory::harness);
     CHECK(failureCategory(FailureClass::gateLost) == FailureCategory::harness);
     CHECK(!burnsTaskAttempt(FailureClass::toolMissing) && !burnsTaskAttempt(FailureClass::gateLost));
-    CHECK(!triggersCircuitBreaker(FailureClass::toolMissing) && !triggersCircuitBreaker(FailureClass::gateLost));
 
     // The test-intent rule's refusal is the worker's: a test that does not do what it says spends a pass.
     CHECK(failureCategory(FailureClass::intentMismatch) == FailureCategory::task);
-    CHECK(burnsTaskAttempt(FailureClass::intentMismatch) && !triggersCircuitBreaker(FailureClass::intentMismatch));
+    CHECK(burnsTaskAttempt(FailureClass::intentMismatch));
     CHECK_EQ(toString(FailureClass::intentMismatch), std::string_view{"intent_mismatch"});
 
     CHECK(classifyLegacyFailureKind("engine") == FailureClass::engineUnavailable);

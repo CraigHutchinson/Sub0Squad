@@ -48,9 +48,6 @@ enum class FailureClass
 /// Returns true when the failure represents work quality and should consume a task attempt.
 [[nodiscard]] bool burnsTaskAttempt(FailureClass fc) noexcept;
 
-/// Returns true when the failure should trip or advance the engine health circuit breaker.
-[[nodiscard]] bool triggersCircuitBreaker(FailureClass fc) noexcept;
-
 /// Returns the canonical snake_case name of a failure category.
 [[nodiscard]] std::string_view toString(FailureCategory cat) noexcept;
 
