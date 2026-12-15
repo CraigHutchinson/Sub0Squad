@@ -55,9 +55,6 @@ struct WorkflowSpec
     bool ask = false;                             ///< governance on: an item the ladder cannot finish is deferred to the owner (a blocking request) instead of failing the workflow
     std::optional<LadderSpec> ladder;             ///< optional configurable multi-engine ladder (`ladder-1`)
     std::string dataClass = "private";            ///< data classification governing off-machine admission ("private", "synthetic", "public")
-    /// `--kit-core`: the gate and the integrator are the kit core's (`kit-gate`, `kit-integrate`; kit_gate.hpp) and the engine reads the verdict's class
-    /// from the gate's result instead of its exit code (docs/architecture/kit-core.md section 13 step 5). Off: the project harnesses, as before.
-    bool kitCore = false;
     std::vector<std::pair<std::string, std::string>> kits{};  ///< `{id, contentHash}` of the kits snapshotted into the sandbox at submit
 
     /// The engine profile for a persona (route, else the first engine), or nullopt when none is configured.

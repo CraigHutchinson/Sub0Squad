@@ -1,6 +1,6 @@
 // One file, several writers (docs/sessions/canvas-backbone-adoption.md, "One file, several writers"; docs/sessions/unified-workflow.md row GW21): the smoke
 // rungs S0 to S4 that come before any assembly step, run with SCRIPTED workers (a fake engine, no model) through the real daemon, the real CLI and the real
-// `web-static` harness. The deliverable is one `index.html` with its style and script inline.
+// kit web/app@1. The deliverable is one `index.html` with its style and script inline.
 //   S0  one developer item writes a small page; its tester item reads the page as text; the page parses.
 //   S1  the fork executor: forked sections write the functions of the inline script (an `@@` outline, one `=== EDIT ... SYMBOL ===` block each).
 //   S2  two writers touch the same lines of one file: rebased or refused naming the holder, no text lost (the canvas library; the fork's ownership rule).
@@ -10,12 +10,13 @@
 // comment, and the rungs above it run on a STAND-IN for the missing piece, said so where it is used. S1 is the one finding so far: the library expands an
 // outline of an `.html` page as C++, so no `@@` outline of a page can pass the skeleton check (`htmlSkeletonParses`). The section phase on the page is run by
 // resuming an attempt whose canvas holds the skeleton the library would give a `.js` file with the same text: what a mended library would give the page.
+#include "page_syntax.hpp"
 #include "agent_bench.hpp"
+#include "kit_run.hpp"
 #include "sub0squad/contract.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/fork.hpp"
-#include "sub0squad/harness_registry.hpp"
-#include "sub0squad/harness_web.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/ledger.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/recall.hpp"
@@ -72,10 +73,10 @@ std::string quoted(const std::vector<std::string>& v)
     return out;
 }
 std::string item(const std::string& id, const std::string& persona, const std::vector<std::string>& files, const std::vector<std::string>& deps, const std::string& cardJson,
-                 const std::vector<std::string>& tests, bool mustFailOnStub)
+                 const std::vector<std::string>& tests)
 {
     return "{\"id\":\"" + id + "\",\"title\":\"" + id + "\",\"persona\":\"" + persona + "\",\"complexity\":2,\"goal\":\"" + id + "\",\"files\":[" + quoted(files) + "],\"deps\":[" + quoted(deps) + "],\"card\":" +
-           cardJson + ",\"gate\":{\"kind\":\"node-test\",\"tests\":[" + quoted(tests) + "],\"minTests\":2,\"mustFailOnStub\":" + (mustFailOnStub ? "true" : "false") + "}}";
+           cardJson + ",\"gate\":{\"tests\":[" + quoted(tests) + "],\"minTests\":2}}";
 }
 const char* const kContract =
     "One file, index.html, with its style and script inline (no other file is loaded). It shows a count in <p id=\"count\">, a button id=\"inc\" and a button id=\"reset\". The inline script keeps `let count = 0;` "
@@ -87,18 +88,18 @@ std::string pagePlan(int developers, bool withRunTest = false)
 {
     const std::string testCard = card("A developer will build the page against your tests; there is no browser.", kContract, "");
     std::vector<std::string> tests = {kTests}, testers = {"test-page"};
-    std::string items = item("test-page", "tester", {kTests}, {}, testCard, {kTests}, true);
+    std::string items = item("test-page", "tester", {kTests}, {}, testCard, {kTests});
     if (withRunTest) {
         tests.push_back(kRunTests);
         testers.push_back("test-run");
-        items += "," + item("test-run", "tester", {kRunTests}, {}, testCard, {kRunTests}, true);
+        items += "," + item("test-run", "tester", {kRunTests}, {}, testCard, {kRunTests});
     }
     std::string include;
     for (const auto& t : tests) include += (include.empty() ? "\"" : ",\"") + t + "\"";
     const std::string devCard = card("Write the page; the tests are the specification.", kContract, include);
-    items += "," + item(developers == 1 ? "dev-page" : "dev-head", "developer", {"index.html"}, testers, devCard, tests, false);
-    if (developers == 2) items += "," + item("dev-script", "developer", {"index.html"}, testers, devCard, tests, false);
-    return "{\"schema\":\"plan-2\",\"task\":\"a counter page\",\"harness\":\"web-static\",\"project\":\"counter\",\"scaffold\":[],\"reasons\":[\"the ladder's one-page plan\"],\"items\":[" + items + "]}";
+    items += "," + item(developers == 1 ? "dev-page" : "dev-head", "developer", {"index.html"}, testers, devCard, tests);
+    if (developers == 2) items += "," + item("dev-script", "developer", {"index.html"}, testers, devCard, tests);
+    return "{\"schema\":\"plan-3\",\"task\":\"a counter page\",\"kit\":\"web/app@1\",\"project\":\"counter\",\"scaffold\":[],\"reasons\":[\"the ladder's one-page plan\"],\"items\":[" + items + "]}";
 }
 
 /// The page's outline as a primer declares it: the reference page with each inline function replaced by one `@@` line. `functions` receives each function's text.
@@ -160,7 +161,7 @@ Expanded expandedPage(const std::string& outline, const std::string& path)
     CHECK(sk.error.empty());
     const fs::path root = makeTempDir("single-expand");
     bench::put(root / "index.html", sk.text);
-    Expanded e{sk.text, sub0squad::pageScriptSyntax(root, "index.html")};
+    Expanded e{sk.text, pageScriptSyntax(root, "index.html")};
     removeTree(root);
     return e;
 }
@@ -189,7 +190,7 @@ void rungS0(const std::string& exe)
     const fs::path project = o.dir / "project";
     CHECK(fs::exists(project / "index.html"));
     CHECK_EQ(slurp(project / "index.html"), page);
-    CHECK_EQ(sub0squad::pageScriptSyntax(project, "index.html"), std::string{});               // the page parses
+    CHECK_EQ(pageScriptSyntax(project, "index.html"), std::string{});               // the page parses
     CHECK(fs::exists(project / kTests) && fs::exists(o.dir / "report.md"));
     CHECK_GE(engine.requestCount(), static_cast<std::size_t>(2));
 }
@@ -237,6 +238,7 @@ SectionRun runSections(const char* tag, bool withRunTest, const std::function<st
     PageFork fork(false);
     fork.sectionReply = sectionReply;
     const fs::path d = makeTempDir(tag);
+    adoptKits(d);
     bench::put(d / "plan.json", pagePlan(1, withRunTest));
     for (const char* t : {kTests, kRunTests}) {
         if (std::string{t} == kRunTests && !withRunTest) continue;
@@ -325,7 +327,7 @@ void rungS1(const std::string& exe)
             const std::string stats = slurp(o.dir / "items" / "dev-page" / "attempt-1" / "fork.json");
             CHECK(has(stats, "\"passed\":true") && has(stats, "\"lostEdits\":0") && has(stats, "\"refused\":0"));
             const std::string composed = slurp(o.dir / "project" / "index.html");
-            CHECK_EQ(sub0squad::pageScriptSyntax(o.dir / "project", "index.html"), std::string{});
+            CHECK_EQ(pageScriptSyntax(o.dir / "project", "index.html"), std::string{});
             CHECK_EQ(aroundScript(composed), aroundScript(page));
             CHECK(!has(composed, "#include") && !has(composed, "not implemented:"));
         }
@@ -348,7 +350,7 @@ void rungS1(const std::string& exe)
     {
         const fs::path root = makeTempDir("single-s1-page");
         bench::put(root / "index.html", ok.page);
-        CHECK_EQ(sub0squad::pageScriptSyntax(root, "index.html"), std::string{});
+        CHECK_EQ(pageScriptSyntax(root, "index.html"), std::string{});
         removeTree(root);
     }
 
@@ -454,13 +456,13 @@ void rungS4()
     // (`foldRegions`), so the line maps to the block, and a block is one worker's section: the line maps to its worker. What does NOT map: the fork reads a
     // compiler's `file:line:` form (`compileFindings`), and the page's message has none, so a syntax fault that is found late (after the sections are composed)
     // reaches no section. By construction the fork finds it at COMMIT, in the writing section's own session (S1: the refusal), so the route holds there.
-    // Owner of the mend for a late finding: the fork executor (src/fork.cpp: a located-finding reader for the page's `script N, line L` form) with the web harness
+    // Owner of the mend for a late finding: the fork executor (src/fork.cpp: a located-finding reader for the page's `script N, line L` form) with the web kit
     // (`pageScriptSyntax`, which could say `index.html:L`).
     std::string broken = page;
     broken.replace(broken.find("  count += 1;"), 13, "  count += ;");
     const fs::path root = makeTempDir("single-s4");
     bench::put(root / "index.html", broken);
-    const std::string syntax = sub0squad::pageScriptSyntax(root, "index.html");
+    const std::string syntax = pageScriptSyntax(root, "index.html");
     removeTree(root);
     const int faultLine = lineOf(broken, "count += ;");
     CHECK(has(syntax, "syntax error in index.html, script 1, line " + std::to_string(faultLine)));   // the page's line, not the script's
@@ -478,7 +480,7 @@ void rungS4()
     CHECK_EQ(byPath, (std::vector<std::string>{"render", "increment", "reset"}));
 
     // (b) A section that PARSES but throws when run. The gate's tests read the page as text, so nothing runs the script: the page is accepted. Owner of the
-    // mend: the tester's prompt and the web harness (a test that runs the inline script on the fake DOM: tests/data/ladder/page-run.test.mjs is one).
+    // mend: the tester's prompt and the web kit (a test that runs the inline script on the fake DOM: tests/data/ladder/page-run.test.mjs is one).
     const std::string explodes = "function increment() {\n  count += 1;\n  throw new Error('the counter exploded');\n  render();\n}\n";
     const SectionRun silent = runSections("single-s4-silent", false, [&](const std::string& name, int, const std::string& text) { return name == "increment" ? explodes : text; });
     CHECK_EQ(silent.exitCode, 0);
@@ -547,7 +549,7 @@ void plannerLedger(const std::string& exe)
 
 int main(int, char** argv)
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const std::string exe = argv[1];
     rungS0(exe);
     rungS1(exe);

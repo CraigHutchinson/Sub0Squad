@@ -1,7 +1,7 @@
 {
- "schema": "plan-2",
+ "schema": "plan-3",
  "task": "write a word counting library in C++",
- "harness": "cpp-cmake",
+ "kit": "cpp/app@1",
  "project": "wordcount",
  "reasons": [
   "a one-function library: one tester item, one developer item"
@@ -43,12 +43,10 @@
     ]
    },
    "gate": {
-    "kind": "ctest",
     "tests": [
      "tests/wc.test.cpp"
     ],
-    "minTests": 4,
-    "mustFailOnStub": true
+    "minTests": 4
    }
   },
   {
@@ -81,12 +79,10 @@
     ]
    },
    "gate": {
-    "kind": "ctest",
     "tests": [
      "tests/wc.test.cpp"
     ],
-    "minTests": 4,
-    "mustFailOnStub": false
+    "minTests": 4
    }
   }
  ]

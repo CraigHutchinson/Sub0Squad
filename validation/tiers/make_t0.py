@@ -411,7 +411,7 @@ def plan_for(name):
         "notes": ["Output only " + " and ".join(files)],
     })
     count = sum(ref(t).count("\nTEST(") + ref(t).startswith("TEST(") if (REF / t).exists() else GIVEN_TEXT.get(t, "").count("TEST(") for t in tests)
-    item["gate"].update({"tests": tests, "minTests": c.get("minTests", count), "mustFailOnStub": False})
+    item["gate"].update({"tests": tests, "minTests": c.get("minTests", count)})
     plan = dict(base)
     plan.update({
         "task": f"tier 0 {name}: {c['exercises']}",

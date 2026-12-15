@@ -1,8 +1,8 @@
 #include "sub0squad/kit_replay.hpp"
+#include "file_util.hpp"
 
 #include "report_json.hpp"
 #include "sub0platform/file.hpp"
-#include "sub0squad/harness_common.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/run_store.hpp"
 
@@ -35,7 +35,7 @@ struct Command
 [[nodiscard]] std::vector<Command> recordedCommands(const fs::path& workflow, const std::string& item, int attempt)
 {
     const fs::path store = workflow / "store";
-    const std::string text = harnessutil::slurp(RunStoreWriter::segmentPath(store, std::format("gate-{}-a{}", item, attempt)));
+    const std::string text = files::slurp(RunStoreWriter::segmentPath(store, std::format("gate-{}-a{}", item, attempt)));
     std::vector<Command> commands;
     std::istringstream in(text);
     for (std::string line; std::getline(in, line);) {
@@ -119,7 +119,7 @@ struct Command
         fs::copy(it->path(), root / name, fs::copy_options::recursive, ec);
     }
     for (const KitFile& f : kit.files)
-        if (f.role == KitFile::Role::instrument) harnessutil::writeFile(root / f.path, f.content);
+        if (f.role == KitFile::Role::instrument) files::writeFile(root / f.path, f.content);
 
     RunRequest run;
     run.kit = &kit;
@@ -128,7 +128,7 @@ struct Command
     run.stubRun = seen.role == Role::tester;
     run.keep = keep;
     run.deadline = Deadline{kObserveBudget};
-    std::vector<std::string> mine = harnessutil::filesUnder(attemptDir / "out");
+    std::vector<std::string> mine = files::filesUnder(attemptDir / "out");
     std::ranges::sort(mine);
     if (seen.role == Role::coordinator) mine.clear();
     Observed now = observeWorkspace(runner, run, mine);
@@ -187,7 +187,7 @@ using Suite = std::map<std::string, std::string>;
     Suite suite;
     std::error_code ec;
     for (const auto& t : item.gate.tests)
-        if (fs::is_regular_file(attemptDir / "out" / t, ec)) suite.emplace(t, harnessutil::slurp(attemptDir / "out" / t));
+        if (fs::is_regular_file(attemptDir / "out" / t, ec)) suite.emplace(t, files::slurp(attemptDir / "out" / t));
     return suite;
 }
 
@@ -195,14 +195,14 @@ using Suite = std::map<std::string, std::string>;
 [[nodiscard]] bool acceptedAgainst(const fs::path& workflow, const Plan& plan, const Suite& suite)
 {
     for (const WorkItem& dev : plan.items) {
-        if (dev.gate.mustFailOnStub || std::ranges::none_of(dev.gate.tests, [&](const std::string& t) { return suite.contains(t); })) continue;
+        if (dev.persona == "tester" || std::ranges::none_of(dev.gate.tests, [&](const std::string& t) { return suite.contains(t); })) continue;
         const fs::path itemDir = workflow / "items" / dev.id;
         for (const int attempt : attemptsOf(itemDir)) {
             const fs::path dir = itemDir / std::format("attempt-{}", attempt);
-            if (!harnessutil::slurp(dir / "gate.txt").starts_with("GATE PASS")) continue;
+            if (!files::slurp(dir / "gate.txt").starts_with("GATE PASS")) continue;
             const bool same = std::ranges::all_of(dev.gate.tests, [&](const std::string& t) {
                 const auto it = suite.find(t);
-                return it == suite.end() || harnessutil::slurp(dir / "ws" / t) == it->second;
+                return it == suite.end() || files::slurp(dir / "ws" / t) == it->second;
             });
             if (same) return true;
         }
@@ -220,7 +220,7 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
     std::map<int, std::vector<std::string>> failing;   // per attempt, for the one that follows it
     for (const int attempt : attempts) {
         const fs::path dir = itemDir / std::format("attempt-{}", attempt);
-        const std::string gate = harnessutil::slurp(dir / "gate.txt");
+        const std::string gate = files::slurp(dir / "gate.txt");
         if (gate.empty()) {
             ++report.ungated;
             continue;
@@ -245,7 +245,7 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
                 GateObservation::Previous previous;
                 previous.failingTests = before->second;
                 const fs::path last = itemDir / std::format("attempt-{}", attempt - 1) / "out";
-                previous.sameFiles = std::ranges::all_of(item.files, [&](const std::string& f) { return harnessutil::slurp(dir / "out" / f) == harnessutil::slurp(last / f); });
+                previous.sameFiles = std::ranges::all_of(item.files, [&](const std::string& f) { return files::slurp(dir / "out" / f) == files::slurp(last / f); });
                 seen.previous = std::move(previous);
             }
             if (seen.run) failing.emplace(attempt, failingTestNames(*seen.run));
@@ -287,7 +287,7 @@ ReplayReport replayRuns(const ReplayOptions& options)
     for (const fs::path& given : options.dirs) {
         const fs::path top = fs::path(given).lexically_normal();
         for (const fs::path& workflow : workflowsUnder(top)) {
-            const auto plan = Plan::fromJson(harnessutil::slurp(workflow / "plan.json"));
+            const auto plan = Plan::fromJson(files::slurp(workflow / "plan.json"));
             if (!plan) continue;
             ++report.workflows;
             const std::string under = workflow.lexically_relative(top).generic_string();

@@ -7,7 +7,7 @@ Complete, concise reference verified directly from `src/` (`sub0squad.cpp`, `cli
 Health checks, detached daemon/portal lifecycle, and state archiving.
 
 - `wizard` `[--yes] [--script FILE] [--engine NAME=URL] [--portal-port 8780] [--no-portal]` — interactive checklist + `do ... --process clarified`, optional wait/down.
-- `doctor` `[--engine NAME=URL] [--portal-port 8780]` — checks binary, state dir, daemon, memory (≥2048 MiB), disk (≥1024 MiB), harnesses (`cpp-cmake`, `py-unittest`, `web-static`), portal port, engine `/models` & `/slots`.
+- `doctor` `[--engine NAME=URL] [--portal-port 8780]` — checks binary, state dir, daemon, memory (≥2048 MiB), disk (≥1024 MiB), each kit's host tools, portal port, engine `/models` & `/slots`.
 - `preflight` `[--engine NAME=URL] [--wait 0] [--portal-port 8780]` — runs `doctor`, verifies build-ID match, no active workflows/jobs, no hung lock, and an idle engine slot (polls every 2 s up to `--wait`).
 - `up` `[--max-jobs 4] [--frontier off|stub|owner_approved_run] [--portal-port 8780|0] [--no-portal]` — starts detached `serve` + `portal` (logs in `<state>/up/`).
 - `down` — cancels active workflows/jobs, waits up to 20 s, shuts down daemon, stops portal PID.
@@ -24,7 +24,7 @@ Submitting, monitoring, and customizing multi-stage project workflows and inbox 
 - `do "<task text>"` — triages request; switches `--agent llm` (without `--blueprint`) from `standard` to `planned`. Accepts all `project submit` flags + `--allow-build-mismatch`.
 Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the supplied engine profiles. For CLI workers use `--engine name=/absolute/path/to/executable,kind=cli-adapter,model=MODEL` for a trusted local adapter. Hosted adapters must declare `offmachine=1`. The `cli-claude` kind always requires off-machine authorization. Each CLI worker writes its allowed files under the attempt's `out` directory. Use a blueprint or a server profile for planning. Both `doctor` and `preflight` accept repeated `--engine` options and report CLI readiness and missing prerequisites without model calls.
 
-- `project submit` `[--task NAME] [--sandbox DIR] [--inject ITEM[:N]]... [--max-local 2] [--agent mock|llm] [--blueprint] [--engine SPEC|PROFILE]... [--engine-for PERSONA=NAME]... [--allow-off-machine] [--executor session|canvas|fork] [--process standard|sections|reviewed|planned|clarified|designed] [--mends FILE] [--treatment baseline|index|planfirst] [--stance baseline|specialist|closed] [--repair-turns 2] [--size-budget 1800] [--max-tokens 3000] [--ladder FILE] [--data-class private|synthetic|public] [--ask] [--defaults] [--kit-core] [--allow-build-mismatch]`.
+- `project submit` `[--task NAME] [--sandbox DIR] [--inject ITEM[:N]]... [--max-local 2] [--agent mock|llm] [--blueprint] [--engine SPEC|PROFILE]... [--engine-for PERSONA=NAME]... [--allow-off-machine] [--executor session|canvas|fork] [--process standard|sections|reviewed|planned|clarified|designed] [--mends FILE] [--treatment baseline|index|planfirst] [--stance baseline|specialist|closed] [--repair-turns 2] [--size-budget 1800] [--max-tokens 3000] [--ladder FILE] [--data-class private|synthetic|public] [--ask] [--defaults] [--allow-build-mismatch]`.
 - `project status [ID]` `[--detail] [--json]` — works offline from journal.
 - `project plan ID --file plan.json` — supplies deferred plan to an `awaiting-plan` workflow.
 - `project wait ID` `[--timeout 0]` — polls every 300 ms; exits `0` succeeded / `1` failed|cancelled / `2` unknown ID / `3` daemon down / `124` timeout.
@@ -52,10 +52,10 @@ Replay, quality checks, proving blocks, scenarios, coverage, and utilities.
 - `qa DIR|WORKFLOW` — checks source tree or accepted outputs for duplication/long functions.
 - `recall WF words...` `[--item NODE] [--limit 20]` — searches conversations, replies, gate outputs, briefings.
 - `plan-lint FILE` `[--tps 5.0] [--slots 0] [--sigma 0.6]` — audits plan parallelism & critical path.
-- `blueprint NAME` (JSON: `calculator-web`, `calculator-cpp`, `calculator-py`) · `guard [--memory-mib N] [--reserve-mib 2048] [--disk-path P] [--disk-mib N]`.
+- `blueprint NAME` (JSON, the plan of a fixture: `calculator-web`, `calculator-cpp`, `calculator-py`, `text-stats-web`) · `guard [--memory-mib N] [--reserve-mib 2048] [--disk-path P] [--disk-mib N]`.
 - `fetch-model --url https://... --out FILE --sha256 H [--any-host 1]` (defaults to `huggingface.co/`).
 - `block list` · `block run [--block -1] [--fixtures DIR] [--out out/scenarios] [--cases 1000] [--exe PATH]` → `block-results.json`.
-- `scenario list` · `scenario selftest [--only F]` · `scenario run --engine SPEC [--only F] [--trials 10] [--parallel 2] [--min-lower 0.6] [--executor session|canvas] [--treatment baseline] [--stance baseline|specialist] [--repair-turns 2] [--max-tokens 3500] [--seed 1000] [--out out/scenarios] [--kit-core 1]` → `scenario-results.json` · `scenario compare A.json B.json`.
+- `scenario list` · `scenario selftest [--only F]` · `scenario run --engine SPEC [--only F] [--trials 10] [--parallel 2] [--min-lower 0.6] [--executor session|canvas] [--treatment baseline] [--stance baseline|specialist] [--repair-turns 2] [--max-tokens 3500] [--seed 1000] [--out out/scenarios]` → `scenario-results.json` · `scenario compare A.json B.json`.
 - `run coverage DIR` — exits `1` if any model call is unreachable from canvas nodes.
 - `optimize-job --workflow-dir DIR --item ID --engine SPEC [--rounds 1] [--treatments baseline,index,planfirst] [--max-tokens 3500] [--repair-turns 0] [--timeout 1700]` → `optimization.json`.
 - `--version` · `--selftest`.
@@ -67,13 +67,13 @@ Plumbing subcommands dispatched by `sub0squad.cpp` and invoked by the daemon/shi
 - **LLM workers:** `llm-planner`, `llm-agent` (`--executor session|canvas`), `llm-fork` (`--attempt-wall 900`, `--section-wall 150`, `--contract-sections 1`, `--member-sections 1`, `--thrash-control 1`), `llm-designer`, `llm-architect`. *(Note: `llm-canvas` does not exist; canvas mode is `llm-agent --executor canvas`.)*
 - **CLI workers:** `cli-agent --backend <claude|adapter> [--adapter-cmd TOKEN]... [--probe] [--workflow-dir DIR --item ID --attempt N] [--workspace DIR --artifacts DIR] [--model M] [--prompt TEXT | --prompt-file PATH] [--mcp-config PATH] [--restricted 0|1] [--timeout SEC]` → `adapter-probe-1` or `agent-outcome-1`.
 - **Mock workers:** `mock-worker`, `mock-planner`, `mock-designer`, `mock-architect`, `mock-agent`.
-- **Planning, mends, harnesses, shim:** `plan-questions`, `mend-apply`, `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]`, `kit-integrate --workflow-dir D [--budget-ms B] [--drive 1]` (the kit core's gate and integrator, used under `--kit-core`), `kit replay <workflow-dir>... [--rules share-70,justified,one-fails] [--observe] [--json]` (judge recorded attempts again; `--observe` re-runs the kept workspaces and times them), `harness-gate`, `harness-integrate`, `py-gate`, `py-integrate`, `cpp-gate`, `cpp-integrate`, `exec-shim <runDir>`.
+- **Planning, mends, kits, shim:** `plan-questions`, `mend-apply`, `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]`, `kit-integrate --workflow-dir D [--budget-ms B] [--drive 1]` (the one gate and integrator), `kit list` and `kit show ID` (the installed kits, built-in and `<state>/kits`), `kit replay <workflow-dir>... [--rules share-70,justified,one-fails] [--observe] [--json]` (judge recorded attempts again; `--observe` re-runs the kept workspaces and times them), `exec-shim <runDir>`.
 
 ## Environment Variables
 
 All `SUB0SQUAD_*` runtime, experiment, and test-override variables.
 
-- **Core:** `SUB0SQUAD_HOME` (isolates `state/` & `run/`), `SUB0SQUAD_PORTAL_PORT` (`8780`), `SUB0SQUAD_REPLY_TIMEOUT` (`30` s), `SUB0SQUAD_EXIT_WITH` (`0`), `SUB0SQUAD_CAPTURE` (set `0` to disable `model-calls.ndjson`), `SUB0SQUAD_WEB_DRIVE` (`1` drives the built page), `SUB0SQUAD_BROWSER_GPU` (`0` renders in software), `SUB0SQUAD_WEB_NETWORK` (`1` lets a page under test reach the internet; off by default), `SUB0SQUAD_TESTER_GATE` (project harness gates only, `justified`: a test that passes on the stub may say why, at least half must fail; under `--kit-core` the kit's `judge.testerRule` decides), `SUB0SQUAD_CHROME`.
+- **Core:** `SUB0SQUAD_HOME` (isolates `state/` & `run/`), `SUB0SQUAD_PORTAL_PORT` (`8780`), `SUB0SQUAD_REPLY_TIMEOUT` (`30` s), `SUB0SQUAD_EXIT_WITH` (`0`), `SUB0SQUAD_CAPTURE` (set `0` to disable `model-calls.ndjson`), `SUB0SQUAD_BROWSER_GPU` (`0` renders in software), `SUB0SQUAD_WEB_NETWORK` (`1` lets a page under test reach the internet; off by default), `SUB0SQUAD_CHROME`.
 - **Experiment & Canvas (forwarded through `shim.cpp`):** `SUB0SQUAD_STORE` (`1` enables backbone store), `SUB0SQUAD_ISSUE_LAYER` (`0` off / `1` on / `2` adaptive default), `SUB0SQUAD_ISSUE_INLINE` (`3`), `SUB0SQUAD_FIXSITE` (`1`), `SUB0SQUAD_THINKPLAN`, `SUB0SQUAD_FOLDS`, `SUB0SQUAD_EDIT_ADDRESS` (`visible-range`), `SUB0SQUAD_T0_SIMPLE`, `SUB0SQUAD_CANVAS_TARGET` (`1`).
 - **Test overrides & internal:** `SUB0SQUAD_BUILD_ID`, `SUB0SQUAD_FAKE_MEMAVAILABLE_FILE`, `SUB0SQUAD_TEST_POLL_SHIMS`, `SUB0SQUAD_WRITE_GOLDENS=1`; internal: `SUB0SQUAD_RUN_DIR`, `SUB0SQUAD_EVENT_FD`, `SUB0SQUAD_LEASE_INDEX`, `SUB0SQUAD_IN_SHIM`, `SUB0SQUAD_UP_ACTIVE`, `SUB0SQUAD_SCENARIO_ACTIVE`.
 

@@ -4,10 +4,11 @@
 //   * What passes today: the recorded plan is a valid plan whose stub compiles, and the planner takes it in ONE planning call.
 //   * What U2 changes (asserted as today's behaviour, to be flipped): the plan records no grain and no justification; hello world is split into a tester item and a
 //     developer item (two items) where L0 asks for `whole`, ceiling 1.
+#include "sub0squad/plan_scaffold.hpp"
 #include "check.hpp"
 #include "fake_engine.hpp"
-#include "sub0squad/harness_cpp.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "kit_run.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/planner.hpp"
@@ -23,16 +24,17 @@ static std::string slurp(const fs::path& p) { std::ifstream in(p, std::ios::bina
 
 int main()
 {
-    registerBuiltinHarnesses();
+    registerBuiltinRunners();
     const std::string recorded = slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "ladder" / "l0-hello.plan.json");
     CHECK(!recorded.empty());
     const auto plan = Plan::fromJson(recorded);
     CHECK(plan.has_value());
     if (!plan) return finish();
     CHECK(checkPlan(*plan).empty());
-    CHECK(cppCheckPlanScaffold(plan->toJson()).empty());
+    CHECK(checkPlanScaffold(builtinKit("cpp/app@1"), *plan).empty());
 
     const fs::path d = makeTempDir("ladder-l0");
+    adoptKits(d);
     fake::Engine engine({{recorded}});
     CHECK_EQ(runLlmPlanner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "write a hello world program in C++", "--max-turns", "4", "--timeout", "30"}), 0);
     CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));   // L0: one planning call
@@ -60,12 +62,13 @@ int main()
         if (l1) {
             for (const auto& pr : checkPlan(*l1)) std::fprintf(stderr, "L1 problem: %s\n", pr.c_str());
             CHECK(checkPlan(*l1).empty());
-            CHECK(cppCheckPlanScaffold(l1->toJson()).empty());
+            CHECK(checkPlanScaffold(builtinKit("cpp/app@1"), *l1).empty());
             CHECK(l1->items.size() > plan->items.size());
         }
     }
     {   // GW5: a planner reply cut off at the reply limit (local1): today the planner says so in its next message and asks for the whole plan again; one extra call, no plan from the partial text.
         const fs::path dCut = makeTempDir("ladder-l0-cut");
+        adoptKits(dCut);
         fake::Reply cut;
         cut.content = recorded.substr(0, recorded.size() / 2);
         cut.finish = "length";
@@ -82,7 +85,8 @@ int main()
     {   // GW5: a plan that keeps failing the checks (the fourth run's soft-check loop, with an invalid plan as the stand-in): today the planner repeats the same call until its turns run out, then
         // gives up with no plan. A check the plan cannot meet is the harness's to relax (H, U2); until then the loop is as long as --max-turns.
         const fs::path dLoop = makeTempDir("ladder-l0-loop");
-        const std::string never = R"({"schema":"plan-2","task":"t","harness":"cpp-cmake","items":[]})";
+        adoptKits(dLoop);
+        const std::string never = R"({"schema":"plan-3","task":"t","kit":"cpp/app@1","items":[]})";
         fake::Engine loop({{never}, {never}, {never}});
         CHECK(runLlmPlanner({"--workflow-dir", dLoop.string(), "--engine", loop.profile(), "--request", "write a hello world program in C++", "--max-turns", "3", "--timeout", "30"}) != 0);
         CHECK_EQ(loop.requestCount(), static_cast<std::size_t>(3));
@@ -90,6 +94,7 @@ int main()
     }
     {   // F5, an engine 502 (GW5): today the planner gives up at once (exit 2, one request, no plan); U2's I class (pause, then resume) changes it.
         const fs::path d502 = makeTempDir("ladder-l0-502");
+        adoptKits(d502);
         fake::Reply bad;
         bad.status = 502;
         fake::Engine flaky({bad, {recorded}});

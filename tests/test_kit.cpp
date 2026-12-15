@@ -3,7 +3,7 @@
 #include "check.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0squad/fixtures.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/plan.hpp"
 
@@ -83,7 +83,7 @@ void checkBuiltins()
     const KitCatalogue& kits = builtinKits();
     std::vector<std::string> ids;
     for (const KitManifest& kit : kits.all()) ids.push_back(kit.id.str());
-    CHECK_EQ(ids, (std::vector<std::string>{"cpp/app@1", "py/app@1", "web/app@1"}));
+    CHECK_EQ(ids, (std::vector<std::string>{"cpp/app@1", "py/app@1", "web/app@1", "web/library@1"}));
     CHECK(kits.find("web/app@2") == nullptr);
     CHECK(kits.find("not an id") == nullptr);
     CHECK_EQ(builtinKit("web/app@1").runner, std::string{"node-test"});
@@ -97,6 +97,12 @@ void checkBuiltins()
     const KitManifest& web = builtinKit("web/app@1");
     CHECK(web.file("index.html") != nullptr && web.file("index.html")->role == KitFile::Role::stub);
     CHECK_EQ(web.instrumentPaths(), (std::vector<std::string>{"package.json", "serve.mjs", "tests/helpers/browser.mjs", "tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}));
+    // A library has no page and no browser helper: the instruments of a suite run in Node, and nothing else.
+    const KitManifest& library = builtinKit("web/library@1");
+    CHECK_EQ(library.runner, std::string{"node-test"});
+    CHECK_EQ(library.instrumentPaths(), (std::vector<std::string>{"package.json", "tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}));
+    CHECK_EQ(library.files.size(), std::size_t{3});
+    for (const char* shared : {"tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}) CHECK(library.file(shared)->content == web.file(shared)->content);   // one instrument, two kits
     CHECK(!builtinKit("cpp/app@1").ownScaffoldBrief.empty());
     bool threw = false;
     try { (void)builtinKit("web/none@1"); } catch (const std::exception&) { threw = true; }
@@ -202,8 +208,9 @@ void checkFixtures()
         }
         CHECK(fixture.file("absent", false).empty() && fixture.file("absent", true).empty() && fixture.bugTarget("absent").empty());
     }
-    CHECK_EQ(names.size(), 3u);
-    for (const KitManifest& kit : builtinKits().all()) CHECK_EQ(defaultFixture(kit.id.str()).kit.str(), kit.id.str());
+    CHECK_EQ(names.size(), 4u);
+    for (const KitManifest& kit : builtinKits().all())
+        if (kit.id.kind == "app") CHECK_EQ(defaultFixture(kit.id.str()).kit.str(), kit.id.str());   // the mock project of every kit a whole project is built with
     CHECK(findFixture("absent") == nullptr);
 
     const std::string manifest = R"J({"schema":"fixture-1","kit":"web/app@1","bugs":[{"item":"i","file":"a","from":"x","to":"y"}]})J";
@@ -240,9 +247,29 @@ void checkFixtures()
 
 }  // namespace
 
+/// The kit core is the only path (design section 13 step 9): no source names a project type by the retired harness ids, looks a harness up, or reads a
+/// gate's outcome from its exit code.
+void checkRetiredPathGone()
+{
+    std::size_t files = 0;
+    for (const char* top : {"src", "include"})
+        for (const auto& entry : fs::recursive_directory_iterator(fs::path{SUB0SQUAD_SOURCE_DIR} / top)) {
+            if (!entry.is_regular_file()) continue;
+            ++files;
+            const std::string source = sub0platform::readFileText(entry.path());
+            for (const char* gone : {"web-static", "cpp-cmake", "py-unittest", "findHarness", "exitJson.find(\"\\\"code\\\":"})
+                if (source.contains(gone)) {
+                    std::fprintf(stderr, "%s names '%s'\n", entry.path().string().c_str(), gone);
+                    CHECK(false);
+                }
+        }
+    CHECK(files > 50);
+}
+
 int main()
 {
-    registerBuiltinHarnesses();   // a plan-2 names its harness
+    registerBuiltinRunners();
+    checkRetiredPathGone();
     checkEmbedded();
     checkBuiltins();
     checkKitDirs();

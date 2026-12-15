@@ -1,7 +1,7 @@
 {
-  "schema": "plan-2",
+  "schema": "plan-3",
   "task": "calculator-py",
-  "harness": "py-unittest",
+  "kit": "py/app@1",
   "project": "sci-calc-py",
   "reasons": [
     "task is a program with testable logic: the engine and the app are separate deliverables with a clear interface",
@@ -32,9 +32,7 @@
         "examples": []
       },
       "gate": {
-        "kind": "unittest",
         "minTests": 8,
-        "mustFailOnStub": true,
         "tests": [
           "tests/eval_test.py"
         ]
@@ -67,9 +65,7 @@
         "examples": []
       },
       "gate": {
-        "kind": "unittest",
         "minTests": 8,
-        "mustFailOnStub": false,
         "tests": [
           "tests/eval_test.py"
         ]
@@ -102,9 +98,7 @@
         "examples": []
       },
       "gate": {
-        "kind": "unittest",
         "minTests": 5,
-        "mustFailOnStub": true,
         "tests": [
           "tests/cli_test.py"
         ]
@@ -136,9 +130,7 @@
         "examples": []
       },
       "gate": {
-        "kind": "unittest",
         "minTests": 5,
-        "mustFailOnStub": false,
         "tests": [
           "tests/cli_test.py"
         ]

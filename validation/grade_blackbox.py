@@ -6,7 +6,7 @@ command line only, and the product's own tests are audited by an independent eva
 
   validation/grade_blackbox.py WORKFLOW_DIR [--json]
 
-  product    the built program (project/build/calc_cli) is run on cases any "write a calculator" request implies: four operations, precedence, parentheses,
+  product    the built program (project/build/app) is run on cases any "write a calculator" request implies: four operations, precedence, parentheses,
              unary minus, a decimal, and a division by zero that must end with a non-zero status. The expression is passed as ONE argument and, when that
              fails, as separate words, because the request does not say which.
   scientific (with --scientific it must pass) sqrt, powers, sin, cos, tan and their inverses, log: each accepted in the forms the request leaves open
@@ -102,7 +102,7 @@ def main():
     ap.add_argument("--scientific", action="store_true", help="the project is a scientific calculator: its group of cases must pass too")
     a = ap.parse_args()
     project = os.path.abspath(os.path.join(a.workflow, "project"))
-    app = os.path.join(project, "build", "calc_cli")
+    app = os.path.join(project, "build", "app")
     result = {"product": None, "literals": None}
     if os.path.exists(app):
         rows = judge_product(app, project)

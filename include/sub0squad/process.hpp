@@ -32,7 +32,7 @@ struct JobParams
 {
     std::string step;                      ///< the job's role in the journal, the ledger and the portal (`planner`, `integrator`, ...); unique in the process
     std::string label;                     ///< how the step is named in the workflow's closing note ("integration failed: ...")
-    /// A registered stage tool (`stageTools()`): a sub-command of this program, or `harness:integrate` (the integration command of the plan's harness).
+    /// A registered stage tool (`stageTools()`): a sub-command of this program, or `kit:integrate` (the integrator of the plan's kit).
     std::string tool;
     /// The tool's arguments. `${task}`, `${sandbox}`, `${workflow}`, `${engine}` (the planner's engine profile in command-line form), `${maxTokens}` (the run's `--max-tokens`, 0 when it set none) and `${request}` (the owner's words) are replaced by the workflow's task name, sandbox directory, id, engine and request; nothing else is.
     std::vector<std::string> args;
@@ -143,7 +143,7 @@ struct StageTool
 {
     const char* name;          ///< what a job stage's `tool` says
     const char* what;          ///< one line for `process tools`
-    bool needsPlan;            ///< the tool is resolved from the plan (its harness), so the stage cannot run before a plan exists
+    bool needsPlan;            ///< the tool integrates the plan, so the stage cannot run before a plan exists
 };
 /// Every tool a job stage may run. Closed: a process file cannot name an arbitrary program.
 [[nodiscard]] const std::vector<StageTool>& stageTools();

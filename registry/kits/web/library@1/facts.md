@@ -1,0 +1,4 @@
+- Kit `web/library@1`: plain ES modules, no build step and no page, tests run in Node with `node --test` (node:test and node:assert/strict). No browser is needed.
+- Every workspace starts with package.json, tests/helpers/dom-stub.mjs (a fake DOM), tests/helpers/net-guard.mjs (no test reaches another machine) and the plan's own scaffold: a do-nothing stub of every module a developer writes, exporting every name the tests import.
+- A module must not touch a browser global when it is imported.
+- The integrator runs every test over the merged project; the delivery is the source tree and the report.

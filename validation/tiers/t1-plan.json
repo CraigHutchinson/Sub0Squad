@@ -1,7 +1,7 @@
 {
- "schema": "plan-2",
+ "schema": "plan-3",
  "task": "single-worker scientific calculator",
- "harness": "cpp-cmake",
+ "kit": "cpp/app@1",
  "project": "sci-calc-cpp",
  "reasons": [
   "isolated harness test: one worker builds the whole program end to end against the owner's acceptance tests (given)"
@@ -42,9 +42,7 @@
     "examples": []
    },
    "gate": {
-    "kind": "ctest",
     "minTests": 20,
-    "mustFailOnStub": false,
     "tests": [
      "tests/eval.test.cpp",
      "tests/cli.test.cpp"

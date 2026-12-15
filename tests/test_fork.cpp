@@ -4,10 +4,10 @@
 // reason for sequential, forks shed under memory pressure), ownership (an edit outside the section is refused and the holder named), the precheck as the
 // commit gate, the integration round, and that no edit is lost in the merge.
 #include "agent_bench.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/fork.hpp"
 #include "sub0platform/proc.hpp"
-#include "sub0squad/harness_cpp.hpp"
 #include "sub0squad/outline.hpp"
 
 #include <cstdlib>
@@ -37,7 +37,7 @@ static std::vector<std::string> forkArgs(const fs::path& d, const fake::Engine& 
 
 int main()
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const std::string ref = reference();
     const std::vector<std::string> names = {"expr", "term", "unary", "postfix", "primary"};
     std::map<std::string, std::string> fn;
@@ -234,9 +234,8 @@ int main()
         // skeleton the harness completes (no new header, so no part can call a class nobody declared). The declared skeleton holds the class with one
         // `@@` line per method; the stubs leave methods uncalled and parameters unused, which the partial compile check allows; every section commits
         // through that check; the merged file passes the real C++ gate and is the reference, byte for byte.
-        const Harness* cpp = findHarness("cpp-cmake");
-        CHECK(cpp && cpp->divideBySections);
-        const std::string file = "src/calc.cpp", cref = cpp->mockFile(file, false);
+        CHECK(builtinKit("cpp/app@1").divideBySections);
+        const std::string file = "src/calc.cpp", cref = defaultFixture("cpp/app@1").file(file, false);
         const std::vector<std::string> methods = {"expr", "term", "unary", "postfix", "primary", "number", "name", "call"};
         std::map<std::string, std::string> cfn;
         const std::string cskel = skeletonOf(cref, methods, cfn, false);
@@ -244,8 +243,8 @@ int main()
         const fs::path d = makeTempDir("fork-cpp");
         CHECK_EQ(runMockPlanner({"--task", "calculator-cpp", "--out", (d / "plan.json").string()}), 0);
         CHECK_EQ(runMockAgent({"--workflow-dir", d.string(), "--item", "test-engine", "--tier", "local", "--attempt", "1", "--delay-ms", "0"}), 0);
-        adoptPath(d);
-        CHECK_EQ(pathGate(cpp->gate, {"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
+        adoptKits(d);
+        CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
         // Assembly convergence (run-v9, rows 47 to 51), with replies shaped like that run's failures, all in one attempt:
         //   `spare` is a helper the skeleton declares and nobody calls: the strict check says "defined but not used"; the harness removes it and its
         //           prototype itself (no session is spent on it);
@@ -355,14 +354,13 @@ int main()
     }
     {   // The C++ mends end to end at the executor (real compiles): (1) `add-section` puts back a helper an earlier assembly removed as uncalled, because the
         // new section calls it (row 62); (2) `helper-never-defined`: a prototype with no definition becomes a section, defined in the prototype's namespace.
-        const Harness* cpp = findHarness("cpp-cmake");
-        const std::string file = "src/calc.cpp", cref = cpp->mockFile(file, false);
+        const std::string file = "src/calc.cpp", cref = defaultFixture("cpp/app@1").file(file, false);
         const auto newDir = [&](const char* tag) {
             const fs::path d = makeTempDir(tag);
             CHECK_EQ(runMockPlanner({"--task", "calculator-cpp", "--out", (d / "plan.json").string()}), 0);
             CHECK_EQ(runMockAgent({"--workflow-dir", d.string(), "--item", "test-engine", "--tier", "local", "--attempt", "1", "--delay-ms", "0"}), 0);
-            adoptPath(d);
-            CHECK_EQ(pathGate(cpp->gate, {"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
+            adoptKits(d);
+            CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
             return d;
         };
         std::string withoutEvaluate, evaluateText;
@@ -383,7 +381,7 @@ int main()
             put(a1 / "canvas" / "src%2Fcalc.cpp.r3", older);
             put(a1 / "canvas" / "src%2Fcalc.cpp.r4", withoutEvaluate);
             put(a1 / "fork.json", "{\"failure\":\"tests\",\"sections\":[{\"name\":\"spare\",\"file\":\"src/calc.cpp\",\"symbol\":\"spare\",\"signature\":\"static double spare(double x)\",\"indent\":\"\",\"removed\":true}]}\n");
-            CHECK(pathGate(cpp->gate, {"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1", "--no-publish", "1"}) != 0);
+            CHECK(kitGateCode({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1", "--no-publish", "1"}) != 0);
             CHECK(slurp(a1 / "mend.json").find("\"name\":\"undefined-contract-symbol\"") != std::string::npos);
             fake::Engine engine([&](const fake::Request& rq, int) {
                 CHECK_EQ(ownerOf(rq), std::string("evaluate"));
@@ -405,7 +403,7 @@ int main()
             text.insert(text.find(evaluateText), "static double twice(double x);\n\n");
             text.replace(text.find(evaluateText), evaluateText.size(), withCall("(void)twice(1.0);"));
             put(a1 / "out" / file, text);
-            CHECK(pathGate(cpp->gate, {"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1", "--no-publish", "1"}) != 0);
+            CHECK(kitGateCode({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1", "--no-publish", "1"}) != 0);
             const std::string mend = slurp(a1 / "mend.json");
             CHECK(mend.find("\"name\":\"helper-never-defined\"") != std::string::npos && mend.find("twice") != std::string::npos && mend.find("\"action\":\"add-section\"") != std::string::npos);
             if (mend.empty()) std::fprintf(stderr, "the C++ gate reported no mend for:\n%s\n", slurp(a1 / "gate.txt").c_str());

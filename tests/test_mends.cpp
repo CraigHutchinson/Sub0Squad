@@ -4,13 +4,14 @@
 // undefined name is mechanically mendable). The fixtures undefined-reference.txt, unused-but-set.txt and tests-failed.txt are the gate outputs of the real
 // run-v10 (attempts 1, 3 and 6, the workflow path shortened); never-defined.txt is written by hand in GCC's wording.
 // That the ENGINE applies a mend at most twice and then lets the ladder go on is in test_workflow; the whole loop through a daemon is in test_heal.
+#include "sub0squad/verdict.hpp"
+#include "sub0squad/test_report.hpp"
+#include "sub0squad/kit_gate.hpp"
 #include "check.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/contract.hpp"
 #include "sub0squad/fork.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/attempt_failure.hpp"
-#include "sub0squad/harness_common.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -28,7 +29,7 @@ static std::string table(const std::string& mend) { return "{\"schema\":\"mends-
 
 int main()
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const fs::path root = SUB0SQUAD_SOURCE_DIR;
     // The table: the file in the registry is the built-in one, byte for byte; it parses; every mend names a fixture that exists and that IT matches.
     CHECK_EQ(slurp(root / "registry" / "mends.json"), builtinMendsJson());
@@ -126,14 +127,14 @@ int main()
         CHECK(!silenceUnused("x = 1\n", "calc/engine.py", 1, 1, "x").has_value());                             // not C or C++: no such mend
         CHECK_EQ(silenceUnused("int x = 1;", "a.cpp", 1, 5, "x").value_or("?"), std::string("[[maybe_unused]] int x = 1;"));   // a file without a final newline keeps none
     }
-    // The contract of a file is what the harness's own stub of it defines, with the header's signature (parameter names, no default arguments).
+    // The contract of a file is what the kit's own stub of it defines, with the header's signature (parameter names, no default arguments).
     {
-        const Harness* cpp = findHarness("cpp-cmake");
-        const auto c = contractOf(cpp, nullptr, "src/calc.cpp");
+        const auto cpp = startingFiles(builtinKit("cpp/app@1"), Plan{});
+        const auto c = contractIn(cpp, "src/calc.cpp");
         CHECK_EQ(c.size(), static_cast<std::size_t>(1));
         if (c.size() == 1) CHECK(c[0].name == "evaluate" && c[0].scope == "calc" && c[0].signature == "double evaluate(const std::string& expr, bool degrees)");
-        CHECK(contractOf(cpp, nullptr, "src/nothing.cpp").empty() && contractOf(nullptr, nullptr, "src/calc.cpp").empty());
-        const auto py = contractOf(findHarness("py-unittest"), nullptr, "calc/engine.py");
+        CHECK(contractIn(cpp, "src/nothing.cpp").empty() && contractIn({}, "src/calc.cpp").empty());
+        const auto py = contractIn(startingFiles(builtinKit("py/app@1"), Plan{}), "calc/engine.py");
         CHECK(!py.empty());
         bool evaluate = false;
         for (const auto& f : py) { evaluate = evaluate || f.name == "evaluate"; CHECK(f.name[0] != '_' && f.signature.rfind("def ", 0) == 0 && f.scope.empty()); }
@@ -293,25 +294,28 @@ int main()
         removeTree(d);
     }
     {   // A CHECK_EQ of multi-line text is laid out line by line with the first difference, not clipped inside one escaped line (tier 0 write-file).
-        const harnessutil::Tap t = harnessutil::parseTap("not ok 1 - screen_frame\n  ---\n  error: CHECK_EQ failed: out is +--+\\n| = 4 |\\n+--+\\n but expected is +--+\\n| = 4  |\\n+--+\\n\n  ...\n# tests 1\n# pass 0\n# fail 1\n");
-        CHECK(contains(t.excerpt, "FAIL 1 - screen_frame: CHECK_EQ failed\n"));
-        CHECK(contains(t.excerpt, "  the code gave:\n    \"+--+\"\n    \"| = 4 |\"\n    \"+--+\"\n"));
-        CHECK(contains(t.excerpt, "  the test expected:\n    \"+--+\"\n    \"| = 4  |\"\n"));
-        CHECK(contains(t.excerpt, "first difference: line 2, column 7: the code's line is 7 characters, the expected one 8 (1 short)"));
+        const std::string t = allFailuresText(parseTap("not ok 1 - screen_frame\n  ---\n  error: CHECK_EQ failed: out is +--+\\n| = 4 |\\n+--+\\n but expected is +--+\\n| = 4  |\\n+--+\\n\n  ...\n# tests 1\n# pass 0\n# fail 1\n"));
+        CHECK(contains(t, "FAIL 1 - screen_frame: CHECK_EQ failed\n"));
+        CHECK(contains(t, "  the code gave:\n    \"+--+\"\n    \"| = 4 |\"\n    \"+--+\"\n"));
+        CHECK(contains(t, "  the test expected:\n    \"+--+\"\n    \"| = 4  |\"\n"));
+        CHECK(contains(t, "first difference: line 2, column 7: the code's line is 7 characters, the expected one 8 (1 short)"));
         // The TAP plan line after the failure is not more of its message (it showed as an extra expected line).
-        const harnessutil::Tap planned = harnessutil::parseTap("not ok 1 - f\n  ---\n  error: CHECK_EQ failed: out is a\\nb\\n but expected is a\\nc\\n\n1..1\n# tests 1\n# pass 0\n# fail 1\n");
-        CHECK(!contains(planned.excerpt, "1..1"));
-        const harnessutil::Tap single = harnessutil::parseTap("not ok 1 - add\n  ---\n  error: CHECK_EQ failed: add(1, 2) is 4 but 3 is 3\n  ...\n# tests 1\n# pass 0\n# fail 1\n");
-        CHECK(contains(single.excerpt, "FAIL 1 - add: CHECK_EQ failed: add(1, 2) is 4 but 3 is 3\n"));   // one-line values stay as they were
-        const harnessutil::Tap inExpr = harnessutil::parseTap("not ok 1 - mixed\n  ---\n  error: CHECK_EQ failed: count(\"a\\n b\") is 1 but 2 is 2\n  ...\n# tests 1\n# pass 0\n# fail 1\n");
-        CHECK(contains(inExpr.excerpt, "FAIL 1 - mixed: CHECK_EQ failed: count(\"a\\n b\") is 1 but 2 is 2\n"));   // a newline in the expression, not the values
+        const std::string planned = allFailuresText(parseTap("not ok 1 - f\n  ---\n  error: CHECK_EQ failed: out is a\\nb\\n but expected is a\\nc\\n\n1..1\n# tests 1\n# pass 0\n# fail 1\n"));
+        CHECK(!contains(planned, "1..1"));
+        const std::string single = allFailuresText(parseTap("not ok 1 - add\n  ---\n  error: CHECK_EQ failed: add(1, 2) is 4 but 3 is 3\n  ...\n# tests 1\n# pass 0\n# fail 1\n"));
+        CHECK(contains(single, "FAIL 1 - add: CHECK_EQ failed: add(1, 2) is 4 but 3 is 3\n"));   // one-line values stay as they were
+        const std::string inExpr = allFailuresText(parseTap("not ok 1 - mixed\n  ---\n  error: CHECK_EQ failed: count(\"a\\n b\") is 1 but 2 is 2\n  ...\n# tests 1\n# pass 0\n# fail 1\n"));
+        CHECK(contains(inExpr, "FAIL 1 - mixed: CHECK_EQ failed: count(\"a\\n b\") is 1 but 2 is 2\n"));   // a newline in the expression, not the values
     }
     {   // Test counts from a gate's text. A compiler error that contains " of " is no count (wrong-approach: a draft that did not build ranked as 0 failing).
-        CHECK((harnessutil::gateTestCounts("GATE FAIL: 2 of 22 tests failed\nFAIL 3 - x\n") == std::pair{2, 22}));
-        CHECK((harnessutil::gateTestCounts("GATE PASS: all tests pass (22 tests, 0.4 s)\n") == std::pair{0, 22}));
-        CHECK((harnessutil::gateTestCounts("GATE FAIL: does not compile:\nsrc/a.cpp:4:9: error: binding reference of type 'int&' to 'const int' discards qualifiers\n") == std::pair{-1, -1}));
-        CHECK((harnessutil::gateTestCounts("GATE FAIL: ") == std::pair{-1, -1}));
-        CHECK((harnessutil::gateTestCounts("") == std::pair{-1, -1}));
+        CHECK((gateTestCounts("GATE FAIL: 2 of 22 tests failed\nFAIL 3 - x\n") == std::pair{2, 22}));
+        // Names of the code are looked for in what failed, not in the advice: "name" and "rest" are also functions.
+        CHECK_EQ(withoutAdvice("GATE FAIL: 1 of 2 tests failed\nFAIL 1 - x\nNext: repair only what these failures name; the rest passes.\n"),
+                 std::string("GATE FAIL: 1 of 2 tests failed\nFAIL 1 - x\n"));
+        CHECK((gateTestCounts("GATE PASS: all tests pass (22 tests, 0.4 s)\n") == std::pair{0, 22}));
+        CHECK((gateTestCounts("GATE FAIL: does not compile:\nsrc/a.cpp:4:9: error: binding reference of type 'int&' to 'const int' discards qualifiers\n") == std::pair{-1, -1}));
+        CHECK((gateTestCounts("GATE FAIL: ") == std::pair{-1, -1}));
+        CHECK((gateTestCounts("") == std::pair{-1, -1}));
     }
     {   // A stub written on ONE line (what a planner writes for a web module): the signature ends where the body opens. Taken whole, the section the harness
         // declared was `export function pack() { return ''; } {`, which no reply could repair because the declaration is the harness's (the browser OS run).

@@ -4,8 +4,8 @@
 // then do the item's tests run. A rejected transaction changes nothing and says why; a commit that makes the tests worse is reverted. Reads are bounded,
 // a runaway reply is cancelled while it streams, a reply cut off at the token limit is continued by appending. Off by default (`--canvas 1`).
 #include "agent_impl.hpp"
+#include "sub0squad/verdict.hpp"
 #include "sub0squad/attempt_failure.hpp"
-#include "sub0squad/harness_common.hpp"
 
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/doc_layers.hpp"
@@ -225,16 +225,15 @@ std::string revisionList(const Canvas& canvas)
 /// Tests failing by the gate's text; -1 when it names no count (a pass, or a file that did not build).
 int failingTests(const std::string& gateText)
 {
-    const auto [failed, total] = harnessutil::gateTestCounts(gateText);
+    const auto [failed, total] = gateTestCounts(gateText);
     return gateText.rfind("GATE FAIL: ", 0) == 0 ? failed : -1;
 }
 
-/// Whether the gate's text says a test program crashed before it could report: the project harness leads with it, the kit gate lists it under the files
-/// that did not load.
+/// Whether the gate's text says a test program crashed before it could report: the gate lists it under the files that did not load.
 bool gateSaysCrashed(const std::string& gateText)
 {
-    const bool leads = gateText.starts_with("GATE FAIL: the test program ") || gateText.starts_with("GATE FAIL: a file failed while loading");
-    const auto at = leads ? gateText.find("the test program ") : std::string::npos;
+    if (!gateText.starts_with("GATE FAIL: a file failed while loading")) return false;
+    const auto at = gateText.find("the test program ");
     return at != std::string::npos && gateText.find(" crashed ", at) != std::string::npos;
 }
 
@@ -512,7 +511,7 @@ int runCanvasAttempt(const AttemptContext& a)
         recordVerdictInStore(runStore.get(), storeDir, a.itemId, "", a.attempt, -1, "the starting files were checked before the first turn: " + (rc == 0 ? std::string{"the item's tests pass"} : lastGate));
         if (rc == 0) verified = haveFiles = true;
         else {
-            const auto [failed, total] = harnessutil::gateTestCounts(lastGate);
+            const auto [failed, total] = gateTestCounts(lastGate);
             if (failed >= 0) markBest(failed, true);
             verdict += "\nThe tests were run on them as they stand and failed:\n" + layeredVerdict(lastGate, true, 1500, focus);
             if (a.item->persona == "developer" && total >= 8 && failed >= total - total / 4)
@@ -1077,7 +1076,7 @@ int runCanvasAttempt(const AttemptContext& a)
         std::printf("canvas turn %d: committed, self-check %s\n", call, rc == 0 ? "passed" : "failed");
         if (rc == 0) { verified = true; break; }
         // Keep the best measured revision when more tests fail or a crashing program cannot report results.
-        const auto [failing, total] = harnessutil::gateTestCounts(lastGate);
+        const auto [failing, total] = gateTestCounts(lastGate);
         const bool crashed = gateSaysCrashed(lastGate);
         if (bestFailing >= 0 && (failing > bestFailing || crashed)) {
             const std::string broke = layeredVerdict(lastGate, true, 1200, focus);   // what the worse revision broke, before it is undone

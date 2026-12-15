@@ -15,7 +15,6 @@
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/engine_health.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/orchestration_layer.hpp"
 #include "sub0squad/overseer.hpp"
 #include "sub0squad/recall.hpp"

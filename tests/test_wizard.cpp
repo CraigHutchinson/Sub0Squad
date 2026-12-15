@@ -50,7 +50,7 @@ int main(int, char** argv)
         CHECK(has(r.out, "platform=cpp  C++ with CMake and ctest (the current default) [default]") && has(r.out, "? Your answer [go] platform=python"));
         CHECK(has(r.out, "planned as: calculator-py"));
         const fs::path wf = sq.home() / "state" / "workflows" / "w-000001";
-        CHECK(has(slurp(wf / "plan.json"), "\"harness\":\"py-unittest\"") && has(slurp(wf / "brief.json"), "\"source\":\"answer\""));
+        CHECK(has(slurp(wf / "plan.json"), "\"kit\":\"py/app@1\"") && has(slurp(wf / "brief.json"), "\"source\":\"answer\""));
         // it finished with the mock agent, and the last checklist says where the result is
         CHECK(has(r.out, "Where it stands:") && has(r.out, "[ok] a project") && has(r.out, "w-000001 finished: "));
         CHECK(fs::exists(wf / "project"));

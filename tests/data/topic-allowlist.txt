@@ -5,8 +5,6 @@ src/clarify.cpp 5
 src/cli.cpp 7
 src/cmd_process.cpp 1
 src/first_use.cpp 2
-src/harness_common.cpp 1
-src/harness_cpp.cpp 1
 src/scenario.cpp 3
 src/triage.cpp 14
 src/wizard.cpp 1

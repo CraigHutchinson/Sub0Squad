@@ -1,12 +1,9 @@
 // The workflow engine on processes other than the standard one: other parameters, other stages, the same engine (docs/PROCESS_DESIGN.md section 13).
 #include "workflow_sim.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include <sstream>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/division.hpp"
@@ -21,7 +18,7 @@
 
 int main()
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     {   // Processes other than the standard one: the SAME engine, different parameters, different behaviour (docs/PROCESS_DESIGN.md). The goldens above hold the
         // standard process to what the engine did before processes were data; these drive the others.
         using Outcome = std::pair<JobState, std::string>;
@@ -32,14 +29,13 @@ int main()
             }
         };
         const auto count = [](Sim& s, const char* action) { int n = 0; for (const auto& d : s.wfs.find("w-000001")->decisions) if (d.action == action) ++n; return n; };
-        const auto gate = [](const char* tests, bool stub) { GateSpec g; g.kind = "node-test"; g.tests = {tests}; g.minTests = 1; g.mustFailOnStub = stub; return g; };
+        const auto gate = [](const char* tests) { GateSpec g; g.tests = {tests}; g.minTests = 1; return g; };
         {
             auto process = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"lease-plan\",\"stages\":[{\"name\":\"plan\",\"kind\":\"job\",\"job\":{\"step\":\"planner\",\"tool\":\"llm-planner\",\"args\":[\"--engine\",\"${engine}\"]}}]}");
             CHECK(process.has_value());
             if (process) {
                 Sim s;
                 WorkflowSpec spec;
-                spec.kitCore = kitCoreRun();
                 spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm";
                 spec.engines = {"e=http://127.0.0.1:9/v1,slots=4"}; spec.process = *process;
                 s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
@@ -54,9 +50,9 @@ int main()
         // A tester's item and a wide developer's item that depends on it: the plan on which the processes differ.
         const auto widePlan = [&] {
             Plan p;
-            p.task = "t"; p.harness = "web-static";
-            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs", true);
-            WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js", "src/f.js"}; a.deps = {"t"}; a.complexity = 3; a.gate = gate("tests/e.test.mjs", false);
+            p.task = "t"; p.kit = "web/app@1";
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js", "src/f.js"}; a.deps = {"t"}; a.complexity = 3; a.gate = gate("tests/e.test.mjs");
             p.items = {t, a};
             return p;
         };
@@ -149,13 +145,12 @@ int main()
             Sim s;
             s.settings.offMachine.policy = OffMachinePolicy::off;
             WorkflowSpec spec;
-            spec.kitCore = kitCoreRun();
             spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; spec.executor = "fork";
             s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
             Plan p;
-            p.task = "t"; p.harness = "web-static";
-            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs", true);
-            WorkItem d; d.id = "d"; d.title = "Work"; d.goal = "g"; d.files = {"src/e.js"}; d.gate = gate("tests/e.test.mjs", false);
+            p.task = "t"; p.kit = "web/app@1";
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem d; d.id = "d"; d.title = "Work"; d.goal = "g"; d.files = {"src/e.js"}; d.gate = gate("tests/e.test.mjs");
             p.items = {t, d};
             s.feed("workflowPlanned", wfbody::planned("w-000001", p));
             const auto acts = s.step();
@@ -310,15 +305,15 @@ int main()
             auto acts = s.step();   // the integration that ran on the voided item does not finish the workflow: the item is redone first
             CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "agent" && acts[0].job.item == "a" && acts[0].job.attempt == 2);
         }
-        {   // a stage whose tool is the plan's harness cannot run before there is a plan: the workflow says so instead of starting a job with no command
-            SCENARIO("stages-harness-tool-without-plan");
-            auto p = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"early\",\"stages\":[{\"name\":\"integrate\",\"kind\":\"job\",\"job\":{\"step\":\"integrator\",\"tool\":\"harness:integrate\"}}]}");
+        {   // a stage that integrates the plan cannot run before there is a plan: the workflow says so instead of starting a job with no command
+            SCENARIO("stages-integrate-without-plan");
+            auto p = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"early\",\"stages\":[{\"name\":\"integrate\",\"kind\":\"job\",\"job\":{\"step\":\"integrator\",\"tool\":\"kit:integrate\"}}]}");
             CHECK(p.has_value());
             if (p) {
                 Sim s = startSim(2, OffMachinePolicy::off, false, *p);
                 const auto acts = s.step();
                 CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::finish && acts[0].finalState == WorkflowState::failed);
-                if (acts.size() == 1) CHECK_EQ(acts[0].note, std::string("stage 'integrate' cannot run: its tool is the plan's harness, and there is no plan"));
+                if (acts.size() == 1) CHECK_EQ(acts[0].note, std::string("stage 'integrate' cannot run: it integrates a plan's items, and there is no plan"));
             }
         }
         {   // the decision of a process that lacks rungs says which, so it can be explained from its own record

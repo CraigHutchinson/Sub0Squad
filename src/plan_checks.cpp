@@ -61,7 +61,7 @@ std::string unnameUnusedParams(const std::string& src)
     return out;
 }
 
-[[nodiscard]] const KitManifest* rootKitOf(const Plan& plan, const KitManifest* kit) { return kit ? kit : builtinKits().find(plan.rootKit()); }
+[[nodiscard]] const KitManifest* rootKitOf(const Plan& plan, const KitManifest* kit) { return kit ? kit : builtinKits().find(plan.kit); }
 
 }  // namespace
 
@@ -75,7 +75,6 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         if (it.persona != "tester" && it.persona != "developer") continue;
         const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));
         if (it.persona == "tester") {
-            if (!it.gate.mustFailOnStub) { it.gate.mustFailOnStub = true; mends.push_back("item '" + it.id + "': gate.mustFailOnStub set to true"); }
             if (it.gate.minTests < 3) { it.gate.minTests = 3; mends.push_back("item '" + it.id + "': gate.minTests raised to 3"); }
         }
         if (it.gate.minTests > reachable) { it.gate.minTests = reachable; mends.push_back("item '" + it.id + "': gate.minTests lowered to " + std::to_string(reachable)); }
@@ -191,7 +190,6 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
         if ((it.persona == "tester" || it.persona == "developer") && it.gate.minTests > reachable)
             problems.push_back("item '" + it.id + "': gate.minTests is " + std::to_string(it.gate.minTests) + " but only " + std::to_string(reachable) + " tests can be expected from " + std::to_string(it.card.examples.size()) + " worked examples; lower it to " + std::to_string(reachable) + " or add examples");
         if (it.persona == "tester") {
-            if (!it.gate.mustFailOnStub) problems.push_back("tester item '" + it.id + "': set gate.mustFailOnStub to true (tests that pass against a stub test nothing)");
             if (it.gate.minTests < 3) problems.push_back("tester item '" + it.id + "': gate.minTests is " + std::to_string(it.gate.minTests) + "; ask for at least 3 tests");
             for (const auto& t : it.gate.tests)
                 if (std::find(it.files.begin(), it.files.end(), t) == it.files.end()) problems.push_back("tester item '" + it.id + "': the gate runs '" + t + "' but the item does not list it in files");

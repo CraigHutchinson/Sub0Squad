@@ -1,7 +1,7 @@
 {
- "schema": "plan-2",
+ "schema": "plan-3",
  "task": "calculator-web",
- "harness": "web-static",
+ "kit": "web/app@1",
  "project": "sci-calc",
  "reasons": [
   "coarse plan for the V: the engine is one big item (three files, about 60 tests) that the squad divides itself, test-first, with the parent kept as an integrating coordinator",
@@ -33,12 +33,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/eval.test.mjs"
     ],
-    "minTests": 8,
-    "mustFailOnStub": true
+    "minTests": 8
    }
   },
   {
@@ -66,12 +64,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/ui.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": true
+    "minTests": 6
    }
   },
   {
@@ -98,12 +94,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/page.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": true
+    "minTests": 6
    }
   },
   {
@@ -133,12 +127,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/ui.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": false
+    "minTests": 6
    }
   },
   {
@@ -169,12 +161,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/page.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": false
+    "minTests": 6
    }
   },
   {
@@ -206,12 +196,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/eval.test.mjs"
     ],
-    "minTests": 8,
-    "mustFailOnStub": false
+    "minTests": 8
    }
   }
  ]

@@ -1,7 +1,8 @@
 # Kits and parts: review and increments
 
 Status: design, provisional (2026-12-14, Opus-class review asked for by the owner; revised after the owner's answer: strong foundational
-increments, clean-room rework where it is needed, old and new harness side by side while the new one is proven). Nothing here is built.
+increments, clean-room rework where it is needed, old and new harness side by side while the new one is proven). Increment 1 is built
+and the old path deleted ([kit-core.md](kit-core.md)); increments 2 and 3 are not.
 Vision: [tool-box.md](tool-box.md). Backlog: "Pluggable harnesses" in [../core/backlog.md](../core/backlog.md). **(owner)** marks the
 owner's decisions; everything else is a provisional proposal ([standing rules](../core/status.md#5-standing-rules)).
 
@@ -13,19 +14,19 @@ hierarchies.
 
 ## 1. Review
 
-### The code today
+### The code before increment 1
 
 - A harness is a constant `Harness` struct of function pointers in a kernel-layer registry
-  ([harness.hpp](../../include/sub0squad/harness.hpp)), three entries in [harness_registry.cpp](../../src/harness_registry.cpp).
-- One harness per plan (`Plan::harness`, [plan.hpp](../../include/sub0squad/plan.hpp)), read in 43 places across 13 source files.
+  (`harness.hpp`), three entries in `harness_registry.cpp`.
+- One harness per plan (`Plan::harness`, `plan.hpp`), read in 43 places across 13 source files.
 - The gate is a CLI verb per harness (`harness-gate`, `cpp-gate`, `py-gate`) run as a job under the shim; the agent's self-check and the
-  canvas precheck call the same code in process. Its body is `runGateFlow` in [harness_common.cpp](../../src/harness_common.cpp).
+  canvas precheck call the same code in process. Its body is `runGateFlow` in `harness_common.cpp`.
 - Processes are versioned data (`registry/processes/<name>@1.json`) resolved into the workflow spec at submit
   ([process.hpp](../../include/sub0squad/process.hpp)): the model for kits.
 - Nesting exists as `Plan::amended` (fragments, depth 2) and coordinator items that run their own tests over their parts. Harness gaps are
   `PlanLimitation`s, always sent to the owner's inbox before any item runs.
 
-### What is wrong in today's code (verified), which the rework must fix
+### What was wrong in that code (verified), which increment 1 fixed
 
 1. **Harness names compared as strings** outside the registry: `plan.harness == "cpp-cmake"` in `plan_checks.cpp` (5) and
    `harness_common.cpp` (2); `triage.cpp` hard-codes `web-static` as "the only one today"; `first_use.cpp` keeps its own tool table.

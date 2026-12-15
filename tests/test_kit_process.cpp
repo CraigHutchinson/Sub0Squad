@@ -4,7 +4,6 @@
 // argv[1] is kit_process_child, which plays the programs; this test signals nothing but what it started itself.
 #include "check.hpp"
 #include "sub0platform/proc.hpp"
-#include "sub0squad/harness_common.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_process.hpp"
 #include "sub0squad/run_store.hpp"
@@ -134,11 +133,11 @@ void checkLeftovers(const fs::path& dir, const std::string& mode)
     checkGone(pid);
 }
 
-/// The old harnesses' `run` is runTree: their gates end trees too.
-void checkOldRun(const fs::path& dir)
+/// A deadline in whole seconds ends the tree too.
+void checkShortDeadline(const fs::path& dir)
 {
-    const fs::path pid = dir / "old.pid";
-    const auto r = harnessutil::run(child("hang", pid.string()), dir, 3);
+    const fs::path pid = dir / "short.pid";
+    const auto r = runTree(child("hang", pid.string()), dir, Deadline{3s});
     CHECK(r.timedOut);
     CHECK_EQ(r.exitCode, -1);
     checkGone(pid);
@@ -352,7 +351,7 @@ int main(int argc, char** argv)
     checkTimeout(dir, "detached-hang");
     checkLeftovers(dir, "leave");
     checkLeftovers(dir, "leave-quiet");
-    checkOldRun(dir);
+    checkShortDeadline(dir);
     checkRunStore(dir);
     checkHostTools(dir);
     if (const auto program = hostTool("node")) {

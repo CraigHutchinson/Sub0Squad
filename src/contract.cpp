@@ -349,4 +349,16 @@ std::string prototypeOf(const std::string& text, const std::string& name)
     return {};
 }
 
+std::vector<ContractFunction> contractIn(const std::map<std::string, std::string>& files, const std::string& path)
+{
+    const auto stubIt = files.find(path);
+    if (stubIt == files.end() || stubIt->second.empty()) return {};
+    std::vector<std::string> headers;
+    for (const auto& [p, content] : files) {
+        const std::string ext = extensionOf(p);
+        if ((ext == ".hpp" || ext == ".h") && !p.starts_with("tests/")) headers.push_back(content);
+    }
+    return contractFunctions(path, stubIt->second, headers);
+}
+
 }  // namespace sub0squad

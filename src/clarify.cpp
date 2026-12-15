@@ -195,7 +195,7 @@ ClarifyPlan clarify(const ClarifyFacts& facts)
     // ---- platform: which blueprint the planner loads ----
     const Platform* named = platformOfTask(facts.task);
     if (!named) {
-        plan.settled.push_back({"platform", "", "not-asked", "the task '" + facts.task + "' has no blueprint family to choose from: its plan comes from the plan handoff (needs-plan.md), which names the harness"});
+        plan.settled.push_back({"platform", "", "not-asked", "the task '" + facts.task + "' has no blueprint family to choose from: its plan comes from the plan handoff (needs-plan.md), which names the kit"});
     } else {
         const bool assumed = !facts.taskText.empty() && triage(facts.taskText).platformAssumed;
         if (!assumed) plan.settled.push_back({"platform", named->value, "request", facts.taskText.empty() ? "the task was named: " + facts.task : "the request names the platform"});

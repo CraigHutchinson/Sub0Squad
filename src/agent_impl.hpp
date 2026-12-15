@@ -45,8 +45,6 @@ struct ProjectFile { std::string text, origin; };
 
 /// Prompt text for the common whole-file reply framing.
 extern const char* const kFileSyntax;
-/// Ids of every item `id` depends on, directly or not.
-[[nodiscard]] std::set<std::string> closure(const Plan& plan, const std::string& id);
 /// How an edit-style reply is written (the text the repair prompts end with).
 extern const char* const kEditSyntax;
 /// The work card as the worker reads it. Counts the tests it showed.

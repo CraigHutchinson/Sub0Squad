@@ -1,0 +1,1 @@
+{"scenario":"stages-integrate-without-plan","pass":1,"actions":[{"kind":"finish","state":"failed","note":"stage 'integrate' cannot run: it integrates a plan's items, and there is no plan"}],"items":[],"state":"running"}

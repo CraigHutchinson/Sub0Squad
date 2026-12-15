@@ -1,0 +1,142 @@
+{
+  "schema": "plan-3",
+  "task": "text-stats-web",
+  "kit": "web/app@1",
+  "project": "text-counter",
+  "reasons": [
+    "the counting is a library another project could use; the page shows it",
+    "test-first: a tester item writes each part's tests from the contract"
+  ],
+  "scaffold": [
+    {
+      "path": "src/stats.js",
+      "content": "export function words(text) {}\nexport function textStats(text) {}\n"
+    },
+    {
+      "path": "src/page.js",
+      "content": "export function mount(document) {}\n"
+    }
+  ],
+  "items": [
+    {
+      "id": "test-stats",
+      "title": "Counting tests",
+      "persona": "tester",
+      "goal": "Write the tests of the counting library before it exists",
+      "complexity": 2,
+      "files": [
+        "tests/stats.test.mjs"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A developer implements the library against your tests.",
+        "contract": "src/stats.js exports words(text), the words of a text (runs of characters between white space) as an array, and textStats(text) returning {words, characters, longest}: the number of words, the number of characters, and the longest word (the first of equals, '' when there is none). The module touches no browser global.",
+        "acceptance": [
+          "uses node:test and imports from '../src/stats.js'"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 4,
+        "tests": [
+          "tests/stats.test.mjs"
+        ]
+      },
+      "kit": "web/library@1"
+    },
+    {
+      "id": "dev-stats",
+      "title": "Counting library",
+      "persona": "developer",
+      "goal": "Implement the counting library",
+      "complexity": 2,
+      "files": [
+        "src/stats.js"
+      ],
+      "deps": [
+        "test-stats"
+      ],
+      "card": {
+        "context": "The library the page is built on.",
+        "contract": "src/stats.js exports words(text), the words of a text (runs of characters between white space) as an array, and textStats(text) returning {words, characters, longest}: the number of words, the number of characters, and the longest word (the first of equals, '' when there is none). The module touches no browser global.",
+        "acceptance": [
+          "every test in tests/stats.test.mjs passes"
+        ],
+        "include": [
+          "tests/stats.test.mjs"
+        ],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 4,
+        "tests": [
+          "tests/stats.test.mjs"
+        ]
+      },
+      "kit": "web/library@1"
+    },
+    {
+      "id": "test-page",
+      "title": "Page tests",
+      "persona": "tester",
+      "goal": "Write the tests of the page's behaviour before it exists",
+      "complexity": 2,
+      "files": [
+        "tests/page.test.mjs"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A developer implements the page against your tests.",
+        "contract": "src/page.js exports mount(document): it reads the element with id 'text' and writes into the element with id 'stats' the counts of the text, on every 'input' event and once at the start, as '<n> words, <n> characters, longest: <word>' ('word' and 'character' in the singular for 1; no longest part for an empty text). It uses textStats from './stats.js'.",
+        "acceptance": [
+          "uses node:test and createDom from './helpers/dom-stub.mjs'"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/page.test.mjs"
+        ]
+      }
+    },
+    {
+      "id": "dev-page",
+      "title": "The page",
+      "persona": "developer",
+      "goal": "Write the page that shows the counts",
+      "complexity": 2,
+      "files": [
+        "index.html",
+        "src/page.js"
+      ],
+      "deps": [
+        "test-page",
+        "dev-stats"
+      ],
+      "card": {
+        "context": "The page over the counting library.",
+        "contract": "src/page.js exports mount(document): it reads the element with id 'text' and writes into the element with id 'stats' the counts of the text, on every 'input' event and once at the start, as '<n> words, <n> characters, longest: <word>' ('word' and 'character' in the singular for 1; no longest part for an empty text). It uses textStats from './stats.js'.",
+        "acceptance": [
+          "every test in tests/page.test.mjs passes"
+        ],
+        "include": [
+          "tests/page.test.mjs"
+        ],
+        "notes": [],
+        "examples": []
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/page.test.mjs"
+        ]
+      }
+    }
+  ]
+}

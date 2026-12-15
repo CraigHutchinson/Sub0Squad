@@ -57,7 +57,7 @@ int main()
             CHECK(l.developerExecutor == "session" && l.testerExecutor == "session" && l.allowDecompose && l.allowSections && l.allowReviseTests && l.allowRearchitect && l.allowEscalate);
             CHECK(l.agentWallLlmSeconds == 3 * 3600 && l.agentWallOtherSeconds == 120 && l.gateWallSeconds == 120 && l.architectWallLlmSeconds == 5400 && l.architectWallOtherSeconds == 120 && build->ascent.maxRoundTrips == 3);
             CHECK(integrate->kind == StageKind::job && integrate->entry == "stage.build.done && !requests.openBlocking" && integrate->exit == "job(integrator).succeeded");
-            CHECK(integrate->job.step == "integrator" && integrate->job.label == "integration" && integrate->job.tool == "harness:integrate" && integrate->job.wallSeconds == 300 && integrate->job.retries == 0 && integrate->job.accept.empty());
+            CHECK(integrate->job.step == "integrator" && integrate->job.label == "integration" && integrate->job.tool == "kit:integrate" && integrate->job.wallSeconds == 300 && integrate->job.retries == 0 && integrate->job.accept.empty());
         }
         // the other built-ins are the standard stages with a difference each: other parameters, one more stage
         const Stage* sectionsBuild = sectionsProcess().itemsStage();
@@ -85,7 +85,7 @@ int main()
     // The registered stage tools: a closed list; a stage cannot name anything else.
     {
         bool planner = false, integrate = false, qa = false;
-        for (const StageTool& t : stageTools()) { planner = planner || std::string{t.name} == "mock-planner"; integrate = integrate || (std::string{t.name} == "harness:integrate" && t.needsPlan); qa = qa || std::string{t.name} == "qa"; }
+        for (const StageTool& t : stageTools()) { planner = planner || std::string{t.name} == "mock-planner"; integrate = integrate || (std::string{t.name} == "kit:integrate" && t.needsPlan); qa = qa || std::string{t.name} == "qa"; }
         CHECK(planner && integrate && qa);
     }
     // Reading: a file may leave out what it does not change (defaults), and what is wrong is named with its stage.
@@ -118,7 +118,7 @@ int main()
         CHECK(contains(errorOf(file(std::string{kPlan} + "," + kPlan)), "stage 'plan': the name is used twice"));
         CHECK(contains(errorOf(file(std::string{kPlan} + ",{\"name\":\"again\",\"kind\":\"job\",\"job\":{\"step\":\"planner\",\"tool\":\"qa\"}}")), "job.step 'planner' is also the step of stage 'plan'"));
         CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"gate\",\"tool\":\"qa\"}}")), "is the step of an item's job"));
-        CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"rm\"}}")), "job.tool 'rm' is not a registered stage tool (mock-designer, llm-designer, mock-planner, llm-planner, harness:integrate, qa, plan-lint, plan-questions)"));
+        CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"rm\"}}")), "job.tool 'rm' is not a registered stage tool (mock-designer, llm-designer, mock-planner, llm-planner, kit:integrate, qa, plan-lint, plan-questions)"));
         CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"qa\",\"args\":[\"${home}/x\"]}}")), "'${home}' is not a placeholder"));
         CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"qa\",\"args\":[1]}}")), "'job.args' must be a list of strings"));
         CHECK(contains(errorOf(file("{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"qa\",\"args\":\"--x\"}}")), "'job.args' must be a list of strings"));

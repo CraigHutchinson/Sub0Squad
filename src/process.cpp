@@ -233,8 +233,8 @@ const std::vector<StageTool>& stageTools()
         {"mock-designer", "check the module design in --design-file and write it to <sandbox>/design.md (a machinery-test fixture: no model designs yet)", false},
         {"llm-designer", "a model divides the request into modules, one call per module that divides, written to <sandbox>/design.md", false},
         {"mock-planner", "write the blueprint plan of a known task to the path after --out (a machinery-test fixture: a real-model run plans with llm-planner)", false},
-        {"llm-planner", "a model plans from the request alone: plan-2 JSON written to <sandbox>/plan.json, refused plans repaired from the validator's messages", false},
-        {"harness:integrate", "the integration command of the plan's harness: merge the accepted items into <sandbox>/project and run the whole suite", true},
+        {"llm-planner", "a model plans from the request alone: plan-3 JSON written to <sandbox>/plan.json, refused plans repaired from the validator's messages", false},
+        {"kit:integrate", "the integrator of the plan's kit: merge the accepted items into <sandbox>/project and run the whole suite", true},
         {"qa", "quality findings over a source tree: duplicated code, the same helper declared twice, very long functions", false},
         {"plan-lint", "audit a plan file: width, critical path, rough time, serial tails", false},
         {"plan-questions", "the planning questions: what the request leaves open (platform, executor), written to <sandbox>/questions.json for a stage that accepts a brief", false},
@@ -408,7 +408,7 @@ const Process& standardProcess()
         Stage build;
         build.name = "build"; build.kind = StageKind::items; build.entry = "stage.plan.done"; build.exit = "items.all(accepted)";
         x.stages.push_back(build);
-        x.stages.push_back(jobStage("integrate", "stage.build.done && !requests.openBlocking", "job(integrator).succeeded", {"integrator", "integration", "harness:integrate", {"--workflow-dir", "${sandbox}"}, "stub", 300, 0, ""}));
+        x.stages.push_back(jobStage("integrate", "stage.build.done && !requests.openBlocking", "job(integrator).succeeded", {"integrator", "integration", "kit:integrate", {"--workflow-dir", "${sandbox}"}, "stub", 300, 0, ""}));
         return x;
     }();
     return p;
@@ -446,7 +446,7 @@ const Process& plannedProcess()
     static const Process p = [] {
         Process x = standardProcess();
         x.name = "planned";
-        x.description = "The standard stages with NO blueprint: a planner (a model, from the request alone) writes the plan, the mechanical plan checks and the harness's scaffold check send a refused plan back to it, then build and integrate. The default of a real-model run (docs/CLEAN_SLATE.md).";
+        x.description = "The standard stages with NO blueprint: a planner (a model, from the request alone) writes the plan, the mechanical plan checks and the kit's scaffold check send a refused plan back to it, then build and integrate. The default of a real-model run (docs/CLEAN_SLATE.md).";
         x.stages[0] = jobStage("plan", "always", "plan.present", {"planner", "planner", "llm-planner", {"--workflow-dir", "${sandbox}", "--engine", "${engine}", "--request", "${request}", "--max-turns", "8", "--min-speedup", "2.0", "--max-tokens", "${maxTokens}"}, "local", 7200, 2, "plan"});   // a planner's failure is a stochastic one (about half of the plans on the 35B): a fresh run is the cheapest repair
         return x;
     }();

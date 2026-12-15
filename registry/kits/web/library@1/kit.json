@@ -1,0 +1,20 @@
+{
+  "schema": "kit-1",
+  "id": "web/library@1",
+  "description": "A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node.",
+  "runner": "node-test",
+  "targets": ["node", "browser"],
+  "children": [],
+  "needs": ["node"],
+  "cannot": ["reach the internet", "use third-party packages", "show or check a page"],
+  "testSuffix": ".test.mjs",
+  "sourceGlob": "**/*.{js,mjs}",
+  "deliverableStyle": "plain ES module, no dependencies",
+  "brief": "@file:brief.md",
+  "facts": "@file:facts.md",
+  "divideBySections": false,
+  "planBrief": "@file:plan.md",
+  "requestWords": ["javascript library", "js library", "es module", "node library"],
+  "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+}

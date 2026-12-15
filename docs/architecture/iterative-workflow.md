@@ -49,7 +49,7 @@ Related: [project.md](../core/project.md) (goal and method), [unified-workflow.m
 | Stage entry and exit are predicates over journal facts; a stage may read only earlier stages, **so a process cannot describe a cycle**. Iteration exists only inside one item (the escalation ladder) and as job retries. | `Process::validate`, [process.hpp](../../include/sub0squad/process.hpp) header comment |
 | State is derived from the journal on every pass and never stored, so a voided item reopens its stage with no repair. | `derive()` in [workflow.cpp](../../src/workflow.cpp) |
 | Work is split by persona: tester items write tests, developer items are graded by them, an integrator composes. | `registry/processes/*.json`, `WorkItem::persona` |
-| A tester's suite is refused unless 70 % of its tests fail on the stub (`share-70`), or `justified` when switched on. | [verdict.cpp](../../src/verdict.cpp), [harness_common.cpp](../../src/harness_common.cpp) |
+| A tester's suite is refused unless 70 % of its tests fail on the stub (`share-70`), or `justified` when switched on. | [verdict.cpp](../../src/verdict.cpp), [kit_gate.cpp](../../src/kit_gate.cpp) |
 | A failed item climbs a fixed ladder: think, sections, decompose, revise tests, rearchitect, escalate; at most 10 attempts in all; a coordinator sends integration failures down at most 3 times. | [policy.cpp](../../src/policy.cpp), `AscentParams` |
 | Once accepted, a plan is never revised: "integration cannot return to planning in this process". A failed item stops its branch; dependants never start. | `advanceItems` in [workflow.cpp](../../src/workflow.cpp) |
 | Nesting is `Plan::amended` (a fragment replaces an item, depth 2); a node cannot run its own process. | [plan.hpp](../../include/sub0squad/plan.hpp) |

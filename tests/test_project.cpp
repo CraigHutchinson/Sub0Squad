@@ -289,13 +289,13 @@ int main(int, char** argv)
         const std::string wf = "w-000001";
         CHECK(field(wfStatus(sq, wf), "state") == "awaiting-plan");
         const auto packet = sq.home() / "state" / "workflows" / wf / "needs-plan.md";
-        // The handoff asks for the form the path writes: plan-3 over the listed kits under the kit core, else plan-2.
-        CHECK(std::filesystem::exists(packet) && slurp(packet).find(kitCoreRun() ? "plan-3 syntax" : "plan-2 syntax") != std::string::npos);
-        CHECK(!kitCoreRun() || slurp(packet).find("- \"web/app@1\"") != std::string::npos);
+        // The handoff asks for plan-3 over the listed kits.
+        CHECK(std::filesystem::exists(packet) && slurp(packet).find("plan-3 syntax") != std::string::npos);
+        CHECK(slurp(packet).find("- \"web/app@1\"") != std::string::npos);
         const auto planFile = sq.home() / "plan.json";
         { std::ofstream o(planFile); o << sq.cli({"blueprint", "calculator-web"}).out; }
         CHECK(sq.cli({"project", "plan", wf, "--file", (sq.home() / "missing.json").string()}).exitCode != 0);
-        { std::ofstream o(sq.home() / "bad.json"); o << "{\"schema\":\"plan-2\",\"items\":[]}"; }
+        { std::ofstream o(sq.home() / "bad.json"); o << "{\"schema\":\"plan-3\",\"items\":[]}"; }
         CHECK(sq.cli({"project", "plan", wf, "--file", (sq.home() / "bad.json").string()}).exitCode != 0);  // an invalid plan is rejected with a reason
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode == 0);
         CHECK(waitWorkflow(sq, wf, "succeeded", 90000));

@@ -22,20 +22,18 @@ fails; do not add features.
    `*.exe`; MinGW without sanitizers reported as such; the delivery start check knows a signal, a negative code
    and 128 or more, not `abort()`'s exit 3 (`test_runner_ctest`'s crashing-app case).
 6. Paths and files: embedded kit bytes match the repository (no CRLF), long paths, spaces in paths.
-7. The one gate (`test_kit_gate`, `test_kit_parity`): the snapshot of the kits renames a directory into place under
+7. The one gate (`test_kit_gate`, `test_kit_cases`): the snapshot of the kits renames a directory into place under
    `<workflow>/kits/`; the workspace and its `.s0q` scratch are removed although a killed program may still hold a file;
-   the missing-tool case empties `PATH`, which on Windows also decides how DLLs of the toolchain are found; the
-   `cli-ladder` comparison is POSIX only (its adapter is a script).
-8. The agents on the kit core (the `<name>_kit` tests): `test_fork_kit` and `test_canvas_agent_kit` (compiler findings with
-   drive letters parsed by the fork), and the fixtures' `acceptance` runs (arguments with `^` reach the program unchanged; the
-   program found as `calc_cli.exe`; the Python frame's line endings).
-9. Planner, triage, doctor on the kit core (step 7): the check of a plan's own scaffold (`plan_scaffold`: compile and link of
-   the stubs, `test_planner`), `doctor` naming each kit's missing tools (`python` against `python3`, Chrome's path), and the
-   data-only kit end to end (`test_executors`, `test_kit_gate`: a user kits directory, paths with `@`).
-10. Step 8: the browser helper's one browser per test process (`test_runner_node`: its profile is removed and no Chrome is left
-    when the tests end or are ended); the C++ build kept per item (`items/<id>/ws/tree` and `build`: the lock, the mirror and
-    compiler paths rewritten to the attempt's); `kit replay`, both modes, on a run made there.
-11. Run the Windows job of the full CI workflow and record the result.
+   the missing-tool case empties `PATH`, which on Windows also decides how toolchain DLLs are found.
+8. The agents (`test_fork`, `test_canvas_agent`: compiler findings with drive letters) and the fixtures' `acceptance` runs
+   (arguments with `^` reach the program unchanged; the program found as `app.exe`; the Python frame's line endings).
+9. Planner, triage, doctor: the check of a plan's own scaffold (`plan_scaffold`, `test_planner`), `doctor` naming each kit's
+   missing tools (`python` against `python3`, Chrome's path), and the data-only kits (`test_executors`: a user kits directory,
+   paths with `@`; `test_kit_cases`: `web/library@1` in a `web/app@1` plan).
+10. The browser helper's one browser per test process (`test_runner_node`: its profile is removed and no Chrome is left); the C++
+    build kept per item (the lock, the mirror, compiler paths rewritten to the attempt's); `kit replay`, both modes.
+11. `validation/tiers/product_tiers.py` finds the built program as `app.exe`.
+12. Run the Windows job of the full CI workflow and record the result.
 
 ## Done Means
 

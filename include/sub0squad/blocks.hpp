@@ -63,8 +63,8 @@ struct ParallelProof
 };
 /// The harness of the parallel-sections proving ground, model-free: the Python calculator engine is generated from the same skeleton one section at a
 /// time and `width` at once on a slot-model engine that answers each section from the reference; both merged files go through the real gate.
-/// `workDir` receives the two workflow directories. `kitCore`: they hold a snapshot of the built-in kits, so the kit gate judges both runs.
-[[nodiscard]] ParallelProof parallelSectionsProof(const std::filesystem::path& workDir, int width, const SlotModel& model = {}, bool kitCore = false);
+/// `workDir` receives the two workflow directories.
+[[nodiscard]] ParallelProof parallelSectionsProof(const std::filesystem::path& workDir, int width, const SlotModel& model = {});
 
 // ---- the report --------------------------------------------------------------------------------------------------------------------------------
 struct BlockState

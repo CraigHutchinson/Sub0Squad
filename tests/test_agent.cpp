@@ -2,8 +2,9 @@
 // judges what the agent wrote. This pins the reply forms the agent has always accepted (a whole file, a LINES edit against a numbered draft, a read request
 // answered in the same conversation, a file cut off at the token limit and continued), so the forms keep working while the loop is rebuilt.
 #include "agent_bench.hpp"
-#include "sub0squad/harness_common.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "kit_run.hpp"
+#include "sub0squad/gate_records.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/plan.hpp"
@@ -27,7 +28,7 @@ static void setRunDir(const std::string& dir)
 
 int main()
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const std::string ref = reference(), bad = defective();
     CHECK(!ref.empty() && !bad.empty() && ref != bad);
     const int bugLine = lineOf(bad, "v = v / d");
@@ -48,16 +49,16 @@ int main()
             std::filesystem::create_directories(wfDir / "items" / "x" / "attempt-1");
             (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "accepted.json", "{\"item\":\"x\",\"attempt\":1}");
             (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":true}");
-            Plan pl; pl.task = "t"; pl.harness = "web-static";
+            Plan pl; pl.task = "t"; pl.kit = "web/app@1";
             WorkItem w; w.id = "x"; w.title = "x"; w.goal = "g"; w.files = {"a.js"};
             pl.items = {w};
-            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);
+            CHECK(sub0squad::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);
             std::filesystem::remove(wfDir / "items" / "x" / "attempt-1" / "agent.json");
             (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "fork.json", "{\"passed\":true,\"offMachine\":true}");
-            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);   // a fork says so in fork.json
+            CHECK(sub0squad::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);   // a fork says so in fork.json
             std::filesystem::remove(wfDir / "items" / "x" / "attempt-1" / "fork.json");
             (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":false}");
-            CHECK(harnessutil::provenanceMarkdown(pl, wfDir).find("No prompt left this machine.") != std::string::npos);
+            CHECK(sub0squad::provenanceMarkdown(pl, wfDir).find("No prompt left this machine.") != std::string::npos);
         }
         const auto rq = engine.requests();
         CHECK(!rq.empty() && rq[0].stream);                                        // the turn streams (store/feeds)
@@ -218,6 +219,7 @@ int main()
         CHECK(games.has_value());
         const auto ask = [&](const char* tag, const std::string& modelReply, std::string& prompt, std::string& result, std::string& card) {
             const fs::path d = makeTempDir(tag), runDir = d / "run";
+            adoptKits(d);
             put(d / "plan.json", slurp(fixture / "plan.json"));
             std::string text = slurp(fixture / "request.txt");
             CHECK(recordConcerns(d / "items" / "test-games" / "attempt-1", "test-games", 0, takeConcerns(text)));
@@ -250,6 +252,7 @@ int main()
     {   // The card rewriter is given the evidence (the games case: two attempts that wrote nothing left it with none), and the acceptance lines its new
         // card does not keep are reported.
         const fs::path d = makeTempDir("rewrite-evidence");
+        adoptKits(d);
         put(d / "plan.json", slurp(fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"));
         recordAttemptFailure(d / "items" / "test-games" / "attempt-1", "agent", "format", "no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop");
         recordAttemptFailure(d / "items" / "test-games" / "attempt-2", "gate", "gate", "GATE FAIL: only 6 of 15 tests fail against the stub");

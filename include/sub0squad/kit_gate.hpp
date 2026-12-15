@@ -1,8 +1,7 @@
 #pragma once
 /// @file kit_gate.hpp
-/// The one gate, commit check and integrator of the kit core (docs/architecture/kit-core.md sections 3.6, 6 and 8). Every path reads the kit from the
-/// workflow's snapshot (`<workflow>/kits/`), starts programs through the kit's runner and lets `judge` (verdict.hpp) decide. It is used while the
-/// workflow spec says `kitCore`; the project harnesses' own gates serve the rest until the two paths are one.
+/// The one gate, commit check and integrator (docs/architecture/kit-core.md sections 3.6, 6 and 8). Each reads the kit from the workflow's snapshot
+/// (`<workflow>/kits/`), starts programs through the kit's runner and lets `judge` (verdict.hpp) decide.
 
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_snapshot.hpp"

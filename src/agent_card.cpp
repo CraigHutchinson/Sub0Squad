@@ -3,7 +3,6 @@
 #include "agent_impl.hpp"
 
 #include "json_util.hpp"
-#include "sub0squad/harness_common.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0platform/file.hpp"
@@ -101,19 +100,6 @@ std::string testNames(const std::string& source)
     return n ? out : std::string{};
 }
 
-std::set<std::string> closure(const Plan& plan, const std::string& id)
-{
-    std::set<std::string> seen;
-    std::vector<std::string> work{id};
-    while (!work.empty()) {
-        const WorkItem* it = plan.find(work.back());
-        work.pop_back();
-        if (!it) continue;
-        for (const auto& d : it->deps) if (seen.insert(d).second) work.push_back(d);
-    }
-    return seen;
-}
-
 const char* const kEditSyntax =
     "Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:\n"
     "=== EDIT: <path> LINES 345-347 ===\n<the new text for those lines; empty to delete them>\n=== END EDIT ===\n"
@@ -141,7 +127,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
             card << "\nYou build on '" << dep->id << "' (files " << (dep->files.empty() ? std::string{} : dep->files[0]) << "). What it promises, which you rely on:\n" << dep->card.contract << "\n";
     for (const auto& inc : item->card.include) {
         std::string content;
-        for (const auto& dep : closure(plan, itemId)) { const fs::path f = dir / "items" / dep / "accepted" / inc; if (fs::exists(f)) { content = slurp(f); break; } }
+        for (const auto& dep : plan.dependencyClosure(itemId)) { const fs::path f = dir / "items" / dep / "accepted" / inc; if (fs::exists(f)) { content = slurp(f); break; } }
         if (content.empty())   // a file of the plan's own scaffold (the project's header) or a test its author gave: shown as it was planned
             for (const auto* list : {&plan.scaffold, &plan.given})
                 for (const auto& f : *list) if (content.empty() && f.path == inc) content = f.content;

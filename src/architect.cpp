@@ -1,8 +1,9 @@
 // Architect jobs: the dedicated roles of the escalation ladder (OPTIMIZATION.md (archived: docs/ARCHIVE.md)). `decompose` asks the model to divide a failing work
-// item into smaller work packages (a plan-2 fragment); `rearchitect` rewrites the item's work card, shorter and focused on the failures; `answer` is the
+// item into smaller work packages (a plan-3 fragment); `rearchitect` rewrites the item's work card, shorter and focused on the failures; `answer` is the
 // planner answering what a tester asked for: it changes the card or declines with a reason.
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.
 #include "agent_impl.hpp"
+#include "file_util.hpp"
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/engine.hpp"
@@ -10,11 +11,9 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/kit_snapshot.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
-#include "sub0squad/harness_common.hpp"
 
 #include <algorithm>
 #include <set>
@@ -30,8 +29,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using harnessutil::slurp;
-using harnessutil::writeFile;
+using files::slurp;
+using files::writeFile;
 std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
 {
     for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + key) return a[i + 1];
@@ -203,26 +202,23 @@ int runLlmArchitect(const std::vector<std::string>& args)
     if (!plan || !plan->find(itemId)) { std::fprintf(stderr, "llm-architect: cannot load the plan or item\n"); return 1; }
     const WorkItem& it = *plan->find(itemId);
     const std::string failure = latestFailure(dir, itemId, attempt);
-    // The item's kit: from the workflow's snapshot under the kit core, else the built-in one the plan's harness means.
-    const bool kitCore = kitCoreWorkflow(dir);
-    const std::optional<KitManifest> kit = planKit(dir, *plan, itemId);
-    if (!kit) { std::fprintf(stderr, "llm-architect: there is no kit for the item\n"); return 1; }
-    const std::string form = kitCore ? "plan-3" : "plan-2", tsuffix = kit->testSuffix;
+    const auto kit = kitOfItem(dir, *plan, itemId);   // from the workflow's snapshot
+    if (!kit) { std::fprintf(stderr, "llm-architect: %s\n", kit.error().c_str()); return 1; }
+    const std::string tsuffix = kit->testSuffix;
     std::string system, user;
     if (mode == "decompose") {
         system = "You are the architect of a small software squad. Workers are small models: a work item that fails repeatedly is too big. "
                  "Your job is the separation: clean boundaries, exact interfaces and how the parts interact (the whole is checked afterwards by the original tests). "
                  "Divide the failing item into 2 to 4 smaller work packages, test-first, and reply with ONE JSON object and nothing else.\n"
-                 "Syntax: {\"schema\":\"" + form + "\",\"task\":\"x\"," + (kitCore ? "\"kit\":\"" + plan->rootKit() + "\"" : "\"harness\":\"" + plan->harness + "\"") + ",\"project\":\"x\",\"reasons\":[\"why this division\"],\"items\":[{\"id\":\"dev-name\",\"title\":\"..\",\"persona\":\"tester|developer\",\"goal\":\"one sentence\","
+                 "Syntax: {\"schema\":\"plan-3\",\"task\":\"x\",\"kit\":\"" + plan->kit + "\",\"project\":\"x\",\"reasons\":[\"why this division\"],\"items\":[{\"id\":\"dev-name\",\"title\":\"..\",\"persona\":\"tester|developer\",\"goal\":\"one sentence\","
                  "\"files\":[\"paths\"],\"deps\":[\"ids of items in THIS reply only\"],\"complexity\":1,\"card\":{\"context\":\"1-2 sentences\",\"contract\":\"exact interface\",\"acceptance\":[\"checks\"],\"include\":[],\"notes\":[]},"
-                 "\"gate\":{" + (kitCore ? std::string{} : "\"kind\":\"" + kit->runner + "\",") + "\"tests\":[\"tests/x" + tsuffix + "\"],\"minTests\":3" + (kitCore ? "" : ",\"mustFailOnStub\":false") + "}}]}\n"
+                 "\"gate\":{\"tests\":[\"tests/x" + tsuffix + "\"],\"minTests\":3}}]}\n"
                  "Ids say role and area: test-NAME for a tester, dev-NAME for a developer, int-NAME for an integrator (NAME is the area, such as lexer or parser), so a node is recognisable by its id. "
-                 + std::string{kitCore ? "Rules: testers write only under tests/; developers" : "Rules: testers write only under tests/ (their gate has mustFailOnStub true); developers"} +
-                 " never write tests; every file the original item delivered must be delivered by some new item; "
+                 "Rules: testers write only under tests/; developers never write tests; every file the original item delivered must be delivered by some new item; "
                  "items must not share files; a developer item depends on the tester item whose test file it includes (list it in card.include); keep each card under 300 words. "
                  "Every developer part gets its OWN tester item with a NEW test file (never the original item's test file, which needs all the parts together: it is run on the whole afterwards). "
                  "Because the parts are built independently, each card must state the exact exports and signatures of the other parts it uses.";
-        if (kitCore) system += "\nThe kit of the item (keep \"kit\" as above; every part is built with the item's kit):\n" + describeKit(*kit);
+        system += "\nThe kit of the item (keep \"kit\" as above; every part is built with the item's kit):\n" + describeKit(*kit);
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + "\nDivide this item.";
     } else if (mode == "rearchitect") {
         system = "You rewrite work cards for a small model that keeps failing a task. Make the card shorter, concrete and focused on what failed: exact interface, worked input/output examples, the specific pitfalls. "
@@ -294,7 +290,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
             }
             if (!fragment) error = "the proposed division is invalid: " + fragment.error();
             else if (auto merged = Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
-            else if (const auto held = kitCore ? validateAgainstSnapshot(*merged, dir) : std::expected<void, std::string>{}; !held) error = held.error();
+            else if (const auto held = validateAgainstSnapshot(*merged, dir); !held) error = held.error();
             else {
                 agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
                 if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;

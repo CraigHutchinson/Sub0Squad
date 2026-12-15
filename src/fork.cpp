@@ -12,6 +12,7 @@
 //   budget   -> a wall budget that grows with the number of sections; when it is spent no session starts, the failure reason says so, and the next
 //               attempt carries on from this canvas.
 // Throughput by default: sections run side by side up to the idle slots (planParallel); one at a time needs a stated reason; memory pressure sheds forks.
+#include "sub0squad/verdict.hpp"
 #include "sub0squad/fork.hpp"
 
 #include "agent_impl.hpp"
@@ -20,7 +21,6 @@
 #include "sub0squad/contract.hpp"
 #include "sub0squad/doc_layers.hpp"
 #include "sub0squad/attempt_failure.hpp"
-#include "sub0squad/harness_common.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/host_guard.hpp"
@@ -1136,11 +1136,11 @@ ForkResult runCanvasFork(const ForkOptions& o)
         if (!undone) {
             if (gate(gateText)) {
                 res.testsFailed = 0;
-                res.testsTotal = harnessutil::gateTestCounts(gateText).second;
+                res.testsTotal = gateTestCounts(gateText).second;
                 std::printf("RESULT: PASS after %d assembly round(s); width %d, %d refused, %d removed by the harness\n", round, res.width, res.refused, res.mechanicalMends);
                 return finish(0, "");
             }
-            const auto [failed, total] = harnessutil::gateTestCounts(gateText);
+            const auto [failed, total] = gateTestCounts(gateText);
             // The gate failed on something the mends table knows (a symbol nobody defined: the link, not a test): no section can repair that by being
             // asked again. The attempt ends here; the engine records the mend and the next attempt is its action.
             if (failed < 0 && !best && fs::exists(attemptDir / "mend.json")) { res.error = "the gate failed with a known mechanical error, which the harness mends: " + clip(firstErrorLine(gateText), 300); return finish(1, "mendable"); }
@@ -1157,8 +1157,9 @@ ForkResult runCanvasFork(const ForkOptions& o)
             texts.emplace_back(s.name, functionText(canvas.text(s.file), s.file, s.symbol));
         }
         const std::map<std::string, std::string> byMessage = sectionsOwningFailure(gateText, texts);
+        const std::string named = withoutAdvice(gateText);
         std::vector<ForkSection*> implicated;
-        for (auto& s : res.sections) if (!s.removed && (byMessage.count(s.name) || (round == 0 && namesWord(gateText, leaf(s.symbol))))) implicated.push_back(&s);
+        for (auto& s : res.sections) if (!s.removed && (byMessage.count(s.name) || (round == 0 && namesWord(named, leaf(s.symbol))))) implicated.push_back(&s);
         res.routedByMessage += static_cast<int>(byMessage.size());
         if (implicated.empty()) for (auto& s : res.sections) if (!s.removed) implicated.push_back(&s);
         res.targeted += static_cast<int>(implicated.size());

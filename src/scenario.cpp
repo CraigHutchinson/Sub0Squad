@@ -1,9 +1,10 @@
 #include "sub0squad/scenario.hpp"
 
+#include "file_util.hpp"
+#include "job_args.hpp"
 #include "json_util.hpp"
 #include "sub0squad/fixtures.hpp"
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_common.hpp"
+#include "sub0squad/kit_process.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0platform/proc.hpp"
@@ -27,17 +28,19 @@
 namespace sub0squad {
 
 namespace fs = std::filesystem;
-using namespace harnessutil;
+using files::copyTree;
+using files::slurp;
+using files::writeFile;
 
 namespace {
 
-struct PlatformDef { const char* harness; const char* blueprint; const char* tester; const char* dev; const char* appTester; const char* appDev; };
+struct PlatformDef { const char* platform; const char* blueprint; const char* tester; const char* dev; const char* appTester; const char* appDev; };
 const std::vector<PlatformDef>& platforms()
 {
     static const std::vector<PlatformDef> p = {
-        {"cpp-cmake", "calculator-cpp", "test-engine", "dev-engine", "test-app", "dev-app"},
-        {"py-unittest", "calculator-py", "test-engine", "dev-engine", "test-app", "dev-app"},
-        {"web-static", "calculator-web", "test-engine", "dev-engine", "test-ui", "dev-ui"},
+        {"cpp", "calculator-cpp", "test-engine", "dev-engine", "test-app", "dev-app"},
+        {"py", "calculator-py", "test-engine", "dev-engine", "test-app", "dev-app"},
+        {"web", "calculator-web", "test-engine", "dev-engine", "test-ui", "dev-ui"},
     };
     return p;
 }
@@ -74,33 +77,35 @@ std::string selfPath()
 std::string& exeRef() { static std::string e; return e; }
 std::string exePath() { return exeRef(); }
 
+/// A program of a scenario, with its whole process tree ended after `seconds`.
+ProcResult run(const std::vector<std::string>& argv, const fs::path& cwd, int seconds) { return runTree(argv, cwd, Deadline{std::chrono::seconds(seconds)}); }
+
 /// Accept `exe` only if it really is the sub0squad binary (`--version` says so); also refuse to run nested inside a scenario run.
 bool adoptExe(const std::string& exe, std::string& error)
 {
     if (std::getenv("SUB0SQUAD_SCENARIO_ACTIVE")) { error = "refusing to run a scenario inside a scenario run"; return false; }
     sub0platform::setEnvironment("SUB0SQUAD_SCENARIO_ACTIVE", "1");   // set BEFORE anything is executed: children inherit it, so a scenario started from inside one is refused
     if (exe.empty() || !fs::exists(exe)) { sub0platform::unsetEnvironment("SUB0SQUAD_SCENARIO_ACTIVE"); error = "the sub0squad binary '" + exe + "' does not exist"; return false; }
-    const Cmd v = run({fs::absolute(exe).string(), "--version"}, ".", 10);
+    const ProcResult v = run({fs::absolute(exe).string(), "--version"}, ".", 10);
     if (v.exitCode != 0 || v.output.rfind("sub0squad", 0) != 0) { sub0platform::unsetEnvironment("SUB0SQUAD_SCENARIO_ACTIVE"); error = "'" + exe + "' is not the sub0squad binary (--version said: " + v.output.substr(0, 60) + ")"; return false; }
     exeRef() = fs::absolute(exe).string();   // absolute: every command changes directory before it starts
     return true;
 }
 
 /// A stray token line appended to a source file: the compile or parse slip small models make (the real 35B run: a stray `();`).
-std::string breakSyntax(const std::string& text, const std::string& harness)
+std::string breakSyntax(const std::string& text, const std::string& platform)
 {
-    return text + (harness == "py-unittest" ? "\ndef (:\n" : "\n();\n");
+    return text + (platform == "py" ? "\ndef (:\n" : "\n();\n");
 }
 
 struct Fixture
 {
     fs::path dir;
     Plan plan;
-    const Harness* harness = nullptr;
     const KitFixture* fixture = nullptr;
     const PlatformDef* platform = nullptr;
     mutable std::string lastGateOutput;   ///< what the last gate run printed: the evidence when a reference fails
-    ScenarioGates gates;
+    std::vector<std::string>* record = nullptr;
     std::string name;                     ///< "platform/element"
 };
 
@@ -109,8 +114,6 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
     fx.platform = &pd;
     fx.fixture = findFixture(pd.blueprint);
     if (!fx.fixture) { err = "no blueprint"; return false; }
-    if (!fx.gates.kitCore) fx.harness = findHarness(pd.harness);   // only the path without the kit core asks a harness
-    if (!fx.gates.kitCore && !fx.harness) { err = "no harness"; return false; }
     auto plan = Plan::fromJson(fx.fixture->plan);
     if (!plan) { err = "blueprint: " + plan.error(); return false; }
     fx.plan = *plan;
@@ -118,8 +121,7 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
     std::error_code ec;
     fs::remove_all(dir, ec);
     writeFile(dir / "plan.json", fx.plan.toJson());
-    if (fx.gates.kitCore)
-        if (const auto taken = snapshotKits(builtinKits(), dir); !taken) { err = "kits: " + taken.error(); return false; }
+    if (const auto taken = snapshotKits(builtinKits(), dir); !taken) { err = "kits: " + taken.error(); return false; }
     for (const char* key : def.acceptedKeys) {   // the reference outputs of the items this one depends on, as if already accepted
         const WorkItem* it = fx.plan.find(itemId(pd, key));
         if (!it) { err = std::string("no item ") + itemId(pd, key); return false; }
@@ -136,16 +138,12 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
 /// Run the gate on an attempt without publishing; true when it passes.
 bool gatePasses(const Fixture& fx, const std::string& item, int attempt)
 {
-    const std::string command = fx.gates.kitCore ? "kit-gate" : fx.harness->gateCommand;
-    const Cmd c = run({exePath(), command, "--workflow-dir", fx.dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"}, fx.dir, 300);
+    const ProcResult c = run({exePath(), "kit-gate", "--workflow-dir", fx.dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"}, fx.dir, 300);
     fx.lastGateOutput = c.output;
-    if (fx.gates.record) {
-        std::string said = std::to_string(c.exitCode);
-        if (fx.gates.kitCore) {
-            const auto verdict = verdictFromJson(slurp(fx.dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "verdict.json"));
-            said = !verdict ? "no verdict" : verdict->outcome == Outcome::pass ? "pass" : std::string{toString(verdict->cls)};
-        }
-        fx.gates.record->push_back(fx.name + " " + item + " " + std::to_string(attempt) + " " + said);
+    if (fx.record) {
+        const auto verdict = verdictFromJson(slurp(fx.dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "verdict.json"));
+        const std::string said = !verdict ? "no verdict" : verdict->outcome == Outcome::pass ? "pass" : std::string{toString(verdict->cls)};
+        fx.record->push_back(fx.name + " " + item + " " + std::to_string(attempt) + " " + said);
     }
     return c.exitCode == 0;
 }
@@ -215,23 +213,23 @@ double wilsonLowerBound(int k, int n)
 std::vector<ScenarioInfo> scenarioCatalogue()
 {
     std::vector<ScenarioInfo> out;
-    for (const auto& pd : platforms()) for (const auto& d : defs()) out.push_back({d.element, d.element, pd.harness});
+    for (const auto& pd : platforms()) for (const auto& d : defs()) out.push_back({d.element, d.element, pd.platform});
     return out;
 }
 
-std::vector<std::string> scenarioSelfTest(const std::string& only, const std::string& exe, const ScenarioGates& gates)
+std::vector<std::string> scenarioSelfTest(const std::string& only, const std::string& exe, std::vector<std::string>* record)
 {
     std::vector<std::string> problems;
     if (std::string err; !adoptExe(exe, err)) return {err};
     for (const auto& pd : platforms()) {
         for (const auto& d : defs()) {
-            const std::string name = std::string(pd.harness) + "/" + d.element;
-            if (!only.empty() && only != d.element && only != pd.harness && only != name) continue;
+            const std::string name = std::string(pd.platform) + "/" + d.element;
+            if (!only.empty() && only != d.element && only != pd.platform && only != name) continue;
             Fixture fx;
-            fx.gates = gates;
+            fx.record = record;
             fx.name = name;
             std::string err;
-            const fs::path dir = fs::temp_directory_path() / ("s0q-scenario-" + std::string(pd.harness) + "-" + d.element + "-" + std::to_string(sub0platform::currentProcess()));
+            const fs::path dir = fs::temp_directory_path() / ("s0q-scenario-" + std::string(pd.platform) + "-" + d.element + "-" + std::to_string(sub0platform::currentProcess()));
             if (!makeFixture(pd, d, dir, fx, err)) { problems.push_back(name + ": fixture: " + err); continue; }
             const std::string item = itemId(pd, d.itemKey);
             const WorkItem* it = fx.plan.find(item);
@@ -242,7 +240,7 @@ std::vector<std::string> scenarioSelfTest(const std::string& only, const std::st
                 if (judge(fx, d, item, 1)) problems.push_back(name + ": a file with no tests passes the judge");
             } else if (d.start != Start::empty) {
                 auto draft = referenceFiles(fx, *it, d.start == Start::draftSemantic);
-                if (d.start == Start::draftSyntax) for (auto& [path, text] : draft) text = breakSyntax(text, pd.harness);
+                if (d.start == Start::draftSyntax) for (auto& [path, text] : draft) text = breakSyntax(text, pd.platform);
                 writeAttempt(fx, item, 1, draft);
                 if (gatePasses(fx, item, 1)) problems.push_back(name + ": the broken draft passes the gate (the scenario would pass with no agent)");
             }
@@ -273,8 +271,8 @@ int runScenarioCommand(const std::vector<std::string>& args)
         std::fputs(c->text().c_str(), stdout);
         return c->regressions ? 1 : 0;
     }
-    const auto a = parseArgs(std::vector<std::string>(args.begin() + 1, args.end()));
-    const std::string only = one(a, "only", "");
+    const JobArgs a = parseJobArgs(std::vector<std::string>(args.begin() + 1, args.end()));
+    const std::string only = jobArg(a, "only", "");
     if (args[0] == "selftest") {
         const auto problems = scenarioSelfTest(only, selfPath());
         for (const auto& p : problems) std::printf("PROBLEM %s\n", p.c_str());
@@ -282,21 +280,20 @@ int runScenarioCommand(const std::vector<std::string>& args)
         return problems.empty() ? 0 : 1;
     }
     if (args[0] != "run") { std::fprintf(stderr, "scenario: list | selftest | run | compare A.json B.json\n"); return 64; }
-    const ScenarioGates gates{.kitCore = one(a, "kit-core", "") == "1"};
-    const std::string engine = one(a, "engine", "");
+    const std::string engine = jobArg(a, "engine", "");
     if (engine.empty()) { std::fprintf(stderr, "scenario run: --engine is required\n"); return 64; }
-    const int trials = std::max(1, std::atoi(one(a, "trials", "10").c_str()));
-    const int parallel = std::max(1, std::atoi(one(a, "parallel", "2").c_str()));
-    const double minLower = std::atof(one(a, "min-lower", "0.6").c_str());
-    const std::string executor = one(a, "executor", "session");
-    const std::string treatment = one(a, "treatment", "baseline"), repairTurns = one(a, "repair-turns", "2"), maxTokens = one(a, "max-tokens", "3500");
-    const std::string stance = one(a, "stance", "baseline");   // stance.hpp: an arm of docs/EXPERIMENTS.md E1
+    const int trials = std::max(1, std::atoi(jobArg(a, "trials", "10").c_str()));
+    const int parallel = std::max(1, std::atoi(jobArg(a, "parallel", "2").c_str()));
+    const double minLower = std::atof(jobArg(a, "min-lower", "0.6").c_str());
+    const std::string executor = jobArg(a, "executor", "session");
+    const std::string treatment = jobArg(a, "treatment", "baseline"), repairTurns = jobArg(a, "repair-turns", "2"), maxTokens = jobArg(a, "max-tokens", "3500");
+    const std::string stance = jobArg(a, "stance", "baseline");   // stance.hpp: an arm of docs/EXPERIMENTS.md E1
     if (stance != "baseline" && stance != "specialist") { std::fprintf(stderr, "scenario run: --stance must be baseline or specialist\n"); return 64; }
-    const fs::path outDir = one(a, "out", "out/scenarios");
-    const long baseSeed = std::atol(one(a, "seed", "1000").c_str());
+    const fs::path outDir = jobArg(a, "out", "out/scenarios");
+    const long baseSeed = std::atol(jobArg(a, "seed", "1000").c_str());
     if (std::string err; !adoptExe(selfPath(), err)) { std::fprintf(stderr, "scenario run: %s\n", err.c_str()); return 64; }
     const std::string exe = exePath();
-    const Cmd ver = run({exe, "--version"}, ".", 10);
+    const ProcResult ver = run({exe, "--version"}, ".", 10);
     std::string build = ver.output;
     while (!build.empty() && (build.back() == '\n' || build.back() == ' ')) build.pop_back();
 
@@ -306,8 +303,8 @@ int runScenarioCommand(const std::vector<std::string>& args)
     int unreliable = 0;
     for (const auto& pd : platforms()) {
         for (const auto& d : defs()) {
-            const std::string name = std::string(pd.harness) + "/" + d.element;
-            if (!only.empty() && only != d.element && only != pd.harness && only != name) continue;
+            const std::string name = std::string(pd.platform) + "/" + d.element;
+            if (!only.empty() && only != d.element && only != pd.platform && only != name) continue;
             const std::string item = itemId(pd, d.itemKey);
             std::vector<Trial> results(static_cast<std::size_t>(trials));
             std::atomic<int> next{0};
@@ -317,22 +314,21 @@ int runScenarioCommand(const std::vector<std::string>& args)
                     if (i >= trials) return;
                     Trial& t = results[static_cast<std::size_t>(i)];
                     Fixture fx;
-                    fx.gates = gates;
                     std::string err;
-                    const fs::path dir = outDir / "work" / (std::string(pd.harness) + "-" + d.element + "-" + std::to_string(i));
+                    const fs::path dir = outDir / "work" / (std::string(pd.platform) + "-" + d.element + "-" + std::to_string(i));
                     if (!makeFixture(pd, d, dir, fx, err)) continue;
                     const WorkItem* it = fx.plan.find(item);
                     int attempt = 1;
                     std::map<std::string, std::string> draft;
                     if (d.start != Start::empty) {   // an earlier attempt that failed: the agent's attempt 2 starts from it and the gate's own words
                         draft = referenceFiles(fx, *it, d.start == Start::draftSemantic);
-                        if (d.start == Start::draftSyntax) for (auto& [path, text] : draft) text = breakSyntax(text, pd.harness);
+                        if (d.start == Start::draftSyntax) for (auto& [path, text] : draft) text = breakSyntax(text, pd.platform);
                         writeAttempt(fx, item, 1, draft);
                         (void)gatePasses(fx, item, 1);   // writes the gate text the agent will be shown
                         attempt = 2;
                     }
                     const auto began = std::chrono::steady_clock::now();
-                    const Cmd c = run({exe, "llm-agent", "--workflow-dir", dir.string(), "--item", item, "--tier", "local", "--attempt", std::to_string(attempt), "--engine", engine + ",seed=" + std::to_string(baseSeed + i),
+                    const ProcResult c = run({exe, "llm-agent", "--workflow-dir", dir.string(), "--item", item, "--tier", "local", "--attempt", std::to_string(attempt), "--engine", engine + ",seed=" + std::to_string(baseSeed + i),
                                        "--max-tokens", maxTokens, "--treatment", treatment, "--stance", stance, "--repair-turns", repairTurns, "--timeout", "1700", "--executor", executor}, dir, 2400);
                     t.generated = c.exitCode == 0;
                     if (t.generated) t.passed = judge(fx, d, item, attempt);
@@ -352,10 +348,10 @@ int runScenarioCommand(const std::vector<std::string>& args)
             const double lower = wilsonLowerBound(ok, trials);
             const bool reliable = lower >= minLower;
             unreliable += reliable ? 0 : 1;
-            std::printf("%-12s %-27s %5d/%-2d %6.0f%% %7.2f %8.0f %9.0f %8s  %s\n", pd.harness, d.element, ok, trials, 100.0 * ok / trials, lower, secs / trials, tok / trials,
+            std::printf("%-12s %-27s %5d/%-2d %6.0f%% %7.2f %8.0f %9.0f %8s  %s\n", pd.platform, d.element, ok, trials, 100.0 * ok / trials, lower, secs / trials, tok / trials,
                         changedN ? (std::to_string(static_cast<int>(100 * changed / changedN)) + "%").c_str() : "-", reliable ? "RELIABLE" : "not proven");
             std::fflush(stdout);
-            w.beginObject().kv("platform", pd.harness).kv("element", d.element).kv("passed", ok).kv("trials", trials).kv("lower95", lower).kv("meanSeconds", secs / trials).kv("meanTokens", tok / trials)
+            w.beginObject().kv("platform", pd.platform).kv("element", d.element).kv("passed", ok).kv("trials", trials).kv("lower95", lower).kv("meanSeconds", secs / trials).kv("meanTokens", tok / trials)
                 .kv("meanChangedShare", changedN ? changed / changedN : -1.0).kvBool("reliable", reliable).endObject();
         }
     }

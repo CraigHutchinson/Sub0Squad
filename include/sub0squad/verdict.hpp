@@ -9,6 +9,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <utility>
 #include <string_view>
 #include <vector>
 
@@ -60,6 +61,15 @@ struct Verdict
 
 /// Every failed leaf test of a run, unclipped and numbered as `FAIL n - name: message`, in the run's order (what `failures.txt` carries).
 [[nodiscard]] std::string allFailuresText(const RunReport& report);
+
+/// Tests failed and tests run, from a gate's text (`GATE FAIL: 2 of 22 tests failed`, `GATE PASS: ... (22 tests, ...`); {-1, -1} when it says neither (the
+/// file did not build, or nothing ran). Only a number right after "GATE FAIL: " counts: a compiler error that happens to contain " of " (`binding reference of
+/// type`) is not "0 failing", which once ranked a draft that did not compile as the best one to restart from.
+[[nodiscard]] std::pair<int, int> gateTestCounts(const std::string& gateText);
+
+/// A gate's text without the verdict's advice lines (`Next: ...`): what a reader may search for names of the code. The advice is prose, and its words
+/// ("name", "run") are also names of functions.
+[[nodiscard]] std::string withoutAdvice(const std::string& gateText);
 
 /// The worker-facing gate rules ("- Tester gate: ...", "- Developer gate: ..."), rendered from the rules the judge applies.
 [[nodiscard]] std::string describeRules(const JudgeRules& rules);

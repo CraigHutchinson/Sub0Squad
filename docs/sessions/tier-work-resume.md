@@ -8,7 +8,7 @@ Climb the proving ladder strictly from the bottom rung up (hello world â†’ T0 â†
 
 ## Steps
 
-1. **Hello world end-to-end:** verify app-only `cpp-cmake` unit coverage, fix the remaining `build/calc_cli` string in `src/harness_cpp.cpp`, and run `sub0squad do "Write a hello world app in C++"` (`--agent llm --executor fork --process planned`) on the local engine.
+1. **Hello world end-to-end:** verify app-only `cpp/app` unit coverage and run `sub0squad do "Write a hello world app in C++"` (`--agent llm --executor fork --process planned`) on the local engine.
 2. **Reasoned planner sizing & test plan:** replace the hard `--min-speedup 2.0` gate in `registry/processes/planned@1.json` with a reasoned sizing decision (recording why serial is chosen for small work); design the tester's test-plan-before-tests step.
 3. **T0 (`simple` profile):** run the enforced T0 cohort on the local engine until `gate_t0.py` reports `PASS` (fix remaining whole-engine failures).
 4. **T1, then T2:** run `validation/tiers/run_tier.sh . 1 "$ENGINE"` after enforced T0 PASS, then T2 (forked sections) after T1 PASS.

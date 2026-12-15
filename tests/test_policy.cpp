@@ -1,13 +1,11 @@
 // The decision rules as pure functions: the ladder (near pass, testers, sections, oversize, interface gap, repeated failure, the stub), capacity classes,
 // when a division pays, slot affinity.
+#include "sub0squad/fixtures.hpp"
 #include "workflow_sim.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include <sstream>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/division.hpp"
@@ -22,7 +20,7 @@
 
 int main()
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     { RulePolicy policy; // Near pass: a gate failure with few failing tests is repaired (extra local attempts), not divided; a bad failure still climbs the ladder.
         DecisionContext c; c.workflow = "w"; c.item = "engine"; c.attempt = 2; c.localAttempts = 2; c.failedRole = "gate"; c.splittable = true; c.nearPass = true;
         c.totalAttempts = 2;
@@ -42,8 +40,8 @@ int main()
         c.persona = "developer"; c.oversize = false; c.rearchitectTried = false;
         CHECK(policy.decide(c).action == Action::decompose);                                   // the same context for a developer divides
         // The validator says the same of a fragment: a tester's item is not divided, least of all into implementation work.
-        Plan base = Plan::fromJson(blueprintJson("calculator-web")).value();
-        Plan frag; frag.task = "x"; frag.harness = "web-static";
+        Plan base = Plan::fromJson(findFixture("calculator-web")->plan).value();
+        Plan frag; frag.task = "x"; frag.kit = "web/app@1";
         WorkItem d1; d1.id = "dev-calc"; d1.persona = "developer"; d1.files = {"src/x.js"};
         WorkItem d2; d2.id = "dev-cli"; d2.persona = "developer"; d2.files = {"src/y.js"};
         frag.items = {d1, d2};

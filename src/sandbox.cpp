@@ -1,11 +1,11 @@
 #include "sub0squad/design.hpp"
 #include "sub0squad/sandbox.hpp"
 
+#include "job_args.hpp"
 #include "json_util.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/item_checks.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0platform/file.hpp"
 
@@ -26,19 +26,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::map<std::string, std::vector<std::string>> parseArgs(const std::vector<std::string>& args)
-{
-    std::map<std::string, std::vector<std::string>> m;
-    for (std::size_t i = 0; i + 1 < args.size(); ++i)
-        if (args[i].starts_with("--")) { m[args[i].substr(2)].push_back(args[i + 1]); ++i; }
-    return m;
-}
-std::string one(const std::map<std::string, std::vector<std::string>>& m, const std::string& k, const std::string& dflt = {})
-{
-    auto it = m.find(k);
-    return it == m.end() || it->second.empty() ? dflt : it->second.back();
-}
-
 std::optional<Plan> loadPlan(const fs::path& dir, std::string& error)
 {
     auto plan = Plan::fromJson(sub0platform::readFileText(dir / "plan.json"));
@@ -51,8 +38,8 @@ std::optional<Plan> loadPlan(const fs::path& dir, std::string& error)
 // ---- planner --------------------------------------------------------------------------------------------------------
 int runMockPlanner(const std::vector<std::string>& args)
 {
-    const auto a = parseArgs(args);
-    const std::string task = one(a, "task"), out = one(a, "out");
+    const auto a = parseJobArgs(args);
+    const std::string task = jobArg(a, "task"), out = jobArg(a, "out");
     if (task.empty() || out.empty()) { std::println(stderr, "mock-planner: --task and --out are required"); return 64; }
     events::progress(0, 1, "planning");
     if (const KitFixture* fixture = findFixture(task)) {
@@ -74,8 +61,8 @@ int runMockPlanner(const std::vector<std::string>& args)
 // ---- designer -------------------------------------------------------------------------------------------------------
 int runMockDesigner(const std::vector<std::string>& args)
 {
-    const auto a = parseArgs(args);
-    const fs::path dir = one(a, "workflow-dir"), file = one(a, "design-file");
+    const auto a = parseJobArgs(args);
+    const fs::path dir = jobArg(a, "workflow-dir"), file = jobArg(a, "design-file");
     if (dir.empty() || file.empty()) { std::println(stderr, "mock-designer: --workflow-dir and --design-file are required"); return 64; }
     const std::string text = sub0platform::readFileText(file);
     const auto design = projectDesign(text);
@@ -89,11 +76,11 @@ int runMockDesigner(const std::vector<std::string>& args)
 // ---- agent ----------------------------------------------------------------------------------------------------------
 int runMockAgent(const std::vector<std::string>& args)
 {
-    const auto a = parseArgs(args);
-    const fs::path dir = one(a, "workflow-dir");
-    const std::string itemId = one(a, "item"), tier = one(a, "tier", "local");
-    const int attempt = std::atoi(one(a, "attempt", "1").c_str());
-    const int delayMs = std::atoi(one(a, "delay-ms", "120").c_str());
+    const auto a = parseJobArgs(args);
+    const fs::path dir = jobArg(a, "workflow-dir");
+    const std::string itemId = jobArg(a, "item"), tier = jobArg(a, "tier", "local");
+    const int attempt = std::atoi(jobArg(a, "attempt", "1").c_str());
+    const int delayMs = std::atoi(jobArg(a, "delay-ms", "120").c_str());
     std::string error;
     auto plan = loadPlan(dir, error);
     if (!plan) { std::println(stderr, "mock-agent: {}", error); return 1; }
@@ -110,8 +97,8 @@ int runMockAgent(const std::vector<std::string>& args)
                 const int limit = colon == std::string::npos ? 1 << 30 : std::atoi(spec.c_str() + colon + 1);
                 if (name == itemId && attempt <= limit) buggy = true;
             }
-    const KitFixture* fixture = mockFixture(plan->task, plan->rootKit());
-    if (!fixture) { std::println(stderr, "mock-agent: the plan's kit '{}' has no mock deliverables", plan->rootKit()); return 1; }
+    const KitFixture* fixture = mockFixture(plan->task, plan->kit);
+    if (!fixture) { std::println(stderr, "mock-agent: the plan's kit '{}' has no mock deliverables", plan->kit); return 1; }
     const std::string bugFile = fixture->bugTarget(itemId);
     const fs::path out = dir / "items" / itemId / ("attempt-" + std::to_string(attempt)) / "out";
     std::error_code ec;

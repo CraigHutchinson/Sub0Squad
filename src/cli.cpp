@@ -16,8 +16,8 @@
 #include "sub0squad/replay.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/journal.hpp"
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_web.hpp"
+#include "sub0squad/fixtures.hpp"
+#include "sub0squad/plan.hpp"
 #include "sub0squad/status.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/workflow.hpp"
@@ -58,8 +58,8 @@ const char* const kUsage =
     "  archive [--label TEXT]               set the finished runs aside (state -> archive/<UTC time>[-label]/state) and leave a fresh, empty state; the daemon must be stopped\n"
     "  every submit (submit, do, project submit) and `resume` is refused when the running daemon is another build of this program: restart it, or pass --allow-build-mismatch\n"
     "  do \"<task in words>\" [project options]   triage first, then run: a known blueprint starts at once, otherwise a needs-plan.md handoff is written\n"
-    "  project submit --task calculator-web|calculator-cpp|calculator-py (any blueprint of a registered harness starts at once) [--sandbox DIR] [--inject ITEM[:N]]... [--max-local N]\n"
-    "         [--agent mock|llm] [--engine NAME=http://127.0.0.1:PORT/v1[,model=..][,ctx=N][,slots=N] | --engine PROFILE (a line in <state>/engines/PROFILE.profile)]... [--engine-for PERSONA=NAME]... [--allow-off-machine (an engine whose prompts leave this machine is refused without it)] [--max-tokens N] [--treatment baseline|index|planfirst] [--stance baseline|specialist] [--executor session|canvas|fork] [--process NAME] [--mends FILE (a mends-1 table of this workflow's own, merged over the built-in one: `process mends`)] [--repair-turns N] [--size-budget TOKENS] [--ladder FILE] [--data-class private|synthetic|public] [--ask] [--kit-core (the gate and integrator of the kit core)]\n"
+    "  project submit --task calculator-web|calculator-cpp|calculator-py (any blueprint starts at once) [--sandbox DIR] [--inject ITEM[:N]]... [--max-local N]\n"
+    "         [--agent mock|llm] [--engine NAME=http://127.0.0.1:PORT/v1[,model=..][,ctx=N][,slots=N] | --engine PROFILE (a line in <state>/engines/PROFILE.profile)]... [--engine-for PERSONA=NAME]... [--allow-off-machine (an engine whose prompts leave this machine is refused without it)] [--max-tokens N] [--treatment baseline|index|planfirst] [--stance baseline|specialist] [--executor session|canvas|fork] [--process NAME] [--mends FILE (a mends-1 table of this workflow's own, merged over the built-in one: `process mends`)] [--repair-turns N] [--size-budget TOKENS] [--ladder FILE] [--data-class private|synthetic|public] [--ask]\n"
     "  project plan ID --file plan.json     supply the plan a workflow is awaiting (the deferred architect's answer)\n"
     "  --process clarified                  a planning stage first: what the request leaves open (platform, executor) is asked ONCE in the inbox\n"
     "                                       (`request list`, then `request answer ID r-1 --answer go` or `--answer platform=python`); --defaults asks nothing\n"
@@ -67,6 +67,7 @@ const char* const kUsage =
     "  request list [WF] | raise WF --kind K [--scope a,b] [--blocking] [--title T] [--detail D] [--option O]... | answer WF RID [--resolution retry|stop] [--answer TEXT]\n"
     "                                       the inbox: questions, clarifications, requirements, blockers, proposals, escalations\n"
     "  replay WF NODE [--seeds 1,2,3] [--think] [--decompose] [--fork [--parallel N | --sequential-reason TEXT]] [--stance baseline|specialist] [--accepted ITEM:FILE=PATH]...   run one node again in isolation, several seeds side by side (minutes, not a whole workflow); --accepted replaces a dependency's accepted file in every variant (an A/B case: correct against faulty tests)\n"
+    "  kit list | kit show ID               the installed kits (built-in and <state>/kits): what each builds, its runner and files\n"
     "  kit replay DIR... [--rules share-70,justified,one-fails] [--observe] [--json]   judge recorded gate attempts again under each tester rule; --observe re-runs the kept workspaces and times them\n"
     "  qa DIR|WORKFLOW                      quality findings over sources: duplicated code, the same helper declared twice, very long functions\n"
     "  recall WF words... [--item NODE] [--limit N]   search what a workflow already did: conversations, replies, gate outputs, briefings\n"
@@ -75,7 +76,7 @@ const char* const kUsage =
     "                                       FILE receives the port): the work graph, tokens per node, daemon jobs\n"
     "  guard [--memory-mib N] [--reserve-mib R] [--disk-path P --disk-mib N]   explicit host guards (exit 1 when refused)\n"
     "  fetch-model --url https://huggingface.co/... --out FILE [--sha256 H]   guarded, resumable, verified download (run it as a job)\n"
-    "  blueprint NAME                       print a built-in plan-2 (calculator-web, calculator-cpp, calculator-py)\n"
+    "  blueprint NAME                       print a built-in blueprint plan (calculator-web, calculator-cpp, calculator-py, text-stats-web)\n"
     "  project status [ID] [--detail] [--json] | project cancel ID | project wait ID [--timeout SEC]\n"
     "  project watch ID [--since CURSOR] [--timeout SEC] [--grace SEC] [--json]   returns at the next milestone\n"
     "  serve also takes --frontier off|stub (default stub: the escalation path runs, nothing is sent)\n"
@@ -99,7 +100,14 @@ int runCli(int argc, char** argv)
     if (cmd == "do") return cmdDo(paths, argc - 2, argv + 2);
     if (cmd == "archive") return runArchiveCommand(std::vector<std::string>(argv + 2, argv + argc), paths);
     if (cmd == "process") return runProcessCommand(std::vector<std::string>(argv + 2, argv + argc), paths.stateDir);
-    if (cmd == "blueprint") { if (argc < 3) { std::fputs(kUsage, stderr); return 2; } const Harness* bh = harnessWithBlueprint(argv[2]); const std::string b = bh ? bh->blueprint(argv[2]) : std::string{}; if (b.empty()) { std::fprintf(stderr, "no blueprint '%s'\n", argv[2]); return 1; } std::printf("%s", b.c_str()); return 0; }
+    if (cmd == "blueprint") {
+        if (argc < 3) { std::fputs(kUsage, stderr); return 2; }
+        const KitFixture* fixture = findFixture(argv[2]);
+        const auto plan = fixture ? Plan::fromJson(fixture->plan) : std::unexpected(std::string{"there is none"});
+        if (!plan) { std::fprintf(stderr, "no blueprint '%s': %s\n", argv[2], plan.error().c_str()); return 1; }
+        std::printf("%s", plan->toJson().c_str());
+        return 0;
+    }
     if (cmd == "project") return cmdProject(paths, argc - 2, argv + 2);
     if (cmd == "request") return cmdRequest(paths, argc - 2, argv + 2);
     if (cmd == "replay") return cmdReplay(paths, argc, argv);

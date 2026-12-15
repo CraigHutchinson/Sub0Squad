@@ -5,7 +5,7 @@
 //   block 6 (parallel sections): the width rule, the slot-model arithmetic, and the fork harness on a slot-model engine (parity, conflicts, lost edits).
 // argv[2] is the fixture directory.
 #include "check.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/blocks.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/fork.hpp"
@@ -20,7 +20,7 @@ static bool near(double a, double b, double eps = 1e-6) { return std::fabs(a - b
 
 int main(int argc, char** argv)
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     if (argc < 3) { std::fprintf(stderr, "usage: test_blocks <sub0squad> <fixture dir>\n"); return 2; }
 
     // ---- block 1: recorded replies ----
@@ -169,9 +169,6 @@ int main(int argc, char** argv)
         CHECK_EQ(p.lostEdits, 0);
         CHECK(p.model.speedUp > 1.0 && p.model.speedUp < 2.8);                          // arithmetic on the placeholder curve, bounded by its aggregate scale
         CHECK(p.proven());
-        const ParallelProof k = parallelSectionsProof(makeTempDir("block6-kit"), 4, {}, true);   // the same proof judged by the kit gate
-        if (!k.error.empty()) std::fprintf(stderr, "block 6, kit core: %s\n", k.error.c_str());
-        CHECK(k.proven() && k.sections == p.sections);
     }
     // ---- the report ----
     {

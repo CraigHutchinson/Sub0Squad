@@ -1,6 +1,5 @@
 #pragma once
-// Which gate a test that drives a workflow directory itself runs: the project harness's, or in a kit core run (check.hpp) `kit-gate` over a snapshot of the
-// built-in kits. The assertions are the same on both paths.
+// What a test that drives a workflow directory itself needs: the kit snapshot the gate reads, and the gate's answer as one number.
 #include "check.hpp"
 
 #include "sub0platform/file.hpp"
@@ -12,14 +11,11 @@
 #include <string>
 #include <vector>
 
-/// Make `dir` a workflow of the path under test (a kit core one holds the kit snapshot; nothing else differs).
-inline void adoptPath(const std::filesystem::path& dir)
-{
-    if (kitCoreRun()) CHECK(sub0squad::snapshotKits(sub0squad::builtinKits(), dir).has_value());
-}
+/// Make `dir` a workflow directory: it holds the snapshot of the built-in kits.
+inline void adoptKits(const std::filesystem::path& dir) { CHECK(sub0squad::snapshotKits(sub0squad::builtinKits(), dir).has_value()); }
 
-/// `kit-gate` over `args`, answered as the project harnesses answer: 0 pass, 3 near pass, 5 same failures, 6 interface gap, 7 stuck near pass, 8
-/// unaccepted section, 1 anything else.
+/// `kit-gate` over `args`, answered as a number: 0 pass, 3 near pass, 5 same failures, 6 interface gap, 7 stuck near pass, 8 unaccepted section, 1
+/// anything else.
 inline int kitGateCode(const std::vector<std::string>& args)
 {
     if (sub0squad::runKitGate(args) == 0) return 0;
@@ -41,10 +37,4 @@ inline int kitGateCode(const std::vector<std::string>& args)
     case FailureClass::unacceptedSection: return 8;
     default: return 1;
     }
-}
-
-/// The gate of the path under test over `args` (kitGateCode's answers on both).
-inline int pathGate(int (*harness)(const std::vector<std::string>&), const std::vector<std::string>& args)
-{
-    return kitCoreRun() ? kitGateCode(args) : harness(args);
 }

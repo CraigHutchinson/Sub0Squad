@@ -117,7 +117,7 @@ int main(int, char** argv)
         CHECK_EQ(finished(w1), std::string("succeeded"));
         const std::string brief1 = slurp(workflows / w1 / "brief.json");
         CHECK(has(brief1, "\"schema\":\"brief-1\",\"task\":\"calculator-py\"") && has(brief1, "\"key\":\"platform\",\"value\":\"python\",\"source\":\"answer\""));
-        CHECK(has(slurp(workflows / w1 / "plan.json"), "\"harness\":\"py-unittest\""));
+        CHECK(has(slurp(workflows / w1 / "plan.json"), "\"kit\":\"py/app@1\""));
         CHECK(fs::exists(workflows / w1 / "project" / "calc.py") || fs::exists(workflows / w1 / "project" / "src" / "calc.py") || has(sq.cli({"project", "status", w1, "--json"}).out, "integration passed"));
         // ... and remembers it
         CHECK_EQ(sq.cli({"project", "answers"}).out, std::string("platform=python\n"));
@@ -127,13 +127,13 @@ int main(int, char** argv)
         CHECK_EQ(finished(w2), std::string("succeeded"));
         CHECK(!has(sq.cli({"request", "list", w2}).out, "clarification"));
         CHECK(has(slurp(workflows / w2 / "brief.json"), "\"key\":\"platform\",\"value\":\"python\",\"source\":\"remembered\""));
-        CHECK(has(slurp(workflows / w2 / "plan.json"), "\"harness\":\"py-unittest\""));
+        CHECK(has(slurp(workflows / w2 / "plan.json"), "\"kit\":\"py/app@1\""));
 
         // 3. An answered request (the words name the platform): nothing is asked, whatever is remembered.
         const std::string w3 = submitted(sq.cli({"do", "write a calculator as a web page", "--process", "clarified"}));
         CHECK_EQ(finished(w3), std::string("succeeded"));
         CHECK(!has(sq.cli({"request", "list", w3}).out, "clarification"));
-        CHECK(has(slurp(workflows / w3 / "brief.json"), "\"key\":\"platform\",\"value\":\"web\",\"source\":\"request\"") && has(slurp(workflows / w3 / "plan.json"), "\"harness\":\"web-static\""));
+        CHECK(has(slurp(workflows / w3 / "brief.json"), "\"key\":\"platform\",\"value\":\"web\",\"source\":\"request\"") && has(slurp(workflows / w3 / "plan.json"), "\"kit\":\"web/app@1\""));
 
         // 4. Forgotten, then the defaults path: no answer is needed and the default (C++) is built.
         CHECK_EQ(sq.cli({"project", "answers", "--forget"}).exitCode, 0);
@@ -141,7 +141,7 @@ int main(int, char** argv)
         const std::string w4 = submitted(sq.cli({"do", "write a calculator", "--process", "clarified", "--defaults"}));
         CHECK_EQ(finished(w4), std::string("succeeded"));
         CHECK(!has(sq.cli({"request", "list", w4}).out, "clarification"));
-        CHECK(has(slurp(workflows / w4 / "brief.json"), "\"key\":\"platform\",\"value\":\"cpp\",\"source\":\"default\"") && has(slurp(workflows / w4 / "plan.json"), "\"harness\":\"cpp-cmake\""));
+        CHECK(has(slurp(workflows / w4 / "brief.json"), "\"key\":\"platform\",\"value\":\"cpp\",\"source\":\"default\"") && has(slurp(workflows / w4 / "plan.json"), "\"kit\":\"cpp/app@1\""));
 
         // 5. "Just go" is ONE answer; the default it accepted is remembered like any other answer.
         CHECK_EQ(sq.cli({"project", "answers", "--forget"}).exitCode, 0);
@@ -149,7 +149,7 @@ int main(int, char** argv)
         CHECK(requestOpen(w5));
         CHECK_EQ(sq.cli({"request", "answer", w5, "r-1", "--answer", "go"}).exitCode, 0);
         CHECK_EQ(finished(w5), std::string("succeeded"));
-        CHECK(has(slurp(workflows / w5 / "plan.json"), "\"harness\":\"cpp-cmake\""));
+        CHECK(has(slurp(workflows / w5 / "plan.json"), "\"kit\":\"cpp/app@1\""));
         CHECK_EQ(sq.cli({"project", "answers"}).out, std::string("platform=cpp\n"));
 
         // 6. The standard process is untouched: no planning stage, no question, no brief.

@@ -26,7 +26,7 @@ Toolchain: C++23 (`std::expected`), clang 21 or GCC 15 (Linux), MinGW-w64 UCRT `
   cmake --build out/build/mingw -j2
   ctest --test-dir out/build/mingw --timeout 900 --output-on-failure -L smoke
   ```
-  MinGW lacks ASan/UBSan runtimes; `harness_cpp` probes and skips them.
+  MinGW lacks ASan/UBSan runtimes; the `ctest` runner probes and skips them.
 - **WSL:** clone/sync inside WSL (never build on `/mnt/c` or `/mnt/d`). Ensure LF line endings (`.gitattributes`). Use `-DSUB0PERF_HOST=<name>-wsl` so WSL baselines don't collide with native ones. For WSL→Windows engine access on `127.0.0.1:8092`, enable `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`.
 - **Benchmarks (`Sub0Perf`):** `cmake --build out/build/dev --target Sub0Squad_Bench_check` (or `_baseline`). `SUB0PERF_GIT_HOOKS` and `SUB0PERF_ON_BUILD` are off by default.
 

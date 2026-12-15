@@ -7,10 +7,8 @@ namespace sub0squad {
 
 std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent, const KitManifest* kit)
 {
-    if (!kit) kit = builtinKits().find(fragment.rootKit());
-    // A plan-3 of a kit with no project harness names no gate kind (the kit says how a gate runs).
-    const std::string gateKind = !kit ? "node-test" : fragment.schema == 3 && legacyHarnessForKit(kit->id.str()).empty() ? std::string{} : kit->runner,
-                      testSuffix = kit ? kit->testSuffix : ".test.mjs", style = kit ? kit->deliverableStyle : "plain ES module, no dependencies";
+    if (!kit) kit = builtinKits().find(fragment.kit);
+    const std::string testSuffix = kit ? kit->testSuffix : ".test.mjs", style = kit ? kit->deliverableStyle : "plain ES module, no dependencies";
     std::set<std::string> covered;
     for (const auto& f : fragment.items) for (const auto& file : f.files) covered.insert(file);
     std::vector<std::string> added;
@@ -36,10 +34,8 @@ std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent
         d.card.acceptance = {"every test in " + tester->files.front() + " passes", style};
         d.card.include = {tester->files.front()};
         d.card.notes = {"Output only " + file};
-        d.gate.kind = gateKind;
         d.gate.tests = {tester->files.front()};
         d.gate.minTests = std::max(3, tester->gate.minTests);
-        d.gate.mustFailOnStub = false;
         const std::string testerId = tester->id, newId = d.id, testFile = tester->files.front();   // copies: pushing below may move the vector's storage
         for (auto& f : fragment.items)
             if (f.persona == "developer" && std::find(f.deps.begin(), f.deps.end(), testerId) != f.deps.end() && std::find(f.deps.begin(), f.deps.end(), newId) == f.deps.end()) f.deps.push_back(newId);
@@ -70,10 +66,8 @@ std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent
             t.card.contract = dev.card.contract;
             t.card.acceptance = {"at least 4 focused tests of the contract in " + testFile, "the tests fail against the stub"};
             t.card.notes = {"Output only " + testFile};
-            t.gate.kind = gateKind;
             t.gate.tests = {testFile};
             t.gate.minTests = 4;
-            t.gate.mustFailOnStub = true;
             const std::string newId = t.id;
             fragment.items[i].deps.push_back(newId);
             fragment.items.push_back(std::move(t));

@@ -4,6 +4,7 @@
 #include "daemon_impl.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/verdict.hpp"
 #include "sub0platform/file.hpp"
 
 namespace sub0squad {
@@ -66,8 +67,8 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
         BriefingInput b;
         b.workflow = wfId; b.request = rid; b.kind = req->kind; b.title = req->title; b.task = wf->spec.taskText.empty() ? wf->spec.task : wf->spec.taskText;
         b.item = item; b.persona = wi->persona; b.itemTitle = wi->title; b.goal = wi->goal; b.files = wi->files; b.contract = wi->card.contract; b.acceptance = wi->card.acceptance;
-        const auto kit = planKit(sandbox, *wf->plan, item);
-        b.harnessFacts = kit && !kit->facts.empty() ? kit->facts : std::string{"(no harness facts for this project type)"};
+        const auto kit = kitOfItem(sandbox, *wf->plan, item);
+        b.harnessFacts = kit ? kit->facts + "\n" + describeRules(kit->judge) : "(no kit facts: " + kit.error() + ")";
         b.gates = in.gates; b.agentNote = in.agentNote; b.lastConversation = recallLastConversation(sandbox, item); b.triage = v.triage; b.analysis = v.analysis; b.options = req->options;
         for (const auto& dd : wf->decisions) if (dd.item == item) b.history.push_back("attempt " + std::to_string(dd.attempt) + ": " + dd.action + (dd.tier.empty() ? "" : " (" + dd.tier + ")"));
         std::error_code ec;

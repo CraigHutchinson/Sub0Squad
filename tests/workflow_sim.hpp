@@ -9,15 +9,13 @@
 #include <map>
 #include <string>
 #include <vector>
-#include "sub0squad/harness.hpp"
 #include "sub0squad/workflow.hpp"
 
 using namespace sub0squad;
 
-// In a kit core run (check.hpp) the same scenarios are fed the same journal, said the kit core's way, and compared with the same goldens: a failed gate
-// reports a verdict where the project harness gave an exit code, and the gate and integrator commands are named back before the line is compared.
+// A scenario says how a failed gate ended by a number (kitGateCode's in kit_run.hpp); the job's record carries the verdict of that class.
 
-/// The verdict class that says what the project harnesses' exit code `code` said.
+/// The verdict class the number `code` stands for.
 inline std::string classOfGateCode(int code)
 {
     switch (code) {
@@ -44,20 +42,9 @@ inline std::string withVerdict(std::string exitJson)
     return exitJson.insert(exitJson.rfind('}'), ",\"result\":{" + verdict + "}");
 }
 
-/// A trace line of a kit core run in the goldens' words: the harness's commands, and no `--budget-ms` argument.
-inline std::string asHarnessLine(std::string line, const Harness* harness)
-{
-    const auto replace = [&](const std::string& from, const std::string& to) {
-        for (std::size_t at = 0; (at = line.find(from, at)) != std::string::npos; at += to.size()) line.replace(at, from.size(), to);
-    };
-    if (harness) { replace("\"kit-gate\"", std::string{"\""} + harness->gateCommand + "\""); replace("\"kit-integrate\"", std::string{"\""} + harness->integrateCommand + "\""); }
-    for (std::size_t at = 0; (at = line.find(",\"--budget-ms\",\"", at)) != std::string::npos;) line.erase(at, line.find('"', at + 16) + 1 - at);
-    return line;
-}
-
 // Golden action logs (docs/PROCESS_DESIGN.md section 5): every pass of the engine in a scenario is traced as one JSON line (the actions it returned and the
-// state of every item), and the trace of each scenario is compared with tests/data/actions/<scenario>.ndjson. The goldens were recorded from the engine as it
-// was BEFORE the process-as-data refactor; the refactor must reproduce them byte for byte. SUB0SQUAD_WRITE_GOLDENS=1 rewrites them (a deliberate act: review the diff).
+// state of every item), and the trace of each scenario is compared with tests/data/actions/<scenario>.ndjson. The engine must reproduce them byte
+// for byte. SUB0SQUAD_WRITE_GOLDENS=1 rewrites them (a deliberate act: review the diff).
 inline std::string gScenario = "unnamed";
 inline std::map<std::string, std::vector<std::string>> gTrace;
 #define SCENARIO(name) do { gScenario = (name); } while (0)
@@ -69,6 +56,7 @@ struct Sim
     std::uint64_t seq = 0;
     WorkflowSettings settings{.exe = "/bin/sub0squad"};
     RulePolicy policy;
+    bool rawGates = false;   ///< a failed gate keeps exactly what the test gave: a test of the gate's own records says its verdict (or none) itself
     ClarifyPlan questions;   ///< what the planning job "wrote" (questions.json), for a process with a stage that accepts a brief
 
     void feed(const char* type, const std::string& body)
@@ -88,7 +76,9 @@ struct Sim
         const auto items = itemStatuses(wf, jobs);
         for (std::size_t i = 0; i < items.size(); ++i) line += std::string{i ? "," : ""} + "{\"id\":\"" + items[i].id + "\",\"status\":\"" + items[i].status + "\",\"attempts\":" + std::to_string(items[i].attempts) + ",\"tier\":\"" + items[i].tier + "\"}";
         line += "],\"state\":\"" + std::string{toString(wf.state)} + "\"}";
-        if (kitCoreRun()) line = asHarnessLine(std::move(line), wf.plan ? findHarness(wf.plan->harness) : nullptr);
+        // A scenario that needs the kit snapshot runs in a real directory; the goldens name every run's directory "/sb".
+        if (const std::string& dir = wf.spec.sandboxDir; dir != "/sb" && !dir.empty())
+            for (auto at = line.find(dir); at != std::string::npos; at = line.find(dir, at + 3)) line.replace(at, dir.size(), "/sb");
         gTrace[gScenario].push_back(std::move(line));
         return acts;
     }
@@ -128,21 +118,21 @@ struct Sim
     void finishJob(const std::string& id, JobState s, const std::string& exitJson = "")
     {
         const JobRecord& job = *jobs.find(id);
-        const bool failedKitGate = kitCoreRun() && s == JobState::failed && job.spec.argv.size() > 1 && job.spec.argv[1] == "kit-gate";   // a test of the kit core itself says its own
+        const bool failedKitGate = !rawGates && s == JobState::failed && job.spec.argv.size() > 1 && job.spec.argv[1] == "kit-gate";
         feed("jobFinished", journalbody::finished(id, job.run, s, failedKitGate ? withVerdict(exitJson) : exitJson, ""));
     }
     const JobRecord* job(const std::string& id) { return jobs.find(id); }
 };
 
-/// A plan for the rule engine's scenarios on a registered harness (web-static): developers' items over files the harness has references for, each
-/// judged by the engine tests. Which harness it is does not matter to the rules; that every plan names one does.
+/// A plan for the rule engine's scenarios on the kit web/app@1: developers' items over files its fixture has references for, each judged by the engine
+/// tests. Which kit it is does not matter to the rules; that every plan names one does.
 inline Plan simPlan(std::vector<WorkItem> items)
 {
     Plan p;
     p.task = "t";
-    p.harness = "web-static";
+    p.kit = "web/app@1";
     p.items = std::move(items);
-    for (auto& it : p.items) { it.gate.kind = "node-test"; it.gate.tests = {"tests/eval.test.mjs"}; }
+    for (auto& it : p.items) { it.gate.tests = {"tests/eval.test.mjs"}; }
     return p;
 }
 inline Plan makePlan() { return simPlan({{"a", "A", "goal a", {"src/calc.js"}, {}, 1}, {"b", "B", "goal b", {"src/ui.js"}, {"a"}, 2}, {"c", "C", "goal c", {"style.css"}, {}, 1}}); }
@@ -155,7 +145,6 @@ inline Sim startSim(int maxLocal = 2, OffMachinePolicy fm = OffMachinePolicy::st
     WorkflowSpec spec;
     spec.task = "t";
     spec.sandboxDir = "/sb";
-    spec.kitCore = kitCoreRun();
     spec.maxLocalAttempts = maxLocal;
     spec.ask = ask;
     spec.process = process;

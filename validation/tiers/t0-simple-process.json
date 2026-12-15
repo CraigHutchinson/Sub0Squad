@@ -37,7 +37,7 @@
       "job": {
         "step": "integrator",
         "label": "integration",
-        "tool": "harness:integrate",
+        "tool": "kit:integrate",
         "args": [
           "--workflow-dir",
           "${sandbox}"

@@ -3,8 +3,9 @@
 // must be accepted on what the executor itself produced (a stub could rescue nothing), and the integrated project must run. This is the test that was missing:
 // the executors had only been driven by the agents' own unit tests, never as a workflow's jobs.
 #include "agent_bench.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/coverage.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/ledger.hpp"
 #include "sub0squad/process.hpp"
 #include "sub0squad/recall.hpp"
@@ -58,7 +59,7 @@ struct Calculator
         auto it = files.find(path);
         if (it != files.end()) return it->second;
         File f;
-        f.text = sub0squad::findHarness("py-unittest")->mockFile(path, false);
+        f.text = sub0squad::defaultFixture("py/app@1").file(path, false);
         const auto names = bench::sectionNames(f.text);
         f.declared = names.empty() ? f.text : bench::skeletonOf(f.text, names, f.functions);
         return files.emplace(path, std::move(f)).first->second;
@@ -245,7 +246,7 @@ static void runDataOnlyKit(const std::string& exe)
         return {"=== FILE: tests/double.test.mjs ===\n" + tests + "=== END FILE ===\n"};
     });
     const Result sub = sq.cli({"do", "write an es module library that doubles", "--agent", "llm", "--engine", engine.profile(8192),
-                               "--max-tokens", "3000", "--size-budget", "0", "--defaults", "--kit-core"}, true);
+                               "--max-tokens", "3000", "--size-budget", "0", "--defaults"}, true);
     CHECK_EQ(sub.exitCode, 0);
     const std::string wf = "w-000001";
     std::string status;
@@ -265,7 +266,7 @@ static void runDataOnlyKit(const std::string& exe)
 
 int main(int, char** argv)
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const std::string exe = argv[1];
     runTwoWay(exe);
     sub0platform::setEnvironment("SUB0SQUAD_FOLDS", "compact-count");

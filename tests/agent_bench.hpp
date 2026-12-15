@@ -1,12 +1,11 @@
 #pragma once
 // A bench for agent tests: a Python calculator workflow directory (the cheapest real toolchain: python3 only) with the tester's item accepted, so the
 // developer item `dev-engine` (one file, calc/engine.py) can be attempted by an agent whose "model" is tests/fake_engine.hpp. The reference engine and its
-// one-line defect (modulo computed as a division) come from the harness's own mock templates.
+// one-line defect (modulo computed as a division) come from the Python kit's default fixture.
 #include "check.hpp"
 #include "kit_run.hpp"
 #include "fake_engine.hpp"
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_py.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/sandbox.hpp"
 
@@ -34,8 +33,8 @@ inline int lineOf(const std::string& text, const std::string& needle)
     for (std::size_t i = 0; i < v.size(); ++i) if (v[i].find(needle) != std::string::npos) return static_cast<int>(i) + 1;
     return 0;
 }
-inline std::string reference() { return sub0squad::findHarness("py-unittest")->mockFile(kFile, false); }
-inline std::string defective() { return sub0squad::findHarness("py-unittest")->mockFile(kFile, true); }
+inline std::string reference() { return sub0squad::defaultFixture("py/app@1").file(kFile, false); }
+inline std::string defective() { return sub0squad::defaultFixture("py/app@1").file(kFile, true); }
 
 /// The reference as a DECLARED skeleton (what a primer replies): each function in `names` becomes one `@@ signature` line; `functions` receives each
 /// one's reference text. `python` selects the language of the fold detection.
@@ -82,8 +81,8 @@ inline fs::path workflow(const char* tag)
     const fs::path d = makeTempDir(tag);
     CHECK_EQ(sub0squad::runMockPlanner({"--task", "calculator-py", "--out", (d / "plan.json").string()}), 0);
     CHECK_EQ(sub0squad::runMockAgent({"--workflow-dir", d.string(), "--item", "test-engine", "--tier", "local", "--attempt", "1", "--delay-ms", "0"}), 0);
-    adoptPath(d);
-    CHECK_EQ(pathGate(&sub0squad::runPyGate, {"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
+    adoptKits(d);
+    CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
     return d;
 }
 
@@ -91,7 +90,7 @@ inline fs::path workflow(const char* tag)
 inline void failedAttempt(const fs::path& d, int attempt, const std::string& text)
 {
     put(d / "items" / kItem / ("attempt-" + std::to_string(attempt)) / "out" / kFile, text);
-    CHECK(pathGate(&sub0squad::runPyGate, {"--workflow-dir", d.string(), "--item", kItem, "--attempt", std::to_string(attempt), "--no-publish", "1"}) != 0);
+    CHECK(kitGateCode({"--workflow-dir", d.string(), "--item", kItem, "--attempt", std::to_string(attempt), "--no-publish", "1"}) != 0);
 }
 
 /// The arguments of an `llm-agent` job for dev-engine against a fake engine.

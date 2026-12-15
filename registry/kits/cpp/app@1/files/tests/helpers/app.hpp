@@ -1,7 +1,7 @@
 #pragma once
-// Runs the app (calc_cli) and returns what it printed. ONE string is ONE argument, as given (app::run("sample label") gives the program the single argument
+// Runs the project's program and returns what it printed. ONE string is ONE argument, as given (app::run("sample label") gives the program the single argument
 // `2 + 2`), except that a string starting with '-' is a command line of options written as in a shell: app::run("--degrees \"sin(90)\"");
-// or SEVERAL strings, one per argument, passed exactly as given: app::run("--name", "sample label"). No string: the program with no arguments. The program's path is supplied by the build; do not use CALC_CLI_PATH yourself.
+// or SEVERAL strings, one per argument, passed exactly as given: app::run("--name", "sample label"). No string: the program with no arguments. The program's path is supplied by the build; do not use APP_PATH yourself.
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -14,7 +14,7 @@ struct Result { std::string output; int code; };  // stdout and stderr together;
 inline Result runLine(const std::string& line)
 {
     // cmd.exe /c strips the outer pair of quotes, so the whole line gets one more pair; the program's path is quoted for spaces.
-    const std::string cmd = "\"\"" + std::string(CALC_CLI_PATH) + "\" " + line + " 2>&1\"";
+    const std::string cmd = "\"\"" + std::string(APP_PATH) + "\" " + line + " 2>&1\"";
     Result r{"", -1};
     if (FILE* p = _popen(cmd.c_str(), "r")) {   // text mode: the program's CR LF lines read as LF, as on POSIX
         char buf[256];
@@ -33,7 +33,7 @@ inline std::string quoted(const std::string& arg)
 #else
 inline Result runLine(const std::string& line)
 {
-    const std::string cmd = std::string(CALC_CLI_PATH) + " " + line + " 2>&1";
+    const std::string cmd = std::string(APP_PATH) + " " + line + " 2>&1";
     Result r{"", -1};
     if (FILE* p = popen(cmd.c_str(), "r")) {
         char buf[256];

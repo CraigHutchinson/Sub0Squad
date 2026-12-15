@@ -13,7 +13,7 @@
 #include "sub0canvas/claims.hpp"
 #include "sub0squad/client.hpp"
 #include "sub0squad/daemon.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include <print>
 #include "sub0squad/orchestration_layer.hpp"
 #include "sub0squad/run_store.hpp"
@@ -91,7 +91,7 @@ struct ChildGuard
 /// Runs the daemon with a test-owned mock adapter and a simulated owner confirmation.
 int runMockControlDaemon(char** argv)
 {
-    registerBuiltinHarnesses();
+    registerBuiltinRunners();
     DaemonOptions options;
     options.paths = RuntimePaths::fromEnvironment();
     options.exe = fs::absolute(argv[2]);

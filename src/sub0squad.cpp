@@ -12,18 +12,17 @@
 #include "sub0squad/designer.hpp"
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/clarify.hpp"
+#include "sub0squad/kit.hpp"
+#include "sub0squad/paths.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/cli_backend.hpp"
 #include "sub0squad/client.hpp"
 #include "sub0squad/mock_worker.hpp"
-#include "sub0squad/harness_cpp.hpp"
-#include "sub0squad/harness_registry.hpp"
 #include "first_use.hpp"
 #include "wizard.hpp"
 #include "sub0squad/blocks.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/scenario.hpp"
-#include "sub0squad/harness_py.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/host_guard.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -107,13 +106,32 @@ int selftest()
     return 0;
 }
 
+/// `kit list` and `kit show ID`: the installed kits, the built-in ones and `<state>/kits`.
+int kitCommand(const std::vector<std::string>& args)
+{
+    const bool list = args.size() == 1 && args[0] == "list", show = args.size() == 2 && args[0] == "show";
+    if (!list && !show) { std::fputs("usage: sub0squad kit list | kit show ID | kit replay DIR...\n", stderr); return 2; }
+    const auto kits = sub0squad::KitCatalogue::load(sub0squad::RuntimePaths::fromEnvironment().stateDir / "kits");
+    if (!kits) { std::fprintf(stderr, "kit: %s\n", kits.error().c_str()); return 1; }
+    if (list) {
+        for (const auto& kit : kits->all()) std::printf("%-16s %s\n", kit.id.str().c_str(), kit.description.c_str());
+        return 0;
+    }
+    const sub0squad::KitManifest* kit = kits->find(args[1]);
+    if (!kit) { std::fprintf(stderr, "kit: there is no kit '%s' (kit list)\n", args[1].c_str()); return 1; }
+    std::printf("%srunner: %s\ncontent: %s\nfiles:\n", sub0squad::describeKit(*kit).c_str(), kit->runner.c_str(), kit->contentHash.c_str());
+    for (const auto& file : kit->files)
+        std::printf("  %-10s %s\n", file.role == sub0squad::KitFile::Role::stub ? "stub" : "instrument", file.path.c_str());
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
     sub0platform::useBinaryStandardStreams();   // one LF per line on every system: the tests, the logs and the portal compare bytes
     sub0squad::setBuildId(std::string(sub0squad::version::version_full));
-    sub0squad::registerBuiltinHarnesses();   // the composition root fills the registry: every command below may ask it
+    sub0squad::registerBuiltinRunners();   // the composition root fills the registry: every command below may ask it
     if (argc > 2 && std::strcmp(argv[1], "exec-shim") == 0) return sub0squad::runShim(argv[2]);
     if (argc > 1 && std::strcmp(argv[1], "mock-worker") == 0) return sub0squad::runMockWorker(argc - 2, argv + 2);
     if (argc > 1) {
@@ -139,12 +157,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "kit-gate") == 0) return sub0squad::runKitGate(rest);
         if (std::strcmp(argv[1], "kit-integrate") == 0) return sub0squad::runKitIntegrate(rest);
         if (std::strcmp(argv[1], "kit") == 0 && !rest.empty() && rest.front() == "replay") return sub0squad::runKitReplay({rest.begin() + 1, rest.end()});
-        if (std::strcmp(argv[1], "harness-gate") == 0) return sub0squad::runHarnessGate(rest);
-        if (std::strcmp(argv[1], "harness-integrate") == 0) return sub0squad::runHarnessIntegrate(rest);
-        if (std::strcmp(argv[1], "py-gate") == 0) return sub0squad::runPyGate(rest);
-        if (std::strcmp(argv[1], "py-integrate") == 0) return sub0squad::runPyIntegrate(rest);
-        if (std::strcmp(argv[1], "cpp-gate") == 0) return sub0squad::runCppGate(rest);
-        if (std::strcmp(argv[1], "cpp-integrate") == 0) return sub0squad::runCppIntegrate(rest);
+        if (std::strcmp(argv[1], "kit") == 0) return kitCommand(rest);
     }
     if (argc > 1 && (std::strcmp(argv[1], "up") == 0 || std::strcmp(argv[1], "down") == 0 || std::strcmp(argv[1], "doctor") == 0 || std::strcmp(argv[1], "wizard") == 0 || std::strcmp(argv[1], "preflight") == 0)) {
         const std::vector<std::string> rest(argv + 2, argv + argc);

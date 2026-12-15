@@ -92,7 +92,7 @@ int main(int, char** argv)
         CHECK(!contains(sq.cli({"process", "show", "no-int"}).out, "\"integrate\""));
         const Result reader = cliAll(sq, {"process", "add", "broken", "--without", "build"});
         CHECK(reader.exitCode != 0 && contains(reader.out, "--without build") && contains(reader.out, "stage 'integrate': entry"));
-        CHECK(contains(sq.cli({"process", "tools"}).out, "harness:integrate"));
+        CHECK(contains(sq.cli({"process", "tools"}).out, "kit:integrate"));
         // The mends table: listed; a workflow's own table is checked at submit, kept in its spec and written to its sandbox, where the gate reads it.
         const std::string listed = sq.cli({"process", "mends"}).out;
         CHECK(contains(listed, "undefined-contract-symbol") && contains(listed, "add-section") && contains(listed, "unused-entity") && contains(listed, "silence-unused"));

@@ -7,25 +7,6 @@ namespace sub0squad {
 
 namespace fs = std::filesystem;
 
-bool kitCoreWorkflow(const std::filesystem::path& workflowDir)
-{
-    std::error_code ec;
-    return !workflowDir.empty() && fs::is_directory(kitSnapshotDir(workflowDir), ec);
-}
-
-std::optional<KitManifest> planKit(const std::filesystem::path& workflowDir, const Plan& plan, const std::string& itemId)
-{
-    if (kitCoreWorkflow(workflowDir)) {
-        auto kit = kitOfItem(workflowDir, plan, itemId);
-        if (!kit) return std::nullopt;
-        return std::move(*kit);
-    }
-    const WorkItem* item = itemId.empty() ? nullptr : plan.find(itemId);
-    const KitManifest* kit = builtinKits().find(item ? plan.kitOf(*item) : plan.rootKit());
-    if (!kit) return std::nullopt;
-    return *kit;
-}
-
 std::filesystem::path kitSnapshotDir(const std::filesystem::path& workflowDir) { return workflowDir / "kits"; }
 
 std::expected<std::vector<std::pair<std::string, std::string>>, std::string> snapshotKits(const KitCatalogue& kits, const std::filesystem::path& workflowDir)
@@ -44,7 +25,7 @@ std::expected<std::vector<std::pair<std::string, std::string>>, std::string> sna
 std::expected<KitManifest, std::string> kitOfItem(const std::filesystem::path& workflowDir, const Plan& plan, const std::string& itemId)
 {
     const WorkItem* item = itemId.empty() ? nullptr : plan.find(itemId);
-    const std::string name = item ? plan.kitOf(*item) : plan.rootKit();
+    const std::string name = item ? plan.kitOf(*item) : plan.kit;
     const auto id = KitId::parse(name);
     if (!id) return std::unexpected("the plan names no kit: " + id.error());
     const fs::path dir = kitSnapshotDir(workflowDir) / id->family / std::format("{}@{}", id->kind, id->version);

@@ -1,6 +1,5 @@
-- Project type `py-unittest`: Python 3, standard library only, tests are unittest.TestCase classes in tests/NAME_test.py, run one file at a time by tests/helpers/tap.py (prints TAP with expected and actual).
-- The scaffold every item's workspace starts from: the package calc/ (__init__.py), tests/helpers/tap.py and tests/helpers/cli.py (run(*args) runs `python -m calc`), and STUBS of calc/engine.py (returns None and never raises) and calc/__main__.py.
+- Kit `py/app@1`: Python 3, standard library only, tests are unittest.TestCase classes in tests/NAME_test.py, run one file at a time by tests/helpers/tap.py (prints TAP with expected and actual).
+- Every workspace starts with tests/helpers/tap.py, tests/helpers/cli.py (run(*args) runs `python -m PACKAGE`, the package that has a __main__.py) and the plan's own scaffold: the package and a stub of every module a developer writes.
 - A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected.
 - Cheapest checks first: the allowlist, then byte-compiling each written file (file, line, message), then the tests.
-- Tester gate: the tests must load, number at least the item's minimum, and at least 70 % must FAIL against the stubs. Developer gate: every test passes.
-- The integrator runs every test in Python's development mode with warnings as errors, runs the app (a smoke expression and the --screen frame) and stores the frame as capture.txt.
+- The integrator runs every test in Python's development mode with warnings as errors; a plan without a scaffold of its own also has to pass the acceptance runs of the kit's default fixture, and the captured screen is stored as capture.txt.

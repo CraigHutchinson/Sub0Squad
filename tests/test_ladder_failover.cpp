@@ -4,7 +4,7 @@
 #include "sub0squad/engine_health.hpp"
 #include "sub0squad/engine_ladder.hpp"
 #include "sub0squad/failure_class.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
@@ -17,7 +17,7 @@ namespace fs = std::filesystem;
 
 int main()
 {
-    registerBuiltinHarnesses();
+    registerBuiltinRunners();
     RulePolicy policy;
 
     // 1. Provider quota exhaustion hops horizontally to sibling engine without consuming a task attempt.
@@ -187,14 +187,13 @@ int main()
 
         Plan plan;
         plan.task = "custom";
-        plan.harness = "web-static";
+        plan.kit = "web/app@1";
         WorkItem core;
         core.id = "core";
         core.title = "Core";
         core.goal = "Implement core";
         core.persona = "developer";
         core.files = {"src/core.js"};
-        core.gate.kind = "node-test";
         core.gate.tests = {"tests/eval.test.mjs"};
         plan.items = {core};
 

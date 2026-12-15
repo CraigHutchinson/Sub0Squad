@@ -1,0 +1,1 @@
+A plan gives, as a scaffold file block, a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw.

@@ -50,7 +50,4 @@ inline void removeTree(const std::filesystem::path& p)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 }
-/// Whether this run of a test program is its kit core run (ctest's `<name>_kit`): the same scenarios and the same assertions, with the workflow under the
-/// kit core (docs/architecture/kit-core.md section 13 step 6). The test's own helpers ask; no program under test reads the variable.
-inline bool kitCoreRun() { return sub0platform::getEnvironment("SUB0SQUAD_TEST_KIT_CORE").value_or("") == "1"; }
 inline int finish() { if (gFailures) std::fprintf(stderr, "%d check(s) failed\n", gFailures); return gFailures ? 1 : 0; }

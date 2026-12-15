@@ -12,6 +12,7 @@
   "deliverableStyle": "Python 3, standard library only",
   "brief": "@file:brief.md",
   "facts": "@file:facts.md",
+  "ownScaffoldBrief": "@file:own-scaffold.md",
   "divideBySections": false,
   "requestWords": ["python", "py script", "pip", "unittest"],
   "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,

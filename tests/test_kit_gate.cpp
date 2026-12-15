@@ -4,7 +4,7 @@
 #include "workflow_sim.hpp"
 
 #include "sub0squad/fixtures.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_replay.hpp"
 #include "sub0squad/plan_checks.hpp"
@@ -34,17 +34,12 @@ std::string text(const fs::path& p)
 
 bool has(const std::string& whole, const std::string& part) { return whole.find(part) != std::string::npos; }
 
-/// The fixture's plan as plan-3, naming its kit.
-Plan planThree(const char* fixture, const char* kit)
+/// The plan of the fixture `name`.
+Plan fixturePlan(const char* name)
 {
-    auto plan = Plan::fromJson(findFixture(fixture)->plan);
+    const auto plan = Plan::fromJson(findFixture(name)->plan);
     CHECK(plan.has_value());
-    Plan p = *plan;
-    p.schema = 3;
-    p.kit = kit;
-    auto back = Plan::fromJson(p.toJson());
-    CHECK(back.has_value());
-    return *back;
+    return *plan;
 }
 
 /// A workflow directory with the kits' snapshot and the plan.
@@ -75,26 +70,11 @@ GateOutcome gate(const fs::path& dir, const std::string& item, int attempt, bool
 
 void plans()
 {
-    CHECK_EQ(kitForLegacyHarness("web-static"), "web/app@1");
-    CHECK_EQ(kitForLegacyHarness("cpp-cmake"), "cpp/app@1");
-    CHECK_EQ(kitForLegacyHarness("py-unittest"), "py/app@1");
-    CHECK_EQ(kitForLegacyHarness("nonsense"), "");
-    CHECK_EQ(legacyHarnessForKit("py/app@1"), "py-unittest");
-
-    const auto two = Plan::fromJson(findFixture("calculator-py")->plan);
-    CHECK(two.has_value());
-    CHECK_EQ(two->rootKit(), "py/app@1");
-    const Plan three = planThree("calculator-py", "py/app@1");
-    CHECK_EQ(three.schema, 3);
-    CHECK_EQ(three.harness, "py-unittest");
+    const Plan three = fixturePlan("calculator-py");
+    CHECK_EQ(three.kit, "py/app@1");
     CHECK(has(three.toJson(), "\"schema\":\"plan-3\"") && has(three.toJson(), "\"kit\":\"py/app@1\""));
     CHECK(!has(three.toJson(), "\"harness\"") && !has(three.toJson(), "mustFailOnStub"));
-    for (const auto& it : three.items) {
-        CHECK_EQ(it.gate.kind, two->find(it.id)->gate.kind);
-        CHECK_EQ(it.gate.mustFailOnStub, it.persona == "tester");
-    }
     CHECK(three.validateKits(builtinKits()).has_value());
-    CHECK(two->validateKits(builtinKits()).has_value());
 
     const auto refused = [](const std::string& json, const std::string& why) {
         const auto plan = Plan::fromJson(json);
@@ -108,23 +88,17 @@ void plans()
         return out;
     };
     refused(swapped("\"kit\":\"py/app@1\"", "\"harness\":\"py-unittest\",\"kit\":\"py/app@1\""), "not a \"harness\"");
-    {   // A kit with no project harness parses (it needs none); without the kit core nothing can gate it, and under it the kit must be installed.
+    {   // A plan may name any well formed kit; it must be installed to be worked.
         const auto tool = Plan::fromJson(swapped("\"kit\":\"py/app@1\"", "\"kit\":\"py/tool@1\""));
         CHECK(tool.has_value());
         if (tool) {
-            CHECK(tool->harness.empty());
-            const auto old = tool->requireHarness();
-            CHECK(!old.has_value() && has(old.error(), "has no project harness: submit with --kit-core"));
             const auto ok = tool->validateKits(builtinKits());
             CHECK(!ok.has_value() && has(ok.error(), "'py/tool@1' is not installed"));
         }
-        CHECK(three.requireHarness().has_value());
     }
     refused(swapped("\"kit\":\"py/app@1\"", "\"kit\":\"py\""), "the plan's kit");
     refused(swapped("\"schema\":\"plan-3\"", "\"schema\":\"plan-9\""), "unsupported plan schema");
-    std::string old = two->toJson();
-    old.replace(old.find("\"project\""), 0, "\"kit\":\"py/app@1\",");
-    refused(old, "belongs to plan-3");
+    refused(swapped("\"schema\":\"plan-3\"", "\"schema\":\"plan-2\""), "plan-2 is retired: write plan-3 with \"kit\"");
 
     const auto invalid = [&](Plan p, const std::string& why) {
         const auto ok = p.validateKits(builtinKits());
@@ -132,7 +106,7 @@ void plans()
         if (!ok) CHECK(has(ok.error(), why));
     };
     Plan p = three;
-    p.items[0].kit = "web/library@1";
+    p.items[0].kit = "web/missing@1";
     invalid(p, "is not installed");
     p = three;
     p.items[0].kit = "cpp/app@1";
@@ -160,7 +134,7 @@ void plans()
 void flow(const fs::path& base, const fs::path& exe)
 {
     const KitFixture& fixture = *findFixture("calculator-py");
-    const Plan plan = planThree("calculator-py", "py/app@1");
+    const Plan plan = fixturePlan("calculator-py");
     const fs::path dir = workflow(base, "flow", plan);
 
     // a tester's tests against the stubs: pass, published with the kit
@@ -296,7 +270,7 @@ void flow(const fs::path& base, const fs::path& exe)
 void capture(const fs::path& base)
 {
     const KitFixture& fixture = *findFixture("calculator-cpp");
-    const Plan plan = planThree("calculator-cpp", "cpp/app@1");
+    const Plan plan = fixturePlan("calculator-cpp");
     const fs::path dir = workflow(base, "cpp", plan);
     for (const auto& item : plan.items)
         for (const auto& file : item.files) put(dir / "items" / item.id / "accepted" / file, fixture.file(file, false));
@@ -310,7 +284,7 @@ void capture(const fs::path& base)
 void keptBuild(const fs::path& base)
 {
     const KitFixture& fixture = *findFixture("calculator-cpp");
-    const Plan plan = planThree("calculator-cpp", "cpp/app@1");
+    const Plan plan = fixturePlan("calculator-cpp");
     const fs::path dir = workflow(base, "kept", plan);
     writeAttempt(dir, "test-engine", 1, fixture, plan);
     CHECK(gate(dir, "test-engine", 1).verdict.outcome == Outcome::pass);
@@ -390,18 +364,17 @@ void stubRun(const fs::path& base)
     if (developer.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", developer.verdict.forWorker.c_str());
 }
 
-/// The engine under `kitCore`: the gate job it starts, and what it does with a gate that could not judge.
+/// The engine: the gate job it starts, and what it does with a gate that could not judge.
 void engine()
 {
     Sim s;
+    s.rawGates = true;
     WorkflowSpec spec;
     spec.task = "t";
     spec.sandboxDir = "/sb";
-    spec.kitCore = true;
     spec.kits = {{"web/app@1", "abc"}};
     const auto back = WorkflowSpec::fromJson(spec.toJson());
-    CHECK(back && back->kitCore && back->kits == spec.kits);
-    CHECK(!has(WorkflowSpec{}.toJson(), "kitCore"));
+    CHECK(back && back->kits == spec.kits);
     s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
     s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
 
@@ -442,7 +415,7 @@ void engine()
     CHECK(s.wfs.find("w-000001")->state == WorkflowState::failed);
 }
 
-// A kit that is only data: a user kits directory, no project harness, no fixture and no C++. It is planned, checked, gated and integrated like any other.
+// A kit that is only data: a user kits directory, no fixture and no C++. It is planned, checked, gated and integrated like any other.
 void dataOnly(const fs::path& base)
 {
     const fs::path mine = base / "user-kits";
@@ -466,7 +439,7 @@ void dataOnly(const fs::path& base)
     auto plan = Plan::fromJson(json);
     CHECK(plan.has_value());
     if (!plan) { std::fprintf(stderr, "%s\n", plan.error().c_str()); return; }
-    CHECK(plan->harness.empty() && plan->items[0].gate.kind.empty() && plan->items[0].gate.mustFailOnStub);
+    CHECK_EQ(plan->kit, "js/module@1");
     CHECK(plan->validateKits(*kits).has_value());
     const KitManifest* kit = kits->find("js/module@1");
     CHECK(mendPlan(*plan, kit).empty());
@@ -497,7 +470,7 @@ void dataOnly(const fs::path& base)
 int main(int argc, char** argv)
 {
     if (argc < 2) return 2;
-    registerBuiltinHarnesses();
+    registerBuiltinRunners();
     const fs::path base = makeTempDir("kit-gate");
     plans();
     engine();

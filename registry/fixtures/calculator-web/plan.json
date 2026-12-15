@@ -1,7 +1,7 @@
 {
-  "schema": "plan-2",
+  "schema": "plan-3",
   "task": "calculator-web",
-  "harness": "web-static",
+  "kit": "web/app@1",
   "project": "sci-calc",
   "scaffold": [
     { "path": "src/calc.js", "content": "// harness stub: the developer replaces this file\nexport function evaluate(expr, options = {}) { /* stub: returns undefined, never throws, so value tests and error tests both fail against it */ }\n" },
@@ -31,7 +31,7 @@
         ],
         "include": [], "notes": ["Output only tests/eval.test.mjs"]
       },
-      "gate": { "kind": "node-test", "tests": ["tests/eval.test.mjs"], "minTests": 8, "mustFailOnStub": true }
+      "gate": { "tests": ["tests/eval.test.mjs"], "minTests": 8 }
     },
     {
       "id": "dev-engine", "title": "Expression engine", "persona": "developer", "complexity": 3,
@@ -44,7 +44,7 @@
         "include": ["tests/eval.test.mjs"],
         "notes": ["A small recursive descent parser works well: expression -> term -> unary -> power -> postfix -> primary", "Output only src/calc.js"]
       },
-      "gate": { "kind": "node-test", "tests": ["tests/eval.test.mjs"], "minTests": 8, "mustFailOnStub": false }
+      "gate": { "tests": ["tests/eval.test.mjs"], "minTests": 8 }
     },
     {
       "id": "test-ui", "title": "Page tests", "persona": "tester", "complexity": 2,
@@ -60,7 +60,7 @@
         ],
         "include": [], "notes": ["Output only tests/ui.test.mjs"]
       },
-      "gate": { "kind": "node-test", "tests": ["tests/ui.test.mjs"], "minTests": 6, "mustFailOnStub": true }
+      "gate": { "tests": ["tests/ui.test.mjs"], "minTests": 6 }
     },
     {
       "id": "dev-ui", "title": "Calculator page", "persona": "developer", "complexity": 2,
@@ -73,7 +73,7 @@
         "include": ["tests/ui.test.mjs"],
         "notes": ["Format the result with Number(value.toPrecision(12)) so 0.1+0.2 shows 0.3", "Output index.html, src/ui.js and style.css"]
       },
-      "gate": { "kind": "node-test", "tests": ["tests/ui.test.mjs"], "minTests": 6, "mustFailOnStub": false }
+      "gate": { "tests": ["tests/ui.test.mjs"], "minTests": 6 }
     }
   ]
 }

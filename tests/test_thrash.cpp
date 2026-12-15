@@ -10,7 +10,7 @@
 //              `retry` for that reason (no mend, no sections, no rearchitect); attempt 2 resumes the canvas and asks ONLY for `evaluate`. Every refused
 //              turn is recorded as thrash (the first error repeated).
 #include "calculator_fake.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/recall.hpp"
 
 using namespace calcfake;
@@ -36,7 +36,7 @@ static const char* const kUnknownMistake =
 
 int main(int, char** argv)
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const std::string exe = argv[1];
     const auto complete = [](const std::string&, const std::string& declared) { return declared; };   // a complete skeleton: every function a section
     {   // ---- row 74: a known diagnostic is mended by the harness, in the section's own turn ----
@@ -91,11 +91,12 @@ int main(int, char** argv)
         CHECK(talk.find("Your reply is IDENTICAL to your previous one, so it fails in exactly the same way.") != std::string::npos);
         CHECK(talk.find("refused (thrash: the identical reply again)") != std::string::npos);
         CHECK_EQ(occurrences(talk, "\nrefused: "), 2);      // only the FIRST refusal of each session is the plain one
-        // The gate: the first cause first, exit 8, no mend.
+        // The gate: the first cause first, classed an unaccepted section, no mend.
         CHECK(gate1.rfind("GATE FAIL: FIRST CAUSE: never accepted: evaluate", 0) == 0);
         CHECK(!fs::exists(item / "attempt-1" / "mend.json"));
         const std::string jobs = sq.cli({"status", "--json"}).out;
-        CHECK_EQ(occurrences(jobs, "\"code\":8"), 1);
+        CHECK_EQ(occurrences(jobs, "\"code\":1"), 1);   // one failed gate job, and its verdict names the class
+        CHECK(slurp(item / "attempt-1" / "verdict.json").find("\"class\":\"unaccepted_section\"") != std::string::npos);
         // The ladder: one retry, for the first cause; nothing else.
         const std::string decisions = between(status, "\"decisions\":", "\"ledger\"");
         CHECK_EQ(occurrences(decisions, "\"action\":\"retry\""), 1);

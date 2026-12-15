@@ -2,8 +2,8 @@
 // treatment is tried for a number of rounds; every attempt goes through the same trusted gate (without publishing), and the report compares
 // pass rate, failing tests, tokens and time, so the input that works best on the current weak model is chosen from data (OPTIMIZATION.md (archived: docs/ARCHIVE.md)).
 #include "json_util.hpp"
-#include "sub0squad/harness_common.hpp"
-#include "sub0squad/harness_web.hpp"
+#include "sub0squad/kit_gate.hpp"
+#include "sub0squad/verdict.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0platform/file.hpp"
 
@@ -59,10 +59,10 @@ int runOptimizeJob(const std::vector<std::string>& args)
                                         "--max-tokens", maxTokens, "--treatment", t, "--repair-turns", repairTurns, "--timeout", timeoutSec});
             row.generated = rc == 0;
             if (rc == 0) {
-                const int g = runHarnessGate({"--workflow-dir", dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"});
+                const int g = runKitGate({"--workflow-dir", dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"});
                 row.passed = g == 0;
                 const std::string gate = sub0platform::readFileText(dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "gate.txt");
-                if (const auto [failed, total] = harnessutil::gateTestCounts(gate); failed >= 0) { row.failing = failed; row.tests = total; }
+                if (const auto [failed, total] = gateTestCounts(gate); failed >= 0) { row.failing = failed; row.tests = total; }
                 else if (row.passed) { row.failing = 0; }
             }
             const std::string metrics = sub0platform::readFileText(dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "agent.json");

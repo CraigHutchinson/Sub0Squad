@@ -19,30 +19,32 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Built-page gates:** web workspaces now ship a real-browser helper (`tests/helpers/browser.mjs`: installed Chrome over its DevTools protocol, no dependencies), so worker tests can check layout, WebGL/WebGPU, motion, sound and input. Still open: gates that drive the delivered page against the request (close and reopen windows, tie the page to tested modules), comparing screenshots, judging play, Firefox and Safari (WebDriver BiDi), and running the browser inside an OS sandbox.
 - **Dynamic context by default (owner, 2026-11-16):** soft target `squadCtx` vs unified KV (`llama_n_ctx_seq`, `--kv-unified-per-slot N`), compact/split on `finish_reason: "length"`.
 - **Slot model (L2/L3 statement/expression grain):** [../sessions/slot-model.md](../sessions/slot-model.md).
-- **Proving ladder & reasoned workflow decisions:** hello world end-to-end on local model; replace hard `--min-speedup 2.0` bar with reasoned sizing; test plan before tests; fix `build/calc_cli` string in `src/harness_cpp.cpp` for app-only projects: [../sessions/tier-work-resume.md](../sessions/tier-work-resume.md).
+- **Proving ladder & reasoned workflow decisions:** hello world end-to-end on local model; replace hard `--min-speedup 2.0` bar with reasoned sizing; test plan before tests; app-only C++ coverage: [../sessions/tier-work-resume.md](../sessions/tier-work-resume.md).
 - **Scientific calculator clean-slate receiving case:** Issue #7 ([../proving/experiments.md](../proving/experiments.md#4-clean-slate-scientific-calculator-receiving-case-issue-7)); single scope clarification through inbox.
 - **Engine integration:** `Sub0LlmEngine` / `Sub0LlmModelRegistry` ([../sessions/engine-registry-integration.md](../sessions/engine-registry-integration.md)) and async/canonical `/slots` capacity discovery (folded into U1).
 - **Multi-engine ladder** — owner-approved hosted launch is built; each live run still needs the owner's request. Open: count planning calls, bind adapter content. M6 needs independent owner confirmation, revocation and provider request limits ([design](../architecture/multi-engine-backbone.md), [brief](../sessions/multi-engine-backbone.md)).
 
-## Pluggable harnesses (owner, 2026-12-14)
+## Kits (owner, 2026-12-14)
 
-Today three harnesses are built in (`web-static`, `cpp-cmake`, `py-unittest`), registered at start-up from `src/harness_registry.cpp`; some code still compares harness names (K0 below). Review and work packages: [kits-and-parts](../architecture/kits-and-parts.md), three foundational increments; the first, a clean-room kit core with the tester gate inside it, is proposed next and awaits the owner. In order:
+The kit core is the only path: kits are data over built-in runners, a plan names one per node
+([kit-core.md](../architecture/kit-core.md), [kits and parts](../architecture/kits-and-parts.md)). Open, in order:
 
-1. **Plug-in harnesses:** a harness is added as a package, not compiled into Squad; an old and a new version can be installed side by side and a plan names the one it was made for. The web harness now ships both the fake DOM and the real browser; comparing them needs them split into two versions.
-2. **More web app types, as later packages:** for example bundled or framework apps, services with a front end, multiplayer and offline apps, other browser engines.
-3. **Terminal app harness:** drive a program through a pseudo-terminal; check screen contents, keys and exit.
-4. **Windowed app harness:** drive a native desktop app; check windows, input and pixels.
-
-These packages are called **kits**, and nest: each plan node names its own kit and may be planned by its own squad planner, so a library inside an application gets its own lighter workflow ([kits and parts](../architecture/tool-box.md#kits-and-parts)). Library, shared-library and module kits belong in the list above. In progress: the kit core ([increment 1](../architecture/kits-and-parts.md), [build design](../architecture/kit-core.md)).
+1. **Planning with kits and parts** (increment 2): the planner chooses a kit per node and reuses earlier work; cross-kit checks.
+2. **Terminal app kit:** drive a program through a pseudo-terminal; check screen contents, keys and exit (increment 3, with the OS
+   sandbox and `cpp/library`).
+3. **More web app kits:** bundled or framework apps, services with a front end, multiplayer and offline apps, other browser engines.
+4. **Windowed app kit:** drive a native desktop app; check windows, input and pixels.
+5. **Kit versions side by side:** installable packages, a plan naming the one it was made for; split the web kit's fake DOM and real
+   browser into two versions to compare them.
 
 **In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.
+
+**Calculator text in two kit briefs:** `cpp/app` and `py/app` briefs still describe the calculator stubs, which a plan with no scaffold
+of its own receives from the default fixture; move that text to the fixture so the briefs are generic.
 
 **Bug (2026-12-14, run 8):** with hosted command-line workers, every `llm-architect` job failed at once ("only http:// URLs are supported"), so division and re-architecture never ran; the architect needs the planner's completion profile.
 
 **Windows (owner, 2026-12-14):** development here is Linux only; the kit core is set up and verified on a native Windows machine in its own session: [brief](../sessions/windows-verification.md).
-
-**Old C++ integrator passes a crashing app (found in kit core step 4):** it fails an exit code of 128 or more, so an app ended by a signal
-(exit -1) passes. The `ctest` runner's delivery refuses it; the old path goes in [kit core](../architecture/kit-core.md) step 5 to 9.
 
 **Teardown gaps (kit core step 3):** a child that starts its own session and outlives a normally exiting program is only caught by the job shim, and Ctrl+C no longer reaches the programs a run started. Both need support in Sub0Platform.
 
@@ -54,6 +56,8 @@ These packages are called **kits**, and nest: each plan node names its own kit a
 - Review and testing through capture and control: scripted control of a running app, and a dry run that exercises it before anything is judged.
 
 **One iterative workflow at every level (owner, 2026-12-14; next major planning session):** plan, critique and delegate at every depth, with tests arising from the work instead of gating it from the start, and a review that asks what is missing or could be richer: [brief](../sessions/iterative-workflow.md). The kit core's tester rule is only an interim.
+
+**Test hygiene (2026-12-15):** `test_idle` failed once in a full run (daemon CPU over its one-tick limit) and passed three times alone and in the next full run. Tests also leave their directories under the build tree's `test-tmp`, gigabytes over a long session.
 
 ## Vision: the tool box
 

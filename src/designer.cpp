@@ -3,9 +3,9 @@
 #include "sub0squad/design.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
-#include "sub0squad/harness_common.hpp"
 #include "sub0squad/run_store.hpp"
 #include "agent_impl.hpp"
+#include "file_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -269,7 +269,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             agent::recordTurnInStore(runStore.get(), storeDir,
                                      {docName, "designer", parent.id, "", "designer", 1, calls, *engine, engine->seed,
                                       agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
-            harnessutil::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
+            files::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
             children = childrenIn(reply->content, parent.id);
             problem = children.empty() ? "it has no `## " + parent.id + ".<name>` section" : "";
             for (const auto& c : children)
@@ -323,10 +323,10 @@ int runLlmDesigner(const std::vector<std::string>& args)
     const auto projected = projectDesign(design, limits);
     if (!projected) { std::fprintf(stderr, "llm-designer: the design does not project: %s\n", projected.error().c_str()); return 1; }
     for (const auto& d : projected->deficiencies) deficiencies.push_back(d);
-    if (!harnessutil::writeFile(dir / "design.md", design)) { std::fprintf(stderr, "llm-designer: cannot write the design\n"); return 1; }
+    if (!files::writeFile(dir / "design.md", design)) { std::fprintf(stderr, "llm-designer: cannot write the design\n"); return 1; }
     std::string notes;
     for (const auto& d : deficiencies) notes += d + "\n";
-    if (!notes.empty()) harnessutil::writeFile(dir / "design-deficiencies.txt", notes);
+    if (!notes.empty()) files::writeFile(dir / "design-deficiencies.txt", notes);
     std::printf("designed %zu leaf module(s) in %d call(s)\n%s", projected->leaves.size(), calls, notes.c_str());
     return 0;
 }

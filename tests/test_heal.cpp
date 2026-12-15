@@ -6,7 +6,7 @@
 //            gate passes. The workflow succeeds and the status shows `healed`.
 //   prevent  the standard process: the harness declares the contract function itself, so the SAME skeleton passes in attempt 1 with no mend at all.
 #include "calculator_fake.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/run_store.hpp"
 #include <set>
@@ -15,7 +15,7 @@ using namespace calcfake;
 
 int main(int, char** argv)
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const std::string exe = argv[1];
     {   // ---- heal: the prevention is off, the defect happens, and the harness repairs it ----
         Squad sq(exe, "heal");
@@ -74,7 +74,7 @@ int main(int, char** argv)
         CHECK(jobs.find("\"result\":{\"mend\":{\"name\":\"undefined-contract-symbol\"") != std::string::npos);
         CHECK(jobs.find("\"testsRan\":false") != std::string::npos);   // ... and said the tests never ran (a link error): the ladder does not dispute them
         // The integrated project runs.
-        CHECK_EQ(sq.cli({"submit", "--cwd", (dir / "project").string(), "--wall", "30", "--", (dir / "project" / "build" / "calc_cli").string(), "2^3^2"}).exitCode, 0);
+        CHECK_EQ(sq.cli({"submit", "--cwd", (dir / "project").string(), "--wall", "30", "--", (dir / "project" / "build" / "app").string(), "2^3^2"}).exitCode, 0);
     }
     {   // ---- prevent: the standard process, the same skeleton: the harness declares the contract function, attempt 1 passes, nothing to mend ----
         Squad sq(exe, "prevent");

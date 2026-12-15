@@ -18,8 +18,6 @@
 #include "sub0squad/stance.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/journal.hpp"
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/status.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/workflow.hpp"

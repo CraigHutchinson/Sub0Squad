@@ -78,7 +78,7 @@ struct Calculator
         auto it = files.find(path);
         if (it != files.end()) return it->second;
         File f;
-        f.text = sub0squad::findHarness("cpp-cmake")->mockFile(path, false);
+        f.text = sub0squad::defaultFixture("cpp/app@1").file(path, false);
         const auto names = bench::sectionNames(f.text, false);
         f.declared = names.empty() ? f.text : bench::skeletonOf(f.text, names, f.functions, false);
         if (declare) f.declared = declare(path, f.declared);

@@ -331,7 +331,7 @@ public:
             // A real compile to nowhere, not -fsyntax-only: the checks that judge a whole function or a whole file (a path with no return, a function
             // nobody calls) run after parsing, and the build would otherwise be the first to report them (run-v9).
             std::vector<std::string> argv = {compiler(), "-std=c++20", "-c", "-o", sub0platform::nullDevice(), "-Wall", "-Wextra", "-Werror",
-                                             "-D_USE_MATH_DEFINES", "-Iinclude", "-Isrc", "-Itests", "-DCALC_CLI_PATH=\"x\""};
+                                             "-D_USE_MATH_DEFINES", "-Iinclude", "-Isrc", "-Itests", "-DAPP_PATH=\"x\""};
             // A file still being written in sections: what is unused is expected (a stub calls nothing), so it is not an error until the file is whole.
             if (partial) argv.insert(argv.end(), {"-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable", "-Wno-unused-but-set-variable"});
             argv.push_back(rel);

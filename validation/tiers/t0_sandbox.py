@@ -11,6 +11,7 @@ import pathlib
 import random
 import re
 import secrets
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -95,13 +96,14 @@ def source(plan):
 def materialize(plan, path, candidate):
     path.mkdir(parents=True)
     save(path / "plan.json", plan)
+    shutil.copytree(ROOT / "registry/kits/cpp/app@1", path / "kits/cpp/app@1")   # the workflow's kit snapshot: the gate reads only this
     output = path / "items/app/attempt-1/out" / SOURCE
     output.parent.mkdir(parents=True)
     output.write_bytes(candidate)
 
 
 def gate(exe, folder, log):
-    result = run([exe, "cpp-gate", "--workflow-dir", folder, "--item", "app", "--attempt", "1", "--no-publish", "1"],
+    result = run([exe, "kit-gate", "--workflow-dir", folder, "--item", "app", "--attempt", "1", "--no-publish", "1"],
                  folder, log, timeout=210)
     return result, (folder / "items/app/attempt-1/gate.txt").read_text(encoding="utf-8")
 
@@ -522,7 +524,7 @@ def main():
         ap.error("prompt addition must be short guidance without implementation code")
     inputs = [args.exe, *sorted(ROOT.glob("validation/tiers/*.py")),
               ROOT / "validation/tiers/t1-plan.json", ROOT / "validation/tiers/lib.sh",
-              *[ROOT / f"src/{name}.cpp" for name in ("canvas_agent", "turn_control", "harness_cpp", "harness_common", "engine", "shim", "workflow")],
+              *[ROOT / f"src/{name}.cpp" for name in ("canvas_agent", "turn_control", "kit_gate", "runner_ctest", "verdict", "engine", "shim", "workflow")],
               *sorted(path for base in ("registry/kits/cpp", "registry/fixtures/calculator-cpp") for path in (ROOT / base).rglob("*") if path.is_file()),
               *sorted(path for path in ref_dir.rglob("*") if path.is_file())]
 

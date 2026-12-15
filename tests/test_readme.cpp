@@ -64,7 +64,7 @@ int main(int argc, char** argv)
     // What the README says is there, is there.
     const fs::path wf = home / "state" / "workflows" / "w-000001";
     CHECK(fs::exists(wf / "report.md"));
-    CHECK(fs::exists(wf / "project" / "build" / "calc_cli") || fs::exists(wf / "project" / "build" / "calc_cli.exe"));
+    CHECK(fs::exists(wf / "project" / "build" / "app") || fs::exists(wf / "project" / "build" / "app.exe"));
     // The second workflow ran the process the README made, kept in its spec (the daemon is down: the journal is read offline).
     CHECK(fs::exists(home / "state" / "workflows" / "w-000002" / "report.md"));
     CHECK(fs::exists(home / "state" / "processes" / "my-flow.json"));

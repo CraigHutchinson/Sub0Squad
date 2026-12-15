@@ -6,6 +6,7 @@
 /// whether an `undefined reference` is mechanically mendable (mends.hpp: it is, when the name is a contract function).
 /// Pure text functions: the caller supplies the stub and the headers.
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,10 @@ struct ContractFunction
 /// Python: module-level, not starting with `_`). `headers` are the scaffold's header texts: a declaration of the same name there supplies the signature
 /// (the stub's own may leave parameters unnamed).
 [[nodiscard]] std::vector<ContractFunction> contractFunctions(const std::string& path, const std::string& stubText, const std::vector<std::string>& headers);
+
+/// As contractFunctions, over the files a workspace starts with (path: text): the stub at `path`, and every header outside `tests/`. Empty when there is
+/// no stub for the file.
+[[nodiscard]] std::vector<ContractFunction> contractIn(const std::map<std::string, std::string>& files, const std::string& path);
 
 /// A declared skeleton (the primer's reply for one file: structure and `@@ signature` lines) with every contract function declared: a `@@` line of that
 /// name gets the contract's signature, a missing one is added (inside the function's namespace when the skeleton opens it). A contract function the

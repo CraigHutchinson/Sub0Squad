@@ -23,7 +23,7 @@ sub0squad down                                 # cancel active workflows/jobs + 
 | Health & daemon | `doctor`, `preflight`, `up`, `down`, `serve`, `ping`, `check`, `stop`, `portal`, `archive`, `wizard` | `Lifecycle and Daemon` |
 | Workflows & inbox | `do`, `project submit\|status\|plan\|wait\|watch\|cancel\|answers`, `request list\|raise\|answer`, `process list\|show\|tools\|check\|mends\|add` | `Workflows and Inbox` |
 | Raw process jobs | `submit`, `status`, `logs`, `wait`, `cancel`, `resume` | `Process Jobs` |
-| Analysis & proving | `replay`, `qa`, `recall`, `plan-lint`, `blueprint`, `guard`, `fetch-model`, `block list\|run`, `scenario list\|selftest\|run\|compare`, `run coverage`, `optimize-job` | `Analysis and Proving` |
+| Analysis & proving | `replay`, `qa`, `recall`, `plan-lint`, `blueprint`, `kit list\|show\|replay`, `guard`, `fetch-model`, `block list\|run`, `scenario list\|selftest\|run\|compare`, `run coverage`, `optimize-job` | `Analysis and Proving` |
 | Engine spec | `NAME=http://HOST:PORT/PATH[,model=...,ctx=...,slots=...,reply=...,offmachine=0\|1]` or profile name in `<state>/engines/NAME.profile` | `Engine Spec Format` |
 
 ## Key Invariants & Exit Codes

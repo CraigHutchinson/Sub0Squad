@@ -1,7 +1,7 @@
 {
- "schema": "plan-2",
+ "schema": "plan-3",
  "task": "write a hello world program in C++",
- "harness": "cpp-cmake",
+ "kit": "cpp/app@1",
  "project": "hello",
  "reasons": [
   "hello world at function grain (L1 of the fixture ladder): the greeting, the line, each its own developer item, and the tester's one item (PENDING: no grain lever yet, so nothing drives this rung)"
@@ -46,12 +46,10 @@
     ]
    },
    "gate": {
-    "kind": "ctest",
     "tests": [
      "tests/hello.test.cpp"
     ],
-    "minTests": 3,
-    "mustFailOnStub": true
+    "minTests": 3
    }
   },
   {
@@ -83,12 +81,10 @@
     ]
    },
    "gate": {
-    "kind": "ctest",
     "tests": [
      "tests/hello.test.cpp"
     ],
-    "minTests": 3,
-    "mustFailOnStub": false
+    "minTests": 3
    }
   },
   {
@@ -121,12 +117,10 @@
     ]
    },
    "gate": {
-    "kind": "ctest",
     "tests": [
      "tests/hello.test.cpp"
     ],
-    "minTests": 3,
-    "mustFailOnStub": false
+    "minTests": 3
    }
   }
  ]

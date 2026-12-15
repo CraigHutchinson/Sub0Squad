@@ -19,7 +19,7 @@ RESULTS = ROOT / "out/runs/product-tiers"
 sys.path.insert(0, str(ROOT / "validation"))
 from grade_blackbox import audit_literals
 REQUEST = (
-    "Build a small scientific calculator command-line program in C++. Build an executable named calc_cli. "
+    "Build a small scientific calculator command-line program in C++. "
     "Accept one expression argument with decimal numbers, unary minus, addition, subtraction, multiplication, "
     "division, parentheses and sin(x). Use radians by default and accept --degrees before the expression. "
     "Print only the numeric result on success and exit zero. Invalid input, including division by zero, "
@@ -47,11 +47,11 @@ def supplied_plan():
                 "card": {"context": "Scientific calculator vertical slice.", "contract": contract,
                          "acceptance": ["C++20, standard library only, no warnings"], "examples": examples,
                          "include": ["include/calc/calc.hpp", test] if role == "developer" else ["include/calc/calc.hpp"], "notes": [f"Output only {path}"]},
-                "gate": {"kind": "ctest", "tests": [test], "minTests": 3, "mustFailOnStub": role == "tester"}}
+                "gate": {"tests": [test], "minTests": 3}}
 
     eval_examples = ["2+3*4 gives 14", "(2+3)*4 gives 20", "sin(30) in degrees gives 0.5", "division by zero throws"]
     cli_examples = ["2+2 prints 4", "--degrees sin(30) prints 0.5", "1/0 exits nonzero"]
-    return {"schema": "plan-2", "task": REQUEST, "harness": "cpp-cmake", "project": "scientific-slice",
+    return {"schema": "plan-3", "task": REQUEST, "kit": "cpp/app@1", "project": "scientific-slice",
             "reasons": ["Prove the tester-to-developer and evaluator-to-CLI handoffs on one small scientific slice."],
             "scaffold": [
                 {"path": "include/calc/calc.hpp", "content": "#pragma once\n#include <string>\nnamespace calc { double evaluate(const std::string& expr, bool degrees = false); }\n"},
@@ -171,7 +171,7 @@ def execute(args, trial, request):
 
 
 def integrated_app(workspace):
-    names = ["calc_cli.exe", "calc_cli"] if os.name == "nt" else ["calc_cli", "calc_cli.exe"]
+    names = ["app.exe", "app"] if os.name == "nt" else ["app", "app.exe"]
     return next((workspace / "project/build" / name for name in names if (workspace / "project/build" / name).is_file()), None)
 
 

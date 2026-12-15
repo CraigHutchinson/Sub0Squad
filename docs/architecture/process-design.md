@@ -7,7 +7,7 @@ How workflows are defined as data, driven by predicates, self-mended, clarified,
 A workflow is a `Process` (`name`, `version`, `description`, `stages[]`) loaded from `registry/processes/` or `$SUB0SQUAD_HOME/state/processes/`. The full process definition is copied into `workflowSubmitted` so running workflows are immutable.
 
 - **Two stage kinds:**
-  - `job`: runs one tool from the closed stage-tool registry (`mock-planner`, `harness:integrate`, `qa`, `plan-lint`, `plan-questions`) with `${task}`, `${sandbox}`, `${workflow}` placeholders. Stage `tier` cannot enable frontier.
+  - `job`: runs one tool from the closed stage-tool registry (`mock-planner`, `kit:integrate`, `qa`, `plan-lint`, `plan-questions`) with `${task}`, `${sandbox}`, `${workflow}` placeholders. Stage `tier` cannot enable frontier.
   - `items`: executes the plan's work items (executors, escalation ladder rungs, wall-time budgets).
 - **Built-in processes:** `standard` (plan, build, integrate), `sections` (forked sections, no module division), `reviewed` (adds `review` QA stage), `planned` (bare-request `llm-planner`), `clarified` (adds `clarify` stage).
 - **CLI:** `sub0squad process list|show|add|check|tools|mends` (`--from`, `--set`, `--without`, `--file`).

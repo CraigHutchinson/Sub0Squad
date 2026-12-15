@@ -2,7 +2,7 @@
 // gate jobs (real C++ builds) and a fake engine that answers from the reference calculator the way the 35B did.
 //   near pass  (rows 70, 72, 73) `term` is first written with a defect that fails 1 of 16 tests: a near pass. A repair round then makes it WORSE (attempt 1)
 //              and another BREAKS THE FILE outside every section (attempt 2, run-v11's `expected unqualified-id before 'if'`). Each round is undone and
-//              every attempt ends on the best state. Attempt 1's gate exits 3 (a near pass: `retry`); attempt 2 ends on the SAME files, so its gate exits 7
+//              every attempt ends on the best state. Attempt 1's gate says near pass (`retry`); attempt 2 ends on the SAME files, so its gate says
 //              (a stuck near pass) and the ladder applies the `think` strategy FIRST (never `sections`: the item already forked; never `reviseTests` or
 //              `rearchitect`: 15 of 16 tests pass, so the tests are probably right). The third attempt starts from the best canvas with no skeleton call,
 //              with the strategy file saying think, and fixes the one function. Every failed attempt says why.
@@ -11,7 +11,7 @@
 //              `undefined-declared-member`, ONE decision `mend`, attempt 2 makes every declared member a section and the gate passes.
 //     prevent  the standard process: the harness makes every declared member a section in attempt 1; nothing to mend.
 #include "calculator_fake.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/run_store.hpp"
 
@@ -33,7 +33,7 @@ static std::string membersWithoutSections(const std::string& declared, bool keep
 
 int main(int, char** argv)
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const std::string exe = argv[1];
     {   // ---- near pass: never thrown away, never made worse, repaired from the best state ----
         Squad sq(exe, "nearpass");
@@ -65,7 +65,7 @@ int main(int, char** argv)
         CHECK(decisions.find("\"stuckNearPass\":true,\"thinkTried\":false") != std::string::npos);
         CHECK(decisions.find("stuck near pass: this attempt ended on the same files as the one before it") != std::string::npos);
         CHECK(slurp(item / "strategy.json").find("\"think\":true") != std::string::npos);        // what attempt 3's fork read: reasoning on
-        // Attempt 1: a near pass. The round that made it worse was undone; what stands fails ONE test, and the gate job said exit 3.
+        // Attempt 1: a near pass. The round that made it worse was undone; what stands fails ONE test, and the gate job said near pass.
         const std::string fork1 = slurp(item / "attempt-1" / "fork.json");
         CHECK(fork1.find("\"exitCode\":3") != std::string::npos && fork1.find("\"nearPass\":true") != std::string::npos && fork1.find("\"testsTotal\":16,\"testsFailed\":1") != std::string::npos);
         CHECK(fork1.find("\"reverted\":1") != std::string::npos && fork1.find("\"failure\":\"tests\"") != std::string::npos);
@@ -87,7 +87,10 @@ int main(int, char** argv)
         CHECK(worseKept);
         CHECK(log1.find("\"src/calc.cpp\":" + std::to_string(revisions1) + "}") != std::string::npos);
         const std::string jobs = sq.cli({"status", "--json"}).out;
-        CHECK(occurrences(jobs, "\"code\":3") >= 1 && occurrences(jobs, "\"code\":7") == 1);     // the gate jobs of attempt 1 (near pass) and attempt 2 (stuck)
+        const auto classed = [&](int attempt, const char* cls) {   // the verdict of an attempt's gate job names the class
+            return slurp(item / ("attempt-" + std::to_string(attempt)) / "verdict.json").find(std::string{"\"class\":\""} + cls + "\"") != std::string::npos;
+        };
+        CHECK(occurrences(jobs, "\"code\":1") == 2 && classed(1, "near_pass") && classed(2, "stuck_near_pass"));     // the two failed gate jobs: attempts 1 and 2
         // Every failed attempt says why, in its directory and (while it was the latest) in the status (row 72).
         const std::string why1 = slurp(item / "attempt-1" / "failure.json");
         CHECK(why1.find("\"role\":\"gate\"") != std::string::npos && why1.find("1 of 16 tests failed") != std::string::npos);

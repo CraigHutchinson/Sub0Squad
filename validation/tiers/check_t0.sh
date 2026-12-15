@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check every tier 0 case without a model: its seeded workspace must fail the way the case says (a compile error for compile-*, failing tests otherwise),
-# and the reference must pass the same tests. Usage: validation/tiers/check_t0.sh <repo> <instruments dir: a cpp-cmake workspace's CMakeLists.txt and tests/helpers>
+# and the reference must pass the same tests. Usage: validation/tiers/check_t0.sh <repo> <instruments dir: a cpp/app workspace's CMakeLists.txt and tests/helpers>
 set -u
 repo=$1; inst=$2; work=${3:-$repo/out/runs/t0/check}
 cases=${CASES:-$(python -I "$repo/validation/tiers/make_t0.py" "$repo" --list | awk '{print $1}')}

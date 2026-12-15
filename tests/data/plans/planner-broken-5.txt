@@ -1,7 +1,7 @@
 {
-"schema":"plan-2",
+"schema":"plan-3",
 "task":"Write a calculator in C++",
-"harness":"cpp-cmake",
+"kit":"cpp/app@1",
 "project":"calc",
 "reasons":["Separate the mathematical engine (parsing and evaluation) from the CLI interface for modular testing.", "The engine is pure logic; the CLI handles I/O and error wrapping.", "Two independent deliverables allow parallel work by tester and developer pairs."],
 "items":[
@@ -22,10 +22,8 @@
 "examples":["2 + 3 = 5", "2 * 3 + 4 = 10", "(2 + 3) * 4 = 20", "-5 + 3 = -2", "2 ^ 3 = 8", "10 / 0 = nan", "2 + = 3 = nan"]
 },
 "gate":{
-"kind":"ctest",
 "tests":["tests/engine.test.cpp"],
-"minTests":6,
-"mustFailOnStub":true
+"minTests":6
 }
 },
 {
@@ -45,10 +43,8 @@
 "examples":["2 + 3 = 5", "2 * 3 + 4 = 10", "(2 + 3) * 4 = 20"]
 },
 "gate":{
-"kind":"ctest",
 "tests":["tests/engine.test.cpp"],
-"minTests":6,
-"mustFailOnStub":false
+"minTests":6
 }
 },
 {
@@ -68,10 +64,8 @@
 "examples":["Args: '2+2' -> Output contains '4', Code: 0", "Args: '10/0' -> Output contains 'Error', Code: 1", "Args: '-5' -> Output contains '-5', Code: 0"]
 },
 "gate":{
-"kind":"ctest",
 "tests":["tests/cli.test.cpp"],
-"minTests":5,
-"mustFailOnStub":true
+"minTests":5
 }
 },
 {
@@ -91,10 +85,8 @@
 "examples":["Args: '2+2' -> Output '4', Code 0", "Args: '10/0' -> Output 'Error', Code 1"]
 },
 "gate":{
-"kind":"ctest",
 "tests":["tests/cli.test.cpp"],
-"minTests":5,
-"mustFailOnStub":false
+"minTests":5
 }
 }
 ]

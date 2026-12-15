@@ -10,56 +10,25 @@
 
 namespace sub0squad {
 
-namespace {
-struct LegacyKit { std::string_view harness, kit; };
-constexpr LegacyKit kLegacyKits[] = {{"web-static", "web/app@1"}, {"cpp-cmake", "cpp/app@1"}, {"py-unittest", "py/app@1"}};
+std::string Plan::kitOf(const WorkItem& item) const { return item.kit.empty() ? kit : item.kit; }
 
-std::string unknownHarness(const std::string& name)
+std::set<std::string> Plan::dependencyClosure(const std::string& id) const
 {
-    std::string known;
-    for (const auto& pair : kLegacyKits) known += (known.empty() ? "" : ", ") + std::string{pair.harness};
-    return "unknown project harness '" + name + "' (known: " + known + ")";
+    std::set<std::string> seen;
+    std::vector<std::string> work{id};
+    while (!work.empty()) {
+        const WorkItem* it = find(work.back());
+        work.pop_back();
+        if (!it) continue;
+        for (const auto& d : it->deps) if (seen.insert(d).second) work.push_back(d);
+    }
+    return seen;
 }
-
-/// A gate kind a plan-2 may name: the runner of a built-in kit.
-bool knownGateKind(const std::string& kind)
-{
-    return std::ranges::any_of(builtinKits().all(), [&](const KitManifest& kit) { return kit.runner == kind; });
-}
-}  // namespace
-
-std::vector<std::string_view> legacyHarnesses()
-{
-    std::vector<std::string_view> names;
-    for (const auto& pair : kLegacyKits) names.push_back(pair.harness);
-    return names;
-}
-
-std::expected<void, std::string> Plan::requireHarness() const
-{
-    if (!harness.empty()) return {};
-    return std::unexpected("the kit '" + rootKit() + "' has no project harness: submit with --kit-core");
-}
-
-std::string_view kitForLegacyHarness(std::string_view harness)
-{
-    for (const auto& pair : kLegacyKits) if (pair.harness == harness) return pair.kit;
-    return {};
-}
-
-std::string_view legacyHarnessForKit(std::string_view kit)
-{
-    for (const auto& pair : kLegacyKits) if (pair.kit == kit) return pair.harness;
-    return {};
-}
-
-std::string Plan::rootKit() const { return kit.empty() ? std::string{kitForLegacyHarness(harness)} : kit; }
-std::string Plan::kitOf(const WorkItem& item) const { return item.kit.empty() ? rootKit() : item.kit; }
 
 std::expected<void, std::string> Plan::validateKits(const KitCatalogue& kits) const
 {
-    const KitManifest* root = kits.find(rootKit());
-    if (!root) return std::unexpected("the plan's kit '" + rootKit() + "' is not installed");
+    const KitManifest* root = kits.find(kit);
+    if (!root) return std::unexpected("the plan's kit '" + kit + "' is not installed");
     std::map<std::string, std::string> fileKit;   // path: the kit of the items that own it
     for (const auto& it : items) {
         const KitManifest* own = kits.find(kitOf(it));
@@ -82,11 +51,7 @@ std::expected<void, std::string> Plan::validateKits(const KitCatalogue& kits) co
 std::string Plan::toJson() const
 {
     json::Writer w;
-    const bool three = schema == 3;
-    w.beginObject().kv("schema", three ? "plan-3" : "plan-2").kv("task", task);
-    if (three) w.kv("kit", kit);
-    else w.kv("harness", harness);
-    w.kv("project", project);
+    w.beginObject().kv("schema", "plan-3").kv("task", task).kv("kit", kit).kv("project", project);
     if (document == "shared") w.kv("document", document);
     w.key("reasons").beginArray();
     for (const auto& r : reasons) w.str(r);
@@ -102,8 +67,8 @@ std::string Plan::toJson() const
         w.key("limitations").beginArray();
         for (const auto& l : limitations) {
             w.beginObject().kv("need", l.need).kv("missing", l.missing).kv("proposal", l.proposal).kvBool("blocking", l.blocking);
-            if (three && !l.kit.empty()) w.kv("kit", l.kit);
-            if (three && !l.wants.empty()) w.kv("wants", l.wants);
+            if (!l.kit.empty()) w.kv("kit", l.kit);
+            if (!l.wants.empty()) w.kv("wants", l.wants);
             w.endObject();
         }
         w.endArray();
@@ -117,10 +82,9 @@ std::string Plan::toJson() const
         w.key("notes").beginArray(); for (const auto& x : it.card.notes) w.str(x); w.endArray();
         w.key("examples").beginArray(); for (const auto& x : it.card.examples) w.str(x); w.endArray();
         w.endObject();
-        if (three && !it.kit.empty()) w.kv("kit", it.kit);
+        if (!it.kit.empty()) w.kv("kit", it.kit);
         w.key("gate").beginObject();
-        if (three) w.kv("minTests", it.gate.minTests);   // the kit says how a gate runs, and a tester's item is judged as one
-        else w.kv("kind", it.gate.kind).kv("minTests", it.gate.minTests).kvBool("mustFailOnStub", it.gate.mustFailOnStub);
+        w.kv("minTests", it.gate.minTests);
         w.key("tests").beginArray(); for (const auto& x : it.gate.tests) w.str(x); w.endArray();
         w.endObject();
         if (!it.region.empty()) w.kv("region", it.region);   // written only when present: other plans keep their bytes
@@ -182,17 +146,13 @@ int readInt(simdjson::ondemand::value v)
     if (v.type().value() == simdjson::ondemand::json_type::number) return static_cast<int>(v.get_double());
     return static_cast<int>(v.get_int64());
 }
-bool readBool(simdjson::ondemand::value v)
-{
-    if (v.type().value() == simdjson::ondemand::json_type::string) { const std::string t = json::toString(v); return t == "true" || t == "yes" || t == "1"; }
-    return v.get_bool();
-}
 }  // namespace
 
 std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardBudgetTokens)
 {
     Plan plan;
     std::string schema;
+    bool namesHarness = false;
     std::string where = "the plan";   // where the parser is, so a type error can say which field is wrong
     try {
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
@@ -201,7 +161,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                 auto v = f.value();
                 if (k == "schema") schema = json::toString(v);
                 else if (k == "task") plan.task = json::toString(v);
-                else if (k == "harness") plan.harness = json::toString(v);
+                else if (k == "harness") namesHarness = true;
                 else if (k == "kit") plan.kit = json::toString(v);
                 else if (k == "project") plan.project = json::toString(v);
                 else if (k == "document") plan.document = json::toString(v);
@@ -265,9 +225,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                                 for (auto cf : gv.get_object()) {
                                     const std::string_view ck = cf.unescaped_key();
                                     auto cv = cf.value();
-                                    if (ck == "kind") it.gate.kind = json::toString(cv);
-                                    else if (ck == "minTests") it.gate.minTests = readInt(cv.value());
-                                    else if (ck == "mustFailOnStub") it.gate.mustFailOnStub = readBool(cv.value());
+                                    if (ck == "minTests") it.gate.minTests = readInt(cv.value());
                                     else if (ck == "tests") { where += ".tests"; readStrings(cv.value(), it.gate.tests); }
                                 }
                             }
@@ -283,23 +241,11 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
     } catch (const simdjson::simdjson_error& e) {
         return std::unexpected("plan is not valid JSON of the expected shape (at " + where + "): " + e.what());
     }
-    if (schema == "plan-3") {
-        plan.schema = 3;
-        if (!plan.harness.empty()) return std::unexpected("a plan-3 names a \"kit\", not a \"harness\"");
-        if (const auto root = KitId::parse(plan.kit); !root) return std::unexpected("the plan's kit: " + root.error());
-        plan.harness = legacyHarnessForKit(plan.kit);   // "": a kit only the kit core can run (requireHarness)
-        // A plan of a harness's kit keeps that harness's gate kind, which is the kit's runner.
-        const KitManifest* builtin = plan.harness.empty() ? nullptr : builtinKits().find(plan.kit);
-        for (auto& it : plan.items) {
-            if (!it.kit.empty()) if (const auto own = KitId::parse(it.kit); !own) return std::unexpected("item '" + it.id + "': kit: " + own.error());
-            it.gate.kind = builtin ? builtin->runner : std::string{};
-            it.gate.mustFailOnStub = it.persona == "tester";
-        }
-    } else if (schema != "plan-2") {
-        return std::unexpected("unsupported plan schema '" + schema + "' (plan-2 and plan-3 are read)");
-    } else if (!plan.kit.empty()) {
-        return std::unexpected("a plan-2 names a \"harness\": \"kit\" belongs to plan-3");
-    }
+    if (schema == "plan-2") return std::unexpected("plan-2 is retired: write plan-3 with \"kit\"");
+    if (schema != "plan-3") return std::unexpected("unsupported plan schema '" + schema + "' (plan-3 is read)");
+    if (namesHarness) return std::unexpected("a plan-3 names a \"kit\", not a \"harness\"");
+    for (const auto& it : plan.items)
+        if (!it.kit.empty()) if (const auto own = KitId::parse(it.kit); !own) return std::unexpected("item '" + it.id + "': kit: " + own.error());
     if (auto ok = plan.validate(cardBudgetTokens); !ok) return std::unexpected(ok.error());
     return plan;
 }
@@ -308,9 +254,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
 std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
 {
     const Plan& plan = *this;
-    const bool three = plan.schema == 3;
-    if (three) { if (const auto root = KitId::parse(plan.kit); !root) return std::unexpected("the plan's kit: " + root.error()); }
-    else if (kitForLegacyHarness(plan.harness).empty()) return std::unexpected(unknownHarness(plan.harness));
+    if (const auto root = KitId::parse(plan.kit); !root) return std::unexpected("the plan's kit: " + root.error());
     if (!plan.document.empty() && plan.document != "exclusive" && plan.document != "shared")
         return std::unexpected("plan document mode must be 'exclusive' or 'shared', not '" + plan.document + "'");
     if (plan.items.empty()) return std::unexpected("plan has no items");
@@ -318,9 +262,9 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
         std::set<std::string> seen;
         for (const auto& f : plan.scaffold) {
             if (!validPath(f.path)) return std::unexpected("scaffold: bad path '" + f.path + "'");
-            // the harness owns the build files and the test helpers: a plan supplies the PROJECT's interface and stubs, never the instruments that judge it
+            // the kit owns the build files and the test helpers: a plan supplies the PROJECT's interface and stubs, never the instruments that judge it
             if (f.path == "CMakeLists.txt" || f.path.rfind("tests/helpers/", 0) == 0 || f.path.rfind("tests/", 0) == 0)
-                return std::unexpected("scaffold: '" + f.path + "' belongs to the harness or to a tester, not to the plan's scaffold (a plan supplies headers and stubs under include/ and src/)");
+                return std::unexpected("scaffold: '" + f.path + "' belongs to the kit or to a tester, not to the plan's scaffold (a plan supplies headers and stubs under include/ and src/)");
             if (f.content.empty() || f.content.size() > 16384) return std::unexpected("scaffold: '" + f.path + "' must be 1 to 16384 bytes");
             if (!seen.insert(f.path).second) return std::unexpected("scaffold: '" + f.path + "' is listed twice");
         }
@@ -338,10 +282,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
         if (it.persona != "developer" && it.persona != "tester" && it.persona != "integrator") return std::unexpected("item '" + it.id + "': unknown persona '" + it.persona + "'");
         if (it.card.estimatedTokens() > cardBudgetTokens)
             return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(cardBudgetTokens));
-        if (!it.gate.kind.empty() && !knownGateKind(it.gate.kind)) return std::unexpected("item '" + it.id + "': unknown gate kind '" + it.gate.kind + "'");
-        if ((three || !it.gate.kind.empty()) && it.gate.tests.empty())
-            return std::unexpected("item '" + it.id + "': a " + (it.gate.kind.empty() ? plan.kitOf(it) : it.gate.kind) + " gate needs test files");
-        if (!three && it.gate.kind.empty()) return std::unexpected("item '" + it.id + "': a harness project needs a gate");
+        if (it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
         for (const auto& t : it.gate.tests) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad gate test path '" + t + "'");
         for (const auto& t : it.card.include) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad include path '" + t + "'");
         if (it.files.empty() && it.persona != "integrator") return std::unexpected("item '" + it.id + "' has no editable files");
@@ -361,7 +302,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
             owners.push_back(&it);
         }
     }
-    {   // the author's acceptance tests: under tests/ (never the harness's helpers), and no item may edit what grades it
+    {   // the author's acceptance tests: under tests/ (never the kit's helpers), and no item may edit what grades it
         if (plan.given.size() > 8) return std::unexpected("the plan gives more than 8 test files");
         std::set<std::string> seen;
         for (const auto& f : plan.given) {
@@ -452,7 +393,6 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
                 co.card = parent->card;
                 co.kit = parent->kit;
                 co.gate = parent->gate;
-                co.gate.mustFailOnStub = false;
                 out.items.push_back(std::move(co));
             }
             continue;

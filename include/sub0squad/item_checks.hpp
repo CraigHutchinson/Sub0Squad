@@ -1,12 +1,9 @@
 #pragma once
 /// @file item_checks.hpp
-/// What a worker asks about its item, whichever path its workflow runs on (docs/architecture/kit-core.md section 13 step 6): the files it starts from,
-/// what it is told about the platform, the commit check and the self-check. A workflow submitted under the kit core is answered by its kit snapshot
-/// (kit_gate.hpp), any other by the plan's project harness. The agents, the mock worker and the proofs ask here and nowhere else, so removing the
-/// harness path changes this one unit.
+/// What a worker asks about its item: the files it starts from, what it is told about the platform, the commit check and the self-check, each
+/// answered by the item's kit in the workflow's snapshot (kit_gate.hpp). The agents, the mock worker and the proofs ask here.
 
 #include "sub0squad/contract.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
@@ -48,9 +45,7 @@ private:
     std::filesystem::path dir_;
     Plan plan_;
     std::string item_;
-    bool kitCore_ = false;
-    std::optional<KitManifest> kit_;          ///< the item's kit from the snapshot (kit core only; absent when the snapshot does not give it)
-    const Harness* harness_ = nullptr;        ///< the plan's project harness (the other path only)
+    std::optional<KitManifest> kit_;          ///< the item's kit from the snapshot; absent when the snapshot does not give it
 };
 
 }  // namespace sub0squad

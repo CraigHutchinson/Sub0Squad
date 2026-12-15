@@ -1,7 +1,7 @@
 {
- "schema": "plan-2",
+ "schema": "plan-3",
  "task": "write a hello world program in C++",
- "harness": "cpp-cmake",
+ "kit": "cpp/app@1",
  "project": "hello",
  "reasons": [
   "a one-function library: one tester item, one developer item (L0 of the fixture ladder: grain whole, ceiling 1)"
@@ -42,12 +42,10 @@
     ]
    },
    "gate": {
-    "kind": "ctest",
     "tests": [
      "tests/hello.test.cpp"
     ],
-    "minTests": 3,
-    "mustFailOnStub": true
+    "minTests": 3
    }
   },
   {
@@ -79,12 +77,10 @@
     ]
    },
    "gate": {
-    "kind": "ctest",
     "tests": [
      "tests/hello.test.cpp"
     ],
-    "minTests": 3,
-    "mustFailOnStub": false
+    "minTests": 3
    }
   }
  ]

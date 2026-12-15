@@ -23,20 +23,6 @@ namespace sub0squad {
 
 namespace {
 
-std::set<std::string> closureOf(const Plan& plan, const std::string& id)
-{
-    std::set<std::string> seen;
-    std::vector<std::string> stack{id};
-    while (!stack.empty()) {
-        const std::string cur = stack.back();
-        stack.pop_back();
-        const WorkItem* it = plan.find(cur);
-        if (!it) continue;
-        for (const auto& d : it->deps) if (seen.insert(d).second) stack.push_back(d);
-    }
-    return seen;
-}
-
 // The profile with its seed replaced (and thinking on when asked).
 std::string withSeed(const std::string& profile, long seed, bool think)
 {
@@ -82,7 +68,7 @@ int runReplay(const ReplayOptions& o)
     for (const auto& ov : o.accepted) {
         std::error_code e;
         if (ov.item.empty() || !fs::is_regular_file(ov.from, e)) { std::println(stderr, "replay: --accepted needs ITEM:FILE=PATH with an existing PATH ('{}')", ov.from.string()); return 2; }
-        if (!closureOf(*plan, o.node).count(ov.item)) { std::println(stderr, "replay: --accepted names '{}', which '{}' does not depend on", ov.item, o.node); return 2; }
+        if (!plan->dependencyClosure(o.node).count(ov.item)) { std::println(stderr, "replay: --accepted names '{}', which '{}' does not depend on", ov.item, o.node); return 2; }
     }
     const auto stamp = std::to_string(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
     const fs::path base = o.sandbox / "replays" / (o.node + "-" + stamp);
@@ -94,9 +80,9 @@ int runReplay(const ReplayOptions& o)
         v.dir = base / ("s" + std::to_string(seed));
         fs::create_directories(v.dir / "items" / o.node, ec);
         fs::copy_file(o.sandbox / "plan.json", v.dir / "plan.json", fs::copy_options::overwrite_existing, ec);
-        if (kitCoreWorkflow(o.sandbox))   // the variant is judged by the same kits, so it takes the same path
+        if (fs::is_directory(kitSnapshotDir(o.sandbox), ec))   // the variant is judged by the same kits
             fs::copy(kitSnapshotDir(o.sandbox), kitSnapshotDir(v.dir), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
-        for (const auto& dep : closureOf(*plan, o.node)) {   // what the node is given: the accepted outputs of everything it depends on
+        for (const auto& dep : plan->dependencyClosure(o.node)) {   // what the node is given: the accepted outputs of everything it depends on
             const fs::path acc = o.sandbox / "items" / dep / "accepted";
             if (fs::exists(acc, ec)) fs::copy(acc, v.dir / "items" / dep / "accepted", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         }

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <format>
 #include <sstream>
 
@@ -330,6 +331,25 @@ std::vector<std::string> failingTestNames(const RunReport& report)
     const auto repeats = std::ranges::unique(names);
     names.erase(repeats.begin(), repeats.end());
     return names;
+}
+
+std::pair<int, int> gateTestCounts(const std::string& gateText)
+{
+    if (gateText.starts_with("GATE FAIL: ") && gateText.size() > 11 && std::isdigit(static_cast<unsigned char>(gateText[11]))) {
+        const auto of = gateText.find(" of ", 11);
+        if (of != std::string::npos && gateText.find(" tests failed", of) != std::string::npos) return {std::atoi(gateText.c_str() + 11), std::atoi(gateText.c_str() + of + 4)};
+    }
+    if (gateText.starts_with("GATE PASS: ")) if (const auto open = gateText.find('('); open != std::string::npos) return {0, std::atoi(gateText.c_str() + open + 1)};
+    return {-1, -1};
+}
+
+std::string withoutAdvice(const std::string& gateText)
+{
+    std::string out;
+    std::istringstream lines(gateText);
+    for (std::string line; std::getline(lines, line);)
+        if (!line.starts_with("Next: ")) out += line + "\n";
+    return out;
 }
 
 std::string describeRules(const JudgeRules& rules)

@@ -9,8 +9,8 @@ Backlog: [../core/backlog.md](../core/backlog.md).
 
 One harness core: **kits** (data) chosen per plan node, run by a few built-in **runners** (code), through **one gate flow** whose
 judgement is a **pure function** of a recorded observation. The three harnesses of today (`web-static`, `cpp-cmake`, `py-unittest`)
-become three kits; a fourth, data-only kit proves that a kit needs no C++. The old path stays runnable beside the new one until the new
-one passes the same scripted suite, then it is deleted (step 9).
+became three kits; a fourth, data-only kit (`web/library@1`) proves that a kit needs no C++. The old path ran beside the new one until the
+new one passed the same scripted suite, then it was deleted (step 9). All nine steps are built.
 
 Not built here: the planner choosing kits per node, cross-kit test checks, parts, terminal and window runners, trust, external sources
 (increments 2 and 3 of [kits-and-parts.md](kits-and-parts.md)). The types below leave room for each.
@@ -842,11 +842,22 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
    [tool-box.md](tool-box.md). Then add `registry/kits/web/library@1/` **with no C++ change** and a scripted fixture with a
    `web/app@1` root and a `web/library@1` node that runs end to end with zero model calls. Grep guards in `test_kit`: no
    `"web-static"`, `"cpp-cmake"`, `"py-unittest"`, `findHarness`, `exitJson.find("\"code\":` in `src/`. Full tier green on Linux; Windows follows in its own session. Do not tag without the owner asking.
+   **As built (step 9)**, where it differs from the text above:
+   - Parity was green on the whole tier before its test was deleted. `test_kit_cases` keeps its scripted cases and assertions, run
+     once; the scenarios, the end-to-end runs and the README path are held by `test_scenarios`, `test_e2e` and `test_readme`. The
+     `<name>_kit` second runs are gone.
+   - A verdict names a JavaScript failure by file and line, without the column the harness gate printed.
+   - `gate_records` (L2) holds what the gates and agents both record (provenance, deliverables), moved out of `harness_common`.
+   - A plan's kit is always checked against the workflow's snapshot, and a plan with no scaffold of its own starts from the default
+     fixture's `stubs/`. The `cpp/app` and `py/app` briefs therefore still describe the calculator stubs
+     ([backlog](../core/backlog.md)). `cpp/app` builds a program named `app`; `py/app` finds the package that has a `__main__.py`.
+   - `blueprint NAME` stays: it prints a fixture's plan. `kit list` and `kit show ID` are added.
+   - The scripted end to end proof of `web/library@1` is the fixture `text-stats-web`, in `test_kit_cases`: a `web/app@1` root with
+     a library node, one injected defect, one retry, delivery checked, no model calls.
+   - Recorded planner replies still in `plan-2` form are refused, as any `plan-2` is.
 
 ## 14. Risks for the implementer
 
-- **Parity is the safety net.** Steps 5 to 7 change behaviour only under `kitCore`; if a parity case differs, fix the new path or
-  record in this document why the old verdict was wrong (with the replay row). Do not weaken the parity test.
 - **The calculator moves out of the kits (step 2, 4.3).** Fixtures and `test_platforms` may assert `calc_cli` or `512`; they move with
   the fixture's given acceptance test, never back into a kit.
 - **`node --test` and `NODE_OPTIONS`:** confirm on the installed Node that test subprocesses inherit `NODE_OPTIONS`; if not, pass

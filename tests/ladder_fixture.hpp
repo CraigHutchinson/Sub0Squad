@@ -1,5 +1,5 @@
 #pragma once
-// The "cli-ladder" scenario's fixtures, shared by test_e2e and test_kit_parity: an adapter whose first engine has no quota and whose second runs the mock
+// The "cli-ladder" scenario's fixtures, shared by test_e2e and test_kit_cases: an adapter whose first engine has no quota and whose second runs the mock
 // agent once the test releases it, and a ladder of the two. POSIX only (the adapter is a script).
 #include "e2e.hpp"
 

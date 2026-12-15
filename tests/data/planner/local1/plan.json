@@ -1,7 +1,7 @@
 {
-  "schema": "plan-2",
+  "schema": "plan-3",
   "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), 5+ apps (calculator, notes, file manager, paint, settings), 2 playable games, and one original special feature documented in-app.",
-  "harness": "web-static",
+  "kit": "web/app@1",
   "project": "browser-os",
   "reasons": [
     "Split by independent module: window manager, desktop shell, apps, games, special feature.",

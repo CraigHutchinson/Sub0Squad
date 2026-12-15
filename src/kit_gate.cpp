@@ -1,5 +1,8 @@
 #include "sub0squad/kit_gate.hpp"
 
+#include "file_util.hpp"
+#include "job_args.hpp"
+#include "json_util.hpp"
 #include "report_json.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/file.hpp"
@@ -8,7 +11,7 @@
 #include "sub0squad/contract.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/fixtures.hpp"
-#include "sub0squad/harness_common.hpp"
+#include "sub0squad/gate_records.hpp"
 #include "sub0squad/kit_process.hpp"
 #include "sub0squad/qa.hpp"
 
@@ -16,6 +19,7 @@
 #include <cstdio>
 #include <format>
 #include <print>
+#include <regex>
 #include <sstream>
 
 namespace sub0squad {
@@ -24,7 +28,9 @@ namespace {
 
 namespace fs = std::filesystem;
 using std::chrono::milliseconds;
-using namespace harnessutil;
+using files::copyTree;
+using files::slurp;
+using files::writeFile;
 
 constexpr milliseconds kDefaultIntegrateBudget{290'000};
 constexpr double kPrecheckShare = 0.2;
@@ -36,7 +42,7 @@ constexpr double kPrecheckShare = 0.2;
 
 [[nodiscard]] std::vector<std::string> sortedFilesUnder(const fs::path& dir)
 {
-    std::vector<std::string> files = filesUnder(dir);
+    std::vector<std::string> files = files::filesUnder(dir);
     std::ranges::sort(files);
     return files;
 }
@@ -204,7 +210,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
 
     if (!req.publish) return;
     if (v.outcome == Outcome::pass && l) {
-        publishAccepted(l->plan, *l->item, req.attempt, req.workflowDir, v.tests, v.failed, {{"kit", l->kit.id.str()}, {"kitHash", l->kit.contentHash}});
+        publishAccepted(l->plan, *l->item, req.attempt, req.workflowDir, v.tests, v.failed, {{"kit", l->kit.id.str()}, {"kitHash", l->kit.contentHash}, {"gate", l->kit.runner}});
         clearAttemptFailure(attemptDir);
     } else if (v.outcome == Outcome::fail) {
         const std::string first = firstErrorLine(v.forWorker);
@@ -249,18 +255,43 @@ void sweep(const fs::path& itemDir)
     }
 }
 
+/// The names the test files import from the project, one line per import ("tests/a.test.mjs imports { x, y } from ../src/f.js"), for JavaScript and
+/// Python tests (a Python module is the project's when the workspace holds it). Handed to the developer so the names to provide are exact, not guessed.
 [[nodiscard]] std::vector<std::string> importedLines(const fs::path& ws, const std::vector<std::string>& tests)
 {
-    const std::string text = importedNames(ws, tests, [&](std::string_view module) {
-        std::string path{module};
-        std::ranges::replace(path, '.', '/');
+    static const std::regex js(R"(import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"])");
+    static const std::regex py(R"(from\s+([\w.]+)\s+import\s+([\w, ]+))");
+    const auto ofProject = [&](std::string module) {
+        std::ranges::replace(module, '.', '/');
         std::error_code ec;
-        return fs::exists(ws / (path + ".py"), ec) || fs::is_directory(ws / path, ec);
-    });
+        return fs::exists(ws / (module + ".py"), ec) || fs::is_directory(ws / module, ec);
+    };
     std::vector<std::string> lines;
-    std::istringstream in(text);
-    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    for (const auto& t : tests) {
+        const std::string text = slurp(ws / t);
+        for (std::sregex_iterator it(text.begin(), text.end(), js), end; it != end; ++it) {
+            std::string names = (*it)[1].str();
+            std::erase_if(names, [](char c) { return c == '\n' || c == '\r'; });
+            lines.push_back(t + " imports {" + names + "} from " + (*it)[2].str());
+        }
+        for (std::sregex_iterator it(text.begin(), text.end(), py), end; it != end; ++it)
+            if (ofProject((*it)[1].str())) lines.push_back(t + " imports " + (*it)[2].str() + " from " + (*it)[1].str());
+    }
     return lines;
+}
+
+/// `deliverables.json` (`deliverables-1`).
+[[nodiscard]] std::string deliverablesJson(const std::string& summary, const std::vector<DeliverableEntry>& items)
+{
+    json::Writer w;
+    w.beginObject().kv("schema", "deliverables-1").kv("summary", summary).key("items").beginArray();
+    for (const auto& i : items) {
+        w.beginObject().kv("id", i.id).kv("kind", i.kind).kv("title", i.title).kv("path", i.path).kv("open", i.open);
+        if (!i.run.empty()) w.kv("run", i.run);
+        w.endObject();
+    }
+    w.endArray().endObject();
+    return w.take();
 }
 
 void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, GateObservation& seen)
@@ -382,7 +413,7 @@ GateObservation observationOf(const WorkItem& item, int attempt, const std::file
     GateObservation seen;
     seen.item = item.id;
     seen.attempt = attempt;
-    seen.role = item.gate.mustFailOnStub ? Role::tester : item.persona == "integrator" ? Role::coordinator : Role::developer;
+    seen.role = item.persona == "tester" ? Role::tester : item.persona == "integrator" ? Role::coordinator : Role::developer;
     seen.minTests = item.gate.minTests;
     if (item.persona == "developer")
         if (const std::string sections = unacceptedSections(slurp(attemptDir / "fork.json")); !sections.empty()) seen.unacceptedSections = {sections};
@@ -507,7 +538,7 @@ std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Pl
                                                 const Workspace& ws)
 {
     if (auto written = writeFiles(startingFiles(kit, plan), ws.root); !written) return written;
-    for (const auto& dep : closure(plan, itemId)) copyTree(workflowDir / "items" / dep / "accepted", ws.root);
+    for (const auto& dep : plan.dependencyClosure(itemId)) copyTree(workflowDir / "items" / dep / "accepted", ws.root);
     return {};
 }
 
@@ -612,14 +643,14 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
 
 int runKitGate(const std::vector<std::string>& args)
 {
-    const Args a = parseArgs(args);
+    const JobArgs a = parseJobArgs(args);
     GateRequest req;
-    req.workflowDir = one(a, "workflow-dir");
-    req.itemId = one(a, "item");
-    req.attempt = std::atoi(one(a, "attempt", "1").c_str());
-    req.publish = one(a, "no-publish").empty();
-    req.ratchet = one(a, "ratchet") == "1";
-    if (const std::string budget = one(a, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
+    req.workflowDir = jobArg(a, "workflow-dir");
+    req.itemId = jobArg(a, "item");
+    req.attempt = std::atoi(jobArg(a, "attempt", "1").c_str());
+    req.publish = jobArg(a, "no-publish").empty();
+    req.ratchet = jobArg(a, "ratchet") == "1";
+    if (const std::string budget = jobArg(a, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
     req.runDir = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
     if (req.workflowDir.empty() || req.itemId.empty()) {
         std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]");
@@ -633,10 +664,9 @@ int runKitGate(const std::vector<std::string>& args)
 
 int runKitIntegrate(const std::vector<std::string>& args)
 {
-    const Args a = parseArgs(args);
-    const std::string budget = one(a, "budget-ms");
-    const bool drive = one(a, "drive") == "1" || sub0platform::getEnvironment("SUB0SQUAD_WEB_DRIVE").value_or("") == "1";
-    return runIntegrate(one(a, "workflow-dir"), budget.empty() ? kDefaultIntegrateBudget : milliseconds{std::atoll(budget.c_str())}, drive);
+    const JobArgs a = parseJobArgs(args);
+    const std::string budget = jobArg(a, "budget-ms");
+    return runIntegrate(jobArg(a, "workflow-dir"), budget.empty() ? kDefaultIntegrateBudget : milliseconds{std::atoll(budget.c_str())}, jobArg(a, "drive") == "1");
 }
 
 }  // namespace sub0squad

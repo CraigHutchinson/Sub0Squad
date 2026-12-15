@@ -5,7 +5,6 @@
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/edits.hpp"
 #include "sub0squad/fixtures.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -329,11 +328,9 @@ std::string pythonSkeleton(const std::string& ref, std::map<std::string, std::st
 
 }  // namespace
 
-ParallelProof parallelSectionsProof(const fs::path& workDir, int width, const SlotModel& model, bool kitCore)
+ParallelProof parallelSectionsProof(const fs::path& workDir, int width, const SlotModel& model)
 {
     ParallelProof p;
-    const Harness* h = kitCore ? nullptr : findHarness("py-unittest");
-    if (!kitCore && (!h || !h->gate)) { p.error = "the py-unittest harness is not registered"; return p; }
     const std::string file = "calc/engine.py", ref = defaultFixture("py/app@1").file(file, false);
     std::map<std::string, std::string> functions;
     const std::string skeleton = pythonSkeleton(ref, functions);
@@ -355,10 +352,10 @@ ParallelProof parallelSectionsProof(const fs::path& workDir, int width, const Sl
         fs::remove_all(dir, ec);
         fs::create_directories(dir, ec);
         if (runMockPlanner({"--task", "calculator-py", "--out", (dir / "plan.json").string()}) != 0) { p.error = "cannot write the plan"; return p; }
-        if (kitCore && !snapshotKits(builtinKits(), dir)) { p.error = "cannot write the kit snapshot"; return p; }
+        if (!snapshotKits(builtinKits(), dir)) { p.error = "cannot write the kit snapshot"; return p; }
         const std::vector<std::string> accept = {"--workflow-dir", dir.string(), "--item", "test-engine", "--attempt", "1"};
         if (runMockAgent({"--workflow-dir", dir.string(), "--item", "test-engine", "--tier", "local", "--attempt", "1", "--delay-ms", "0"}) != 0 ||
-            (kitCore ? runKitGate(accept) : h->gate(accept)) != 0) { p.error = "the tester fixture did not pass its gate"; return p; }
+            runKitGate(accept) != 0) { p.error = "the tester fixture did not pass its gate"; return p; }
         ForkOptions o;
         o.dir = dir; o.itemId = "dev-engine"; o.attempt = 1; o.rounds = 0;
         o.engine.name = "slot-model"; o.engine.maxConcurrent = model.slots; o.engine.seed = 7;

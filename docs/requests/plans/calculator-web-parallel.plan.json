@@ -1,7 +1,7 @@
 {
- "schema": "plan-2",
+ "schema": "plan-3",
  "task": "calculator-web",
- "harness": "web-static",
+ "kit": "web/app@1",
  "project": "sci-calc",
  "reasons": [
   "parallel plan: five independent test items first, then lexer, function library, page script and page markup together, then the parser",
@@ -32,12 +32,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/lexer.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": true
+    "minTests": 6
    }
   },
   {
@@ -64,12 +62,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/functions.test.mjs"
     ],
-    "minTests": 8,
-    "mustFailOnStub": true
+    "minTests": 8
    }
   },
   {
@@ -97,12 +93,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/eval.test.mjs"
     ],
-    "minTests": 8,
-    "mustFailOnStub": true
+    "minTests": 8
    }
   },
   {
@@ -130,12 +124,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/ui.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": true
+    "minTests": 6
    }
   },
   {
@@ -162,12 +154,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/page.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": true
+    "minTests": 6
    }
   },
   {
@@ -197,12 +187,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/lexer.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": false
+    "minTests": 6
    }
   },
   {
@@ -232,12 +220,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/functions.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": false
+    "minTests": 6
    }
   },
   {
@@ -267,12 +253,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/ui.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": false
+    "minTests": 6
    }
   },
   {
@@ -303,12 +287,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/page.test.mjs"
     ],
-    "minTests": 6,
-    "mustFailOnStub": false
+    "minTests": 6
    }
   },
   {
@@ -341,12 +323,10 @@
     ]
    },
    "gate": {
-    "kind": "node-test",
     "tests": [
      "tests/eval.test.mjs"
     ],
-    "minTests": 8,
-    "mustFailOnStub": false
+    "minTests": 8
    }
   }
  ]

@@ -1,12 +1,11 @@
 // What is read back from results: the failure excerpt a worker is shown, and the quality findings over sources.
+#include "sub0squad/verdict.hpp"
+#include "sub0squad/test_report.hpp"
 #include "workflow_sim.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include <sstream>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/division.hpp"
@@ -21,13 +20,13 @@
 
 int main()
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     { // failure detail: expected and actual values reach the worker
         const std::string tap = "TAP version 13\nnot ok 1 - adds\n  ---\n  location: '/x/a.test.mjs:2:1'\n  error: |-\n    Expected values to be strictly equal:\n  code: 'ERR_ASSERTION'\n  expected: 3\n  actual: 2\n  ...\n# tests 1\n# pass 0\n# fail 1\n";
-        const std::string ex = webFailureExcerpt(tap);
+        const std::string ex = allFailuresText(parseTap(tap, "/x"));
         CHECK(ex.find("FAIL 1 - adds") != std::string::npos || ex.find("FAIL adds") != std::string::npos);
         CHECK(ex.find("expected 3 but the code gave 2") != std::string::npos);
-        CHECK(ex.find("a.test.mjs:2:1") != std::string::npos);
+        CHECK(ex.find("a.test.mjs:2") != std::string::npos);
     }
     { // QA: two modules that each wrote the same helper and the same block; a long function; tests and node_modules are left alone.
         const auto root = std::filesystem::current_path() / "qa-test";

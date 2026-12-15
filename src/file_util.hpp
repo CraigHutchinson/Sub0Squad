@@ -1,0 +1,40 @@
+#pragma once
+/// @file file_util.hpp
+/// The file operations several units share: whole files and whole trees.
+
+#include "sub0platform/file.hpp"
+
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace sub0squad::files {
+
+/// The text of `p`; "" when it cannot be read.
+[[nodiscard]] inline std::string slurp(const std::filesystem::path& p) { return sub0platform::readFileText(p); }
+
+/// Write `text` to `p`, creating parent directories; false on failure.
+inline bool writeFile(const std::filesystem::path& p, const std::string& text) { return sub0platform::writeFile(p, text).has_value(); }
+
+/// Recursive copy that overwrites; a missing source is not an error.
+inline void copyTree(const std::filesystem::path& from, const std::filesystem::path& to)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!fs::exists(from)) return;
+    fs::create_directories(to, ec);
+    fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+}
+
+/// Every file under `dir`, relative to it with generic separators, in the directory's own order.
+[[nodiscard]] inline std::vector<std::string> filesUnder(const std::filesystem::path& dir)
+{
+    namespace fs = std::filesystem;
+    std::vector<std::string> out;
+    for (const auto& e : fs::recursive_directory_iterator(dir))
+        if (e.is_regular_file()) out.push_back(fs::relative(e.path(), dir).generic_string());
+    return out;
+}
+
+}  // namespace sub0squad::files

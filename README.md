@@ -69,10 +69,12 @@ sub0squad project status                      # the workflow and each item
 
 * **Watch it live:** `up` prints the portal's address (http://127.0.0.1:8780/ unless `SUB0SQUAD_PORTAL_PORT` or `--portal-port` says otherwise; `0` lets the system pick a free port, as the tests do, and `up` prints the one it got). It shows the
   work graph; click a node for its conversation, which follows the model's tokens as they are generated.
-* **Where the result is:** `$SUB0SQUAD_HOME/state/workflows/w-000001/project` is the finished project (here `project/build/calc_cli '2^3^2'` prints 512),
+* **Where the result is:** `$SUB0SQUAD_HOME/state/workflows/w-000001/project` is the finished project (here `project/build/app '2^3^2'` prints 512),
   `state/workflows/w-000001/report.md` the report, and `items/<item>/attempt-N/` every attempt with its conversation, files and gate output.
 * **Other starts:** `sub0squad do "write a calculator in Python"`, `sub0squad do "write a scientific calculator as a web page"`, or by name:
   `sub0squad project submit --task calculator-py`. A task with no blueprint stops at "awaiting a plan" and says where the request is.
+* **Kits:** how a kind of deliverable is planned, built and checked is data (`registry/kits/`, or `<state>/kits/` for your own),
+  chosen for each node of a plan; `sub0squad kit list` shows them ([design](docs/architecture/kit-core.md)).
 * **A workflow of your own.** A workflow is a **process**: a file that lists its **stages** in order. A stage either runs one registered tool as a job (the
   planner, the final integration, a review) or runs the plan's items (which executor writes developers' and testers' items, which rungs of the escalation
   ladder exist, how long each kind of job may run). When a stage starts and when it is done are conditions, such as `stage.build.done && !requests.openBlocking`.
@@ -136,7 +138,7 @@ then one function per session, side by side). `--max-tokens` sets the workers' r
 
 ## Status
 
-* **Works, covered by the test suite:** daemon, CLI, portal, project workflows over C++/CMake, Python and static web harnesses, three executors, the planner and
+* **Works, covered by the test suite:** daemon, CLI, portal, project workflows with the built-in kits (C++ application, Python application, web application, web library), three executors, the planner and
   the model-free proving grounds, on Linux and Windows.
 * **Not yet reliable:** larger requests on a real local model. A browser-OS run completed with gaps (2026-12-02); the next failed at the tester gate
   (2026-12-03). The model tiers have not passed.
@@ -177,7 +179,7 @@ xychart-beta
 |---|---|
 | Start here | [AGENTS.md](AGENTS.md): rules, state, briefs, build |
 | Code | `src/`, `include/sub0squad/`: one unit per file with its header ([docs/architecture/components.md](docs/architecture/components.md)) |
-| Data the harness reads | `registry/` (processes, diagnostics, mends) |
+| Data the harness reads | `registry/` (kits, fixtures, processes, diagnostics, mends) |
 | CLI & tooling | [docs/tooling/cli-card.md](docs/tooling/cli-card.md) (card), [docs/tooling/cli-reference.md](docs/tooling/cli-reference.md) (foldable reference) |
 | Tests | `tests/`; tiers and areas in [docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Test Tiers & CI" |
 | Scripts | `scripts/` (daemon, new request, development environment) |

@@ -1,6 +1,6 @@
 #include "agent_impl.hpp"
+#include "sub0squad/verdict.hpp"
 #include "sub0squad/attempt_failure.hpp"
-#include "sub0squad/harness_common.hpp"
 
 #include "sub0squad/edits.hpp"
 #include "sub0squad/engine.hpp"
@@ -96,7 +96,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             if (g.rfind("GATE PASS", 0) == 0) continue;
             // A draft that did not build ranks below every draft the tests judged (wrong-approach: attempts 6 and 7 once restarted from attempt 1's
             // non-compiling draft because its compiler error said "binding reference of type").
-            const int counted = harnessutil::gateTestCounts(g).first;
+            const int counted = gateTestCounts(g).first;
             const int f = counted >= 0 ? counted : 1 << 29;
             if (f <= bestFail) { bestFail = f; bestText = t; gateOut = g; }   // fewest failing tests; the latest on a tie, and the latest of those that could not be run
         }

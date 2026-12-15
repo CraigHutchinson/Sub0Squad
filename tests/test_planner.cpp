@@ -1,12 +1,13 @@
 // The planner role (docs/CLEAN_SLATE.md): a model plans from the request alone, with no blueprint. A fake engine plays the model (recorded replies); the real
 // plan validator, the mechanical plan checks, the harness's scaffold compile check and the real C++ gate judge the result. The fixture is a project the
 // harness has never heard of (a word counter): the plan carries its own interface and stubs, so nothing calculator-shaped is in the workspace.
+#include "sub0squad/plan_scaffold.hpp"
+#include "kit_run.hpp"
 #include "check.hpp"
 #include "fake_engine.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/designer.hpp"
-#include "sub0squad/harness_cpp.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -31,8 +32,7 @@ static std::string slurp(const fs::path& p) { std::ifstream in(p, std::ios::bina
 static void put(const fs::path& p, const std::string& t) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << t; }
 static std::string data(const char* name) { return slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "plans" / name); }
 
-// With the kit core off every rendered prompt is byte for byte what it was before the kits were listed (docs/architecture/kit-core.md step 7). The files
-// under tests/data/planner/golden were written by the harness-registry renderer; SUB0SQUAD_WRITE_GOLDEN=1 rewrites them after an intended change.
+// Every rendered prompt is byte for byte its golden under tests/data/planner/golden; SUB0SQUAD_WRITE_GOLDEN=1 rewrites them after an intended change.
 static void golden(const std::string& name, const std::string& rendered)
 {
     const fs::path file = fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "planner" / "golden" / name;
@@ -43,18 +43,27 @@ static void golden(const std::string& name, const std::string& rendered)
     CHECK(same);
 }
 
+/// The C++ kit's plan-time check of the plan in `json`.
+static std::string scaffoldProblems(const std::string& json)
+{
+    const auto plan = Plan::fromJson(json);
+    CHECK(plan.has_value());
+    return plan ? checkPlanScaffold(builtinKit("cpp/app@1"), *plan) : plan.error();
+}
+
 static std::vector<std::string> plannerArgs(const fs::path& d, const fake::Engine& e, int turns = 4)
 {
+    CHECK(snapshotKits(builtinKits(), d).has_value());   // the run directory holds the kits a plan may name, as the daemon leaves it
     return {"--workflow-dir", d.string(), "--engine", e.profile(), "--request", "write a word counting library in C++", "--max-turns", std::to_string(turns), "--timeout", "30"};
 }
 
 int main()
 {
-    registerBuiltinHarnesses();
+    registerBuiltinRunners();
     const std::string good = data("planner-wordcount.json");
     CHECK(!good.empty());
 
-    {   // The rendered prompts of a run without the kit core.
+    {   // The rendered prompts over the built-in kits.
         golden("system-baseline.txt", plannerSystemPrompt(0, "baseline"));
         golden("system-specialist-4.txt", plannerSystemPrompt(4, "specialist"));
         golden("system-baseline-1.txt", plannerSystemPrompt(1, "baseline"));
@@ -62,6 +71,7 @@ int main()
         golden("prose-3.txt", prosePlannerPrompt(3));
         golden("needs-plan.txt", needsPlanPacket("write a word counter", triage("write a word counter"), "w-000001"));
         const fs::path d = makeTempDir("architect-golden");
+        CHECK(snapshotKits(builtinKits(), d).has_value());
         put(d / "plan.json", good);
         fake::Engine engine({{"no"}, {"no"}, {"no"}});
         CHECK_EQ(runLlmArchitect({"--mode", "decompose", "--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "1", "--engine", engine.profile(), "--timeout", "30"}), 3);
@@ -74,7 +84,7 @@ int main()
         CHECK(plan.has_value());
         if (plan) {
             CHECK(checkPlan(*plan).empty());
-            CHECK(cppCheckPlanScaffold(plan->toJson()).empty());
+            CHECK(scaffoldProblems(plan->toJson()).empty());
             CHECK_EQ(plan->scaffold.size(), static_cast<std::size_t>(2));
             auto again = Plan::fromJson(plan->toJson());   // the scaffold and the examples survive a round trip
             CHECK(again.has_value() && again->scaffold.size() == 2 && again->items[0].card.examples.size() == 4);
@@ -106,7 +116,7 @@ int main()
             CHECK(sawDeps);
             Plan broken = *plan;
             broken.scaffold[1].content = "#include \"wc/wc.hpp\"\nnamespace wc { std::size_t countWords(const std::string& t) { return 0 } }\n";
-            const std::string bad = cppCheckPlanScaffold(broken.toJson());
+            const std::string bad = scaffoldProblems(broken.toJson());
             CHECK(bad.find("does not compile") != std::string::npos && bad.find("src/wc.cpp") != std::string::npos);
             // A "stub" that is the real program makes the tests pass against it: refused by length.
             Plan real = *plan;
@@ -114,9 +124,9 @@ int main()
             bool sawLong = false;
             for (const auto& s : checkPlan(real)) sawLong = sawLong || s.find("longer than 30 lines") != std::string::npos;
             CHECK(sawLong);
-            // The plan's account of the harness names no project's files (the calculator's brief does).
-            CHECK(cppOwnScaffoldBrief().find("calc") == std::string::npos && cppOwnScaffoldBrief().find("helpers/app.hpp") != std::string::npos);
-            // A plan may not supply the harness's instruments or a tester's files.
+            // The kit's account of a plan's own scaffold names no project's files (the calculator's brief does).
+            CHECK(builtinKit("cpp/app@1").ownScaffoldBrief.find("calc") == std::string::npos && builtinKit("cpp/app@1").ownScaffoldBrief.find("helpers/app.hpp") != std::string::npos);
+            // A plan may not supply the kit's instruments or a tester's files.
             Plan hijack = *plan;
             hijack.scaffold.push_back({"CMakeLists.txt", "x"});
             CHECK(!hijack.validate().has_value());
@@ -259,19 +269,16 @@ Split: write
         fake::Engine none({{"## app.core\nCheck: none\nSplit: write - no shared service, one counter\n\n" + child("app.count", "Provides: count()\n")}});
         CHECK_EQ(run(d4, none), 0);
     }
-    {   // Under the kit core (a workflow that holds a kit snapshot) the planner offers the snapshot's kits and writes a plan-3, checked against them.
+    {   // The planner offers the snapshot's kits and writes a plan-3, checked against them.
         auto three = Plan::fromJson(good);
         CHECK(three.has_value());
         if (three) {
-            three->schema = 3;
-            three->kit = three->rootKit();
             const std::string reply = three->toJson();
             CHECK(reply.find("\"schema\":\"plan-3\"") != std::string::npos && reply.find("\"harness\"") == std::string::npos && reply.find("mustFailOnStub") == std::string::npos);
             Plan stray = *three;
             stray.kit = "rust/app@1";
 
             const fs::path d = makeTempDir("planner-kits");
-            CHECK(snapshotKits(builtinKits(), d).has_value());
             fake::Engine engine({{stray.toJson()}, {reply}});
             CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
             const auto rq = engine.requests();
@@ -284,15 +291,17 @@ Split: write
                 CHECK(rq[1].last().find("'rust/app@1' is not installed") != std::string::npos);
             }
             const auto written = Plan::fromJson(slurp(d / "plan.json"));
-            CHECK(written.has_value() && written->schema == 3 && written->kit == "cpp/app@1");
+            CHECK(written.has_value() && written->kit == "cpp/app@1");
 
-            // A reply in the older form names the same kit by its harness: it is written as a plan-3.
-            const fs::path older = makeTempDir("planner-kits-older");
-            CHECK(snapshotKits(builtinKits(), older).has_value());
-            fake::Engine two({{good}});
-            CHECK_EQ(runLlmPlanner(plannerArgs(older, two, 1)), 0);
-            const auto upgraded = Plan::fromJson(slurp(older / "plan.json"));
-            CHECK(upgraded.has_value() && upgraded->schema == 3 && upgraded->kit == "cpp/app@1");
+            // A reply in the retired form goes back with the reason, and the plan-3 that follows is the one written.
+            std::string older = reply;
+            older.replace(older.find("plan-3"), 6, "plan-2");
+            const fs::path retired = makeTempDir("planner-kits-older");
+            fake::Engine two({{older}, {reply}});
+            CHECK_EQ(runLlmPlanner(plannerArgs(retired, two)), 0);
+            const auto asks = two.requests();
+            CHECK(asks.size() == 2 && asks[1].last().find("plan-2 is retired") != std::string::npos);
+            CHECK(Plan::fromJson(slurp(retired / "plan.json")).has_value());
 
             // The architect divides an item into parts in the same form, told the item's kit.
             fake::Engine no({{"no"}, {"no"}, {"no"}});
@@ -302,8 +311,8 @@ Split: write
             CHECK(!asked.empty() && asked[0].all().find("- \"cpp/app@1\" (test files end in ") != std::string::npos && asked[0].all().find("mustFailOnStub") == std::string::npos);
 
             const KitCatalogue& kits = builtinKits();
-            CHECK(prosePlannerPrompt(1, &kits).find("- py/app@1: ") != std::string::npos);
-            const std::string packet = needsPlanPacket("write a word counter", triage("write a word counter", kits), "w-000001", &kits);
+            CHECK(prosePlannerPrompt(1, kits).find("- py/app@1: ") != std::string::npos);
+            const std::string packet = needsPlanPacket("write a word counter", triage("write a word counter", kits), "w-000001", kits);
             CHECK(packet.find("`plan-3`") != std::string::npos && packet.find("- \"py/app@1\"") != std::string::npos && packet.find("\"kind\"") == std::string::npos);
         }
     }
@@ -366,6 +375,7 @@ Split: write
         const std::string edit = "=== EDIT: plan.json ===\n<<<<<<< SEARCH\n\"examples\": []\n=======\n\"examples\": [\"a b = 2\", \"a = 1\", \"a b c = 3\"]\n>>>>>>> REPLACE\n=== END EDIT ===\n";
         const auto budgets = [&](const char* tag, int ctx, const std::string& keys, const char* runCap) {
             const fs::path d = makeTempDir(tag);
+            CHECK(snapshotKits(builtinKits(), d).has_value());
             fake::Engine engine({{first}, {edit}});
             std::vector<std::string> args = {"--workflow-dir", d.string(), "--engine", engine.profile(ctx) + keys, "--request", "write a word counting library in C++", "--max-turns", "2", "--timeout", "30"};
             if (runCap) { args.push_back("--max-tokens"); args.push_back(runCap); }
@@ -429,7 +439,7 @@ Split: write
         CHECK(record.find("the read allowance is spent") != std::string::npos);
     }
     {   // A real planner's scaffold whose main calls `calc::run`, declared in a header and defined in no stub: it compiles file by file and does not link.
-        const std::string bad = cppCheckPlanScaffold(data("planner-unlinked.json"));
+        const std::string bad = scaffoldProblems(data("planner-unlinked.json"));
         CHECK(bad.find("do not link together") != std::string::npos && bad.find("calc::run") != std::string::npos);
         if (bad.find("do not link together") == std::string::npos) std::fprintf(stderr, "scaffold check said: %s\n", bad.c_str());
     }
@@ -525,7 +535,7 @@ Split: write
         CHECK(system.find("at most about " + std::to_string(Plan::kCardBudgetTokens) + " tokens") != std::string::npos);
         // A reply cut off at the limit is not answered with a request for less detail.
         const fs::path d = makeTempDir("planner-cut");
-        fake::Engine engine({{"{\"schema\":\"plan-2\",", "length"}, {good}});
+        fake::Engine engine({{"{\"schema\":\"plan-3\",", "length"}, {good}});
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
@@ -574,7 +584,7 @@ Split: write
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(0));
         CHECK(Plan::fromJson(slurp(d / "plan.json")).has_value() && slurp(d / "planner.json").find("\"supplied\":true") != std::string::npos);
-        put(d / "plan.json", "{\"schema\":\"plan-2\"}");
+        put(d / "plan.json", "{\"schema\":\"plan-3\"}");
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 1);   // a supplied plan that is not a plan is refused
     }
     {   // Prose first (docs/CLEAN_SLATE.md section 8): the lead's prose is kept on disk and given to the formatter, which turns it into the plan.
@@ -628,7 +638,7 @@ Split: write
     }
     {   // A planner that never produces a valid plan leaves no plan behind and says so.
         const fs::path d = makeTempDir("planner-fail");
-        fake::Engine engine({{"I cannot do that."}, {"{\"schema\":\"plan-2\"}"}});
+        fake::Engine engine({{"I cannot do that."}, {"{\"schema\":\"plan-3\"}"}});
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine, 2)), 1);
         CHECK(!fs::exists(d / "plan.json"));
         CHECK(slurp(d / "planner.json").find("\"valid\":false") != std::string::npos);
@@ -641,33 +651,34 @@ Split: write
         CHECK(rq.size() == 2 && rq[1].last().find("cut off at the token limit") != std::string::npos);
     }
     {   // The plan's own scaffold drives the real gate: the tester's tests fail against the plan's stub (as a tester's must), the developer's file passes them,
-        // and the calculator-shaped files of the harness are not in the workspace (no src/calc.cpp, no include/calc).
+        // and the calculator-shaped stubs of the kit's fixture are not in the workspace (no src/calc.cpp, no include/calc).
         const fs::path d = makeTempDir("planner-gate");
         put(d / "plan.json", good);
+        adoptKits(d);
         put(d / "items" / "test-wc" / "attempt-1" / "out" / "tests" / "wc.test.cpp", data("planner-wordcount.test.cpp"));
-        CHECK_EQ(runCppGate({"--workflow-dir", d.string(), "--item", "test-wc", "--attempt", "1"}), 0);
+        CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "test-wc", "--attempt", "1"}), 0);
         const fs::path ws = d / "items" / "test-wc" / "attempt-1" / "ws";
         CHECK(fs::exists(ws / "include" / "wc" / "wc.hpp") && !fs::exists(ws / "src" / "calc.cpp") && !fs::exists(ws / "include" / "calc"));
         CHECK(fs::exists(ws / "CMakeLists.txt") && fs::exists(ws / "tests" / "helpers" / "check.hpp"));
         put(d / "items" / "dev-wc" / "attempt-1" / "out" / "src" / "wc.cpp", data("planner-wordcount.impl.cpp"));
-        CHECK_EQ(runCppGate({"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "1"}), 0);
+        CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "1"}), 0);
         // And a wrong implementation is refused with each side's own text and value (no expected/actual).
         put(d / "items" / "dev-wc" / "attempt-2" / "out" / "src" / "wc.cpp", "#include \"wc/wc.hpp\"\nnamespace wc { std::size_t countWords(const std::string& t) { return t.empty() ? 0 : 1; } }\n");
-        CHECK(runCppGate({"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "2", "--no-publish", "1"}) != 0);
+        CHECK(kitGateCode({"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "2", "--no-publish", "1"}) != 0);
         const std::string said = slurp(d / "items" / "dev-wc" / "attempt-2" / "gate.txt");
         CHECK(said.find("wc::countWords(\"hello world\") is 1 but") != std::string::npos && said.find("expected:") == std::string::npos);
         // suite-ratchet-refuses-silent-removal: with --ratchet the accepted test names are kept, and a later run lacking one fails unless a decision names it.
         const fs::path dev = d / "items" / "dev-wc";
         put(dev / "attempt-3" / "out" / "src" / "wc.cpp", data("planner-wordcount.impl.cpp"));
         const std::vector<std::string> again = {"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "3", "--ratchet", "1"};
-        CHECK_EQ(runCppGate(again), 0);
+        CHECK_EQ(kitGateCode(again), 0);
         const std::string kept = slurp(dev / "suite.txt");
         CHECK(!kept.empty());
         put(dev / "suite.txt", kept + "counts a hyphenated word\n");
-        CHECK(runCppGate(again) != 0);
+        CHECK(kitGateCode(again) != 0);
         CHECK(slurp(dev / "attempt-3" / "gate.txt").find("test removed without a decision: counts a hyphenated word") != std::string::npos);
         put(dev / "suite-removals.txt", "counts a hyphenated word\n");
-        CHECK_EQ(runCppGate(again), 0);
+        CHECK_EQ(kitGateCode(again), 0);
         CHECK(slurp(dev / "suite.txt") == kept);
     }
     {   // Mechanical mends: a weak gate, a developer not tied to its tester, a missing main stub cost no repair turn.
@@ -676,14 +687,13 @@ Split: write
         if (plan) {
             Plan m = *plan;
             m.items[0].gate.minTests = 2;
-            m.items[0].gate.mustFailOnStub = false;
             m.items[1].deps.clear();
             m.items[1].files.push_back("src/main.cpp");
             m.items[0].card.include = {"src/engine.h"};   // a path nothing writes
             const auto mends = mendPlan(m);
             CHECK(mends.size() >= 4);
             CHECK(std::none_of(m.items[0].card.include.begin(), m.items[0].card.include.end(), [](const std::string& i) { return i == "src/engine.h"; }));
-            CHECK(m.items[0].gate.minTests >= 3 && m.items[0].gate.mustFailOnStub);
+            CHECK(m.items[0].gate.minTests >= 3);
             CHECK(!m.items[1].deps.empty());
             CHECK(mendPlan(m).empty());   // nothing left to mend
         }

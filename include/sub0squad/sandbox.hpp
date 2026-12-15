@@ -1,8 +1,8 @@
 #pragma once
 /// @file sandbox.hpp
-/// The worker job commands: the mock planner and mock agent (a registered harness's blueprint and reference deliverables, correct or deliberately
+/// The worker job commands: the mock planner and mock agent (a fixture's plan and reference deliverables, correct or deliberately
 /// broken per failure injection), the model-driven agents and the architect jobs. Each is a plain process job: `sub0squad <name> <options>`.
-/// Gates and integrators belong to the project harnesses (include/sub0squad/harness.hpp).
+/// Gates and integrators belong to the kits (include/sub0squad/kit_gate.hpp).
 
 #include "sub0squad/plan.hpp"
 
@@ -27,7 +27,7 @@ namespace sub0squad {
 /// `mend-apply`: a mend the harness applies with no model (mends.hpp, `silence-unused`): attempt N is attempt N-1's output with the one edit made.
 [[nodiscard]] int runMendApply(const std::vector<std::string>& args);
 /// `mock-architect --mode decompose|rearchitect|answer ...` and `llm-architect --mode ... --engine ...`: the dedicated jobs of the escalation ladder.
-/// decompose writes `attempt-N/fragment.json` (a plan-2 fragment the daemon merges) or declines (exit 3); rearchitect writes `card-override.json`.
+/// decompose writes `attempt-N/fragment.json` (a plan-3 fragment the daemon merges) or declines (exit 3); rearchitect writes `card-override.json`.
 [[nodiscard]] int runMockArchitect(const std::vector<std::string>& args);
 [[nodiscard]] int runLlmArchitect(const std::vector<std::string>& args);
 /// Read a `card-override.json` written by a rearchitect job into `card` (false if absent or invalid).

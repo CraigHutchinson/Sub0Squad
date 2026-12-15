@@ -1,5 +1,5 @@
 #pragma once
-// The commands of the README's "First use" section, as test_readme runs them and test_kit_parity runs them again.
+// The commands of the README's "First use" section, as test_readme runs them.
 #include <sstream>
 #include <string>
 #include <vector>

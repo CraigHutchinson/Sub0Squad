@@ -38,9 +38,9 @@ public:
     ~Squad()
     {
         stopDaemon();
-        // A kit core run proves it was one: every workflow this daemon holds a plan for has its kit snapshot.
+        // Every workflow this daemon holds a plan for has its kit snapshot.
         std::error_code ec;
-        for (std::filesystem::directory_iterator it(home_ / "state" / "workflows", ec), end; kitCoreRun() && !ec && it != end; it.increment(ec))
+        for (std::filesystem::directory_iterator it(home_ / "state" / "workflows", ec), end; !ec && it != end; it.increment(ec))
             CHECK(!std::filesystem::exists(it->path() / "plan.json") || std::filesystem::is_directory(it->path() / "kits"));
         removeTree(home_);
     }
@@ -75,8 +75,6 @@ public:
         sub0platform::ProcessSpec spec{.argv = {exe_}};
         if (!withStderr) spec.stderrTo = sub0platform::NullDevice{};
         for (auto& a : args) spec.argv.push_back(a);
-        // In a kit core run every workflow this test submits is one (the flag is the whole switch: the daemon does the rest).
-        if (kitCoreRun() && !args.empty() && (args[0] == "do" || (args[0] == "project" && args.size() > 1 && args[1] == "submit"))) spec.argv.push_back("--kit-core");
         auto ran = sub0platform::runCaptured(spec, {.timeout = std::chrono::minutes(10), .maxBytes = 64u << 20});
         CHECK(ran.has_value());
         if (!ran) {

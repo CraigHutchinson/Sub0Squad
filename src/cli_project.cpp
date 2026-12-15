@@ -17,8 +17,6 @@
 #include "sub0squad/replay.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/journal.hpp"
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/status.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/workflow.hpp"
@@ -271,7 +269,6 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             if (spec.dataClass != "private" && spec.dataClass != "synthetic" && spec.dataClass != "public") return 2;
         }
         else if (a == "--blueprint") spec.useBlueprint = true;
-        else if (a == "--kit-core") spec.kitCore = true;
         else if (a == "--engine") {
             std::string why;
             const std::string text = resolveEngineArg(val(), RuntimePaths::fromEnvironment().stateDir, why);
@@ -327,10 +324,8 @@ int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* rep
     const std::string text = argv[0];
     WorkflowSpec spec;
     if (int rc = parseWorkflowFlags(argc, argv, 1, spec)) return rc;
-    // Under the kit core a user's kits can claim the request too; a kit that cannot be read is the daemon's to report at submit.
-    std::optional<KitCatalogue> userKits;
-    if (spec.kitCore)
-        if (auto loaded = KitCatalogue::load(paths.stateDir / "kits")) userKits = std::move(*loaded);
+    // A user's kits can claim the request too; a kit that cannot be read is the daemon's to report at submit.
+    const auto userKits = KitCatalogue::load(paths.stateDir / "kits");
     const TriageResult t = triage(text, userKits ? *userKits : builtinKits());
     // A real-model run plans from the request alone (docs/CLEAN_SLATE.md): no blueprint, the `planned` process, unless the owner asks for a blueprint
     // (`--blueprint`, a machinery test) or names a process of their own.

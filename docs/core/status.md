@@ -8,7 +8,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 |---|---|
 | Durable jobs: journal, store, spec, shim, supervisor, resume, host guards, memory shedding | `test_journal`, `test_job_store`, `test_job_spec`, `test_shim`, `test_idle`, `test_host_guard`, `test_e2e` |
 | Workflow engine: processes as stage lists, predicates, decision ladder, action goldens | `test_workflow`, `test_workflow_stages`, `test_workflow_mends`, `test_process`, `test_predicate`, `test_policy` |
-| Three project harnesses (C++/CMake, Python, web): scaffold, gate, integrator, blueprints | `test_platforms`, `test_project`, `test_plan` |
+| Kits as data, chosen per plan node: one gate, judge and integrator over three runners (web app, web library, C++ and Python applications), fixtures, replay | `test_kit`, `test_judge`, `test_kit_gate`, `test_kit_cases`, `test_kit_process`, `test_runner_node`, `test_runner_ctest`, `test_runner_unittest`, `test_platforms`, `test_project`, `test_plan` |
 | README mock path end to end | `test_readme` |
 | Fresh-build guard (fails on stale/unlinked Ninja builds) | `build_current` |
 | Executors `session`, `canvas`, `fork` (recorded replies + real daemon) | `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors` |

@@ -1,10 +1,10 @@
+#include "kit_run.hpp"
 #include "check.hpp"
 #include "e2e.hpp"
 
 #include "sub0squad/client.hpp"
 #include "sub0squad/design.hpp"
-#include "sub0squad/harness_registry.hpp"
-#include "sub0squad/harness_web.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_document.hpp"
@@ -26,7 +26,7 @@ bool contains(std::string_view hay, std::string_view needle) { return hay.find(n
 
 int main(int argc, char** argv)
 {
-    sub0squad::registerBuiltinHarnesses();
+    sub0squad::registerBuiltinRunners();
     {   // 1. RunDocument broker: concurrent multi-region claims/commits, no spin-lock file, BlockIndex/carries, and K4 checkNoLostCommits.
         const fs::path dir = makeTempDir("sub0squad-run-document");
         const std::string page =
@@ -77,7 +77,7 @@ int main(int argc, char** argv)
         const auto makeSharedPlan = [](std::string docMode, std::string r1, std::string r2) {
             sub0squad::Plan p;
             p.task = "custom";
-            p.harness = "web-static";
+            p.kit = "web/app@1";
             p.project = "shared-doc";
             p.document = std::move(docMode);
             sub0squad::WorkItem t;
@@ -86,14 +86,14 @@ int main(int argc, char** argv)
             t.goal = "write tests";
             t.persona = "tester";
             t.files = {"tests/ab.test.mjs"};
-            t.gate = {"node-test", {"tests/ab.test.mjs"}, 1, true};
+            t.gate = {{"tests/ab.test.mjs"}, 1};
             sub0squad::WorkItem a;
             a.id = "dev-a";
             a.title = "a";
             a.goal = "write a";
             a.files = {"src/page.js"};
             a.deps = {"test-ab"};
-            a.gate = {"node-test", {"tests/ab.test.mjs"}, 1, false};
+            a.gate = {{"tests/ab.test.mjs"}, 1};
             a.region = std::move(r1);
             sub0squad::WorkItem b;
             b.id = "dev-b";
@@ -101,7 +101,7 @@ int main(int argc, char** argv)
             b.goal = "write b";
             b.files = {"src/page.js"};
             b.deps = {"test-ab"};
-            b.gate = {"node-test", {"tests/ab.test.mjs"}, 1, false};
+            b.gate = {{"tests/ab.test.mjs"}, 1};
             b.region = std::move(r2);
             p.items = {t, a, b};
             return p;
@@ -174,7 +174,7 @@ int main(int argc, char** argv)
         const fs::path dir = makeTempDir("sub0squad-k3-acceptance");
         sub0squad::Plan p;
         p.task = "custom";
-        p.harness = "web-static";
+        p.kit = "web/app@1";
         p.project = "k3-shared";
         p.document = "shared";
         sub0squad::WorkItem t;
@@ -183,7 +183,7 @@ int main(int argc, char** argv)
         t.goal = "write tests";
         t.persona = "tester";
         t.files = {"tests/core.test.mjs"};
-        t.gate = {"node-test", {"tests/core.test.mjs"}, 1, true};
+        t.gate = {{"tests/core.test.mjs"}, 1};
         sub0squad::WorkItem dev;
         dev.id = "dev-core";
         dev.title = "core";
@@ -192,7 +192,7 @@ int main(int argc, char** argv)
         dev.files = {"src/page.js"};
         dev.region = "app.core";
         dev.deps = {"test-core"};
-        dev.gate = {"node-test", {"tests/core.test.mjs"}, 1, false};
+        dev.gate = {{"tests/core.test.mjs"}, 1};
         p.items = {t, dev};
         fs::create_directories(dir / "items" / "test-core" / "accepted" / "tests");
         fs::create_directories(dir / "items" / "dev-core" / "attempt-1" / "out" / "src");
@@ -203,7 +203,8 @@ int main(int argc, char** argv)
         std::ofstream(dir / "items" / "dev-core" / "attempt-1" / "out" / "src" / "page.js") << "// #region app.core\nexport const x = 1;\n// #endregion\n";
         std::ofstream(dir / "items" / "dev-core" / "attempt-1" / "canvas.json") << R"({"files":{"src/page.js":4}})";
 
-        const int rc = sub0squad::runHarnessGate({"--workflow-dir", dir.string(), "--item", "dev-core", "--attempt", "1"});
+        adoptKits(dir);
+        const int rc = sub0squad::runKitGate({"--workflow-dir", dir.string(), "--item", "dev-core", "--attempt", "1"});
         CHECK_EQ(rc, 0);
         const std::string accJson = e2e::slurp(dir / "items" / "dev-core" / "accepted.json");
         CHECK(contains(accJson, "\"document\":\"shared\"") && contains(accJson, "\"region\":\"app.core\"") && contains(accJson, "\"revision\":4"));

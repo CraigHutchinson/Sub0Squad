@@ -1,12 +1,10 @@
-// The plan and its divisions: validation, plan-2 (personas, cards, gates), tolerant reading, amendment by a division, the completion of a division.
+// The plan and its divisions: validation, plan-3 (personas, cards, gates), tolerant reading, amendment by a division, the completion of a division.
+#include "sub0squad/fixtures.hpp"
 #include "workflow_sim.hpp"
-#include "sub0squad/harness_registry.hpp"
+#include "sub0squad/runner.hpp"
 #include <sstream>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
-#include "sub0squad/harness.hpp"
-#include "sub0squad/harness_web.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/division.hpp"
@@ -21,14 +19,17 @@
 
 int main()
 {
-    sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
-    {   // Every plan names a registered harness: one that names none, or an unknown one, is not a plan.
+    sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
+    {   // Every plan names an installed kit: one that names none, or no kit id, is not a plan; an unknown kit cannot be worked.
         Plan none = makePlan();
-        none.harness.clear();
+        none.kit.clear();
         CHECK(!Plan::fromJson(none.toJson()).has_value());
         Plan odd = makePlan();
-        odd.harness = "mystery";
+        odd.kit = "mystery";
         CHECK(!Plan::fromJson(odd.toJson()).has_value());
+        Plan absent = makePlan();
+        absent.kit = "web/mystery@1";
+        CHECK(!absent.validateKits(builtinKits()).has_value());
         CHECK(Plan::fromJson(makePlan().toJson()).has_value());
     }
     {   // Items may own regions of one file, only under the canvas-target switch and only when the regions do not nest.
@@ -91,27 +92,28 @@ int main()
         Plan empty = makePlan(); empty.given = {{"tests/e.test.mjs", ""}};
         CHECK(!Plan::fromJson(empty.toJson()).has_value());
     }
-    { // plan-2: the blueprint is valid; personas, cards and gates are enforced
-        const std::string bp = blueprintJson("calculator-web");
+    { // plan-3: a fixture's plan is valid; personas, cards and gates are enforced
+        const std::string bp = findFixture("calculator-web")->plan;
         CHECK(Plan::fromJson(bp).has_value());
         CHECK(!Plan::fromJson(bp, 50).has_value());                                  // cards over the token budget are rejected
         auto swap = [&](const std::string& from, const std::string& to) { std::string t = bp; auto p = t.find(from); if (p != std::string::npos) t.replace(p, from.size(), to); return t; };
         CHECK(!Plan::fromJson(swap("\"files\": [\"tests/eval.test.mjs\"]", "\"files\": [\"src/x.js\"]")).has_value());          // a tester writes only tests/
         CHECK(!Plan::fromJson(swap("\"files\": [\"src/calc.js\"]", "\"files\": [\"tests/y.test.mjs\"]")).has_value());          // a developer never writes tests
         CHECK(!Plan::fromJson(swap("\"persona\": \"developer\"", "\"persona\": \"wizard\"")).has_value());
-        CHECK(!Plan::fromJson(swap("\"kind\": \"node-test\"", "\"kind\": \"shell\"")).has_value());                           // a plan cannot carry commands
-        CHECK(!Plan::fromJson(swap("\"harness\": \"web-static\"", "\"harness\": \"mystery\"")).has_value());
+        const auto command = Plan::fromJson(swap("\"minTests\": 8", "\"minTests\": 8, \"kind\": \"shell\", \"command\": \"rm -rf\""));   // a plan cannot carry commands
+        CHECK(command && command->toJson().find("shell") == std::string::npos && command->toJson().find("rm -rf") == std::string::npos);
+        CHECK(!Plan::fromJson(swap("\"kit\": \"web/app@1\"", "\"kit\": \"mystery\"")).has_value());
         auto plan = Plan::fromJson(bp);
         CHECK(plan && plan->items.size() == 4 && plan->find("dev-engine")->card.include.size() == 1);
         // Triage: the first call.
         const TriageResult web = triage("write a scientific calculator as a web page");
-        CHECK(web.blueprint == "calculator-web" && web.architect == "not needed" && web.split && web.projectType == "web-static");
+        CHECK(web.blueprint == "calculator-web" && web.architect == "not needed" && web.split && web.projectType == "web/app@1");
         const TriageResult basic = triage("make a calculator");
-        CHECK(basic.blueprint == "calculator-cpp" && basic.split && basic.projectType == "cpp-cmake");   // no platform named: the native one
-        CHECK(isKnownTask("calculator-py") && isKnownTask("calculator-cpp") && !isKnownTask("calculator-basic"));   // a blueprint is what a registered harness offers
+        CHECK(basic.blueprint == "calculator-cpp" && basic.split && basic.projectType == "cpp/app@1");   // no platform named: the native one
+        CHECK(isKnownTask("calculator-py") && isKnownTask("calculator-cpp") && !isKnownTask("calculator-basic"));   // a blueprint is what a fixture offers
         const TriageResult unknown = triage("build a unit converter page with length and mass");
-        CHECK(unknown.blueprint.empty() && unknown.architect == "deferred" && unknown.projectType == "web-static");
-        CHECK(needsPlanPacket("x", unknown, "w-1").find("plan-2 syntax") != std::string::npos);
+        CHECK(unknown.blueprint.empty() && unknown.architect == "deferred" && unknown.projectType == "web/app@1");
+        CHECK(needsPlanPacket("x", unknown, "w-1").find("plan-3 syntax") != std::string::npos);
         // A blueprint builds ONE thing: it takes a request FOR that thing, never one that only mentions it (an operating system with a calculator among its
         // apps was once answered with the calculator).
         for (const char* more : {"Build a browser-based operating system in a single HTML file with a calculator, a notes app and a paint app",
@@ -154,21 +156,21 @@ int main()
             CHECK(!EngineProfile::parse(std::string("x=http://127.0.0.1:1/v1,") + bad).has_value());
     }
     { // A division on a web project keeps the parent as a coordinator, and refuses parts graded by the parent's own tests.
-        Plan base; base.task = "x"; base.harness = "web-static";
-        auto gate = [](const char* t, bool stub) { GateSpec g; g.kind = "node-test"; g.tests = {t}; g.minTests = 1; g.mustFailOnStub = stub; return g; };
-        WorkItem tt; tt.id = "tt"; tt.persona = "tester"; tt.files = {"tests/e.test.mjs"}; tt.gate = gate("tests/e.test.mjs", true);
-        WorkItem eng; eng.id = "eng"; eng.persona = "developer"; eng.files = {"src/e.js", "src/f.js"}; eng.deps = {"tt"}; eng.complexity = 3; eng.gate = gate("tests/e.test.mjs", false);
-        WorkItem after; after.id = "after"; after.persona = "developer"; after.files = {"src/g.js"}; after.deps = {"eng"}; after.gate = gate("tests/g.test.mjs", false);
-        WorkItem gt; gt.id = "gt"; gt.persona = "tester"; gt.files = {"tests/g.test.mjs"}; gt.gate = gate("tests/g.test.mjs", true);
+        Plan base; base.task = "x"; base.kit = "web/app@1";
+        auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 1; return g; };
+        WorkItem tt; tt.id = "tt"; tt.persona = "tester"; tt.files = {"tests/e.test.mjs"}; tt.gate = gate("tests/e.test.mjs");
+        WorkItem eng; eng.id = "eng"; eng.persona = "developer"; eng.files = {"src/e.js", "src/f.js"}; eng.deps = {"tt"}; eng.complexity = 3; eng.gate = gate("tests/e.test.mjs");
+        WorkItem after; after.id = "after"; after.persona = "developer"; after.files = {"src/g.js"}; after.deps = {"eng"}; after.gate = gate("tests/g.test.mjs");
+        WorkItem gt; gt.id = "gt"; gt.persona = "tester"; gt.files = {"tests/g.test.mjs"}; gt.gate = gate("tests/g.test.mjs");
         after.deps.push_back("gt");
         base.items = {tt, eng, gt, after};
-        Plan frag; frag.task = "x"; frag.harness = "web-static";
-        WorkItem ft; ft.id = "t-f"; ft.persona = "tester"; ft.files = {"tests/f.test.mjs"}; ft.gate = gate("tests/f.test.mjs", true);
-        WorkItem fe; fe.id = "d-e"; fe.persona = "developer"; fe.files = {"src/e.js"}; fe.gate = gate("tests/e.test.mjs", false);   // graded by the parent's tests
-        WorkItem ff; ff.id = "d-f"; ff.persona = "developer"; ff.files = {"src/f.js"}; ff.deps = {"t-f"}; ff.gate = gate("tests/f.test.mjs", false);
+        Plan frag; frag.task = "x"; frag.kit = "web/app@1";
+        WorkItem ft; ft.id = "t-f"; ft.persona = "tester"; ft.files = {"tests/f.test.mjs"}; ft.gate = gate("tests/f.test.mjs");
+        WorkItem fe; fe.id = "d-e"; fe.persona = "developer"; fe.files = {"src/e.js"}; fe.gate = gate("tests/e.test.mjs");   // graded by the parent's tests
+        WorkItem ff; ff.id = "d-f"; ff.persona = "developer"; ff.files = {"src/f.js"}; ff.deps = {"t-f"}; ff.gate = gate("tests/f.test.mjs");
         frag.items = {ft, fe, ff};
         CHECK(!Plan::amended(base, "eng", frag).has_value());                                              // d-e is graded by tests/e.test.mjs, the parent's
-        frag.items[1].deps = {"t-f"}; frag.items[1].gate = gate("tests/f.test.mjs", false);
+        frag.items[1].deps = {"t-f"}; frag.items[1].gate = gate("tests/f.test.mjs");
         auto merged = Plan::amended(base, "eng", frag);
         CHECK(merged.has_value());
         const WorkItem* coord = merged ? merged->find("eng") : nullptr;
@@ -177,15 +179,15 @@ int main()
         CHECK(dependent && std::find(dependent->deps.begin(), dependent->deps.end(), std::string{"eng"}) != dependent->deps.end());   // dependents still wait for it
     }
     { // The division the 9B wrote three times: tests for the lexer, parts for the functions and the parser, no part for src/lexer.js. The harness completes it.
-        Plan base; base.task = "x"; base.harness = "web-static";
-        auto gate = [](const char* t, bool stub) { GateSpec g; g.kind = "node-test"; g.tests = {t}; g.minTests = 3; g.mustFailOnStub = stub; return g; };
-        WorkItem et; et.id = "eval-tests"; et.persona = "tester"; et.files = {"tests/eval.test.mjs"}; et.gate = gate("tests/eval.test.mjs", true);
-        WorkItem eng; eng.id = "engine"; eng.persona = "developer"; eng.files = {"src/calc.js", "src/lexer.js", "src/functions.js"}; eng.deps = {"eval-tests"}; eng.complexity = 3; eng.gate = gate("tests/eval.test.mjs", false);
+        Plan base; base.task = "x"; base.kit = "web/app@1";
+        auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 3; return g; };
+        WorkItem et; et.id = "eval-tests"; et.persona = "tester"; et.files = {"tests/eval.test.mjs"}; et.gate = gate("tests/eval.test.mjs");
+        WorkItem eng; eng.id = "engine"; eng.persona = "developer"; eng.files = {"src/calc.js", "src/lexer.js", "src/functions.js"}; eng.deps = {"eval-tests"}; eng.complexity = 3; eng.gate = gate("tests/eval.test.mjs");
         base.items = {et, eng};
-        Plan frag; frag.task = "x"; frag.harness = "web-static";
-        WorkItem lx; lx.id = "lexer"; lx.persona = "tester"; lx.files = {"tests/lexer.test.mjs"}; lx.gate = gate("tests/lexer.test.mjs", true);
-        WorkItem fn; fn.id = "functions"; fn.persona = "developer"; fn.files = {"src/functions.js"}; fn.deps = {"lexer"}; fn.gate = gate("tests/lexer.test.mjs", false);
-        WorkItem ps; ps.id = "parser"; ps.persona = "developer"; ps.files = {"src/calc.js"}; ps.deps = {"lexer", "functions"}; ps.gate = gate("tests/lexer.test.mjs", false);
+        Plan frag; frag.task = "x"; frag.kit = "web/app@1";
+        WorkItem lx; lx.id = "lexer"; lx.persona = "tester"; lx.files = {"tests/lexer.test.mjs"}; lx.gate = gate("tests/lexer.test.mjs");
+        WorkItem fn; fn.id = "functions"; fn.persona = "developer"; fn.files = {"src/functions.js"}; fn.deps = {"lexer"}; fn.gate = gate("tests/lexer.test.mjs");
+        WorkItem ps; ps.id = "parser"; ps.persona = "developer"; ps.files = {"src/calc.js"}; ps.deps = {"lexer", "functions"}; ps.gate = gate("tests/lexer.test.mjs");
         frag.items = {lx, fn, ps};
         CHECK(!Plan::amended(base, "engine", frag).has_value());                       // as written: src/lexer.js is delivered by no part
         const auto added = completeDivision(frag, *base.find("engine"));
@@ -197,35 +199,35 @@ int main()
         CHECK(completeDivision(frag, *base.find("engine")).empty());                  // nothing left to add
     }
     { // The 'ui-js' division of the first real 9B run: a developer part graded by tests/ui-dom.test.mjs, which no item writes. It gets a tester.
-        Plan base; base.task = "x"; base.harness = "web-static";
-        auto gate = [](const char* t, bool stub) { GateSpec g; g.kind = "node-test"; g.tests = {t}; g.minTests = 3; g.mustFailOnStub = stub; return g; };
-        WorkItem ut; ut.id = "ui-tests"; ut.persona = "tester"; ut.files = {"tests/ui.test.mjs"}; ut.gate = gate("tests/ui.test.mjs", true);
-        WorkItem js; js.id = "ui-js"; js.persona = "developer"; js.files = {"src/ui.js"}; js.deps = {"ui-tests"}; js.gate = gate("tests/ui.test.mjs", false);
+        Plan base; base.task = "x"; base.kit = "web/app@1";
+        auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 3; return g; };
+        WorkItem ut; ut.id = "ui-tests"; ut.persona = "tester"; ut.files = {"tests/ui.test.mjs"}; ut.gate = gate("tests/ui.test.mjs");
+        WorkItem js; js.id = "ui-js"; js.persona = "developer"; js.files = {"src/ui.js"}; js.deps = {"ui-tests"}; js.gate = gate("tests/ui.test.mjs");
         base.items = {ut, js};
-        Plan frag; frag.task = "x"; frag.harness = "web-static";
-        WorkItem ev; ev.id = "ui-eval"; ev.persona = "tester"; ev.files = {"tests/ui-eval.test.mjs"}; ev.gate = gate("tests/ui-eval.test.mjs", true);
-        WorkItem dom; dom.id = "ui-dom"; dom.persona = "developer"; dom.files = {"src/ui.js"}; dom.deps = {"ui-eval"}; dom.gate = gate("tests/ui-dom.test.mjs", false);
+        Plan frag; frag.task = "x"; frag.kit = "web/app@1";
+        WorkItem ev; ev.id = "ui-eval"; ev.persona = "tester"; ev.files = {"tests/ui-eval.test.mjs"}; ev.gate = gate("tests/ui-eval.test.mjs");
+        WorkItem dom; dom.id = "ui-dom"; dom.persona = "developer"; dom.files = {"src/ui.js"}; dom.deps = {"ui-eval"}; dom.gate = gate("tests/ui-dom.test.mjs");
         frag.items = {ev, dom};
         const auto added = completeDivision(frag, *base.find("ui-js"));
         CHECK(added.size() == 1 && added[0].find("tests/ui-dom.test.mjs") != std::string::npos);
         const WorkItem* t = frag.find("test-ui-dom");
-        CHECK(t && t->persona == "tester" && t->files == std::vector<std::string>{"tests/ui-dom.test.mjs"} && t->gate.mustFailOnStub);
+        CHECK(t && t->persona == "tester" && t->files == std::vector<std::string>{"tests/ui-dom.test.mjs"});
         CHECK(std::find(frag.find("ui-dom")->deps.begin(), frag.find("ui-dom")->deps.end(), "test-ui-dom") != frag.find("ui-dom")->deps.end());
         CHECK(completeDivision(frag, *base.find("ui-js")).empty());
     }
     { // Tolerant plan reading (what the 9B wrote: notes as one string) and an error that says where a type is wrong.
-        const std::string base = "{\"schema\":\"plan-2\",\"task\":\"x\",\"harness\":\"web-static\",\"items\":[{\"id\":\"a\",\"title\":\"A\",\"persona\":\"developer\",\"goal\":\"g\",\"files\":%FILES%,\"deps\":[],\"complexity\":%CX%,"
-                                  "\"card\":{\"context\":\"c\",\"contract\":\"k\",\"acceptance\":[\"ok\"],\"notes\":%NOTES%},\"gate\":{\"kind\":\"node-test\",\"tests\":%TESTS%,\"minTests\":%MIN%,\"mustFailOnStub\":%STUB%}}]}";
-        const auto make = [&](const char* files, const char* cx, const char* notes, const char* tests, const char* mn, const char* stub) {
+        const std::string base = "{\"schema\":\"plan-3\",\"task\":\"x\",\"kit\":\"web/app@1\",\"items\":[{\"id\":\"a\",\"title\":\"A\",\"persona\":\"developer\",\"goal\":\"g\",\"files\":%FILES%,\"deps\":[],\"complexity\":%CX%,"
+                                  "\"card\":{\"context\":\"c\",\"contract\":\"k\",\"acceptance\":[\"ok\"],\"notes\":%NOTES%},\"gate\":{\"tests\":%TESTS%,\"minTests\":%MIN%}}]}";
+        const auto make = [&](const char* files, const char* cx, const char* notes, const char* tests, const char* mn) {
             std::string t = base;
-            for (const auto& [k2, v] : std::vector<std::pair<std::string, std::string>>{{"%FILES%", files}, {"%CX%", cx}, {"%NOTES%", notes}, {"%TESTS%", tests}, {"%MIN%", mn}, {"%STUB%", stub}})
+            for (const auto& [k2, v] : std::vector<std::pair<std::string, std::string>>{{"%FILES%", files}, {"%CX%", cx}, {"%NOTES%", notes}, {"%TESTS%", tests}, {"%MIN%", mn}})
                 t.replace(t.find(k2), k2.size(), v);
             return t;
         };
-        CHECK(Plan::fromJson(make("[\"src/a.js\"]", "2", "[\"n\"]", "[\"tests/a.test.mjs\"]", "3", "false")).has_value());                       // the proper form
-        const auto loose = Plan::fromJson(make("\"src/a.js\"", "\"2\"", "\"Output only src/a.js\"", "\"tests/a.test.mjs\"", "\"3\"", "\"false\""));   // strings where lists, numbers and booleans are wanted
+        CHECK(Plan::fromJson(make("[\"src/a.js\"]", "2", "[\"n\"]", "[\"tests/a.test.mjs\"]", "3")).has_value());                       // the proper form
+        const auto loose = Plan::fromJson(make("\"src/a.js\"", "\"2\"", "\"Output only src/a.js\"", "\"tests/a.test.mjs\"", "\"3\""));   // strings where lists, numbers and booleans are wanted
         CHECK(loose.has_value() && loose->items[0].card.notes.size() == 1 && loose->items[0].files.size() == 1 && loose->items[0].complexity == 2 && loose->items[0].gate.minTests == 3);
-        const auto bad = Plan::fromJson(make("{\"x\":1}", "2", "[\"n\"]", "[\"t\"]", "3", "false"));                                      // an object where a list is wanted: not repairable, but it names the field
+        const auto bad = Plan::fromJson(make("{\"x\":1}", "2", "[\"n\"]", "[\"t\"]", "3"));                                      // an object where a list is wanted: not repairable, but it names the field
         CHECK(!bad.has_value() && bad.error().find("item #1") != std::string::npos && bad.error().find("files") != std::string::npos);
     }
     return finish();
