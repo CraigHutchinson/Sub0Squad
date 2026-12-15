@@ -1,5 +1,5 @@
 {
- "schema": "plan-3",
+ "schema": "plan-4",
  "task": "write a hello world program in C++",
  "kit": "cpp/app@1",
  "project": "hello",
@@ -20,7 +20,6 @@
   {
    "id": "test-hello",
    "title": "Tests for greeting",
-   "persona": "tester",
    "goal": "Tests for greeting",
    "files": [
     "tests/hello.test.cpp"
@@ -51,7 +50,6 @@
   {
    "id": "dev-hello",
    "title": "Implement greeting",
-   "persona": "developer",
    "goal": "Implement greeting",
    "files": [
     "src/hello.cpp"

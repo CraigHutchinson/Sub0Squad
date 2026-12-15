@@ -6,7 +6,7 @@
   Its plan must supply: The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
   Needs: cmake, ninja, cxx
 runner: ctest
-content: f4e0f31914948e0f5c651da71f8b0b0f46979d2a
+content: 3a9cbcf34e44964e3f1ce7472d183adf2ef1da1f
 files:
   instrument CMakeLists.txt
   instrument tests/helpers/app.hpp

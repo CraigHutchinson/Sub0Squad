@@ -5,7 +5,7 @@
   It cannot: use third-party packages; reach the internet.
   Needs: python3
 runner: unittest
-content: 509d14ff02acc616ca3dcbe1b5c877665d46bf26
+content: 17bb047bbc38614c2445852aa37c57d2b63cf248
 files:
   instrument tests/helpers/cli.py
   instrument tests/helpers/tap.py

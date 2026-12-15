@@ -1,5 +1,5 @@
 {
- "schema": "plan-3",
+ "schema": "plan-4",
  "task": "write a word counting library in C++",
  "kit": "cpp/app@1",
  "project": "wordcount",
@@ -20,7 +20,6 @@
   {
    "id": "test-wc",
    "title": "Tests for countWords",
-   "persona": "tester",
    "goal": "Tests for countWords",
    "files": [
     "tests/wc.test.cpp"
@@ -52,7 +51,6 @@
   {
    "id": "dev-wc",
    "title": "Implement countWords",
-   "persona": "developer",
    "goal": "Implement countWords",
    "files": [
     "src/wc.cpp"

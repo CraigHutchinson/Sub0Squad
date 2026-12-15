@@ -144,7 +144,7 @@ Now reply with your edits (or complete files).
 <view>
 You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a complete file, not another read.
 === MESSAGE user ===
-Item 'test-games' (tester): Write tests for a playable snake game.
+Item 'test-games' (tests): Write tests for a playable snake game.
 Files: tests/games.test.mjs
 Context: src/games.js exports createSnake(doc) and createPong(doc). Tests use dom-stub.
 Contract:
@@ -168,7 +168,7 @@ I need a way to observe it, such as getBall() returning { x, y }, or the line dr
 
 Answer it.
 === MESSAGE user ===
-Item 'test-games' (tester): Write tests for a playable snake game.
+Item 'test-games' (tests): Write tests for a playable snake game.
 Files: tests/games.test.mjs
 Context: src/games.js exports createSnake(doc) and createPong(doc). Tests use dom-stub.
 Contract:

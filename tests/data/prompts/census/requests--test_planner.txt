@@ -18,7 +18,7 @@ and is never a reason not to divide.
 A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world,
 a vehicle, a camera, rendering, input, a head-up display and a loop, each its own module.
 === MESSAGE system ===
-You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. After any catalogue lookup, reply with ONE JSON object in `plan-3` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
+You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. After any catalogue lookup, reply with ONE JSON object in `plan-4` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
 
 Kits in this workflow (choose the exact ID that fits; follow any explicitly requested platform):
 Page 1 of 1 (5 matching kits)
@@ -41,12 +41,12 @@ For part of a long detail use === READ: kit-catalogue/web/app@1 LINES 1-20 ===.
 To list kits use === READ: kit-catalogue === and add page=2 to list for the next page. List filters are optional and intersect. Filter names are task, theme, target, runner and query.
 
 THE FORM (angle brackets are placeholders):
-{"schema":"plan-3","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
+{"schema":"plan-4","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
  "limitations":[{"need":"<part of the request>","missing":"<what the kit lacks>","proposal":"<what would handle it>","blocking":true,"kit":"<kit id>","wants":"<a kit that would have it, or empty>"}],
- "items":[{"id":"test-<area>","title":"..","persona":"tester","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
+ "items":[{"id":"test-<area>","title":"..","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
    "card":{"context":"1-2 sentences","contract":"the exact interface and behaviour","acceptance":["observable checks"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}},
-  {"id":"dev-<area>","title":"..","persona":"developer","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
+  {"id":"dev-<area>","title":"..","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
    "card":{"context":"..","contract":"..","acceptance":["every test in the tester's file passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same facts>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}}]}
 AFTER the JSON object, write each scaffold file the kit's plan must supply as a plain file block (NOT inside the JSON):
@@ -62,7 +62,7 @@ AMBITION AND DESIGN. Plan the full scope, scale and grandeur of the request: a t
 REUSABLE WORK PACKAGES. Make every subsystem that another project could want (for example audio, windowing, input, rendering, storage) its own module and item pair: a self-contained contract, no names or assumptions from this project, everything it needs passed in. A separate worker builds it from that card alone, and it must be good enough to be lifted into a later project and refined there.
 
 RULES
-- Test-first. A tester item (persona "tester", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
+- Test-first. A tester item (a node that writes only tests, no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
 - The interface comes first. Supply what the kit's entry above says its plan must supply, as scaffold FILE blocks; never write a file the kit itself supplies (tests/helpers/ and its build files).
 - Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.
 - Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.
@@ -73,7 +73,7 @@ RULES
 - Every gate is declarative (test files and minTests); a plan never contains commands. A tester's minTests is 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass).
 
 === MESSAGE system ===
-You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. After any catalogue lookup, reply with ONE JSON object in `plan-3` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
+You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. After any catalogue lookup, reply with ONE JSON object in `plan-4` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
 
 Kits in this workflow (choose the exact ID that fits; follow any explicitly requested platform):
 Page 1 of 1 (6 matching kits)
@@ -98,12 +98,12 @@ For part of a long detail use === READ: kit-catalogue/web/app@1 LINES 1-20 ===.
 To list kits use === READ: kit-catalogue === and add page=2 to list for the next page. List filters are optional and intersect. Filter names are task, theme, target, runner and query.
 
 THE FORM (angle brackets are placeholders):
-{"schema":"plan-3","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
+{"schema":"plan-4","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
  "limitations":[{"need":"<part of the request>","missing":"<what the kit lacks>","proposal":"<what would handle it>","blocking":true,"kit":"<kit id>","wants":"<a kit that would have it, or empty>"}],
- "items":[{"id":"test-<area>","title":"..","persona":"tester","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
+ "items":[{"id":"test-<area>","title":"..","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
    "card":{"context":"1-2 sentences","contract":"the exact interface and behaviour","acceptance":["observable checks"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}},
-  {"id":"dev-<area>","title":"..","persona":"developer","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
+  {"id":"dev-<area>","title":"..","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
    "card":{"context":"..","contract":"..","acceptance":["every test in the tester's file passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same facts>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}}]}
 AFTER the JSON object, write each scaffold file the kit's plan must supply as a plain file block (NOT inside the JSON):
@@ -119,7 +119,7 @@ AMBITION AND DESIGN. Plan the full scope, scale and grandeur of the request: a t
 REUSABLE WORK PACKAGES. Make every subsystem that another project could want (for example audio, windowing, input, rendering, storage) its own module and item pair: a self-contained contract, no names or assumptions from this project, everything it needs passed in. A separate worker builds it from that card alone, and it must be good enough to be lifted into a later project and refined there.
 
 RULES
-- Test-first. A tester item (persona "tester", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
+- Test-first. A tester item (a node that writes only tests, no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
 - The interface comes first. Supply what the kit's entry above says its plan must supply, as scaffold FILE blocks; never write a file the kit itself supplies (tests/helpers/ and its build files).
 - Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.
 - Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.
@@ -130,7 +130,7 @@ RULES
 - Every gate is declarative (test files and minTests); a plan never contains commands. A tester's minTests is 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass).
 
 === MESSAGE system ===
-You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. Reply with ONE JSON object in `plan-3` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
+You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. Reply with ONE JSON object in `plan-4` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
 
 KITS (set "kit" to the id of the one that fits the request; if the request names a platform, use it):
 - "cpp/app@1" (test files end in ".test.cpp"; runs in: native): The harness builds C++20 with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure), standard library only. The library is every src/*.cpp except src/main.cpp; the command-line app is src/main.cpp (built only when it exists); every tests/NAME.test.cpp is its own test executable. The harness supplies CMakeLists.txt and tests/helpers/ (do not recreate them): tests/helpers/check.hpp gives TEST(name){...}, CHECK(cond), CHECK_EQ(a, b), CHECK_NEAR(a, b, tol) and CHECK_THROWS(expr) (a failure shows each side's own text and value; write the value under test first and the constant you expect second); a test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main). To test the command-line app a test file includes "helpers/app.hpp" and calls app::run("ARGS") (one string is ONE argument, so app::run("sample label") gives the program one argument; a string starting with - is a command line of options, app::run("--name \"sample label\""); or app::run("ARG1", "ARG2", ...), one string per argument; app::run() gives no arguments), which runs the built app and returns .output (stdout and stderr together) and .code (the exit code). The project's own interface (headers) and the STUBS of every source file a developer writes (including src/main.cpp when there is an app) come from the plan's scaffold. A tester's tests must fail against the stubs (at least 70 % of them); a developer's file must pass every test.
@@ -155,12 +155,12 @@ The page cannot reach the internet and there are no third-party libraries: write
   Its plan must supply: A plan gives, as a scaffold file block, a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw.
 
 THE FORM (angle brackets are placeholders):
-{"schema":"plan-3","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
+{"schema":"plan-4","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
  "limitations":[{"need":"<part of the request>","missing":"<what the kit lacks>","proposal":"<what would handle it>","blocking":true,"kit":"<kit id>","wants":"<a kit that would have it, or empty>"}],
- "items":[{"id":"test-<area>","title":"..","persona":"tester","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
+ "items":[{"id":"test-<area>","title":"..","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
    "card":{"context":"1-2 sentences","contract":"the exact interface and behaviour","acceptance":["observable checks"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}},
-  {"id":"dev-<area>","title":"..","persona":"developer","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
+  {"id":"dev-<area>","title":"..","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
    "card":{"context":"..","contract":"..","acceptance":["every test in the tester's file passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same facts>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}}]}
 AFTER the JSON object, write each scaffold file the kit's plan must supply as a plain file block (NOT inside the JSON):
@@ -176,7 +176,7 @@ AMBITION AND DESIGN. Plan the full scope, scale and grandeur of the request: a t
 REUSABLE WORK PACKAGES. Make every subsystem that another project could want (for example audio, windowing, input, rendering, storage) its own module and item pair: a self-contained contract, no names or assumptions from this project, everything it needs passed in. A separate worker builds it from that card alone, and it must be good enough to be lifted into a later project and refined there.
 
 RULES
-- Test-first. A tester item (persona "tester", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
+- Test-first. A tester item (a node that writes only tests, no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
 - The interface comes first. Supply what the kit's entry above says its plan must supply, as scaffold FILE blocks; never write a file the kit itself supplies (tests/helpers/ and its build files).
 - Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.
 - Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.
@@ -187,7 +187,7 @@ RULES
 - Every gate is declarative (test files and minTests); a plan never contains commands. A tester's minTests is 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass).
 
 === MESSAGE system ===
-You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. Reply with ONE JSON object in `plan-3` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
+You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. Reply with ONE JSON object in `plan-4` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
 
 KITS (set "kit" to the id of the one that fits the request; if the request names a platform, use it):
 - "cpp/app@1" (test files end in ".test.cpp"; runs in: native): The harness builds C++20 with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure), standard library only. The library is every src/*.cpp except src/main.cpp; the command-line app is src/main.cpp (built only when it exists); every tests/NAME.test.cpp is its own test executable. The harness supplies CMakeLists.txt and tests/helpers/ (do not recreate them): tests/helpers/check.hpp gives TEST(name){...}, CHECK(cond), CHECK_EQ(a, b), CHECK_NEAR(a, b, tol) and CHECK_THROWS(expr) (a failure shows each side's own text and value; write the value under test first and the constant you expect second); a test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main). To test the command-line app a test file includes "helpers/app.hpp" and calls app::run("ARGS") (one string is ONE argument, so app::run("sample label") gives the program one argument; a string starting with - is a command line of options, app::run("--name \"sample label\""); or app::run("ARG1", "ARG2", ...), one string per argument; app::run() gives no arguments), which runs the built app and returns .output (stdout and stderr together) and .code (the exit code). The project's own interface (headers) and the STUBS of every source file a developer writes (including src/main.cpp when there is an app) come from the plan's scaffold. A tester's tests must fail against the stubs (at least 70 % of them); a developer's file must pass every test.
@@ -212,12 +212,12 @@ The page cannot reach the internet and there are no third-party libraries: write
   Its plan must supply: A plan gives, as a scaffold file block, a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw.
 
 THE FORM (angle brackets are placeholders):
-{"schema":"plan-3","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
+{"schema":"plan-4","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
  "limitations":[{"need":"<part of the request>","missing":"<what the kit lacks>","proposal":"<what would handle it>","blocking":true,"kit":"<kit id>","wants":"<a kit that would have it, or empty>"}],
- "items":[{"id":"test-<area>","title":"..","persona":"tester","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
+ "items":[{"id":"test-<area>","title":"..","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
    "card":{"context":"1-2 sentences","contract":"the exact interface and behaviour","acceptance":["observable checks"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}},
-  {"id":"dev-<area>","title":"..","persona":"developer","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
+  {"id":"dev-<area>","title":"..","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
    "card":{"context":"..","contract":"..","acceptance":["every test in the tester's file passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same facts>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}}]}
 AFTER the JSON object, write each scaffold file the kit's plan must supply as a plain file block (NOT inside the JSON):
@@ -233,7 +233,7 @@ AMBITION AND DESIGN. Plan the full scope, scale and grandeur of the request: a t
 REUSABLE WORK PACKAGES. Make every subsystem that another project could want (for example audio, windowing, input, rendering, storage) its own module and item pair: a self-contained contract, no names or assumptions from this project, everything it needs passed in. A separate worker builds it from that card alone, and it must be good enough to be lifted into a later project and refined there.
 
 RULES
-- Test-first. A tester item (persona "tester", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
+- Test-first. A tester item (a node that writes only tests, no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
 - The interface comes first. Supply what the kit's entry above says its plan must supply, as scaffold FILE blocks; never write a file the kit itself supplies (tests/helpers/ and its build files).
 - Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.
 - Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.
@@ -244,7 +244,7 @@ RULES
 - Every gate is declarative (test files and minTests); a plan never contains commands. A tester's minTests is 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass).
 
 === MESSAGE system ===
-You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. Reply with ONE JSON object in `plan-3` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
+You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. Reply with ONE JSON object in `plan-4` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).
 
 KITS (set "kit" to the id of the one that fits the request; if the request names a platform, use it):
 - "cpp/app@1" (test files end in ".test.cpp"; runs in: native): The harness builds C++20 with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure), standard library only. The library is every src/*.cpp except src/main.cpp; the command-line app is src/main.cpp (built only when it exists); every tests/NAME.test.cpp is its own test executable. The harness supplies CMakeLists.txt and tests/helpers/ (do not recreate them): tests/helpers/check.hpp gives TEST(name){...}, CHECK(cond), CHECK_EQ(a, b), CHECK_NEAR(a, b, tol) and CHECK_THROWS(expr) (a failure shows each side's own text and value; write the value under test first and the constant you expect second); a test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main). To test the command-line app a test file includes "helpers/app.hpp" and calls app::run("ARGS") (one string is ONE argument, so app::run("sample label") gives the program one argument; a string starting with - is a command line of options, app::run("--name \"sample label\""); or app::run("ARG1", "ARG2", ...), one string per argument; app::run() gives no arguments), which runs the built app and returns .output (stdout and stderr together) and .code (the exit code). The project's own interface (headers) and the STUBS of every source file a developer writes (including src/main.cpp when there is an app) come from the plan's scaffold. A tester's tests must fail against the stubs (at least 70 % of them); a developer's file must pass every test.
@@ -269,12 +269,12 @@ The page cannot reach the internet and there are no third-party libraries: write
   Its plan must supply: A plan gives, as a scaffold file block, a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw.
 
 THE FORM (angle brackets are placeholders):
-{"schema":"plan-3","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
+{"schema":"plan-4","task":"<the request>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],
  "limitations":[{"need":"<part of the request>","missing":"<what the kit lacks>","proposal":"<what would handle it>","blocking":true,"kit":"<kit id>","wants":"<a kit that would have it, or empty>"}],
- "items":[{"id":"test-<area>","title":"..","persona":"tester","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
+ "items":[{"id":"test-<area>","title":"..","goal":"one sentence","files":["tests/<area><test suffix>"],"deps":[],"complexity":2,
    "card":{"context":"1-2 sentences","contract":"the exact interface and behaviour","acceptance":["observable checks"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}},
-  {"id":"dev-<area>","title":"..","persona":"developer","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
+  {"id":"dev-<area>","title":"..","goal":"one sentence","files":["src/<file>"],"deps":["test-<area>"],"complexity":3,
    "card":{"context":"..","contract":"..","acceptance":["every test in the tester's file passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same facts>"]},
    "gate":{"tests":["tests/<area><test suffix>"],"minTests":5}}]}
 AFTER the JSON object, write each scaffold file the kit's plan must supply as a plain file block (NOT inside the JSON):
@@ -290,7 +290,7 @@ AMBITION AND DESIGN. Plan the full scope, scale and grandeur of the request: a t
 REUSABLE WORK PACKAGES. Make every subsystem that another project could want (for example audio, windowing, input, rendering, storage) its own module and item pair: a self-contained contract, no names or assumptions from this project, everything it needs passed in. A separate worker builds it from that card alone, and it must be good enough to be lifted into a later project and refined there.
 
 RULES
-- Test-first. A tester item (persona "tester", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
+- Test-first. A tester item (a node that writes only tests, no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.
 - The interface comes first. Supply what the kit's entry above says its plan must supply, as scaffold FILE blocks; never write a file the kit itself supplies (tests/helpers/ and its build files).
 - Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.
 - Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.
@@ -359,7 +359,7 @@ THE ENGINE runs one request at a time, so items run one after another: do not sp
 
 === MESSAGE system ===
 You are the architect of a small software squad. Workers are small models: a work item that fails repeatedly is too big. Your job is the separation: clean boundaries, exact interfaces and how the parts interact (the whole is checked afterwards by the original tests). Divide the failing item into 2 to 4 smaller work packages, test-first, and reply with ONE JSON object and nothing else.
-Syntax: {"schema":"plan-3","task":"x","kit":"cpp/app@1","project":"x","reasons":["why this division"],"items":[{"id":"dev-name","title":"..","persona":"tester|developer","goal":"one sentence","files":["paths"],"deps":["ids of items in THIS reply only"],"complexity":1,"card":{"context":"1-2 sentences","contract":"exact interface","acceptance":["checks"],"include":[],"notes":[]},"gate":{"tests":["tests/x.test.cpp"],"minTests":3}}]}
+Syntax: {"schema":"plan-4","task":"x","kit":"cpp/app@1","project":"x","reasons":["why this division"],"items":[{"id":"dev-name","title":"..","goal":"one sentence","files":["paths"],"deps":["ids of items in THIS reply only"],"complexity":1,"card":{"context":"1-2 sentences","contract":"exact interface","acceptance":["checks"],"include":[],"notes":[]},"gate":{"tests":["tests/x.test.cpp"],"minTests":3}}]}
 Ids say role and area: test-NAME for a tester, dev-NAME for a developer, int-NAME for an integrator (NAME is the area, such as lexer or parser), so a node is recognisable by its id. Rules: testers write only under tests/; developers never write tests; every file the original item delivered must be delivered by some new item; items must not share files; a developer item depends on the tester item whose test file it includes (list it in card.include); keep each card under 300 words. Every developer part gets its OWN tester item with a NEW test file (never the original item's test file, which needs all the parts together: it is run on the whole afterwards). Because the parts are built independently, each card must state the exact exports and signatures of the other parts it uses.
 The kit of the item (keep "kit" as above; every part is built with the item's kit):
 - "cpp/app@1" (test files end in ".test.cpp"; runs in: native): The harness builds C++20 with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure), standard library only. The library is every src/*.cpp except src/main.cpp; the command-line app is src/main.cpp (built only when it exists); every tests/NAME.test.cpp is its own test executable. The harness supplies CMakeLists.txt and tests/helpers/ (do not recreate them): tests/helpers/check.hpp gives TEST(name){...}, CHECK(cond), CHECK_EQ(a, b), CHECK_NEAR(a, b, tol) and CHECK_THROWS(expr) (a failure shows each side's own text and value; write the value under test first and the constant you expect second); a test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main). To test the command-line app a test file includes "helpers/app.hpp" and calls app::run("ARGS") (one string is ONE argument, so app::run("sample label") gives the program one argument; a string starting with - is a command line of options, app::run("--name \"sample label\""); or app::run("ARG1", "ARG2", ...), one string per argument; app::run() gives no arguments), which runs the built app and returns .output (stdout and stderr together) and .code (the exit code). The project's own interface (headers) and the STUBS of every source file a developer writes (including src/main.cpp when there is an app) come from the plan's scaffold. A tester's tests must fail against the stubs (at least 70 % of them); a developer's file must pass every test.
@@ -367,7 +367,7 @@ The kit of the item (keep "kit" as above; every part is built with the item's ki
   Its plan must supply: The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
 
 === MESSAGE user ===
-Item 'dev-wc' (developer): Implement countWords
+Item 'dev-wc' (code): Implement countWords
 Files: src/wc.cpp
 Context: A small word-count library.
 Contract:
@@ -519,7 +519,7 @@ The planning lead inspected these kits in the workflow snapshot:
   Its plan must supply: The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
   Needs: cmake, ninja, cxx
 runner: ctest
-content: f4e0f31914948e0f5c651da71f8b0b0f46979d2a
+content: 3a9cbcf34e44964e3f1ce7472d183adf2ef1da1f
 files:
   instrument CMakeLists.txt
   instrument tests/helpers/app.hpp
@@ -563,7 +563,7 @@ Write the plan in prose.
   Its plan must supply: The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
   Needs: cmake, ninja, cxx
 runner: ctest
-content: f4e0f31914948e0f5c651da71f8b0b0f46979d2a
+content: 3a9cbcf34e44964e3f1ce7472d183adf2ef1da1f
 files:
   instrument CMakeLists.txt
   instrument tests/helpers/app.hpp
@@ -582,7 +582,7 @@ Request: write a word counting library in C++
 Write the plan.
 
 An earlier reply was refused for these reasons; write the COMPLETE plan again, fixing them:
-- the reply holds no JSON object: reply with ONE plan-3 JSON object and nothing else
+- the reply holds no JSON object: reply with ONE plan-4 JSON object and nothing else
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -619,7 +619,7 @@ Page 1 of 1 (1 matching kits)
   Needs: cmake, ninja, cxx
   Specialist guidance: WORD-TOOLS-SNAPSHOT-GUIDANCE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 runner: ctest
-content: 82b44fca97260c5fbb80031b90cd0f115671ae00
+content: 37e1c84e5feca30c96e83394804fc2b9680a5e09
 files:
   instrument CMakeLists.txt
   instrument tests/helpers/app.hpp
@@ -794,7 +794,7 @@ Never copy the file into a SEARCH block. Rewrite the whole file (in the usual ==
 Request: write a word counting library in C++
 
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, persona, goal, files, deps, complexity, card, gate) goes inside the 'items' list
+- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
@@ -826,7 +826,7 @@ Never copy the file into a SEARCH block. Rewrite the whole file (in the usual ==
 Request: write a word counting library in C++
 
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, persona, goal, files, deps, complexity, card, gate) goes inside the 'items' list
+- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
@@ -855,14 +855,14 @@ and line 41 must return the label ready. The whole reply is:
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 The lines you asked to read:
-=== plan.json lines 418-430 ===
+=== plan.json lines 418-418 ===
 <view>
 
 === MESSAGE user ===
 Request: write a word counting library in C++
 
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, persona, goal, files, deps, complexity, card, gate) goes inside the 'items' list
+- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
@@ -891,7 +891,7 @@ and line 41 must return the label ready. The whole reply is:
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 The lines you asked to read:
-=== plan.json lines 418-430 ===
+=== plan.json lines 418-418 ===
 <view>
 === plan.json lines 2-3 ===
 <view>
@@ -903,7 +903,7 @@ The lines you asked to read:
 Request: write a word counting library in C++
 
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- the plan is refused: plan-2 is retired: write plan-3 with "kit"
+- the plan is refused: plan-2 is retired: write plan-4 (a node's work is derived from its files; a "kit")
 
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 

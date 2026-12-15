@@ -1,5 +1,5 @@
 {
- "schema": "plan-3",
+ "schema": "plan-4",
  "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), >=5 apps (calculator, notes, file manager, paint, settings), >=1 playable game, and one original special feature documented in the README.",
  "kit": "web/app@1",
  "project": "games",
@@ -10,7 +10,6 @@
   {
    "id": "test-games",
    "title": "Games tests",
-   "persona": "tester",
    "goal": "Write tests for a playable snake game.",
    "complexity": 2,
    "card": {
@@ -46,7 +45,6 @@
   {
    "id": "dev-games",
    "title": "Games implementation",
-   "persona": "developer",
    "goal": "Implement src/games.js so the game tests pass.",
    "complexity": 3,
    "card": {

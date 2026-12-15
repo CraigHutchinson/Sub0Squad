@@ -1,5 +1,5 @@
 {
-  "schema": "plan-3",
+  "schema": "plan-4",
   "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), 5+ apps (calculator, notes, file manager, paint, settings), 2 playable games, and one original special feature documented in-app.",
   "kit": "web/app@1",
   "project": "browser-os",
@@ -13,7 +13,6 @@
     {
       "id": "test-core",
       "title": "Window manager tests",
-      "persona": "tester",
       "goal": "Write tests for the window manager.",
       "complexity": 2,
       "card": {
@@ -52,7 +51,6 @@
     {
       "id": "dev-core",
       "title": "Window manager",
-      "persona": "developer",
       "goal": "Implement src/window-manager.js.",
       "complexity": 3,
       "card": {
@@ -89,7 +87,6 @@
     {
       "id": "test-shell",
       "title": "Desktop shell tests",
-      "persona": "tester",
       "goal": "Write tests for start menu, taskbar clock, right-click menu.",
       "complexity": 2,
       "card": {
@@ -125,7 +122,6 @@
     {
       "id": "dev-shell",
       "title": "Desktop shell",
-      "persona": "developer",
       "goal": "Implement src/shell.js.",
       "complexity": 3,
       "card": {
@@ -162,7 +158,6 @@
     {
       "id": "test-apps",
       "title": "Apps tests",
-      "persona": "tester",
       "goal": "Write tests for calculator, notes, file manager, settings.",
       "complexity": 2,
       "card": {
@@ -198,7 +193,6 @@
     {
       "id": "dev-apps",
       "title": "Apps",
-      "persona": "developer",
       "goal": "Implement src/apps.js.",
       "complexity": 3,
       "card": {
@@ -235,7 +229,6 @@
     {
       "id": "test-games",
       "title": "Games tests",
-      "persona": "tester",
       "goal": "Write tests for snake and memory game logic.",
       "complexity": 2,
       "card": {
@@ -271,7 +264,6 @@
     {
       "id": "dev-games",
       "title": "Games",
-      "persona": "developer",
       "goal": "Implement src/games.js.",
       "complexity": 3,
       "card": {
@@ -308,7 +300,6 @@
     {
       "id": "test-feature",
       "title": "Special feature tests",
-      "persona": "tester",
       "goal": "Write tests for the special feature (Focus Mode).",
       "complexity": 2,
       "card": {
@@ -344,7 +335,6 @@
     {
       "id": "dev-feature",
       "title": "Special feature",
-      "persona": "developer",
       "goal": "Implement src/feature.js.",
       "complexity": 3,
       "card": {
@@ -381,7 +371,6 @@
     {
       "id": "test-page",
       "title": "Single-file page tests",
-      "persona": "tester",
       "goal": "Write tests that index.html is a complete single-file OS.",
       "complexity": 2,
       "card": {
@@ -418,7 +407,6 @@
     {
       "id": "dev-page",
       "title": "Single-file index.html",
-      "persona": "developer",
       "goal": "Write index.html: the complete single-file browser OS.",
       "complexity": 5,
       "card": {

@@ -1,5 +1,5 @@
 {
-"schema":"plan-3",
+"schema":"plan-4",
 "task":"Write a calculator in C++",
 "kit":"cpp/app@1",
 "project":"calc",
@@ -8,7 +8,6 @@
 {
 "id":"test-engine",
 "title":"Engine Tests",
-"persona":"tester",
 "goal":"Verify parsing and evaluation of arithmetic expressions including precedence, unary operators, and errors.",
 "files":["tests/engine.test.cpp"],
 "deps":[],
@@ -29,7 +28,6 @@
 {
 "id":"dev-engine",
 "title":"Engine Implementation",
-"persona":"developer",
 "goal":"Implement the `calc::evaluate` function to parse and calculate arithmetic expressions.",
 "files":["src/engine.cpp"],
 "deps":["test-engine"],
@@ -50,7 +48,6 @@
 {
 "id":"test-cli",
 "title":"CLI Tests",
-"persona":"tester",
 "goal":"Verify the command-line interface correctly invokes the engine and handles arguments.",
 "files":["tests/cli.test.cpp"],
 "deps":[],
@@ -71,7 +68,6 @@
 {
 "id":"dev-cli",
 "title":"CLI Implementation",
-"persona":"developer",
 "goal":"Implement the main application that wraps the engine.",
 "files":["src/main.cpp"],
 "deps":["test-cli", "dev-engine"],

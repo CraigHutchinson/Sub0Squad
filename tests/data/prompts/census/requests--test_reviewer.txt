@@ -224,6 +224,23 @@ def evaluate(expr, degrees=False):
 GATE PASS: dev-engine attempt 1 (16 tests, 0 failing against stubs where expected)
 
 The harness ran 16 test(s); 0 failed.
+Passing tests (the only evidence that a statement is met):
+- EvalTests.test_addition_and_subtraction
+- EvalTests.test_constants
+- EvalTests.test_decimals
+- EvalTests.test_degrees
+- EvalTests.test_division_by_zero_raises
+- EvalTests.test_factorial
+- EvalTests.test_invalid_input_raises
+- EvalTests.test_logarithms
+- EvalTests.test_modulo
+- EvalTests.test_multiplication_and_division
+- EvalTests.test_power_is_right_associative
+- EvalTests.test_precedence
+- EvalTests.test_radians
+- EvalTests.test_roots_and_rounding
+- EvalTests.test_two_argument_functions
+- EvalTests.test_unary_minus_binds_looser_than_power
 
 # What the author said it understood
 - a1: all the tests pass
@@ -410,6 +427,23 @@ def evaluate(expr, degrees=False):
 GATE PASS: dev-engine attempt 1 (16 tests, 0 failing against stubs where expected)
 
 The harness ran 16 test(s); 0 failed.
+Passing tests (the only evidence that a statement is met):
+- EvalTests.test_addition_and_subtraction
+- EvalTests.test_constants
+- EvalTests.test_decimals
+- EvalTests.test_degrees
+- EvalTests.test_division_by_zero_raises
+- EvalTests.test_factorial
+- EvalTests.test_invalid_input_raises
+- EvalTests.test_logarithms
+- EvalTests.test_modulo
+- EvalTests.test_multiplication_and_division
+- EvalTests.test_power_is_right_associative
+- EvalTests.test_precedence
+- EvalTests.test_radians
+- EvalTests.test_roots_and_rounding
+- EvalTests.test_two_argument_functions
+- EvalTests.test_unary_minus_binds_looser_than_power
 
 Review the pass.
 === MESSAGE user ===
@@ -420,7 +454,7 @@ The whole project: calculator-py
 Decide it.
 === MESSAGE user ===
 Question: dispute
-Item 'dev-engine' (developer): Implement the engine so the provided tests pass
+Item 'dev-engine' (code): Implement the engine so the provided tests pass
 Files: calc/engine.py
 Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
 Contract:
@@ -715,7 +749,7 @@ Then do the work. The block is checked against the statements and read by a revi
 
 === MESSAGE user ===
 The request of the whole project: calculator-py
-Item 'dev-engine' (developer): Implement the engine so the provided tests pass
+Item 'dev-engine' (code): Implement the engine so the provided tests pass
 Files: calc/engine.py
 Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
 Contract:

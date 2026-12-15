@@ -11,7 +11,7 @@ The page cannot reach the internet and there are no third-party libraries: write
   Needs: node, chrome
   Specialist guidance: For inline SVG in a browser app, plan the viewBox, coordinate system, accessible name, and interaction. Use the browser helper to assert SVG namespace, attributes and interactions in real headless Chrome. A browser screenshot can support visual review. A standalone SVG file with its own delivery and validation requires a separate capability proof.
 runner: node-test
-content: 6e86d3e2fcefd998ac036a6b6321a0eb370a611a
+content: b9a005622d50c38365983cdcbd630449baf8d6ed
 files:
   stub       index.html
   instrument package.json
