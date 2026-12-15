@@ -1,10 +1,15 @@
 #include "sub0squad/mends.hpp"
+#include "sub0squad/registry_files.hpp"
 
 #include "json_util.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <map>
+#include <mutex>
+#include <stdexcept>
+#include <string_view>
 #include <regex>
 #include <sstream>
 
@@ -12,20 +17,18 @@ namespace sub0squad {
 
 namespace {
 
-// The text of registry/mends.json (test_mends holds the file and this equal, byte for byte).
-const char* const kBuiltin = R"JSON({"schema":"mends-1","mends":[
-{"name":"undefined-contract-symbol","class":"M","match":["undefined reference to '([A-Za-z_][A-Za-z0-9_:]*)","'([A-Za-z_][A-Za-z0-9_:]*)' was not declared in this scope","cannot import name '([A-Za-z_][A-Za-z0-9_]*)'","has no attribute '([A-Za-z_][A-Za-z0-9_]*)'"],"requires":"contract","action":"add-section","maxPerItem":2,"fixture":"tests/data/mends/undefined-reference.txt"},
-{"name":"undefined-declared-member","class":"M","match":["undefined reference to '([A-Za-z_~][A-Za-z0-9_:~]*)"],"requires":"declared","action":"add-section","maxPerItem":2,"fixture":"tests/data/mends/undefined-member.txt"},
-{"name":"helper-never-defined","class":"M","match":["'([^']+)' (?:declared 'static'|used) but never defined"],"requires":"prototype","action":"add-section","maxPerItem":2,"fixture":"tests/data/mends/never-defined.txt"},
-{"name":"unused-entity","class":"M","match":["variable '([A-Za-z_][A-Za-z0-9_]*)' set but not used","unused variable '([A-Za-z_][A-Za-z0-9_]*)'","unused parameter '([A-Za-z_][A-Za-z0-9_]*)'"],"requires":"location","action":"silence-unused","maxPerItem":2,"fixture":"tests/data/mends/unused-but-set.txt"}
-]}
-)JSON";
 
-// The text of registry/diagnostics.json (test_mends holds the file and this equal, byte for byte).
-const char* const kBuiltinDiagnostics = R"JSON({"schema":"diagnostics-1","diagnostics":[
-{"name":"iterator-for-const-iterator-ref","match":["cannot bind non-const lvalue reference of type '[^']*const_iterator&' to an rvalue of type '[^']*const_iterator'"],"hint":"The function you call takes a `const_iterator&`, and the variable you pass is not a const_iterator: `auto pos = v.begin();` on a non-const container is an `iterator`, so the call makes a temporary and a non-const reference cannot bind to it. Declare the variables from cbegin() and cend(): `auto pos = v.cbegin(); auto end = v.cend();`.","edit":"const-iterators","fixture":"tests/data/mends/const-iterator-ref.txt"}
-]}
-)JSON";
+// registry/mends.json and registry/diagnostics.json, embedded (registry_files.hpp): the files are the only copy.
+const std::string& embeddedTable(std::string_view path)
+{
+    static std::map<std::string, std::string, std::less<>> cache;
+    static std::mutex mu;
+    const std::lock_guard<std::mutex> lock(mu);
+    if (const auto hit = cache.find(path); hit != cache.end()) return hit->second;
+    for (const EmbeddedFile& file : embeddedRegistryFiles())
+        if (file.path == path) return cache.emplace(std::string{path}, std::string{file.content}).first->second;
+    throw std::runtime_error("the registry has no file " + std::string{path});
+}
 
 bool isIdent(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
 
@@ -73,11 +76,11 @@ std::optional<MendMatch> MendMatch::fromJson(std::string_view text)
     return m;
 }
 
-const std::string& builtinMendsJson() { static const std::string text = kBuiltin; return text; }
+const std::string& builtinMendsJson() { return embeddedTable("mends.json"); }
 
 const std::vector<Mend>& builtinMends()
 {
-    static const std::vector<Mend> table = [] { auto t = parseMends(kBuiltin); return t ? *t : std::vector<Mend>{}; }();
+    static const std::vector<Mend> table = [] { auto t = parseMends(embeddedTable("mends.json")); return t ? *t : std::vector<Mend>{}; }();
     return table;
 }
 
@@ -155,11 +158,11 @@ std::string firstErrorLine(const std::string& output)
     return {};
 }
 
-const std::string& builtinDiagnosticsJson() { static const std::string text = kBuiltinDiagnostics; return text; }
+const std::string& builtinDiagnosticsJson() { return embeddedTable("diagnostics.json"); }
 
 const std::vector<KnownDiagnostic>& builtinDiagnostics()
 {
-    static const std::vector<KnownDiagnostic> table = [] { auto t = parseDiagnostics(kBuiltinDiagnostics); return t ? *t : std::vector<KnownDiagnostic>{}; }();
+    static const std::vector<KnownDiagnostic> table = [] { auto t = parseDiagnostics(embeddedTable("diagnostics.json")); return t ? *t : std::vector<KnownDiagnostic>{}; }();
     return table;
 }
 

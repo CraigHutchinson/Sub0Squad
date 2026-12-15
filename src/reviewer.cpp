@@ -2,6 +2,7 @@
 // author said. What it reads is listed in `reviewPrompt` and nowhere else: the author's conversation, replies and reasoning are not among them, which a test asserts by
 // content. The mock version is `mock-reviewer` (sandbox.cpp).
 #include "agent_impl.hpp"
+#include "sub0squad/prompts.hpp"
 #include "file_util.hpp"
 #include "json_util.hpp"
 #include "sub0squad/engine.hpp"
@@ -37,20 +38,6 @@ std::string clipped(const std::string& s, std::size_t most)
     while (n > 0 && n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;
     return n == s.size() ? s : s.substr(0, n) + "\n... (cut)";
 }
-
-const char* const kSystem =
-    "You are the reviewer on a small software squad. An author wrote the files of one node; a harness already ran the node's tests. You read the contract, the files and "
-    "the harness's evidence, in a context of your own: you were not shown how the author worked, and you must not guess at it. Judge the work against the contract only.\n"
-    "Raise a finding only for what the work lacks or gets wrong, one per line, and say which of six questions it answers: gap (a statement is not met), depth (met "
-    "thinly), more (something the request wants that no statement names), constraint (a constraint is broken), wrong (something is incorrect), evidence (a claim has no "
-    "test behind it). Say what it traces to: a statement id (a1), a clause of the request (R1), contract, or extra when nothing asked for it. Propose now (fix it in the "
-    "next pass), register (worth keeping for later) or decline.\n"
-    "Reply with lines of this form and nothing else:\n"
-    "VERDICT: accept   (or revise: there is at least one finding to take now)\n"
-    "STATEMENT | a1 | met | test:NAME OF A PASSING TEST   (or unmet; one line for every statement)\n"
-    "SCOPE | a1 | same   (or different: only when asked, one line per statement of the author's scope)\n"
-    "FINDING | question | trace | value 1 to 3 | cost S, M or L | now, register or decline | file:line or empty | what is wrong, in one line\n"
-    "Only a test named in the harness's evidence is evidence that a statement is met; say so by `test:` and its name, or leave the evidence empty.";
 
 /// Everything the reviewer is shown. Nothing here comes from the author's conversation: the card, the files, the verdict and the scope the author wrote down.
 std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode)
@@ -229,7 +216,7 @@ int runLlmReviewer(const std::vector<std::string>& args)
         const std::string writerName = "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel);
         runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
     }
-    std::vector<ChatMessage> convo = {{"system", kSystem}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode)}};
+    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode)}};
     constexpr int kTurns = 2;
     double tokensIn = 0, tokensOut = 0;
     std::string lastError = "no reply";
@@ -270,7 +257,7 @@ int runLlmReviewer(const std::vector<std::string>& args)
         agent::recordVerdictInStore(runStore.get(), storeDir, itemId, part, attempt, turn, "rejected: " + lastError + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
         std::printf("turn %d rejected: %s\n", turn, lastError.c_str());
         convo.push_back({"assistant", reply->content});
-        convo.push_back({"user", "Your reply was rejected: " + lastError + ". Reply again with the corrected lines only."});
+        convo.push_back({"user", renderPrompt("reviewer/rejected-retry", {{"error", lastError}})});
     }
     std::printf("DECLINED: %s\n", lastError.c_str());
     return 3;

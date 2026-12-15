@@ -3,6 +3,7 @@
 // planner answering what a tester asked for: it changes the card or declines with a reason.
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.
 #include "agent_impl.hpp"
+#include "sub0squad/prompts.hpp"
 #include "file_util.hpp"
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
@@ -282,32 +283,16 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const std::string tsuffix = ofRoot ? std::string{} : kit->testSuffix;
     std::string system, user;
     if (mode == "decompose") {
-        system = "You are the architect of a small software squad. Workers are small models: a work item that fails repeatedly is too big. "
-                 "Your job is the separation: clean boundaries, exact interfaces and how the parts interact (the whole is checked afterwards by the original tests). "
-                 "Divide the failing item into 2 to 4 smaller work packages, test-first, and reply with ONE JSON object and nothing else.\n"
-                 "Syntax: {\"schema\":\"plan-3\",\"task\":\"x\",\"kit\":\"" + plan->kit + "\",\"project\":\"x\",\"reasons\":[\"why this division\"],\"items\":[{\"id\":\"dev-name\",\"title\":\"..\",\"persona\":\"tester|developer\",\"goal\":\"one sentence\","
-                 "\"files\":[\"paths\"],\"deps\":[\"ids of items in THIS reply only\"],\"complexity\":1,\"card\":{\"context\":\"1-2 sentences\",\"contract\":\"exact interface\",\"acceptance\":[\"checks\"],\"include\":[],\"notes\":[]},"
-                 "\"gate\":{\"tests\":[\"tests/x" + tsuffix + "\"],\"minTests\":3}}]}\n"
-                 "Ids say role and area: test-NAME for a tester, dev-NAME for a developer, int-NAME for an integrator (NAME is the area, such as lexer or parser), so a node is recognisable by its id. "
-                 "Rules: testers write only under tests/; developers never write tests; every file the original item delivered must be delivered by some new item; "
-                 "items must not share files; a developer item depends on the tester item whose test file it includes (list it in card.include); keep each card under 300 words. "
-                 "Every developer part gets its OWN tester item with a NEW test file (never the original item's test file, which needs all the parts together: it is run on the whole afterwards). "
-                 "Because the parts are built independently, each card must state the exact exports and signatures of the other parts it uses.";
-        system += "\nThe kit of the item (keep \"kit\" as above; every part is built with the item's kit):\n" + describeKit(*kit);
+        system = renderPrompt("architect/decompose-system", {{"kit", plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}});
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + "\nDivide this item.";
     } else if (mode == "rearchitect") {
-        system = "You rewrite work cards for a small model that keeps failing a task. Make the card shorter, concrete and focused on what failed: exact interface, worked input/output examples, the specific pitfalls. "
-                 "Reply with ONE JSON object and nothing else: {\"context\":\"1-2 sentences\",\"contract\":\"exact interface and examples\",\"acceptance\":[\"checks\"],\"notes\":[\"pitfalls\"]}";
+        system = renderPrompt("architect/rearchitect-system");
         const std::string history = failureHistory(dir, itemId, attempt);
         user = cardText(it) + examplesText(it.card) + (it.card.examples.empty() ? "" : "(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)\n") +
                (history.empty() ? "" : "\nWhy each attempt failed:\n" + history) + (failure.empty() ? "" : "\nThe latest failed check:\n" + failure + "\n") +
                "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
     } else if (mode == "answer") {
-        system = "You are the planner of a small software squad: you own every work card. A tester asks for something it needs before it can do its work. Either INCLUDE it (add to the "
-                 "contract the smallest exact observable or rule that settles it, keeping everything the contract already says) or DECLINE it with the reason and what the tester "
-                 "is to do instead. Never leave the tester to invent a rule. Reply with ONE JSON object and nothing else. To include: {\"decision\":\"included\",\"answer\":\"one or two "
-                 "sentences to the tester\",\"context\":\"..\",\"contract\":\"the whole new contract\",\"acceptance\":[\"checks\"],\"notes\":[]}. To decline: {\"decision\":\"declined\","
-                 "\"answer\":\"why, and what to do instead\"}";
+        system = renderPrompt("architect/answer-system");
         WorkCard current = it.card;
         (void)readCardOverride(dir / "items" / itemId / "card-override.json", current);   // an earlier answer already changed it
         WorkItem shown = it;
@@ -316,13 +301,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         if (asked.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' asked nothing\n", attempt - 1, itemId.c_str()); return 1; }
         user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "revise") {
-        system = "You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, "
-                 "underspecified or too big for its budget. Either REVISE the contract (change the smallest set of fields that settles the request, and keep everything the "
-                 "contract already says) or DECLINE with the reason and what the node is to do instead. Never leave the node to invent a rule. Reply with ONE JSON object and "
-                 "nothing else. To revise: {\"decision\":\"revised\",\"answer\":\"one or two sentences to the node\",\"changes\":{\"card.contract\":\"the whole new text\","
-                 "\"card.acceptance\":[\"every check, as it is to stand\"]}}. To decline: {\"decision\":\"declined\",\"answer\":\"why, and what to do instead\"}. "
-                 "The fields a change may name are: " + [] { std::string l; for (const auto& p : revisablePaths()) l += (l.empty() ? "" : ", ") + p; return l; }() +
-                 ". A list field is replaced whole; `constraints` is added to, never replaced.";
+        system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}});
         const std::string asked = requestText(args, dir, itemId, attempt);
         if (asked.empty()) { std::fprintf(stderr, "llm-architect: pass %d of '%s' asked nothing\n", attempt, itemId.c_str()); return 1; }
         std::string constraints;
@@ -331,13 +310,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                "\nThe node asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "arbitrate") {
         if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) { std::fprintf(stderr, "llm-architect: --question must name what is to be decided\n"); return 64; }
-        system = "You are the arbitrator of a small software squad. A reviewer and an author, or two reviewers, or the loop's own rules, have reached a point they cannot settle. "
-                 "Decide it from the evidence below and the contract only. The question is one of: conflict (two reviews disagree: say which findings stand), dispute (the "
-                 "author says a finding is wrong: uphold or overturn each), converged (passes no longer change the result), oscillation (the work flips between two states), "
-                 "ceiling (the passes are spent and the work is not done) or child-failed (a part failed). The decision is one of: uphold, overturn, accept-with-deficiencies "
-                 "(the work is good enough; the gaps are recorded), divide (split the node), ask-parent (the contract is the problem), continue (one more pass is worth it) or fail. "
-                 "Set \"intent\":true only when the decision settles what the owner meant, so that the owner is asked. Reply with ONE JSON object and nothing else: "
-                 "{\"decision\":\"...\",\"intent\":false,\"reasons\":[\"...\"],\"findings\":{\"f1\":\"uphold\"}} (findings only for conflict and dispute).";
+        system = renderPrompt("architect/arbitrate-system");
         user = "Question: " + question + "\n" + (ofRoot ? "The whole project: " + plan->task + "\n" : cardText(it)) + "\n" + arbitrationEvidence(dir, itemId, attempt) + "\nDecide it.";
     } else {
         std::fprintf(stderr, "llm-architect: unknown mode '%s'\n", mode.c_str());
@@ -486,7 +459,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "rejected: " + error + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
         std::printf("turn %d rejected: %s\n", turn, error.c_str());
         convo.push_back({"assistant", reply->content});
-        convo.push_back({"user", "Your reply was rejected: " + error + ". Reply again with the corrected JSON object only, changing just what the error names."});
+        convo.push_back({"user", renderPrompt("architect/rejected-retry", {{"error", error}})});
     }
     std::printf("DECLINED: %s\n", lastError.c_str());
     return 3;

@@ -50,9 +50,9 @@ struct ProjectFile { std::string text, origin; };
 [[nodiscard]] std::string testNames(const std::string& source);
 
 /// Prompt text for the common whole-file reply framing.
-extern const char* const kFileSyntax;
+[[nodiscard]] const std::string& fileSyntax();
 /// How an edit-style reply is written (the text the repair prompts end with).
-extern const char* const kEditSyntax;
+[[nodiscard]] const std::string& editSyntax();
 /// The work card as the worker reads it. Counts the tests it showed.
 [[nodiscard]] std::string buildCard(const std::filesystem::path& dir, const Plan& plan, const WorkItem& item, const std::string& itemId, const std::string& treatment, long& testCount);
 

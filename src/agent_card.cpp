@@ -1,6 +1,7 @@
 // Shared parts of the model-driven workers (docs/COMPONENTS.md cleanup step 4): the fixed system block, the work card, the numbered draft view and the
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "agent_impl.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/review.hpp"
 
@@ -65,22 +66,16 @@ std::string draftView(const std::string& path, const std::string& text, const st
 }
 
 
-const char* const kFileSyntax =
-    "For a single final file: === FILE: <path> ===\n<file content>\n=== END FILE ===\n"
-    "For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===\n"
-    "<file content>\n=== END FILE token ===\n"
-    "Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.\n";
+const std::string& fileSyntax()
+{
+    static const std::string text = renderPrompt("worker/file-syntax");
+    return text;
+}
 
 std::string systemBlock(Work work, const std::string& brief, const std::string& stance)
 {
     // Work-neutral text first (the same for every item, so the server's prompt cache shares it), the stance and the work kind last (stance.hpp).
-    std::string s = stance != "closed"
-                        ? "Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other "
-                          "explanations, no markdown fences):\n"
-                        : "Reply with the complete content of every file you are asked for, in exactly this format and nothing else (no explanations, no markdown fences):\n";
-    s += kFileSyntax;
-    if (!brief.empty()) s += brief + "\n";
-    return s + stanceText(stance, work, WorkerShape::files);
+    return renderPrompt("worker/system", {{"closed", stance == "closed"}, {"brief", brief}, {"stance", stanceText(stance, work, WorkerShape::files)}});
 }
 
 // Names of the tests a test file defines: test('name' ... / it("name" ...
@@ -103,14 +98,11 @@ std::string testNames(const std::string& source)
     return n ? out : std::string{};
 }
 
-const char* const kEditSyntax =
-    "Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:\n"
-    "=== EDIT: <path> LINES 345-347 ===\n<the new text for those lines; empty to delete them>\n=== END EDIT ===\n"
-    "(LINES 345 is one line; AFTER 120 inserts after line 120. Numbers are those of the draft shown, and several edits may be given: they are applied together.) Or a search block, which must match the current text exactly once:\n"
-    "=== EDIT: <path> ===\n<<<<<<< SEARCH\n<exact lines to replace>\n=======\n<new lines>\n>>>>>>> REPLACE\n=== END EDIT ===\n"
-    "A worked example. The draft shows\n  41|     return \"draft\";\nand line 41 must return the label ready. The whole reply is:\n"
-    "=== EDIT: src/labels.cpp LINES 41 ===\n    return \"ready\";\n=== END EDIT ===\n"
-    "Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.";
+const std::string& editSyntax()
+{
+    static const std::string text = renderPrompt("worker/edit-syntax");
+    return text;
+}
 
 // The work card as the worker reads it: the task, the files, the context, the contract, the acceptance list, the provided tests of accepted dependencies
 // (whole, or by name with the `index` treatment) and the notes. Counts the tests it showed.

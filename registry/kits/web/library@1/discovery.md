@@ -1,0 +1,1 @@
+For numeric 2D or 3D geometry in an ES module, state dimensions, axes and units, winding or handedness, tolerances and degenerate cases. Give Node tests known numerical results and invariants. Vertices, indices and normals can be checked as data. A rendered scene or standalone mesh file needs its own delivery and validation proof.

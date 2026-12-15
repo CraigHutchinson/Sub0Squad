@@ -269,7 +269,7 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 else if (key == "requestWords") strings(v, kit.requestWords);
                 else if (key == "tasks") strings(v, kit.tasks);
                 else if (key == "themes") strings(v, kit.themes);
-                else if (key == "discoveryBrief") kit.discoveryBrief = json::toString(v);
+                else if (key == "discoveryBrief") kit.discoveryBrief = longText(v);
                 else if (key == "judge") {
                     std::set<std::string> judged;
                     for (auto jf : v.get_object()) {

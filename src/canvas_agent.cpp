@@ -4,6 +4,7 @@
 // then do the item's tests run. A rejected transaction changes nothing and says why; a commit that makes the tests worse is reverted. Reads are bounded,
 // a runaway reply is cancelled while it streams, a reply cut off at the token limit is continued by appending. Off by default (`--canvas 1`).
 #include "agent_impl.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/attempt_failure.hpp"
 
@@ -34,33 +35,19 @@ namespace sub0squad::agent {
 
 namespace fs = std::filesystem;
 
-constexpr std::string_view kFoldDescription = "FOLDED to `... (N lines folded: a-b; name)`.";
-constexpr std::string_view kReadInstruction =
-    "To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or "
-    "`=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).";
+const std::string& foldDescription()
+{
+    static const std::string text = renderPrompt("worker/canvas/fold-description");
+    return text;
+}
+const std::string& readInstruction()
+{
+    static const std::string text = renderPrompt("worker/canvas/read-instruction");
+    return text;
+}
 constexpr std::string_view kFoldFooter = "(folded regions hide their lines:";
 
-const std::string kCanvasSyntax =
-    std::string{"You edit a shared document. Each turn you are shown the files as they now stand, with line numbers (`N| text`; the numbers are not part of the file) and long function bodies "} +
-    std::string{kFoldDescription} + " Reply with one TRANSACTION and nothing else (no explanations, no markdown fences). The forms:\n"
-    "=== EDIT: <path> SYMBOL <function name> ===\n<the whole function, from its signature to its last line>\n=== END EDIT ===\n"
-    "=== EDIT: <path> ===\n<<<<<<< SEARCH\n<a few lines copied exactly from the file, without the line numbers>\n=======\n<what replaces them>\n>>>>>>> REPLACE\n=== END EDIT ===\n" +
-    kFileSyntax + std::string{
-    "Pick the form ONCE, by the first rule that fits, and do not reconsider it:\n"
-    "1. The file does not exist yet, or is only a stub: FILE, the complete new file. It replaces everything, folded parts included, so do not read them "
-    "first. A long file may be written in steps: FILE with its first part, then one SYMBOL edit for each function still to add.\n"
-    "2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved "
-    "this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.\n"
-    "3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is at most about 15 lines and must occur once in the file (indentation need not match exactly); "
-    "the REPLACE part may be empty to delete them.\n"} +
-    std::string{kReadInstruction} + "\nWhen several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of "
-    "several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. "
-    "The view shows\n"
-    "  41|     return \"draft\";\n"
-    "and the label must read ready. The whole reply is:\n"
-    "=== EDIT: src/labels.cpp ===\n<<<<<<< SEARCH\n    return \"draft\";\n=======\n    return \"ready\";\n>>>>>>> REPLACE\n=== END EDIT ===\n"
-    "Never copy unchanged text or the numbered view back beyond the few SEARCH lines. Every edit is kept, and checked: when the files do not compile or parse "
-    "afterwards you are shown the errors, with the line numbers of the files as they then stand, and fix them with small edits (not a rewrite).\n";
+
 
 /// Numbered areas offered by this worker's view. A continuation retains the initial reply's view.
 using VisibleLines = std::map<std::string, std::set<int>>;
@@ -106,7 +93,7 @@ void useVisibleRangePrompt(std::string& system)
     system.replace(forms, system.find(file, forms) - forms,
                    "For numbered replacements, use an EDIT header ending in LINES first-last, followed by source and END EDIT.\n");
     const auto rule = system.find("3. A few lines");
-    system.replace(rule, system.find(kReadInstruction, rule) - rule,
+    system.replace(rule, system.find(readInstruction(), rule) - rule,
                    "3. For a local edit use LINES with the visible source numbers (one number or an inclusive range). "
                    "Cover all affected lines and write only their replacement. Read folded lines before using them. "
                    "Preserve indentation and any unchanged lines within the range. SEARCH/REPLACE is also accepted.\n");
@@ -121,12 +108,8 @@ void useVisibleRangePrompt(std::string& system)
 
 std::string canvasSystemBlock(Work work, const std::string& brief, const std::string& stance)
 {
-    std::string s = kCanvasSyntax;
-    if (stance != "closed") s += "(A CONCERN block, described below, may come before the transaction.)\n";
-    if (!brief.empty()) s += brief + "\n";
-    if (work == Work::tests) s += "Derive each assertion from the stated contract. Use documented invalid inputs when testing exceptions. "
-                                  "For behavior the contract leaves open, inspect the relevant implementation before choosing an expectation.\n";
-    return s + stanceText(stance, work, WorkerShape::canvas);
+    return renderPrompt("worker/canvas/system", {{"foldDescription", foldDescription()}, {"readInstruction", readInstruction()}, {"closed", stance == "closed"},
+                                                 {"brief", brief}, {"tester", work == Work::tests}, {"stance", stanceText(stance, work, WorkerShape::canvas)}});
 }
 
 long long turnSeed(long long base, const std::string& label)
@@ -557,11 +540,11 @@ int runCanvasAttempt(const AttemptContext& a)
         if (partial.empty()) issuedLines.clear();
         std::string turnSystem = system;
         if (compactFoldMarkers)
-            turnSystem.replace(turnSystem.find(kFoldDescription), kFoldDescription.size(),
+            turnSystem.replace(turnSystem.find(foldDescription()), foldDescription().size(),
                                countedFoldMarkers ? "FOLDED to `...(B5@5lines)...`, meaning five source lines are hidden at marker B5."
                                                   : "FOLDED to `... B5 ...`, meaning the body is hidden in this view.");
         if (!readsAvailable || compactFoldMarkers)
-            turnSystem.replace(turnSystem.find(kReadInstruction), kReadInstruction.size(), readsAvailable
+            turnSystem.replace(turnSystem.find(readInstruction()), readInstruction().size(), readsAvailable
                 ? "To see a hidden body, reply `READ B5` on its own line, using its marker from this view. Request multiple bodies in one reply. You have two read replies per attempt."
                 : "The read allowance is used up. Work from the source shown and reply with an edit transaction.");
         const long availTokens = static_cast<long>(a.engine.contextTokens) - a.maxTokens - 300;

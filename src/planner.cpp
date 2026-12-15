@@ -11,6 +11,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_lint.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/stance.hpp"
 
@@ -49,13 +50,7 @@ bool isKitRead(const ReadRequest& read)
 
 std::string plannerKitIndex(const KitCatalogue& kits, std::string_view request)
 {
-    return kitPlanningIndex(kits, request) +
-           "\nTo inspect a kit before choosing it, send ONLY one or more catalogue READ lines. The next call shows the results. "
-           "Read the chosen kit's detail before planning its scaffold, tests and limitations if its detail is absent above.\n"
-           "=== READ: kit-catalogue SYMBOL show web/app@1 ===\n"
-           "=== READ: kit-catalogue SYMBOL list target=browser;theme=SVG;query=inline svg ===\n"
-           "For part of a long detail use === READ: kit-catalogue/web/app@1 LINES 1-20 ===.\n"
-           "To list kits use === READ: kit-catalogue === and add page=2 to list for the next page. List filters are optional and intersect. Filter names are task, theme, target, runner and query.\n\n";
+    return renderPrompt("planner/kit-index", {{"index", kitPlanningIndex(kits, request)}});
 }
 
 std::string readKitCatalogue(const KitCatalogue& kits, const ReadRequest& read)
@@ -212,78 +207,21 @@ std::string prosePlannerPrompt(int slots, const KitCatalogue& kits, std::string_
 {
     std::string projects;
     for (const KitManifest& kit : kits.all()) projects += "- " + kit.id.str() + ": " + kit.description + "\n";
-    std::string s;
-    s += "You are the PLANNING LEAD of a small software squad. Think about WHAT to build and how to split it, and write the plan in plain prose. Do NOT write JSON, code or file contents: a formatter turns your prose into the exact plan form afterwards, and a different worker writes each file.\n\n";
-    if (discoveryRequest.empty()) s += "Project kinds the squad can build (name the one that fits, or the one the request names):\n" + projects + "\n";
-    else s += plannerKitIndex(kits, discoveryRequest);
-    s += "Write these parts, with these headings, in as much detail as the work needs (leave out only repetition and filler):\n";
-    s += "Plan the full scope and ambition of the request on reusable foundations (modules another project could lift out); never settle for something smaller or plainer than asked.\n";
-    s += "PROJECT: a short name and the kind.\n";
-    s += "SPLIT: why this split. The work is test-first: for each independent deliverable (a library; a command-line program that uses it) a TESTER item writes tests from the contract, then a DEVELOPER item implements it and is graded by those tests. As many items as the work really divides into, each with one purpose.\n";
-    s += "For each item: ITEM <id> (tester or developer): its goal in one sentence; the file it writes (tests/NAME... or src/NAME...); the items it depends on.\n";
-    s += "INTERFACE: the project's header in words (the names, parameter and result types, and how an error is reported) and which source files need a stub.\n";
-    s += "CONTRACT, per deliverable: exact behaviour in prose, nothing left open (names, types, errors, argument order of anything a test calls).\n";
-    s += "EXAMPLES, per deliverable: at least 4 lines of the form `input = exact result`, worked out CAREFULLY (both the tests and the code are checked against them).\n";
-    s += "ACCEPTANCE, per item: the observable checks that say it is done.\n";
-    if (slots == 1) s += "\nTHE ENGINE runs one request at a time, so items run one after another: do not split work only to create parallelism, and never pad with invented parts.\n";
-    else if (slots > 0) s += "\nTHE ENGINE runs " + std::to_string(slots) + " requests at once. Items take unknown, different times, so plan for more independent items than slots when the work really is independent (never pad with invented parts), so a slot that frees finds work waiting.\n";
-    return s;
+    const bool discovery = !discoveryRequest.empty();
+    return renderPrompt("planner/prose", {{"discovery", discovery}, {"kitIndex", discovery ? plannerKitIndex(kits, discoveryRequest) : std::string{}}, {"projects", projects},
+                                          {"oneSlot", slots == 1}, {"slots", slots > 1 ? std::to_string(slots) : std::string{}}});
 }
 
 std::string plannerSystemPrompt(int slots, const std::string& stance, const KitCatalogue& kits, std::string_view discoveryRequest)
 {
-    std::string s;
-    if (stance == "specialist")
-        s += "You are the PLANNER of this project: a dedicated, specialised assignment. You turn a request into a plan the squad can build and verify. Every item you write "
-             "becomes a dedicated, specialised assignment for one worker, who owns it, is the expert for it, and may contest your contract, examples or tests with evidence. "
-             "The workers are small local models and each sees ONLY its own work card, so every card must be exact and self-sufficient: what the piece is for (one "
-             "line of why in the context), its exact interface, and the worked facts it is checked against. ";
-    else
-        s += "You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. ";
-    if (!discoveryRequest.empty()) s += "After any catalogue lookup, ";
-    s += discoveryRequest.empty() ? "Reply" : "reply";
-    s += " with ONE JSON object in `plan-3` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).\n\n";
-    if (discoveryRequest.empty()) {
-        s += "KITS (set \"kit\" to the id of the one that fits the request; if the request names a platform, use it):\n";
-        for (const KitManifest& kit : kits.all()) s += describeKit(kit);
-        s += "\n";
-    } else s += plannerKitIndex(kits, discoveryRequest);
-    s += "THE FORM (angle brackets are placeholders):\n";
-    s += "{\"schema\":\"plan-3\",\"task\":\"<the request>\",\"kit\":\"<kit id>\",\"project\":\"<short-name>\",\"reasons\":[\"<why this split>\"],\n";
-    s += " \"limitations\":[{\"need\":\"<part of the request>\",\"missing\":\"<what the kit lacks>\",\"proposal\":\"<what would handle it>\",\"blocking\":true,\"kit\":\"<kit id>\",\"wants\":\"<a kit that would have it, or empty>\"}],\n";
-    s += " \"items\":[{\"id\":\"test-<area>\",\"title\":\"..\",\"persona\":\"tester\",\"goal\":\"one sentence\",\"files\":[\"tests/<area><test suffix>\"],\"deps\":[],\"complexity\":2,\n";
-    s += "   \"card\":{\"context\":\"1-2 sentences\",\"contract\":\"the exact interface and behaviour\",\"acceptance\":[\"observable checks\"],\"include\":[],\"notes\":[],\"examples\":[\"<input> = <exact result>\"]},\n";
-    s += "   \"gate\":{\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5}},\n";
-    s += "  {\"id\":\"dev-<area>\",\"title\":\"..\",\"persona\":\"developer\",\"goal\":\"one sentence\",\"files\":[\"src/<file>\"],\"deps\":[\"test-<area>\"],\"complexity\":3,\n";
-    s += "   \"card\":{\"context\":\"..\",\"contract\":\"..\",\"acceptance\":[\"every test in the tester's file passes\"],\"include\":[\"tests/<area><test suffix>\"],\"notes\":[],\"examples\":[\"<the same facts>\"]},\n";
-    s += "   \"gate\":{\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5}}]}\n";
-    s += "AFTER the JSON object, write each scaffold file the kit's plan must supply as a plain file block (NOT inside the JSON):\n=== FILE: <path> ===\n<the project's interface (declarations only), or a STUB: it defines every name the tests use, returns a neutral value, never throws>\n=== END FILE ===\n\n";
-    if (slots > 0) {
-        s += "THE ENGINE: it runs " + std::to_string(slots) + " requests at once, one per slot, and the goal is to keep every slot busy. Items take different, unknown amounts of time, so some finish early: a slot that frees must find a ready item waiting. ";
-        if (slots == 1) s += "With one slot the items run one after another, so do not split work only to create parallelism, and never pad with invented parts. Each item must fit the context window.\n\n";
-        else s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window.\n\n";
-    }
-    s += "HARNESS LIMITS. Before splitting, check every part of the request against the chosen kit: can a worker build it, and can a test or check show it works? "
-         "For each part where the answer is no, add an entry to \"limitations\" (leave the list empty when there is none). blocking is true when the part cannot be "
-         "delivered as asked, or nothing would show whether it was; false when it is built but only partly checked. Never declare what the project type says is available and testable, and how good something looks or feels is not a blocking limit. NEVER drop, shrink, simplify or fake a requested "
-         "part to make it fit, and never answer in prose: declare it, and still plan the rest of the request as asked. A blocking entry holds the run for the owner.\n\n";
-    s += "AMBITION AND DESIGN. Plan the full scope, scale and grandeur of the request: a thorough, intricate, richly featured design. Build it on strong foundations: "
-         "shared core modules with clear interfaces that the features are composed from. A simple solution is welcome for HOW a part works, never for WHAT is delivered: "
-         "do not choose something smaller or plainer than asked, and give each feature enough depth to be worth using.\n";
-    s += "REUSABLE WORK PACKAGES. Make every subsystem that another project could want (for example audio, windowing, input, rendering, storage) its own module and "
-         "item pair: a self-contained contract, no names or assumptions from this project, everything it needs passed in. A separate worker builds it from that card alone, "
-         "and it must be good enough to be lifted into a later project and refined there.\n\n";
-    s += "RULES\n";
-    s += "- Test-first. A tester item (persona \"tester\", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.\n";
-    s += "- The interface comes first. Supply what the kit's entry above says its plan must supply, as scaffold FILE blocks; never write a file the kit itself supplies (tests/helpers/ and its build files).\n";
-    s += "- Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.\n";
-    s += "- Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.\n";
-    s += "- Divide the work: as many items as it really divides into, each with one purpose, so that each is owned by one expert and its card says everything that expert needs. There is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Make ONE tester item and ONE developer item per independent deliverable (a module or library; a command-line program or a page that uses it): a word counter is a library item pair and a command-line app item pair. NEVER make items of a file's internal parts (a lexer, a parser, a \"misc\" item): the developer divides its own file into sections, and two items may not edit the same file.\n";
-    s += "- A developer item that imports or loads another developer item's file (a page, a shell, a command-line program) lists that item in deps, so it is written with the module in front of it.\n";
-    s += "- Detail over brevity: say everything a worker needs to do its item without guessing, and leave out only repetition and filler. Each worked example is one line. A reply that is cut off is refused. Test files are named tests/NAME followed by the test suffix of the kit.\n";
-    s += "- Item ids are lowercase letters, digits, - and _, and say the role and area: test-NAME for a tester, dev-NAME for a developer. A work card is at most about " + std::to_string(Plan::kCardBudgetTokens) + " tokens; a longer one is refused, so divide its item rather than leave detail out.\n";
-    s += "- Every gate is declarative (test files and minTests); a plan never contains commands. A tester's minTests is 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass).\n";
-    return s;
+    const bool discovery = !discoveryRequest.empty();
+    std::string kitsText;
+    if (!discovery)
+        for (const KitManifest& kit : kits.all()) kitsText += describeKit(kit);
+    return renderPrompt("planner/system", {{"specialist", stance == "specialist"}, {"discovery", discovery}, {"kits", kitsText},
+                                           {"kitIndex", discovery ? plannerKitIndex(kits, discoveryRequest) : std::string{}},
+                                           {"slots", slots > 0 ? std::to_string(slots) : std::string{}}, {"oneSlot", slots == 1},
+                                           {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
 }
 
 // What one planner call may write, derived from the engine and the run (docs/sessions/unified-workflow.md 7.1): the smallest of what the window has left after
@@ -535,7 +473,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (haveDocument) {   // a repair turn: the document and the problems only, answered with edits (small replies)
             std::string fix = "Request: " + request + "\n\nYou wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:\n";
             for (const auto& p : lastProblems) fix += "- " + p + "\n";
-            fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.\n\n" + documentView(lastProblems) + "\n" + agent::kEditSyntax + "\n";
+            fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.\n\n" + documentView(lastProblems) + "\n" + agent::editSyntax() + "\n";
             if (!proseReads.empty()) fix += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
             messages = {{"system", systemPrompt}, {"user", fix}};
         }

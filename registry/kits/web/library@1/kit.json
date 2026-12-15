@@ -17,7 +17,7 @@
   "requestWords": ["javascript library", "js library", "es module", "node library"],
   "tasks": ["javascript library", "geometry"],
   "themes": ["2D geometry", "3D geometry", "vectors", "transforms", "mesh data"],
-  "discoveryBrief": "For numeric 2D or 3D geometry in an ES module, state dimensions, axes and units, winding or handedness, tolerances and degenerate cases. Give Node tests known numerical results and invariants. Vertices, indices and normals can be checked as data. A rendered scene or standalone mesh file needs its own delivery and validation proof.",
+  "discoveryBrief": "@file:discovery.md",
   "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }
