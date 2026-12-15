@@ -26,7 +26,7 @@ namespace sub0squad {
 [[nodiscard]] std::vector<StageStatus> loopStageStatuses(const WorkflowRecord& wf, const JobStore& jobs);
 [[nodiscard]] std::vector<ItemStatus> loopItemStatuses(const WorkflowRecord& wf, const JobStore& jobs);
 
-/// One node as the loop sees it (the root first, id empty): its place in the tree, work, stage, state and what it was accepted with.
+/// One node as the loop sees it (the root first, id empty, `compose`): its place in the tree, work, stage, state and what it was accepted with.
 struct NodeStatus
 {
     std::string id, parent, work;
@@ -35,6 +35,7 @@ struct NodeStatus
     std::string outcome;                       ///< "" until decided: accepted | accepted-with-deficiencies | failed
     std::string waitingOn;
     int pass = 0, passBudget = 0, contractRev = 1;
+    double tokens = 0, costUnits = 0, wallSeconds = 0;   ///< spent over the node's subtree: tokens and cost units from `settings.ledger`, wall time from its jobs
     bool stale = false;
     std::vector<std::string> deficiencies;
 };

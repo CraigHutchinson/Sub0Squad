@@ -1,4 +1,4 @@
-// The loop engine's own scenarios (docs/architecture/loop-core.md 12.3, 12.5, 12.9, 12.11): the Sim over a journal held in memory, with the reviews written
+// The loop engine's own scenarios (docs/architecture/loop-core.md 12.1, 12.3, 12.4, 12.5, 12.8, 12.9, 12.11, 12.12, 12.13): the Sim over a journal held in memory, with the reviews written
 // into a real sandbox as the review tool writes them. No model runs. Goldens: tests/data/loop-actions/<scenario>.ndjson.
 #include "workflow_sim.hpp"
 
@@ -331,6 +331,51 @@ int main()
         s.run(acts);
         acts = s.step();   // asked once: the author works
         CHECK(acts.size() == 1 && acts[0].job.role == "agent" && acts[0].job.attempt == 1);
+    }
+    {   // 12.8: a weak engine's node: its author is told to state its scope in writing (the reviewer then checks the statements' meaning) and it has two passes, no more
+        SCENARIO("loop-weak-engine");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("critique.scope", "reviewed").has_value());
+        CHECK(p.set("budget.passes.leaf", "2").has_value());
+        p.stop.diminishing = false;
+        Sim s = startLoop(sb, p, planOf());
+        const auto first = s.step();
+        CHECK(first.size() == 1 && first[0].job.role == "agent");
+        const auto& argv = first.empty() ? std::vector<std::string>{} : first[0].job.argv;
+        CHECK(std::ranges::find(argv, std::string{"--scope"}) != argv.end() && argv.back() == "reviewed");
+        auto acts = authorAndGate(s, "a", 1, s.run(first));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "first", 3)}));
+        CHECK(hasDecision(acts, "revise"));
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 2, "fresh-context", {finding("f9", "new thing", 3)}, "tree-2"));
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept && accept->decisionJson.find("budget-spent") != std::string::npos);   // the node stops at pass 2
+        CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "agent"; }));
+    }
+    {   // 12.13: a reviewer that floods the register: duplicates merge (and are counted), every idea is kept as an entry, none is taken, and the node is accepted
+        SCENARIO("loop-register-flood");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        std::vector<Finding> ideas;
+        for (int i = 0; i < 20; ++i) {   // the review file holds at most 20 findings: 12 ideas, the first 8 of them said twice
+            Finding f = finding("f" + std::to_string(i + 1), "an idea, number " + std::to_string(i % 12), 1);
+            f.trace = "extra"; f.question = Question::more; f.cost = 'M'; f.proposed = Disposition::registered;
+            f.fingerprint = "idea-" + std::to_string(i % 12);
+            ideas.push_back(std::move(f));
+        }
+        Review flood = reviewOfPass("a", 1, "fresh-context", ideas);
+        flood.verdict = "accept";
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, flood);
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept != nullptr);
+        const std::string json = accept ? accept->decisionJson : std::string{};
+        const auto occurrences = [&](const std::string& what) { std::size_t n = 0; for (auto at = json.find(what); at != std::string::npos; at = json.find(what, at + 1)) ++n; return n; };
+        CHECK(json.find("\"duplicates\":8") != std::string::npos && json.find("\"now\":0") != std::string::npos);
+        CHECK_EQ(occurrences("\"trace\":\"extra\""), static_cast<std::size_t>(12));   // twelve registered entries, none taken
+        CHECK(!hasDecision(acts, "revise"));
+        CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "agent"; }));
     }
     {   // a workflow ends with the root's hand-up
         SCENARIO("loop-root-hand-up");

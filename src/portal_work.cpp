@@ -20,6 +20,7 @@ using simdjson::dom::parser;
 constexpr std::size_t maxJsonBytes = 2 * 1024 * 1024;
 constexpr std::size_t maxHomes = 16;
 constexpr std::size_t maxRows = 300;
+constexpr std::size_t maxNodes = 80;   // nodes of a loop-core workflow shown in its row
 
 [[nodiscard]] std::string readBounded(const fs::path& path, std::size_t limit = maxJsonBytes)
 {
@@ -139,7 +140,24 @@ void workflowRows(json::Writer& writer, const std::string& data, std::string_vie
             if (stageState == "active" || stageState == "waiting")
                 writer.beginObject().kv("name", text(stage, "name")).kv("state", stageState).kv("waitingOn", text(stage, "waitingOn")).endObject();
         }
-        writer.endArray().endObject();
+        writer.endArray();
+        simdjson::dom::array nodes;
+        if (!workflow["nodes"].get(nodes)) {   // a workflow run by the loop core: its node tree, bounded like every list here (loop-core.md 4)
+            writer.key("nodes").beginArray();
+            std::size_t shown = 0;
+            for (auto node : nodes) {
+                if (shown++ >= maxNodes) break;
+                const auto nodeId = text(node, "id");
+                writer.beginObject().kv("id", nodeId.empty() ? std::string_view{"root"} : nodeId).kv("parent", text(node, "parent")).kv("work", text(node, "work")).kv("stage", text(node, "stage"))
+                    .kv("state", text(node, "state")).kv("outcome", text(node, "outcome")).kv("pass", count(node, "pass")).kv("passBudget", count(node, "passBudget"))
+                    .kv("rev", count(node, "rev")).kvBool("stale", flag(node, "stale")).key("deficiencies").beginArray();
+                simdjson::dom::array deficiencies;
+                if (!node["deficiencies"].get(deficiencies)) { std::size_t n = 0; for (auto d : deficiencies) if (n++ < 20 && d.is_string()) writer.str(std::string_view{d}); }
+                writer.endArray().endObject();
+            }
+            writer.endArray();
+        }
+        writer.endObject();
         ++rows;
     }
 }

@@ -35,27 +35,15 @@ fails; do not add features.
 11. `validation/tiers/product_tiers.py` finds the built program as `app.exe`.
 12. Run the Windows job of the full CI workflow and record the result.
 13. Known from hosted CI: the MinGW build fails at `src/run_store.cpp` (`kv` with a `long` is ambiguous).
-14. Once built, the [loop core](../architecture/loop-core.md#17-windows): embedded `process-2` files and loop scripts without CRLF;
-    the baseline workspace under a held file; `crash-resume` (daemon stop and restart, `lost` jobs); the scripted reviewer and
-    arbitrator with spaces in paths; the `_loop` end-to-end variants on MinGW; `os-mini-web` single-file delivery. Step 1 of that build
-    (`process-2`, built, Linux only): `test_loop_process`, `test_kit`'s embedded-bytes check (now including `registry/processes/*@2.json`)
-    and `test_policy`'s ladder grid pass; `loop_process.cpp` writes `budget.tokens` through `std::int64_t` so MinGW's `long long` is not
-    ambiguous in `json::Writer::kv` (the item 13 trap), which only a MinGW build shows.
-    Step 2 (nodes, budgets, termination, role records, plan-4; Linux only): `test_nodes` and `test_plan` pass; `plan.cpp`, `review.cpp` write
-    every number through `int` or `std::int64_t` (no `long long` in `kv`), and `review.cpp` reads with simdjson `get_int64`, so only a MinGW
-    build can still show a trap; `fingerprintOf` is FNV-1a over bytes (no `std::hash`), so fingerprints are equal on every platform.
-    Step 3 (the test-intent rule; Linux only): `test_kit_gate`'s `intentGate` (a plan-4 node that writes tests and code, Python kit) builds `attempt-N/ws-base/`
-    beside `ws/` and removes it at the end, also under a file a killed program still holds; `ws/baseline/` is a second `keep` directory of a C++ build (`.lock`
-    file next to it); `kit-gate --test-rule intent` reaches the job through `runTree`'s argv; `endedInCrash` reads the message texts `tap.py`'s watchdog
-    ("test timed out after N ms"), node's and the C++ harness's give, so Windows crash texts (an access violation, exit code 0xC0000005) may need adding.
-    Step 4 (work kinds; Linux only): the embedded `registry/fixtures/*/plan.json` are plan-4 (no CRLF, `test_kit`'s embedded-bytes check covers them); `stanceText`,
-    `systemBlock`, `canvasSystemBlock` and `forkSystemBlock` take a `Work` and print the same words; `test_topic`'s persona guard walks `src/` with
-    `recursive_directory_iterator` as the topic guard does; `--engine-for ROLE=NAME` refuses `developer`, `tester` and `integrator` on every platform alike.
-    Step 5 (roles as jobs; Linux only): `test_reviewer` runs the scripted author, reviewer, arbitrator and revision and the model-driven reviewer and architect modes
-    against the fake engine. On Windows check: `mock-reviewer`, `mock-arbitrator` and `llm-reviewer` with a workflow directory holding spaces; `outputTreeId` (a
-    path-order walk with generic separators, so equal on every system); `loop-script.json`, `review.json` and `contract.json` written with LF only; `SUB0SQUAD_RUN_DIR`
-    `result.json` written by `publishResult` (atomic rename over an existing file); the `scope.json` of a `=== SCOPE ===` block with CRLF replies (`takeScope` trims `\r`).
-    Step 6 (loop engine; Linux only): check `loop-script.json`, `review.json`, `review-2.json` and `contract.json` read back with LF only, `--loop-script` accepts a CRLF file, `test_loop_engine` sandbox paths.
+14. The [loop core](../architecture/loop-core.md#17-windows), built on Linux only so far (its tests pass here): embedded `process-2` files and loop scripts
+    without CRLF, `--loop-script` accepting a CRLF file; `json::Writer::kv` fed `int` or `std::int64_t` only (the item 13 trap: `loop_process`, `plan`,
+    `review`, `budget`, status code; only a MinGW build shows one); `fingerprintOf` is FNV-1a, equal everywhere. The baseline workspace `ws-base/` and
+    `ws/baseline/` built and removed under a held file; `endedInCrash`'s texts may need Windows ones (an access violation, 0xC0000005). `mock-reviewer`,
+    `mock-arbitrator` and `llm-reviewer` with spaces in the workflow path; `outputTreeId` (generic separators); `review.json`, `contract.json` and
+    `result.json` with LF only (`publishResult` renames over a file); CRLF replies in `takeScope`; `--engine-for` refusing the retired role words;
+    `test_loop_engine` sandbox paths. Step 7 (daemon, status, ledger; Linux only): the nine `_loop` end-to-end variants on MinGW; `test_loop_cases`
+    (daemon killed and started again mid-pass, a shim and its tool killed to make a `lost` job, `store/segments/ledger.ndjson` deleted under a dead daemon
+    and rebuilt from the jobs); `project status` node lines. Step 8 adds the `os-mini-web` single-file delivery.
 
 ## Done Means
 

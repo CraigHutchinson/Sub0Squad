@@ -66,7 +66,8 @@ void printWorkflows(const std::string& text, bool detail)
                     std::int64_t jobs = 0, active = 0;
                     double share = 0, workRatio = 0, acceptedWork = 0, rework = 0, totalTok = 0, overhead = 0, harnessBytes = 0;
                     std::vector<std::string> engines;
-                    std::vector<std::string> reasons, items, decisions, tiers;
+                    std::vector<std::string> reasons, items, decisions, tiers, nodes;
+                    int nodeCount = 0, nodesStale = 0, nodesDeficient = 0, nodesHeld = 0;
                     std::map<std::string, int> itemCounts;
                     std::string lastProblem;
                     int stubBuilt = 0, mockBuilt = 0, acceptedWithRecord = 0, uncheckedAccepted = 0; std::int64_t concernTotal = 0;
@@ -125,6 +126,23 @@ void printWorkflows(const std::string& text, bool detail)
                                 items.push_back(buf);
                                 if (!forkLine.empty()) items.push_back(forkLine);
                                 if (!why.empty()) items.push_back("              attempt " + std::to_string(whyAttempt) + " failed in its " + whyRole + " (" + whyKind + "): " + why.substr(0, why.find('\n')).substr(0, 180));
+                            }
+                        } else if (k == "nodes") {   // the loop core's node tree: the root first (docs/architecture/loop-core.md 4)
+                            for (auto nv : v.get_array()) {
+                                std::string nid, stage, state, deficient; std::int64_t pass = 0, passBudget = 0, rev = 1; bool stale = false, deficiencies = false;
+                                for (auto g : nv.get_object()) {
+                                    const std::string_view gk = g.unescaped_key();
+                                    auto gv = g.value();
+                                    if (gk == "id") nid = json::toString(gv); else if (gk == "stage") stage = json::toString(gv); else if (gk == "state") state = json::toString(gv);
+                                    else if (gk == "pass") pass = gv.get_int64(); else if (gk == "passBudget") passBudget = gv.get_int64(); else if (gk == "rev") rev = gv.get_int64();
+                                    else if (gk == "stale") stale = gv.get_bool();
+                                    else if (gk == "deficiencies") for (auto d : gv.get_array()) { deficient += (deficient.empty() ? "" : ", ") + json::toString(d.value()); deficiencies = true; }
+                                }
+                                ++nodeCount; nodesStale += stale ? 1 : 0; nodesDeficient += deficiencies ? 1 : 0; nodesHeld += state == "held" ? 1 : 0;
+                                char buf[256];
+                                std::snprintf(buf, sizeof buf, "  %-11s %-8s pass %lld/%lld  rev %lld  stage %-9s", nid.empty() ? "(root)" : nid.c_str(), state.c_str(), static_cast<long long>(pass), static_cast<long long>(passBudget),
+                                              static_cast<long long>(rev), stage.c_str());
+                                nodes.push_back(std::string{buf} + (stale ? "  STALE" : "") + (deficiencies ? "  deficiencies: " + deficient : std::string{}));
                             }
                         } else if (k == "decisions") {
                             for (auto dv : v.get_array()) {
@@ -190,9 +208,13 @@ void printWorkflows(const std::string& text, bool detail)
                         if (uncheckedAccepted) std::printf("  %d of %d accepted item(s) had no test run behind their acceptance\n", uncheckedAccepted, acceptedWithRecord);
                         if (concernTotal) std::printf("  workers raised %lld concern(s) in the latest attempts; nothing answers a concern yet (GW25)\n", static_cast<long long>(concernTotal));
                         if (mockBuilt) std::printf("  [mock agent] on %d item(s)\n", mockBuilt);
+                        if (nodesStale || nodesDeficient || nodesHeld)   // the loop core: a node that is not simply accepted or on its way is worth a line (the list is --detail's)
+                            std::printf("  nodes: %d (%d stale, %d with deficiencies, %d held)\n", nodeCount, nodesStale, nodesDeficient, nodesHeld);
                         if (!lastProblem.empty()) std::printf("  last problem: %s\n", lastProblem.c_str());
                         continue;
                     }
+                    if (!nodes.empty()) std::printf("nodes:\n");
+                    for (const auto& n : nodes) std::printf("%s\n", n.c_str());
                     if (!items.empty()) std::printf("items:\n");
                     for (const auto& i : items) std::printf("%s\n", i.c_str());
                     if (!decisions.empty()) std::printf("decisions:\n");
@@ -335,10 +357,12 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             (a == "--budget-tokens" ? spec.rootBudget.tokens : a == "--budget-cost" ? spec.rootBudget.costUnits : spec.rootBudget.wallSeconds) = n;
             loopOnly = true;
         }
-        else if (a == "--process" && loopCore) {
-            auto p = findLoopProcess(val(), RuntimePaths::fromEnvironment().stateDir / "processes");
-            if (!p) { std::fprintf(stderr, "--process: %s\n", p.error().c_str()); return 2; }
-            spec.loop = std::move(*p);
+        else if (a == "--process" && loopCore) {   // a loop process, else one of today's (a user's process-1 file), which runs in its loop form (settleLoop)
+            const std::string name = val();
+            const auto userDir = RuntimePaths::fromEnvironment().stateDir / "processes";
+            if (auto p = findLoopProcess(name, userDir)) spec.loop = std::move(*p);
+            else if (auto old = findProcess(name, userDir)) spec.process = std::move(*old);
+            else { std::fprintf(stderr, "--process: %s\n", p.error().c_str()); return 2; }
         }
         else if (a == "--process") {
             auto p = findProcess(val(), RuntimePaths::fromEnvironment().stateDir / "processes");

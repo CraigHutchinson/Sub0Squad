@@ -360,6 +360,15 @@ std::optional<FailureClass> attemptFailureClass(const std::filesystem::path& att
     return classifyLegacyFailureKind(kind);
 }
 
+namespace {
+/// The loop core's scope check (loop-core.md B12): under a process that asks for one (`critique.scope` not `off`) the author is told to write `scope.json` first.
+/// Only the session and mock authors take it; today's engine, and a process that asks for none, add nothing to the command line.
+void addScopeArgs(JobSpec& job, const WorkflowRecord& wf)
+{
+    if (wf.spec.loopCore && wf.spec.loop.critique.scope != "off") job.argv.insert(job.argv.end(), {"--scope", wf.spec.loop.critique.scope});
+}
+}  // namespace
+
 std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier, const AuthorParams& author, const WallParams& wall)
 {
     std::optional<EngineProfile> engine;
@@ -427,9 +436,11 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
         }
         else if (executor != "session") s.argv.insert(s.argv.end(), {"--executor", "canvas"});
         if (wf.spec.stance != "baseline") s.argv.insert(s.argv.end(), {"--stance", wf.spec.stance});   // only when set, so a baseline job's command line is unchanged
+        if (s.tool == "llm-agent" && executor == "session") addScopeArgs(s, wf);
     } else {
         s.argv = {st.exe, "mock-agent", "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--tier", tier, "--attempt", std::to_string(attempt)};
         for (const auto& i : wf.spec.inject) { s.argv.push_back("--inject"); s.argv.push_back(i); }
+        addScopeArgs(s, wf);
     }
     return s;
 }

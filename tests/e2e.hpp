@@ -1,6 +1,7 @@
 #pragma once
 // End-to-end harness: a real daemon process and the real CLI, in an isolated SUB0SQUAD_HOME under the build directory.
 #include "check.hpp"
+#include "loop_core.hpp"
 
 #include "tagged.hpp"
 #include "sub0platform/proc.hpp"
@@ -74,7 +75,7 @@ public:
     {
         sub0platform::ProcessSpec spec{.argv = {exe_}};
         if (!withStderr) spec.stderrTo = sub0platform::NullDevice{};
-        for (auto& a : args) spec.argv.push_back(a);
+        for (auto& a : withLoopCore(std::move(args))) spec.argv.push_back(a);
         auto ran = sub0platform::runCaptured(spec, {.timeout = std::chrono::minutes(10), .maxBytes = 64u << 20});
         CHECK(ran.has_value());
         if (!ran) {

@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/loop_engine.hpp"
 #include "sub0squad/node.hpp"
 
 #include <algorithm>
@@ -253,7 +254,23 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             if (pi) for (const auto& d : pi->deps) w.str(d);
             w.endArray().endObject();
         }
-        w.endArray().key("decisions").beginArray();
+        w.endArray();
+        if (wf.spec.loopCore) {   // the node tree of the loop (docs/architecture/loop-core.md 4): the root first, then every plan item with its pass, stage, revision, staleness and deficiencies
+            WorkflowSettings spend;
+            std::vector<LedgerRecord> own;
+            for (const auto& r : ledger) if (r.workflow == wf.id) own.push_back(r);
+            spend.ledger = own;
+            w.key("nodes").beginArray();
+            for (const auto& n : nodeStatuses(wf, jobs, spend)) {
+                w.beginObject().kv("id", n.id).kv("parent", n.parent).kv("work", n.work).kv("stage", n.stage).kv("state", n.state).kv("outcome", n.outcome).kv("waitingOn", n.waitingOn)
+                    .kv("pass", n.pass).kv("passBudget", n.passBudget).kv("rev", n.contractRev).kvBool("stale", n.stale)
+                    .kv("tokens", n.tokens).kv("costUnits", n.costUnits).kv("wallSeconds", n.wallSeconds).key("deficiencies").beginArray();
+                for (const auto& d : n.deficiencies) w.str(d);
+                w.endArray().endObject();
+            }
+            w.endArray();
+        }
+        w.key("decisions").beginArray();
         for (const auto& d : wf.decisions) w.raw(d.json);
         w.endArray();
         const LedgerSummary s = summarise(ledger, wf.id);

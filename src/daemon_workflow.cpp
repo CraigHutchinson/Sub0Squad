@@ -236,13 +236,16 @@ void Daemon::Impl::advanceWorkflows()
         bool acted = false;
         std::vector<std::string> ids;
         for (const auto& wf : wfStore.workflows()) if (wf.state == WorkflowState::running) ids.push_back(wf.id);
+        std::erase_if(wfLedgers, [&](const auto& entry) { return std::find(ids.begin(), ids.end(), entry.first) == ids.end(); });   // a ledger is kept only while its workflow runs
         for (const auto& id : ids) {
             consumeWorkflowInbox(id);
             const WorkflowRecord* wf = wfStore.find(id);
             if (!wf || wf->state != WorkflowState::running) continue;
             const auto scope = mockScopes.find(id);
             settings.offMachine = scope == mockScopes.end() ? opts.offMachine : scope->second;
+            settings.ledger = wf->spec.loopCore ? std::span<const LedgerRecord>{ledgerCache(*wf)} : std::span<const LedgerRecord>{};   // the budgets' spend (loop-core.md B7); advance only reads it
             const auto actions = advance(*wf, store, settings, policy);  // copies what it needs: the store is mutated below
+            settings.ledger = {};
             for (const auto& a : actions) { executeWorkflowAction(id, a); acted = true; }
         }
         if (!acted) break;

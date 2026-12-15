@@ -361,27 +361,55 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
     scheduleQueued();
 }
 
-void Daemon::Impl::ledgerFor(const std::string& id)
+LedgerRecord Daemon::Impl::ledgerRecordOf(const JobRecord& job) const
 {
-    const JobRecord* job = store.find(id);
-    if (!job || job->spec.workflow.empty()) return;
     LedgerRecord r;
-    r.ts = job->finishedAt;
-    r.workflow = job->spec.workflow; r.item = job->spec.item; r.role = job->spec.role; r.job = job->id;
-    r.tier = job->spec.tier; r.attempt = static_cast<int>(job->spec.attempt); r.run = job->run;
+    r.ts = job.finishedAt;
+    r.workflow = job.spec.workflow; r.item = job.spec.item; r.role = job.spec.role; r.job = job.id;
+    r.tier = job.spec.tier; r.attempt = static_cast<int>(job.spec.attempt); r.run = job.run;
     r.stub = true;  // no live provider exists in this build
-    r.outcome = std::string{toString(job->state)};
-    r.durationSec = job->startedAt > 0 ? job->finishedAt - job->startedAt : 0.0;
-    const Progress pr = readProgress(opts.paths.runDir(job->id, job->run), job->spec.adapter, job->spec.cwd);
+    r.outcome = std::string{toString(job.state)};
+    r.durationSec = job.startedAt > 0 ? job.finishedAt - job.startedAt : 0.0;
+    const Progress pr = readProgress(opts.paths.runDir(job.id, job.run), job.spec.adapter, job.spec.cwd);
     if (auto it = pr.metrics.find("tokens.in"); it != pr.metrics.end()) r.tokensIn = it->second;
     if (auto it = pr.metrics.find("tokens.out"); it != pr.metrics.end()) r.tokensOut = it->second;
     r.costUnits = notionalCost(r.tier, r.tokensIn, r.tokensOut);
     auto metric = [&](const char* name) { auto it = pr.metrics.find(name); return it == pr.metrics.end() ? 0.0 : it->second; };
     r.tokensSystem = metric("tokens.system"); r.tokensCard = metric("tokens.card"); r.tokensFeedback = metric("tokens.feedback");
     r.tokensWork = metric("tokens.work"); r.harnessBytes = metric("harness.bytes"); r.decodeTps = metric("engine.decode_tps"); r.offMachine = metric("engine.off_machine") > 0;
-    for (std::size_t i = 0; i + 1 < job->spec.argv.size(); ++i)
-        if (job->spec.argv[i] == "--engine") r.engine = job->spec.argv[i + 1].substr(0, job->spec.argv[i + 1].find('='));
+    for (std::size_t i = 0; i + 1 < job.spec.argv.size(); ++i)
+        if (job.spec.argv[i] == "--engine") r.engine = job.spec.argv[i + 1].substr(0, job.spec.argv[i + 1].find('='));
+    return r;
+}
+
+std::vector<LedgerRecord>& Daemon::Impl::ledgerCache(const WorkflowRecord& wf)
+{
+    const auto known = wfLedgers.find(wf.id);
+    if (known != wfLedgers.end()) return known->second;
+    // First use since the daemon started: what the store holds, then a record for every finished job of the workflow that has none (a crash between `jobFinished`
+    // and `ledgerFor`). The entry exists before the fill, so `ledgerFor` below finds it and does not read the store again.
+    auto& cache = wfLedgers[wf.id];
+    if (!wf.spec.sandboxDir.empty()) cache = readStoreLedger(std::filesystem::path{wf.spec.sandboxDir} / "store");
+    std::vector<std::string> missing;
+    for (const auto& job : store.jobs()) {
+        if (job.spec.workflow != wf.id || !isTerminal(job.state) || job.startedAt <= 0) continue;   // a job that never started spent nothing
+        const bool recorded = std::any_of(cache.begin(), cache.end(), [&](const LedgerRecord& r) { return r.job == job.id && r.run == job.run; });
+        if (!recorded) missing.push_back(job.id);
+    }
+    for (const auto& id : missing) ledgerFor(id);
+    return cache;
+}
+
+void Daemon::Impl::ledgerFor(const std::string& id)
+{
+    const JobRecord* job = store.find(id);
+    if (!job || job->spec.workflow.empty()) return;
     const WorkflowRecord* wf = wfStore.find(job->spec.workflow);
+    // Under the loop core the budgets read this workflow's records from memory (loop-core.md 5.9): load them (and fill the gaps) before a record is added, and
+    // never write one twice. Today's engine reads no ledger, so its workflows' stores are written as they always were.
+    std::vector<LedgerRecord>* cache = wf && wf->spec.loopCore ? &ledgerCache(*wf) : nullptr;
+    if (cache && std::any_of(cache->begin(), cache->end(), [&](const LedgerRecord& r) { return r.job == job->id && r.run == job->run; })) return;
+    const LedgerRecord r = ledgerRecordOf(*job);
     if (!wf || wf->spec.sandboxDir.empty()) return;
     const std::filesystem::path storeDir = std::filesystem::path{wf->spec.sandboxDir} / "store";
     RunStoreWriter writer(RunStoreWriter::segmentPath(storeDir, "ledger"),
@@ -395,6 +423,7 @@ void Daemon::Impl::ledgerFor(const std::string& id)
     in.data = toJson(r);
     if (auto put = writer.putItem("bench", "daemon-ledger", in); !put)
         logf("cannot record ledger item for %s: %s", r.job.c_str(), put.error().c_str());
+    if (cache) cache->push_back(r);   // a map entry's vector: the pointer taken above is still good after the gap fill
 }
 
 std::string Daemon::Impl::doCancel(const std::string& id)

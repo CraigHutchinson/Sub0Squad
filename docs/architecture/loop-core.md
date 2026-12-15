@@ -792,8 +792,7 @@ Model-backed tests use the fake engine of [fake_engine.hpp](../../tests/fake_eng
    to 3, total attempts 0, 9 and 10, failure class none, a harness one and a provider one with and without a sibling, the six allow flags
    each off.
 3. **Daemon and end to end (step 7).** `test_e2e`, `test_scenarios`, `test_kit_cases`, `test_readme`, `test_executors`, `test_project`,
-   `test_heal`, `test_nearpass` and `test_thrash` are registered a second time as `<name>_loop` with `SUB0SQUAD_TEST_LOOP_CORE=1` in their
-   environment; their helpers (`e2e.hpp`, `kit_run.hpp`, `readme_commands.hpp`) then add `--loop-core 1` to `do`, `project submit` and
+   `test_heal`, `test_nearpass` and `test_thrash` are registered a second time as `<name>_loop` built with `SUB0SQUAD_TEST_LOOP_CORE=1`; their helpers (`e2e.hpp`, `kit_run.hpp`, `readme_commands.hpp`) then add `--loop-core 1` to `do`, `project submit` and
    `scenario run`. Same assertions, same outcomes, same per-item verdict sequences.
 4. **What changes at the flip (step 9),** reviewed as one golden diff: the decision JSON's `persona` key becomes `work` (`code`, `tests`,
    `compose`) and `hasTesterDep` becomes `hasTestDep`; a `rearchitect` or a card-changing `answer` now produces a `reviseContract` action
@@ -1002,6 +1001,27 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    stage, revision, stale and deficiencies under the loop core), `portal_work.cpp` (the same fields in the work overview's JSON); the
    e2e helpers' switch (11.3). Tests: the nine `<name>_loop` registrations; `test_loop_cases` (new, e2e, full) with 12.7 and 12.11 through
    the daemon. Done means: every `_loop` suite green with the same assertions; full tier green.
+   *Built (2026-12-15), with these corrections to the text above.* (1) **The ledger cache** (`ledgerCache` in `daemon_jobs.cpp`) is kept only for workflows run by the loop core, so
+   today's engine writes and reads the stores exactly as before. It is loaded from `<sandbox>/store` the first time a record is wanted (a restart reloads it), then every finished job
+   that started and has no record gets one (the gap fill: a job that never started spent nothing); `ledgerFor` writes a record once per job and run, and `advanceWorkflows` hands the
+   workflow's records to `advance` as `WorkflowSettings::ledger` and drops the cache of a workflow that no longer runs. (2) **`status.cpp` is unchanged**: it is the job-level status and has
+   no node to show; the nodes are in the workflow status (`workflow_status.cpp`: a `nodes` array for a loop-core workflow only, so no other workflow's JSON moves), which the CLI
+   (`project status`: the list with `--detail`, one summary line in the compact view when a node is stale, held or has deficiencies) and the portal's work overview rows read.
+   `nodeStatuses` now returns the root first (id empty, work `compose`) and gives each node its stage by what its jobs say (`frame` before its first pass, `critique` while a review runs, `decide`
+   once its gate passed, a branch's `delegate` until its children are accepted, then `integrate`), `held` for a node a blocking request holds, and the spend of its subtree
+   (`tokens`, `costUnits`, `wallSeconds`) read as the decide stage reads it. (3) **`--process NAME` under `--loop-core 1`** names a loop process, else one of today's (a user's
+   process-1 file, which `process add` still writes), converted at submit; the converted process is version + 1 (`standard@2`), which `test_readme_loop` expects. (4) **The `_loop` variants** are
+   registered by one CMake function from the original's target (sources, libraries, definitions, timeout, extra arguments) with `SUB0SQUAD_TEST_LOOP_CORE=1` as a compile definition (not an
+   environment variable: the helpers read it at compile time); `tests/loop_core.hpp` holds the switch and `withLoopCore`, which `Squad::cli` and the README commands use to add `--loop-core 1`
+   to `do` and `project submit`. `test_scenarios` submits no workflow (its self-test judges files), so its variant is the same program; it is registered because the design lists it. (5) **A gap in step 6, closed:**
+   `agentJob` never passed `--scope` to an author, so no author wrote `scope.json` and the scope check (B12) could not run in a daemon; it does now, for the mock and session authors under a
+   process whose `critique.scope` is not `off` (the `loop-actions` goldens gained exactly that argument and nothing else). (6) **The cases:** `test_loop_cases` holds a clean `iterative` run (node tree,
+   one revision, no model, node lines in the status), 12.7 (the daemon killed between a node's author job and its review, then started: the same jobs and decisions as the clean run, none twice, spend
+   equal to the ledger's), B1 (a 1,000-token root budget, the daemon killed after the author job and the ledger segment deleted: the restart rebuilds the ledger from the finished jobs and the node is accepted at pass 1 with
+   `budget-spent`), and 12.11 (a lost author job runs again at the same pass and spends nothing; lost twice raises the blocking `harness` request and the workflow waits). The scripted process is
+   `iterative` with `standard`'s planner step, made in the test, not a file (`tests/data/loop/processes/iterative-scripted.json` would be a second copy to keep equal). `test_loop_engine` gained 12.8
+   (`critique.scope: reviewed` and two passes: the author is told to state its scope, the node stops at pass 2) and 12.13 (a review file holds at most 20 findings, so the flood is 20 with 8 duplicates: 12 entries, 8 merges counted, none taken); `test_portal` pins the node fields in the work overview.
+   *Still to do, step 8:* 12.2 (reviewer wrong: the engine does not yet read an author's `wrong` concern against a finding or start a `dispute` arbitration) and 12.6 (two children's incompatible requests merged into one revision), which need engine work, not a fixture; the rest of section 12 and the rungs of section 10.
 8. **`iterative`, every edge case, the ladder.**
    Files: `tests/data/loop/` scripts and `processes/iterative-scripted.json`; `tests/data/loop-actions/` goldens; fixtures `hello-cpp`,
    `hello-cpp-fn`, `os-mini-web` (each `parseFixture`-valid, with a defect per item for `bug`); the remaining scenarios of section 12 in

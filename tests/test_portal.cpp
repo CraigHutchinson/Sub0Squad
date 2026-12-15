@@ -358,6 +358,22 @@ int main(int argc, char** argv)
         removeTree(home);
     }
 
+    {   // 3b. A workflow run by the loop core shows its node tree in its row (docs/architecture/loop-core.md 4); one that was not has no `nodes` key.
+        const fs::path home = makeTempDir("s0q-portal-nodes");
+        const fs::path config = home / "work.json";
+        put(config, R"({"localProject":"primary"})");
+        const std::string node1 = R"({"id":"","parent":"","work":"compose","stage":"delegate","state":"running","outcome":"","pass":1,"passBudget":1,"rev":1,"stale":false,"deficiencies":[]})";
+        const std::string node2 = R"({"id":"game","parent":"","work":"code","stage":"decide","state":"running","outcome":"","pass":2,"passBudget":3,"rev":2,"stale":true,"deficiencies":["unevidenced:a4"]})";
+        const std::string local = R"({"workflows":{"source":"live","workflows":[{"id":"w-000001","state":"running","jobsActive":1,"nodes":[)" + node1 + "," + node2 +
+            R"(]},{"id":"w-000002","state":"running","jobsActive":1}]},"jobs":{"jobs":[]}})";
+        const std::string overview = workOverview(config, local, [](const fs::path&) { return std::string{}; });
+        CHECK(contains(overview, R"("nodes":[{"id":"root","parent":"","work":"compose","stage":"delegate","state":"running","outcome":"","pass":1,"passBudget":1,"rev":1,"stale":false,"deficiencies":[]},)"));
+        CHECK(contains(overview, R"({"id":"game","parent":"","work":"code","stage":"decide","state":"running","outcome":"","pass":2,"passBudget":3,"rev":2,"stale":true,"deficiencies":["unevidenced:a4"]}])"));
+        const auto second = overview.find("\"workflow\":\"w-000002\"");
+        CHECK(second != std::string::npos && !contains(overview.substr(second), "\"nodes\""));
+        removeTree(home);
+    }
+
     {   // 4. canvas-event-provider-1 POST /rpc handler across manifest, changes, document, state, live, and transcript.
         const fs::path sb = makeTempDir("s0q-portal-rpc");
         const fs::path storeDir = sb / "store";

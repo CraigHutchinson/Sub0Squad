@@ -243,9 +243,33 @@ foreach(t test_workflow test_workflow_stages test_workflow_mends)
   add_test(NAME ${t}_loop COMMAND ${t}_loop $<TARGET_FILE:sub0squad>)
   add_dependencies(${t}_loop sub0squad)
 endforeach()
+# The end-to-end programs again under the loop core (loop-core.md 11.3, deleted with the old engine in step 9): same sources, libraries, test command and timeout as the
+# program they copy, built with SUB0SQUAD_TEST_LOOP_CORE=1, which makes tests/loop_core.hpp add `--loop-core 1` to every `do` and `project submit`. Called after the
+# original is registered and its properties are set.
+function(sub0squad_add_loop_variant name)
+  add_executable(${name}_loop tests/${name}.cpp)
+  foreach(property COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES COMPILE_DEFINITIONS)
+    get_target_property(value ${name} ${property})
+    if(value)
+      set_property(TARGET ${name}_loop PROPERTY ${property} ${value})
+    endif()
+  endforeach()
+  target_compile_definitions(${name}_loop PRIVATE SUB0SQUAD_TEST_LOOP_CORE=1)
+  add_test(NAME ${name}_loop COMMAND ${name}_loop $<TARGET_FILE:sub0squad> ${ARGN})   # the program under test, then the extra arguments the original gets
+  get_test_property(${name} TIMEOUT timeout)
+  if(timeout)
+    set_tests_properties(${name}_loop PROPERTIES TIMEOUT ${timeout})
+  endif()
+  add_dependencies(${name}_loop sub0squad)
+endfunction()
+
 # The loop engine's own scenarios (loop-core.md 12): the Sim over a journal in memory, scripted reviews written as the tools write them.
 sub0squad_add_test(test_loop_engine harnesses)
 target_compile_definitions(test_loop_engine PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" SUB0SQUAD_TEST_LOOP_CORE=1)
+# The loop core through a real daemon (loop-core.md 12.7, 12.11, B1): crash and resume at stage grain, a lost job, a budget read from a rebuilt ledger.
+sub0squad_add_test(test_loop_cases agents)
+target_compile_definitions(test_loop_cases PRIVATE SUB0SQUAD_TEST_LOOP_CORE=1)
+set_tests_properties(test_loop_cases PROPERTIES TIMEOUT 600)
 sub0squad_add_test(test_backbone harnesses)
 set_tests_properties(test_backbone PROPERTIES TIMEOUT 120)
 sub0squad_add_test(test_host_guard kernel)
@@ -330,6 +354,11 @@ if(NOT WIN32)
   target_link_libraries(m0_graph_growth PRIVATE Sub0Pipeline::Sub0Pipeline Sub0Pipeline::Priority Threads::Threads)
   add_test(NAME m0_graph_growth COMMAND m0_graph_growth)
 endif()
+
+foreach(t test_e2e test_scenarios test_kit_cases test_executors test_project test_heal test_nearpass test_thrash)
+  sub0squad_add_loop_variant(${t})
+endforeach()
+sub0squad_add_loop_variant(test_readme ${CMAKE_CURRENT_SOURCE_DIR}/README.md)
 
 # Codified CLI docs/links check + Antigravity Sub0Canvas agent workflow and concurrency sandboxes (docs/proving/block-proving-grounds.md).
 find_package(Python3 COMPONENTS Interpreter QUIET)

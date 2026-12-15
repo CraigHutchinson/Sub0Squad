@@ -235,6 +235,12 @@ struct Daemon::Impl
     void syncWorkflowProjection(const std::string& wfId, std::uint64_t seq = 0);
     void consumeWorkflowInbox(const std::string& wfId);
     void ledgerFor(const std::string& id);
+    /// The `ledger-1` record of a job that has finished (tokens and cost from its progress metrics), not yet written anywhere.
+    [[nodiscard]] LedgerRecord ledgerRecordOf(const JobRecord& job) const;
+    /// A loop-core workflow's ledger in memory (loop-core.md 5.9): loaded from its store the first time it is asked for, with a record written for every finished job
+    /// that has none. The vector stays where it is while the workflow runs; callers use it at once, never across a call that can add a record.
+    [[nodiscard]] std::vector<LedgerRecord>& ledgerCache(const WorkflowRecord& wf);
+    std::map<std::string, std::vector<LedgerRecord>> wfLedgers;   ///< by workflow id; dropped when the workflow is no longer running
     void executeWorkflowAction(const std::string& wfId, const WorkflowAction& a);
     void advanceWorkflows();
     std::string doWorkflowSubmit(const std::string& specJson);

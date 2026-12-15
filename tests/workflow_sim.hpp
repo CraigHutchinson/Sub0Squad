@@ -2,6 +2,7 @@
 // Shared fixtures of the workflow-engine tests (test_workflow, test_workflow_stages, test_workflow_mends, test_plan, test_policy): the engine driven as a pure
 // function over a journal held in memory, the small plans the scenarios use, and the golden action logs.
 #include "check.hpp"
+#include "loop_core.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -14,14 +15,6 @@
 #include "sub0squad/workflow.hpp"
 
 using namespace sub0squad;
-
-/// True in the `<name>_loop` build of a workflow test program (SUB0SQUAD_TEST_LOOP_CORE=1, docs/architecture/loop-core.md 11.1): every workflow the program submits runs
-/// under the loop core, with its process converted by `fromProcess1`, and must reproduce the same golden action logs byte for byte.
-#ifdef SUB0SQUAD_TEST_LOOP_CORE
-inline constexpr bool kLoopCore = true;
-#else
-inline constexpr bool kLoopCore = false;
-#endif
 
 /// The spec as the program submits it: under the loop core, `loopCore` is on and `loop` is the (already `set`) process in loop form.
 inline WorkflowSpec& underTest(WorkflowSpec& spec)

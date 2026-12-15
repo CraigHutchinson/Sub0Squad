@@ -1051,28 +1051,62 @@ std::vector<ItemStatus> loopItemStatuses(const WorkflowRecord& wf, const JobStor
     return r;
 }
 
-std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings&)
+std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings& settings)
 {
     std::vector<NodeStatus> r;
-    if (!wf.plan) return r;
     const Mine mine = jobsOf(wf, store);
     const bool asks = asksCritique(wf.spec.loop);
     const bool strict = asks || !wf.revisions.empty();
-    for (const LoopNode& n : nodesOf(wf, mine, asks)) {
-        const NodeView& v = n.view;
+    const std::vector<LoopNode> nodes = nodesOf(wf, mine, asks);
+    const Envelope rootEnvelope = wf.spec.rootBudget;
+    const auto fill = [&](NodeStatus& s, int pass) {   // the budget side of a node, read as the decide stage reads it: the ledger's tokens and cost, the jobs' wall time
+        std::vector<const JobRecord*> jobs;
+        for (const JobRecord* j : mine.all) if (inSubtreeOf(s.id, j->spec.item)) jobs.push_back(j);
+        const Spend spent = spendOf(s.id, settings.ledger, std::span<const JobRecord* const>{jobs}, pass);
+        s.tokens = spent.tokens; s.costUnits = spent.costUnits; s.wallSeconds = spent.wallSeconds;
+    };
+    {   // the root: the workflow itself, with the stage of its first step that is not done
         NodeStatus s;
-        s.id = v.item->id; s.parent = parentOf(s.id); s.work = std::string{toString(workOf(*v.item))}; s.state = nodeState(n, wf, strict);
+        s.work = "compose"; s.pass = s.passBudget = 1;   // the root runs one pass (loop-core.md 2.3)
+        const Derived derived = derive(wf, mine, nodes, strict);
+        s.stage = "done";
+        for (const StepView& sv : derived.steps)
+            if (!sv.done) { s.stage = sv.step.job ? std::string{toString(sv.step.job->stage)} : "delegate"; s.waitingOn = sv.waitingOn; break; }
+        s.state = wf.state == WorkflowState::succeeded ? "accepted" : wf.state == WorkflowState::failed || wf.state == WorkflowState::cancelled ? "failed" : anyOpenBlocking(wf) ? "held" : "running";
+        if (s.state == "accepted" || s.state == "failed") { s.stage = "done"; s.waitingOn.clear(); s.outcome = s.state == "failed" ? "failed" : "accepted"; }
+        for (const auto& d : wf.decisions)
+            if (d.item.empty() && d.action == "handUp") {
+                s.deficiencies = passFactsOf(d).deficiencies;
+                if (s.outcome == "accepted" && !s.deficiencies.empty()) s.outcome = "accepted-with-deficiencies";
+            }
+        fill(s, 1);
+        r.push_back(std::move(s));
+    }
+    for (const LoopNode& n : nodes) {
+        const NodeView& v = n.view;
+        const std::string& id = v.item->id;
+        NodeStatus s;
+        s.id = id; s.parent = parentOf(id); s.work = std::string{toString(workOf(*v.item))}; s.state = nodeState(n, wf, strict);
         s.stale = n.stale;
         s.pass = v.maxAttempt; s.contractRev = v.item->rev;
-        s.passBudget = envelopeOf(wf.spec.loop, *wf.plan, s.id, wf.spec.rootBudget).passes;
+        s.passBudget = envelopeOf(wf.spec.loop, *wf.plan, id, rootEnvelope).passes;
+        if (blockedByRequest(wf, id) && s.state != "accepted" && s.state != "failed") s.state = "held";
         for (const auto& d : wf.decisions)
-            if (d.item == s.id && d.action == "accept") {
-                const PassFacts f = passFactsOf(d);
-                s.deficiencies = f.deficiencies;
-                s.outcome = f.deficiencies.empty() ? "accepted" : "accepted-with-deficiencies";
+            if (d.item == id && d.action == "accept") {
+                s.deficiencies = passFactsOf(d).deficiencies;
+                s.outcome = s.deficiencies.empty() ? "accepted" : "accepted-with-deficiencies";
             }
         if (s.state == "failed") s.outcome = "failed";
-        s.stage = s.state == "accepted" || s.state == "failed" ? "done" : v.maxAttempt == 0 ? "shape" : n.passed ? "decide" : "shape";
+        if (s.state == "accepted" || s.state == "failed") s.stage = "done";
+        else if (workOf(*v.item) == Work::compose) {   // a branch: its children, then its integration rounds
+            const auto kids = childrenOf(*wf.plan, id);
+            const bool childrenDone = std::ranges::all_of(kids, [&](const WorkItem* k) {
+                return std::ranges::any_of(nodes, [&](const LoopNode& m) { return m.view.item->id == k->id && m.view.accepted; }); });
+            s.stage = kids.empty() || childrenDone ? "integrate" : "delegate";
+        } else if (v.maxAttempt == 0) s.stage = "frame";
+        else if (const JobRecord* review = lastJob(mine, "review", id, v.maxAttempt); review && !terminalJob(review)) s.stage = "critique";
+        else s.stage = n.passed == v.maxAttempt ? "decide" : "shape";
+        fill(s, std::max(1, v.maxAttempt));
         r.push_back(std::move(s));
     }
     return r;

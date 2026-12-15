@@ -65,18 +65,20 @@ int main(int argc, char** argv)
     const fs::path wf = home / "state" / "workflows" / "w-000001";
     CHECK(fs::exists(wf / "report.md"));
     CHECK(fs::exists(wf / "project" / "build" / "app") || fs::exists(wf / "project" / "build" / "app.exe"));
+    // A process runs in its loop form under the loop core, whose files are version 2 of each (loop-core.md 8).
+    const std::string processVersion = kLoopCore ? "2" : "1";
     // The second workflow ran the process the README made, kept in its spec (the daemon is down: the journal is read offline).
     CHECK(fs::exists(home / "state" / "workflows" / "w-000002" / "report.md"));
     CHECK(fs::exists(home / "state" / "processes" / "my-flow.json"));
     const Result second = run({exe, "project", "status", "w-000002", "--json"});
-    CHECK(second.out.find("\"process\":\"my-flow@1\"") != std::string::npos && second.out.find("\"state\":\"succeeded\"") != std::string::npos);
+    CHECK(second.out.find("\"process\":\"my-flow@" + processVersion + "\"") != std::string::npos && second.out.find("\"state\":\"succeeded\"") != std::string::npos);
     // ... and that process has a stage the standard one lacks: it ran (a real `qa` job through the daemon) and is done, after the three standard stages.
     CHECK(second.out.find("{\"name\":\"review\",\"kind\":\"job\",\"state\":\"done\",\"waitingOn\":\"\"}") != std::string::npos);
     CHECK(second.out.find("all items accepted; integration passed; review passed") != std::string::npos);
     const Result jobs = run({exe, "status", "--json"});
     CHECK(jobs.out.find("\"role\":\"qa\"") != std::string::npos);
     const Result first = run({exe, "project", "status", "w-000001", "--json"});
-    CHECK(first.out.find("\"process\":\"standard@1\"") != std::string::npos);
+    CHECK(first.out.find("\"process\":\"standard@" + processVersion + "\"") != std::string::npos);
     CHECK(readme.find("state/workflows/w-000001/project") != std::string::npos && readme.find("report.md") != std::string::npos);
     // Nothing is left running, whatever happened above.
     (void)run({exe, "down"});
