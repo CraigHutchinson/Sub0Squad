@@ -12,7 +12,7 @@ Targeted model benchmarks (`sub0squad scenario`, `src/scenario.cpp`) testing iso
 ```sh
 sub0squad scenario list
 sub0squad scenario selftest                                # model-free fixture check (also a ctest)
-sub0squad scenario run --engine "$ENGINE" --trials 10 --parallel 2 [--only NAME] [--treatment NAME] --out results.json
+sub0squad scenario run --engine "$ENGINE" --trials 10 --parallel 2 [--only NAME] [--treatment NAME] --out out/scenarios   # a directory; results land in <out>/scenario-results.json
 sub0squad scenario compare baseline.json treatment.json    # exits 1 on regression
 ```
 

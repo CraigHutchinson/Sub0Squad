@@ -20,7 +20,7 @@ Read engine `/metrics` (`n_decode_total`, `n_busy_slots_per_decode`, `tokens_pre
 1. **Outcome:** oracle pass rate, requirements met, zero manual step-ins.
 2. **Quality:** first-pass acceptance, mutation/seeded-defect kill rate, Craft Score.
 3. **Efficiency:** work ratio (accepted tokens / total tokens), tokens per quality point, fork coordination overhead.
-4. **Concurrency / Throughput:** concurrency factor, slot utilization, critical-path ticks.
+4. **Concurrency / Throughput:** concurrency factor, slot utilisation, critical-path ticks.
 5. **System (context only):** wall time, VRAM, host memory pressure.
 
 ## 4. Habits & Craft Score

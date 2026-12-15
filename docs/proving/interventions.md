@@ -9,7 +9,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 ## Built Self-Mending Data
 
 - **`registry/mends.json` (`mends-1`):** `undefined-contract-symbol`, `helper-never-defined`, `unused-entity`, `undefined-declared-member` (actions: `add-section`, `silence-unused`).
-- **`registry/diagnostics.json` (`diagnostics-1`):** `const-iterators` (GCC hint) + `leaf.thrashControl`.
+- **`registry/diagnostics.json` (`diagnostics-1`):** `iterator-for-const-iterator-ref` (GCC hint; edit `const-iterators`) + `leaf.thrashControl`.
 
 ## Open & Unverified Rows
 

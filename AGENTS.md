@@ -1,6 +1,6 @@
 # Working in Sub0Squad
 
-Everything needed to work here is in this repository. Keep context lean: read only the folder/doc your task needs ([docs/README.md](docs/README.md)).
+Everything needed to work here is in this repository. Keep context lean: read only the folder/doc your task needs ([docs/README.md](docs/README.md)). `CLAUDE.md` is a deliberate one-line shim pointing here — keep the rules in this file, not duplicated there.
 
 0. **Direction & method:** [docs/core/project.md](docs/core/project.md) — read first; changes working against it need the owner's say.
 1. **Standing rules & host safety:** [docs/core/status.md](docs/core/status.md#5-standing-rules) (complete, binding: style, commits/pushes, clean-up, CI, shared engine, stop-and-ask).

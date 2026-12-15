@@ -19,7 +19,7 @@ Health checks, detached daemon/portal lifecycle, and state archiving.
 
 ## Workflows and Inbox
 
-Submitting, monitoring, and customizing multi-stage project workflows and inbox requests.
+Submitting, monitoring, and customising multi-stage project workflows and inbox requests.
 
 - `do "<task text>"` — triages request; switches `--agent llm` (without `--blueprint`) from `standard` to `planned`. Accepts all `project submit` flags + `--allow-build-mismatch`.
 Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the supplied engine profiles. For CLI workers use `--engine name=/absolute/path/to/executable,kind=cli-adapter,model=MODEL` for a trusted local adapter. Hosted adapters must declare `offmachine=1`. The `cli-claude` kind always requires off-machine authorization. Each CLI worker writes its allowed files under the attempt's `out` directory. Use a blueprint or a server profile for planning. Both `doctor` and `preflight` accept repeated `--engine` options and report CLI readiness and missing prerequisites without model calls.

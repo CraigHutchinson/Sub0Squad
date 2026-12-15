@@ -4,13 +4,13 @@ Status: open (design only; blocked on U2/U4 grain lever in [unified-workflow.md]
 
 ## Goal
 
-Enable micro-delegation below function level (fixture ladder rungs L2 `statement` and L3 `expression`, GW12) by representing holes in a skeleton cleanly without breaking compilation or serializing fillers.
+Enable micro-delegation below function level (fixture ladder rungs L2 `statement` and L3 `expression`, GW12) by representing holes in a skeleton cleanly without breaking compilation or serialising fillers.
 
 ## Design (Reconciled)
 
 - **Slot record:** `{id, owner, kind, type, inScopeNames}` declared in a skeleton.
 - **Anchor representation:** represent each slot as a **Sub0Canvas anchor** (preferred over source comment markers or a separate side file, since JS/Python lack typed placeholders and anchors survive edits).
-- **Parallel filling:** fill slots independently in parallel rather than compiling in plan order (which would serialize fillers); compose and type-check/compile after all sibling slots land.
+- **Parallel filling:** fill slots independently in parallel rather than compiling in plan order (which would serialise fillers); compose and type-check/compile after all sibling slots land.
 - **Plan checks (3):** every slot has exactly one owner; referenced `inScopeNames` exist at the anchor; no overlapping slot spans.
 
 ## Steps
