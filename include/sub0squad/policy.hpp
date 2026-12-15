@@ -14,6 +14,8 @@
 
 namespace sub0squad {
 
+enum class Work;   // node.hpp: a node's work kind, derived from its files
+
 struct DecisionContext
 {
     std::string workflow, item;
@@ -58,7 +60,13 @@ struct DecisionContext
     /// The rungs of the ladder this workflow's PROCESS has (docs/PROCESS_DESIGN.md): a rung it lacks is skipped, and the ladder goes on to the next one. The
     /// recorded decision lists the rungs the process lacks (`processLacks`, only when there are any), so it can be explained from its own inputs.
     bool allowDecompose = true, allowSections = true, allowReviseTests = true, allowRearchitect = true, allowEscalate = true, allowThinkFirst = true;
+    /// The word for the node's work kind that the decision record has always carried (`workWord(workOf(item))`: tester, developer, integrator); step 9 of the
+    /// design renames it `work`. Read it only through `developerItem`.
     std::string persona = "developer";
+    /// Whether this is a developer's item (a node that writes code): the only kind the ladder divides.
+    [[nodiscard]] bool developerItem() const noexcept { return persona == "developer"; }
+    /// Fills `persona` from the node's work kind (`workWord`), so that the engine names the old word nowhere.
+    void setWork(Work work);
     /// The project's harness divides work by SECTIONS of a file, never into new modules (row 45: in a compiled language a new module needs a header that
     /// no item owns). Where the ladder would divide, it writes the item as forked sections instead, once.
     bool divideBySections = false, sectionsTried = false;

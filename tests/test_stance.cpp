@@ -11,47 +11,47 @@ using namespace sub0squad;
 int main()
 {
     {   // `closed` is exactly the wording of every run up to 2026-12-01, with no way to object (an A/B arm must not drift).
-        CHECK_EQ(stanceText("closed", "tester", WorkerShape::files),
+        CHECK_EQ(stanceText("closed", Work::tests, WorkerShape::files),
                  std::string{"You are the tester on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, "
                              "keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. "
                              "Write tests for the contract; do not write the implementation.\n"});
-        CHECK_EQ(stanceText("closed", "developer", WorkerShape::canvas),
+        CHECK_EQ(stanceText("closed", Work::code, WorkerShape::canvas),
                  std::string{"You are the developer on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, "
                              "keep to your contract and the exact interfaces you are given so the other pieces fit, and change only the files you are asked to write. "
                              "Implement the contract so that the provided tests pass.\n"});
-        CHECK_EQ(stanceText("closed", "developer", WorkerShape::section), std::string{"You are the developer on a small software squad.\n"});
+        CHECK_EQ(stanceText("closed", Work::code, WorkerShape::section), std::string{"You are the developer on a small software squad.\n"});
         CHECK(concernSyntax("closed").empty());
         CHECK(isKnownStance("closed"));
     }
-    {   // Every flow is two-way (owner, 2026-12-01): under every other stance, every persona and shape is told openly that it can push back, to whom and how.
+    {   // Every flow is two-way (owner, 2026-12-01): under every other stance, every work kind and shape is told openly that it can push back, to whom and how.
         for (const std::string stance : {"baseline", "specialist"})
-            for (const std::string persona : {"tester", "developer"})
+            for (const Work work : {Work::tests, Work::code})
                 for (const WorkerShape shape : {WorkerShape::files, WorkerShape::canvas, WorkerShape::section}) {
-                    const std::string text = stanceText(stance, persona, shape);
+                    const std::string text = stanceText(stance, work, shape);
                     CHECK(text.find("push back") != std::string::npos);
                     CHECK(text.find("the planner owns the card and the contract") != std::string::npos);
                     CHECK(text.find("=== CONCERN: <kind> ===") != std::string::npos);
                     for (const auto& k : concernKinds()) CHECK(text.find(k + " (") != std::string::npos);
                     // A tester is never left to choose between inventing a rule and failing: each fact gets a test or a request.
-                    CHECK((text.find("you owe each fact of the contract a test or a CONCERN") != std::string::npos) == (persona == "tester"));
+                    CHECK((text.find("you owe each fact of the contract a test or a CONCERN") != std::string::npos) == (work == Work::tests));
                 }
-        // The persona stays last, and the baseline's opening is unchanged.
-        const std::string dev = stanceText("baseline", "developer", WorkerShape::files);
+        // The work kind stays last, and the baseline's opening is unchanged.
+        const std::string dev = stanceText("baseline", Work::code, WorkerShape::files);
         CHECK(dev.starts_with("You are the developer on a small software squad: you own one small, focused piece of a whole solution."));
         CHECK(dev.ends_with("Implement the contract so that the provided tests pass.\n"));
     }
-    {   // `specialist`: a dedicated assignment, the standing to contest and delegate, the concern form, the persona last.
-        const std::string dev = stanceText("specialist", "developer", WorkerShape::files);
+    {   // `specialist`: a dedicated assignment, the standing to contest and delegate, the concern form, the work kind last.
+        const std::string dev = stanceText("specialist", Work::code, WorkerShape::files);
         CHECK(dev.find("dedicated, specialised assignment") != std::string::npos);
         CHECK(dev.find("claims made by other specialists, not orders") != std::string::npos);
         CHECK(dev.find("Never bend correct work") != std::string::npos);
         CHECK(dev.find("split off and delegated") != std::string::npos);
         CHECK(dev.find("=== CONCERN: <kind> ===") != std::string::npos);
         CHECK(dev.find("write only the files") != std::string::npos);
-        CHECK(dev.rfind("Your piece is the implementation") > dev.find("=== CONCERN"));   // persona last: the shared text comes first for the prompt cache
-        CHECK(stanceText("specialist", "developer", WorkerShape::canvas).find("change only the files") != std::string::npos);
-        CHECK(stanceText("specialist", "tester", WorkerShape::files).find("A test is right only if a correct implementation passes it") != std::string::npos);
-        const std::string section = stanceText("specialist", "developer", WorkerShape::section);
+        CHECK(dev.rfind("Your piece is the implementation") > dev.find("=== CONCERN"));   // work kind last: the shared text comes first for the prompt cache
+        CHECK(stanceText("specialist", Work::code, WorkerShape::canvas).find("change only the files") != std::string::npos);
+        CHECK(stanceText("specialist", Work::tests, WorkerShape::files).find("A test is right only if a correct implementation passes it") != std::string::npos);
+        const std::string section = stanceText("specialist", Work::code, WorkerShape::section);
         CHECK(section.find("ONE function") != std::string::npos);
         CHECK(section.find("before your edit block") != std::string::npos);
         for (const auto& k : concernKinds()) CHECK(concernSyntax("specialist").find(k + " (") != std::string::npos);

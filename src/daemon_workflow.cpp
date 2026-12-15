@@ -5,6 +5,7 @@
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0platform/file.hpp"
 
 namespace sub0squad {
@@ -154,7 +155,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             int bestScore = -1;
             for (const auto& d : coordinatorItem ? coordinatorItem->deps : std::vector<std::string>{}) {
                 for (const auto& it : wf->plan->items) {   // the part and every part below it (a part may itself have been divided)
-                    if (it.persona != "developer" || (it.id != d && it.id.rfind(d + ".", 0) != 0)) continue;
+                    if (!writesCode(workOf(it)) || (it.id != d && it.id.rfind(d + ".", 0) != 0)) continue;
                     int score = 0;
                     for (const auto& f : it.files) {
                         if (failure.find(f) != std::string::npos) score += 10;
@@ -301,7 +302,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
             mw.endObject();
         }
         mw.endArray().key("route").beginObject();
-        for (const auto& [persona, eng] : spec->route) mw.kv(persona, eng);
+        for (const auto& [role, eng] : spec->route) mw.kv(role, eng);
         mw.endObject();
         mw.kv("offMachinePolicy", toString(authorization.policy));
         if (spec->ladder) mw.kvRaw("ladder", spec->ladder->toJson());

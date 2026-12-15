@@ -1,4 +1,5 @@
 #include "sub0squad/orchestration_layer.hpp"
+#include "sub0squad/node.hpp"
 
 #include "json_util.hpp"
 
@@ -88,7 +89,7 @@ std::vector<sub0canvas::LayerItem> orchestrationItems(const WorkflowRecord& wf, 
             for (const auto& d : planned->deps) deps += (deps.empty() ? "" : ", ") + d;
         item.detail = "status " + it.status + "; attempts " + std::to_string(it.attempts) +
                       (it.tier.empty() ? std::string{} : "; tier " + it.tier) +
-                      (planned && !planned->persona.empty() ? "; persona " + planned->persona : std::string{}) +
+                      (planned ? "; work " + std::string{toString(workOf(*planned))} : std::string{}) +
                       (deps.empty() ? std::string{} : "; after " + deps);
         out.push_back(std::move(item));
     }
@@ -122,7 +123,7 @@ std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord&
             .kv("status", st.status)
             .kv("attempts", st.attempts)
             .kv("tier", st.tier)
-            .kv("persona", planned ? planned->persona : std::string{})
+            .kv("work", planned ? std::string{toString(workOf(*planned))} : std::string{})
             .key("deps").beginArray();
         if (planned) for (const auto& d : planned->deps) w.str(d);
         w.endArray().key("files").beginArray();

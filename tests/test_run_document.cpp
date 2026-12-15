@@ -84,7 +84,7 @@ int main(int argc, char** argv)
             t.id = "test-ab";
             t.title = "tests";
             t.goal = "write tests";
-            t.persona = "tester";
+           
             t.files = {"tests/ab.test.mjs"};
             t.gate = {{"tests/ab.test.mjs"}, 1};
             sub0squad::WorkItem a;
@@ -181,14 +181,14 @@ int main(int argc, char** argv)
         t.id = "test-core";
         t.title = "tests";
         t.goal = "write tests";
-        t.persona = "tester";
+       
         t.files = {"tests/core.test.mjs"};
         t.gate = {{"tests/core.test.mjs"}, 1};
         sub0squad::WorkItem dev;
         dev.id = "dev-core";
         dev.title = "core";
         dev.goal = "write core";
-        dev.persona = "developer";
+       
         dev.files = {"src/page.js"};
         dev.region = "app.core";
         dev.deps = {"test-core"};

@@ -13,7 +13,7 @@ struct BriefingInput
 {
     std::string workflow, request, kind, title;     ///< ids and what is being asked
     std::string task;                                ///< the owner's words
-    std::string item, persona, itemTitle, goal;
+    std::string item, work, itemTitle, goal;   ///< `work`: the old word for the node's work kind (tester, developer, integrator)
     std::vector<std::string> files;
     std::string contract;
     std::vector<std::string> acceptance;

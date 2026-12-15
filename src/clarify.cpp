@@ -224,7 +224,7 @@ ClarifyPlan clarify(const ClarifyFacts& facts)
     }
     // ---- topics no answer could change in this run: said, with where they ARE decided, and not asked ----
     plan.settled.push_back({"scope", "", "not-asked", "a blueprint fixes the scope and size; another scope needs a plan written for it (submit without a blueprint and supply the plan)"});
-    plan.settled.push_back({"engine", "", "not-asked", "the engines were given with the request (--engine, --route): the first is the default, and a persona may be routed to another"});
+    plan.settled.push_back({"engine", "", "not-asked", "the engines were given with the request (--engine, --route): the first is the default, and a role (author, test-author, reviewer, planner, ...) may be routed to another"});
     plan.settled.push_back({"bar", "", "not-asked", "done is what the process says: every gate and every later stage; a higher bar is another process, chosen at submission (--process reviewed)"});
     plan.settled.push_back({"frontier", "", "not-asked", "the daemon's setting (off unless it was started otherwise); a question never changes it"});
     return plan;

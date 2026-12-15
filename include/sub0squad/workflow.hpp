@@ -32,7 +32,7 @@ struct WorkflowSpec
     int maxLocalAttempts = 2;
     std::string agent = "mock";                   ///< "mock" (templates) or "llm" (a real engine on the local tier)
     std::vector<std::string> engines;             ///< engine profiles in command-line form (EngineProfile::toArg); the first is the default
-    std::map<std::string, std::string> route;     ///< persona -> engine name, e.g. tester=qwen3-6 (extensibility: engines are per persona)
+    std::map<std::string, std::string> route;     ///< engine role -> engine name, e.g. test-author=qwen3-6 (roles: author, test-author, reviewer, arbitrator, planner, architect, designer)
     /// How an llm item is executed (docs/CANVAS.md): "session" one conversation that carries the files (the baseline); "canvas" replies are transactions on a
     /// revisioned document gated by the precheck; "fork" developers' items are written as forked sections on the canvas, side by side (testers use the canvas).
     /// "" (the default): the process says (developer's and tester's executor). Otherwise this overrides it for every item: developers' items run it, testers'
@@ -57,13 +57,16 @@ struct WorkflowSpec
     std::string dataClass = "private";            ///< data classification governing off-machine admission ("private", "synthetic", "public")
     std::vector<std::pair<std::string, std::string>> kits{};  ///< `{id, contentHash}` of the kits snapshotted into the sandbox at submit
 
-    /// The engine profile for a persona (route, else the first engine), or nullopt when none is configured.
-    [[nodiscard]] std::optional<EngineProfile> engineFor(const std::string& persona) const;
-    /// Resolves the best eligible, authorized engine for `persona` using `ladder` (if set) and `health`, or falls back to `engineFor`.
-    [[nodiscard]] std::optional<EngineProfile> resolveEngine(std::string_view persona, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec = 0.0, int reservedCalls = 0) const;
+    /// The engine profile for a role (route, else the first engine), or nullopt when none is configured.
+    [[nodiscard]] std::optional<EngineProfile> engineFor(const std::string& role) const;
+    /// Resolves the best eligible, authorized engine for `role` using `ladder` (if set) and `health`, or falls back to `engineFor`.
+    [[nodiscard]] std::optional<EngineProfile> resolveEngine(std::string_view role, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec = 0.0, int reservedCalls = 0) const;
     [[nodiscard]] std::string toJson() const;
     [[nodiscard]] static std::expected<WorkflowSpec, std::string> fromJson(std::string_view text);
 };
+
+/// "" or why `key` is not a role of a route or a ladder: the persona words are retired, and the message names the key that replaces each (`node.hpp`'s `engineRoleOf`).
+[[nodiscard]] std::string retiredRoleProblem(std::string_view key);
 
 enum class WorkflowState { running, awaitingPlan, succeeded, failed, cancelled };
 [[nodiscard]] const char* toString(WorkflowState s);

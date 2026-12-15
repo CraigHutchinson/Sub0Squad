@@ -1,5 +1,5 @@
 {
-  "schema": "plan-3",
+  "schema": "plan-4",
   "task": "calculator-py",
   "kit": "py/app@1",
   "project": "sci-calc-py",
@@ -13,7 +13,6 @@
     {
       "id": "test-engine",
       "title": "Engine tests",
-      "persona": "tester",
       "goal": "Write tests for the calculator engine before it exists",
       "complexity": 2,
       "card": {
@@ -45,7 +44,6 @@
     {
       "id": "dev-engine",
       "title": "Expression engine",
-      "persona": "developer",
       "goal": "Implement the engine so the provided tests pass",
       "complexity": 3,
       "card": {
@@ -80,7 +78,6 @@
     {
       "id": "test-app",
       "title": "App tests",
-      "persona": "tester",
       "goal": "Write tests for the calculator command-line app by running it",
       "complexity": 2,
       "card": {
@@ -111,7 +108,6 @@
     {
       "id": "dev-app",
       "title": "Command-line app",
-      "persona": "developer",
       "goal": "Write the command-line app so the provided tests pass",
       "complexity": 2,
       "card": {

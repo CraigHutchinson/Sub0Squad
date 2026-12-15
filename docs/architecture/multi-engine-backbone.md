@@ -177,7 +177,7 @@ A ladder is plain data (stored in `WorkflowSpec` and journaled so every run is r
     "pauseWhenAllExhausted": true
   },
   "roles": {
-    "developer": [
+    "author": [
       {
         "level": 0,
         "name": "local-fast",
@@ -217,7 +217,7 @@ A ladder is plain data (stored in `WorkflowSpec` and journaled so every run is r
 **Key properties:**
 - **Zero-config local default:** When no ladder is specified, a single-rung local ladder (`level 0` = configured local engine, optional `level 1` = `think` or `frontier-stub` in dev) is synthesized automatically — existing CLI commands keep working without ceremony.
 - **Horizontal failover on quota/outage:** If `codex-medium` returns `quota_exhausted`, `EngineHealthStore` latches `codex-medium` as exhausted (for this run or until `retryAfterSec` resets) and the router immediately tries `claude-sonnet` on the **same** attempt without losing progress or climbing to a more expensive tier.
-- **Role-specific ladders:** `planner`, `architect`, `arbitrator`, `developer`, and `tester` can each declare their own ladder (e.g., strong engine for `architect`/`arbitrator`, fast local pool for `developer` leaves).
+- **Role-specific ladders:** `planner`, `architect`, `arbitrator`, `author`, and `test-author` can each declare their own ladder (e.g., strong engine for `architect`/`arbitrator`, fast local pool for `developer` leaves).
 - **Lease safety & restart determinism (L5):** Engine leases key on `EngineSpec::id` (never raw endpoint strings). When a job ends with a `ProviderFault` on Engine A, its lease releases immediately, `engine.fault` is journaled, and the next `advance()` tick enqueues a fresh job requesting Engine B's lease. Because both `WorkflowStore` and `EngineHealthStore` are pure journal projections, daemon restarts mid-failover replay identically with zero leaked leases or deadlocks. `maxProviderHopsPerAttempt` and `maxTotalProviderFaultsPerWorkflow` prevent infinite failover loops when all providers degrade.
 
 ### 5.3 C++23 Native CLI Backends & Optional `engine-adapter-1` Seam

@@ -81,10 +81,10 @@ static void helpers()
     CHECK(workOf(*p.find("mixed")) == Work::mixed);
     CHECK(workOf(*p.find("wm")) == Work::compose);
     CHECK_EQ(std::string(toString(Work::mixed)), std::string("mixed"));
-    CHECK_EQ(personaOf(Work::code), std::string("developer"));
-    CHECK_EQ(personaOf(Work::tests), std::string("tester"));
-    CHECK_EQ(personaOf(Work::compose), std::string("integrator"));
-    CHECK_EQ(personaOf(Work::mixed), std::string("developer"));
+    CHECK_EQ(workWord(Work::code), std::string("developer"));
+    CHECK_EQ(workWord(Work::tests), std::string("tester"));
+    CHECK_EQ(workWord(Work::compose), std::string("integrator"));
+    CHECK_EQ(workWord(Work::mixed), std::string("developer"));
 
     CHECK_EQ(statementIds(*p.find("game")), (Strings{"a1", "a2"}));
     CHECK_EQ(rootClauseIds(p), (Strings{"R1", "R2"}));

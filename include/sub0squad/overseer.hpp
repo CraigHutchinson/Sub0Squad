@@ -12,7 +12,6 @@ namespace sub0squad {
 
 struct OverseerInput
 {
-    std::string persona;                ///< tester | developer
     std::vector<std::string> gates;     ///< gate outputs of the item's recent attempts, oldest first
     std::string agentNote;              ///< what the last attempt's agent or job reported when it did not reach the gate (exit text, error)
 };

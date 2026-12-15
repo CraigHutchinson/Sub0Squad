@@ -146,9 +146,9 @@ def classify(status, sandbox):
         if re.search(pat, text):
             sig = name
             break
-    persona = next((i.get("persona") for i in wf.get("items", []) if i.get("id") == item), "")
+    work = next((i.get("work") for i in wf.get("items", []) if i.get("id") == item), "")
     cls = CLASS_OF.get(sig, "?")
-    if persona == "tester":
+    if work == "tests":
         cls = "T (tests)"
     if sig == "unknown" and not text:
         cls = "H? (no failure record)"

@@ -21,8 +21,6 @@ bool take(Decision& d, Action action, const char* tier, std::string reason)
     return true;
 }
 
-bool developerItem(const DecisionContext& c) { return c.persona == "developer"; }   // a tester's item is never divided (catalogue row 44)
-
 bool guardPauseHarness(const DecisionContext& c, Decision& d)
 {
     if (!c.failureClass.has_value() || failureCategory(*c.failureClass) != FailureCategory::harness) return false;
@@ -96,13 +94,13 @@ bool guardInterfaceGap(const DecisionContext& c, Decision& d)
 
 bool guardSectionsIfOversize(const DecisionContext& c, Decision& d)
 {
-    if (!(c.oversize && developerItem(c) && c.divideBySections && !c.sectionsTried && !c.forked)) return false;
+    if (!(c.oversize && c.developerItem() && c.divideBySections && !c.sectionsTried && !c.forked)) return false;
     return take(d, Action::sections, "local", "plan phase: the item is estimated too big for one reply; this platform divides by sections of a file, so the next attempt writes it as forked sections (a skeleton, then one function per session)");
 }
 
 bool guardDivideIfOversize(const DecisionContext& c, Decision& d)
 {
-    if (!(c.oversize && developerItem(c) && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
+    if (!(c.oversize && c.developerItem() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
     return take(d, Action::decompose, "local", "plan phase: the item is estimated too big for one attempt, so it is divided before any code is written");
 }
 
@@ -120,7 +118,7 @@ bool guardNearPassRetry(const DecisionContext& c, Decision& d)
 
 bool guardSections(const DecisionContext& c, Decision& d)
 {
-    if (!developerItem(c) || !c.divideBySections || c.sectionsTried) return false;
+    if (!c.developerItem() || !c.divideBySections || c.sectionsTried) return false;
     if (c.forked) {
         d.reasons.push_back("the failed attempt already ran as forked sections: the `sections` rung would repeat it, so it is skipped");
         return false;
@@ -130,7 +128,7 @@ bool guardSections(const DecisionContext& c, Decision& d)
 
 bool guardDivide(const DecisionContext& c, Decision& d)
 {
-    if (!(developerItem(c) && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
+    if (!(c.developerItem() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
     return take(d, Action::decompose, "local", "first rung: let the model decide how to divide the item into smaller work packages");
 }
 

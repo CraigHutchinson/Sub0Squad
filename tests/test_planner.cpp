@@ -134,7 +134,7 @@ int main()
     }
     {   // Slot fill (plan-lint): the scalar for "does the plan keep the slots busy when item sizes are unknown". Deterministic (a fixed-seed Monte Carlo).
         const auto item = [](const std::string& id, std::vector<std::string> deps) {
-            WorkItem w; w.id = id; w.persona = "developer"; w.complexity = 3; w.deps = std::move(deps); w.files = {"src/" + id + ".cpp"};
+            WorkItem w; w.id = id; w.complexity = 3; w.deps = std::move(deps); w.files = {"src/" + id + ".cpp"};
             return w;
         };
         Plan chain;   // six items in a line: one slot works, the others never can

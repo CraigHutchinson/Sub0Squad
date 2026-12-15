@@ -28,6 +28,7 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
+#include "sub0squad/node.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -96,7 +97,7 @@ std::string functionText(const std::string& text, const std::string& path, const
     return fn;
 }
 
-std::string forkSystemBlock(const std::string& persona, const std::string& brief, const std::string& stance)
+std::string forkSystemBlock(Work work, const std::string& brief, const std::string& stance)
 {
     std::string s = "You write ONE function of a file that several workers are writing at the same time. You are shown the file with line numbers (`N| text`; the numbers are not "
                     "part of the file): every function is declared, and a function that is not written yet has a body that only raises `not implemented: <name>`. ";
@@ -108,7 +109,7 @@ std::string forkSystemBlock(const std::string& persona, const std::string& brief
          "standard library; if you need a helper of your own, write it INSIDE your function (a lambda or a nested function), never as another function. "
          "Do not write, change or repeat any other function.\n";
     if (!brief.empty()) s += brief + "\n";
-    return s + stanceText(stance, persona, WorkerShape::section);
+    return s + stanceText(stance, work, WorkerShape::section);
 }
 
 const char* const kPrimerAsk =
@@ -651,7 +652,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             auto r = chat(primerEngine, primer, skeletonTokens, remainingSec(), tooLong);
             if (!r) { res.error = "the skeleton call failed: " + r.error(); return finish(2, remainingSec() <= 0 ? "budget" : "skeleton"); }
             recordTurnInStore(primerStore.get(), storeDir,
-                              {docName, o.itemId, "primer", "", item.persona, o.attempt, tryNo, primerEngine, primerEngine.seed,
+                              {docName, o.itemId, "primer", "", std::string{workWord(workOf(item))}, o.attempt, tryNo, primerEngine, primerEngine.seed,
                                formatMessagesForStore(primer), *r, r->finishReason, ""});
             res.skeletonFinishes.push_back(r->finishReason);
             res.skeletonTokens += r->promptTokens + r->completionTokens;
@@ -740,7 +741,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     std::printf("fork width: %d of %zu section(s) at once (%s)\n", res.width, res.sections.size(), width.reason.c_str());
     events::note("forked sections: " + std::to_string(res.sections.size()) + ", " + std::to_string(res.width) + " at once (" + width.reason + ")");
 
-    const std::string system = forkSystemBlock(item.persona, checks.brief(), o.stance);
+    const std::string system = forkSystemBlock(workOf(item), checks.brief(), o.stance);
     std::map<std::string, std::string> committedText;   // section name -> the function text it committed
     /// A stub's marker is still in the file: the section was never written.
     const auto unwritten = [&](const ForkSection& s) {
@@ -821,7 +822,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             ++s.calls;
             if (!r) { recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, "the engine call failed: " + r.error()); if (remainingSec() <= 0) { std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; } return; }
             recordTurnInStore(secStore.get(), storeDir,
-                              {docName, o.itemId, s.name, "", item.persona, o.attempt, s.calls - 1, profile, profile.seed,
+                              {docName, o.itemId, s.name, "", std::string{workWord(workOf(item))}, o.attempt, s.calls - 1, profile, profile.seed,
                                formatMessagesForStore(convo), *r, r->finishReason, ""});
             s.promptTokens += r->promptTokens; s.completionTokens += r->completionTokens;
             { std::lock_guard<std::mutex> l(mu); phaseTokens += r->promptTokens + r->completionTokens; res.promptTokens += r->promptTokens; res.completionTokens += r->completionTokens; }
@@ -912,7 +913,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     if (secStore && !claimId.empty()) {
                         (void)sub0canvas::renewClaim(secStore->store(), secStore->writer(), claimId, 300, nowEpochSec(), claimPolicy);
                     }
-                    recordActivityTouch(secStore.get(), "agent", o.itemId + "/" + s.name, item.persona, o.itemId, s.name,
+                    recordActivityTouch(secStore.get(), "agent", o.itemId + "/" + s.name, std::string{workWord(workOf(item))}, o.itemId, s.name,
                                         o.attempt, "call/" + o.itemId + "/a" + std::to_string(o.attempt) + "/" + s.name + "/t" + std::to_string(s.calls - 1),
                                         "edit", "committed", s.file, "r" + std::to_string(applied.revision));
                     recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, (unchanged ? "kept: the function is already as written (no new revision of " + s.file + ")" : "committed as revision " + std::to_string(applied.revision) + " of " + s.file) + how + (bad.empty() ? std::string{} : " (errors elsewhere in the file are for their owners)"));

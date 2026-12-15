@@ -48,6 +48,9 @@ fails; do not add features.
     beside `ws/` and removes it at the end, also under a file a killed program still holds; `ws/baseline/` is a second `keep` directory of a C++ build (`.lock`
     file next to it); `kit-gate --test-rule intent` reaches the job through `runTree`'s argv; `endedInCrash` reads the message texts `tap.py`'s watchdog
     ("test timed out after N ms"), node's and the C++ harness's give, so Windows crash texts (an access violation, exit code 0xC0000005) may need adding.
+    Step 4 (work kinds; Linux only): the embedded `registry/fixtures/*/plan.json` are plan-4 (no CRLF, `test_kit`'s embedded-bytes check covers them); `stanceText`,
+    `systemBlock`, `canvasSystemBlock` and `forkSystemBlock` take a `Work` and print the same words; `test_topic`'s persona guard walks `src/` with
+    `recursive_directory_iterator` as the topic guard does; `--engine-for ROLE=NAME` refuses `developer`, `tester` and `integrator` on every platform alike.
 
 ## Done Means
 

@@ -277,7 +277,9 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             if (!p) { std::fprintf(stderr, "--engine: %s\n", p.error().c_str()); return 2; }
             if (p->leavesMachine()) offMachine.push_back(p->name);
             spec.engines.push_back(p->toArg());
-        } else if (a == "--engine-for") { std::string kv = val(); const auto eq = kv.find('='); if (eq == std::string::npos) { std::fprintf(stderr, "--engine-for takes PERSONA=ENGINE\n"); return 2; } spec.route[kv.substr(0, eq)] = kv.substr(eq + 1); }
+        } else if (a == "--engine-for") { std::string kv = val(); const auto eq = kv.find('='); if (eq == std::string::npos) { std::fprintf(stderr, "--engine-for takes ROLE=ENGINE (roles: author, test-author, reviewer, arbitrator, planner, architect, designer)\n"); return 2; }
+            if (const std::string retired = retiredRoleProblem(kv.substr(0, eq)); !retired.empty()) { std::fprintf(stderr, "--engine-for %s\n", retired.c_str()); return 2; }
+            spec.route[kv.substr(0, eq)] = kv.substr(eq + 1); }
         else if (a == "--size-budget") spec.sizeBudget = std::atoi(val().c_str());
         else if (a == "--ask") spec.ask = true;
         else if (a == "--defaults") spec.defaults = true;

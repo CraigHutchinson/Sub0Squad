@@ -43,8 +43,8 @@ int main()
         // The validator says the same of a fragment: a tester's item is not divided, least of all into implementation work.
         Plan base = Plan::fromJson(findFixture("calculator-web")->plan).value();
         Plan frag; frag.task = "x"; frag.kit = "web/app@1";
-        WorkItem d1; d1.id = "dev-calc"; d1.persona = "developer"; d1.files = {"src/x.js"};
-        WorkItem d2; d2.id = "dev-cli"; d2.persona = "developer"; d2.files = {"src/y.js"};
+        WorkItem d1; d1.id = "dev-calc"; d1.files = {"src/x.js"};
+        WorkItem d2; d2.id = "dev-cli"; d2.files = {"src/y.js"};
         frag.items = {d1, d2};
         const auto refused = Plan::amended(base, "test-engine", frag);
         CHECK(!refused.has_value() && refused.error().find("is a tester's item and cannot be divided into implementation work (part 'dev-calc' is a developer's)") != std::string::npos);

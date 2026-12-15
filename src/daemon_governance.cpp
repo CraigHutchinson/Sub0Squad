@@ -5,6 +5,7 @@
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/verdict.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0platform/file.hpp"
 
 namespace sub0squad {
@@ -14,10 +15,10 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
     if (!wf.plan || text.empty()) return;
     const std::filesystem::path sandbox{wf.spec.sandboxDir};
     std::vector<std::string> items = scope;
-    if (items.empty()) for (const auto& it : wf.plan->items) if (it.persona != "integrator") items.push_back(it.id);
+    if (items.empty()) for (const auto& it : wf.plan->items) if (workOf(it) != Work::compose) items.push_back(it.id);
     for (const auto& id : items) {
         const WorkItem* it = wf.plan->find(id);
-        if (!it || it->persona == "integrator") continue;
+        if (!it || workOf(*it) == Work::compose) continue;
         std::error_code ec;
         std::filesystem::create_directories(sandbox / "items" / id, ec);
         const std::filesystem::path disputePath = sandbox / "items" / id / "dispute.txt";
@@ -46,7 +47,6 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
     if (!wi) return;
     const std::filesystem::path sandbox{wf->spec.sandboxDir};
     OverseerInput in;
-    in.persona = wi->persona;
     for (int k = std::max(1, req->attempt - 3); k <= req->attempt; ++k) {
         std::ifstream f(sandbox / "items" / item / ("attempt-" + std::to_string(k)) / "gate.txt");
         std::stringstream ss;
@@ -66,7 +66,7 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
     {   // the harness-expert's briefing: everything a decider needs, in one file next to the node's files
         BriefingInput b;
         b.workflow = wfId; b.request = rid; b.kind = req->kind; b.title = req->title; b.task = wf->spec.taskText.empty() ? wf->spec.task : wf->spec.taskText;
-        b.item = item; b.persona = wi->persona; b.itemTitle = wi->title; b.goal = wi->goal; b.files = wi->files; b.contract = wi->card.contract; b.acceptance = wi->card.acceptance;
+        b.item = item; b.work = std::string{workWord(workOf(*wi))}; b.itemTitle = wi->title; b.goal = wi->goal; b.files = wi->files; b.contract = wi->card.contract; b.acceptance = wi->card.acceptance;
         const auto kit = kitOfItem(sandbox, *wf->plan, item);
         b.harnessFacts = kit ? kit->facts + "\n" + describeRules(kit->judge) : "(no kit facts: " + kit.error() + ")";
         b.gates = in.gates; b.agentNote = in.agentNote; b.lastConversation = recallLastConversation(sandbox, item); b.triage = v.triage; b.analysis = v.analysis; b.options = req->options;

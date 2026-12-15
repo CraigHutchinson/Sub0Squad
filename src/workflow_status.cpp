@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/node.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -128,9 +129,9 @@ void writeEngineHealth(json::Writer& w, const WorkflowSpec& spec, const EngineHe
 }
 
 /// Finds a uniquely attributable rung for a journaled agent lease.
-const LadderRung* activeRung(const LadderSpec& ladder, std::string_view persona, std::string_view engineId)
+const LadderRung* activeRung(const LadderSpec& ladder, std::string_view role, std::string_view engineId)
 {
-    const auto* rungs = ladder.rungsFor(persona);
+    const auto* rungs = ladder.rungsFor(role);
     if (!rungs) rungs = ladder.rungsFor("default");
     if (!rungs) return nullptr;
     const LadderRung* match = nullptr;
@@ -221,13 +222,13 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             for (const auto& r : ledger) if (r.workflow == wf.id && r.item == it.id) { tin += r.tokensIn; tout += r.tokensOut; dur += r.durationSec; if (!r.engine.empty()) engine = r.engine; }
             const auto dot = it.id.rfind('.');
             w.beginObject().kv("id", it.id).kv("title", it.title).kv("status", it.status).kv("attempts", it.attempts).kv("tier", it.tier)
-                .kv("builtBy", it.status != "accepted" ? std::string{} : it.tier == "frontier-stub" ? std::string{"stub"} : pi && pi->persona == "integrator" ? std::string{"parts"} : wf.spec.agent == "mock" ? std::string{"mock"} : std::string{"model"})
-                .kv("persona", pi ? pi->persona : std::string{}).kv("parent", dot == std::string::npos ? std::string{} : it.id.substr(0, dot))
+                .kv("builtBy", it.status != "accepted" ? std::string{} : it.tier == "frontier-stub" ? std::string{"stub"} : pi && workOf(*pi) == Work::compose ? std::string{"parts"} : wf.spec.agent == "mock" ? std::string{"mock"} : std::string{"model"})
+                .kv("work", pi ? std::string{toString(workOf(*pi))} : std::string{}).kv("parent", dot == std::string::npos ? std::string{} : it.id.substr(0, dot))
                 .kv("tokensIn", tin).kv("tokensOut", tout).kv("durationSec", dur).kv("engine", engine);
             w.key("activeLadderRung");
             const auto active = activeAgentEngines.find(it.id);
             const LadderRung* rung = active != activeAgentEngines.end() && pi
-                ? activeRung(*wf.spec.ladder, pi->persona, active->second) : nullptr;
+                ? activeRung(*wf.spec.ladder, engineRoleOf(workOf(*pi)), active->second) : nullptr;
             if (rung) w.beginObject().kv("level", rung->level).kv("name", rung->name).kv("engineId", active->second).endObject();
             else w.null();
             // Mends the harness applied to this item (mends.hpp): `mends` as they were decided; `healed` once the item is accepted after them.

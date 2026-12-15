@@ -61,9 +61,6 @@ struct WorkItem
     std::vector<std::string> files;  ///< the editable-file allowlist, relative paths; disjoint across items
     std::vector<std::string> deps;   ///< items that must be accepted first
     int complexity = 1;              ///< planner's estimate 1..5 (input to the decision policy)
-    /// developer | tester | integrator. In a plan-3 the planner's word (it must agree with the files); in a plan-4 it is DERIVED from the files when the plan is read
-    /// (code, tests, compose; a `mixed` node is a developer's) and never written. Until step 9 of the design the engine still reads it; new code asks `workOf`.
-    std::string persona = "developer";
     WorkCard card{};
     GateSpec gate{};
     /// The part of its files this item owns, a dotted region name (docs/sessions/design-first.md 3.8); empty: the whole files. Two items may list one file only
@@ -115,8 +112,8 @@ struct Plan
     std::vector<std::string> constraints{};  ///< plan-4: what every node must respect
 
     [[nodiscard]] std::string toJson() const;
-    /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), personas write only their own kind
-    /// of file (a plan-3) or no persona at all (a plan-4: refused naming the replacement), cards within `cardBudgetTokens`. A plan-2 is refused.
+    /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), a plan-3's stated persona agrees with its files
+    /// (a tester writes only tests, a developer none) and a plan-4 states none (refused naming the replacement), cards within `cardBudgetTokens`. A plan-2 is refused.
     [[nodiscard]] static std::expected<Plan, std::string> fromJson(std::string_view text, int cardBudgetTokens = kCardBudgetTokens);
     [[nodiscard]] const WorkItem* find(std::string_view id) const;
     /// Ids of every item `id` depends on, directly or not.
@@ -126,7 +123,7 @@ struct Plan
     /// The checks that need the kits: every kit installed; an item's kit is the root or one the root lists in `children`; a file belongs to items of
     /// one kit; a gate's test files end in their kit's `testSuffix`; the plan's scaffold never replaces a kit instrument.
     [[nodiscard]] std::expected<void, std::string> validateKits(const KitCatalogue& kits) const;
-    /// All structural checks (ids, dependencies, cycles, disjoint files, personas, cards, gates). `fromJson` runs this after parsing.
+    /// All structural checks (ids, dependencies, cycles, disjoint files, cards, gates). `fromJson` runs this after parsing.
     [[nodiscard]] std::expected<void, std::string> validate(int cardBudgetTokens = kCardBudgetTokens) const;
     /// Divide and conquer: replace item `parentId` by the items of `fragment` (a self-contained plan). Fragment ids are prefixed with
     /// `parentId + "."`; fragment roots inherit the parent's dependencies; whatever depended on the parent now depends on the fragment's

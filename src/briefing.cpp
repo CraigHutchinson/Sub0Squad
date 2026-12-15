@@ -9,7 +9,7 @@ std::string clip(const std::string& s, std::size_t n) { return s.size() <= n ? s
 std::string buildBriefing(const BriefingInput& in)
 {
     std::string o = "# Briefing for " + in.request + ": " + in.title + "\n\n";
-    o += "You are asked to decide about node `" + in.item + "` (" + in.persona + ") of workflow `" + in.workflow + "`. Everything needed is below; nothing else is assumed.\n\n";
+    o += "You are asked to decide about node `" + in.item + "` (" + in.work + ") of workflow `" + in.workflow + "`. Everything needed is below; nothing else is assumed.\n\n";
     o += "## The request from the owner\n\n" + in.task + "\n\n";
     o += "## The node\n\n**" + in.itemTitle + "**: " + in.goal + "\n\nFiles it must deliver:";
     for (const auto& f : in.files) o += " `" + f + "`";

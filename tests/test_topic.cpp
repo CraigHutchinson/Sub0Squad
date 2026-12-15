@@ -4,6 +4,9 @@
 //   * a mention in a file that is not on the list fails (a new assumption),
 //   * a file with more mentions than its allowance fails,
 //   * a file with FEWER mentions than its allowance fails too, until the allowance is lowered to the count (so a mend is recorded and cannot be undone).
+// The persona guard (docs/architecture/loop-core.md step 4) is the same kind of list for one word: a node's work is derived from its files (`workOf`), so the word
+// `persona` survives in `src/` only where a plan-3 is read and written, where the model is still taught plan-3 (the planner's, the architect's and the triage
+// hand-off's prompt text) and where the old decision record keeps its key. Step 9 deletes them all.
 #include "check.hpp"
 
 #include <algorithm>
@@ -12,6 +15,7 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <set>
 #include <string>
 
 namespace fs = std::filesystem;
@@ -70,5 +74,19 @@ int main()
     }
     for (const auto& [path, n] : allowed)
         if (!found.count(path)) { std::fprintf(stderr, "topic: %s no longer names the calculator: remove it from tests/data/topic-allowlist.txt (it allowed %zu)\n", path.c_str(), n); CHECK(false); }
+    {   // the persona guard
+        const std::set<std::string> personaFiles = {"src/plan.cpp", "src/planner.cpp", "src/policy.cpp", "src/architect.cpp", "src/triage.cpp"};
+        std::set<std::string> named;
+        for (const auto& e : fs::recursive_directory_iterator(root / "src")) {
+            if (!e.is_regular_file()) continue;
+            const std::string ext = e.path().extension().string();
+            if (ext != ".cpp" && ext != ".hpp" && ext != ".h") continue;
+            if (occurrences(slurp(e.path()), "persona") > 0) named.insert(fs::relative(e.path(), root).generic_string());
+        }
+        for (const auto& path : named)
+            if (!personaFiles.contains(path)) { std::fprintf(stderr, "persona: %s names the persona: ask workOf(item) (node.hpp) and route by engineRoleOf\n", path.c_str()); CHECK(false); }
+        for (const auto& path : personaFiles)
+            if (!named.contains(path)) { std::fprintf(stderr, "persona: %s no longer names the persona: remove it from the list in tests/test_topic.cpp\n", path.c_str()); CHECK(false); }
+    }
     return finish();
 }

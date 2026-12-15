@@ -2,7 +2,11 @@
 
 #include "json_util.hpp"
 
+#include "sub0squad/node.hpp"
+
 namespace sub0squad {
+
+void DecisionContext::setWork(Work work) { persona = std::string{workWord(work)}; }
 
 const char* toString(Action a)
 {
@@ -136,7 +140,7 @@ Decision RulePolicy::decide(const DecisionContext& c) const
         d.reasons.push_back("interface mismatch (a name the tests need is not provided): the contract is incomplete or the tests overreach, so the next scope up rewrites the card to name every export before another attempt at the file");
         return d;
     }
-    const bool developer = c.persona == "developer";   // a tester's item is never divided (row 44)
+    const bool developer = c.developerItem();   // a tester's item is never divided (row 44)
     if (c.oversize && developer && c.divideBySections && !c.sectionsTried && !c.forked && c.allowSections) {
         d.action = Action::sections;
         d.tier = "local";

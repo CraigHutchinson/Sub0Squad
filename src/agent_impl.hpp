@@ -8,6 +8,7 @@
 #include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/node.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -36,8 +37,8 @@ struct ProjectFile { std::string text, origin; };
 /// project's files when there is no such file. `found` says which of the two it is.
 [[nodiscard]] std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, bool& found);
 
-/// The system block: persona-neutral text first (shared by the server's prompt cache), the stance and persona last (`stance`: baseline | specialist | closed).
-[[nodiscard]] std::string systemBlock(const std::string& persona, const std::string& brief, const std::string& stance = "baseline");
+/// The system block: work-neutral text first (shared by the server's prompt cache), the stance and the work kind last (`stance`: baseline | specialist | closed).
+[[nodiscard]] std::string systemBlock(Work work, const std::string& brief, const std::string& stance = "baseline");
 /// An earlier draft as the worker sees it: numbered, whole when it fits `budget`, else folded with the regions the gate named left open.
 [[nodiscard]] std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget, sub0canvas::FoldEchoes* echoes = nullptr);
 /// Names of the tests a test file defines, one `- name` line each.
@@ -74,8 +75,8 @@ struct AttemptContext
 [[nodiscard]] std::string precheckCanvas(const Canvas& canvas, const ItemChecks& checks, int attempt, const std::filesystem::path& attemptDir, bool partial = false);
 /// Write `canvas.json` (the log) and every file's current revision under `canvas/` in the attempt directory.
 void persistCanvas(const Canvas& canvas, const std::filesystem::path& attemptDir);
-/// The fixed system block of a canvas worker (transaction forms, a worked SEARCH/REPLACE example, the read rule), stance and persona last.
-[[nodiscard]] std::string canvasSystemBlock(const std::string& persona, const std::string& brief, const std::string& stance = "baseline");
+/// The fixed system block of a canvas worker (transaction forms, a worked SEARCH/REPLACE example, the read rule), stance and work kind last.
+[[nodiscard]] std::string canvasSystemBlock(Work work, const std::string& brief, const std::string& stance = "baseline");
 /// A seed derived from the run's base seed and a label (item, attempt, turn), so retries differ and a rerun replays; -1 stays -1.
 [[nodiscard]] long long turnSeed(long long base, const std::string& label);
 

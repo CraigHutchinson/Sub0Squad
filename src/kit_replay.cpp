@@ -5,6 +5,7 @@
 #include "sub0platform/file.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/node.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -195,7 +196,7 @@ using Suite = std::map<std::string, std::string>;
 [[nodiscard]] bool acceptedAgainst(const fs::path& workflow, const Plan& plan, const Suite& suite)
 {
     for (const WorkItem& dev : plan.items) {
-        if (dev.persona == "tester" || std::ranges::none_of(dev.gate.tests, [&](const std::string& t) { return suite.contains(t); })) continue;
+        if (workOf(dev) == Work::tests || std::ranges::none_of(dev.gate.tests, [&](const std::string& t) { return suite.contains(t); })) continue;
         const fs::path itemDir = workflow / "items" / dev.id;
         for (const int attempt : attemptsOf(itemDir)) {
             const fs::path dir = itemDir / std::format("attempt-{}", attempt);

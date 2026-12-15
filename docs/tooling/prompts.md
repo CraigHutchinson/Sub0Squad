@@ -8,7 +8,7 @@ Use these exact terms across prompts, docs, and UI: `assignment`, `specialist`, 
 
 ## System-Block Ordering (Cache-First, Recency-Last)
 
-Shared, persona-neutral text goes **first** so KV prompt caches hit across workers; stance and persona go **last** for recency:
+Shared, work-neutral text goes **first** so KV prompt caches hit across workers; stance and work kind go **last** for recency:
 
 1. Reply format / edit protocol
 2. `harnessBrief` (project/build rules)

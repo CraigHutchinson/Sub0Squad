@@ -144,7 +144,11 @@ Work workOf(const WorkItem& item)
     return tests && code ? Work::mixed : tests ? Work::tests : Work::code;
 }
 
-std::string personaOf(Work work)
+bool writesCode(Work work) { return work == Work::code || work == Work::mixed; }
+
+std::string_view engineRoleOf(Work work) { return work == Work::tests ? "test-author" : "author"; }
+
+std::string_view workWord(Work work)
 {
     switch (work) {
         case Work::tests: return "tester";

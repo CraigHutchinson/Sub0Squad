@@ -1,4 +1,5 @@
 #include "sub0squad/plan_lint.hpp"
+#include "sub0squad/node.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,8 +13,8 @@ namespace sub0squad {
 
 double estimateItemTokens(const WorkItem& item)
 {
-    if (item.persona == "integrator") return 100.0;  // runs tests only
-    return item.persona == "tester" ? 1000.0 + 250.0 * item.complexity : 400.0 + 500.0 * item.complexity;
+    if (workOf(item) == Work::compose) return 100.0;  // runs tests only
+    return workOf(item) == Work::tests ? 1000.0 + 250.0 * item.complexity : 400.0 + 500.0 * item.complexity;
 }
 
 namespace {
@@ -145,11 +146,11 @@ PlanLint lintPlan(const Plan& plan, double tps, int slots, double sigma)
         }
     }
     for (const auto& it : plan.items)
-        if (it.persona == "developer" && it.files.size() > 2) r.warnings.push_back("'" + it.id + "' writes " + std::to_string(it.files.size()) + " files: a smaller package per file runs in parallel and fits one attempt");
+        if (writesCode(workOf(it)) && it.files.size() > 2) r.warnings.push_back("'" + it.id + "' writes " + std::to_string(it.files.size()) + " files: a smaller package per file runs in parallel and fits one attempt");
     for (const auto& it : plan.items) {   // the naming convention: role and area, so a node is recognisable by its id (the part after the last '.' for a divided item)
         const std::string leaf = it.id.substr(it.id.rfind('.') == std::string::npos ? 0 : it.id.rfind('.') + 1);
-        const char* want = it.persona == "tester" ? "test-" : it.persona == "developer" ? "dev-" : "int-";
-        const bool dividedDeveloper = it.persona == "integrator" && leaf.rfind("dev-", 0) == 0;   // a divided developer item keeps its id as the coordinator
+        const char* want = workOf(it) == Work::tests ? "test-" : writesCode(workOf(it)) ? "dev-" : "int-";
+        const bool dividedDeveloper = workOf(it) == Work::compose && leaf.rfind("dev-", 0) == 0;   // a divided developer item keeps its id as the coordinator
         if (leaf.rfind(want, 0) != 0 && !dividedDeveloper)
             r.warnings.push_back("item id '" + it.id + "' does not start with '" + want + "' (ids say role and area: test-, dev-, int-)");
     }

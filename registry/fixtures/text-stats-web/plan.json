@@ -1,5 +1,5 @@
 {
-  "schema": "plan-3",
+  "schema": "plan-4",
   "task": "text-stats-web",
   "kit": "web/app@1",
   "project": "text-counter",
@@ -21,7 +21,6 @@
     {
       "id": "test-stats",
       "title": "Counting tests",
-      "persona": "tester",
       "goal": "Write the tests of the counting library before it exists",
       "complexity": 2,
       "files": [
@@ -49,7 +48,6 @@
     {
       "id": "dev-stats",
       "title": "Counting library",
-      "persona": "developer",
       "goal": "Implement the counting library",
       "complexity": 2,
       "files": [
@@ -81,7 +79,6 @@
     {
       "id": "test-page",
       "title": "Page tests",
-      "persona": "tester",
       "goal": "Write the tests of the page's behaviour before it exists",
       "complexity": 2,
       "files": [
@@ -108,7 +105,6 @@
     {
       "id": "dev-page",
       "title": "The page",
-      "persona": "developer",
       "goal": "Write the page that shows the counts",
       "complexity": 2,
       "files": [

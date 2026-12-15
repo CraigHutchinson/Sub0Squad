@@ -1,5 +1,5 @@
 {
- "schema": "plan-3",
+ "schema": "plan-4",
  "task": "calculator-web",
  "kit": "web/app@1",
  "project": "sci-calc",
@@ -11,7 +11,6 @@
   {
    "id": "eval-tests",
    "title": "Engine tests",
-   "persona": "tester",
    "complexity": 2,
    "goal": "Write tests for the calculator expression engine before it exists",
    "files": [
@@ -42,7 +41,6 @@
   {
    "id": "ui-tests",
    "title": "Page tests",
-   "persona": "tester",
    "complexity": 2,
    "goal": "Write tests for the calculator page's behaviour using the harness fake DOM and an injected evaluate function",
    "files": [
@@ -73,7 +71,6 @@
   {
    "id": "page-tests",
    "title": "Page tests",
-   "persona": "tester",
    "complexity": 1,
    "goal": "Write tests for index.html and style.css before they exist",
    "files": [
@@ -103,7 +100,6 @@
   {
    "id": "ui-js",
    "title": "Calculator page script",
-   "persona": "developer",
    "complexity": 2,
    "goal": "Implement src/ui.js so the provided tests pass",
    "files": [
@@ -136,7 +132,6 @@
   {
    "id": "ui-page",
    "title": "Calculator page markup and style",
-   "persona": "developer",
    "complexity": 2,
    "goal": "Write index.html and style.css so the provided page tests pass and it works in a browser",
    "files": [
@@ -170,7 +165,6 @@
   {
    "id": "engine",
    "title": "Expression engine",
-   "persona": "developer",
    "complexity": 3,
    "goal": "Implement the expression engine so the provided tests pass",
    "files": [

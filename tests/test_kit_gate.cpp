@@ -4,6 +4,7 @@
 #include "workflow_sim.hpp"
 
 #include "sub0squad/fixtures.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_replay.hpp"
@@ -72,7 +73,7 @@ void plans()
 {
     const Plan three = fixturePlan("calculator-py");
     CHECK_EQ(three.kit, "py/app@1");
-    CHECK(has(three.toJson(), "\"schema\":\"plan-3\"") && has(three.toJson(), "\"kit\":\"py/app@1\""));
+    CHECK(has(three.toJson(), "\"schema\":\"plan-4\"") && has(three.toJson(), "\"kit\":\"py/app@1\""));
     CHECK(!has(three.toJson(), "\"harness\"") && !has(three.toJson(), "mustFailOnStub"));
     CHECK(three.validateKits(builtinKits()).has_value());
 
@@ -97,8 +98,8 @@ void plans()
         }
     }
     refused(swapped("\"kit\":\"py/app@1\"", "\"kit\":\"py\""), "the plan's kit");
-    refused(swapped("\"schema\":\"plan-3\"", "\"schema\":\"plan-9\""), "unsupported plan schema");
-    refused(swapped("\"schema\":\"plan-3\"", "\"schema\":\"plan-2\""), "plan-2 is retired: write plan-3 with \"kit\"");
+    refused(swapped("\"schema\":\"plan-4\"", "\"schema\":\"plan-9\""), "unsupported plan schema");
+    refused(swapped("\"schema\":\"plan-4\"", "\"schema\":\"plan-2\""), "plan-2 is retired: write plan-3 with \"kit\"");
 
     const auto invalid = [&](Plan p, const std::string& why) {
         const auto ok = p.validateKits(builtinKits());
@@ -337,10 +338,10 @@ void keptBuild(const fs::path& base)
 /// waits are its own.
 void stubRun(const fs::path& base)
 {
-    const std::string json = R"J({"schema":"plan-3","task":"a page that says ready","kit":"web/app@1","project":"ready",
-"items":[{"id":"test-ready","title":"tests","persona":"tester","goal":"test ready","files":["tests/ready.test.mjs"],"deps":[],"complexity":1,
+    const std::string json = R"J({"schema":"plan-4","task":"a page that says ready","kit":"web/app@1","project":"ready",
+"items":[{"id":"test-ready","title":"tests","goal":"test ready","files":["tests/ready.test.mjs"],"deps":[],"complexity":1,
   "gate":{"minTests":1,"tests":["tests/ready.test.mjs"]}},
- {"id":"dev-ready","title":"code","persona":"developer","goal":"write ready","files":["src/ready.js"],"deps":["test-ready"],"complexity":1,
+ {"id":"dev-ready","title":"code","goal":"write ready","files":["src/ready.js"],"deps":["test-ready"],"complexity":1,
   "gate":{"minTests":1,"tests":["tests/ready.test.mjs"]}}],
 "scaffold":[{"path":"src/ready.js","content":"export function ready() {}\n"}]})J";
     const auto plan = Plan::fromJson(json);
@@ -429,11 +430,11 @@ void dataOnly(const fs::path& base)
     CHECK(kits.has_value());
     if (!kits) { std::fprintf(stderr, "%s\n", kits.error().c_str()); return; }
 
-    const std::string json = R"J({"schema":"plan-3","task":"an ES module library that doubles","kit":"js/module@1","project":"double",
-"items":[{"id":"test-double","title":"tests","persona":"tester","goal":"test double","files":["tests/double.test.mjs"],"deps":[],"complexity":1,
+    const std::string json = R"J({"schema":"plan-4","task":"an ES module library that doubles","kit":"js/module@1","project":"double",
+"items":[{"id":"test-double","title":"tests","goal":"test double","files":["tests/double.test.mjs"],"deps":[],"complexity":1,
   "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["fails on the stub"],"include":[],"notes":[],"examples":["double(1) = 2","double(2) = 4","double(0) = 0"]},
   "gate":{"minTests":3,"tests":["tests/double.test.mjs"]}},
- {"id":"dev-double","title":"code","persona":"developer","goal":"write double","files":["src/double.js"],"deps":["test-double"],"complexity":1,
+ {"id":"dev-double","title":"code","goal":"write double","files":["src/double.js"],"deps":["test-double"],"complexity":1,
   "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["tests pass"],"include":["tests/double.test.mjs"],"notes":[],"examples":["double(1) = 2","double(2) = 4","double(0) = 0"]},
   "gate":{"minTests":3,"tests":["tests/double.test.mjs"]}}],
 "scaffold":[{"path":"src/double.js","content":"export function double(n) { return NaN; }\n"}]})J";
@@ -484,7 +485,7 @@ void fixtureSuites(const fs::path& base)
         const fs::path dir = workflow(base, name.c_str(), plan);
         options.dirs.push_back(dir);
         for (const WorkItem& item : plan.items) {
-            if (item.persona != "tester") continue;
+            if (workOf(item) != Work::tests) continue;
             ++suites;
             writeAttempt(dir, item.id, 1, fixture, plan);
             GateRequest req{.workflowDir = dir, .itemId = item.id, .attempt = 1};

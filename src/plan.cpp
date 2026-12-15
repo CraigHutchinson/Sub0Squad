@@ -89,7 +89,7 @@ std::string Plan::toJson() const
     w.key("items").beginArray();
     for (const auto& it : items) {
         w.beginObject().kv("id", it.id).kv("title", it.title);
-        if (!v4) w.kv("persona", it.persona);   // a plan-4's work is derived from the files
+        if (!v4) w.kv("persona", workWord(workOf(it)));   // a plan-3 says it (derived: the words agree with the files); a plan-4's work is the files
         w.kv("goal", it.goal).kv("complexity", it.complexity);
         w.key("card").beginObject().kv("context", it.card.context).kv("contract", it.card.contract);
         w.key("acceptance").beginArray(); for (const auto& x : it.card.acceptance) w.str(x); w.endArray();
@@ -199,6 +199,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
     Plan plan;
     std::string schema;
     std::string personaOf4;   // the first item that wrote a persona: refused in a plan-4, once the schema is known
+    std::vector<std::string> stated;   // each item's persona word as a plan-3 wrote it ("developer" when it left it out): checked against the files once all are read
     bool namesHarness = false;
     std::string where = "the plan";   // where the parser is, so a type error can say which field is wrong
     try {
@@ -249,6 +250,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                 else if (k == "items") {
                     for (auto itv : v.get_array()) {
                         WorkItem it;
+                        std::string persona = "developer";
                         for (auto g : itv.get_object()) {
                             const std::string_view gk = g.unescaped_key();
                             auto gv = g.value();
@@ -257,7 +259,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                             else if (gk == "title") it.title = json::toString(gv);
                             else if (gk == "goal") it.goal = json::toString(gv);
                             else if (gk == "complexity") it.complexity = readInt(gv.value());
-                            else if (gk == "persona") { it.persona = json::toString(gv); if (personaOf4.empty()) personaOf4 = it.id.empty() ? "#" + std::to_string(plan.items.size() + 1) : it.id; }
+                            else if (gk == "persona") { persona = json::toString(gv); if (personaOf4.empty()) personaOf4 = it.id.empty() ? "#" + std::to_string(plan.items.size() + 1) : it.id; }
                             else if (gk == "rev") it.rev = readInt(gv.value());
                             else if (gk == "constraints") { where += ".constraints"; readStrings(gv.value(), it.constraints); }
                             else if (gk == "budget") {
@@ -302,6 +304,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                             else if (gk == "region") it.region = json::toString(gv);
                             else if (gk == "deps") readStrings(gv.value(), it.deps);
                         }
+                        stated.push_back(std::move(persona));
                         plan.items.push_back(std::move(it));
                     }
                 }
@@ -319,7 +322,21 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
     if (plan.schema == 4) {
         if (!personaOf4.empty())
             return std::unexpected("item '" + personaOf4 + "': a plan-4 has no persona: a node's work is derived from its files (only files under tests/: tests; none: it composes its children; else code)");
-        for (auto& it : plan.items) it.persona = personaOf(workOf(it));   // what the engine still reads until the design's step 9
+    } else {
+        for (std::size_t i = 0; i < plan.items.size(); ++i) {   // a plan-3's word must agree with what the files make of the item (a tester writes only tests/, a developer none, an integrator nothing)
+            const WorkItem& it = plan.items[i];
+            const std::string& word = stated[i];
+            if (word != "developer" && word != "tester" && word != "integrator") return std::unexpected("item '" + it.id + "': unknown persona '" + word + "'");
+            if (word == "integrator") {
+                if (!it.files.empty()) return std::unexpected("item '" + it.id + "': an integrator writes nothing, not '" + it.files.front() + "'");
+                continue;
+            }
+            if (it.files.empty()) return std::unexpected("item '" + it.id + "' has no editable files");
+            for (const auto& f : it.files) {
+                if (word == "tester" && !isTestPath(f)) return std::unexpected("item '" + it.id + "': a tester may only write under tests/, not '" + f + "'");
+                if (word == "developer" && isTestPath(f)) return std::unexpected("item '" + it.id + "': a developer may not write tests ('" + f + "')");
+            }
+        }
     }
     for (const auto& it : plan.items)
         if (!it.kit.empty()) if (const auto own = KitId::parse(it.kit); !own) return std::unexpected("item '" + it.id + "': kit: " + own.error());
@@ -394,8 +411,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
         if (!validId(it.id)) return std::unexpected("invalid item id '" + it.id + "'");
         if (!ids.insert(it.id).second) return std::unexpected("duplicate item id '" + it.id + "'");
         if (it.complexity < 1 || it.complexity > 5) return std::unexpected("item '" + it.id + "': complexity must be 1..5");
-        // "integrator" is a coordinator: it writes nothing, waits for its parts and runs its own level's tests over them (the V's ascent)
-        if (!v4 && it.persona != "developer" && it.persona != "tester" && it.persona != "integrator") return std::unexpected("item '" + it.id + "': unknown persona '" + it.persona + "'");
+        // a node with no files is a coordinator: it writes nothing, waits for its parts and runs its own level's tests over them (the V's ascent)
         if (it.card.estimatedTokens() > cardBudgetTokens)
             return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(cardBudgetTokens));
         if (it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
@@ -405,15 +421,10 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
             if (it.files.empty() && it.deps.empty() && childrenOf(plan, it.id).empty())
                 return std::unexpected("item '" + it.id + "': a node with no files composes other nodes' work and needs children or dependencies");
         } else {
-            if (it.files.empty() && it.persona != "integrator") return std::unexpected("item '" + it.id + "' has no editable files");
-            if (it.persona == "integrator" && (it.deps.empty() || it.gate.tests.empty())) return std::unexpected("item '" + it.id + "': an integrator needs parts to wait for and tests to run");
+            if (it.files.empty() && it.deps.empty()) return std::unexpected("item '" + it.id + "' has no editable files");   // nothing to write and no parts to wait for
         }
         for (const auto& f : it.files) {
             if (!validPath(f)) return std::unexpected("item '" + it.id + "': bad file path '" + f + "'");
-            const bool isTest = isTestPath(f);
-            if (v4) { /* any mix of files is a mixed node: nothing to agree with */ }
-            else if (it.persona == "tester" && !isTest) return std::unexpected("item '" + it.id + "': a tester may only write under tests/, not '" + f + "'");
-            else if (it.persona == "developer" && isTest) return std::unexpected("item '" + it.id + "': a developer may not write tests ('" + f + "')");
             auto& owners = fileOwner[f];
             for (const WorkItem* other : owners) {
                 const std::string both = "items '" + other->id + "' and '" + it.id + "' both edit '" + f + "'";
@@ -462,9 +473,9 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
     const int depth = static_cast<int>(std::count(parentId.begin(), parentId.end(), '.'));
     if (depth >= maxDepth) return std::unexpected("item '" + parentId + "' is already at the maximum division depth (" + std::to_string(maxDepth) + ")");
     if (fragment.items.size() < 2) return std::unexpected("a division needs at least two items");
-    if (parent->persona == "tester") {   // a tester writes one test file; dividing it invents implementation work (docs/INTERVENTIONS.md row 44)
+    if (workOf(*parent) == Work::tests) {   // a tester writes one test file; dividing it invents implementation work (docs/INTERVENTIONS.md row 44)
         for (const auto& f : fragment.items)
-            if (f.persona == "developer") return std::unexpected("'" + parentId + "' is a tester's item and cannot be divided into implementation work (part '" + f.id + "' is a developer's)");
+            if (writesCode(workOf(f))) return std::unexpected("'" + parentId + "' is a tester's item and cannot be divided into implementation work (part '" + f.id + "' is a developer's)");
         return std::unexpected("'" + parentId + "' is a tester's item: a tester's item is not divided");
     }
     std::set<std::string> fragIds, depended;
@@ -472,14 +483,14 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
     for (const auto& f : fragment.items) for (const auto& d : f.deps) depended.insert(d);
     // The V: on a web project the parent stays in the plan as a coordinator that integrates its parts. Each part must be gradeable on its own:
     // a part whose gate is the parent's test file could only pass when every other part's code exists too (the first real page item).
-    const bool coordinate = parent->persona != "integrator";   // a divided item stays as the coordinator of its parts; dividing a coordinator replaces it
+    const bool coordinate = workOf(*parent) != Work::compose;   // a divided item stays as the coordinator of its parts; dividing a coordinator replaces it
     if (coordinate) {
         const std::set<std::string> parentTests(parent->gate.tests.begin(), parent->gate.tests.end());
         int developers = 0;
-        for (const auto& f : fragment.items) if (f.persona == "developer") ++developers;
+        for (const auto& f : fragment.items) if (writesCode(workOf(f))) ++developers;
         if (developers >= 2)
             for (const auto& f : fragment.items)
-                if (f.persona == "developer")
+                if (writesCode(workOf(f)))
                     for (const auto& t : f.gate.tests)
                         if (parentTests.count(t)) return std::unexpected("part '" + f.id + "' is graded by the parent's test file '" + t + "', which needs the other parts' code too: give each part its own tests (a tester item first)");
     }
@@ -509,7 +520,6 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
                 co.id = parentId;
                 co.title = parent->title + " (integration)";
                 co.goal = "Integrate the parts of '" + parentId + "' and pass its tests";
-                co.persona = "integrator";
                 co.complexity = 1;
                 co.deps = leaves;
                 co.card = parent->card;

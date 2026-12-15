@@ -1,4 +1,5 @@
 #include "sub0squad/gate_records.hpp"
+#include "sub0squad/node.hpp"
 
 #include "file_util.hpp"
 #include "json_util.hpp"
@@ -144,7 +145,7 @@ void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const 
                      const std::vector<std::pair<std::string, std::string>>& extra)
 {
     const fs::path attemptDir = dir / "items" / item.id / ("attempt-" + std::to_string(attempt));
-    const bool coordinator = item.persona == "integrator";
+    const bool coordinator = workOf(item) == Work::compose;
     const bool revisionOnly = (plan.document == "shared" && !item.region.empty());
     const fs::path accDir = dir / "items" / item.id / "accepted";
     std::error_code ec;
@@ -175,7 +176,7 @@ void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const 
     aw.kv("tests", tests).kv("failing", failing).kv("minTests", item.gate.minTests)
         .key("testFiles").beginArray();
     for (const auto& t : item.gate.tests) aw.str(t);
-    aw.endArray().kv("notChecked", item.persona == "tester"
+    aw.endArray().kv("notChecked", workOf(item) == Work::tests
         ? "that the implementation passes these tests (this is a tester's item)"
         : "the integrated whole: this item's own tests only, in a workspace of its accepted dependencies")
         .key("files").beginArray();

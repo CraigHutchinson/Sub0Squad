@@ -1,4 +1,5 @@
 #include "sub0squad/plan_checks.hpp"
+#include "sub0squad/node.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -72,9 +73,9 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
     const std::string suffix = root ? root->testSuffix : std::string{};
     const bool cppInterface = root && root->planRules == "cpp-interface";
     for (auto& it : plan.items) {
-        if (it.persona != "tester" && it.persona != "developer") continue;
+        if (workOf(it) == Work::compose) continue;
         const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));
-        if (it.persona == "tester") {
+        if (workOf(it) == Work::tests) {
             if (it.gate.minTests < 3) { it.gate.minTests = 3; mends.push_back("item '" + it.id + "': gate.minTests raised to 3"); }
         }
         if (it.gate.minTests > reachable) { it.gate.minTests = reachable; mends.push_back("item '" + it.id + "': gate.minTests lowered to " + std::to_string(reachable)); }
@@ -82,7 +83,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
     // The build compiles exactly tests/NAME<suffix>: a test file the planner named another way (tests/test_calc.cpp) is renamed everywhere it is mentioned.
     if (!suffix.empty()) {
         for (auto& t : plan.items) {
-            if (t.persona != "tester") continue;
+            if (workOf(t) != Work::tests) continue;
             for (auto& f : t.files) {
                 if (f.rfind("tests/", 0) != 0 || endsWith(f, suffix) || f.find('/', 6) != std::string::npos) continue;
                 const std::string stem = f.substr(6, f.rfind('.') == std::string::npos || f.rfind('.') < 6 ? std::string::npos : f.rfind('.') - 6);
@@ -96,13 +97,13 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         }
     }
     for (auto& dev : plan.items) {
-        if (dev.persona != "developer") continue;
+        if (!writesCode(workOf(dev))) continue;
         const bool tied = std::any_of(dev.deps.begin(), dev.deps.end(), [&](const std::string& d) {
-            return std::any_of(plan.items.begin(), plan.items.end(), [&](const WorkItem& o) { return o.id == d && o.persona == "tester"; }); });
+            return std::any_of(plan.items.begin(), plan.items.end(), [&](const WorkItem& o) { return o.id == d && workOf(o) == Work::tests; }); });
         if (tied || dev.gate.tests.empty()) continue;
         std::vector<const WorkItem*> owners;
         for (const auto& o : plan.items)
-            if (o.persona == "tester" && !o.files.empty() && std::all_of(dev.gate.tests.begin(), dev.gate.tests.end(), [&](const std::string& t) { return std::find(o.files.begin(), o.files.end(), t) != o.files.end(); })) owners.push_back(&o);
+            if (workOf(o) == Work::tests && !o.files.empty() && std::all_of(dev.gate.tests.begin(), dev.gate.tests.end(), [&](const std::string& t) { return std::find(o.files.begin(), o.files.end(), t) != o.files.end(); })) owners.push_back(&o);
         if (owners.size() == 1) { dev.deps.push_back(owners[0]->id); mends.push_back("item '" + dev.id + "': depends on '" + owners[0]->id + "' (the tester that owns its tests)"); }
     }
     // A card's `include` names files the worker is shown. A path no item writes and the scaffold does not hold shows nothing (the first end-to-end run: a
@@ -116,7 +117,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         std::vector<std::string> headers;
         for (const auto& f : plan.scaffold) if (f.path.rfind("include/", 0) == 0 && (endsWith(f.path, ".hpp") || endsWith(f.path, ".h"))) headers.push_back(f.path);
         for (auto& it : plan.items) {
-            if (it.persona != "tester" && it.persona != "developer") continue;
+            if (workOf(it) == Work::compose) continue;
             for (auto at = it.card.include.begin(); at != it.card.include.end();) {
                 if (known.count(*at) == 0) { mends.push_back("item '" + it.id + "': card.include '" + *at + "' names no file; dropped"); at = it.card.include.erase(at); }
                 else ++at;
@@ -142,10 +143,10 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
             return seen;
         };
         for (auto& app : plan.items) {
-            if (app.persona != "developer" || std::find(app.files.begin(), app.files.end(), "src/main.cpp") == app.files.end()) continue;
+            if (!writesCode(workOf(app)) || std::find(app.files.begin(), app.files.end(), "src/main.cpp") == app.files.end()) continue;
             const std::set<std::string> have = closureOf(app);
             for (const auto& lib : plan.items)
-                if (lib.persona == "developer" && lib.id != app.id && have.count(lib.id) == 0 && closureOf(lib).count(app.id) == 0) {
+                if (writesCode(workOf(lib)) && lib.id != app.id && have.count(lib.id) == 0 && closureOf(lib).count(app.id) == 0) {
                     app.deps.push_back(lib.id);
                     mends.push_back("item '" + app.id + "': depends on '" + lib.id + "' (the program links the library it builds on, so the library is built first)");
                 }
@@ -157,7 +158,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
                 if (const std::string fixed = unnameUnusedParams(f.content); fixed != f.content) { f.content = fixed; mends.push_back("scaffold: '" + f.path + "' stub parameters the body does not read were left unnamed"); }
     if (cppInterface) {
         const bool hasMain = std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [](const PlanFile& f) { return f.path == "src/main.cpp"; });
-        const bool wantsMain = std::any_of(plan.items.begin(), plan.items.end(), [](const WorkItem& it) { return it.persona == "developer" && std::find(it.files.begin(), it.files.end(), "src/main.cpp") != it.files.end(); });
+        const bool wantsMain = std::any_of(plan.items.begin(), plan.items.end(), [](const WorkItem& it) { return writesCode(workOf(it)) && std::find(it.files.begin(), it.files.end(), "src/main.cpp") != it.files.end(); });
         if (wantsMain && !hasMain) { plan.scaffold.push_back({"src/main.cpp", "int main() { return 0; }\n"}); mends.push_back("scaffold: stub src/main.cpp added (an empty main)"); }
     }
     return mends;
@@ -170,7 +171,7 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
     const std::string suffix = root ? root->testSuffix : std::string{};
     const bool cppInterface = root && root->planRules == "cpp-interface";
     for (const auto& it : plan.items) {
-        if (it.persona == "tester" && !suffix.empty())
+        if (workOf(it) == Work::tests && !suffix.empty())
             for (const auto& f : it.files)
                 if (!endsWith(f, suffix) || f.rfind("tests/", 0) != 0)
                     problems.push_back("tester item '" + it.id + "': the test file '" + f + "' must be named tests/NAME" + suffix + " (the build compiles exactly those)");
@@ -180,23 +181,23 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
                     problems.push_back("item '" + it.id + "': '" + line.substr(0, 60) + "' is filler, not a check or an example; state something observable or leave it out");
     }
     std::set<std::string> testerIds;
-    for (const auto& it : plan.items) if (it.persona == "tester") testerIds.insert(it.id);
-    if (testerIds.empty()) problems.push_back("the plan has no tester item: the work is test-first, so a tester item (persona \"tester\", no dependencies) must write the tests the developers are graded by");
+    for (const auto& it : plan.items) if (workOf(it) == Work::tests) testerIds.insert(it.id);
+    if (testerIds.empty()) problems.push_back("the plan has no tester item: the work is test-first, so a tester item (one that writes only under tests/, no dependencies) must write the tests the developers are graded by");
 
     for (const auto& it : plan.items) {
         if (it.card.acceptance.empty()) problems.push_back("item '" + it.id + "' has no acceptance: list the observable checks that say it is done");
         if (it.card.contract.empty()) problems.push_back("item '" + it.id + "' has an empty contract: state the interface exactly (names, parameters, results, errors)");
         const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));
-        if ((it.persona == "tester" || it.persona == "developer") && it.gate.minTests > reachable)
+        if ((workOf(it) == Work::tests || writesCode(workOf(it))) && it.gate.minTests > reachable)
             problems.push_back("item '" + it.id + "': gate.minTests is " + std::to_string(it.gate.minTests) + " but only " + std::to_string(reachable) + " tests can be expected from " + std::to_string(it.card.examples.size()) + " worked examples; lower it to " + std::to_string(reachable) + " or add examples");
-        if (it.persona == "tester") {
+        if (workOf(it) == Work::tests) {
             if (it.gate.minTests < 3) problems.push_back("tester item '" + it.id + "': gate.minTests is " + std::to_string(it.gate.minTests) + "; ask for at least 3 tests");
             for (const auto& t : it.gate.tests)
                 if (std::find(it.files.begin(), it.files.end(), t) == it.files.end()) problems.push_back("tester item '" + it.id + "': the gate runs '" + t + "' but the item does not list it in files");
             if (static_cast<int>(it.card.examples.size()) < kMinWorkedExamples)
                 problems.push_back("tester item '" + it.id + "': give at least " + std::to_string(kMinWorkedExamples) + " worked examples in card.examples (one per line, input and exact result, for example \"2 + 3 * 4 = 14\"); the tests are checked against them");
         }
-        if (it.persona == "developer") {
+        if (writesCode(workOf(it))) {
             const bool hasTester = std::any_of(it.deps.begin(), it.deps.end(), [&](const std::string& d) { return testerIds.count(d) > 0; });
             if (!hasTester) problems.push_back("developer item '" + it.id + "' depends on no tester item: add the tester item's id to deps so the developer is graded by tests it did not write");
             if (it.gate.tests.empty()) problems.push_back("developer item '" + it.id + "' has no gate.tests: name the tester's test files it must pass");
@@ -245,7 +246,7 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
             if (endsWith(f.path, ".cpp") && std::count(f.content.begin(), f.content.end(), '\n') > 30)
                 problems.push_back("the stub '" + f.path + "' is longer than 30 lines: a stub only defines each declared function with a neutral body (return 0; or an empty main). The real code is the developer's work, and a stub that already works makes the tests pass against it");
         for (const auto& it : plan.items) {
-            if (it.persona != "developer") continue;
+            if (!writesCode(workOf(it))) continue;
             for (const auto& f : it.files)
                 if (endsWith(f, ".cpp") && f.rfind("src/", 0) == 0 && !has(f))
                     problems.push_back("developer file '" + f + "' has no stub in the scaffold: add {\"path\": \"" + f + "\", \"content\": \"...\"} defining every declared function with a body that returns a neutral value and never throws, so the tester's tests fail against it instead of crashing");
@@ -258,7 +259,7 @@ std::string checkWebModules(const Plan& plan)
 {
     std::string missing;
     for (const auto& item : plan.items) {
-        if (item.persona != "developer") continue;
+        if (!writesCode(workOf(item))) continue;
         for (const auto& file : item.files) {
             if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
             if (std::none_of(plan.scaffold.begin(), plan.scaffold.end(), [&](const PlanFile& f) { return f.path == file; }))
@@ -266,7 +267,7 @@ std::string checkWebModules(const Plan& plan)
         }
     }
     const bool page = std::any_of(plan.items.begin(), plan.items.end(), [](const WorkItem& i) {
-        return i.persona == "developer" && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
+        return writesCode(workOf(i)) && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
     if (!page)
         missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
                    "tester item; the tests read index.html as text) that depends on the modules it loads; when the request asks for a single file, one item writes "
@@ -286,11 +287,11 @@ std::string checkWebModules(const Plan& plan)
         return false;
     };
     for (const auto& item : plan.items) {
-        if (item.persona != "developer") continue;
+        if (!writesCode(workOf(item))) continue;
         const bool wiresAll = std::find(item.files.begin(), item.files.end(), "index.html") != item.files.end();
         const std::string card = item.card.context + "\n" + item.card.contract;
         for (const auto& other : plan.items) {
-            if (other.id == item.id || other.persona != "developer") continue;
+            if (other.id == item.id || !writesCode(workOf(other))) continue;
             for (const auto& file : other.files) {
                 if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
                 const bool named = card.find("from " + file) != std::string::npos || card.find("from '" + file) != std::string::npos || card.find("from './" + file) != std::string::npos;

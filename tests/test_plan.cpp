@@ -15,6 +15,7 @@
 #include "sub0squad/recall.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/mends.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0squad/workflow.hpp"
 
 int main()
@@ -43,7 +44,6 @@ int main()
         Plan p = makePlan();
         p.items[1].files = {"index.html"};
         p.items[2].files = {"index.html"};
-        p.items[1].persona = p.items[2].persona = "developer";
         p.items[1].region = "app.core";
         p.items[2].region = "app.games";
         CHECK(!Plan::fromJson(p.toJson()).has_value());   // off by default: a run would overwrite one item's page with the other's
@@ -83,7 +83,6 @@ int main()
         Plan source = makePlan(); source.given = {{"src/calc.js", "x"}};
         CHECK(!Plan::fromJson(source.toJson()).has_value());                    // only tests are given
         Plan owned = makePlan();
-        owned.items[2].persona = "tester";
         owned.items[2].files = {"tests/t.test.mjs"};
         CHECK(Plan::fromJson(owned.toJson()).has_value());                      // valid with the tester owning its file...
         owned.given = {{"tests/t.test.mjs", "x"}};
@@ -92,14 +91,26 @@ int main()
         Plan empty = makePlan(); empty.given = {{"tests/e.test.mjs", ""}};
         CHECK(!Plan::fromJson(empty.toJson()).has_value());
     }
-    { // plan-3: a fixture's plan is valid; personas, cards and gates are enforced
+    { // a fixture's plan (a plan-4) is valid; cards and gates are enforced; a plan-3 of it has its persona enforced against its files, a plan-4 has none to disagree
         const std::string bp = findFixture("calculator-web")->plan;
         CHECK(Plan::fromJson(bp).has_value());
         CHECK(!Plan::fromJson(bp, 50).has_value());                                  // cards over the token budget are rejected
         auto swap = [&](const std::string& from, const std::string& to) { std::string t = bp; auto p = t.find(from); if (p != std::string::npos) t.replace(p, from.size(), to); return t; };
-        CHECK(!Plan::fromJson(swap("\"files\": [\"tests/eval.test.mjs\"]", "\"files\": [\"src/x.js\"]")).has_value());          // a tester writes only tests/
-        CHECK(!Plan::fromJson(swap("\"files\": [\"src/calc.js\"]", "\"files\": [\"tests/y.test.mjs\"]")).has_value());          // a developer never writes tests
-        CHECK(!Plan::fromJson(swap("\"persona\": \"developer\"", "\"persona\": \"wizard\"")).has_value());
+        CHECK(Plan::fromJson(swap("\"files\": [\"tests/eval.test.mjs\"]", "\"files\": [\"src/x.js\"]")).has_value());          // no persona to disagree: that node writes code now
+        const auto fixture4 = Plan::fromJson(bp);
+        CHECK(fixture4 && fixture4->schema == 4);
+        Plan as3 = *fixture4;
+        as3.schema = 3;
+        const std::string three = as3.toJson();                                       // the persona is written from the work: tester, developer
+        CHECK(Plan::fromJson(three).has_value() && three.find("\"persona\":\"tester\"") != std::string::npos);
+        auto swap3 = [&](const std::string& from, const std::string& to) { std::string t = three; auto p = t.find(from); if (p != std::string::npos) t.replace(p, from.size(), to); return t; };
+        CHECK(!Plan::fromJson(swap3("\"files\":[\"tests/eval.test.mjs\"]", "\"files\":[\"src/x.js\"]")).has_value());          // a tester writes only tests/
+        CHECK(!Plan::fromJson(swap3("\"files\":[\"src/calc.js\"]", "\"files\":[\"tests/y.test.mjs\"]")).has_value());          // a developer never writes tests
+        CHECK(!Plan::fromJson(swap3("\"persona\":\"developer\"", "\"persona\":\"wizard\"")).has_value());
+        const auto wizard = Plan::fromJson(swap3("\"persona\":\"developer\"", "\"persona\":\"wizard\""));
+        CHECK(!wizard && wizard.error().find("unknown persona 'wizard'") != std::string::npos);
+        const auto mismatch = Plan::fromJson(swap3("\"files\":[\"tests/eval.test.mjs\"]", "\"files\":[\"src/x.js\"]"));
+        CHECK(!mismatch && mismatch.error().find("a tester may only write under tests/, not 'src/x.js'") != std::string::npos);
         const auto command = Plan::fromJson(swap("\"minTests\": 8", "\"minTests\": 8, \"kind\": \"shell\", \"command\": \"rm -rf\""));   // a plan cannot carry commands
         CHECK(command && command->toJson().find("shell") == std::string::npos && command->toJson().find("rm -rf") == std::string::npos);
         CHECK(!Plan::fromJson(swap("\"kit\": \"web/app@1\"", "\"kit\": \"mystery\"")).has_value());
@@ -158,42 +169,42 @@ int main()
     { // A division on a web project keeps the parent as a coordinator, and refuses parts graded by the parent's own tests.
         Plan base; base.task = "x"; base.kit = "web/app@1";
         auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 1; return g; };
-        WorkItem tt; tt.id = "tt"; tt.persona = "tester"; tt.files = {"tests/e.test.mjs"}; tt.gate = gate("tests/e.test.mjs");
-        WorkItem eng; eng.id = "eng"; eng.persona = "developer"; eng.files = {"src/e.js", "src/f.js"}; eng.deps = {"tt"}; eng.complexity = 3; eng.gate = gate("tests/e.test.mjs");
-        WorkItem after; after.id = "after"; after.persona = "developer"; after.files = {"src/g.js"}; after.deps = {"eng"}; after.gate = gate("tests/g.test.mjs");
-        WorkItem gt; gt.id = "gt"; gt.persona = "tester"; gt.files = {"tests/g.test.mjs"}; gt.gate = gate("tests/g.test.mjs");
+        WorkItem tt; tt.id = "tt"; tt.files = {"tests/e.test.mjs"}; tt.gate = gate("tests/e.test.mjs");
+        WorkItem eng; eng.id = "eng"; eng.files = {"src/e.js", "src/f.js"}; eng.deps = {"tt"}; eng.complexity = 3; eng.gate = gate("tests/e.test.mjs");
+        WorkItem after; after.id = "after"; after.files = {"src/g.js"}; after.deps = {"eng"}; after.gate = gate("tests/g.test.mjs");
+        WorkItem gt; gt.id = "gt"; gt.files = {"tests/g.test.mjs"}; gt.gate = gate("tests/g.test.mjs");
         after.deps.push_back("gt");
         base.items = {tt, eng, gt, after};
         Plan frag; frag.task = "x"; frag.kit = "web/app@1";
-        WorkItem ft; ft.id = "t-f"; ft.persona = "tester"; ft.files = {"tests/f.test.mjs"}; ft.gate = gate("tests/f.test.mjs");
-        WorkItem fe; fe.id = "d-e"; fe.persona = "developer"; fe.files = {"src/e.js"}; fe.gate = gate("tests/e.test.mjs");   // graded by the parent's tests
-        WorkItem ff; ff.id = "d-f"; ff.persona = "developer"; ff.files = {"src/f.js"}; ff.deps = {"t-f"}; ff.gate = gate("tests/f.test.mjs");
+        WorkItem ft; ft.id = "t-f"; ft.files = {"tests/f.test.mjs"}; ft.gate = gate("tests/f.test.mjs");
+        WorkItem fe; fe.id = "d-e"; fe.files = {"src/e.js"}; fe.gate = gate("tests/e.test.mjs");   // graded by the parent's tests
+        WorkItem ff; ff.id = "d-f"; ff.files = {"src/f.js"}; ff.deps = {"t-f"}; ff.gate = gate("tests/f.test.mjs");
         frag.items = {ft, fe, ff};
         CHECK(!Plan::amended(base, "eng", frag).has_value());                                              // d-e is graded by tests/e.test.mjs, the parent's
         frag.items[1].deps = {"t-f"}; frag.items[1].gate = gate("tests/f.test.mjs");
         auto merged = Plan::amended(base, "eng", frag);
         CHECK(merged.has_value());
         const WorkItem* coord = merged ? merged->find("eng") : nullptr;
-        CHECK(coord && coord->persona == "integrator" && coord->files.empty() && coord->deps.size() == 2);   // the parent stays, waiting for both parts
+        CHECK(coord && workOf(*coord) == Work::compose && coord->files.empty() && coord->deps.size() == 2);   // the parent stays, waiting for both parts
         const WorkItem* dependent = merged ? merged->find("after") : nullptr;
         CHECK(dependent && std::find(dependent->deps.begin(), dependent->deps.end(), std::string{"eng"}) != dependent->deps.end());   // dependents still wait for it
     }
     { // The division the 9B wrote three times: tests for the lexer, parts for the functions and the parser, no part for src/lexer.js. The harness completes it.
         Plan base; base.task = "x"; base.kit = "web/app@1";
         auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 3; return g; };
-        WorkItem et; et.id = "eval-tests"; et.persona = "tester"; et.files = {"tests/eval.test.mjs"}; et.gate = gate("tests/eval.test.mjs");
-        WorkItem eng; eng.id = "engine"; eng.persona = "developer"; eng.files = {"src/calc.js", "src/lexer.js", "src/functions.js"}; eng.deps = {"eval-tests"}; eng.complexity = 3; eng.gate = gate("tests/eval.test.mjs");
+        WorkItem et; et.id = "eval-tests"; et.files = {"tests/eval.test.mjs"}; et.gate = gate("tests/eval.test.mjs");
+        WorkItem eng; eng.id = "engine"; eng.files = {"src/calc.js", "src/lexer.js", "src/functions.js"}; eng.deps = {"eval-tests"}; eng.complexity = 3; eng.gate = gate("tests/eval.test.mjs");
         base.items = {et, eng};
         Plan frag; frag.task = "x"; frag.kit = "web/app@1";
-        WorkItem lx; lx.id = "lexer"; lx.persona = "tester"; lx.files = {"tests/lexer.test.mjs"}; lx.gate = gate("tests/lexer.test.mjs");
-        WorkItem fn; fn.id = "functions"; fn.persona = "developer"; fn.files = {"src/functions.js"}; fn.deps = {"lexer"}; fn.gate = gate("tests/lexer.test.mjs");
-        WorkItem ps; ps.id = "parser"; ps.persona = "developer"; ps.files = {"src/calc.js"}; ps.deps = {"lexer", "functions"}; ps.gate = gate("tests/lexer.test.mjs");
+        WorkItem lx; lx.id = "lexer"; lx.files = {"tests/lexer.test.mjs"}; lx.gate = gate("tests/lexer.test.mjs");
+        WorkItem fn; fn.id = "functions"; fn.files = {"src/functions.js"}; fn.deps = {"lexer"}; fn.gate = gate("tests/lexer.test.mjs");
+        WorkItem ps; ps.id = "parser"; ps.files = {"src/calc.js"}; ps.deps = {"lexer", "functions"}; ps.gate = gate("tests/lexer.test.mjs");
         frag.items = {lx, fn, ps};
         CHECK(!Plan::amended(base, "engine", frag).has_value());                       // as written: src/lexer.js is delivered by no part
         const auto added = completeDivision(frag, *base.find("engine"));
         CHECK(added.size() == 1 && added[0].find("src/lexer.js") != std::string::npos);
         const WorkItem* impl = frag.find("dev-lexer");
-        CHECK(impl && impl->persona == "developer" && impl->files == std::vector<std::string>{"src/lexer.js"} && impl->deps == std::vector<std::string>{"lexer"} && impl->gate.tests == std::vector<std::string>{"tests/lexer.test.mjs"});
+        CHECK(impl && workOf(*impl) == Work::code && impl->files == std::vector<std::string>{"src/lexer.js"} && impl->deps == std::vector<std::string>{"lexer"} && impl->gate.tests == std::vector<std::string>{"tests/lexer.test.mjs"});
         CHECK(std::find(frag.find("parser")->deps.begin(), frag.find("parser")->deps.end(), "dev-lexer") != frag.find("parser")->deps.end());   // the parser waits for the lexer's implementation
         CHECK(Plan::fromJson(frag.toJson()).has_value());
         CHECK(completeDivision(frag, *base.find("engine")).empty());                  // nothing left to add
@@ -201,17 +212,17 @@ int main()
     { // The 'ui-js' division of the first real 9B run: a developer part graded by tests/ui-dom.test.mjs, which no item writes. It gets a tester.
         Plan base; base.task = "x"; base.kit = "web/app@1";
         auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 3; return g; };
-        WorkItem ut; ut.id = "ui-tests"; ut.persona = "tester"; ut.files = {"tests/ui.test.mjs"}; ut.gate = gate("tests/ui.test.mjs");
-        WorkItem js; js.id = "ui-js"; js.persona = "developer"; js.files = {"src/ui.js"}; js.deps = {"ui-tests"}; js.gate = gate("tests/ui.test.mjs");
+        WorkItem ut; ut.id = "ui-tests"; ut.files = {"tests/ui.test.mjs"}; ut.gate = gate("tests/ui.test.mjs");
+        WorkItem js; js.id = "ui-js"; js.files = {"src/ui.js"}; js.deps = {"ui-tests"}; js.gate = gate("tests/ui.test.mjs");
         base.items = {ut, js};
         Plan frag; frag.task = "x"; frag.kit = "web/app@1";
-        WorkItem ev; ev.id = "ui-eval"; ev.persona = "tester"; ev.files = {"tests/ui-eval.test.mjs"}; ev.gate = gate("tests/ui-eval.test.mjs");
-        WorkItem dom; dom.id = "ui-dom"; dom.persona = "developer"; dom.files = {"src/ui.js"}; dom.deps = {"ui-eval"}; dom.gate = gate("tests/ui-dom.test.mjs");
+        WorkItem ev; ev.id = "ui-eval"; ev.files = {"tests/ui-eval.test.mjs"}; ev.gate = gate("tests/ui-eval.test.mjs");
+        WorkItem dom; dom.id = "ui-dom"; dom.files = {"src/ui.js"}; dom.deps = {"ui-eval"}; dom.gate = gate("tests/ui-dom.test.mjs");
         frag.items = {ev, dom};
         const auto added = completeDivision(frag, *base.find("ui-js"));
         CHECK(added.size() == 1 && added[0].find("tests/ui-dom.test.mjs") != std::string::npos);
         const WorkItem* t = frag.find("test-ui-dom");
-        CHECK(t && t->persona == "tester" && t->files == std::vector<std::string>{"tests/ui-dom.test.mjs"});
+        CHECK(t && workOf(*t) == Work::tests && t->files == std::vector<std::string>{"tests/ui-dom.test.mjs"});
         CHECK(std::find(frag.find("ui-dom")->deps.begin(), frag.find("ui-dom")->deps.end(), "test-ui-dom") != frag.find("ui-dom")->deps.end());
         CHECK(completeDivision(frag, *base.find("ui-js")).empty());
     }
@@ -249,8 +260,8 @@ int main()
             CHECK(plan->acceptance == std::vector<std::string>{"the page opens"} && plan->constraints == std::vector<std::string>{"no network"});
             const WorkItem& g = *plan->find("game");
             CHECK(g.rev == 1 && g.constraints == std::vector<std::string>{"one script"} && g.budget.passes == 3 && g.budget.tokens == 2000 && g.narrow.at("critique.reviewer") == "none");
-            // the persona is derived from the files, for the engine that still reads it, and never written
-            CHECK(g.persona == "developer" && plan->find("spec")->persona == "tester" && plan->find("both")->persona == "developer");
+            // the work is derived from the files and the persona is never written
+            CHECK(workOf(g) == Work::code && workOf(*plan->find("spec")) == Work::tests && workOf(*plan->find("both")) == Work::mixed);
             CHECK(plan->toJson().find("persona") == std::string::npos);
         }
         // a revision number, a budget with every field, and a narrow value written as a number all read; the budget and the narrow keys are written back canonical
@@ -293,7 +304,6 @@ int main()
         fragment.task = "t";
         fragment.kit = "web/app@1";
         fragment.items = {makePlan().items[0], makePlan().items[1]};
-        fragment.items[0].persona = fragment.items[1].persona = "developer";
         fragment.items[0].files = {"src/a.js"};
         fragment.items[1].files = {"src/b.js"};
         fragment.items[1].deps = {};

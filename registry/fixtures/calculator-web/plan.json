@@ -1,5 +1,5 @@
 {
-  "schema": "plan-3",
+  "schema": "plan-4",
   "task": "calculator-web",
   "kit": "web/app@1",
   "project": "sci-calc",
@@ -17,7 +17,7 @@
   ],
   "items": [
     {
-      "id": "test-engine", "title": "Engine tests", "persona": "tester", "complexity": 2,
+      "id": "test-engine", "title": "Engine tests", "complexity": 2,
       "goal": "Write tests for the calculator expression engine before it exists",
       "files": ["tests/eval.test.mjs"], "deps": [],
       "card": {
@@ -34,7 +34,7 @@
       "gate": { "tests": ["tests/eval.test.mjs"], "minTests": 8 }
     },
     {
-      "id": "dev-engine", "title": "Expression engine", "persona": "developer", "complexity": 3,
+      "id": "dev-engine", "title": "Expression engine", "complexity": 3,
       "goal": "Implement the expression engine so the provided tests pass",
       "files": ["src/calc.js"], "deps": ["test-engine"],
       "card": {
@@ -47,7 +47,7 @@
       "gate": { "tests": ["tests/eval.test.mjs"], "minTests": 8 }
     },
     {
-      "id": "test-ui", "title": "Page tests", "persona": "tester", "complexity": 2,
+      "id": "test-ui", "title": "Page tests", "complexity": 2,
       "goal": "Write tests for the calculator page's behaviour using the harness fake DOM",
       "files": ["tests/ui.test.mjs"], "deps": [],
       "card": {
@@ -63,7 +63,7 @@
       "gate": { "tests": ["tests/ui.test.mjs"], "minTests": 6 }
     },
     {
-      "id": "dev-ui", "title": "Calculator page", "persona": "developer", "complexity": 2,
+      "id": "dev-ui", "title": "Calculator page", "complexity": 2,
       "goal": "Build the page, its script and its style so the provided tests pass and it works in a browser",
       "files": ["index.html", "src/ui.js", "style.css"], "deps": ["test-ui", "dev-engine"],
       "card": {

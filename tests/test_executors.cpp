@@ -229,11 +229,11 @@ static void runDataOnlyKit(const std::string& exe)
     sq.startDaemon(4, {"--frontier", "off"});
 
     const std::string examples = R"J("examples":["double(1) = 2","double(2) = 4","double(0) = 0"])J";
-    const std::string plan = R"J({"schema":"plan-3","task":"an ES module library that doubles","kit":"js/module@1","project":"double",
-"items":[{"id":"test-double","title":"tests","persona":"tester","goal":"test double","files":["tests/double.test.mjs"],"deps":[],"complexity":1,
+    const std::string plan = R"J({"schema":"plan-4","task":"an ES module library that doubles","kit":"js/module@1","project":"double",
+"items":[{"id":"test-double","title":"tests","goal":"test double","files":["tests/double.test.mjs"],"deps":[],"complexity":1,
   "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["fails on the stub"],"include":[],"notes":[],)J" + examples + R"J(},
   "gate":{"minTests":3,"tests":["tests/double.test.mjs"]}},
- {"id":"dev-double","title":"code","persona":"developer","goal":"write double","files":["src/double.js"],"deps":["test-double"],"complexity":1,
+ {"id":"dev-double","title":"code","goal":"write double","files":["src/double.js"],"deps":["test-double"],"complexity":1,
   "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["tests pass"],"include":["tests/double.test.mjs"],"notes":[],)J" + examples + R"J(},
   "gate":{"minTests":3,"tests":["tests/double.test.mjs"]}}],
 "scaffold":[{"path":"src/double.js","content":"export function double(n) { return NaN; }\n"}]})J";

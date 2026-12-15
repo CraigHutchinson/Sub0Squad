@@ -16,6 +16,7 @@
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/store.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0canvas/turn_control.hpp"
 
 #include <algorithm>
@@ -118,14 +119,14 @@ void useVisibleRangePrompt(std::string& system)
                    "Keep the numbered margin out of the body. Every edit is kept and checked: when the files do not compile or parse ");
 }
 
-std::string canvasSystemBlock(const std::string& persona, const std::string& brief, const std::string& stance)
+std::string canvasSystemBlock(Work work, const std::string& brief, const std::string& stance)
 {
     std::string s = kCanvasSyntax;
     if (stance != "closed") s += "(A CONCERN block, described below, may come before the transaction.)\n";
     if (!brief.empty()) s += brief + "\n";
-    if (persona == "tester") s += "Derive each assertion from the stated contract. Use documented invalid inputs when testing exceptions. "
+    if (work == Work::tests) s += "Derive each assertion from the stated contract. Use documented invalid inputs when testing exceptions. "
                                   "For behavior the contract leaves open, inspect the relevant implementation before choosing an expectation.\n";
-    return s + stanceText(stance, persona, WorkerShape::canvas);
+    return s + stanceText(stance, work, WorkerShape::canvas);
 }
 
 long long turnSeed(long long base, const std::string& label)
@@ -268,7 +269,7 @@ int runCanvasAttempt(const AttemptContext& a)
     fs::create_directories(out, ec);
     const std::set<std::string> allowed(a.item->files.begin(), a.item->files.end());
     const ItemChecks checks{a.dir, *a.plan, a.itemId};
-    std::string system = canvasSystemBlock(a.item->persona, checks.brief(), a.stance);
+    std::string system = canvasSystemBlock(workOf(*a.item), checks.brief(), a.stance);
     const char* const rangeMode = std::getenv("SUB0SQUAD_EDIT_ADDRESS");
     const bool visibleRanges = rangeMode != nullptr && std::string_view{rangeMode} == "visible-range";
     if (visibleRanges) useVisibleRangePrompt(system);
@@ -514,7 +515,7 @@ int runCanvasAttempt(const AttemptContext& a)
             const auto [failed, total] = gateTestCounts(lastGate);
             if (failed >= 0) markBest(failed, true);
             verdict += "\nThe tests were run on them as they stand and failed:\n" + layeredVerdict(lastGate, true, 1500, focus);
-            if (a.item->persona == "developer" && total >= 8 && failed >= total - total / 4)
+            if (writesCode(workOf(*a.item)) && total >= 8 && failed >= total - total / 4)
                 widen("the starting implementation fails at least three quarters of the owner tests", -1, verdict);
         }
     }
@@ -708,7 +709,7 @@ int runCanvasAttempt(const AttemptContext& a)
         decideNext = false;
         if (decide || !prefill.empty()) turnEngine.thinking = false;   // a prefill continues the answer: the template closes the reasoning before it
         if (headCompiles && !restructure && bestFailing == 1 && commits > 0 && partial.empty() &&
-            a.item->persona == "developer" && failingTests(lastGate) == 1) {
+            writesCode(workOf(*a.item)) && failingTests(lastGate) == 1) {
             convo.back().content += "\nWalk the failing input through the proposed code and check its result against the assertion. "
                                     "If calls can cycle, verify that each cycle consumes input or advances state toward a stopping condition. "
                                     "Preserve a nearby passing case.\n";
@@ -716,7 +717,7 @@ int runCanvasAttempt(const AttemptContext& a)
         if (planStep) {
             convo.front().content += "\nOn a plan turn, follow the plan-only instruction instead of the transaction format.";
             if (compareOptions) convo.back().content += "\n" + std::string{kThinkOptionsNote};
-            if (!restructure && bestFailing == 1 && a.item->persona == "developer")
+            if (!restructure && bestFailing == 1 && writesCode(workOf(*a.item)))
                 convo.back().content += "\nFollow the single failing input through the current code. Identify the first incorrect value or state "
                                         "and the affected callers. Check that the proposed repair preserves a nearby passing case.\n";
             convo.back().content += kPlanStepNote;
@@ -779,7 +780,7 @@ int runCanvasAttempt(const AttemptContext& a)
         const int call = calls++;
         if (!reply) {
             if (feed) feed->finish(docName, "control", callKey, 0);
-            recordActivityTouch(runStore.get(), "agent", a.itemId, a.item->persona, a.itemId, "", a.attempt, callKey,
+            recordActivityTouch(runStore.get(), "agent", a.itemId, std::string{workWord(workOf(*a.item))}, a.itemId, "", a.attempt, callKey,
                                 "shown", "refused", "", "", 0, 0, a.itemId, reply.error());
             recordVerdictInStore(runStore.get(), storeDir, a.itemId, "", a.attempt, call, "the engine call failed: " + reply.error());
             std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
@@ -788,7 +789,7 @@ int runCanvasAttempt(const AttemptContext& a)
         }
         if (feed) feed->finish(docName, "control", callKey, reply->promptTokens + reply->completionTokens);
         recordTurnInStore(runStore.get(), storeDir,
-                          {docName, a.itemId, "", "", a.item->persona, a.attempt, call, turnEngine, turnEngine.seed,
+                          {docName, a.itemId, "", "", std::string{workWord(workOf(*a.item))}, a.attempt, call, turnEngine, turnEngine.seed,
                            formatMessagesForStore(convo), *reply, reply->finishReason, ""});
         recordCall(attemptDir, call, a.engine.name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         totIn += static_cast<double>(reply->promptTokens);
@@ -1057,7 +1058,7 @@ int runCanvasAttempt(const AttemptContext& a)
         ++spent;
         if (!writeOut()) return 1;
         for (const auto& path : canvas.paths())
-            recordActivityTouch(runStore.get(), "agent", a.itemId, a.item->persona, a.itemId, "", a.attempt, callKey,
+            recordActivityTouch(runStore.get(), "agent", a.itemId, std::string{workWord(workOf(*a.item))}, a.itemId, "", a.attempt, callKey,
                                 "edit", "committed", path, "r" + std::to_string(canvas.revision(path)));
         haveFiles = true;
         std::string missing;

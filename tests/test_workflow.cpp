@@ -3,6 +3,7 @@
 #include "kit_run.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "workflow_sim.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0squad/runner.hpp"
 #include <sstream>
 #include <filesystem>
@@ -149,19 +150,19 @@ int main()
         Plan base;
         base.task = "t";
         base.kit = "web/app@1";
-        WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+        WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
         WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js", "src/f.js"}; a.deps = {"t"}; a.complexity = 3; a.gate = gate("tests/e.test.mjs");
         WorkItem z; z.id = "z"; z.title = "After"; z.goal = "g"; z.files = {"src/g.js"}; z.deps = {"a"}; z.gate = gate("tests/e.test.mjs");
         base.items = {t, a, z};
-        const auto part = [&](const char* id, const char* persona, const char* file, std::vector<std::string> deps) {
-            WorkItem w; w.id = id; w.title = id; w.goal = "g"; w.persona = persona; w.files = {file}; w.deps = std::move(deps); w.gate = gate("tests/f.test.mjs");
+        const auto part = [&](const char* id, const char* file, std::vector<std::string> deps) {
+            WorkItem w; w.id = id; w.title = id; w.goal = "g"; w.files = {file}; w.deps = std::move(deps); w.gate = gate("tests/f.test.mjs");
             return w;
         };
         Sim s = startSim(2, OffMachinePolicy::stub);
         s.feed("workflowPlanned", wfbody::planned("w-000001", base));
         s.fragment.task = "frag";
         s.fragment.kit = "web/app@1";
-        s.fragment.items = {part("tf", "tester", "tests/f.test.mjs", {}), part("x", "developer", "src/e.js", {"tf"}), part("y", "developer", "src/f.js", {"x"})};
+        s.fragment.items = {part("tf", "tests/f.test.mjs", {}), part("x", "src/e.js", {"tf"}), part("y", "src/f.js", {"x"})};
         // tester t accepted at once
         auto ids = s.run(s.step());
         s.finishJob(ids[0], JobState::succeeded);
@@ -181,7 +182,7 @@ int main()
         CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::amendPlan);
         s.run(acts);                                                             // the daemon merges the fragment
         const Plan& merged = *s.wfs.find("w-000001")->plan;
-        CHECK(merged.find("a") && merged.find("a")->persona == "integrator" && merged.find("a.tf") && merged.find("a.x") && merged.find("a.y"));
+        CHECK(merged.find("a") && workOf(*merged.find("a")) == Work::compose && merged.find("a.tf") && merged.find("a.x") && merged.find("a.y"));
         CHECK(merged.find("a.tf")->deps == std::vector<std::string>{"t"});       // roots inherit the parent's dependencies
         CHECK(merged.find("a.y")->deps == std::vector<std::string>{"a.x"});
         CHECK(merged.find("a")->deps == std::vector<std::string>{"a.y"});        // the coordinator waits for the leaves
@@ -193,7 +194,7 @@ int main()
         r.feed("workflowPlanned", wfbody::planned("w-000001", base));
         r.fragment.task = "frag";
         r.fragment.kit = "web/app@1";
-        r.fragment.items = {part("tf", "tester", "tests/f.test.mjs", {}), part("x", "developer", "src/e.js", {"tf"}), part("y", "developer", "src/h.js", {"x"})};  // does not cover src/f.js
+        r.fragment.items = {part("tf", "tests/f.test.mjs", {}), part("x", "src/e.js", {"tf"}), part("y", "src/h.js", {"x"})};  // does not cover src/f.js
         ids = r.run(r.step()); r.finishJob(ids[0], JobState::succeeded);
         ids = r.run(r.step()); r.finishJob(ids[0], JobState::succeeded);
         for (int i = 0; i < 2; ++i) { ids = r.run(r.step()); r.finishJob(ids[0], JobState::failed); }
@@ -294,10 +295,10 @@ int main()
         SCENARIO("v-ascent");
         Plan p; p.task = "v"; p.kit = "web/app@1";
         auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 1; return g; };
-        WorkItem t; t.id = "t"; t.persona = "tester"; t.files = {"tests/t.test.mjs"}; t.gate = gate("tests/t.test.mjs");
-        WorkItem d1; d1.id = "d1"; d1.persona = "developer"; d1.files = {"src/a.js"}; d1.deps = {"t"}; d1.gate = gate("tests/t.test.mjs");
-        WorkItem d2; d2.id = "d2"; d2.persona = "developer"; d2.files = {"src/b.js"}; d2.deps = {"t"}; d2.gate = gate("tests/t.test.mjs");
-        WorkItem co; co.id = "co"; co.persona = "integrator"; co.deps = {"d1", "d2"}; co.gate = gate("tests/t.test.mjs");
+        WorkItem t; t.id = "t"; t.files = {"tests/t.test.mjs"}; t.gate = gate("tests/t.test.mjs");
+        WorkItem d1; d1.id = "d1"; d1.files = {"src/a.js"}; d1.deps = {"t"}; d1.gate = gate("tests/t.test.mjs");
+        WorkItem d2; d2.id = "d2"; d2.files = {"src/b.js"}; d2.deps = {"t"}; d2.gate = gate("tests/t.test.mjs");
+        WorkItem co; co.id = "co"; co.deps = {"d1", "d2"}; co.gate = gate("tests/t.test.mjs");
         p.items = {t, d1, d2, co};
         CHECK(Plan::fromJson(p.toJson()).has_value());                                                   // an integrator with parts and tests is a valid item
         Plan bad = p; bad.items[3].deps.clear();
@@ -415,7 +416,7 @@ int main()
             SCENARIO("stuck-near-pass-thinks-first");
             Plan p;
             p.task = "t"; p.kit = "web/app@1";
-            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
             WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs");
             p.items = {t, a};
             Sim s = startSim(2, OffMachinePolicy::off);
@@ -449,7 +450,7 @@ int main()
                 SCENARIO(testsFailed ? "tests-failed-sends-tests-back" : "tests-never-ran-keeps-tests");
                 Plan p;
                 p.task = "t"; p.kit = "web/app@1";
-                WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+                WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
                 WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs");
                 p.items = {t, a};
                 Sim s = startSim(2, OffMachinePolicy::off);
@@ -468,7 +469,7 @@ int main()
             SCENARIO("repeated-failure-sends-tests-back");
             Plan p;
             p.task = "t"; p.kit = "web/app@1";
-            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
             WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs");
             p.items = {t, a};
             Sim s = startSim(2, OffMachinePolicy::off);
@@ -482,7 +483,7 @@ int main()
             SCENARIO("concern-disputes-tests");
             Plan p;
             p.task = "t"; p.kit = "web/app@1";
-            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
             WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs");
             p.items = {t, a};
             Process withRequests = standardProcess();
@@ -500,18 +501,18 @@ int main()
             SCENARIO("oversize-divides");
             Plan base;
             base.task = "t"; base.kit = "web/app@1";
-            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
             WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js", "src/f.js"}; a.deps = {"t"}; a.complexity = 3; a.gate = gate("tests/e.test.mjs");
             base.items = {t, a};
-            const auto part = [&](const char* id, const char* persona, const char* file, std::vector<std::string> deps) {
-                WorkItem w; w.id = id; w.title = id; w.goal = "g"; w.persona = persona; w.files = {file}; w.deps = std::move(deps); w.gate = gate("tests/f.test.mjs");
+            const auto part = [&](const char* id, const char* file, std::vector<std::string> deps) {
+                WorkItem w; w.id = id; w.title = id; w.goal = "g"; w.files = {file}; w.deps = std::move(deps); w.gate = gate("tests/f.test.mjs");
                 return w;
             };
             Sim s = startSim(2, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", base));
             s.fragment.task = "frag";
             s.fragment.kit = "web/app@1";
-            s.fragment.items = {part("tf", "tester", "tests/f.test.mjs", {}), part("x", "developer", "src/e.js", {"tf"}), part("y", "developer", "src/f.js", {"x"})};
+            s.fragment.items = {part("tf", "tests/f.test.mjs", {}), part("x", "src/e.js", {"tf"}), part("y", "src/f.js", {"x"})};
             drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.item == "a" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":4}"} : ok; });
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
             CHECK_EQ(count(s, "decompose"), 1);
@@ -591,9 +592,9 @@ int main()
         SCENARIO("integration-fails-for-good");
         Plan p; p.task = "v"; p.kit = "web/app@1";
         auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 1; return g; };
-        WorkItem t; t.id = "t"; t.persona = "tester"; t.files = {"tests/t.test.mjs"}; t.gate = gate("tests/t.test.mjs");
-        WorkItem d1; d1.id = "d1"; d1.persona = "developer"; d1.files = {"src/a.js"}; d1.deps = {"t"}; d1.gate = gate("tests/t.test.mjs");
-        WorkItem co; co.id = "co"; co.persona = "integrator"; co.deps = {"d1"}; co.gate = gate("tests/t.test.mjs");
+        WorkItem t; t.id = "t"; t.files = {"tests/t.test.mjs"}; t.gate = gate("tests/t.test.mjs");
+        WorkItem d1; d1.id = "d1"; d1.files = {"src/a.js"}; d1.deps = {"t"}; d1.gate = gate("tests/t.test.mjs");
+        WorkItem co; co.id = "co"; co.deps = {"d1"}; co.gate = gate("tests/t.test.mjs");
         p.items = {t, d1, co};
         Sim s = startSim();
         s.run(s.step());

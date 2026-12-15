@@ -292,8 +292,12 @@ constraints at the root:
 - **Work kind** (`workOf`) replaces `persona`; plan-4 allows `mixed` nodes. A `compose` node must have children or deps and gate tests (today's
   integrator rule). Today's rules "a tester writes only under `tests/`" and "a developer writes no test" become the derivation itself. Built:
   a test file is a file under `tests/` (the rule plan validation has always had; the kit's `testSuffix` names which tests a gate runs, and a
-  plan must be checkable without kits), so `workOf(item)` takes no suffix. Until step 9 a plan-4 item's `WorkItem::persona` is DERIVED when
-  the plan is read (`code` developer, `tests` tester, `compose` integrator, `mixed` developer) so the old engine still works, and never written.
+  plan must be checkable without kits), so `workOf(item)` takes no suffix. Built (step 4): `WorkItem::persona` is **gone** (the design kept it as a
+  field derived on reading until step 9; a field nothing may read is legacy the day it is written). Every reader asks `workOf(item)`; the old words come from
+  `workWord(work)` (`tests`: tester, `compose`: integrator, `code` and `mixed`: developer) for the few places that still print them (the decision context and its
+  record, briefings, run-store actors, prompts), `writesCode(work)` is the old "is a developer", and `engineRoleOf(work)` is the route key (5.4). A plan-3's stated
+  persona is read into a local and checked against the files when the plan is read (an unknown word, a tester writing code, a developer writing tests, an integrator
+  writing anything, a developer or tester with no files), and `toJson` of a plan-3 writes the word from the work, so a plan-3 keeps its bytes.
 - **Tree.** A dotted id's parent must be in the plan (a node's parent is its id up to the last dot), and an id has no empty part.
 - **Schema.** `Plan::schema` (3 or 4) is the format a plan was read as and `toJson` writes, so a plan-3 keeps its bytes until step 9
   deletes plan-3 and the field. The plan-4 fields are refused in a plan-3 ("write plan-4"), so a division cannot silently lose them.
@@ -322,7 +326,9 @@ join `agent`, `gate`, `decompose`, `rearchitect`, `answer` as names a root step 
 that `resolveEngine("reviewer")` allows; `fresh-context` is the author's engine in a separate job; `mechanical` is no job. A run with mock
 agents uses `mock-reviewer`, whose independence is what the loop script says (default `other-engine`), recorded with `"scripted": true`.
 Engine routes and ladder roles are keyed by role from step 4: `author`, `test-author` (a `tests` node), `reviewer`, `arbitrator`,
-`planner`, `architect`, `designer`; the persona keys `developer` and `tester` are refused naming their replacement.
+`planner`, `architect`, `designer`; the persona keys `developer`, `tester` and `integrator` are refused naming their replacement (`retiredRoleProblem`, run by
+`WorkflowSpec::fromJson` over `route` and the ladder's roles, and by `--engine-for ROLE=NAME`). A `compose` node is routed as `author` (it runs author jobs only for its
+division and its mends); `default` stays the ladder's fallback role.
 
 ### 5.5 Records a role writes
 
@@ -583,7 +589,7 @@ enum class Work { code, tests, mixed, compose };
 /// "" or the first node whose `narrow` or `budget` the process does not allow or does not narrow; `narrowKeyProblem(key, value)` is the form check
 /// (`Plan::validate` runs it, with no process). `revisedItem(before, changes)` is the one way a contract changes (D1): the whole item with the
 /// changes made and `rev + 1`, for `revisablePaths()` only (title, goal, complexity, card.*, constraints (added to), gate.*); `FieldChange` is a
-/// scripted or a parent's change. `personaOf(work)` is the word the old engine reads.
+/// scripted or a parent's change. `workWord(work)` is the word the old engine reads, `writesCode(work)` and `engineRoleOf(work)` its two questions of the work kind.
 [[nodiscard]] std::string planNarrowingProblem(const Plan& plan, const LoopProcess& process);
 
 struct ContractRevision { std::string node; int rev = 1; std::string reason, by; std::uint64_t seq = 0; };
@@ -903,6 +909,16 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `tests/data/**` plans that are not recorded model replies, `docs/requests/plans/*.plan.json`. Recorded planner replies stay plan-3.
    Tests: the full tier unchanged; a grep guard in `test_topic`: `persona` appears in `src/` only in `plan.cpp` (plan-3 reading),
    `planner.cpp` (prompt text until step 9) and `policy.cpp` (the decision JSON key until step 9). Done means: full tier green, no golden moved.
+   *Built (2026-12-15), with the corrections noted in 5.3 and 5.4. The guard lists five files, not three: `architect.cpp` (the decompose prompt teaches the model
+   plan-3) and `triage.cpp` (the `needs-plan.md` hand-off and the `triage-1` key `personas` are pinned by a golden) are prompt text of the same kind as the planner's,
+   and moving them into `planner.cpp` would only hide them; step 9 deletes all five uses. Readers that printed the word now print `workWord(work)` (same bytes, so no
+   golden moved); the status JSON of `workflow_status` and the run document's item data carry the key `work` (`tests`, `code`, `mixed`, `compose`) instead of
+   `persona`, and `scripts/campaign.py` and the portal state fixture read it so. `DecisionContext::persona` stays (filled by `setWork`, read through `developerItem`),
+   so `moves.cpp` names no persona. `stanceText`, `systemBlock`, `canvasSystemBlock` and `forkSystemBlock` take a `Work`, not a word. Hand-written plans are plan-4:
+   `registry/fixtures/*/plan.json`, `docs/requests/plans/*.plan.json`, `tests/data/ladder/l1-hello.pending.plan.json` and the inline plans of `test_executors` and
+   `test_kit_gate`; recorded planner replies stay plan-3 (`tests/data/ladder/l0-hello.plan.json`, which `test_ladder` feeds the planner as its reply, `games-pushback`,
+   `planner/local1`, `plans/planner-*`; the inline plans of `test_platforms` and `test_single_file` also stay plan-3 and are the plan-3 reading's coverage with
+   `test_plan`). Step 5 starts from `engineRoleOf`: `reviewer`, `arbitrator` are route keys already valid (`engineFor` takes any key).*
 5. **Roles as jobs: reviewer, arbitrator, contract revision, scripts.**
    Files: `sandbox.cpp` (`mock-reviewer`, `mock-arbitrator`; `mock-agent` reads the loop script's `authors` and `concerns`);
    `architect.cpp` (modes `revise`: writes `attempt-N/contract.json`, a revised `WorkItem`, or `{"decision": "declined", "answer"}`;

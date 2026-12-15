@@ -16,10 +16,10 @@
 namespace sub0squad {
 
 /// One layer item per work item with file anchors from the plan: key = item id, kind = status (`pending | running | accepted | failed`),
-/// title = `<id>: <title>`, detail = summary (attempts, tier, persona, deps). Pure over the record and jobs.
+/// title = `<id>: <title>`, detail = summary (attempts, tier, work, deps). Pure over the record and jobs.
 [[nodiscard]] std::vector<sub0canvas::LayerItem> orchestrationItems(const WorkflowRecord& wf, const JobStore& jobs);
 
-/// Enriched `ItemInput`s per work item carrying `sourceAnchors` and JSON `data` (`item`, `status`, `attempts`, `tier`, `persona`, `deps`,
+/// Enriched `ItemInput`s per work item carrying `sourceAnchors` and JSON `data` (`item`, `status`, `attempts`, `tier`, `work`, `deps`,
 /// `files`, `jobIds`, `lastJobId`, `lastJournalSeq`).
 [[nodiscard]] std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord& wf, const JobStore& jobs,
                                                                          std::uint64_t lastJournalSeq = 0);

@@ -5,6 +5,7 @@
 #include "json_util.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/stance.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0platform/file.hpp"
 
 #include <algorithm>
@@ -68,16 +69,16 @@ const char* const kFileSyntax =
     "<file content>\n=== END FILE token ===\n"
     "Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.\n";
 
-std::string systemBlock(const std::string& persona, const std::string& brief, const std::string& stance)
+std::string systemBlock(Work work, const std::string& brief, const std::string& stance)
 {
-    // Persona-neutral text first (the same for every item, so the server's prompt cache shares it), the stance and persona last (stance.hpp).
+    // Work-neutral text first (the same for every item, so the server's prompt cache shares it), the stance and the work kind last (stance.hpp).
     std::string s = stance != "closed"
                         ? "Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other "
                           "explanations, no markdown fences):\n"
                         : "Reply with the complete content of every file you are asked for, in exactly this format and nothing else (no explanations, no markdown fences):\n";
     s += kFileSyntax;
     if (!brief.empty()) s += brief + "\n";
-    return s + stanceText(stance, persona, WorkerShape::files);
+    return s + stanceText(stance, work, WorkerShape::files);
 }
 
 // Names of the tests a test file defines: test('name' ... / it("name" ...
@@ -123,7 +124,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
     // The contracts of the developer items this one is built on: the program must know how the library reports an error (the first full clean-slate run: the
     // engine returns NaN for invalid input, the app's card only said "return 1 on error", and no attempt of the app passed its error test).
     for (const auto& depId : item->deps)
-        if (const WorkItem* dep = plan.find(depId); dep && dep->persona == "developer" && !dep->card.contract.empty() && item->persona == "developer")
+        if (const WorkItem* dep = plan.find(depId); dep && writesCode(workOf(*dep)) && !dep->card.contract.empty() && writesCode(workOf(*item)))
             card << "\nYou build on '" << dep->id << "' (files " << (dep->files.empty() ? std::string{} : dep->files[0]) << "). What it promises, which you rely on:\n" << dep->card.contract << "\n";
     for (const auto& inc : item->card.include) {
         std::string content;

@@ -1,5 +1,6 @@
 // The stance of a worker's system block and the CONCERN channel (include/sub0squad/stance.hpp, docs/PROMPTS.md).
 #include "sub0squad/stance.hpp"
+#include "sub0squad/node.hpp"
 #include "json_util.hpp"
 #include "sub0platform/file.hpp"
 
@@ -31,19 +32,19 @@ namespace {
 
 /// Every flow is two-way, and every worker is told so openly (except under `closed`): whom it asks and how. The tester's line removes the choice between
 /// inventing a rule and failing (docs/sessions/unified-workflow.md 2.1).
-std::string pushBack(std::string_view stance, std::string_view persona)
+std::string pushBack(std::string_view stance, bool tester)
 {
     if (stance == "closed") return {};
     std::string s = "You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card "
                     "and the contract) before your work, or alone if you cannot go on; never invent what is missing.\n";
-    if (persona == "tester") s += "As the tester, you owe each fact of the contract a test or a CONCERN (missing: say what a test would need to see it).\n";
+    if (tester) s += "As the tester, you owe each fact of the contract a test or a CONCERN (missing: say what a test would need to see it).\n";
     return s + concernSyntax(stance);
 }
 
-std::string personaSentence(std::string_view stance, std::string_view persona)
+std::string roleSentence(std::string_view stance, bool tester)
 {
-    if (stance != "specialist") return persona == "tester" ? "Write tests for the contract; do not write the implementation.\n" : "Implement the contract so that the provided tests pass.\n";
-    if (persona == "tester")
+    if (stance != "specialist") return tester ? "Write tests for the contract; do not write the implementation.\n" : "Implement the contract so that the provided tests pass.\n";
+    if (tester)
         return "Your piece is the tests: state the contract exactly, including its errors and edge cases, and do not write the implementation. A test is right only if a correct "
                "implementation passes it, so work every expected value out from the contract and its worked examples.\n";
     return "Your piece is the implementation: make the contract true. The provided tests are how your work is checked; if a test contradicts the contract or its worked "
@@ -52,21 +53,22 @@ std::string personaSentence(std::string_view stance, std::string_view persona)
 
 }  // namespace
 
-std::string stanceText(std::string_view stance, std::string_view persona, WorkerShape shape)
+std::string stanceText(std::string_view stance, Work work, WorkerShape shape)
 {
-    const std::string who{persona};
+    const std::string who{workWord(work)};
+    const bool tester = work == Work::tests;
     if (stance != "specialist") {   // `closed` is exactly the wording of every run up to 2026-12-01; `baseline` adds only the way to push back
-        if (shape == WorkerShape::section) return "You are the " + who + " on a small software squad.\n" + pushBack(stance, persona);
+        if (shape == WorkerShape::section) return "You are the " + who + " on a small software squad.\n" + pushBack(stance, tester);
         return "You are the " + who + " on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, "
                "keep to your contract and the exact interfaces you are given so the other pieces fit, and " + std::string{shape == WorkerShape::canvas ? "change" : "write"} +
-               " only the files you are asked to write. " + (stance == "closed" ? std::string{} : "\n" + pushBack(stance, persona)) + personaSentence(stance, persona);
+               " only the files you are asked to write. " + (stance == "closed" ? std::string{} : "\n" + pushBack(stance, tester)) + roleSentence(stance, tester);
     }
     if (shape == WorkerShape::section)
         return "YOUR ASSIGNMENT. You are the " + who + " for ONE function of this file: a dedicated, specialised assignment that is yours alone. Other specialists write the "
                "other functions at the same time, and the harness checks the merged file. Within your function you are the expert: you decide how it is done.\n"
                "YOUR STANDING. The card, the contract and the tests are claims made by other specialists, not orders. If one is wrong, contradictory, or lacks what "
                "you need, say so in a CONCERN block before your edit block, and still write your function as the contract means it. Never bend correct code to fit "
-               "an expectation you believe is wrong.\n" + pushBack(stance, persona);
+               "an expectation you believe is wrong.\n" + pushBack(stance, tester);
     return "YOUR ASSIGNMENT. You are the " + who + " for one piece of this project: a dedicated, specialised assignment that is yours alone. Other specialists own the "
            "other pieces, a planner owns the plan, and the harness checks every result. Within your piece you are the expert: you decide how it is done, and you are "
            "trusted to do it as well as it can be done.\n"
@@ -78,7 +80,7 @@ std::string stanceText(std::string_view stance, std::string_view persona, Worker
            "- If part of the work belongs to another piece, or should be split off and delegated, propose it in a CONCERN (too-big or missing) and name the part. "
            "Do your own part regardless.\n"
            "- Keep to the exact interfaces you are given, so the other pieces fit, and " + std::string{shape == WorkerShape::canvas ? "change" : "write"} +
-           " only the files you are asked to write.\n" + pushBack(stance, persona) + personaSentence(stance, persona);
+           " only the files you are asked to write.\n" + pushBack(stance, tester) + roleSentence(stance, tester);
 }
 
 std::vector<Concern> takeConcerns(std::string& reply)

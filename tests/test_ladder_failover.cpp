@@ -86,7 +86,7 @@ int main()
             "ladder": {
                 "schema": "ladder-1",
                 "roles": {
-                    "developer": [
+                    "author": [
                         {"level": 0, "name": "local-pool", "requiresOffMachine": false, "candidates": ["eng-a", "eng-b"], "selection": "ordered", "maxTaskAttempts": 2},
                         {"level": 1, "name": "cloud-mid", "requiresOffMachine": true, "candidates": ["eng-cloud"], "selection": "ordered", "maxTaskAttempts": 1}
                     ]
@@ -108,19 +108,19 @@ int main()
             // 5. Horizontal failover across local pool via EngineHealthStore + resolveEngine.
             EngineHealthStore health;
             OffMachineAuthorization localOnly;
-            const auto first = parsed->resolveEngine("developer", &health, localOnly, 100.0);
+            const auto first = parsed->resolveEngine("author", &health, localOnly, 100.0);
             CHECK(first.has_value() && first->name == "eng-a");
 
             health.apply(JournalRecord{1, 100.0, "engine.fault", enginebody::fault("eng-a", FailureClass::quotaExhausted, "quota empty")});
-            const auto second = parsed->resolveEngine("developer", &health, localOnly, 101.0);
+            const auto second = parsed->resolveEngine("author", &health, localOnly, 101.0);
             CHECK(second.has_value() && second->name == "eng-b");
 
             health.apply(JournalRecord{2, 105.0, "engine.fault", enginebody::fault("eng-b", FailureClass::rateLimited, "429", 30.0)});
             // At t=115, eng-b is still in cooldown and eng-cloud is blocked by localOnly -> nullopt.
-            CHECK(!parsed->resolveEngine("developer", &health, localOnly, 115.0).has_value());
+            CHECK(!parsed->resolveEngine("author", &health, localOnly, 115.0).has_value());
 
             // At t=135, eng-b cooldown has expired and resolves again.
-            const auto recovered = parsed->resolveEngine("developer", &health, localOnly, 135.0);
+            const auto recovered = parsed->resolveEngine("author", &health, localOnly, 135.0);
             CHECK(recovered.has_value() && recovered->name == "eng-b");
 
             // 6. Off-machine safety gate: eng-cloud requires ownerApprovedRun + matching allowlists.
@@ -130,13 +130,13 @@ int main()
             ownerAuth.allowedDataClasses = {"synthetic"};
             ownerAuth.maxCalls = 2;
 
-            const auto cloud = parsed->resolveEngine("developer", &health, ownerAuth, 115.0);
+            const auto cloud = parsed->resolveEngine("author", &health, ownerAuth, 115.0);
             CHECK(cloud.has_value() && cloud->name == "eng-cloud");
 
             // Private dataClass blocks eng-cloud even under ownerApprovedRun.
             WorkflowSpec privSpec = *parsed;
             privSpec.dataClass = "private";
-            CHECK(!privSpec.resolveEngine("developer", &health, ownerAuth, 115.0).has_value());
+            CHECK(!privSpec.resolveEngine("author", &health, ownerAuth, 115.0).has_value());
         }
 
         // Unknown ladder candidate is rejected during WorkflowSpec validation.
@@ -147,7 +147,7 @@ int main()
             "ladder": {
                 "schema": "ladder-1",
                 "roles": {
-                    "developer": [
+                    "author": [
                         {"level": 0, "name": "local", "candidates": ["missing-engine"], "maxTaskAttempts": 1}
                     ]
                 }
@@ -155,6 +155,15 @@ int main()
         })";
         const auto bad = WorkflowSpec::fromJson(badCandidate);
         CHECK(!bad.has_value());
+
+        // The persona words are retired as ladder roles and route keys: the error names the key that replaces each.
+        const auto retiredLadder = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":["eng-a=http://127.0.0.1:8092/v1,model=m1"],
+            "ladder":{"schema":"ladder-1","roles":{"developer":[{"level":0,"name":"local","candidates":["eng-a"],"maxTaskAttempts":1}]}}})");
+        CHECK(!retiredLadder.has_value() && retiredLadder.error().find("'developer' is retired") != std::string::npos && retiredLadder.error().find("'author'") != std::string::npos);
+        const auto retiredRoute = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":["eng-a=http://127.0.0.1:8092/v1,model=m1"],"route":{"tester":"eng-a"}})");
+        CHECK(!retiredRoute.has_value() && retiredRoute.error().find("'tester' is retired") != std::string::npos && retiredRoute.error().find("'test-author'") != std::string::npos);
+        const auto routed = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":["eng-a=http://127.0.0.1:8092/v1,model=m1","eng-b=http://127.0.0.1:8093/v1,model=m2"],"route":{"test-author":"eng-b"}})");
+        CHECK(routed.has_value() && routed->engineFor("test-author") && routed->engineFor("test-author")->name == "eng-b" && routed->engineFor("author")->name == "eng-a");
     }
 
     // 7. Full advance() loop: eng-a quota_exhausted -> horizontal failover to eng-b -> eng-b rate_limited -> pause blocker.
@@ -176,7 +185,7 @@ int main()
                 "schema": "ladder-1",
                 "defaults": {"maxProviderHopsPerAttempt": 3, "maxTotalProviderFaultsPerWorkflow": 12, "allowDegradeOnExhaustion": true, "pauseWhenAllExhausted": true},
                 "roles": {
-                    "developer": [
+                    "author": [
                         {"level": 0, "name": "local-pool", "requiresOffMachine": false, "candidates": ["eng-a", "eng-b"], "selection": "ordered", "maxTaskAttempts": 2}
                     ]
                 }
@@ -192,7 +201,7 @@ int main()
         core.id = "core";
         core.title = "Core";
         core.goal = "Implement core";
-        core.persona = "developer";
+       
         core.files = {"src/core.js"};
         core.gate.tests = {"tests/eval.test.mjs"};
         plan.items = {core};
@@ -225,7 +234,7 @@ int main()
                 run.spec.dataClass = "synthetic";
                 run.spec.engines = {"remote=" + (sb / "fixture").string() + ",kind=cli-adapter",
                                     "local=http://127.0.0.1:9/v1"};
-                auto& rungs = run.spec.ladder->roles["developer"];
+                auto& rungs = run.spec.ladder->roles["author"];
                 rungs.front().requiresOffMachine = true;
                 rungs.front().candidates = {"remote"};
                 auto& local = rungs.emplace_back();

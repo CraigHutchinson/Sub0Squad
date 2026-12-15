@@ -62,7 +62,7 @@ int main()
             "pauseWhenAllExhausted": true
         },
         "roles": {
-            "developer": [
+            "author": [
                 {"level": 0, "name": "local-fast", "requiresOffMachine": false, "candidates": ["basalt"], "selection": "ordered", "maxTaskAttempts": 2},
                 {"level": 1, "name": "frontier-mid", "requiresOffMachine": true, "candidates": ["codex", "claude"], "selection": "round-robin", "maxTaskAttempts": 1, "enterOn": ["local_exhausted"]}
             ]
@@ -75,7 +75,7 @@ int main()
         CHECK_EQ(parsed->maxTotalProviderFaultsPerWorkflow, 10);
         CHECK(!parsed->allowDegradeOnExhaustion);
         CHECK(parsed->pauseWhenAllExhausted);
-        const auto* dev = parsed->rungsFor("developer");
+        const auto* dev = parsed->rungsFor("author");
         CHECK(dev != nullptr && dev->size() == 2);
         if (dev && dev->size() == 2) {
             CHECK((*dev)[1].requiresOffMachine);

@@ -8,6 +8,7 @@
 #include "sub0squad/kit_process.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/triage.hpp"
@@ -150,7 +151,7 @@ int main()
     sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const Platform platforms[] = {{"calculator-cpp", "cpp/app@1"}, {"calculator-py", "py/app@1"}};
 
-    // The abstraction: both fixtures' plans are valid and have the same items, personas, dependencies and thresholds, and the kits judge alike.
+    // The abstraction: both fixtures' plans are valid and have the same items, work kinds, dependencies and thresholds, and the kits judge alike.
     std::vector<Plan> plans;
     for (const auto& p : platforms) {
         const KitFixture* fixture = findFixture(p.task);
@@ -166,7 +167,7 @@ int main()
         CHECK_EQ(plans[0].items.size(), plans[1].items.size());
         for (std::size_t i = 0; i < plans[0].items.size(); ++i) {
             CHECK_EQ(plans[0].items[i].id, plans[1].items[i].id);
-            CHECK_EQ(plans[0].items[i].persona, plans[1].items[i].persona);
+            CHECK(workOf(plans[0].items[i]) == workOf(plans[1].items[i]));
             CHECK(plans[0].items[i].deps == plans[1].items[i].deps);
             CHECK_EQ(plans[0].items[i].gate.minTests, plans[1].items[i].gate.minTests);
         }

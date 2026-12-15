@@ -24,8 +24,15 @@ enum class Work { code, tests, mixed, compose };
 /// A node's work from its files. (The design wrote `workOf(item, testSuffix)`: the kit's suffix names which tests a gate runs, not who may write under
 /// `tests/`, and a plan must be checkable without kits, so the rule is the one plan validation has always had: a test file is a file under `tests/`.)
 [[nodiscard]] Work workOf(const WorkItem& item);
-/// The persona word today's engine reads for `work` (`compose` is an integrator, `mixed` a developer): what a plan-4 item holds in `WorkItem::persona`.
-[[nodiscard]] std::string personaOf(Work work);
+/// True for the work that writes implementation files: `code` and `mixed` (what the old words called a developer). A `tests` node writes only tests, a `compose` node
+/// nothing.
+[[nodiscard]] bool writesCode(Work work);
+/// The key a node's engine is routed and laddered by (`WorkflowSpec::route`, the roles of a `ladder-1`): `test-author` for a node that writes only tests, `author`
+/// otherwise (a `compose` node's author jobs are its division's and its mends').
+[[nodiscard]] std::string_view engineRoleOf(Work work);
+/// The word the old engine's decision records, briefings, run-store entries and prompts carry for `work` (`tests`: tester, `compose`: integrator, `code` and `mixed`:
+/// developer), so that goldens and recorded data do not move. Deleted in step 9 of the design, when those carry the work kind itself.
+[[nodiscard]] std::string_view workWord(Work work);
 
 /// The parent's id: the id up to the last `.`; "" for a top-level item and for the root.
 [[nodiscard]] std::string parentOf(std::string_view id);

@@ -158,7 +158,7 @@ void addTree(std::string& all, const fs::path& ws)
 /// What a run depends on: the kit, the rules, the runner, the network, the tests and every byte of the workspace, and of the baseline's when there is one.
 [[nodiscard]] std::string observationKey(const Loaded& l, const JudgeRules& rules, const fs::path& ws, const fs::path* baseline)
 {
-    std::string all = std::format("{}\n{}\n{}\n{}\n{}\n", l.kit.contentHash, rules.id(), l.runner->id(), networkAllowed(), l.item->persona);
+    std::string all = std::format("{}\n{}\n{}\n{}\n{}\n", l.kit.contentHash, rules.id(), l.runner->id(), networkAllowed(), toString(workOf(*l.item)));
     for (const auto& t : l.item->gate.tests) all += "test " + t + "\n";
     addTree(all, ws);
     if (baseline) {
@@ -187,7 +187,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
 {
     Verdict& v = out.verdict;
     const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
-    const bool developer = l && l->item->persona == "developer";
+    const bool developer = l && writesCode(workOf(*l->item));
 
     if (v.outcome == Outcome::pass && req.ratchet && seen.role != Role::tester && seen.run) {
         std::vector<std::string> passed;
@@ -354,7 +354,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     }
     l = std::move(*loaded);
     const WorkItem& item = *l->item;
-    const bool coordinator = item.persona == "integrator";   // writes nothing: its tests run over the merged outputs of its parts
+    const bool coordinator = workOf(item) == Work::compose;   // writes nothing: its tests run over the merged outputs of its parts
     rules = l->kit.judge;
     if (!req.testRule.empty()) rules.testerRule = req.testRule;
     seen = observationOf(item, req.attempt, attemptDir);
@@ -487,12 +487,13 @@ GateObservation observationOf(const WorkItem& item, int attempt, const std::file
     GateObservation seen;
     seen.item = item.id;
     seen.attempt = attempt;
-    seen.role = item.persona == "tester" ? Role::tester : item.persona == "integrator" ? Role::coordinator : Role::developer;
+    const Work work = workOf(item);
+    seen.role = work == Work::tests ? Role::tester : work == Work::compose ? Role::coordinator : Role::developer;
     seen.minTests = item.gate.minTests;
     seen.statementIds = statementIds(item);
     for (const auto& f : item.files)
         if (isTestPath(f)) seen.ownTests.push_back(f);
-    if (item.persona == "developer")
+    if (writesCode(work))
         if (const std::string sections = unacceptedSections(slurp(attemptDir / "fork.json")); !sections.empty()) seen.unacceptedSections = {sections};
     return seen;
 }
@@ -630,9 +631,9 @@ std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Pl
 void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& delivery, const std::filesystem::path& workflowDir)
 {
     std::string md = "# " + (plan.project.empty() ? std::string{"Project"} : plan.project) + "\n\nRequest: " + plan.task +
-                     "\n\n## What was built\n\n| item | persona | files |\n|---|---|---|\n";
+                     "\n\n## What was built\n\n| item | work | files |\n|---|---|---|\n";
     for (const auto& it : plan.items) {
-        md += "| " + it.id + " | " + it.persona + " | ";
+        md += "| " + it.id + " | " + std::string{toString(workOf(it))} + " | ";
         for (std::size_t i = 0; i < it.files.size(); ++i) md += (i ? ", " : "") + it.files[i];
         md += " |\n";
     }

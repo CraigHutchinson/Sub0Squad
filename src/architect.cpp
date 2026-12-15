@@ -14,6 +14,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
+#include "sub0squad/node.hpp"
 
 #include <algorithm>
 #include <set>
@@ -72,7 +73,7 @@ std::string failureHistory(const fs::path& dir, const std::string& item, int bef
 std::string cardText(const WorkItem& it)
 {
     std::ostringstream o;
-    o << "Item '" << it.id << "' (" << it.persona << "): " << it.goal << "\nFiles: ";
+    o << "Item '" << it.id << "' (" << workWord(workOf(it)) << "): " << it.goal << "\nFiles: ";
     for (std::size_t i = 0; i < it.files.size(); ++i) o << (i ? ", " : "") << it.files[i];
     o << "\nContext: " << it.card.context << "\nContract:\n" << it.card.contract << "\nAcceptance:\n";
     for (const auto& a : it.card.acceptance) o << "- " << a << "\n";

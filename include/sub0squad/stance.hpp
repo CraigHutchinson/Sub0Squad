@@ -19,6 +19,8 @@
 /// Concerns are taken out of a reply before the reply is parsed (so they never count as stray prose or break an edit) and recorded with the attempt.
 /// Concerns are read under every stance; every stance but `closed` tells the worker the block exists.
 
+#include "sub0squad/node.hpp"
+
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -33,8 +35,8 @@ namespace sub0squad {
 /// canvas executor), or one function of a shared file (fork sections).
 enum class WorkerShape { files, canvas, section };
 
-/// The stance paragraph of a worker's system block, persona last. For `closed` this is exactly the text used before stances existed.
-[[nodiscard]] std::string stanceText(std::string_view stance, std::string_view persona, WorkerShape shape);
+/// The stance paragraph of a worker's system block, the work kind last (the worker is told it is "the tester" or "the developer"). For `closed` this is exactly the text used before stances existed.
+[[nodiscard]] std::string stanceText(std::string_view stance, Work work, WorkerShape shape);
 
 /// The one-paragraph description of the CONCERN block (form, kinds, what happens to it). Part of every stance's text but `closed`'s.
 [[nodiscard]] std::string concernSyntax(std::string_view stance);

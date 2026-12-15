@@ -51,7 +51,7 @@ int main()
         const auto widePlan = [&] {
             Plan p;
             p.task = "t"; p.kit = "web/app@1";
-            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
             WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js", "src/f.js"}; a.deps = {"t"}; a.complexity = 3; a.gate = gate("tests/e.test.mjs");
             p.items = {t, a};
             return p;
@@ -149,7 +149,7 @@ int main()
             s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
             Plan p;
             p.task = "t"; p.kit = "web/app@1";
-            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.persona = "tester"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
             WorkItem d; d.id = "d"; d.title = "Work"; d.goal = "g"; d.files = {"src/e.js"}; d.gate = gate("tests/e.test.mjs");
             p.items = {t, d};
             s.feed("workflowPlanned", wfbody::planned("w-000001", p));
