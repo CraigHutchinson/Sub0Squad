@@ -341,8 +341,7 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
                         });
                     } catch (const simdjson::simdjson_error&) {}
                 }
-                std::optional<FailureClass> fc = parseFailureClass(kind);
-                if (!fc) fc = classifyLegacyFailureKind(kind);
+                const std::optional<FailureClass> fc = parseFailureClass(kind);
                 if (fc.has_value() && failureCategory(*fc) == FailureCategory::provider)
                     record("engine.fault", enginebody::fault(engineId, *fc, reason.empty() ? finalNote : reason, retryAfterSec));
             }

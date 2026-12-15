@@ -339,8 +339,7 @@ std::optional<FailureClass> attemptFailureClass(const std::filesystem::path& att
     } catch (const simdjson::simdjson_error&) {
         return std::nullopt;
     }
-    if (const auto fc = parseFailureClass(kind)) return fc;
-    return classifyLegacyFailureKind(kind);
+    return parseFailureClass(kind);
 }
 
 namespace {

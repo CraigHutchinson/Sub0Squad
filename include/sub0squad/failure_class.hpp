@@ -57,7 +57,4 @@ enum class FailureClass
 /// Parses a canonical snake_case failure class name, or returns nullopt if unknown.
 [[nodiscard]] std::optional<FailureClass> parseFailureClass(std::string_view text) noexcept;
 
-/// Maps legacy free-form attempt_failure kinds (engine, compile, tests, ...) into FailureClass.
-[[nodiscard]] std::optional<FailureClass> classifyLegacyFailureKind(std::string_view kind) noexcept;
-
 }  // namespace sub0squad

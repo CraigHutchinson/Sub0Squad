@@ -38,25 +38,6 @@ constexpr std::array<FailureClassMeta, 22> kFailureTable{{
     {FailureClass::gateLost, "gate_lost", FailureCategory::harness},
 }};
 
-struct LegacyFailureMapping
-{
-    std::string_view legacyKind;
-    FailureClass mapped;
-};
-
-constexpr std::array<LegacyFailureMapping, 10> kLegacyTable{{
-    {"engine", FailureClass::engineUnavailable},
-    {"oversize", FailureClass::oversize},
-    {"compile", FailureClass::compileError},
-    {"compile-outside-sections", FailureClass::compileError},
-    {"tests", FailureClass::testFailure},
-    {"gate", FailureClass::testFailure},
-    {"format", FailureClass::formatError},
-    {"budget", FailureClass::engineTimeout},
-    {"sections-missing", FailureClass::unacceptedSection},
-    {"skeleton", FailureClass::unacceptedSection},
-}};
-
 const FailureClassMeta& metaFor(FailureClass fc) noexcept
 {
     for (const auto& entry : kFailureTable) {
@@ -96,14 +77,6 @@ std::optional<FailureClass> parseFailureClass(std::string_view text) noexcept
 {
     for (const auto& entry : kFailureTable) {
         if (entry.name == text) return entry.value;
-    }
-    return std::nullopt;
-}
-
-std::optional<FailureClass> classifyLegacyFailureKind(std::string_view kind) noexcept
-{
-    for (const auto& entry : kLegacyTable) {
-        if (entry.legacyKind == kind) return entry.mapped;
     }
     return std::nullopt;
 }

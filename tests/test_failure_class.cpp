@@ -67,17 +67,8 @@ int main()
     CHECK(burnsTaskAttempt(FailureClass::intentMismatch));
     CHECK_EQ(toString(FailureClass::intentMismatch), std::string_view{"intent_mismatch"});
 
-    CHECK(classifyLegacyFailureKind("engine") == FailureClass::engineUnavailable);
-    CHECK(classifyLegacyFailureKind("oversize") == FailureClass::oversize);
-    CHECK(classifyLegacyFailureKind("compile") == FailureClass::compileError);
-    CHECK(classifyLegacyFailureKind("compile-outside-sections") == FailureClass::compileError);
-    CHECK(classifyLegacyFailureKind("tests") == FailureClass::testFailure);
-    CHECK(classifyLegacyFailureKind("gate") == FailureClass::testFailure);
-    CHECK(classifyLegacyFailureKind("format") == FailureClass::formatError);
-    CHECK(classifyLegacyFailureKind("budget") == FailureClass::engineTimeout);
-    CHECK(classifyLegacyFailureKind("sections-missing") == FailureClass::unacceptedSection);
-    CHECK(classifyLegacyFailureKind("skeleton") == FailureClass::unacceptedSection);
-    CHECK(!classifyLegacyFailureKind("unknown").has_value());
+    // The words attempt records used to carry, and the daemon's own `exit`, are not failure classes.
+    for (const char* word : {"engine", "compile", "tests", "gate", "format", "budget", "sections-missing", "skeleton", "exit"}) CHECK(!parseFailureClass(word).has_value());
 
     return finish();
 }
