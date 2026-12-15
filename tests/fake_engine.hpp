@@ -5,6 +5,7 @@
 // agent sent, and how many characters of a reply had been sent when the client closed the connection (an early abort).
 #include <simdjson.h>
 
+#include "prompt_census.hpp"
 #include "sub0platform/net.hpp"
 
 #include <atomic>
@@ -174,6 +175,7 @@ private:
             std::lock_guard<std::mutex> l(mu_);
             index = requests_.size();
             requests_.push_back(r);
+            for (const auto& m : r.messages) census::Collector::instance().note(m.first, m.second);
             aborted_.push_back(-1);
         }
         reply = script_(r, static_cast<int>(index));

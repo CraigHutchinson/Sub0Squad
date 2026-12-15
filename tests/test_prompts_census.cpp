@@ -1,0 +1,242 @@
+// The prompt census: every authored prompt text the daemon builds, rendered over a matrix of inputs and compared byte for byte with the file under
+// tests/data/prompts/census/ that the code produced before the prompts moved into registry/prompts (docs/architecture/prompt-sources.md section 6).
+// A difference is a defect in the code that changed, never a file to regenerate: SUB0SQUAD_WRITE_CENSUS=1 rewrites the files only to record a prompt
+// that was changed on purpose (a prompt experiment, docs/proving/experiments.md).
+#include "agent_impl.hpp"
+#include "check.hpp"
+#include "sub0squad/briefing.hpp"
+#include "sub0squad/fork.hpp"
+#include "sub0squad/kit.hpp"
+#include "sub0squad/node.hpp"
+#include "sub0squad/overseer.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/planner.hpp"
+#include "sub0squad/review.hpp"
+#include "sub0squad/stance.hpp"
+#include "sub0squad/triage.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace sub0squad;
+
+namespace fs = std::filesystem;
+
+namespace {
+
+const fs::path kDir = fs::path{SUB0SQUAD_TEST_DATA} / "prompts" / "census";
+std::set<std::string> gProduced;
+
+std::string slurp(const fs::path& p)
+{
+    std::ifstream in(p, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+/// Compares `text` with the census file `<id>--<name>.txt`.
+void census(const std::string& id, const std::string& name, const std::string& text)
+{
+    const std::string file = id + "--" + name + ".txt";
+    gProduced.insert(file);
+    const fs::path path = kDir / file;
+    const char* write = std::getenv("SUB0SQUAD_WRITE_CENSUS");
+    if (write && std::string_view{write} == "1") {
+        fs::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary) << text;
+    }
+    const bool same = fs::exists(path) && slurp(path) == text;
+    if (!same) std::fprintf(stderr, "census differs: %s\n", file.c_str());
+    CHECK(same);
+}
+
+/// The string literals of a C++ source as written between their quotes (a raw string without its delimiters); comments and character literals are skipped.
+std::vector<std::string> literalsOf(const std::string& text)
+{
+    std::vector<std::string> out;
+    std::size_t i = 0;
+    const std::size_t n = text.size();
+    while (i < n) {
+        const char c = text[i];
+        if (text.compare(i, 2, "//") == 0) { const auto j = text.find('\n', i); i = j == std::string::npos ? n : j; continue; }
+        if (text.compare(i, 2, "/*") == 0) { const auto j = text.find("*/", i); i = j == std::string::npos ? n : j + 2; continue; }
+        if (c == 'R' && text.compare(i, 2, "R\"") == 0 && (i == 0 || !(std::isalnum(static_cast<unsigned char>(text[i - 1])) || text[i - 1] == '_'))) {
+            const auto open = text.find('(', i);
+            const std::string close = ")" + text.substr(i + 2, open - i - 2) + "\"";
+            const auto end = text.find(close, open);
+            out.push_back(text.substr(open + 1, end - open - 1));
+            i = end + close.size();
+            continue;
+        }
+        if (c == '\'') { for (++i; text[i] != '\''; i += text[i] == '\\' ? 2 : 1) {} ++i; continue; }
+        if (c == '"') {
+            std::size_t j = i + 1;
+            while (text[j] != '"') j += text[j] == '\\' ? 2 : 1;
+            out.push_back(text.substr(i + 1, j - i - 1));
+            i = j + 1;
+            continue;
+        }
+        ++i;
+    }
+    return out;
+}
+
+/// P1: a sentence-shaped literal (over 60 characters, eight spaces or more) in a prompt-building unit is on the allowlist, or the prompt belongs under registry/prompts.
+void checkNoNewProse()
+{
+    std::set<std::string> allowed;
+    std::istringstream list(slurp(kDir.parent_path() / "p1-allowlist.txt"));
+    for (std::string line; std::getline(list, line);) allowed.insert(line);
+    for (const char* unit : {"stance", "agent_card", "canvas_agent", "llm_agent", "planner", "architect", "reviewer", "designer", "triage", "briefing", "overseer"})
+        for (const std::string& literal : literalsOf(slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "src" / (std::string{unit} + ".cpp")))) {
+            if (literal.size() <= 60 || std::count(literal.begin(), literal.end(), ' ') < 8) continue;
+            const std::string key = std::string{unit} + "|" + literal.substr(0, 48);
+            if (!allowed.contains(key)) std::fprintf(stderr, "prose in code (move it to registry/prompts or allowlist it): %s\n", key.c_str());
+            CHECK(allowed.contains(key));
+        }
+}
+
+}  // namespace
+
+int main()
+{
+    const char* const stances[] = {"closed", "baseline", "specialist"};
+    const Work works[] = {Work::code, Work::tests, Work::compose};
+    const struct { WorkerShape shape; const char* name; } shapes[] = {{WorkerShape::files, "files"}, {WorkerShape::canvas, "canvas"}, {WorkerShape::section, "section"}};
+
+    const std::vector<std::string> briefs{std::string{}, std::string{"THE KIT BRIEF.\nSecond line."}};
+    for (const char* stance : stances) {
+        census("stance.concern-syntax", stance, concernSyntax(stance));
+        for (const Work work : works)
+            for (const auto& shape : shapes)
+                census("stance.text", std::string{stance} + "-" + std::string{workWord(work)} + "-" + shape.name, stanceText(stance, work, shape.shape));
+        for (const Work work : {Work::code, Work::tests}) {
+            for (const std::string& brief : briefs) {
+                const std::string tag = std::string{stance} + "-" + std::string{workWord(work)} + (brief.empty() ? "-nobrief" : "-brief");
+                census("agent.system-block", tag, agent::systemBlock(work, brief, stance));
+                census("canvas.system-block", tag, agent::canvasSystemBlock(work, brief, stance));
+            }
+        }
+    }
+    census("stance.concern-acknowledgement", "one", concernAcknowledgement({{"wrong", "x"}}));
+    census("stance.concern-acknowledgement", "two", concernAcknowledgement({{"wrong", "x"}, {"", "y"}}));
+    census("agent.file-syntax", "constant", agent::fileSyntax());
+    census("agent.edit-syntax", "constant", agent::editSyntax());
+
+    // The planner: every stance and slot count, with and without the catalogue lookup.
+    for (const char* stance : {"baseline", "specialist"})
+        for (const int slots : {0, 1, 4})
+            for (const std::string_view discovery : {std::string_view{}, std::string_view{"a web page with an inline svg"}})
+                census("planner.system", std::string{stance} + "-slots" + std::to_string(slots) + (discovery.empty() ? "-listed" : "-discovery"),
+                       plannerSystemPrompt(slots, stance, builtinKits(), discovery));
+    for (const int slots : {0, 1, 3})
+        for (const std::string_view discovery : {std::string_view{}, std::string_view{"a web page with an inline svg"}})
+            census("planner.prose", "slots" + std::to_string(slots) + (discovery.empty() ? "-listed" : "-discovery"), prosePlannerPrompt(slots, builtinKits(), discovery));
+
+    // Kit frames over every built-in kit.
+    std::vector<const KitManifest*> every;
+    for (const KitManifest& kit : builtinKits().all()) {
+        every.push_back(&kit);
+        std::string id = kit.id.family + "-" + kit.id.kind + "-" + std::to_string(kit.id.version);
+        census("kit.describe", id, describeKit(kit));
+        census("kit.detail", id, kitDetail(kit));
+        census("kit.detail-json", id, kitDetail(kit, true));
+    }
+    census("kit.index", "all", kitIndex(every));
+    census("kit.index-json", "all", kitIndex(every, true));
+    census("kit.index-page", "all-1", kitIndexPage(every, 1));
+    census("kit.index-page", "all-2", kitIndexPage(every, 2));
+    census("kit.planning-index", "svg", kitPlanningIndex(builtinKits(), "an inline svg diagram"));
+    census("kit.planning-index", "plain", kitPlanningIndex(builtinKits(), "write a word counter"));
+
+    // Packets: the triage packet and the decider briefing.
+    for (const char* task : {"write a word counter", "a calculator web page"}) {
+        const TriageResult t = triage(task);
+        census("triage.needs-plan", task[0] == 'w' ? "word-counter" : "calculator", needsPlanPacket(task, t, "w-000001"));
+    }
+    {
+        BriefingInput in;
+        in.workflow = "w-000001"; in.request = "r-1"; in.kind = "decide"; in.title = "stuck node";
+        in.task = "write a word counter"; in.item = "dev-count"; in.work = "developer"; in.itemTitle = "Counter"; in.goal = "count words";
+        in.files = {"src/count.js", "src/util.js"};
+        in.contract = "count(text) returns the number of words";
+        in.acceptance = {"empty text is 0", "words are split on spaces"};
+        in.harnessFacts = "The gate runs node --test.";
+        in.gates = {"GATE FAIL: one", "GATE FAIL: two"};
+        in.agentNote = "the engine call failed";
+        in.lastConversation = "(the last turn)";
+        in.history = {"attempt 1 failed", "attempt 2 failed"};
+        in.triage = "owner"; in.analysis = "No mechanical cause."; in.options = {"retry", "stop"};
+        census("briefing.build", "full", buildBriefing(in));
+        BriefingInput bare;
+        bare.workflow = "w-2"; bare.request = "r-2"; bare.title = "t"; bare.task = "x"; bare.item = "i"; bare.work = "tester"; bare.itemTitle = "T"; bare.goal = "g";
+        bare.contract = "c"; bare.harnessFacts = "f"; bare.triage = "guidance"; bare.analysis = "a";
+        census("briefing.build", "bare", buildBriefing(bare));
+    }
+    {
+        Review review;
+        Finding a;
+        a.id = "f1"; a.text = "the loop ignores empty input"; a.anchor = "src/a.cpp:12"; a.trace = "a1"; a.question = Question::gap; a.value = 2; a.proposed = Disposition::now;
+        Finding b;
+        b.id = "f2"; b.text = "an error is not reported"; b.trace = "contract"; b.question = Question::wrong; b.value = 3; b.proposed = Disposition::now;
+        Finding c;
+        c.id = "f3"; c.text = "registered only"; c.proposed = Disposition::registered;
+        review.findings = {a, b, c};
+        census("briefing.findings-guidance", "two", findingsGuidance(review));
+        review.findings = {a};
+        census("briefing.findings-guidance", "one", findingsGuidance(review));
+        review.findings = {c};
+        census("briefing.findings-guidance", "none", findingsGuidance(review));
+    }
+    {
+        WorkItem item;
+        item.id = "dev-count";
+        item.files = {"src/count.js"};
+        item.card.contract = "count(text) -> n\nThe count of words.";
+        item.card.acceptance = {"empty text is 0", "words are split on spaces"};
+        census("review.scope-syntax", "item", scopeSyntax(item));
+    }
+    census("fork.page-primer-note", "one", pagePrimerNote({"index.html"}));
+    census("fork.page-primer-note", "two", pagePrimerNote({"index.html", "style.css"}));
+
+    // The overseer's guidance: one verdict per branch of its analysis.
+    {
+        struct Case { const char* name; OverseerInput in; };
+        const Case cases[] = {
+            {"environment", {{"GATE FAIL"}, "engine call failed: Connection refused"}},
+            {"loading", {{"GATE FAIL: 2 test(s) ran, at least 3 required\nThe runner reported\n  SyntaxError: Unexpected token"}, ""}},
+            {"loading-noreason", {{"GATE FAIL: Cannot find module"}, ""}},
+            {"stub", {{"GATE FAIL: 4 tests fail against the stub"}, ""}},
+            {"outside", {{"GATE FAIL: x.js is outside the item's editable files"}, ""}},
+            {"nothing", {{"GATE FAIL: the agent wrote nothing"}, ""}},
+            {"repeated", {{"FAIL 1 - a\nFAIL 2 - b", "FAIL 1 - a\nFAIL 2 - b"}, ""}},
+            {"unknown", {{"GATE FAIL: x"}, ""}},
+            {"nogates", {{}, ""}},
+        };
+        for (const auto& c : cases) {
+            const OverseerVerdict v = analyseEscalation(c.in);
+            census("overseer.verdict", c.name, "triage: " + v.triage + "\nanalysis: " + v.analysis + "\nguidance: " + v.guidance + "\n");
+        }
+    }
+
+    checkNoNewProse();
+
+    // No census file may be left behind by a case that no longer exists.
+    if (fs::exists(kDir)) for (const auto& entry : fs::directory_iterator(kDir)) {
+        const std::string name = entry.path().filename().string();
+        if (name.starts_with("requests--")) continue;
+        if (!gProduced.contains(name)) {
+            std::fprintf(stderr, "stale census file: %s\n", name.c_str());
+            CHECK(false);
+        }
+    }
+    return finish();
+}
