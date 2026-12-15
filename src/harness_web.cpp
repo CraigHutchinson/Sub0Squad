@@ -7,6 +7,7 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/plan_scaffold.hpp"
 
 #include <print>
 #include <chrono>
@@ -56,7 +57,6 @@ std::size_t webScaffoldBytes()
 }
 
 std::string webHarnessBrief() { return builtinKit(kKit).brief; }
-std::string webHarnessFacts() { return builtinKit(kKit).facts; }
 std::string webMockFile(const std::string& path, bool buggy) { return defaultFixture(kKit).file(path, buggy); }
 std::string webMockBugTarget(const std::string& item) { return defaultFixture(kKit).bugTarget(item); }
 std::string blueprintJson(const std::string& name) { return fixturePlan(kKit, name); }
@@ -106,62 +106,7 @@ const GateHooks& webHooks() { static const GateHooks hooks = {&webScaffold, &web
 std::string checkWebPlanScaffold(const std::string& planJson)
 {
     const auto plan = Plan::fromJson(planJson);
-    if (!plan) return {};   // the plan's own checks say what is wrong with it
-    std::string missing;
-    for (const auto& item : plan->items) {
-        if (item.persona != "developer") continue;
-        for (const auto& file : item.files) {
-            if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
-            if (std::none_of(plan->scaffold.begin(), plan->scaffold.end(), [&](const PlanFile& f) { return f.path == file; }))
-                missing += "the plan has no stub for '" + file + "' (item '" + item.id + "'): add a scaffold file block for it that exports every name the tests import, with bodies that do nothing and never throw\n";
-        }
-    }
-    const bool page = std::any_of(plan->items.begin(), plan->items.end(), [](const WorkItem& i) {
-        return i.persona == "developer" && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
-    if (!page)
-        missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
-                   "tester item; the tests read index.html as text) that depends on the modules it loads; when the request asks for a single file, one item writes "
-                   "all of index.html with its CSS and script embedded, and it loads no module\n";
-    // A developer item is written with sight of what it depends on only: one that wires modules without depending on their items writes them blind.
-    // The page depends on every module's item; any other item on those its card says it imports from.
-    const auto reaches = [&](const WorkItem& from, const std::string& id) {
-        std::vector<std::string> todo = from.deps;
-        for (std::size_t n = 0; n < todo.size(); ++n) {
-            if (todo[n] == id) return true;
-            for (const auto& i : plan->items) {
-                if (i.id != todo[n]) continue;
-                for (const auto& d : i.deps)
-                    if (std::find(todo.begin(), todo.end(), d) == todo.end()) todo.push_back(d);
-            }
-        }
-        return false;
-    };
-    for (const auto& item : plan->items) {
-        if (item.persona != "developer") continue;
-        const bool wiresAll = std::find(item.files.begin(), item.files.end(), "index.html") != item.files.end();
-        const std::string card = item.card.context + "\n" + item.card.contract;
-        for (const auto& other : plan->items) {
-            if (other.id == item.id || other.persona != "developer") continue;
-            for (const auto& file : other.files) {
-                if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
-                const bool named = card.find("from " + file) != std::string::npos || card.find("from '" + file) != std::string::npos || card.find("from './" + file) != std::string::npos;
-                if ((wiresAll || named) && !reaches(item, other.id))
-                    missing += "item '" + item.id + "' loads '" + file + "' but does not depend on item '" + other.id + "': add it to deps\n";
-            }
-        }
-    }
-    if (!missing.empty() || plan->scaffold.empty()) return missing;
-    const CheckDirectory scratch;
-    const fs::path ws = scratch.path() / "ws";
-    writeScaffold(*plan, webScaffold(), ws);
-    std::vector<std::string> stubs;
-    for (const auto& f : plan->scaffold)
-        if (f.path.ends_with(".js") || f.path.ends_with(".mjs")) stubs.push_back(f.path);
-    RunRequest req = requestFor(kKit, ws);
-    req.perCheck = std::chrono::seconds(15);
-    std::string broken;
-    for (const CheckFault& f : runnerOf(kKit).check(req, stubs, false)) broken += "the stub '" + f.file + "' does not parse:\n" + f.output.substr(0, 400) + "\n";
-    return broken;
+    return plan ? checkPlanScaffold(builtinKit(kKit), *plan) : std::string{};   // the plan's own checks say what is wrong with a plan that does not parse
 }
 
 int runHarnessGate(const std::vector<std::string>& args) { return runGateFlow(webHooks(), args); }

@@ -8,6 +8,7 @@
 #include "sub0squad/contract.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <cstddef>
@@ -19,9 +20,6 @@
 #include <vector>
 
 namespace sub0squad {
-
-/// Whether the workflow at `workflowDir` was submitted under the kit core: it holds a kit snapshot (nothing else writes one).
-[[nodiscard]] bool kitCoreWorkflow(const std::filesystem::path& workflowDir);
 
 /// The checks of one item of one workflow. The plan is copied: the object outlives the caller's.
 class ItemChecks

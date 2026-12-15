@@ -8,9 +8,9 @@
 #include "sub0squad/client.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/cli_backend.hpp"
-#include "sub0squad/harness.hpp"
+#include "sub0squad/kit.hpp"
+#include "sub0squad/runner.hpp"
 #include "sub0squad/host_guard.hpp"
-#include "sub0squad/kit_process.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
@@ -311,18 +311,19 @@ std::vector<DoctorCheck> doctorChecks(const std::vector<std::string>& args, cons
     else fix("memory", "only " + std::to_string(mem.availableMiB) + " MiB of memory available: jobs are shed below 1536 MiB; close something before starting a model");
     if (const auto disk = freeDiskMiB(paths.stateDir); disk >= 1024 || disk < 0) ok("disk", "disk space for the state directory"); else fix("disk", "less than 1 GiB free where the state lives (" + paths.stateDir.string() + ")");
 
-    // Each project harness needs its toolchain; at least one must be usable for any project to run.
-    struct Tools { const char* harness; std::vector<const char*> needs; };
-    const Tools tools[] = {{"cpp-cmake", {"cxx", "cmake", "ninja"}}, {"py-unittest", {"python3"}}, {"web-static", {"node"}}};
+    // Each kit needs its tools (its `needs` and its runner's); at least one kit must be usable for any project to run.
+    registerBuiltinRunners();
+    const auto kits = KitCatalogue::load(paths.stateDir / "kits");
+    if (!kits) fix("harness", "the kits cannot be loaded: " + kits.error());
     int usable = 0;
-    for (const auto& t : tools) {
-        if (!findHarness(t.harness)) continue;
-        std::string missing;
-        for (const char* need : t.needs) if (const auto tool = hostTool(need); !tool) missing += (missing.empty() ? "" : "; ") + tool.error().message;
-        if (missing.empty()) { ok("harness", std::string{"harness "} + t.harness + ": its tools are on PATH"); ++usable; }
-        else note("harness", std::string{"harness "} + t.harness + " cannot run: " + missing);
+    for (const KitManifest& kit : (kits ? *kits : builtinKits()).all()) {
+        const IRunner* runner = findRunner(kit.runner);
+        std::string missing = runner ? std::string{} : "no runner is called '" + kit.runner + "'";
+        if (runner) for (const Diagnostic& d : runner->probe(kit)) missing += (missing.empty() ? "" : "; ") + d.message;
+        if (missing.empty()) { ok("harness", "kit " + kit.id.str() + ": its tools are on this machine"); ++usable; }
+        else note("harness", "kit " + kit.id.str() + " cannot run: " + missing);
     }
-    if (usable == 0) fix("harness", "no project harness has its tools: install a C++ compiler with cmake and ninja, or python3, or node");
+    if (usable == 0) fix("harness", "no kit has its tools: install a C++ compiler with cmake and ninja, or python3, or node with Chrome or Chromium");
 
     const int port = portalPort(args);
     if (port == 0) ok("ports", "portal port 0: the system picks a free one when the portal starts");

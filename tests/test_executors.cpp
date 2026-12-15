@@ -14,6 +14,8 @@
 #include <sstream>
 #include <thread>
 
+#include "sub0squad/kit.hpp"
+
 using namespace e2e;
 namespace fs = std::filesystem;
 
@@ -212,6 +214,55 @@ static void runTwoWay(const std::string& exe)
     CHECK(status.find("\"answeredBy\":\"planner\"") != std::string::npos);
 }
 
+// A kit that is only data (a user kits directory: no project harness, no blueprint, no C++ of its own) runs through the daemon like any other: the
+// planner is offered it, the workers are gated by it, and the integration reports what a library delivers.
+static void runDataOnlyKit(const std::string& exe)
+{
+    Squad sq(exe, "exec-data-kit");
+    const fs::path kit = sq.home() / "state" / "kits" / "js" / "module@1";
+    const auto write = [](const fs::path& p, std::string_view text) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << text; };
+    write(kit / "kit.json", R"J({"schema":"kit-1","id":"js/module@1","description":"An ES module library tested in Node.","runner":"node-test","targets":["node"],"needs":["node"],
+"testSuffix":".test.mjs","sourceGlob":"src/**.js","brief":"Plain ES modules under src/, tested with node --test.","requestWords":["es module library"]})J");
+    const sub0squad::KitManifest& web = sub0squad::builtinKit("web/app@1");
+    for (const char* file : {"package.json", "tests/helpers/net-guard.mjs"}) write(kit / "files" / file, web.file(file)->content);
+    sq.startDaemon(4, {"--frontier", "off"});
+
+    const std::string examples = R"J("examples":["double(1) = 2","double(2) = 4","double(0) = 0"])J";
+    const std::string plan = R"J({"schema":"plan-3","task":"an ES module library that doubles","kit":"js/module@1","project":"double",
+"items":[{"id":"test-double","title":"tests","persona":"tester","goal":"test double","files":["tests/double.test.mjs"],"deps":[],"complexity":1,
+  "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["fails on the stub"],"include":[],"notes":[],)J" + examples + R"J(},
+  "gate":{"minTests":3,"tests":["tests/double.test.mjs"]}},
+ {"id":"dev-double","title":"code","persona":"developer","goal":"write double","files":["src/double.js"],"deps":["test-double"],"complexity":1,
+  "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["tests pass"],"include":["tests/double.test.mjs"],"notes":[],)J" + examples + R"J(},
+  "gate":{"minTests":3,"tests":["tests/double.test.mjs"]}}],
+"scaffold":[{"path":"src/double.js","content":"export function double(n) { return NaN; }\n"}]})J";
+    const std::string tests = "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { double } from '../src/double.js';\n"
+                              "test('one', () => assert.equal(double(1), 2));\ntest('two', () => assert.equal(double(2), 4));\ntest('zero', () => assert.equal(double(0), 0));\n";
+    fake::Engine engine([&](const fake::Request& rq, int) -> fake::Reply {
+        const std::string all = rq.all();
+        if (all.find("You are the PLANNER") != std::string::npos) return {plan};
+        if (all.find("write double") != std::string::npos) return {"=== FILE: src/double.js ===\nexport function double(n) { return n * 2; }\n=== END FILE ===\n"};
+        return {"=== FILE: tests/double.test.mjs ===\n" + tests + "=== END FILE ===\n"};
+    });
+    const Result sub = sq.cli({"do", "write an es module library that doubles", "--agent", "llm", "--engine", engine.profile(8192),
+                               "--max-tokens", "3000", "--size-budget", "0", "--defaults", "--kit-core"}, true);
+    CHECK_EQ(sub.exitCode, 0);
+    const std::string wf = "w-000001";
+    std::string status;
+    for (int i = 0; i < 900; ++i) {   // three minutes
+        status = sq.cli({"project", "status", wf, "--json"}).out;
+        const std::string state = field(status, "state");
+        if (state != "running" && !state.empty()) break;
+        sleepMs(200);
+    }
+    const fs::path dir = sq.home() / "state" / "workflows" / wf;
+    if (field(status, "state") != "succeeded") std::fprintf(stderr, "data-only kit ended %s: %s\n%s\n%s\n", field(status, "state").c_str(), field(status, "note").c_str(), sub.out.c_str(), slurp(dir / "planner.json").c_str());
+    CHECK_EQ(field(status, "state"), std::string("succeeded"));
+    CHECK(slurp(dir / "plan.json").find("\"kit\":\"js/module@1\"") != std::string::npos);
+    CHECK(slurp(dir / "report.md").find("3 tests passed over the merged project.") != std::string::npos);
+    CHECK(!fs::exists(dir / "project" / "index.html"));
+}
+
 int main(int, char** argv)
 {
     sub0squad::registerBuiltinHarnesses();   // the registry starts empty: this program is its own composition root
@@ -221,5 +272,6 @@ int main(int, char** argv)
     runWorkflow(exe, "canvas", "exec-canvas");
     sub0platform::unsetEnvironment("SUB0SQUAD_FOLDS");
     runWorkflow(exe, "fork", "exec-fork");
+    runDataOnlyKit(exe);
     return finish();
 }

@@ -4,6 +4,8 @@
 /// what kind of project this is, whether a known blueprint covers it, how it should be split and whether an architect is needed.
 /// Architect and project manager roles exist only when triage says so; an unknown task is DEFERRED as a file handoff, never sent anywhere.
 
+#include "sub0squad/kit.hpp"
+
 #include <string>
 #include <vector>
 
@@ -11,7 +13,7 @@ namespace sub0squad {
 
 struct TriageResult
 {
-    std::string projectType;             ///< "web-static", "cpp-header" or "unknown"
+    std::string projectType;             ///< "web-static", "cpp-cmake", "py-unittest", a kit id (a kit with no project harness) or "unknown"
     std::string blueprint;               ///< known task name, or empty
     bool platformAssumed = false;        ///< a blueprint was chosen although the request names no platform (the default one): what the planning questions ask about
     int complexity = 1;                  ///< 1..5
@@ -24,10 +26,13 @@ struct TriageResult
     [[nodiscard]] std::string toJson() const;
 };
 
-[[nodiscard]] TriageResult triage(const std::string& taskText);
+/// The words that name a kind of project are each kit's `requestWords`; a kit of `kits` with no project harness is chosen when the request uses more of
+/// its words than of any other kit's.
+[[nodiscard]] TriageResult triage(const std::string& taskText, const KitCatalogue& kits = builtinKits());
 /// True for task names the mock planner can plan itself (the blueprints).
 [[nodiscard]] bool isKnownTask(const std::string& task);
-/// The `needs-plan.md` handoff: everything an architect (a frontier model or a person) needs to answer with one plan-2 file.
-[[nodiscard]] std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, const std::string& workflowId);
+/// The `needs-plan.md` handoff: everything an architect (a frontier model or a person) needs to answer with one plan file. With `kits` (a kit core
+/// workflow's snapshot) it lists them and asks for a plan-3; without, for a plan-2.
+[[nodiscard]] std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, const std::string& workflowId, const KitCatalogue* kits = nullptr);
 
 }  // namespace sub0squad

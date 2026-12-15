@@ -6,6 +6,9 @@
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness_registry.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/plan_checks.hpp"
+#include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/triage.hpp"
 
 #include <format>
 #include <sstream>
@@ -104,7 +107,18 @@ void plans()
         return out;
     };
     refused(swapped("\"kit\":\"py/app@1\"", "\"harness\":\"py-unittest\",\"kit\":\"py/app@1\""), "not a \"harness\"");
-    refused(swapped("\"kit\":\"py/app@1\"", "\"kit\":\"py/tool@1\""), "cannot be planned for yet");
+    {   // A kit with no project harness parses (it needs none); without the kit core nothing can gate it, and under it the kit must be installed.
+        const auto tool = Plan::fromJson(swapped("\"kit\":\"py/app@1\"", "\"kit\":\"py/tool@1\""));
+        CHECK(tool.has_value());
+        if (tool) {
+            CHECK(tool->harness.empty());
+            const auto old = tool->requireHarness();
+            CHECK(!old.has_value() && has(old.error(), "has no project harness: submit with --kit-core"));
+            const auto ok = tool->validateKits(builtinKits());
+            CHECK(!ok.has_value() && has(ok.error(), "'py/tool@1' is not installed"));
+        }
+        CHECK(three.requireHarness().has_value());
+    }
     refused(swapped("\"kit\":\"py/app@1\"", "\"kit\":\"py\""), "the plan's kit");
     refused(swapped("\"schema\":\"plan-3\"", "\"schema\":\"plan-9\""), "unsupported plan schema");
     std::string old = two->toJson();
@@ -343,6 +357,56 @@ void engine()
     CHECK(s.wfs.find("w-000001")->state == WorkflowState::failed);
 }
 
+// A kit that is only data: a user kits directory, no project harness, no fixture and no C++. It is planned, checked, gated and integrated like any other.
+void dataOnly(const fs::path& base)
+{
+    const fs::path mine = base / "user-kits";
+    const KitManifest& web = builtinKit("web/app@1");
+    put(mine / "js" / "module@1" / "kit.json",
+        R"J({"schema":"kit-1","id":"js/module@1","description":"An ES module library tested in Node.","runner":"node-test","targets":["node"],"needs":["node"],
+"testSuffix":".test.mjs","sourceGlob":"src/**.js","brief":"Plain ES modules under src/, tested with node --test.","requestWords":["es module library"]})J");
+    for (const char* file : {"package.json", "tests/helpers/net-guard.mjs"}) put(mine / "js" / "module@1" / "files" / file, web.file(file)->content);
+    const auto kits = KitCatalogue::load(mine);
+    CHECK(kits.has_value());
+    if (!kits) { std::fprintf(stderr, "%s\n", kits.error().c_str()); return; }
+
+    const std::string json = R"J({"schema":"plan-3","task":"an ES module library that doubles","kit":"js/module@1","project":"double",
+"items":[{"id":"test-double","title":"tests","persona":"tester","goal":"test double","files":["tests/double.test.mjs"],"deps":[],"complexity":1,
+  "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["fails on the stub"],"include":[],"notes":[],"examples":["double(1) = 2","double(2) = 4","double(0) = 0"]},
+  "gate":{"minTests":3,"tests":["tests/double.test.mjs"]}},
+ {"id":"dev-double","title":"code","persona":"developer","goal":"write double","files":["src/double.js"],"deps":["test-double"],"complexity":1,
+  "card":{"context":"c","contract":"double(n) returns 2n","acceptance":["tests pass"],"include":["tests/double.test.mjs"],"notes":[],"examples":["double(1) = 2","double(2) = 4","double(0) = 0"]},
+  "gate":{"minTests":3,"tests":["tests/double.test.mjs"]}}],
+"scaffold":[{"path":"src/double.js","content":"export function double(n) { return NaN; }\n"}]})J";
+    auto plan = Plan::fromJson(json);
+    CHECK(plan.has_value());
+    if (!plan) { std::fprintf(stderr, "%s\n", plan.error().c_str()); return; }
+    CHECK(plan->harness.empty() && plan->items[0].gate.kind.empty() && plan->items[0].gate.mustFailOnStub);
+    CHECK(plan->validateKits(*kits).has_value());
+    const KitManifest* kit = kits->find("js/module@1");
+    CHECK(mendPlan(*plan, kit).empty());
+    CHECK(checkPlan(*plan, kit).empty());
+    CHECK(checkPlanScaffold(*kit, *plan).empty());
+    CHECK_EQ(triage("write an es module library", *kits).projectType, "js/module@1");
+
+    const fs::path dir = base / "data-only";
+    fs::create_directories(dir);
+    CHECK(snapshotKits(*kits, dir).has_value());
+    put(dir / "plan.json", plan->toJson());
+    put(dir / "items/test-double/attempt-1/out/tests/double.test.mjs",
+        "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { double } from '../src/double.js';\n"
+        "test('one', () => assert.equal(double(1), 2));\ntest('two', () => assert.equal(double(2), 4));\ntest('zero', () => assert.equal(double(0), 0));\n");
+    const GateOutcome tester = gate(dir, "test-double", 1);
+    CHECK_EQ(static_cast<int>(tester.verdict.outcome), static_cast<int>(Outcome::pass));
+    put(dir / "items/dev-double/attempt-1/out/src/double.js", "export function double(n) { return n * 2; }\n");
+    const GateOutcome developer = gate(dir, "dev-double", 1);
+    CHECK_EQ(static_cast<int>(developer.verdict.outcome), static_cast<int>(Outcome::pass));
+    if (developer.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n%s\n", tester.verdict.forWorker.c_str(), developer.verdict.forWorker.c_str());
+    CHECK_EQ(runIntegrate(dir, std::chrono::seconds(100)), 0);
+    CHECK(has(text(dir / "report.md"), "3 tests passed over the merged project."));
+    CHECK(!has(text(dir / "deliverables.json"), "web-page") && !fs::exists(dir / "project" / "index.html"));
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -354,6 +418,7 @@ int main(int argc, char** argv)
     engine();
     flow(base, fs::absolute(argv[1]));
     capture(base);
+    dataOnly(base);
     removeTree(base);
     return finish();
 }

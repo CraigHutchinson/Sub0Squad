@@ -3,7 +3,6 @@
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/kit_gate.hpp"
 
-#include <system_error>
 #include <utility>
 
 namespace sub0squad {
@@ -18,12 +17,6 @@ namespace {
 }
 
 }  // namespace
-
-bool kitCoreWorkflow(const std::filesystem::path& workflowDir)
-{
-    std::error_code ec;
-    return std::filesystem::is_directory(kitSnapshotDir(workflowDir), ec);
-}
 
 ItemChecks::ItemChecks(std::filesystem::path workflowDir, Plan plan, std::string itemId)
     : dir_(std::move(workflowDir)), plan_(std::move(plan)), item_(std::move(itemId)), kitCore_(kitCoreWorkflow(dir_))

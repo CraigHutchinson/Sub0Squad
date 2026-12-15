@@ -16,6 +16,8 @@ class KitCatalogue;
 [[nodiscard]] std::string_view kitForLegacyHarness(std::string_view harness);
 /// The project harness that builds `kit` for the parts of the engine that are still harness-based, "" when there is none.
 [[nodiscard]] std::string_view legacyHarnessForKit(std::string_view kit);
+/// Every plan-2 harness name, in the order they are listed.
+[[nodiscard]] std::vector<std::string_view> legacyHarnesses();
 
 /// The whole input of one small item (SQUAD_UX_AND_HARNESS.md section 3 (archived: docs/ARCHIVE.md)).
 struct WorkCard
@@ -106,6 +108,8 @@ struct Plan
     /// The checks that need the kits: every kit installed; an item's kit is the root or one the root lists in `children`; a file belongs to items of
     /// one kit; a gate's test files end in their kit's `testSuffix`; the plan's scaffold never replaces a kit instrument.
     [[nodiscard]] std::expected<void, std::string> validateKits(const KitCatalogue& kits) const;
+    /// Whether a workflow without the kit core can run this plan: its gates are a project harness's, and a kit that has none is refused.
+    [[nodiscard]] std::expected<void, std::string> requireHarness() const;
     /// All structural checks (ids, dependencies, cycles, disjoint files, personas, cards, gates). `fromJson` runs this after parsing.
     [[nodiscard]] std::expected<void, std::string> validate(int cardBudgetTokens = kCardBudgetTokens) const;
     /// Divide and conquer: replace item `parentId` by the items of `fragment` (a self-contained plan). Fragment ids are prefixed with

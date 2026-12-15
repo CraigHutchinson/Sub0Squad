@@ -410,6 +410,7 @@ private:
         d.passed = passedInSummary(t.output);
         if (t.exitCode != 0 || report.leafFailed() != 0 || !report.complete || report.leafCount() + d.passed == 0)
             return stop("tests", "the whole suite does not pass");
+        if (!hasPage(req)) return true;   // a library: its tests are the delivery check
 
         phase("serve");
         const ProcResult& s = script(req, scratch, d, "serve", kServeCheck, req.perCheck, true);
@@ -425,6 +426,9 @@ private:
         return true;
     }
 
+    /// Whether the kit's deliverable is a page: it starts every workspace with one.
+    [[nodiscard]] static bool hasPage(const RunRequest& req) { return req.kit->file("index.html") != nullptr; }
+
     /// The page, the report and the source tree (the web kit decides by rule what was delivered).
     static void describe(const RunRequest& req, Delivery& d)
     {
@@ -433,6 +437,13 @@ private:
         std::error_code ec;
         for (fs::recursive_directory_iterator it(req.ws.root, ec), end; !ec && it != end; it.increment(ec))
             if (it->is_regular_file(ec)) ++files;
+        if (!hasPage(req)) {
+            d.verification = std::to_string(d.passed) + " tests passed over the merged project.";
+            d.runIt = "```sh\ncd project\nnode --test tests/*.test.mjs\n```";
+            d.items = {{"report", "report", "Final report", "report.md", "file", {}},
+                       {"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", "project/", "tree", {}}};
+            return;
+        }
         d.verification = std::to_string(d.passed) + " tests passed over the merged project; the page and its modules were fetched from the static server.";
         d.runIt = servedOnly ? "This page reads local files from script, so it cannot open from disk as one file. Serve it:"
                              : "Open `project/standalone.html` in a browser (one file, no server), or serve the sources:";

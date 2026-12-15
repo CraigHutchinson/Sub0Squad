@@ -69,22 +69,6 @@ struct Cmd { int exitCode = -1; bool timedOut = false; std::string output; };
 /// Every file under `dir`, relative to it with generic separators, in the directory's own order.
 [[nodiscard]] std::vector<std::string> filesUnder(const std::filesystem::path& dir);
 
-/// A directory of its own for a check that belongs to no attempt (a plan's scaffold, a page): under the job's run directory, else the state
-/// directory, never the system's temporary one. It goes, with what was made on the way to it, when this object does.
-class CheckDirectory
-{
-public:
-    CheckDirectory();
-    ~CheckDirectory();
-    CheckDirectory(const CheckDirectory&) = delete;
-    CheckDirectory& operator=(const CheckDirectory&) = delete;
-    [[nodiscard]] const std::filesystem::path& path() const { return path_; }
-
-private:
-    std::filesystem::path path_;
-    std::vector<std::filesystem::path> parents_;  ///< made for it, deepest first
-};
-
 /// `deliverables.json` (`deliverables-1`).
 [[nodiscard]] std::string deliverablesJson(const std::string& summary, const std::vector<DeliverableEntry>& items);
 

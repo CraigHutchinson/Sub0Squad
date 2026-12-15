@@ -5,6 +5,7 @@
 /// workflow spec says `kitCore`; the project harnesses' own gates serve the rest until the two paths are one.
 
 #include "sub0squad/kit.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/runner.hpp"
@@ -68,16 +69,6 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
 /// startingFiles, then the accepted outputs of the dependency closure of `itemId`, written into `ws`.
 [[nodiscard]] std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId,
                                                               const std::filesystem::path& workflowDir, const Workspace& ws);
-
-/// `<workflow>/kits`: the snapshot taken at submit, the only kits a gate reads.
-[[nodiscard]] std::filesystem::path kitSnapshotDir(const std::filesystem::path& workflowDir);
-/// Write every kit of `kits` to the workflow's snapshot; returns `{id, contentHash}` of each.
-[[nodiscard]] std::expected<std::vector<std::pair<std::string, std::string>>, std::string> snapshotKits(const KitCatalogue& kits,
-                                                                                                        const std::filesystem::path& workflowDir);
-/// The kit an item is judged by (its own, else the plan's root kit), from the snapshot; `itemId` empty: the root kit.
-[[nodiscard]] std::expected<KitManifest, std::string> kitOfItem(const std::filesystem::path& workflowDir, const Plan& plan, const std::string& itemId);
-/// Plan::validateKits against the workflow's snapshot.
-[[nodiscard]] std::expected<void, std::string> validateAgainstSnapshot(const Plan& plan, const std::filesystem::path& workflowDir);
 
 /// `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]`: exit 0 on pass, 1 otherwise.
 int runKitGate(const std::vector<std::string>& args);

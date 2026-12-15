@@ -1,0 +1,39 @@
+# Plan needed for workflow w-000001
+
+You are asked to act as the **architect** (a frontier model or a person). Triage found no blueprint for this task, so the squad needs a plan.
+Answer with ONE file in `plan-2` JSON and supply it with `sub0squad project plan w-000001 --file plan.json`.
+
+## Task
+
+write a word counter
+
+## Triage
+
+```json
+{"schema":"triage-1","projectType":"unknown","blueprint":"","complexity":1,"split":true,"personas":["tester","developer"],"architect":"deferred","cardBudgetTokens":1500,"reasons":["no known project type in the task text","no blueprint: an architect must write the plan; DEFERRED as a file handoff (needs-plan.md), nothing is sent anywhere"]}
+```
+
+## What the squad can do
+
+- Personas: `tester` (writes only under tests/), `developer` (writes implementation files, never tests).
+- Project harness `web-static` (the only one today): Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. Already in the workspace (do not recreate): package.json (tests run with `node --test`), serve.mjs, a stub index.html, and two test helpers.
+1. tests/helpers/browser.mjs, the real browser, for anything a user sees, hears or does: `import { openPage } from './helpers/browser.mjs'`; `const page = await openPage()` loads index.html served from the workspace, `openPage({ html })` loads your own page (it may `import` from '/src/x.js'); always `await page.close()` in a `finally`. page.eval(fn, ...args) runs fn in the page and returns its result; page.waitFor(fn); page.box(sel) (real layout); page.click(sel or {x,y}, {button, count}); page.drag(from, to); page.move; page.wheel(at, dy); page.press('Enter' or 'Control+s'); page.hold(key, ms); page.type(text); page.pixels(sel) -> {width,height,data RGBA} of what is really drawn; await page.isBlank(sel) (true when it is all one colour); await page.moves(sel) (true when it changes over time); page.fps(ms); page.audible(ms) (true when sound is produced); page.screenshot(); page.reload(); page.errors (exceptions and console.error: assert it is empty); page.send(method, params) and page.on(event, fn) for any Chrome DevTools Protocol call. A test waits for a fact (page.waitFor), never for a fixed time. Every page method returns a promise: await it. Write one `test()` per behaviour, at least three in a file. Opening a page costs about a second, so open it once with `before` and close it with `after` from node:test: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+2. tests/helpers/dom-stub.mjs, a fast fake DOM for pure logic that needs no screen: `const { document, add, window, frame } = createDom()` (no layout, no rendering; a 2d canvas records its `calls`).
+The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation. A plan gives, as a scaffold file block, a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw.
+- Gates are declarative: `{ "kind": "node-test", "tests": [...], "minTests": N, "mustFailOnStub": bool }`. A plan never contains commands.
+- Workers are SMALL local models: keep every item tiny (one to three files), test-first (a tester item with no dependencies, then the developer item that depends on it and `include`s the test file).
+
+## plan-2 syntax
+
+```json
+{ "schema": "plan-2", "task": "...", "harness": "web-static", "project": "name", "reasons": ["why this split"],
+  "items": [ { "id": "short-id", "title": "...", "persona": "tester|developer", "goal": "one sentence", "files": ["relative/paths"], "deps": ["ids"], "complexity": 1,
+    "card": { "context": "1-2 sentences", "contract": "the interface, exact", "acceptance": ["observable checks"], "include": ["files from dependencies to inline"], "notes": [] },
+    "gate": { "kind": "node-test", "tests": ["tests/x.test.mjs"], "minTests": 6, "mustFailOnStub": true } } ] }
+```
+
+## Rules the daemon enforces
+
+- Item ids are `[a-z0-9_-]` and say role and area: `test-NAME` (tester), `dev-NAME` (developer), `int-NAME` (integrator); dependencies exist and are acyclic; editable files are disjoint, relative, no `..`.
+- Each work card must be at most about 1500 tokens (length/4): that is the context a small model receives. Be exact and brief.
+- The tester gate requires most tests to FAIL against the harness stubs, so tests must really exercise the contract.

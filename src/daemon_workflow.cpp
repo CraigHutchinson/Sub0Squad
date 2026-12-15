@@ -31,8 +31,10 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             std::stringstream ss;
             ss << in.rdbuf();
             auto plan = Plan::fromJson(ss.str());
-            if (plan && wf->spec.kitCore)
-                if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok) plan = std::unexpected(ok.error());
+            if (plan) {
+                const auto ok = wf->spec.kitCore ? validateAgainstSnapshot(*plan, wf->spec.sandboxDir) : plan->requireHarness();
+                if (!ok) plan = std::unexpected(ok.error());
+            }
             if (plan) {
                 record("workflowPlanned", wfbody::planned(wfId, *plan));
                 logf("workflow %s: plan accepted, %zu item(s)", wfId.c_str(), plan->items.size());
@@ -327,9 +329,13 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     const Stage* planStage = spec->process.stage("plan");
     const bool plannedByModel = planStage && planStage->job.tool == "llm-planner";
     if (!plannedByModel && !isKnownTask(spec->task) && spec->process.producesPlan()) {  // the process plans, and no blueprint exists: the architect role is deferred as a file handoff
-        TriageResult t = triage(spec->taskText.empty() ? spec->task : spec->taskText);
+        // Under the kit core the request is sorted, and the handoff written, over the kits of the workflow's snapshot.
+        std::optional<KitCatalogue> snapshot;
+        if (spec->kitCore)
+            if (auto read = KitCatalogue::readSnapshot(kitSnapshotDir(spec->sandboxDir))) snapshot = std::move(*read);
+        TriageResult t = triage(spec->taskText.empty() ? spec->task : spec->taskText, snapshot ? *snapshot : builtinKits());
         const std::filesystem::path packet = std::filesystem::path{spec->sandboxDir} / "needs-plan.md";
-        (void)sub0platform::writeFile(packet, needsPlanPacket(spec->taskText.empty() ? spec->task : spec->taskText, t, id));
+        (void)sub0platform::writeFile(packet, needsPlanPacket(spec->taskText.empty() ? spec->task : spec->taskText, t, id, snapshot ? &*snapshot : nullptr));
         record("workflowAwaitingPlan", wfbody::awaitingPlan(id, packet.string()));
         logf("workflow %s awaits a plan: %s", id.c_str(), packet.c_str());
     }
@@ -346,8 +352,8 @@ std::string Daemon::Impl::doWorkflowPlan(const std::string& id, const std::strin
     if (wf->state != WorkflowState::awaitingPlan) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not awaiting a plan");
     auto plan = Plan::fromJson(planJson);
     if (!plan) return errorReply("plan rejected: " + plan.error());
-    if (wf->spec.kitCore)
-        if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok) return errorReply("plan rejected: " + ok.error());
+    if (const auto ok = wf->spec.kitCore ? validateAgainstSnapshot(*plan, wf->spec.sandboxDir) : plan->requireHarness(); !ok)
+        return errorReply("plan rejected: " + ok.error());
     (void)sub0platform::writeFile(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", plan->toJson());
     record("workflowPlanned", wfbody::planned(id, *plan));
     logf("workflow %s: plan supplied, %zu item(s)", id.c_str(), plan->items.size());

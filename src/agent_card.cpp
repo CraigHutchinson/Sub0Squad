@@ -3,7 +3,6 @@
 #include "agent_impl.hpp"
 
 #include "json_util.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/stance.hpp"

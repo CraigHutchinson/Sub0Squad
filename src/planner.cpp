@@ -6,6 +6,8 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/harness.hpp"
+#include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_lint.hpp"
@@ -151,13 +153,14 @@ static std::string layoutJson(const std::string& s)
     return out;
 }
 
-std::string prosePlannerPrompt(int slots)
+std::string prosePlannerPrompt(int slots, const KitCatalogue* kits)
 {
-    std::string harnesses;
-    for (const auto& name : harnessNames()) harnesses += "- " + name + "\n";
+    std::string projects;
+    if (kits) for (const KitManifest& kit : kits->all()) projects += "- " + kit.id.str() + ": " + kit.description + "\n";
+    else for (const auto name : legacyHarnesses()) projects += "- " + std::string{name} + "\n";
     std::string s;
     s += "You are the PLANNING LEAD of a small software squad. Think about WHAT to build and how to split it, and write the plan in plain prose. Do NOT write JSON, code or file contents: a formatter turns your prose into the exact plan form afterwards, and a different worker writes each file.\n\n";
-    s += "Project kinds the squad can build (name the one that fits, or the one the request names):\n" + harnesses + "\n";
+    s += "Project kinds the squad can build (name the one that fits, or the one the request names):\n" + projects + "\n";
     s += "Write these parts, with these headings, in as much detail as the work needs (leave out only repetition and filler):\n";
     s += "Plan the full scope and ambition of the request on reusable foundations (modules another project could lift out); never settle for something smaller or plainer than asked.\n";
     s += "PROJECT: a short name and the kind.\n";
@@ -172,14 +175,10 @@ std::string prosePlannerPrompt(int slots)
     return s;
 }
 
-std::string plannerSystemPrompt(int slots, const std::string& stance)
+std::string plannerSystemPrompt(int slots, const std::string& stance, const KitCatalogue* kits)
 {
-    std::string harnesses;
-    for (const auto& name : harnessNames()) {
-        const Harness* h = findHarness(name);
-        if (!h) continue;
-        harnesses += "- \"" + name + "\" (gate kind \"" + h->gateKind + "\", test files end in \"" + h->testSuffix + "\"): " + (h->ownScaffoldBrief ? h->ownScaffoldBrief() : h->brief ? h->brief() : std::string{}) + "\n";
-    }
+    const char* const noun = kits ? "kit" : "harness";
+    const std::string form = kits ? "plan-3" : "plan-2";
     std::string s;
     if (stance == "specialist")
         s += "You are the PLANNER of this project: a dedicated, specialised assignment. You turn a request into a plan the squad can build and verify. Every item you write "
@@ -188,24 +187,45 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
              "line of why in the context), its exact interface, and the worked facts it is checked against. ";
     else
         s += "You are the PLANNER of a small software squad. You turn a request into a plan the squad can build and verify. The workers are small local models: each sees ONLY its own work card, so every card must be exact and complete. ";
-    s += "Reply with ONE JSON object in `plan-2` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).\n\n";
-    s += "PROJECT HARNESSES (set \"harness\" to the one that fits the request; if the request names a platform, use it):\n" + harnesses + "\n";
-    s += "THE FORM (angle brackets are placeholders):\n";
-    s += "{\"schema\":\"plan-2\",\"task\":\"<the request>\",\"harness\":\"<harness name>\",\"project\":\"<short-name>\",\"reasons\":[\"<why this split>\"],\n";
-    s += " \"limitations\":[{\"need\":\"<part of the request>\",\"missing\":\"<what the harness lacks>\",\"proposal\":\"<what would handle it>\",\"blocking\":true}],\n";
-    s += " \"items\":[{\"id\":\"test-<area>\",\"title\":\"..\",\"persona\":\"tester\",\"goal\":\"one sentence\",\"files\":[\"tests/<area><test suffix>\"],\"deps\":[],\"complexity\":2,\n";
-    s += "   \"card\":{\"context\":\"1-2 sentences\",\"contract\":\"the exact interface and behaviour\",\"acceptance\":[\"observable checks\"],\"include\":[],\"notes\":[],\"examples\":[\"<input> = <exact result>\"]},\n";
-    s += "   \"gate\":{\"kind\":\"<gate kind>\",\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5,\"mustFailOnStub\":true}},\n";
-    s += "  {\"id\":\"dev-<area>\",\"title\":\"..\",\"persona\":\"developer\",\"goal\":\"one sentence\",\"files\":[\"src/<file>.cpp\"],\"deps\":[\"test-<area>\"],\"complexity\":3,\n";
-    s += "   \"card\":{\"context\":\"..\",\"contract\":\"..\",\"acceptance\":[\"every test in the tester's file passes\"],\"include\":[\"tests/<area><test suffix>\"],\"notes\":[],\"examples\":[\"<the same facts>\"]},\n";
-    s += "   \"gate\":{\"kind\":\"<gate kind>\",\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5,\"mustFailOnStub\":false}}]}\n";
-    s += "AFTER the JSON object, write each scaffold file as a plain file block (NOT inside the JSON):\n=== FILE: include/<name>/<name>.hpp ===\n<the project's interface: declarations only>\n=== END FILE ===\n=== FILE: src/<file>.cpp ===\n<a STUB: defines every declared function, returns a neutral value, never throws>\n=== END FILE ===\n\n";
+    s += "Reply with ONE JSON object in `" + form + "` form, then the scaffold file blocks described below, and nothing else (no markdown fences, no commentary).\n\n";
+    if (kits) {
+        s += "KITS (set \"kit\" to the id of the one that fits the request; if the request names a platform, use it):\n";
+        for (const KitManifest& kit : kits->all()) s += describeKit(kit);
+        s += "\n";
+        s += "THE FORM (angle brackets are placeholders):\n";
+        s += "{\"schema\":\"plan-3\",\"task\":\"<the request>\",\"kit\":\"<kit id>\",\"project\":\"<short-name>\",\"reasons\":[\"<why this split>\"],\n";
+        s += " \"limitations\":[{\"need\":\"<part of the request>\",\"missing\":\"<what the kit lacks>\",\"proposal\":\"<what would handle it>\",\"blocking\":true,\"kit\":\"<kit id>\",\"wants\":\"<a kit that would have it, or empty>\"}],\n";
+        s += " \"items\":[{\"id\":\"test-<area>\",\"title\":\"..\",\"persona\":\"tester\",\"goal\":\"one sentence\",\"files\":[\"tests/<area><test suffix>\"],\"deps\":[],\"complexity\":2,\n";
+        s += "   \"card\":{\"context\":\"1-2 sentences\",\"contract\":\"the exact interface and behaviour\",\"acceptance\":[\"observable checks\"],\"include\":[],\"notes\":[],\"examples\":[\"<input> = <exact result>\"]},\n";
+        s += "   \"gate\":{\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5}},\n";
+        s += "  {\"id\":\"dev-<area>\",\"title\":\"..\",\"persona\":\"developer\",\"goal\":\"one sentence\",\"files\":[\"src/<file>\"],\"deps\":[\"test-<area>\"],\"complexity\":3,\n";
+        s += "   \"card\":{\"context\":\"..\",\"contract\":\"..\",\"acceptance\":[\"every test in the tester's file passes\"],\"include\":[\"tests/<area><test suffix>\"],\"notes\":[],\"examples\":[\"<the same facts>\"]},\n";
+        s += "   \"gate\":{\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5}}]}\n";
+        s += "AFTER the JSON object, write each scaffold file the kit's plan must supply as a plain file block (NOT inside the JSON):\n=== FILE: <path> ===\n<the project's interface (declarations only), or a STUB: it defines every name the tests use, returns a neutral value, never throws>\n=== END FILE ===\n\n";
+    } else {
+        s += "PROJECT HARNESSES (set \"harness\" to the one that fits the request; if the request names a platform, use it):\n";
+        for (const auto name : legacyHarnesses()) {
+            const KitManifest& kit = builtinKit(kitForLegacyHarness(name));
+            s += "- \"" + std::string{name} + "\" (gate kind \"" + kit.runner + "\", test files end in \"" + kit.testSuffix + "\"): " + (kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief) + "\n";
+        }
+        s += "\n";
+        s += "THE FORM (angle brackets are placeholders):\n";
+        s += "{\"schema\":\"plan-2\",\"task\":\"<the request>\",\"harness\":\"<harness name>\",\"project\":\"<short-name>\",\"reasons\":[\"<why this split>\"],\n";
+        s += " \"limitations\":[{\"need\":\"<part of the request>\",\"missing\":\"<what the harness lacks>\",\"proposal\":\"<what would handle it>\",\"blocking\":true}],\n";
+        s += " \"items\":[{\"id\":\"test-<area>\",\"title\":\"..\",\"persona\":\"tester\",\"goal\":\"one sentence\",\"files\":[\"tests/<area><test suffix>\"],\"deps\":[],\"complexity\":2,\n";
+        s += "   \"card\":{\"context\":\"1-2 sentences\",\"contract\":\"the exact interface and behaviour\",\"acceptance\":[\"observable checks\"],\"include\":[],\"notes\":[],\"examples\":[\"<input> = <exact result>\"]},\n";
+        s += "   \"gate\":{\"kind\":\"<gate kind>\",\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5,\"mustFailOnStub\":true}},\n";
+        s += "  {\"id\":\"dev-<area>\",\"title\":\"..\",\"persona\":\"developer\",\"goal\":\"one sentence\",\"files\":[\"src/<file>.cpp\"],\"deps\":[\"test-<area>\"],\"complexity\":3,\n";
+        s += "   \"card\":{\"context\":\"..\",\"contract\":\"..\",\"acceptance\":[\"every test in the tester's file passes\"],\"include\":[\"tests/<area><test suffix>\"],\"notes\":[],\"examples\":[\"<the same facts>\"]},\n";
+        s += "   \"gate\":{\"kind\":\"<gate kind>\",\"tests\":[\"tests/<area><test suffix>\"],\"minTests\":5,\"mustFailOnStub\":false}}]}\n";
+        s += "AFTER the JSON object, write each scaffold file as a plain file block (NOT inside the JSON):\n=== FILE: include/<name>/<name>.hpp ===\n<the project's interface: declarations only>\n=== END FILE ===\n=== FILE: src/<file>.cpp ===\n<a STUB: defines every declared function, returns a neutral value, never throws>\n=== END FILE ===\n\n";
+    }
     if (slots > 0) {
         s += "THE ENGINE: it runs " + std::to_string(slots) + " requests at once, one per slot, and the goal is to keep every slot busy. Items take different, unknown amounts of time, so some finish early: a slot that frees must find a ready item waiting. ";
         if (slots == 1) s += "With one slot the items run one after another, so do not split work only to create parallelism, and never pad with invented parts. Each item must fit the context window.\n\n";
         else s += "Plan for MORE independent work than slots (about " + std::to_string(slots) + " items that can start at once when the work really is independent), never fewer; but never pad with invented parts. Each item must fit one slot's context window.\n\n";
     }
-    s += "HARNESS LIMITS. Before splitting, check every part of the request against the chosen harness: can a worker build it, and can a test or check show it works? "
+    s += std::string{"HARNESS LIMITS. Before splitting, check every part of the request against the chosen "} + noun + ": can a worker build it, and can a test or check show it works? "
          "For each part where the answer is no, add an entry to \"limitations\" (leave the list empty when there is none). blocking is true when the part cannot be "
          "delivered as asked, or nothing would show whether it was; false when it is built but only partly checked. Never declare what the project type says is available and testable, and how good something looks or feels is not a blocking limit. NEVER drop, shrink, simplify or fake a requested "
          "part to make it fit, and never answer in prose: declare it, and still plan the rest of the request as asked. A blocking entry holds the run for the owner.\n\n";
@@ -217,14 +237,17 @@ std::string plannerSystemPrompt(int slots, const std::string& stance)
          "and it must be good enough to be lifted into a later project and refined there.\n\n";
     s += "RULES\n";
     s += "- Test-first. A tester item (persona \"tester\", no deps) writes the tests from the contract; a developer item depends on it, lists its test file in card.include and gate.tests, and is graded by tests it did not write. Testers write only under tests/; developers never write tests; no two items edit the same file.\n";
-    s += "- The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.\n";
+    // The C++ kit's words are the rule of a plan-2 too, so they are written once. Under the kit core each kit says what its own plan must supply.
+    s += kits ? std::string{"- The interface comes first. Supply what the kit's entry above says its plan must supply, as scaffold FILE blocks; never write a file the kit itself supplies (tests/helpers/ and its build files).\n"}
+              : "- " + builtinKit("cpp/app@1").planBrief + "\n";
     s += "- Worked examples. card.examples (at least 3 on every tester and developer item; the same facts on both) are lines of the form `input = exact result`, worked out CAREFULLY by you: they are facts both the tests and the code are checked against, so a wrong example breaks the project. Prefer examples that exercise precedence, edge cases and errors, not only the easy case.\n";
     s += "- Be exact in the contract: names, parameter types, result types, how an error is reported, the order of arguments of anything a test calls. Anything the contract leaves open will be guessed differently by the tester and the developer.\n";
     s += "- Divide the work: as many items as it really divides into, each with one purpose, so that each is owned by one expert and its card says everything that expert needs. There is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Make ONE tester item and ONE developer item per independent deliverable (a module or library; a command-line program or a page that uses it): a word counter is a library item pair and a command-line app item pair. NEVER make items of a file's internal parts (a lexer, a parser, a \"misc\" item): the developer divides its own file into sections, and two items may not edit the same file.\n";
     s += "- A developer item that imports or loads another developer item's file (a page, a shell, a command-line program) lists that item in deps, so it is written with the module in front of it.\n";
-    s += "- Detail over brevity: say everything a worker needs to do its item without guessing, and leave out only repetition and filler. Each worked example is one line. A reply that is cut off is refused. Test files are named tests/NAME followed by the test suffix of the harness.\n";
+    s += "- Detail over brevity: say everything a worker needs to do its item without guessing, and leave out only repetition and filler. Each worked example is one line. A reply that is cut off is refused. Test files are named tests/NAME followed by the test suffix of the " + std::string{noun} + ".\n";
     s += "- Item ids are lowercase letters, digits, - and _, and say the role and area: test-NAME for a tester, dev-NAME for a developer. A work card is at most about " + std::to_string(Plan::kCardBudgetTokens) + " tokens; a longer one is refused, so divide its item rather than leave detail out.\n";
-    s += "- Every gate is declarative (a gate kind and test files); a plan never contains commands. A tester's gate has mustFailOnStub true and minTests of 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass); a developer's has mustFailOnStub false.\n";
+    s += kits ? "- Every gate is declarative (test files and minTests); a plan never contains commands. A tester's minTests is 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass).\n"
+              : "- Every gate is declarative (a gate kind and test files); a plan never contains commands. A tester's gate has mustFailOnStub true and minTests of 3 up to the number of worked examples (a small model writes about one test per example, and a gate that asks for more can never pass); a developer's has mustFailOnStub false.\n";
     return s;
 }
 
@@ -270,16 +293,33 @@ int runLlmPlanner(const std::vector<std::string>& args)
     if (dir.empty() || request.empty()) { std::fprintf(stderr, "llm-planner: --workflow-dir and --request are required\n"); return 64; }
     const std::string stance = arg(args, "stance", "baseline");   // stance.hpp: an arm of docs/EXPERIMENTS.md E1 for the planner
     if (!isKnownStance(stance)) { std::fprintf(stderr, "llm-planner: --stance must be baseline or specialist\n"); return 64; }
+    // Under the kit core the planner offers, and the plan is held to, the kits of the workflow's snapshot; else the project harnesses (kits: empty).
+    std::optional<KitCatalogue> snapshot;
+    if (kitCoreWorkflow(dir)) {
+        auto read = KitCatalogue::readSnapshot(kitSnapshotDir(dir));
+        if (!read) { std::fprintf(stderr, "llm-planner: %s\n", read.error().c_str()); return 1; }
+        snapshot = std::move(*read);
+    }
+    const KitCatalogue* const kits = snapshot ? &*snapshot : nullptr;
+    const auto rootKit = [&](const Plan& plan) { return kits ? kits->find(plan.rootKit()) : nullptr; };   // nullptr: the checks take the built-in kit
+    // Whether the path the workflow runs on can gate the plan at all.
+    const auto runnable = [&](const Plan& plan) { return kits ? plan.validateKits(*kits) : plan.requireHarness(); };
+    const auto scaffoldProblems = [&](const Plan& plan) -> std::string {
+        if (kits) { const KitManifest* kit = rootKit(plan); return kit ? checkPlanScaffold(*kit, plan) : std::string{}; }
+        const Harness* h = findHarness(plan.harness);
+        return h && h->checkPlanScaffold ? h->checkPlanScaffold(plan.toJson()) : std::string{};
+    };
     // A plan the owner supplied (`do --plan-file`): not re-planned. It still goes through the mends and the plan's checks, so a plan from any source is held to the same bar.
     if (fs::exists(dir / "plan.supplied")) {
         auto supplied = Plan::fromJson(slurp(dir / "plan.json"));
         if (!supplied) { std::fprintf(stderr, "llm-planner: the supplied plan is refused: %s\n", supplied.error().c_str()); return 1; }
-        const std::vector<std::string> suppliedMends = mendPlan(*supplied);
+        const std::vector<std::string> suppliedMends = mendPlan(*supplied, rootKit(*supplied));
         for (const auto& m : suppliedMends) std::fprintf(stderr, "llm-planner: supplied plan mended: %s\n", m.c_str());
-        for (const auto& problem : checkPlan(*supplied)) std::fprintf(stderr, "llm-planner: supplied plan: %s\n", problem.c_str());
-        if (auto ok = supplied->validate(); !ok) { std::fprintf(stderr, "llm-planner: the supplied plan is refused: %s\n", ok.error().c_str()); return 1; }
-        if (const Harness* h = findHarness(supplied->harness); h && h->checkPlanScaffold)
-            if (const std::string bad = h->checkPlanScaffold(supplied->toJson()); !bad.empty()) { std::fprintf(stderr, "llm-planner: the supplied plan is refused: %s\n", bad.c_str()); return 1; }
+        for (const auto& problem : checkPlan(*supplied, rootKit(*supplied))) std::fprintf(stderr, "llm-planner: supplied plan: %s\n", problem.c_str());
+        auto ok = supplied->validate();
+        if (ok) ok = runnable(*supplied);
+        if (!ok) { std::fprintf(stderr, "llm-planner: the supplied plan is refused: %s\n", ok.error().c_str()); return 1; }
+        if (const std::string bad = scaffoldProblems(*supplied); !bad.empty()) { std::fprintf(stderr, "llm-planner: the supplied plan is refused: %s\n", bad.c_str()); return 1; }
         if (!writeFile(dir / "plan.json", supplied->toJson())) return 1;
         {   // the record the portal reads: no turns, and what was mended on the way in
             json::Writer w;
@@ -321,7 +361,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const auto capacity = engineSlots(*engine);
         const int configured = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
         const int available = capacity ? std::min(configured, capacity->total) : configured;
-        const std::vector<ChatMessage> proseMessages = {{"system", prosePlannerPrompt(std::max(1, available))}, {"user", user + "\nWrite the plan in prose."}};
+        const std::vector<ChatMessage> proseMessages = {{"system", prosePlannerPrompt(std::max(1, available), kits)}, {"user", user + "\nWrite the plan in prose."}};
         const int proseBudget = budgetFor(0, proseMessages);
         std::unique_ptr<LiveFeedWriter> proseFeed;
         if (runStore) proseFeed = std::make_unique<LiveFeedWriter>(storeDir, "call/planner/a1/prose/t0", "planner prose", "control/call/planner/a1/prose/t0", proseBudget);
@@ -357,7 +397,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     // slot there is none.
     const double bar = slots < 2 ? 0.0 : std::min(minSpeedup, 0.75 * slots);
     barMet = bar <= 0;
-    std::vector<ChatMessage> messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", user}};
+    std::vector<ChatMessage> messages = {{"system", plannerSystemPrompt(slots, stance, kits)}, {"user", user}};
     long promptTokens = 0, completionTokens = 0;
     std::string lintText;
     std::vector<std::vector<std::string>> problemsByTurn;
@@ -431,7 +471,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             for (const auto& p : lastProblems) fix += "- " + p + "\n";
             fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.\n\n" + documentView(lastProblems) + "\n" + agent::kEditSyntax + "\n";
             if (!readAnswers.empty()) fix += "\nThe lines you asked to read:\n" + readAnswers;
-            messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", fix}};
+            messages = {{"system", plannerSystemPrompt(slots, stance, kits)}, {"user", fix}};
         }
         const int turnBudget = budgetFor(turn, messages);
         const int callId = ++callSeq;
@@ -497,7 +537,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             withoutBlocks = json;
         } else if (!haveDocument || problems.empty()) {   // a first reply, or a whole new plan: the old document is replaced
             if (reply->finishReason == "length") problems.push_back("the reply was cut off at the token limit: reply with the complete JSON object again, keeping every item, rule and example, with nothing said twice and no commentary");
-            else if (json.empty()) problems.push_back("the reply holds no JSON object: reply with ONE plan-2 JSON object and nothing else");
+            else if (json.empty()) problems.push_back(std::string{"the reply holds no JSON object: reply with ONE "} + (kits ? "plan-3" : "plan-2") + " JSON object and nothing else");
         }
         if (problems.empty()) {
             auto plan = Plan::fromJson(json);
@@ -511,20 +551,25 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     ? ". Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, persona, goal, files, deps, complexity, card, gate) goes inside the 'items' list" : ""));
             else {
                 if (plan->task.empty()) plan->task = request;
+                // Under the kit core the plan written is a plan-3: a reply in the older form names the same kit by its harness.
+                if (kits && plan->schema == 2) { plan->schema = 3; plan->kit = plan->rootKit(); }
                 if (edited) plan->scaffold.clear();   // the document's files are the scaffold
                 for (const auto& b : blocks) {   // a block replaces a scaffold file of the same path in the JSON, or adds one
                     auto same = std::find_if(plan->scaffold.begin(), plan->scaffold.end(), [&](const PlanFile& f) { return f.path == b.path; });
                     if (same != plan->scaffold.end()) same->content = b.content; else plan->scaffold.push_back(b);
                 }
-                for (const auto& m : mendPlan(*plan)) { std::fprintf(stderr, "llm-planner: turn %d: mended: %s\n", turn, m.c_str()); mendsMade.push_back({turn, m}); }
-                if (auto ok = plan->validate(); !ok) problems.push_back("the plan is refused: " + ok.error());
+                for (const auto& m : mendPlan(*plan, rootKit(*plan))) { std::fprintf(stderr, "llm-planner: turn %d: mended: %s\n", turn, m.c_str()); mendsMade.push_back({turn, m}); }
+                {
+                    auto ok = plan->validate();
+                    if (ok) ok = runnable(*plan);
+                    if (!ok) problems.push_back("the plan is refused: " + ok.error());
+                }
                 // given tests are the owner's (Plan::given): a planner that wrote them would be grading its own plan
                 if (!plan->given.empty()) problems.push_back("the plan is refused: 'given' is for the owner's acceptance tests; the squad's tests come from tester items (leave 'given' out)");
-                if (problems.empty()) problems = checkPlan(*plan);
+                if (problems.empty()) problems = checkPlan(*plan, rootKit(*plan));
                 if (problems.empty() && design) problems = checkPlanCoversDesign(*plan, *design);
                 if (problems.empty())
-                    if (const Harness* h = findHarness(plan->harness); h && h->checkPlanScaffold)
-                        if (const std::string bad = h->checkPlanScaffold(plan->toJson()); !bad.empty()) problems.push_back(bad);
+                    if (const std::string bad = scaffoldProblems(*plan); !bad.empty()) problems.push_back(bad);
                 PlanLint barLint;
                 if (problems.empty()) {
                     barLint = lintPlan(*plan, 5.0, slots);
@@ -553,7 +598,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     events::progress(maxTurns, maxTurns, "planned");
                     record(true, turn);
                     std::printf("%s", lintText.c_str());
-                    std::printf("planned %zu item(s) for '%s' on harness %s in %d turn(s)\n", plan->items.size(), request.c_str(), plan->harness.c_str(), turn);
+                    std::printf("planned %zu item(s) for '%s' on %s %s in %d turn(s)\n", plan->items.size(), request.c_str(), kits ? "kit" : "harness",
+                                (kits ? plan->kit : plan->harness).c_str(), turn);
                     return 0;
                 }
                 Plan bare = *plan;   // the mended plan is the document to repair: its JSON laid out, its scaffold as files
@@ -568,7 +614,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (!haveDocument) {   // nothing to edit (no JSON at all, or cut off): the request is asked again with the reasons
             std::string again = user + "\n\nAn earlier reply was refused for these reasons; write the COMPLETE plan again, fixing them:\n";
             for (const auto& p : problems) again += "- " + p + "\n";
-            messages = {{"system", plannerSystemPrompt(slots, stance)}, {"user", again}};
+            messages = {{"system", plannerSystemPrompt(slots, stance, kits)}, {"user", again}};
         }
         if (!onlyReads && !asked.empty()) answerReads(doc);   // reads sent beside edits: answered from the document as it now is
         // The document is kept on disk, every turn: the planner can be resumed from it, and a reader sees what each repair changed.

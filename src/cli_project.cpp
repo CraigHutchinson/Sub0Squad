@@ -327,7 +327,11 @@ int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* rep
     const std::string text = argv[0];
     WorkflowSpec spec;
     if (int rc = parseWorkflowFlags(argc, argv, 1, spec)) return rc;
-    const TriageResult t = triage(text);
+    // Under the kit core a user's kits can claim the request too; a kit that cannot be read is the daemon's to report at submit.
+    std::optional<KitCatalogue> userKits;
+    if (spec.kitCore)
+        if (auto loaded = KitCatalogue::load(paths.stateDir / "kits")) userKits = std::move(*loaded);
+    const TriageResult t = triage(text, userKits ? *userKits : builtinKits());
     // A real-model run plans from the request alone (docs/CLEAN_SLATE.md): no blueprint, the `planned` process, unless the owner asks for a blueprint
     // (`--blueprint`, a machinery test) or names a process of their own.
     const bool modelPlans = spec.agent == "llm" && !spec.useBlueprint && spec.process.name == "standard";

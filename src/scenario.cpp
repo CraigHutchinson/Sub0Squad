@@ -1,6 +1,7 @@
 #include "sub0squad/scenario.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/harness_common.hpp"
 #include "sub0squad/kit_gate.hpp"
@@ -96,6 +97,7 @@ struct Fixture
     fs::path dir;
     Plan plan;
     const Harness* harness = nullptr;
+    const KitFixture* fixture = nullptr;
     const PlatformDef* platform = nullptr;
     mutable std::string lastGateOutput;   ///< what the last gate run printed: the evidence when a reference fails
     ScenarioGates gates;
@@ -105,9 +107,11 @@ struct Fixture
 bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fixture& fx, std::string& err)
 {
     fx.platform = &pd;
-    fx.harness = findHarness(pd.harness);
-    if (!fx.harness || !fx.harness->blueprint) { err = "no harness or blueprint"; return false; }
-    auto plan = Plan::fromJson(fx.harness->blueprint(pd.blueprint));
+    fx.fixture = findFixture(pd.blueprint);
+    if (!fx.fixture) { err = "no blueprint"; return false; }
+    if (!fx.gates.kitCore) fx.harness = findHarness(pd.harness);   // only the path without the kit core asks a harness
+    if (!fx.gates.kitCore && !fx.harness) { err = "no harness"; return false; }
+    auto plan = Plan::fromJson(fx.fixture->plan);
     if (!plan) { err = "blueprint: " + plan.error(); return false; }
     fx.plan = *plan;
     fx.dir = dir;
@@ -120,7 +124,7 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
         const WorkItem* it = fx.plan.find(itemId(pd, key));
         if (!it) { err = std::string("no item ") + itemId(pd, key); return false; }
         for (const auto& f : it->files) {
-            const std::string text = fx.harness->mockFile(f, false);
+            const std::string text = fx.fixture->file(f, false);
             if (text.empty()) { err = "no reference file for " + f; return false; }
             writeFile(dir / "items" / it->id / "accepted" / f, text);
         }
@@ -155,8 +159,8 @@ std::map<std::string, std::string> referenceFiles(const Fixture& fx, const WorkI
 {
     std::map<std::string, std::string> m;
     for (const auto& f : it.files) {
-        const bool useBug = buggy && f == fx.harness->mockBugTarget(it.id);
-        m[f] = fx.harness->mockFile(f, useBug);
+        const bool useBug = buggy && f == fx.fixture->bugTarget(it.id);
+        m[f] = fx.fixture->file(f, useBug);
     }
     return m;
 }

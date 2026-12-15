@@ -1,7 +1,5 @@
 #include "sub0squad/plan_checks.hpp"
 
-#include "sub0squad/harness.hpp"
-
 #include <algorithm>
 #include <cctype>
 #include <set>
@@ -63,11 +61,16 @@ std::string unnameUnusedParams(const std::string& src)
     return out;
 }
 
+[[nodiscard]] const KitManifest* rootKitOf(const Plan& plan, const KitManifest* kit) { return kit ? kit : builtinKits().find(plan.rootKit()); }
+
 }  // namespace
 
-std::vector<std::string> mendPlan(Plan& plan)
+std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
 {
     std::vector<std::string> mends;
+    const KitManifest* root = rootKitOf(plan, kit);
+    const std::string suffix = root ? root->testSuffix : std::string{};
+    const bool cppInterface = root && root->planRules == "cpp-interface";
     for (auto& it : plan.items) {
         if (it.persona != "tester" && it.persona != "developer") continue;
         const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));
@@ -78,18 +81,18 @@ std::vector<std::string> mendPlan(Plan& plan)
         if (it.gate.minTests > reachable) { it.gate.minTests = reachable; mends.push_back("item '" + it.id + "': gate.minTests lowered to " + std::to_string(reachable)); }
     }
     // The build compiles exactly tests/NAME<suffix>: a test file the planner named another way (tests/test_calc.cpp) is renamed everywhere it is mentioned.
-    if (const Harness* h = findHarness(plan.harness); h && h->testSuffix && h->testSuffix[0]) {
+    if (!suffix.empty()) {
         for (auto& t : plan.items) {
             if (t.persona != "tester") continue;
             for (auto& f : t.files) {
-                if (f.rfind("tests/", 0) != 0 || endsWith(f, h->testSuffix) || f.find('/', 6) != std::string::npos) continue;
+                if (f.rfind("tests/", 0) != 0 || endsWith(f, suffix) || f.find('/', 6) != std::string::npos) continue;
                 const std::string stem = f.substr(6, f.rfind('.') == std::string::npos || f.rfind('.') < 6 ? std::string::npos : f.rfind('.') - 6);
-                const std::string name = "tests/" + (stem.rfind("test_", 0) == 0 ? stem.substr(5) : stem) + h->testSuffix;
+                const std::string name = "tests/" + (stem.rfind("test_", 0) == 0 ? stem.substr(5) : stem) + suffix;
                 const std::string old = f;
                 for (auto& o : plan.items) {
                     for (auto* list : {&o.files, &o.gate.tests, &o.card.include}) for (auto& x : *list) if (x == old) x = name;
                 }
-                mends.push_back("item '" + t.id + "': test file '" + old + "' renamed to '" + name + "' (the build compiles tests/NAME" + h->testSuffix + ")");
+                mends.push_back("item '" + t.id + "': test file '" + old + "' renamed to '" + name + "' (the build compiles tests/NAME" + suffix + ")");
             }
         }
     }
@@ -128,7 +131,7 @@ std::vector<std::string> mendPlan(Plan& plan)
     }
     // The command-line program links the whole library: its gate builds the app against whatever the other developers' items have produced, and an app whose
     // item does not depend on them is built against their STUBS and can never pass (the first full clean-slate run: dev-cli depended on its tests only).
-    if (plan.harness == "cpp-cmake") {
+    if (cppInterface) {
         const auto closureOf = [&](const WorkItem& start) {
             std::set<std::string> seen;
             std::vector<std::string> todo = start.deps;
@@ -149,11 +152,11 @@ std::vector<std::string> mendPlan(Plan& plan)
                 }
         }
     }
-    if (plan.harness == "cpp-cmake")
+    if (cppInterface)
         for (auto& f : plan.scaffold)
             if (endsWith(f.path, ".cpp"))
                 if (const std::string fixed = unnameUnusedParams(f.content); fixed != f.content) { f.content = fixed; mends.push_back("scaffold: '" + f.path + "' stub parameters the body does not read were left unnamed"); }
-    if (plan.harness == "cpp-cmake") {
+    if (cppInterface) {
         const bool hasMain = std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [](const PlanFile& f) { return f.path == "src/main.cpp"; });
         const bool wantsMain = std::any_of(plan.items.begin(), plan.items.end(), [](const WorkItem& it) { return it.persona == "developer" && std::find(it.files.begin(), it.files.end(), "src/main.cpp") != it.files.end(); });
         if (wantsMain && !hasMain) { plan.scaffold.push_back({"src/main.cpp", "int main() { return 0; }\n"}); mends.push_back("scaffold: stub src/main.cpp added (an empty main)"); }
@@ -161,12 +164,13 @@ std::vector<std::string> mendPlan(Plan& plan)
     return mends;
 }
 
-std::vector<std::string> checkPlan(const Plan& plan)
+std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
 {
     std::vector<std::string> problems;
-    const Harness* harness = findHarness(plan.harness);
+    const KitManifest* root = rootKitOf(plan, kit);
+    const std::string suffix = root ? root->testSuffix : std::string{};
+    const bool cppInterface = root && root->planRules == "cpp-interface";
     for (const auto& it : plan.items) {
-        const std::string suffix = harness ? harness->testSuffix : "";
         if (it.persona == "tester" && !suffix.empty())
             for (const auto& f : it.files)
                 if (!endsWith(f, suffix) || f.rfind("tests/", 0) != 0)
@@ -209,7 +213,7 @@ std::vector<std::string> checkPlan(const Plan& plan)
     // The words and the header must agree: a contract that names `calc::evaluate` while the header declares a global `evaluate` is built two ways (the tester
     // and the developer follow the card, the link follows the header: "undefined reference", run w-000017). Every `NAME::` the cards use must be a namespace, class
     // or struct the scaffold's headers declare (std and the harness's own helpers aside).
-    if (plan.harness == "cpp-cmake" && !plan.scaffold.empty()) {
+    if (cppInterface && !plan.scaffold.empty()) {
         std::set<std::string> declared = {"std", "app", "check"};
         for (const auto& f : plan.scaffold) {
             const std::string& c = f.content;
@@ -233,9 +237,9 @@ std::vector<std::string> checkPlan(const Plan& plan)
                 }
     }
 
-    // The project's own interface (a harness whose scaffold is the plan's): every file a developer writes needs a stub the tests can link against, and
-    // some header must say what the stubs implement. Only the C++ harness splits the instruments from the project's interface today.
-    if (harness && plan.harness == "cpp-cmake") {
+    // The project's own interface (the "cpp-interface" plan rules): every file a developer writes needs a stub the tests can link against, and some header
+    // must say what the stubs implement.
+    if (cppInterface) {
         const auto has = [&](const std::string& path) { return std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [&](const PlanFile& f) { return f.path == path; }); };
         const bool header = std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [](const PlanFile& f) { return f.path.rfind("include/", 0) == 0 && (endsWith(f.path, ".hpp") || endsWith(f.path, ".h")); });
         if (!header) problems.push_back("the plan's scaffold has no header under include/: write the project's interface as a header (scaffold: [{\"path\": \"include/NAME/NAME.hpp\", \"content\": \"...\"}]) that declares what the developers implement");
@@ -250,6 +254,54 @@ std::vector<std::string> checkPlan(const Plan& plan)
         }
     }
     return problems;
+}
+
+std::string checkWebModules(const Plan& plan)
+{
+    std::string missing;
+    for (const auto& item : plan.items) {
+        if (item.persona != "developer") continue;
+        for (const auto& file : item.files) {
+            if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
+            if (std::none_of(plan.scaffold.begin(), plan.scaffold.end(), [&](const PlanFile& f) { return f.path == file; }))
+                missing += "the plan has no stub for '" + file + "' (item '" + item.id + "'): add a scaffold file block for it that exports every name the tests import, with bodies that do nothing and never throw\n";
+        }
+    }
+    const bool page = std::any_of(plan.items.begin(), plan.items.end(), [](const WorkItem& i) {
+        return i.persona == "developer" && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
+    if (!page)
+        missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
+                   "tester item; the tests read index.html as text) that depends on the modules it loads; when the request asks for a single file, one item writes "
+                   "all of index.html with its CSS and script embedded, and it loads no module\n";
+    // A developer item is written with sight of what it depends on only: one that wires modules without depending on their items writes them blind.
+    // The page depends on every module's item; any other item on those its card says it imports from.
+    const auto reaches = [&](const WorkItem& from, const std::string& id) {
+        std::vector<std::string> todo = from.deps;
+        for (std::size_t n = 0; n < todo.size(); ++n) {
+            if (todo[n] == id) return true;
+            for (const auto& i : plan.items) {
+                if (i.id != todo[n]) continue;
+                for (const auto& d : i.deps)
+                    if (std::find(todo.begin(), todo.end(), d) == todo.end()) todo.push_back(d);
+            }
+        }
+        return false;
+    };
+    for (const auto& item : plan.items) {
+        if (item.persona != "developer") continue;
+        const bool wiresAll = std::find(item.files.begin(), item.files.end(), "index.html") != item.files.end();
+        const std::string card = item.card.context + "\n" + item.card.contract;
+        for (const auto& other : plan.items) {
+            if (other.id == item.id || other.persona != "developer") continue;
+            for (const auto& file : other.files) {
+                if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
+                const bool named = card.find("from " + file) != std::string::npos || card.find("from '" + file) != std::string::npos || card.find("from './" + file) != std::string::npos;
+                if ((wiresAll || named) && !reaches(item, other.id))
+                    missing += "item '" + item.id + "' loads '" + file + "' but does not depend on item '" + other.id + "': add it to deps\n";
+            }
+        }
+    }
+    return missing;
 }
 
 std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design)

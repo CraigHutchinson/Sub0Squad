@@ -192,7 +192,8 @@ std::string toJson(const KitManifest& kit)
     writeStrings(w, "needs", kit.needs);
     writeStrings(w, "cannot", kit.cannot);
     w.kv("testSuffix", kit.testSuffix).kv("sourceGlob", kit.sourceGlob).kv("deliverableStyle", kit.deliverableStyle).kv("brief", kit.brief)
-        .kv("facts", kit.facts).kv("ownScaffoldBrief", kit.ownScaffoldBrief).kvBool("divideBySections", kit.divideBySections);
+        .kv("facts", kit.facts).kv("ownScaffoldBrief", kit.ownScaffoldBrief).kvBool("divideBySections", kit.divideBySections).kv("planRules", kit.planRules)
+        .kv("planBrief", kit.planBrief);
     writeStrings(w, "requestWords", kit.requestWords);
     const JudgeRules& j = kit.judge;
     w.key("judge").beginObject().kv("testerRule", j.testerRule).kv("defaultMinTests", j.defaultMinTests).kv("nearPassMinTests", j.nearPassMinTests)
@@ -200,6 +201,21 @@ std::string toJson(const KitManifest& kit)
         .kv("sameFailuresMaxFailPercent", j.sameFailuresMaxFailPercent).kvBool("countSubtests", j.countSubtests).endObject();
     w.endObject();
     return w.take();
+}
+
+std::string describeKit(const KitManifest& kit)
+{
+    const auto joined = [](const std::vector<std::string>& values, std::string_view between) {
+        std::string out;
+        for (const auto& v : values) out += (out.empty() ? std::string{} : std::string{between}) + v;
+        return out;
+    };
+    std::string s = std::format("- \"{}\" (test files end in \"{}\"; runs in: {}): {}\n", kit.id.str(), kit.testSuffix, joined(kit.targets, ", "),
+                                kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief);
+    if (!kit.cannot.empty()) s += "  It cannot: " + joined(kit.cannot, "; ") + ".\n";
+    if (!kit.children.empty()) s += "  A project of it may also contain: " + joined(kit.children, ", ") + ".\n";
+    if (!kit.planBrief.empty()) s += "  Its plan must supply: " + kit.planBrief + "\n";
+    return s;
 }
 
 std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files, const std::map<std::string, std::string>& texts)
@@ -245,6 +261,8 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 else if (key == "facts") kit.facts = longText(v);
                 else if (key == "ownScaffoldBrief") kit.ownScaffoldBrief = longText(v);
                 else if (key == "divideBySections") kit.divideBySections = v.get_bool();
+                else if (key == "planRules") kit.planRules = json::toString(v);
+                else if (key == "planBrief") kit.planBrief = longText(v);
                 else if (key == "requestWords") strings(v, kit.requestWords);
                 else if (key == "judge") {
                     std::set<std::string> judged;
@@ -278,6 +296,9 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
     if (kit.runner.empty()) return std::unexpected(std::format("kit {}: no runner is named", kit.id.str()));
     if (kit.judge.testerRule != "share-70" && kit.judge.testerRule != "justified")
         return std::unexpected(std::format("kit {}: unknown tester rule '{}' (share-70 or justified)", kit.id.str(), kit.judge.testerRule));
+
+    if (!kit.planRules.empty() && kit.planRules != "cpp-interface" && kit.planRules != "web-modules")
+        return std::unexpected(std::format("kit {}: unknown plan rules '{}' (cpp-interface or web-modules)", kit.id.str(), kit.planRules));
 
     std::ranges::sort(files, {}, &KitFile::path);
     for (std::size_t i = 0; i < files.size(); ++i) {

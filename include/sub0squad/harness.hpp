@@ -22,7 +22,6 @@ struct Harness
     const char* gateCommand = "";                            ///< CLI command of the per-item gate job (`<exe> <gateCommand> --workflow-dir D --item I --attempt N`)
     const char* integrateCommand = "";                       ///< CLI command of the integrator job
     std::string (*brief)() = nullptr;                        ///< short description for the fixed system block
-    std::string (*facts)() = nullptr;                        ///< what an expert needs to know about how the harness behaves
     std::size_t (*scaffoldBytes)() = nullptr;                ///< bytes of scaffold and stubs the harness supplies itself
     int (*gate)(const std::vector<std::string>& args) = nullptr;       ///< in-process gate (the agent's self-check); same arguments as the gate command
     std::string (*mockFile)(const std::string& path, bool buggy) = nullptr;  ///< mock deliverable (empty if unknown)
@@ -31,7 +30,6 @@ struct Harness
     const char* testSuffix = ".test.mjs";                    ///< a test file for `src/x.<ext>` is `tests/x<testSuffix>`
     const char* deliverableStyle = "plain ES module, no dependencies";  ///< what a developer's card says about the shape of the code
     std::string (*blueprint)(const std::string& name) = nullptr;       ///< a hand-written plan-2 for a known task (empty if unknown)
-    bool (*claimsTask)(const std::string& lowercaseTask) = nullptr;     ///< whether the task text names this harness's kind of project
     /// The cheapest check alone (a syntax or compile check that names file and line), over candidate files that are NOT yet the attempt's output: the commit
     /// gate of a canvas transaction (docs/CANVAS.md). Arguments: `--workflow-dir D --item I --attempt N --files-dir DIR`. Returns "" when the files pass.
     std::string (*precheck)(const std::vector<std::string>& args) = nullptr;
@@ -56,11 +54,6 @@ struct Harness
 void registerHarness(const Harness& harness);
 /// The harness named `name`, or nullptr (an empty, unknown or not yet registered name).
 [[nodiscard]] const Harness* findHarness(std::string_view name);
-/// Whether any registered harness judges gates of this kind.
-[[nodiscard]] bool knownGateKind(std::string_view kind);
 /// The first harness whose blueprint knows `name`, or nullptr.
 [[nodiscard]] const Harness* harnessWithBlueprint(const std::string& name);
-/// Names of all registered harnesses, for error messages and help.
-[[nodiscard]] std::vector<std::string> harnessNames();
-
 }  // namespace sub0squad

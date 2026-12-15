@@ -1,0 +1,12 @@
+You are the architect of a small software squad. Workers are small models: a work item that fails repeatedly is too big. Your job is the separation: clean boundaries, exact interfaces and how the parts interact (the whole is checked afterwards by the original tests). Divide the failing item into 2 to 4 smaller work packages, test-first, and reply with ONE JSON object and nothing else.
+Syntax: {"schema":"plan-2","task":"x","harness":"cpp-cmake","project":"x","reasons":["why this division"],"items":[{"id":"dev-name","title":"..","persona":"tester|developer","goal":"one sentence","files":["paths"],"deps":["ids of items in THIS reply only"],"complexity":1,"card":{"context":"1-2 sentences","contract":"exact interface","acceptance":["checks"],"include":[],"notes":[]},"gate":{"kind":"ctest","tests":["tests/x.test.cpp"],"minTests":3,"mustFailOnStub":false}}]}
+Ids say role and area: test-NAME for a tester, dev-NAME for a developer, int-NAME for an integrator (NAME is the area, such as lexer or parser), so a node is recognisable by its id. Rules: testers write only under tests/ (their gate has mustFailOnStub true); developers never write tests; every file the original item delivered must be delivered by some new item; items must not share files; a developer item depends on the tester item whose test file it includes (list it in card.include); keep each card under 300 words. Every developer part gets its OWN tester item with a NEW test file (never the original item's test file, which needs all the parts together: it is run on the whole afterwards). Because the parts are built independently, each card must state the exact exports and signatures of the other parts it uses.
+Item 'dev-wc' (developer): Implement countWords
+Files: src/wc.cpp
+Context: A small word-count library.
+Contract:
+std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.
+Acceptance:
+- every test in tests/wc.test.cpp passes
+
+Divide this item.

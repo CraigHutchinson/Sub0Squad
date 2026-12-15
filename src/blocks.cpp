@@ -4,6 +4,7 @@
 #include "json_util.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/edits.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/outline.hpp"
@@ -331,9 +332,9 @@ std::string pythonSkeleton(const std::string& ref, std::map<std::string, std::st
 ParallelProof parallelSectionsProof(const fs::path& workDir, int width, const SlotModel& model, bool kitCore)
 {
     ParallelProof p;
-    const Harness* h = findHarness("py-unittest");
-    if (!h || !h->mockFile || !h->gate) { p.error = "the py-unittest harness is not registered"; return p; }
-    const std::string file = "calc/engine.py", ref = h->mockFile(file, false);
+    const Harness* h = kitCore ? nullptr : findHarness("py-unittest");
+    if (!kitCore && (!h || !h->gate)) { p.error = "the py-unittest harness is not registered"; return p; }
+    const std::string file = "calc/engine.py", ref = defaultFixture("py/app@1").file(file, false);
     std::map<std::string, std::string> functions;
     const std::string skeleton = pythonSkeleton(ref, functions);
     if (functions.size() < 4) { p.error = "the reference has too few functions to fork"; return p; }

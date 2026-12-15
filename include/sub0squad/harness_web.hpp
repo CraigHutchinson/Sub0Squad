@@ -23,8 +23,6 @@ namespace sub0squad {
 /// Mock deliverable for `path` (correct, or with the one defect that makes its item fail its gate); empty if unknown or the defect no longer matches.
 [[nodiscard]] std::string webMockFile(const std::string& path, bool buggy);
 [[nodiscard]] std::string webMockBugTarget(const std::string& item);
-/// What an expert (the overseer, an architect, the owner) needs to know about how the web harness behaves: scaffold, stubs, gates, thresholds, formats.
-[[nodiscard]] std::string webHarnessFacts();
 
 /// The plan-2 of the fixture `name` when it builds with this harness's kit (empty otherwise).
 [[nodiscard]] std::string blueprintJson(const std::string& name);

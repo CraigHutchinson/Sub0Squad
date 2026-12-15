@@ -7,7 +7,6 @@
 //             nothing and builds the default; `go` is one answer.
 #include "e2e.hpp"
 #include "sub0squad/clarify.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/triage.hpp"
 
 using namespace sub0squad;
@@ -17,16 +16,8 @@ namespace fs = std::filesystem;
 static bool has(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
 static ClarifyTopic topic(const std::vector<ClarifyTopic>& v, const char* key) { for (const auto& t : v) if (t.key == key) return t; return {}; }
 
-/// The one platform fact triage needs from a harness, without the harnesses layer: a harness that claims a task which names its language.
-static bool claimsCpp(const std::string& t) { return t.find("c++") != std::string::npos; }
-static bool claimsPython(const std::string& t) { return t.find("python") != std::string::npos; }
-static const Harness kCpp = [] { Harness h; h.name = "cpp-cmake"; h.claimsTask = &claimsCpp; return h; }();
-static const Harness kPy = [] { Harness h; h.name = "py-unittest"; h.claimsTask = &claimsPython; return h; }();
-
 int main(int, char** argv)
 {
-    registerHarness(kCpp);   // this program links the domain layer only: it registers the two facts triage reads
-    registerHarness(kPy);
     {   // ---- rules ----
         ClarifyFacts vague;
         vague.taskText = "write a calculator"; vague.task = "calculator-cpp"; vague.agent = "llm";

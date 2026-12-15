@@ -289,7 +289,9 @@ int main(int, char** argv)
         const std::string wf = "w-000001";
         CHECK(field(wfStatus(sq, wf), "state") == "awaiting-plan");
         const auto packet = sq.home() / "state" / "workflows" / wf / "needs-plan.md";
-        CHECK(std::filesystem::exists(packet) && slurp(packet).find("plan-2 syntax") != std::string::npos);
+        // The handoff asks for the form the path writes: plan-3 over the listed kits under the kit core, else plan-2.
+        CHECK(std::filesystem::exists(packet) && slurp(packet).find(kitCoreRun() ? "plan-3 syntax" : "plan-2 syntax") != std::string::npos);
+        CHECK(!kitCoreRun() || slurp(packet).find("- \"web/app@1\"") != std::string::npos);
         const auto planFile = sq.home() / "plan.json";
         { std::ofstream o(planFile); o << sq.cli({"blueprint", "calculator-web"}).out; }
         CHECK(sq.cli({"project", "plan", wf, "--file", (sq.home() / "missing.json").string()}).exitCode != 0);

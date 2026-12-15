@@ -16,7 +16,6 @@ namespace sub0squad {
 [[nodiscard]] const std::vector<HarnessFile>& cppScaffold();
 [[nodiscard]] std::size_t cppScaffoldBytes();
 [[nodiscard]] std::string cppHarnessBrief();
-[[nodiscard]] std::string cppHarnessFacts();
 /// Mock deliverable for `path` (correct, or with the defect that makes its item fail its gate); empty if unknown or the defect no longer matches.
 /// The plan-time check of a plan's own scaffold: every .cpp it carries compiles with the harness's flags (`-Wall -Wextra -Werror`) against its own headers.
 /// What the C++ harness provides to a plan that writes its own interface: the build, the test helpers, the rules of the gates; no project's files named.

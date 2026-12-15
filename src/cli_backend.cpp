@@ -2,7 +2,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
-#include "sub0squad/harness.hpp"
+#include "sub0squad/item_checks.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0platform/file.hpp"
@@ -687,10 +687,8 @@ int runCliAgent(const std::vector<std::string>& args)
     // The worker is told what the project type provides (tests, helpers, limits), as the built-in agent's workers are.
     if (!workflowDir.empty())
         if (const auto plan = Plan::fromJson(sub0platform::readFileText(fs::path{workflowDir} / "plan.json")))
-            if (const Harness* h = findHarness(plan->harness)) {
-                const auto brief = !plan->scaffold.empty() && h->ownScaffoldBrief ? h->ownScaffoldBrief : h->brief;
-                if (brief) task.promptText += "\n\nThe project type:\n" + brief();
-            }
+            if (const std::string brief = ItemChecks{workflowDir, *plan, item}.brief(); !brief.empty())
+                task.promptText += "\n\nThe project type:\n" + brief;
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;

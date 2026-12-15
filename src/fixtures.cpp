@@ -155,4 +155,12 @@ const KitFixture& defaultFixture(std::string_view kitId)
     throw std::runtime_error(std::format("the kit '{}' has no default fixture", kitId));
 }
 
+const KitFixture* mockFixture(std::string_view task, std::string_view kitId)
+{
+    if (const KitFixture* own = findFixture(task); own && own->kit.str() == kitId) return own;
+    for (const KitFixture& fixture : builtinFixtures())
+        if (fixture.isDefault && fixture.kit.str() == kitId) return &fixture;
+    return nullptr;
+}
+
 }  // namespace sub0squad

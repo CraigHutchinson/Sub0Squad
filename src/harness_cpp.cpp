@@ -1,4 +1,5 @@
 #include "sub0squad/harness_cpp.hpp"
+#include "sub0squad/plan_scaffold.hpp"
 
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/fixtures.hpp"
@@ -42,7 +43,6 @@ std::size_t cppScaffoldBytes()
 }
 
 std::string cppHarnessBrief() { return builtinKit(kKit).brief; }
-std::string cppHarnessFacts() { return builtinKit(kKit).facts; }
 std::string cppOwnScaffoldBrief() { return builtinKit(kKit).ownScaffoldBrief; }
 std::string cppMockFile(const std::string& path, bool buggy) { return defaultFixture(kKit).file(path, buggy); }
 std::string cppMockBugTarget(const std::string& item) { return defaultFixture(kKit).bugTarget(item); }
@@ -106,29 +106,7 @@ std::string cppCheckPlanScaffold(const std::string& planJson)
 {
     auto plan = Plan::fromJson(planJson);
     if (!plan) return "the plan does not parse: " + plan.error();
-    const CheckDirectory scratch;
-    const fs::path ws = scratch.path() / "ws";
-    writeScaffold(*plan, cppScaffold(), ws);
-    std::vector<std::string> units;
-    for (const auto& f : plan->scaffold)
-        if (fs::path(f.path).extension() == ".cpp") units.push_back(f.path);
-    RunRequest req = requestFor(kKit, ws);
-    req.ws.scratch = scratch.path() / "tmp";
-    req.perCheck = std::chrono::seconds(60);
-    const ScratchDir temporary{req.ws};
-    std::string bad;
-    for (const CheckFault& f : runnerOf(kKit).check(req, units, false))
-        bad += "the scaffold file '" + f.file + "' does not compile (a stub ignores its parameters: leave them unnamed, for example `double evaluate(const std::string&)`, and never use a name the stub does not read):\n" + f.excerpt;
-    // The stubs must LINK as the build links them (every src/*.cpp with src/main.cpp): a function the headers declare that no stub defines would fail every
-    // tester's build with an undefined reference, and nobody could pass (the first supplied-plan run: `calc::run` was declared and called, never defined).
-    const bool hasMain = std::any_of(plan->scaffold.begin(), plan->scaffold.end(), [](const PlanFile& f) { return f.path == "src/main.cpp"; });
-    if (bad.empty() && hasMain) {
-        std::vector<std::string> cmd = {programFor("cxx", "g++"), "-std=c++20", "-Wall", "-Wextra", "-Werror", "-D_USE_MATH_DEFINES", "-Iinclude", "-Isrc", "-o", "linkcheck"};
-        cmd.insert(cmd.end(), units.begin(), units.end());
-        const ProcResult c = runTree(cmd, ws, Deadline{std::chrono::seconds(90)}, temporaryFilesIn(temporary.path()));
-        if (c.exitCode != 0) bad += "the scaffold stubs do not link together (as src/main.cpp with the other src files): every function a header declares and a stub or main calls needs a stub body in some src file (main.cpp itself defines only main):\n" + compilerExcerpt(c.output, 4);
-    }
-    return bad;
+    return checkPlanScaffold(builtinKit(kKit), *plan);
 }
 
 int runCppGate(const std::vector<std::string>& args) { return runGateFlow(cppHooks(), args); }

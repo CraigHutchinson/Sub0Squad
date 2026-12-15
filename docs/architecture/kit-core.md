@@ -108,6 +108,8 @@ struct KitManifest
     std::string sourceGlob;                   ///< files a developer item may own: "src/**.js" ...
     std::string deliverableStyle, brief, facts, ownScaffoldBrief;
     bool divideBySections = false;
+    std::string planRules;                    ///< the check of a plan's own scaffold: "", "cpp-interface", "web-modules"
+    std::string planBrief;                    ///< what a plan of this kit must supply, shown to the planner
     std::vector<std::string> requestWords;    ///< detection hints for triage (replaces claimsTask)
     JudgeRules judge;
     std::vector<KitFile> files;               ///< loaded from the kit directory, sorted by path
@@ -404,7 +406,8 @@ a `roles.json` with another field or naming an absent file. A directory's id mus
   "brief": "@file:brief.md",
   "facts": "@file:facts.md",
   "divideBySections": false,
-  "requestWords": ["html", "css", "javascript", "browser", "web page", "web app", "canvas", "webgl"],
+  "planRules": "web-modules", "planBrief": "@file:plan.md",
+  "requestWords": ["html", "css", "javascript", "browser", "web page", "web app", "canvas", "webgl", "web", "website", "page", "frontend"],
   "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }
@@ -432,6 +435,7 @@ byte for byte (step 2), then changed only as sections 9 and 10 say. `brief.md` a
   "deliverableStyle": "C++20, standard library only, no warnings",
   "brief": "@file:brief.md", "facts": "@file:facts.md", "ownScaffoldBrief": "@file:own-scaffold.md",
   "divideBySections": true,
+  "planRules": "cpp-interface", "planBrief": "@file:plan.md",
   "requestWords": ["native", "c++", "cpp", "cmake", "command line", "command-line", "terminal"],
   "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
@@ -801,6 +805,21 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
 7. **Planner, triage, doctor.** `planner.cpp` and `architect.cpp` list kits from the catalogue (names, briefs, limits) and, under
    `kitCore`, write `plan-3` with the root `kit`; `triage` uses `requestWords`; `doctor`/`preflight` report each kit's `needs`.
    Tests: `test_planner` recorded replies for plan-3; `test_wizard`, `test_topic` unchanged.
+   **As built (step 7)**, where it differs from the text above:
+   - `kitCore` is the workflow holding the kit snapshot. The planner, the architect's division, triage and the `needs-plan.md` packet list
+     the kits of that snapshot (`describeKit`, one wording for all of them). Off, the rendered prompts are byte for byte as before
+     (`tests/data/planner/golden/`). The planner upgrades a `plan-2` reply to `plan-3` under the kit core.
+   - Two manifest fields replace the tests of a harness name: `planRules` (which check of a plan's own scaffold applies; `plan_scaffold`)
+     and `planBrief` (what such a plan must supply). `web/app@1` also claims "web", "website", "page" and "frontend".
+   - `plan-3` needs no project harness. Without the kit core a plan of a kit with no harness is refused ("has no project harness"); with
+     it the kit must be in the snapshot. `triage` picks such a kit when the request uses more of its `requestWords` than of any other's.
+   - A kit whose starting files hold no `index.html` is a library to the `node-test` runner: its delivery is the whole suite and the
+     report, with no page to serve.
+   - The plan checks, the division, the mock worker and planner, governance, the CLI backend and `workflow.cpp` read the kit and the
+     fixtures; the harness registry is asked only where the kit core is off. `kit_snapshot` (L2) is the one reader of the snapshot.
+     `facts`, `claimsTask`, `knownGateKind` and `harnessNames` are gone from `harness.hpp`; `cppClaimsTask` and `pyClaimsTask` stay until step 9 (`test_platforms` holds them).
+   - `test_project_kit`'s handoff case now expects the `plan-3` packet; `test_project` still expects `plan-2`.
+   - `test_executors` runs a data-only kit (a user directory: no harness, no fixture) through the daemon with a scripted engine.
 8. **Replay, rule decision, speed.** `kit replay` (recorded and observe modes); run it over the corpus of 7.4 (observe mode needs
    node and Chrome; one replay at a time, never during a real run); record the rule table and timings; set the chosen
    `testerRule` in the kits; delete `SUB0SQUAD_TESTER_GATE`; land the speed techniques of section 10 and re-measure against F1.

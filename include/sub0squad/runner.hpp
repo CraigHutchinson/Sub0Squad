@@ -50,6 +50,22 @@ private:
     bool made_ = false;
 };
 
+/// A directory of its own for a check that belongs to no attempt (a plan's scaffold, a page): under the job's run directory, else the state
+/// directory, never the system's temporary one. It goes, with what was made on the way to it, when this object does.
+class CheckDirectory
+{
+public:
+    CheckDirectory();
+    ~CheckDirectory();
+    CheckDirectory(const CheckDirectory&) = delete;
+    CheckDirectory& operator=(const CheckDirectory&) = delete;
+    [[nodiscard]] const std::filesystem::path& path() const { return path_; }
+
+private:
+    std::filesystem::path path_;
+    std::vector<std::filesystem::path> parents_;  ///< made for it, deepest first
+};
+
 /// What a runner is asked to do. A limit of zero means "only the deadline".
 struct RunRequest
 {
@@ -164,6 +180,9 @@ public:
     [[nodiscard]] virtual std::string faultText(std::span<const CheckFault> faults) const = 0;
     /// What faultText ends with when a commit is refused: that no test could run.
     [[nodiscard]] virtual std::string_view faultSummary() const = 0;
+    /// Whether `units`, the source files of a plan's own stubs under `req.ws.root`, link into one program: "" when they do or when the language has no
+    /// link step, else what the linker said, in brief.
+    [[nodiscard]] virtual std::string linkFault(const RunRequest& req, std::span<const std::string> units) const { (void)req; (void)units; return {}; }
     /// Build what the tests need and run them.
     [[nodiscard]] virtual Execution execute(const RunRequest& req) const = 0;
     /// Integration: every test of `req.tests` over the merged project in `req.ws.root`, then the kit's delivery checks. Stops at the first failure.

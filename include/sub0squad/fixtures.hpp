@@ -52,5 +52,8 @@ struct KitFixture
 [[nodiscard]] const KitFixture* findFixture(std::string_view name);
 /// The default fixture of the built-in kit `kitId`. Throws std::runtime_error when it has none.
 [[nodiscard]] const KitFixture& defaultFixture(std::string_view kitId);
+/// What a model-free run of the task `task` with the root kit `kitId` delivers: the task's own fixture when it is of that kit, else the kit's default;
+/// nullptr when the kit has neither.
+[[nodiscard]] const KitFixture* mockFixture(std::string_view task, std::string_view kitId);
 
 }  // namespace sub0squad

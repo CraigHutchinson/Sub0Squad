@@ -66,7 +66,6 @@ std::size_t pyScaffoldBytes()
 }
 
 std::string pyHarnessBrief() { return builtinKit(kKit).brief; }
-std::string pyHarnessFacts() { return builtinKit(kKit).facts; }
 std::string pyMockFile(const std::string& path, bool buggy) { return defaultFixture(kKit).file(path, buggy); }
 std::string pyMockBugTarget(const std::string& item) { return defaultFixture(kKit).bugTarget(item); }
 

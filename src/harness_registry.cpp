@@ -28,20 +28,20 @@ void registerBuiltinHarnesses()
     registerBuiltinRunners();
     static const Harness web = {
         "web-static", "harness-gate", "harness-integrate",
-        &webHarnessBrief, &webHarnessFacts, &webScaffoldBytes, &runHarnessGate, &webMockFile, &webMockBugTarget,
-        webKit().runner.c_str(), webKit().testSuffix.c_str(), webKit().deliverableStyle.c_str(), &blueprintJson, nullptr, &runWebPrecheck, webKit().divideBySections,
+        &webHarnessBrief, &webScaffoldBytes, &runHarnessGate, &webMockFile, &webMockBugTarget,
+        webKit().runner.c_str(), webKit().testSuffix.c_str(), webKit().deliverableStyle.c_str(), &blueprintJson, &runWebPrecheck, webKit().divideBySections,
         &fileOf<&webScaffold>, &pathsOf<&webScaffold>, &checkWebPlanScaffold,
     };
     static const Harness cpp = {
         "cpp-cmake", "cpp-gate", "cpp-integrate",
-        &cppHarnessBrief, &cppHarnessFacts, &cppScaffoldBytes, &runCppGate, &cppMockFile, &cppMockBugTarget,
-        cppKit().runner.c_str(), cppKit().testSuffix.c_str(), cppKit().deliverableStyle.c_str(), &cppBlueprintJson, &cppClaimsTask, &runCppPrecheck, cppKit().divideBySections,
+        &cppHarnessBrief, &cppScaffoldBytes, &runCppGate, &cppMockFile, &cppMockBugTarget,
+        cppKit().runner.c_str(), cppKit().testSuffix.c_str(), cppKit().deliverableStyle.c_str(), &cppBlueprintJson, &runCppPrecheck, cppKit().divideBySections,
         &fileOf<&cppScaffold>, &pathsOf<&cppScaffold>, &cppCheckPlanScaffold, &cppOwnScaffoldBrief,
     };
     static const Harness py = {
         "py-unittest", "py-gate", "py-integrate",
-        &pyHarnessBrief, &pyHarnessFacts, &pyScaffoldBytes, &runPyGate, &pyMockFile, &pyMockBugTarget,
-        pyKit().runner.c_str(), pyKit().testSuffix.c_str(), pyKit().deliverableStyle.c_str(), &pyBlueprintJson, &pyClaimsTask, &runPyPrecheck, pyKit().divideBySections,
+        &pyHarnessBrief, &pyScaffoldBytes, &runPyGate, &pyMockFile, &pyMockBugTarget,
+        pyKit().runner.c_str(), pyKit().testSuffix.c_str(), pyKit().deliverableStyle.c_str(), &pyBlueprintJson, &runPyPrecheck, pyKit().divideBySections,
         &fileOf<&pyScaffold>, &pathsOf<&pyScaffold>,
     };
     registerHarness(web);

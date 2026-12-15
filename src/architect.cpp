@@ -9,7 +9,7 @@
 #include "sub0squad/division.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/run_store.hpp"
-#include "sub0squad/harness.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/harness_web.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -203,21 +203,26 @@ int runLlmArchitect(const std::vector<std::string>& args)
     if (!plan || !plan->find(itemId)) { std::fprintf(stderr, "llm-architect: cannot load the plan or item\n"); return 1; }
     const WorkItem& it = *plan->find(itemId);
     const std::string failure = latestFailure(dir, itemId, attempt);
-    const Harness* hh = findHarness(plan->harness);
-    const std::string hname = plan->harness, gkind = hh ? hh->gateKind : "node-test", tsuffix = hh ? hh->testSuffix : ".test.mjs";
+    // The item's kit: from the workflow's snapshot under the kit core, else the built-in one the plan's harness means.
+    const bool kitCore = kitCoreWorkflow(dir);
+    const std::optional<KitManifest> kit = planKit(dir, *plan, itemId);
+    if (!kit) { std::fprintf(stderr, "llm-architect: there is no kit for the item\n"); return 1; }
+    const std::string form = kitCore ? "plan-3" : "plan-2", tsuffix = kit->testSuffix;
     std::string system, user;
     if (mode == "decompose") {
         system = "You are the architect of a small software squad. Workers are small models: a work item that fails repeatedly is too big. "
                  "Your job is the separation: clean boundaries, exact interfaces and how the parts interact (the whole is checked afterwards by the original tests). "
                  "Divide the failing item into 2 to 4 smaller work packages, test-first, and reply with ONE JSON object and nothing else.\n"
-                 "Syntax: {\"schema\":\"plan-2\",\"task\":\"x\",\"harness\":\"" + hname + "\",\"project\":\"x\",\"reasons\":[\"why this division\"],\"items\":[{\"id\":\"dev-name\",\"title\":\"..\",\"persona\":\"tester|developer\",\"goal\":\"one sentence\","
+                 "Syntax: {\"schema\":\"" + form + "\",\"task\":\"x\"," + (kitCore ? "\"kit\":\"" + plan->rootKit() + "\"" : "\"harness\":\"" + plan->harness + "\"") + ",\"project\":\"x\",\"reasons\":[\"why this division\"],\"items\":[{\"id\":\"dev-name\",\"title\":\"..\",\"persona\":\"tester|developer\",\"goal\":\"one sentence\","
                  "\"files\":[\"paths\"],\"deps\":[\"ids of items in THIS reply only\"],\"complexity\":1,\"card\":{\"context\":\"1-2 sentences\",\"contract\":\"exact interface\",\"acceptance\":[\"checks\"],\"include\":[],\"notes\":[]},"
-                 "\"gate\":{\"kind\":\"" + gkind + "\",\"tests\":[\"tests/x" + tsuffix + "\"],\"minTests\":3,\"mustFailOnStub\":false}}]}\n"
+                 "\"gate\":{" + (kitCore ? std::string{} : "\"kind\":\"" + kit->runner + "\",") + "\"tests\":[\"tests/x" + tsuffix + "\"],\"minTests\":3" + (kitCore ? "" : ",\"mustFailOnStub\":false") + "}}]}\n"
                  "Ids say role and area: test-NAME for a tester, dev-NAME for a developer, int-NAME for an integrator (NAME is the area, such as lexer or parser), so a node is recognisable by its id. "
-                 "Rules: testers write only under tests/ (their gate has mustFailOnStub true); developers never write tests; every file the original item delivered must be delivered by some new item; "
+                 + std::string{kitCore ? "Rules: testers write only under tests/; developers" : "Rules: testers write only under tests/ (their gate has mustFailOnStub true); developers"} +
+                 " never write tests; every file the original item delivered must be delivered by some new item; "
                  "items must not share files; a developer item depends on the tester item whose test file it includes (list it in card.include); keep each card under 300 words. "
                  "Every developer part gets its OWN tester item with a NEW test file (never the original item's test file, which needs all the parts together: it is run on the whole afterwards). "
                  "Because the parts are built independently, each card must state the exact exports and signatures of the other parts it uses.";
+        if (kitCore) system += "\nThe kit of the item (keep \"kit\" as above; every part is built with the item's kit):\n" + describeKit(*kit);
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + "\nDivide this item.";
     } else if (mode == "rearchitect") {
         system = "You rewrite work cards for a small model that keeps failing a task. Make the card shorter, concrete and focused on what failed: exact interface, worked input/output examples, the specific pitfalls. "
@@ -283,12 +288,13 @@ int runLlmArchitect(const std::vector<std::string>& args)
         else if (mode == "decompose") {
             auto fragment = Plan::fromJson(json);
             if (fragment) {
-                const auto completed = completeDivision(*fragment, it);
+                const auto completed = completeDivision(*fragment, it, &*kit);
                 for (const auto& c : completed) { agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "the harness completed the division: it forgot " + c); std::printf("completed the division: added a part for %s\n", c.c_str()); }
                 if (!completed.empty()) { auto again = Plan::fromJson(fragment->toJson()); if (again) fragment = std::move(again); }   // re-validate with the added parts
             }
             if (!fragment) error = "the proposed division is invalid: " + fragment.error();
             else if (auto merged = Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
+            else if (const auto held = kitCore ? validateAgainstSnapshot(*merged, dir) : std::expected<void, std::string>{}; !held) error = held.error();
             else {
                 agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
                 if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;

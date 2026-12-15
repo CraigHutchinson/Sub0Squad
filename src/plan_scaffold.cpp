@@ -1,0 +1,80 @@
+#include "sub0squad/plan_scaffold.hpp"
+
+#include "sub0squad/kit_gate.hpp"
+#include "sub0squad/plan_checks.hpp"
+#include "sub0squad/runner.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <vector>
+
+namespace sub0squad {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+/// A workspace as an item would start from it, under `dir`, and the request a check of it takes.
+[[nodiscard]] RunRequest scaffoldWorkspace(const KitManifest& kit, const Plan& plan, const fs::path& dir)
+{
+    for (const auto& [path, content] : startingFiles(kit, plan)) {
+        std::error_code ec;
+        fs::create_directories((dir / "ws" / path).parent_path(), ec);
+        std::ofstream(dir / "ws" / path, std::ios::binary | std::ios::trunc) << content;
+    }
+    RunRequest req;
+    req.kit = &kit;
+    req.ws = {dir / "ws", dir / "tmp"};
+    return req;
+}
+
+[[nodiscard]] std::string checkCppInterface(const KitManifest& kit, const Plan& plan, const IRunner& runner)
+{
+    const CheckDirectory scratch;
+    RunRequest req = scaffoldWorkspace(kit, plan, scratch.path());
+    req.perCheck = std::chrono::seconds(60);
+    const ScratchDir temporary{req.ws};
+    std::vector<std::string> units;
+    for (const auto& f : plan.scaffold)
+        if (fs::path(f.path).extension() == ".cpp") units.push_back(f.path);
+    std::string bad;
+    for (const CheckFault& f : runner.check(req, units, false))
+        bad += "the scaffold file '" + f.file + "' does not compile (a stub ignores its parameters: leave them unnamed, for example `double evaluate(const std::string&)`, and never use a name the stub does not read):\n" + f.excerpt;
+    // The stubs must LINK as the build links them (every src/*.cpp with src/main.cpp): a function the headers declare that no stub defines would fail every
+    // tester's build with an undefined reference, and nobody could pass (the first supplied-plan run: `calc::run` was declared and called, never defined).
+    const bool hasMain = std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [](const PlanFile& f) { return f.path == "src/main.cpp"; });
+    if (bad.empty() && hasMain)
+        if (const std::string fault = runner.linkFault(req, units); !fault.empty())
+            bad += "the scaffold stubs do not link together (as src/main.cpp with the other src files): every function a header declares and a stub or main calls needs a stub body in some src file (main.cpp itself defines only main):\n" + fault;
+    return bad;
+}
+
+[[nodiscard]] std::string checkWebScaffold(const KitManifest& kit, const Plan& plan, const IRunner& runner)
+{
+    if (std::string missing = checkWebModules(plan); !missing.empty() || plan.scaffold.empty()) return missing;
+    const CheckDirectory scratch;
+    RunRequest req = scaffoldWorkspace(kit, plan, scratch.path());
+    req.ws.scratch.clear();
+    req.perCheck = std::chrono::seconds(15);
+    std::vector<std::string> stubs;
+    for (const auto& f : plan.scaffold)
+        if (f.path.ends_with(".js") || f.path.ends_with(".mjs")) stubs.push_back(f.path);
+    std::string broken;
+    for (const CheckFault& f : runner.check(req, stubs, false)) broken += "the stub '" + f.file + "' does not parse:\n" + f.output.substr(0, 400) + "\n";
+    return broken;
+}
+
+}  // namespace
+
+std::string checkPlanScaffold(const KitManifest& kit, const Plan& plan)
+{
+    if (kit.planRules.empty()) return {};
+    registerBuiltinRunners();
+    const IRunner* runner = findRunner(kit.runner);
+    if (!runner) return "no runner is called '" + kit.runner + "': the plan's scaffold cannot be checked";
+    return kit.planRules == "cpp-interface" ? checkCppInterface(kit, plan, *runner) : checkWebScaffold(kit, plan, *runner);
+}
+
+}  // namespace sub0squad

@@ -7,8 +7,11 @@
 #include "sub0squad/designer.hpp"
 #include "sub0squad/harness_cpp.hpp"
 #include "sub0squad/harness_registry.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/sandbox.hpp"
 #include "sub0squad/coverage.hpp"
+#include "sub0squad/triage.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/planner.hpp"
@@ -28,6 +31,18 @@ static std::string slurp(const fs::path& p) { std::ifstream in(p, std::ios::bina
 static void put(const fs::path& p, const std::string& t) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << t; }
 static std::string data(const char* name) { return slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "plans" / name); }
 
+// With the kit core off every rendered prompt is byte for byte what it was before the kits were listed (docs/architecture/kit-core.md step 7). The files
+// under tests/data/planner/golden were written by the harness-registry renderer; SUB0SQUAD_WRITE_GOLDEN=1 rewrites them after an intended change.
+static void golden(const std::string& name, const std::string& rendered)
+{
+    const fs::path file = fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "planner" / "golden" / name;
+    const char* write = std::getenv("SUB0SQUAD_WRITE_GOLDEN");
+    if (write && std::string_view{write} == "1") put(file, rendered);
+    const bool same = slurp(file) == rendered;
+    if (!same) std::fprintf(stderr, "prompt differs from %s\n", file.string().c_str());
+    CHECK(same);
+}
+
 static std::vector<std::string> plannerArgs(const fs::path& d, const fake::Engine& e, int turns = 4)
 {
     return {"--workflow-dir", d.string(), "--engine", e.profile(), "--request", "write a word counting library in C++", "--max-turns", std::to_string(turns), "--timeout", "30"};
@@ -39,6 +54,21 @@ int main()
     const std::string good = data("planner-wordcount.json");
     CHECK(!good.empty());
 
+    {   // The rendered prompts of a run without the kit core.
+        golden("system-baseline.txt", plannerSystemPrompt(0, "baseline"));
+        golden("system-specialist-4.txt", plannerSystemPrompt(4, "specialist"));
+        golden("system-baseline-1.txt", plannerSystemPrompt(1, "baseline"));
+        golden("prose-1.txt", prosePlannerPrompt(1));
+        golden("prose-3.txt", prosePlannerPrompt(3));
+        golden("needs-plan.txt", needsPlanPacket("write a word counter", triage("write a word counter"), "w-000001"));
+        const fs::path d = makeTempDir("architect-golden");
+        put(d / "plan.json", good);
+        fake::Engine engine({{"no"}, {"no"}, {"no"}});
+        CHECK_EQ(runLlmArchitect({"--mode", "decompose", "--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "1", "--engine", engine.profile(), "--timeout", "30"}), 3);
+        const auto rq = engine.requests();
+        CHECK(!rq.empty());
+        if (!rq.empty()) golden("architect-decompose.txt", rq[0].all());
+    }
     {   // A good plan passes every check, including the compile check of its own stub.
         auto plan = Plan::fromJson(good);
         CHECK(plan.has_value());
@@ -228,6 +258,54 @@ Split: write
         const fs::path d4 = makeTempDir("designer-core-none");
         fake::Engine none({{"## app.core\nCheck: none\nSplit: write - no shared service, one counter\n\n" + child("app.count", "Provides: count()\n")}});
         CHECK_EQ(run(d4, none), 0);
+    }
+    {   // Under the kit core (a workflow that holds a kit snapshot) the planner offers the snapshot's kits and writes a plan-3, checked against them.
+        auto three = Plan::fromJson(good);
+        CHECK(three.has_value());
+        if (three) {
+            three->schema = 3;
+            three->kit = three->rootKit();
+            const std::string reply = three->toJson();
+            CHECK(reply.find("\"schema\":\"plan-3\"") != std::string::npos && reply.find("\"harness\"") == std::string::npos && reply.find("mustFailOnStub") == std::string::npos);
+            Plan stray = *three;
+            stray.kit = "rust/app@1";
+
+            const fs::path d = makeTempDir("planner-kits");
+            CHECK(snapshotKits(builtinKits(), d).has_value());
+            fake::Engine engine({{stray.toJson()}, {reply}});
+            CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
+            const auto rq = engine.requests();
+            CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+            if (rq.size() == 2) {
+                const std::string system = rq[0].messages.front().second;
+                for (const char* part : {"ONE JSON object in `plan-3` form", "KITS (set \"kit\"", "- \"cpp/app@1\"", "- \"web/app@1\"", "Its plan must supply: ", "\"limitations\"",
+                                         "HARNESS LIMITS", "chosen kit", "AMBITION AND DESIGN", "REUSABLE WORK PACKAGES"}) CHECK(system.find(part) != std::string::npos);
+                CHECK(system.find("PROJECT HARNESSES") == std::string::npos && system.find("mustFailOnStub") == std::string::npos);
+                CHECK(rq[1].last().find("'rust/app@1' is not installed") != std::string::npos);
+            }
+            const auto written = Plan::fromJson(slurp(d / "plan.json"));
+            CHECK(written.has_value() && written->schema == 3 && written->kit == "cpp/app@1");
+
+            // A reply in the older form names the same kit by its harness: it is written as a plan-3.
+            const fs::path older = makeTempDir("planner-kits-older");
+            CHECK(snapshotKits(builtinKits(), older).has_value());
+            fake::Engine two({{good}});
+            CHECK_EQ(runLlmPlanner(plannerArgs(older, two, 1)), 0);
+            const auto upgraded = Plan::fromJson(slurp(older / "plan.json"));
+            CHECK(upgraded.has_value() && upgraded->schema == 3 && upgraded->kit == "cpp/app@1");
+
+            // The architect divides an item into parts in the same form, told the item's kit.
+            fake::Engine no({{"no"}, {"no"}, {"no"}});
+            CHECK_EQ(runLlmArchitect({"--mode", "decompose", "--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "1", "--engine", no.profile(), "--timeout", "30"}), 3);
+            const auto asked = no.requests();
+            CHECK(!asked.empty() && asked[0].all().find("\"schema\":\"plan-3\"") != std::string::npos && asked[0].all().find("\"kit\":\"cpp/app@1\"") != std::string::npos);
+            CHECK(!asked.empty() && asked[0].all().find("- \"cpp/app@1\" (test files end in ") != std::string::npos && asked[0].all().find("mustFailOnStub") == std::string::npos);
+
+            const KitCatalogue& kits = builtinKits();
+            CHECK(prosePlannerPrompt(1, &kits).find("- py/app@1: ") != std::string::npos);
+            const std::string packet = needsPlanPacket("write a word counter", triage("write a word counter", kits), "w-000001", &kits);
+            CHECK(packet.find("`plan-3`") != std::string::npos && packet.find("- \"py/app@1\"") != std::string::npos && packet.find("\"kind\"") == std::string::npos);
+        }
     }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
         const fs::path d = makeTempDir("planner-design");

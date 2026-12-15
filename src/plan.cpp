@@ -1,5 +1,4 @@
 #include "sub0squad/plan.hpp"
-#include "sub0squad/harness.hpp"
 #include "sub0squad/kit.hpp"
 
 #include "json_util.hpp"
@@ -12,11 +11,35 @@
 namespace sub0squad {
 
 namespace {
-std::string knownHarnesses() { std::string s; for (const auto& n : harnessNames()) s += (s.empty() ? "" : ", ") + n; return s; }
-
 struct LegacyKit { std::string_view harness, kit; };
 constexpr LegacyKit kLegacyKits[] = {{"web-static", "web/app@1"}, {"cpp-cmake", "cpp/app@1"}, {"py-unittest", "py/app@1"}};
+
+std::string unknownHarness(const std::string& name)
+{
+    std::string known;
+    for (const auto& pair : kLegacyKits) known += (known.empty() ? "" : ", ") + std::string{pair.harness};
+    return "unknown project harness '" + name + "' (known: " + known + ")";
+}
+
+/// A gate kind a plan-2 may name: the runner of a built-in kit.
+bool knownGateKind(const std::string& kind)
+{
+    return std::ranges::any_of(builtinKits().all(), [&](const KitManifest& kit) { return kit.runner == kind; });
+}
 }  // namespace
+
+std::vector<std::string_view> legacyHarnesses()
+{
+    std::vector<std::string_view> names;
+    for (const auto& pair : kLegacyKits) names.push_back(pair.harness);
+    return names;
+}
+
+std::expected<void, std::string> Plan::requireHarness() const
+{
+    if (!harness.empty()) return {};
+    return std::unexpected("the kit '" + rootKit() + "' has no project harness: submit with --kit-core");
+}
 
 std::string_view kitForLegacyHarness(std::string_view harness)
 {
@@ -264,12 +287,12 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
         plan.schema = 3;
         if (!plan.harness.empty()) return std::unexpected("a plan-3 names a \"kit\", not a \"harness\"");
         if (const auto root = KitId::parse(plan.kit); !root) return std::unexpected("the plan's kit: " + root.error());
-        plan.harness = legacyHarnessForKit(plan.kit);
-        const Harness* harness = findHarness(plan.harness);
-        if (!harness) return std::unexpected("the kit '" + plan.kit + "' cannot be planned for yet (known: web/app@1, cpp/app@1, py/app@1)");
+        plan.harness = legacyHarnessForKit(plan.kit);   // "": a kit only the kit core can run (requireHarness)
+        // A plan of a harness's kit keeps that harness's gate kind, which is the kit's runner.
+        const KitManifest* builtin = plan.harness.empty() ? nullptr : builtinKits().find(plan.kit);
         for (auto& it : plan.items) {
             if (!it.kit.empty()) if (const auto own = KitId::parse(it.kit); !own) return std::unexpected("item '" + it.id + "': kit: " + own.error());
-            it.gate.kind = harness->gateKind;
+            it.gate.kind = builtin ? builtin->runner : std::string{};
             it.gate.mustFailOnStub = it.persona == "tester";
         }
     } else if (schema != "plan-2") {
@@ -277,7 +300,6 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
     } else if (!plan.kit.empty()) {
         return std::unexpected("a plan-2 names a \"harness\": \"kit\" belongs to plan-3");
     }
-    if (!findHarness(plan.harness)) return std::unexpected("unknown project harness '" + plan.harness + "' (known: " + knownHarnesses() + ")");
     if (auto ok = plan.validate(cardBudgetTokens); !ok) return std::unexpected(ok.error());
     return plan;
 }
@@ -286,7 +308,9 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
 std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
 {
     const Plan& plan = *this;
-    if (!findHarness(plan.harness)) return std::unexpected("unknown project harness '" + plan.harness + "' (known: " + knownHarnesses() + ")");
+    const bool three = plan.schema == 3;
+    if (three) { if (const auto root = KitId::parse(plan.kit); !root) return std::unexpected("the plan's kit: " + root.error()); }
+    else if (kitForLegacyHarness(plan.harness).empty()) return std::unexpected(unknownHarness(plan.harness));
     if (!plan.document.empty() && plan.document != "exclusive" && plan.document != "shared")
         return std::unexpected("plan document mode must be 'exclusive' or 'shared', not '" + plan.document + "'");
     if (plan.items.empty()) return std::unexpected("plan has no items");
@@ -315,19 +339,18 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
         if (it.card.estimatedTokens() > cardBudgetTokens)
             return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(cardBudgetTokens));
         if (!it.gate.kind.empty() && !knownGateKind(it.gate.kind)) return std::unexpected("item '" + it.id + "': unknown gate kind '" + it.gate.kind + "'");
-        if (!it.gate.kind.empty() && it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + it.gate.kind + " gate needs test files");
-        if (!plan.harness.empty() && it.gate.kind.empty()) return std::unexpected("item '" + it.id + "': a harness project needs a gate");
+        if ((three || !it.gate.kind.empty()) && it.gate.tests.empty())
+            return std::unexpected("item '" + it.id + "': a " + (it.gate.kind.empty() ? plan.kitOf(it) : it.gate.kind) + " gate needs test files");
+        if (!three && it.gate.kind.empty()) return std::unexpected("item '" + it.id + "': a harness project needs a gate");
         for (const auto& t : it.gate.tests) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad gate test path '" + t + "'");
         for (const auto& t : it.card.include) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad include path '" + t + "'");
         if (it.files.empty() && it.persona != "integrator") return std::unexpected("item '" + it.id + "' has no editable files");
         if (it.persona == "integrator" && (it.deps.empty() || it.gate.tests.empty())) return std::unexpected("item '" + it.id + "': an integrator needs parts to wait for and tests to run");
         for (const auto& f : it.files) {
             if (!validPath(f)) return std::unexpected("item '" + it.id + "': bad file path '" + f + "'");
-            if (!plan.harness.empty()) {
-                const bool isTest = f.rfind("tests/", 0) == 0;
-                if (it.persona == "tester" && !isTest) return std::unexpected("item '" + it.id + "': a tester may only write under tests/, not '" + f + "'");
-                if (it.persona == "developer" && isTest) return std::unexpected("item '" + it.id + "': a developer may not write tests ('" + f + "')");
-            }
+            const bool isTest = f.rfind("tests/", 0) == 0;
+            if (it.persona == "tester" && !isTest) return std::unexpected("item '" + it.id + "': a tester may only write under tests/, not '" + f + "'");
+            if (it.persona == "developer" && isTest) return std::unexpected("item '" + it.id + "': a developer may not write tests ('" + f + "')");
             auto& owners = fileOwner[f];
             for (const WorkItem* other : owners) {
                 const std::string both = "items '" + other->id + "' and '" + it.id + "' both edit '" + f + "'";

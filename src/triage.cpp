@@ -1,7 +1,8 @@
 #include "sub0squad/triage.hpp"
 
 #include "json_util.hpp"
-#include "sub0squad/harness.hpp"
+#include "sub0squad/fixtures.hpp"
+#include "sub0squad/plan.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -36,9 +37,27 @@ bool asksOnlyForCalculator(const std::string& lowercase)
     }
     return calculator;
 }
+/// How many of the kit's request words the request uses.
+std::size_t wordsUsed(const KitManifest& kit, const std::string& lowercase)
+{
+    return static_cast<std::size_t>(std::ranges::count_if(kit.requestWords, [&](const std::string& word) { return lowercase.contains(word); }));
+}
+
+/// The kit with no project harness that the request names more plainly than any kit that has one; nullptr when there is none.
+const KitManifest* plainlyNamed(const KitCatalogue& kits, const std::string& lowercase)
+{
+    const KitManifest* best = nullptr;
+    std::size_t most = 0, mostWithHarness = 0;
+    for (const KitManifest& kit : kits.all()) {
+        const std::size_t used = wordsUsed(kit, lowercase);
+        if (!legacyHarnessForKit(kit.id.str()).empty()) mostWithHarness = std::max(mostWithHarness, used);
+        else if (used > most) { most = used; best = &kit; }
+    }
+    return most > mostWithHarness ? best : nullptr;
+}
 }  // namespace
 
-bool isKnownTask(const std::string& t) { return harnessWithBlueprint(t) != nullptr; }
+bool isKnownTask(const std::string& t) { return findFixture(t) != nullptr; }
 
 std::string TriageResult::toJson() const
 {
@@ -52,19 +71,25 @@ std::string TriageResult::toJson() const
     return w.take();
 }
 
-TriageResult triage(const std::string& original)
+TriageResult triage(const std::string& original, const KitCatalogue& kits)
 {
     std::string t = original;
     for (auto& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     TriageResult r;
-    const Harness* cpp = findHarness("cpp-cmake");
-    const bool native = cpp && cpp->claimsTask && cpp->claimsTask(t) && !has(t, {"html", "browser", "website", "web page", "javascript", "frontend"});
-    const Harness* py = findHarness("py-unittest");
-    const bool python = py && py->claimsTask && py->claimsTask(t) && !has(t, {"html", "browser", "website", "web page", "javascript", "frontend"});
-    const bool web = !native && !python && has(t, {"web", "html", "browser", "website", "page", "javascript", "frontend"});
+    const auto claims = [&](const char* id) { const KitManifest* kit = builtinKits().find(id); return kit && wordsUsed(*kit, t) > 0; };
+    // A request worded for a browser is a web project even when it also says "command line" or "python".
+    const bool browserWorded = has(t, {"html", "browser", "website", "web page", "javascript", "frontend"});
+    const bool native = claims("cpp/app@1") && !browserWorded;
+    const bool python = claims("py/app@1") && !browserWorded;
+    const bool web = !native && !python && claims("web/app@1");
     const bool calc = asksOnlyForCalculator(t);
     r.projectType = python ? "py-unittest" : native ? "cpp-cmake" : web ? "web-static" : calc ? "cpp-cmake" : "unknown";
     r.reasons.push_back(python ? "mentions Python: py-unittest project harness (standard library, unittest, a TAP runner, a text-frame capture)" : native ? "mentions a native or command-line program: cpp-cmake project harness (CMake, sanitizers, test executables, a text-frame capture)" : web ? "mentions a web page or browser: web-static project harness (static server, node test runner, fake DOM)" : calc ? "a calculator with no web wording: header-only C++ sandbox project" : "no known project type in the task text");
+    const KitManifest* other = calc ? nullptr : plainlyNamed(kits, t);
+    if (other) {
+        r.projectType = other->id.str();
+        r.reasons.back() = "the request uses the words of the kit " + other->id.str() + ": " + other->description;
+    }
     int c = 1 + static_cast<int>(std::count(t.begin(), t.end(), ' ') / 12);
     for (const char* feature : {"scientific", "matrix", "plot", "graph", "units", "history", "database", "login", "network", "multi", "mobile"}) if (t.find(feature) != std::string::npos) ++c;
     r.complexity = std::min(5, std::max(1, c));
@@ -85,24 +110,35 @@ TriageResult triage(const std::string& original)
     return r;
 }
 
-std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, const std::string& workflowId)
+std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, const std::string& workflowId, const KitCatalogue* kits)
 {
     std::string s;
     s += "# Plan needed for workflow " + workflowId + "\n\n";
     s += "You are asked to act as the **architect** (a frontier model or a person). Triage found no blueprint for this task, so the squad needs a plan.\n";
-    s += "Answer with ONE file in `plan-2` JSON and supply it with `sub0squad project plan " + workflowId + " --file plan.json`.\n\n";
+    s += std::string{"Answer with ONE file in `"} + (kits ? "plan-3" : "plan-2") + "` JSON and supply it with `sub0squad project plan " + workflowId + " --file plan.json`.\n\n";
     s += "## Task\n\n" + taskText + "\n\n## Triage\n\n```json\n" + t.toJson() + "\n```\n\n";
     s += "## What the squad can do\n\n- Personas: `tester` (writes only under tests/), `developer` (writes implementation files, never tests).\n";
-    s += "- Project harness `web-static` (the only one today): " + (findHarness("web-static") && findHarness("web-static")->brief ? findHarness("web-static")->brief() : std::string{}) + "\n";
-    s += "- Gates are declarative: `{ \"kind\": \"node-test\", \"tests\": [...], \"minTests\": N, \"mustFailOnStub\": bool }`. A plan never contains commands.\n";
-    s += "- Workers are SMALL local models: keep every item tiny (one to three files), test-first (a tester item with no dependencies, then the developer item that depends on it and `include`s the test file).\n\n";
-    s += "## plan-2 syntax\n\n```json\n{ \"schema\": \"plan-2\", \"task\": \"...\", \"harness\": \"web-static\", \"project\": \"name\", \"reasons\": [\"why this split\"],\n";
-    s += "  \"items\": [ { \"id\": \"short-id\", \"title\": \"...\", \"persona\": \"tester|developer\", \"goal\": \"one sentence\", \"files\": [\"relative/paths\"], \"deps\": [\"ids\"], \"complexity\": 1,\n";
-    s += "    \"card\": { \"context\": \"1-2 sentences\", \"contract\": \"the interface, exact\", \"acceptance\": [\"observable checks\"], \"include\": [\"files from dependencies to inline\"], \"notes\": [] },\n";
-    s += "    \"gate\": { \"kind\": \"node-test\", \"tests\": [\"tests/x.test.mjs\"], \"minTests\": 6, \"mustFailOnStub\": true } } ] }\n```\n\n";
+    if (kits) {
+        s += "- Kits (name the one that fits the project in \"kit\"):\n";
+        for (const KitManifest& kit : kits->all()) s += describeKit(kit);
+        s += "- Gates are declarative: `{ \"tests\": [...], \"minTests\": N }`; a test file ends in its kit's test suffix, and a tester's tests must fail against the stubs. A plan never contains commands.\n";
+        s += "- Workers are SMALL local models: keep every item tiny (one to three files), test-first (a tester item with no dependencies, then the developer item that depends on it and `include`s the test file).\n\n";
+        s += "## plan-3 syntax\n\n```json\n{ \"schema\": \"plan-3\", \"task\": \"...\", \"kit\": \"<kit id>\", \"project\": \"name\", \"reasons\": [\"why this split\"],\n";
+        s += "  \"items\": [ { \"id\": \"short-id\", \"title\": \"...\", \"persona\": \"tester|developer\", \"goal\": \"one sentence\", \"files\": [\"relative/paths\"], \"deps\": [\"ids\"], \"complexity\": 1,\n";
+        s += "    \"card\": { \"context\": \"1-2 sentences\", \"contract\": \"the interface, exact\", \"acceptance\": [\"observable checks\"], \"include\": [\"files from dependencies to inline\"], \"notes\": [] },\n";
+        s += "    \"gate\": { \"tests\": [\"tests/<area><test suffix>\"], \"minTests\": 6 } } ] }\n```\n\n";
+    } else {
+        s += "- Project harness `web-static` (the only one today): " + builtinKit("web/app@1").brief + "\n";
+        s += "- Gates are declarative: `{ \"kind\": \"node-test\", \"tests\": [...], \"minTests\": N, \"mustFailOnStub\": bool }`. A plan never contains commands.\n";
+        s += "- Workers are SMALL local models: keep every item tiny (one to three files), test-first (a tester item with no dependencies, then the developer item that depends on it and `include`s the test file).\n\n";
+        s += "## plan-2 syntax\n\n```json\n{ \"schema\": \"plan-2\", \"task\": \"...\", \"harness\": \"web-static\", \"project\": \"name\", \"reasons\": [\"why this split\"],\n";
+        s += "  \"items\": [ { \"id\": \"short-id\", \"title\": \"...\", \"persona\": \"tester|developer\", \"goal\": \"one sentence\", \"files\": [\"relative/paths\"], \"deps\": [\"ids\"], \"complexity\": 1,\n";
+        s += "    \"card\": { \"context\": \"1-2 sentences\", \"contract\": \"the interface, exact\", \"acceptance\": [\"observable checks\"], \"include\": [\"files from dependencies to inline\"], \"notes\": [] },\n";
+        s += "    \"gate\": { \"kind\": \"node-test\", \"tests\": [\"tests/x.test.mjs\"], \"minTests\": 6, \"mustFailOnStub\": true } } ] }\n```\n\n";
+    }
     s += "## Rules the daemon enforces\n\n- Item ids are `[a-z0-9_-]` and say role and area: `test-NAME` (tester), `dev-NAME` (developer), `int-NAME` (integrator); dependencies exist and are acyclic; editable files are disjoint, relative, no `..`.\n";
     s += "- Each work card must be at most about " + std::to_string(t.cardBudgetTokens) + " tokens (length/4): that is the context a small model receives. Be exact and brief.\n";
-    s += "- The tester gate requires most tests to FAIL against the harness stubs, so tests must really exercise the contract.\n";
+    s += std::string{"- The tester gate requires most tests to FAIL against the "} + (kits ? "kit's" : "harness") + " stubs, so tests must really exercise the contract.\n";
     return s;
 }
 

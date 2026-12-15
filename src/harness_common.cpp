@@ -16,7 +16,6 @@
 
 #include <print>
 #include <algorithm>
-#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <format>
@@ -177,26 +176,6 @@ std::vector<std::string> filesUnder(const fs::path& dir)
     for (const auto& e : fs::recursive_directory_iterator(dir))
         if (e.is_regular_file()) files.push_back(fs::relative(e.path(), dir).generic_string());
     return files;
-}
-
-CheckDirectory::CheckDirectory()
-{
-    const std::string run = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
-    const fs::path base = fs::absolute((run.empty() ? RuntimePaths::fromEnvironment().stateDir : fs::path{run}) / "scratch");
-    std::error_code ec;
-    for (fs::path p = base; !p.empty() && !fs::exists(p, ec); p = p.parent_path()) parents_.push_back(p);
-    fs::create_directories(base, ec);
-    static std::atomic<unsigned> made{0};
-    path_ = base / std::format("check-{}-{}", sub0platform::currentProcess(), ++made);
-    fs::remove_all(path_, ec);   // a killed process of the same id may have left one
-    fs::create_directories(path_, ec);
-}
-
-CheckDirectory::~CheckDirectory()
-{
-    (void)sub0platform::removeTree(path_);
-    std::error_code ec;
-    for (const fs::path& p : parents_) fs::remove(p, ec);   // only while empty
 }
 
 std::string deliverablesJson(const std::string& summary, const std::vector<DeliverableEntry>& items)

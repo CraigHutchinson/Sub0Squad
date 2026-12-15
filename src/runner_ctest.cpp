@@ -237,6 +237,15 @@ public:
     }
     [[nodiscard]] std::string_view faultSummary() const override { return "The code does not compile, so no test could run. Fix the errors first."; }
 
+    [[nodiscard]] std::string linkFault(const RunRequest& req, std::span<const std::string> units) const override
+    {
+        const ScratchDir temporary{req.ws};
+        std::vector<std::string> argv = {compiler(), "-std=c++20", "-Wall", "-Wextra", "-Werror", "-D_USE_MATH_DEFINES", "-Iinclude", "-Isrc", "-o", "linkcheck"};
+        argv.insert(argv.end(), units.begin(), units.end());
+        const ProcResult c = runTree(argv, req.ws.root, within(req, std::chrono::seconds(90)), temporaryFilesIn(temporary.path()));
+        return c.exitCode == 0 ? std::string{} : compilerExcerpt(c.output, 4);
+    }
+
     [[nodiscard]] std::vector<CheckFault> check(const RunRequest& req, std::span<const std::string> files, bool partial) const override
     {
         std::vector<CheckFault> faults;

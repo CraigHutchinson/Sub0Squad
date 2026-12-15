@@ -3,7 +3,8 @@
 
 #include "json_util.hpp"
 #include "sub0squad/event_channel.hpp"
-#include "sub0squad/harness.hpp"
+#include "sub0squad/fixtures.hpp"
+#include "sub0squad/item_checks.hpp"
 #include "sub0squad/harness_web.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0platform/file.hpp"
@@ -54,10 +55,9 @@ int runMockPlanner(const std::vector<std::string>& args)
     const std::string task = one(a, "task"), out = one(a, "out");
     if (task.empty() || out.empty()) { std::println(stderr, "mock-planner: --task and --out are required"); return 64; }
     events::progress(0, 1, "planning");
-    if (const Harness* bh = harnessWithBlueprint(task)) {
+    if (const KitFixture* fixture = findFixture(task)) {
         // The hand-written blueprint stands in for a frontier architect: validated like any other plan.
-        const std::string text = bh->blueprint(task);
-        auto parsed = Plan::fromJson(text);
+        auto parsed = Plan::fromJson(fixture->plan);
         if (!parsed) { std::println(stderr, "mock-planner: blueprint invalid: {}", parsed.error()); return 1; }
         events::metric("plan.items", static_cast<double>(parsed->items.size()));
         if (!sub0platform::writeFileAtomic(out, parsed->toJson())) { std::println(stderr, "mock-planner: cannot write {}", out); return 1; }
@@ -66,8 +66,8 @@ int runMockPlanner(const std::vector<std::string>& args)
         return 0;
     }
     std::string known;
-    for (const auto& name : harnessNames()) known += (known.empty() ? "" : ", ") + name;
-    std::println(stderr, "mock-planner: no blueprint for task '{}' (a blueprint belongs to a registered harness: {})", task, known);
+    for (const KitFixture& fixture : builtinFixtures()) known += (known.empty() ? "" : ", ") + fixture.name;
+    std::println(stderr, "mock-planner: no blueprint for task '{}' (known: {})", task, known);
     return 3;
 }
 
@@ -110,9 +110,9 @@ int runMockAgent(const std::vector<std::string>& args)
                 const int limit = colon == std::string::npos ? 1 << 30 : std::atoi(spec.c_str() + colon + 1);
                 if (name == itemId && attempt <= limit) buggy = true;
             }
-    const Harness* harness = findHarness(plan->harness);
-    if (!harness || !harness->mockFile) { std::println(stderr, "mock-agent: the plan's harness '{}' has no mock deliverables", plan->harness); return 1; }
-    const std::string bugFile = harness->mockBugTarget ? harness->mockBugTarget(itemId) : std::string{};
+    const KitFixture* fixture = mockFixture(plan->task, plan->rootKit());
+    if (!fixture) { std::println(stderr, "mock-agent: the plan's kit '{}' has no mock deliverables", plan->rootKit()); return 1; }
+    const std::string bugFile = fixture->bugTarget(itemId);
     const fs::path out = dir / "items" / itemId / ("attempt-" + std::to_string(attempt)) / "out";
     std::error_code ec;
     fs::remove_all(out, ec);
@@ -126,7 +126,7 @@ int runMockAgent(const std::vector<std::string>& args)
     for (const auto& f : item->files) {
         std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
         const bool useBug = buggy && f == bugFile;
-        std::string text = harness->mockFile(f, useBug);
+        std::string text = fixture->file(f, useBug);
         if (text.empty()) { std::println(stderr, "mock-agent: no template for '{}' (or its defect no longer matches)", f); return 1; }
         if (!sub0platform::writeFileAtomic(out / f, text)) { std::println(stderr, "mock-agent: cannot write {}", f); return 1; }
         tokensOut += static_cast<double>(text.size()) / 4.0;
@@ -145,7 +145,7 @@ int runMockAgent(const std::vector<std::string>& args)
         events::metric("tokens.feedback", 0);
         events::metric("tokens.work", tokensOut);
         events::metric("tokens.waste", 0);
-        if (harness->scaffoldBytes) events::metric("harness.bytes", static_cast<double>(harness->scaffoldBytes()));
+        events::metric("harness.bytes", static_cast<double>(ItemChecks{dir, *plan, itemId}.scaffoldBytes()));
     }
     return 0;
 }

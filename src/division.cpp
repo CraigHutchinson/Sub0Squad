@@ -3,14 +3,14 @@
 #include <algorithm>
 #include <set>
 
-#include "sub0squad/harness.hpp"
-
 namespace sub0squad {
 
-std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent)
+std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent, const KitManifest* kit)
 {
-    const Harness* harness = findHarness(fragment.harness);
-    const std::string gateKind = harness ? harness->gateKind : "node-test", testSuffix = harness ? harness->testSuffix : ".test.mjs", style = harness ? harness->deliverableStyle : "plain ES module, no dependencies";
+    if (!kit) kit = builtinKits().find(fragment.rootKit());
+    // A plan-3 of a kit with no project harness names no gate kind (the kit says how a gate runs).
+    const std::string gateKind = !kit ? "node-test" : fragment.schema == 3 && legacyHarnessForKit(kit->id.str()).empty() ? std::string{} : kit->runner,
+                      testSuffix = kit ? kit->testSuffix : ".test.mjs", style = kit ? kit->deliverableStyle : "plain ES module, no dependencies";
     std::set<std::string> covered;
     for (const auto& f : fragment.items) for (const auto& file : f.files) covered.insert(file);
     std::vector<std::string> added;

@@ -6,6 +6,7 @@
 /// planner is shown on its repair turn, so it says what to change.
 
 #include "sub0squad/design.hpp"
+#include "sub0squad/kit.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <cstddef>
@@ -20,10 +21,15 @@ inline constexpr int kMinWorkedExamples = 3;
 /// The slips a plan can be mended from without asking the model again (each costs a repair turn, and on a slow engine a turn is half an hour): a gate that
 /// is not strict enough or asks for more tests than the examples can give, a developer not tied to the tester whose tests it is graded by (when exactly one
 /// tester item owns those tests), a command-line program's `src/main.cpp` with no stub. Returns one sentence per mend made.
-[[nodiscard]] std::vector<std::string> mendPlan(Plan& plan);
+/// `kit` is the plan's root kit (its test suffix and plan rules); nullptr: the built-in kit the plan names.
+[[nodiscard]] std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit = nullptr);
 
-/// Problems with `plan`, empty when it passes. Pure: no files, no engine.
-[[nodiscard]] std::vector<std::string> checkPlan(const Plan& plan);
+/// Problems with `plan`, empty when it passes. Pure: no files, no engine. `kit` as for mendPlan.
+[[nodiscard]] std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit = nullptr);
+
+/// The "web-modules" rules that need no program (the syntax of the stubs is plan_scaffold.hpp's): a stub for every script a developer writes, an item that
+/// writes the page, and a dependency wherever an item loads another's file. One line per problem; "" when there is none.
+[[nodiscard]] std::string checkWebModules(const Plan& plan);
 
 /// A plan made from a module design (design.hpp) has, for every leaf, the items `test-<leaf>` and `dev-<leaf>`, the leaf's dots written as `-` (a dot in an
 /// item id means a division). One sentence per leaf that lacks one.

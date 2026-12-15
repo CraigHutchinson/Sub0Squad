@@ -16,7 +16,6 @@ namespace sub0squad {
 [[nodiscard]] const std::vector<HarnessFile>& pyScaffold();
 [[nodiscard]] std::size_t pyScaffoldBytes();
 [[nodiscard]] std::string pyHarnessBrief();
-[[nodiscard]] std::string pyHarnessFacts();
 [[nodiscard]] std::string pyMockFile(const std::string& path, bool buggy);
 [[nodiscard]] std::string pyMockBugTarget(const std::string& item);
 [[nodiscard]] bool pyClaimsTask(const std::string& lowercaseTask);

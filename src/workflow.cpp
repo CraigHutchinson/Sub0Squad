@@ -3,7 +3,9 @@
 #include "json_util.hpp"
 
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/predicate.hpp"
 #include "sub0squad/stance.hpp"
@@ -770,8 +772,8 @@ std::string budgetArg(int wallSeconds) { return std::to_string(std::max(wallSeco
 
 JobSpec gateJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier)
 {
-    const Harness* harness = wf.plan ? findHarness(wf.plan->harness) : nullptr;
-    // A plan always names a registered harness (Plan::fromJson refuses one that does not).
+    // Only the path without the kit core asks a harness; its plans always name a registered one (Plan::requireHarness, at acceptance).
+    const Harness* harness = wf.plan && !wf.spec.kitCore ? findHarness(wf.plan->harness) : nullptr;
     const char* gateCommand = wf.spec.kitCore ? "kit-gate" : harness ? harness->gateCommand : "";
     const int wall = itemsStageOf(wf).leaf.gateWallSeconds;
     JobSpec s = baseJob(wf, st, "gate", gateCommand, tier, wall);
@@ -917,8 +919,8 @@ bool advanceJobStage(const WorkflowRecord& wf, const Mine& mine, const WorkflowS
     const JobParams& p = stage.job;
     std::string command = p.tool;
     if (p.tool == "harness:integrate") {
-        const Harness* harness = wf.plan ? findHarness(wf.plan->harness) : nullptr;
-        if (!harness) { out.push_back(finish(WorkflowState::failed, "stage '" + stage.name + "' cannot run: its tool is the plan's harness, and there is no plan")); return true; }
+        const Harness* harness = wf.plan && !wf.spec.kitCore ? findHarness(wf.plan->harness) : nullptr;
+        if (!wf.plan || (!wf.spec.kitCore && !harness)) { out.push_back(finish(WorkflowState::failed, "stage '" + stage.name + "' cannot run: its tool is the plan's harness, and there is no plan")); return true; }
         command = wf.spec.kitCore ? "kit-integrate" : harness->integrateCommand;
     }
     const auto it = snap.jobs.find(p.step);
@@ -1221,14 +1223,14 @@ bool advanceItems(const WorkflowRecord& wf, const std::vector<ItemView>& views, 
             for (const JobRecord* g : v.gates) if (gateEnded(wf, *g, FailureClass::unacceptedSection, 8)) { if (g->spec.attempt == n) ctx.unacceptedSection = true; else if (g->spec.attempt == n - 1) ctx.unacceptedBefore = true; }
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(wf, *g, FailureClass::interfaceGap, 6)) ctx.interfaceGap = true;
             if (role == "agent" && latest->exitJson.find("\"code\":4") != std::string::npos) ctx.oversize = true;
-            if (wf.plan && !wf.plan->scaffold.empty() && !harnessWithBlueprint(wf.plan->task)) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/CLEAN_SLATE.md)
-            else if (const Harness* hs = wf.plan ? findHarness(wf.plan->harness) : nullptr; hs && hs->mockFile) { ctx.frontierHasReference = !v.item->files.empty(); for (const auto& f : v.item->files) if (hs->mockFile(f, false).empty()) ctx.frontierHasReference = false; }
+            if (wf.plan && !wf.plan->scaffold.empty() && !findFixture(wf.plan->task)) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/CLEAN_SLATE.md)
+            else if (wf.plan) { const KitFixture* fixture = mockFixture(wf.plan->task, wf.plan->rootKit()); ctx.frontierHasReference = fixture && !v.item->files.empty(); for (const auto& f : v.item->files) if (fixture && fixture->file(f, false).empty()) ctx.frontierHasReference = false; }
             ctx.persona = v.item->persona;
             const LeafParams& leaf = itemsStageOf(wf).leaf;
             ctx.allowDecompose = leaf.allowDecompose; ctx.allowSections = leaf.allowSections; ctx.allowReviseTests = leaf.allowReviseTests;
             ctx.allowRearchitect = leaf.allowRearchitect; ctx.allowEscalate = leaf.allowEscalate; ctx.allowThinkFirst = leaf.allowThinkFirst;
             if (!leaf.allowNearPassRepair) ctx.maxNearPassRepairs = 0;
-            if (const Harness* hs = findHarness(plan.harness)) ctx.divideBySections = hs->divideBySections;
+            if (const auto kit = planKit(wf.spec.sandboxDir, plan, v.item->id)) ctx.divideBySections = kit->divideBySections;
             for (const auto& dd : wf.decisions) if (dd.item == v.item->id && dd.action == "sections") ctx.sectionsTried = true;
             // What the failing attempt WAS (row 73): the latest agent job of this item. A rung that would run the same executor again is skipped.
             for (const JobRecord* j : v.attempts) if (j->spec.tool == "llm-fork") ctx.forked = true;

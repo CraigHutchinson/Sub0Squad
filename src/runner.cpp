@@ -1,8 +1,11 @@
 #include "sub0squad/runner.hpp"
 
 #include "sub0platform/file.hpp"
+#include "sub0platform/proc.hpp"
+#include "sub0squad/paths.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <format>
 #include <sstream>
@@ -48,6 +51,26 @@ void registerBuiltinRunners()
 }
 
 // ---- what every runner shares -------------------------------------------------------------------------------------------------------
+
+CheckDirectory::CheckDirectory()
+{
+    const std::string run = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
+    const fs::path base = fs::absolute((run.empty() ? RuntimePaths::fromEnvironment().stateDir : fs::path{run}) / "scratch");
+    std::error_code ec;
+    for (fs::path p = base; !p.empty() && !fs::exists(p, ec); p = p.parent_path()) parents_.push_back(p);
+    fs::create_directories(base, ec);
+    static std::atomic<unsigned> made{0};
+    path_ = base / std::format("check-{}-{}", sub0platform::currentProcess(), ++made);
+    fs::remove_all(path_, ec);   // a killed process of the same id may have left one
+    fs::create_directories(path_, ec);
+}
+
+CheckDirectory::~CheckDirectory()
+{
+    (void)sub0platform::removeTree(path_);
+    std::error_code ec;
+    for (const fs::path& p : parents_) fs::remove(p, ec);   // only while empty
+}
 
 ScratchDir::ScratchDir(const Workspace& ws) : path_(fs::absolute(ws.scratchDir()))
 {

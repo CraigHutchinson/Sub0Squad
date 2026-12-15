@@ -1,10 +1,12 @@
 #pragma once
 /// @file planner.hpp
-/// The planner role (docs/CLEAN_SLATE.md): a model turns the owner's request, and the owner's answers to the planning questions, into a `plan-2` document
-/// with no blueprint to copy. The reply is validated like any plan (`Plan::fromJson`), then by the mechanical plan checks (`checkPlan`) and the harness's
-/// check of the plan's own scaffold; every problem goes back to the planner on a repair turn, as a compiler's errors go back to a developer. The first
+/// The planner role (docs/CLEAN_SLATE.md): a model turns the owner's request, and the owner's answers to the planning questions, into a plan
+/// document with no blueprint to copy: `plan-3` over the workflow's kit snapshot under the kit core, else `plan-2` over the project harnesses. The reply
+/// is validated like any plan (`Plan::fromJson`, and `validateKits` under the kit core), then by the mechanical plan checks (`checkPlan`) and the check
+/// of the plan's own scaffold (plan_scaffold.hpp); every problem goes back to the planner on a repair turn, as a compiler's errors go back to a developer. The first
 /// plan that passes is written to `<workflow-dir>/plan.json`; the record of every turn is kept in `<workflow-dir>/planner/` and `planner.json`.
 
+#include "sub0squad/kit.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <string>
@@ -17,13 +19,14 @@ namespace sub0squad {
 /// slots, else the best valid one, said so in `planner.json` as `barMet`), 1 no valid plan within the turns, 2 the engine failed, 64 usage.
 [[nodiscard]] int runLlmPlanner(const std::vector<std::string>& args);
 
-/// The system prompt: the planner's role, the plan-2 form and its rules, and what each registered harness is and does. Exposed so a test can read it.
+/// The system prompt: the planner's role, the plan form and its rules, and what each kit is and does. Exposed so a test can read it.
 /// `slots` > 0 tells the planner how many requests the engine runs at once and asks it to over-allocate ready work (plan-lint measures the result).
 /// `stance` (stance.hpp): `specialist` says every item becomes a dedicated assignment whose owner may contest the plan, so cards must carry the why.
-[[nodiscard]] std::string plannerSystemPrompt(int slots = 0, const std::string& stance = "baseline");
+/// `kits`: the kit core's catalogue (a plan-3 naming one of them is asked for); nullptr: the plan-2 form over the project harnesses.
+[[nodiscard]] std::string plannerSystemPrompt(int slots = 0, const std::string& stance = "baseline", const KitCatalogue* kits = nullptr);
 
 /// The prompt of the prose step (`--prose`): the planning lead decides the split, contracts and examples in plain words; a formatter turns them into the plan form.
-[[nodiscard]] std::string prosePlannerPrompt(int slots = 0);
+[[nodiscard]] std::string prosePlannerPrompt(int slots = 0, const KitCatalogue* kits = nullptr);
 
 /// The `=== FILE: path === ... === END FILE ===` blocks of a reply (the plan's scaffold, as plain text); `rest` is the reply without them.
 [[nodiscard]] std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& rest);
