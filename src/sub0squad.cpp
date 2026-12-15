@@ -13,6 +13,7 @@
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/clarify.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/runner.hpp"
@@ -165,6 +166,54 @@ int kitCommand(const std::vector<std::string>& args)
     return 0;
 }
 
+/// List and render the embedded prompts (registry/prompts): what a model is sent, with the values its tags read.
+int promptsCommand(const std::vector<std::string>& args)
+{
+    using namespace sub0squad;
+    const auto usage = [] {
+        std::println(stderr, "usage: sub0squad prompts list");
+        std::println(stderr, "       sub0squad prompts show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...");
+        return 2;
+    };
+    if (args.empty()) return usage();
+    if (args.front() == "list") {
+        if (args.size() != 1) return usage();
+        for (const PromptInfo& info : listPrompts()) {
+            std::string names;
+            for (const std::string& v : info.variables) names += (names.empty() ? "" : ", ") + v;
+            std::println("{:<44} {}", info.id, names);
+        }
+        return 0;
+    }
+    if (args.front() != "show" || args.size() < 2 || args[1].starts_with("--")) return usage();
+    PromptValues values;
+    for (std::size_t i = 2; i < args.size(); ++i) {
+        const std::string_view option = args[i];
+        if (i + 1 == args.size()) return usage();
+        const std::string& value = args[++i];
+        if (option == "--flag") { values[value] = true; continue; }
+        const auto eq = value.find('=');
+        if (eq == std::string::npos || (option != "--set" && option != "--set-list")) return usage();
+        const std::string name = value.substr(0, eq), rest = value.substr(eq + 1);
+        if (option == "--set") { values[name] = rest; continue; }
+        std::vector<std::string> items;
+        for (std::size_t from = 0; !rest.empty() && from <= rest.size();) {
+            const auto comma = rest.find(',', from);
+            items.push_back(rest.substr(from, comma == std::string::npos ? std::string::npos : comma - from));
+            if (comma == std::string::npos) break;
+            from = comma + 1;
+        }
+        values[name] = std::move(items);
+    }
+    try {
+        std::print("{}", renderPrompt(args[1], values));
+    } catch (const PromptError& e) {
+        std::println(stderr, "prompts: {}", e.what());
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -201,6 +250,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "kit-integrate") == 0) return sub0squad::runKitIntegrate(rest);
         if (std::strcmp(argv[1], "kit") == 0 && !rest.empty() && rest.front() == "replay") return sub0squad::runKitReplay({rest.begin() + 1, rest.end()});
         if (std::strcmp(argv[1], "kit") == 0) return kitCommand(rest);
+        if (std::strcmp(argv[1], "prompts") == 0) return promptsCommand(rest);
     }
     if (argc > 1 && (std::strcmp(argv[1], "up") == 0 || std::strcmp(argv[1], "down") == 0 || std::strcmp(argv[1], "doctor") == 0 || std::strcmp(argv[1], "wizard") == 0 || std::strcmp(argv[1], "preflight") == 0)) {
         const std::vector<std::string> rest(argv + 2, argv + argc);

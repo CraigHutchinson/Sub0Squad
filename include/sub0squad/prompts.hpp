@@ -1,0 +1,55 @@
+#pragma once
+/// @file prompts.hpp
+/// Every authored prompt text of the daemon lives in a file under `registry/prompts/` (embedded like the kits, registry_files.hpp); code passes values and
+/// renders. The template language is a strict subset of Mustache (docs/architecture/prompt-sources.md section 3):
+///
+/// | `{{name}}`            | the text value `name`, inserted verbatim                                          |
+/// | `{{> id}}`            | the rendered text of prompt `id`, with the same values                            |
+/// | `{{#name}}..{{/name}}` | the body when `name` is true or non-empty; once per item for a list (`{{.}}`)     |
+/// | `{{^name}}..{{/name}}` | the body when `name` is false or empty                                            |
+/// | `{{name/join ", "}}`  | a list joined by the quoted separator (`\n` and `\t` escapes)                      |
+/// | `{{! note }}`         | never rendered                                                                    |
+/// | `{{{{}}`              | a literal `{{`                                                                    |
+///
+/// A line holding only a section, partial or comment tag is removed with its line end, and one trailing LF of each file is dropped.
+
+#include "sub0squad/registry_files.hpp"
+
+#include <map>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+namespace sub0squad {
+
+/// A prompt that cannot be rendered: a missing value, an unknown prompt or partial, a value no tag reads, a partial cycle or a malformed template.
+class PromptError : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
+
+using PromptValue = std::variant<std::string, bool, std::vector<std::string>>;
+using PromptValues = std::map<std::string, PromptValue, std::less<>>;
+
+/// One prompt and the value names its tags read (partials followed), sorted.
+struct PromptInfo
+{
+    std::string id;
+    std::vector<std::string> variables;
+};
+
+/// Renders prompt `id` (a path under `registry/prompts` without ".md") with `values`. Throws PromptError.
+[[nodiscard]] std::string renderPrompt(std::string_view id, const PromptValues& values = {});
+
+/// The same over any set of files whose paths are `prompts/<id>.md`: what a test renders without the embedded tree.
+[[nodiscard]] std::string renderPrompt(std::span<const EmbeddedFile> files, std::string_view id, const PromptValues& values = {});
+
+/// Every embedded prompt, sorted by id.
+[[nodiscard]] std::vector<PromptInfo> listPrompts();
+[[nodiscard]] std::vector<PromptInfo> listPrompts(std::span<const EmbeddedFile> files);
+
+}  // namespace sub0squad

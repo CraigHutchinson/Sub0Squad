@@ -91,11 +91,11 @@ target_sources(sub0squad_presentation PRIVATE ${SUB0SQUAD_PORTAL_WEB})
 # stop at "Re-running CMake", which blinds the build_current test. Each directory is a configure input instead: its time changes when a file is added or
 # removed in it, and only then is CMake run again.
 file(GLOB_RECURSE SUB0SQUAD_REGISTRY_ENTRIES LIST_DIRECTORIES true
-  "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures/*")
+  "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/prompts/*")
 # Only the process-2 files: the process-1 files beside them are checked against the code that builds them and leave with it (loop-core.md step 9).
 file(GLOB SUB0SQUAD_PROCESS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/registry/processes/*@2.json")
-set(SUB0SQUAD_REGISTRY_FILES ${SUB0SQUAD_PROCESS_FILES})
-set(SUB0SQUAD_REGISTRY_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures" "${CMAKE_CURRENT_SOURCE_DIR}/registry/processes")
+set(SUB0SQUAD_REGISTRY_FILES ${SUB0SQUAD_PROCESS_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/registry/mends.json" "${CMAKE_CURRENT_SOURCE_DIR}/registry/diagnostics.json")
+set(SUB0SQUAD_REGISTRY_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures" "${CMAKE_CURRENT_SOURCE_DIR}/registry/processes" "${CMAKE_CURRENT_SOURCE_DIR}/registry/prompts")
 foreach(entry ${SUB0SQUAD_REGISTRY_ENTRIES})
   if(IS_DIRECTORY "${entry}")
     list(APPEND SUB0SQUAD_REGISTRY_DIRS "${entry}")
@@ -287,6 +287,17 @@ set_tests_properties(test_ladder PROPERTIES TIMEOUT 300)
 sub0squad_add_test(test_planner agents)
 target_compile_definitions(test_planner PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(test_planner PROPERTIES TIMEOUT 300)
+# Every prompt the daemon builds, rendered over a matrix and compared with the files under tests/data/prompts/census (docs/architecture/prompt-sources.md).
+sub0squad_add_test(test_prompts domain)
+sub0squad_add_test(test_prompts_census agents)
+target_include_directories(test_prompts_census PRIVATE src)
+target_compile_definitions(test_prompts_census PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+# What the executors send to a fake engine, over the scenarios of the tests that already run them: every distinct message, compared with the census.
+foreach(t test_agent test_canvas_agent test_fork test_planner test_reviewer)
+  add_test(NAME prompts_census_${t} COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:${t}> -DSUB0=$<TARGET_FILE:sub0squad> -DNAME=${t}
+           -DCENSUS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/data/prompts/census -DWORK=${CMAKE_CURRENT_BINARY_DIR}/census -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCensus.cmake)
+  set_tests_properties(prompts_census_${t} PROPERTIES TIMEOUT 900)
+endforeach()
 sub0squad_add_test(test_canvas_agent agents)
 set_tests_properties(test_canvas_agent PROPERTIES TIMEOUT 300)
 sub0squad_add_test(test_fork agents)

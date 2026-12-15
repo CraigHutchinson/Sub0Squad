@@ -1,0 +1,79 @@
+// The prompt renderer over a hand-made tree: every tag form, the whitespace rules and every refusal; then the embedded tree itself.
+#include "check.hpp"
+#include "sub0squad/prompts.hpp"
+
+#include <string>
+#include <vector>
+
+using namespace sub0squad;
+
+namespace {
+
+struct Tree
+{
+    std::vector<std::pair<std::string, std::string>> sources;
+    std::vector<EmbeddedFile> files;
+    Tree(std::initializer_list<std::pair<const char*, const char*>> in)
+    {
+        for (const auto& [id, text] : in) sources.emplace_back("prompts/" + std::string{id} + ".md", text);
+        for (const auto& [path, text] : sources) files.push_back({path, text});
+    }
+    [[nodiscard]] std::string render(std::string_view id, const PromptValues& v = {}) const { return renderPrompt(files, id, v); }
+};
+
+bool refuses(const Tree& t, std::string_view id, const PromptValues& v = {})
+{
+    try { (void)t.render(id, v); } catch (const PromptError&) { return true; }
+    return false;
+}
+
+}  // namespace
+
+int main()
+{
+    {   // values, the final newline and a literal brace pair
+        const Tree t{{"a", "Hello {{name}}.\n"}, {"b", "x\n\n"}, {"c", "{{{{}}x"}};
+        CHECK_EQ(t.render("a", {{"name", std::string{"you"}}}), "Hello you.");
+        CHECK_EQ(t.render("b"), "x\n");
+        CHECK_EQ(t.render("c"), "{{x");
+    }
+    {   // standalone section lines vanish, inline sections do not
+        const Tree t{{"s", "one\n{{#on}}\ntwo\n{{/on}}\nthree\n"}, {"i", "a{{#on}}b{{/on}}c{{^on}}d{{/on}}"}, {"n", "{{! a note }}\nz"}};
+        CHECK_EQ(t.render("s", {{"on", true}}), "one\ntwo\nthree");
+        CHECK_EQ(t.render("s", {{"on", false}}), "one\nthree");
+        CHECK_EQ(t.render("i", {{"on", true}}), "abc");
+        CHECK_EQ(t.render("i", {{"on", false}}), "acd");
+        CHECK_EQ(t.render("i", {{"on", std::string{"x"}}}), "abc");
+        CHECK_EQ(t.render("n"), "z");
+    }
+    {   // lists: per item, joined, empty
+        const Tree t{{"l", "{{#xs}}- {{.}}\n{{/xs}}end"}, {"j", "{{xs/join \", \"}}|{{xs/join \"\\n\"}}"}, {"e", "{{^xs}}none{{/xs}}"}};
+        CHECK_EQ(t.render("l", {{"xs", std::vector<std::string>{"a", "b"}}}), "- a\n- b\nend");
+        CHECK_EQ(t.render("j", {{"xs", std::vector<std::string>{"a", "b"}}}), "a, b|a\nb");
+        CHECK_EQ(t.render("e", {{"xs", std::vector<std::string>{}}}), "none");
+    }
+    {   // partials share the values; a value only a partial reads still counts as used
+        const Tree t{{"outer", "[{{> inner}}]"}, {"inner", "{{v}}"}};
+        CHECK_EQ(t.render("outer", {{"v", std::string{"q"}}}), "[q]");
+        const auto info = listPrompts(t.files);
+        CHECK_EQ(info.size(), static_cast<std::size_t>(2));
+        CHECK(info.size() == 2 && info[0].id == "inner" && info[1].id == "outer" && info[1].variables == std::vector<std::string>{"v"});
+    }
+    {   // refusals
+        const Tree t{{"a", "{{v}}"}, {"cycle", "{{> cycle}}"}, {"open", "{{#x}}"}, {"close", "{{/x}}"}, {"bad", "{{v"}, {"dot", "{{.}}"}, {"p", "{{> nowhere}}"}};
+        CHECK(refuses(t, "a"));                                                          // a missing value
+        CHECK(refuses(t, "a", {{"v", std::string{"x"}}, {"extra", std::string{"y"}}}));   // a value no tag reads
+        CHECK(refuses(t, "a", {{"v", true}}));                                           // a flag where text is read
+        CHECK(refuses(t, "cycle"));
+        CHECK(refuses(t, "open", {{"x", true}}));
+        CHECK(refuses(t, "close"));
+        CHECK(refuses(t, "bad"));
+        CHECK(refuses(t, "dot"));
+        CHECK(refuses(t, "p"));
+        CHECK(refuses(t, "unknown"));
+    }
+    {   // the embedded tree: every prompt parses and lists its names
+        for (const PromptInfo& info : listPrompts()) CHECK(!info.id.empty());
+    }
+    return finish();
+}
