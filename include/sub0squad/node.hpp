@@ -2,7 +2,7 @@
 /// @file node.hpp
 /// The nodes of the loop and their contracts (docs/architecture/loop-core.md sections 4.1, 5.3 and 5.10), as pure functions of a plan and of the journal's
 /// contract revisions. The root node is the workflow (id `""`, shown as `root`); a plan item's id is its node id; a node's parent is its id up to the last `.`.
-/// A node's WORK is derived from its files, which replaces the persona. A contract changes only by a revision, and a node's staleness is a function of the
+/// A node's WORK is derived from its files. A contract changes only by a revision, and a node's staleness is a function of the
 /// revisions and of the journal position of the author job that produced its accepted output: nothing is stored.
 
 #include "sub0squad/loop_process.hpp"
@@ -30,9 +30,6 @@ enum class Work { code, tests, mixed, compose };
 /// The key a node's engine is routed and laddered by (`WorkflowSpec::route`, the roles of a `ladder-1`): `test-author` for a node that writes only tests, `author`
 /// otherwise (a `compose` node's author jobs are its division's and its mends').
 [[nodiscard]] std::string_view engineRoleOf(Work work);
-/// The word the old engine's decision records, briefings, run-store entries and prompts carry for `work` (`tests`: tester, `compose`: integrator, `code` and `mixed`:
-/// developer), so that goldens and recorded data do not move. Deleted in step 9 of the design, when those carry the work kind itself.
-[[nodiscard]] std::string_view workWord(Work work);
 
 /// The parent's id: the id up to the last `.`; "" for a top-level item and for the root.
 [[nodiscard]] std::string parentOf(std::string_view id);

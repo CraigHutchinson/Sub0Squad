@@ -431,7 +431,6 @@ ForkResult runCanvasFork(const ForkOptions& o)
     auto plan = Plan::fromJson(slurp(o.dir / "plan.json"));
     if (!plan || !plan->find(o.itemId)) { res.exitCode = 2; res.failure = "skeleton"; res.error = "cannot load the plan or the item"; return res; }
     WorkItem item = *plan->find(o.itemId);
-    (void)readCardOverride(o.dir / "items" / o.itemId / "card-override.json", item.card);
     const ItemChecks checks{o.dir, *plan, o.itemId};
     const fs::path itemDir = o.dir / "items" / o.itemId, attemptDir = itemDir / ("attempt-" + std::to_string(o.attempt)), out = attemptDir / "out";
     std::error_code ec;
@@ -649,7 +648,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             auto r = chat(primerEngine, primer, skeletonTokens, remainingSec(), tooLong);
             if (!r) { res.error = "the skeleton call failed: " + r.error(); return finish(2, remainingSec() <= 0 ? "budget" : "skeleton"); }
             recordTurnInStore(primerStore.get(), storeDir,
-                              {docName, o.itemId, "primer", "", std::string{workWord(workOf(item))}, o.attempt, tryNo, primerEngine, primerEngine.seed,
+                              {docName, o.itemId, "primer", "", std::string{toString(workOf(item))}, o.attempt, tryNo, primerEngine, primerEngine.seed,
                                formatMessagesForStore(primer), *r, r->finishReason, ""});
             res.skeletonFinishes.push_back(r->finishReason);
             res.skeletonTokens += r->promptTokens + r->completionTokens;
@@ -819,7 +818,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             ++s.calls;
             if (!r) { recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, "the engine call failed: " + r.error()); if (remainingSec() <= 0) { std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; } return; }
             recordTurnInStore(secStore.get(), storeDir,
-                              {docName, o.itemId, s.name, "", std::string{workWord(workOf(item))}, o.attempt, s.calls - 1, profile, profile.seed,
+                              {docName, o.itemId, s.name, "", std::string{toString(workOf(item))}, o.attempt, s.calls - 1, profile, profile.seed,
                                formatMessagesForStore(convo), *r, r->finishReason, ""});
             s.promptTokens += r->promptTokens; s.completionTokens += r->completionTokens;
             { std::lock_guard<std::mutex> l(mu); phaseTokens += r->promptTokens + r->completionTokens; res.promptTokens += r->promptTokens; res.completionTokens += r->completionTokens; }
@@ -910,7 +909,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     if (secStore && !claimId.empty()) {
                         (void)sub0canvas::renewClaim(secStore->store(), secStore->writer(), claimId, 300, nowEpochSec(), claimPolicy);
                     }
-                    recordActivityTouch(secStore.get(), "agent", o.itemId + "/" + s.name, std::string{workWord(workOf(item))}, o.itemId, s.name,
+                    recordActivityTouch(secStore.get(), "agent", o.itemId + "/" + s.name, std::string{toString(workOf(item))}, o.itemId, s.name,
                                         o.attempt, "call/" + o.itemId + "/a" + std::to_string(o.attempt) + "/" + s.name + "/t" + std::to_string(s.calls - 1),
                                         "edit", "committed", s.file, "r" + std::to_string(applied.revision));
                     recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, (unchanged ? "kept: the function is already as written (no new revision of " + s.file + ")" : "committed as revision " + std::to_string(applied.revision) + " of " + s.file) + how + (bad.empty() ? std::string{} : " (errors elsewhere in the file are for their owners)"));

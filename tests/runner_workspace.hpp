@@ -42,7 +42,7 @@ struct KitWorkspace
 };
 
 /// The verdict the judge gives a developer (or `role`) on a run of this kit.
-inline sub0squad::Verdict judged(const KitWorkspace& ws, sub0squad::RunReport run, sub0squad::Role role = sub0squad::Role::developer)
+inline sub0squad::Verdict judged(const KitWorkspace& ws, sub0squad::RunReport run, sub0squad::Role role = sub0squad::Role::code)
 {
     sub0squad::GateObservation seen;
     seen.item = "item";

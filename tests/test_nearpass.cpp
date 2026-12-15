@@ -128,7 +128,7 @@ int main(int, char** argv)
         Squad sq(exe, "members-heal");
         sq.startDaemon(4, {"--frontier", "off"});
         // Only the MEMBER prevention is off (its own switch): the contract sections stay on, so `evaluate` is still declared by the harness.
-        CHECK_EQ(sq.cli({"process", "add", "no-prevention", "--set", "build.leaf.memberSections=false", "--describe", "the standard process without member sections: reproduces run-v11"}).exitCode, 0);
+        CHECK_EQ(sq.cli({"process", "add", "no-prevention", "--set", "author.memberSections=false", "--describe", "the standard process without member sections: reproduces run-v11"}).exitCode, 0);
         Calculator calc;
         calc.declare = [](const std::string& path, const std::string& declared) { return path == "src/calc.cpp" ? membersWithoutSections(declared, true) : declared; };
         fs::path dir;

@@ -5,45 +5,24 @@
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/review.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <sstream>
 
 namespace sub0squad {
-
-NodeRules rulesOf(const LeafParams& leaf, const AscentParams& ascent)
-{
-    NodeRules r;
-    r.author.codeExecutor = leaf.developerExecutor;
-    r.author.testsExecutor = leaf.testerExecutor;
-    r.author.contractSections = leaf.contractSections;
-    r.author.memberSections = leaf.memberSections;
-    r.author.thrashControl = leaf.thrashControl;
-    r.author.mendsEnabled = leaf.mendsEnabled;
-    r.author.mendsDisabled = leaf.mendsDisabled;
-    r.wall = {leaf.agentWallLlmSeconds, leaf.agentWallOtherSeconds, leaf.gateWallSeconds, leaf.architectWallLlmSeconds, leaf.architectWallOtherSeconds, r.wall.reviewLlm, r.wall.reviewOther};
-    r.allows = {.decompose = leaf.allowDecompose, .sections = leaf.allowSections, .reviseTests = leaf.allowReviseTests, .rearchitect = leaf.allowRearchitect,
-                .escalate = leaf.allowEscalate, .thinkFirst = leaf.allowThinkFirst, .nearPassRepair = leaf.allowNearPassRepair};
-    r.nearPassRepair = leaf.allowNearPassRepair;
-    r.requests = leaf.allowRequests;
-    r.strategies = leaf.allowStrategies;
-    r.maxRoundTrips = ascent.maxRoundTrips;
-    return r;
-}
 
 NodeRules rulesOf(const LoopProcess& process)
 {
     NodeRules r;
     r.author = process.author;
     r.wall = process.wall;
-    const auto has = [&](Move m) { return std::ranges::find(process.decide.moves, m) != process.decide.moves.end(); };
-    const std::vector<std::string> lacks = lacksOf(process.decide.moves);
-    const auto lacking = [&](const char* rung) { return std::ranges::find(lacks, rung) != lacks.end(); };
-    r.allows = {.decompose = !lacking("decompose"), .sections = !lacking("sections"), .reviseTests = !lacking("reviseTests"), .rearchitect = !lacking("rearchitect"),
-                .escalate = !lacking("escalate"), .thinkFirst = !lacking("thinkFirst"), .nearPassRepair = has(Move::nearPassRetry)};
-    r.nearPassRepair = has(Move::nearPassRetry);
+    r.moves = process.decide.moves;
+    r.lacks = lacksOf(process.decide.moves);
     r.requests = process.decide.requests;
     r.strategies = !process.decide.strategies.empty();
     r.maxDepth = process.delegate ? process.delegate->maxDepth : 2;
@@ -369,7 +348,7 @@ namespace {
 /// Only the session and mock authors take it; today's engine, and a process that asks for none, add nothing to the command line.
 void addScopeArgs(JobSpec& job, const WorkflowRecord& wf)
 {
-    if (wf.spec.loopCore && wf.spec.loop.critique.scope != "off") job.argv.insert(job.argv.end(), {"--scope", wf.spec.loop.critique.scope});
+    if (wf.spec.process.critique.scope != "off") job.argv.insert(job.argv.end(), {"--scope", wf.spec.process.critique.scope});
 }
 }  // namespace
 
@@ -459,7 +438,6 @@ JobSpec gateJob(const WorkflowRecord& wf, const WorkflowSettings& st, const Work
     s.item = it.id;
     s.attempt = attempt;
     s.argv = {st.exe, "kit-gate", "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt), "--budget-ms", budgetArg(wallSeconds)};
-    if (wf.spec.loopCore && wf.spec.loop.acceptance.testRule != "kit") s.argv.insert(s.argv.end(), {"--test-rule", wf.spec.loop.acceptance.testRule});   // the process's rule, whatever the kit says
     return s;
 }
 
@@ -828,6 +806,22 @@ void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAct
             return;
 }
 
+/// A `rearchitect` or `answer` job that changed the card wrote `attempt-N/contract.json`: the daemon applies it (`reviseContract`, which raises the node's revision and
+/// journals it) before the next attempt is built from the plan.
+void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::vector<WorkflowAction>& out)
+{
+    std::ifstream in(std::filesystem::path{wf.spec.sandboxDir} / "items" / item.id / ("attempt-" + std::to_string(pass)) / "contract.json", std::ios::binary);
+    std::stringstream text;
+    text << in.rdbuf();
+    const auto change = contractChangeFromJson(text.str());
+    if (!change || change->decision != "revised") return;
+    WorkflowAction a;
+    a.kind = WorkflowAction::Kind::reviseContract;
+    a.item = item.id;
+    a.attempt = pass;
+    out.push_back(std::move(a));
+}
+
 void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failedNode)
 {
     const WorkflowRecord& wf = nc.wf;
@@ -867,12 +861,17 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         a.request.id = r.id; a.request.answer = answer.substr(0, 4000);
                         out.push_back(std::move(a));   // before the next attempt: its prompt carries the answer
                     }
+                reviseCard(wf, *v.item, n, out);   // an answer that changed the card is a contract revision, before the next attempt reads it
                 out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local", rules.author, rules.wall)));
                 return;
             }
             failed = true;   // no answer: the ladder goes on as if nothing was asked, and the request stays open
         } else if (role == "rearchitect" && !disputed) {
-            if (latest->state == JobState::succeeded && !d) { out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local", rules.author, rules.wall))); return; }
+            if (latest->state == JobState::succeeded && !d) {
+                reviseCard(wf, *v.item, n, out);   // the rewritten card is a contract revision, before the next attempt reads it
+                out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local", rules.author, rules.wall)));
+                return;
+            }
             failed = true;
         }
         // A failed gate that reported a mend: the harness repairs the cause itself. The decision `mend` is journaled; the next attempt is the mend's action and
@@ -987,10 +986,8 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (role == "agent" && exitCodeOf(*latest) == 4) ctx.oversize = true;
             if (wf.plan && !wf.plan->scaffold.empty() && !findFixture(wf.plan->task)) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/proving/experiments.md)
             else if (wf.plan) { const KitFixture* fixture = mockFixture(wf.plan->task, wf.plan->kit); ctx.frontierHasReference = fixture && !v.item->files.empty(); for (const auto& f : v.item->files) if (fixture && fixture->file(f, false).empty()) ctx.frontierHasReference = false; }
-            ctx.setWork(workOf(*v.item));
-            ctx.allowDecompose = rules.allows.decompose; ctx.allowSections = rules.allows.sections; ctx.allowReviseTests = rules.allows.reviseTests;
-            ctx.allowRearchitect = rules.allows.rearchitect; ctx.allowEscalate = rules.allows.escalate; ctx.allowThinkFirst = rules.allows.thinkFirst;
-            if (!rules.nearPassRepair) ctx.maxNearPassRepairs = 0;
+            ctx.work = std::string{toString(workOf(*v.item))};
+            ctx.processLacks = rules.lacks;
             ctx.maxDepth = rules.maxDepth;
             ctx.maxTotalAttempts = rules.leafPasses;
             if (const auto kit = kitOfItem(wf.spec.sandboxDir, plan, v.item->id)) ctx.divideBySections = kit->divideBySections;
@@ -1007,9 +1004,9 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 ctx.testsNeverFailed = reported && !failedOnce;
             }
             const WorkItem* tester = nullptr;
-            for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTesterDep = true; break; } }
+            for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTestDep = true; break; } }
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
-            Decision dec = nc.policy.decide(ctx);
+            Decision dec = chooseMove(ctx, rules.moves);
             const bool restore = dec.action == Action::fail && v.restorable;  // fall back to the accepted version from before the dispute
             const auto order = strategyOrder(wf, engineRoleOf(workOf(*v.item)), rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);

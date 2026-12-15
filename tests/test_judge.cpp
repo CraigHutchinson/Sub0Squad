@@ -267,7 +267,7 @@ void parserReadsOtherRunners()
 void everyRow()
 {
     {   // 1: scope first, whatever else was seen
-        GateObservation seen = seenAs(Role::developer, report(3, 3));
+        GateObservation seen = seenAs(Role::code, report(3, 3));
         seen.scope = {found("'x.js' is outside the item's editable files (src/a.js...)", "x.js", 0, FailureClass::scopeViolation)};
         seen.unacceptedSections = {"evaluate"};
         const Verdict v = judged(seen);
@@ -277,7 +277,7 @@ void everyRow()
         EXPECT_CLASS(judged(seen), formatError);
     }
     {   // 2: a section never accepted is the first cause of whatever failed; a gate that passes is not refused for it
-        GateObservation seen = seenAs(Role::developer, report(12, 1));
+        GateObservation seen = seenAs(Role::code, report(12, 1));
         seen.unacceptedSections = {"evaluate", "tokenize"};
         const Verdict v = judged(seen);
         EXPECT_CLASS(v, unacceptedSection);
@@ -287,14 +287,14 @@ void everyRow()
         EXPECT_PASS(judged(seen));
     }
     {   // 3: an infrastructure fault is never a test failure, and never spends an attempt
-        const Verdict v = judged(seenAs(Role::developer, report(3, 1, "S0Q-INFRA: no Chrome or Chromium found")));
+        const Verdict v = judged(seenAs(Role::code, report(3, 1, "S0Q-INFRA: no Chrome or Chromium found")));
         EXPECT_CLASS(v, toolMissing);
         CHECK(v.outcome == Outcome::infra && !burnsTaskAttempt(v.cls) && !v.forWorker.contains("tests failed"));
         CHECK_EQ(v.findings[0].test, std::string{"t1"});
-        EXPECT_CLASS(judged(seenAs(Role::tester, report(3, 1, "S0Q-INFRA: the browser did not start"))), harnessDefect);
+        EXPECT_CLASS(judged(seenAs(Role::tests, report(3, 1, "S0Q-INFRA: the browser did not start"))), harnessDefect);
         RunReport run;
         run.infra = found("cmake is not on this host", {}, 0, FailureClass::toolMissing);
-        GateObservation seen = seenAs(Role::developer, run);
+        GateObservation seen = seenAs(Role::code, run);
         seen.unacceptedSections = {"evaluate"};
         EXPECT_CLASS(judged(seen), toolMissing);
         GateObservation probe;
@@ -302,8 +302,8 @@ void everyRow()
         EXPECT_CLASS(judged(probe), toolMissing);
         EXPECT_CLASS(judged(GateObservation{}), harnessDefect);   // nothing observed at all
         JudgeRules odd;
-        odd.testerRule = "vibes";
-        EXPECT_CLASS(judged(seenAs(Role::tester, report(3, 3)), odd), harnessDefect);
+        odd.testRule = "vibes";
+        EXPECT_CLASS(judged(seenAs(Role::tests, report(3, 3)), odd), harnessDefect);
     }
     {   // 4: the precheck
         GateObservation seen;
@@ -322,114 +322,83 @@ void everyRow()
     {   // 5: a build that failed
         RunReport run;
         run.buildErrors = {found("undefined reference to `calc::evaluate()'", "tests/eval.test.cpp", 5)};
-        EXPECT_CLASS(judged(seenAs(Role::developer, run)), interfaceGap);
+        EXPECT_CLASS(judged(seenAs(Role::code, run)), interfaceGap);
         run.buildErrors = {found("expected ';' before '}' token")};
-        const Verdict v = judged(seenAs(Role::developer, run));
+        const Verdict v = judged(seenAs(Role::code, run));
         EXPECT_CLASS(v, compileError);
         CHECK(v.forWorker.starts_with("GATE FAIL: the build failed: src/a.cpp\n"));
     }
     {   // 6: a file that fails while loading is a load error, never "1 test"
         RunReport run;
         run.loadErrors = {found("Error: boom at top", "tests/x.test.mjs", 2, FailureClass::testFailure)};
-        const Verdict tester = judged(seenAs(Role::tester, run, 3));
+        const Verdict tester = judged(seenAs(Role::tests, run, 3));
         EXPECT_CLASS(tester, formatError);
         CHECK(tester.forWorker.contains("tests/x.test.mjs:2: error: Error: boom at top") && !tester.forWorker.contains("test(s) ran"));
-        EXPECT_CLASS(judged(seenAs(Role::developer, run, 3)), testFailure);
+        EXPECT_CLASS(judged(seenAs(Role::code, run, 3)), testFailure);
         run.loadErrors = {found("SyntaxError: Unexpected end of input", "src/m.js", 2)};
-        EXPECT_CLASS(judged(seenAs(Role::developer, run)), compileError);
+        EXPECT_CLASS(judged(seenAs(Role::code, run)), compileError);
         run.loadErrors = {found("SyntaxError: The requested module '../src/m.js' does not provide an export named 'nope'", "tests/x.test.mjs", 2)};
-        EXPECT_CLASS(judged(seenAs(Role::developer, run)), interfaceGap);
-        EXPECT_CLASS(judged(seenAs(Role::tester, run)), interfaceGap);   // a tester cannot add an export to a stub either
+        EXPECT_CLASS(judged(seenAs(Role::code, run)), interfaceGap);
+        EXPECT_CLASS(judged(seenAs(Role::tests, run)), interfaceGap);   // a tester cannot add an export to a stub either
         run.loadErrors = {found("ImportError: cannot import name 'x'", "src/m.py", 2)};
         run.loadErrors[0].test = "tests/error_test.py";   // a file name that says "error" does not hide the gap
-        EXPECT_CLASS(judged(seenAs(Role::developer, run)), interfaceGap);
+        EXPECT_CLASS(judged(seenAs(Role::code, run)), interfaceGap);
         // A report that never reached its summary.
-        const Verdict crashed = judged(seenAs(Role::developer, parseTap("Segmentation fault\n")));
+        const Verdict crashed = judged(seenAs(Role::code, parseTap("Segmentation fault\n")));
         EXPECT_CLASS(crashed, testFailure);
         CHECK(crashed.forWorker.contains("ended before it reported a result") && crashed.forWorker.contains("Segmentation fault"));
     }
     {   // 7: time ran out
         RunReport run = parseTap("TAP version 13\n# Subtest: waits for ever\n");
         run.timedOut = true;
-        const Verdict v = judged(seenAs(Role::developer, run));
+        const Verdict v = judged(seenAs(Role::code, run));
         EXPECT_CLASS(v, testFailure);
         CHECK(v.forWorker.contains("time ran out in waits for ever") && v.forWorker.contains("loop or a wait that never ends"));
         CHECK_EQ(v.findings[0].test, std::string{"waits for ever"});
     }
     {   // 8: fewer tests than required
-        const Verdict tester = judged(seenAs(Role::tester, report(1, 1), 3));
+        const Verdict tester = judged(seenAs(Role::tests, report(1, 1), 3));
         EXPECT_CLASS(tester, formatError);
         CHECK(tester.forWorker.starts_with("GATE FAIL: only 1 test(s) ran, at least 3 are required\nyou wrote: t1\n"));
         CHECK(tester.forWorker.contains("write 3 separate tests, one `test()` call"));
-        EXPECT_CLASS(judged(seenAs(Role::developer, report(2, 0), 3)), testFailure);
-        EXPECT_CLASS(judged(seenAs(Role::tester, report(1, 1, "ImportError: cannot import name x"), 3)), interfaceGap);
+        EXPECT_CLASS(judged(seenAs(Role::code, report(2, 0), 3)), testFailure);
+        EXPECT_CLASS(judged(seenAs(Role::tests, report(1, 1, "ImportError: cannot import name x"), 3)), interfaceGap);
         JudgeRules none;
         none.defaultMinTests = 0;
-        EXPECT_CLASS(judged(seenAs(Role::tester, report(0, 0), 0), none), formatError);   // no tests never passes
+        EXPECT_CLASS(judged(seenAs(Role::tests, report(0, 0), 0), none), formatError);   // no tests never passes
         JudgeRules three;
         three.defaultMinTests = 3;
-        EXPECT_CLASS(judged(seenAs(Role::developer, report(2, 0), 0), three), testFailure);   // the item gives none
-        EXPECT_PASS(judged(seenAs(Role::developer, report(2, 0), 2), three));
+        EXPECT_CLASS(judged(seenAs(Role::code, report(2, 0), 0), three), testFailure);   // the item gives none
+        EXPECT_PASS(judged(seenAs(Role::code, report(2, 0), 2), three));
         // A parent with three subtests is three, unless the rules say only top-level tests count.
         const RunReport nested = parseTap("    ok 1 - a\n    ok 2 - b\n    ok 3 - c\nok 1 - parent\n1..1\n# tests 4\n");
-        EXPECT_PASS(judged(seenAs(Role::developer, nested, 3)));
+        EXPECT_PASS(judged(seenAs(Role::code, nested, 3)));
         JudgeRules top;
         top.countSubtests = false;
-        EXPECT_CLASS(judged(seenAs(Role::developer, nested, 3), top), testFailure);
+        EXPECT_CLASS(judged(seenAs(Role::code, nested, 3), top), testFailure);
     }
-    {   // 9: the tester rules
-        const Verdict refused = judged(seenAs(Role::tester, report(10, 6)));
-        EXPECT_CLASS(refused, testFailure);
-        CHECK(refused.forWorker.starts_with("GATE FAIL: only 6 of 10 tests fail against the stub"));
-        CHECK(refused.forWorker.contains("pass against the stub, so they would pass with nothing implemented: t7, t8, t9, t10"));
-        CHECK(refused.forWorker.contains("CONCERN (missing)") && !refused.forWorker.contains("passes on stub:"));
+    {   // 9: a tests node's tests are judged by what each says it is for (the only rule): with no intent a test is `new` and must fail by an assertion on the stub
+        const Verdict refused = judged(seenAs(Role::tests, report(10, 6)));
+        EXPECT_CLASS(refused, intentMismatch);
+        CHECK(refused.forWorker.starts_with("GATE FAIL: 4 of 10 tests do not do what their intent says\n- t7: `intent: new` but it passes on the stub"));
+        CHECK(refused.forWorker.contains("`intent: guard: <reason>`") && refused.forWorker.contains("- t10: "));
         CHECK_EQ(refused.findings.size(), 4u);
         CHECK_EQ(refused.findings[0].test, std::string{"t7"});
-        const Verdict accepted = judged(seenAs(Role::tester, report(10, 7)));
+        const Verdict accepted = judged(seenAs(Role::tests, report(10, 10)));
         EXPECT_PASS(accepted);
-        CHECK_EQ(accepted.forWorker, std::string{"GATE PASS: item attempt 1 (10 tests, 7 failing against stubs where expected)\n"});
-
-        JudgeRules justified;
-        justified.testerRule = "justified";
-        GateObservation seen = seenAs(Role::tester, report(10, 5));
-        seen.testSources = {"// passes on stub: a constant\ntest('t6', () => {});\n// passes on stub: shape\ntest('t7', f);\n\n// passes on stub: x\ntest('t8', f);\n"
-                            "// passes on stub: y\ntest('t9', f);\n// passes on stub: z\ntest('t10', f);\n"};
-        EXPECT_PASS(judged(seen, justified));
-        EXPECT_CLASS(judged(seen), testFailure);   // share-70 does not read the comments
-
-        JudgeRules one;
-        one.testerRule = "one-fails";
-        const Verdict warned = judged(seenAs(Role::tester, report(10, 1)), one);
-        EXPECT_PASS(warned);
-        CHECK(warned.forWorker.starts_with("GATE PASS: item attempt 1 (10 tests, 1 failing against stubs where expected)\nWARNING: "));
-        CHECK(warned.forWorker.contains("would pass with nothing implemented: t2, t3"));
-        CHECK_EQ(judged(seenAs(Role::tester, report(10, 10)), one).forWorker,
-                 std::string{"GATE PASS: item attempt 1 (10 tests, 10 failing against stubs where expected)\n"});
-        const Verdict vacuousSuite = judged(seenAs(Role::tester, report(10, 0)), one);
-        EXPECT_CLASS(vacuousSuite, testFailure);   // a suite that passes wholly on the stub is refused by every rule
-        CHECK(vacuousSuite.forWorker.starts_with("GATE FAIL: only 0 of 10 tests fail against the stub"));
-        for (const auto rule : kTesterRules) {
-            JudgeRules each;
-            each.testerRule = rule;
-            // `intent` refuses it by its own class: a `new` test that passes on the stub does not test the new behaviour
-            expect(judged(seenAs(Role::tester, report(10, 0)), each), rule == "intent" ? FailureClass::intentMismatch : FailureClass::testFailure, __FILE__, __LINE__);
-            EXPECT_CLASS(judged(seenAs(Role::tester, report(2, 2), 3), each), formatError);
-        }
-        CHECK(describeRules(one).contains("at least one must FAIL against the stubs"));
-        seen.testSources = {"// passes on stub: a constant\ntest('t6', () => {});\ntest('t7', f);\n"};
-        const Verdict unexplained = judged(seen, justified);
-        EXPECT_CLASS(unexplained, testFailure);
-        CHECK(unexplained.forWorker.contains("write `passes on stub: <reason>`"));
-        CHECK_EQ(unexplained.findings[0].test, std::string{"t7"});
-        EXPECT_PASS(judged(seenAs(Role::tester, report(10, 7)), justified));   // what share-70 accepts needs no comment
-        GateObservation half = seenAs(Role::tester, report(10, 4));
-        half.testSources = {"// passes on stub: a\ntest('t5', f);\n// passes on stub: a\ntest('t6', f);\n// passes on stub: a\ntest('t7', f);\n// passes on stub: a\n"
-                            "test('t8', f);\n// passes on stub: a\ntest('t9', f);\n// passes on stub: a\ntest('t10', f);\n"};
-        EXPECT_CLASS(judged(half, justified), testFailure);   // fewer than half fail
+        CHECK_EQ(accepted.forWorker, std::string{"GATE PASS: item attempt 1 (10 tests, 10 failing against stubs where expected)\n"});
+        // a suite that passes wholly on the stub is refused, a guard that says why lets a test stay
+        EXPECT_CLASS(judged(seenAs(Role::tests, report(10, 0))), intentMismatch);
+        GateObservation seen = seenAs(Role::tests, report(10, 5));
+        seen.testSources = {"// intent: guard: a constant\ntest('t6', () => {});\n// intent: guard: shape\ntest('t7', f);\n\n// intent: guard: x\ntest('t8', f);\n"
+                            "// intent: guard: y\ntest('t9', f);\n// intent: guard: z\ntest('t10', f);\n"};
+        EXPECT_PASS(judged(seen));
+        EXPECT_CLASS(judged(seenAs(Role::tests, report(2, 2), 3)), formatError);   // the minimum is checked before the intents
+        CHECK(!describeRules(JudgeRules{}).contains("passes on stub:") && !describeRules(JudgeRules{}).contains("70 %"));
     }
     {   // 10 to 13: the developer's failures
         const auto after = [](RunReport run, std::vector<std::string> before, bool sameFiles) {
-            GateObservation seen = seenAs(Role::developer, std::move(run));
+            GateObservation seen = seenAs(Role::code, std::move(run));
             seen.attempt = 2;
             seen.previous = GateObservation::Previous{std::move(before), sameFiles};
             return seen;
@@ -443,34 +412,32 @@ void everyRow()
         EXPECT_CLASS(judged(after(report(5, 3), {"t1", "t2", "t3"}, false)), testFailure);   // too many of them failing
         EXPECT_CLASS(judged(after(report(16, 1), {"t1"}, true)), stuckNearPass);
         EXPECT_CLASS(judged(after(report(16, 1), {}, false)), nearPass);
-        EXPECT_CLASS(judged(seenAs(Role::developer, report(20, 3))), nearPass);
-        EXPECT_CLASS(judged(seenAs(Role::developer, report(20, 4))), testFailure);
-        EXPECT_CLASS(judged(seenAs(Role::developer, report(9, 1))), testFailure);
-        EXPECT_CLASS(judged(seenAs(Role::coordinator, report(20, 1))), nearPass);
-        const Verdict plain = judged(seenAs(Role::developer, report(9, 8)));
+        EXPECT_CLASS(judged(seenAs(Role::code, report(20, 3))), nearPass);
+        EXPECT_CLASS(judged(seenAs(Role::code, report(20, 4))), testFailure);
+        EXPECT_CLASS(judged(seenAs(Role::code, report(9, 1))), testFailure);
+        EXPECT_CLASS(judged(seenAs(Role::compose, report(20, 1))), nearPass);
+        const Verdict plain = judged(seenAs(Role::code, report(9, 8)));
         CHECK(plain.forWorker.contains("FAIL 1 - t1: 1 !== 2\n  the test expected 2 but the code gave 1 (a.test.mjs:1)\n"));
         CHECK(plain.forWorker.contains("(and 2 more failing)") && !plain.forWorker.contains("FAIL 7 - "));
         CHECK_EQ(plain.findings.size(), 8u);   // the file holds every one
         CHECK(plain.findings[0].file == "tests/a.test.mjs" && plain.findings[0].line == 1 && plain.findings[0].expected == "2");
-        const Verdict gap = judged(seenAs(Role::developer, report(20, 1, "TypeError: wallpaper.setPreset is not a function")));
+        const Verdict gap = judged(seenAs(Role::code, report(20, 1, "TypeError: wallpaper.setPreset is not a function")));
         EXPECT_CLASS(gap, interfaceGap);   // as before the kits: a missing name goes up a scope even in a near pass
     }
     {   // 14
-        EXPECT_PASS(judged(seenAs(Role::developer, report(3, 0))));
-        EXPECT_PASS(judged(seenAs(Role::coordinator, report(3, 0))));
+        EXPECT_PASS(judged(seenAs(Role::code, report(3, 0))));
+        EXPECT_PASS(judged(seenAs(Role::compose, report(3, 0))));
     }
 }
 
 void rulesAreDescribed()
 {
-    const std::string share = describeRules(JudgeRules{});
-    CHECK(share.starts_with("- Tester gate: ") && share.contains("\n- Developer gate: ") && share.ends_with("\n"));
-    CHECK(share.contains("at least 70 % must FAIL") && share.contains("at least 10 tests and at most 15 % failing"));
-    CHECK(!share.contains("passes on stub"));
+    const std::string text = describeRules(JudgeRules{});
+    CHECK(text.starts_with("- Tester gate: ") && text.contains("\n- Developer gate: ") && text.ends_with("\n"));
+    CHECK(text.contains("`intent: guard: <reason>`") && text.contains("at least 10 tests and at most 15 % failing"));
     JudgeRules other;
-    other.testerRule = "justified";
     other.nearPassMinTests = 12;
-    CHECK(describeRules(other).contains("passes on stub: <reason>") && describeRules(other).contains("at least 12 tests"));
+    CHECK(describeRules(other).contains("at least 12 tests"));
     CHECK(!verdictFromJson("{}").has_value());
     CHECK(!verdictFromJson(R"J({"schema":"verdict-1","outcome":"maybe"})J").has_value());
 }
@@ -498,11 +465,10 @@ Recorded recorded(const std::string& name, Role role, const std::string& testFil
 
 void recordedRun()
 {
-    for (const auto rule : kTesterRules) {   // the recorded suites are judged alike by every rule
-        JudgeRules rules;
-        rules.testerRule = rule;
+    {   // the recorded suites under the one rule
+        const JudgeRules rules;
         {   // one test() where three are needed, and the blank-canvas check misread
-            const Recorded r = recorded("test-wallpaper-a1", Role::tester, "wallpaper.test.mjs");
+            const Recorded r = recorded("test-wallpaper-a1", Role::tests, "wallpaper.test.mjs");
             const Verdict v = judged(r.seen, rules);
             EXPECT_CLASS(v, formatError);
             CHECK(v.forWorker.starts_with("GATE FAIL: only 1 test(s) ran, at least 3 are required\n"));
@@ -511,9 +477,9 @@ void recordedRun()
             CHECK(r.oldGate.starts_with("GATE FAIL: only 1 test(s) ran"));
         }
         {   // a suite of seven of which one rightly passes on the stub
-            Recorded r = recorded("test-gta-game-a1", Role::tester, "gta-game.test.mjs");
+            Recorded r = recorded("test-gta-game-a1", Role::tests, "gta-game.test.mjs");
             r.seen.ownTests = {"tests/gta-game.test.mjs"};
-            if (rules.testerRule == "intent") {
+            {
                 // as the model wrote it the intent rule refuses it: that test passes on the stub and says nothing of why
                 const Verdict plain = judged(r.seen, rules);
                 EXPECT_CLASS(plain, intentMismatch);
@@ -527,16 +493,10 @@ void recordedRun()
                 const Verdict annotated = judged(r.seen, rules);
                 EXPECT_PASS(annotated);
                 CHECK_EQ(annotated.forWorker, r.oldGate);
-            } else {
-                const Verdict v = judged(r.seen, rules);
-                EXPECT_PASS(v);
-                // the same line as the recorded gate's; `one-fails` then names what passes against the stub
-                if (rules.testerRule == "one-fails") CHECK(v.forWorker.starts_with(r.oldGate + "WARNING: "));
-                else CHECK_EQ(v.forWorker, r.oldGate);
             }
         }
         {   // one failure of seven
-            const Recorded r = recorded("dev-gta-game-a2", Role::developer);
+            const Recorded r = recorded("dev-gta-game-a2", Role::code);
             const Verdict v = judged(r.seen, rules);
             EXPECT_CLASS(v, testFailure);
             CHECK(v.tests == 7 && v.failed == 1);
@@ -546,7 +506,7 @@ void recordedRun()
             CHECK(r.oldGate.starts_with("GATE FAIL: 1 of 7 tests failed\n"));
         }
         {
-            const Recorded r = recorded("dev-utility-apps-a1", Role::developer);
+            const Recorded r = recorded("dev-utility-apps-a1", Role::code);
             const Verdict v = judged(r.seen, rules);
             EXPECT_CLASS(v, testFailure);
             CHECK(v.tests == 3 && v.failed == 1);
@@ -584,7 +544,7 @@ GateObservation countsOf(const std::string& file)
     const std::string gate = slurp(data("mends/" + file));
     int failed = 0, total = 0;
     CHECK(std::sscanf(gate.c_str(), "GATE FAIL: %d of %d tests failed", &failed, &total) == 2);
-    return seenAs(Role::developer, report(total, failed, "unexpected exception: Unexpected characters"));
+    return seenAs(Role::code, report(total, failed, "unexpected exception: Unexpected characters"));
 }
 
 void oldFixtures()
@@ -610,8 +570,8 @@ void oldFixtures()
     EXPECT_CLASS(judged(countsOf("tests-failed.txt")), testFailure);
     EXPECT_CLASS(judged(countsOf("near-pass.txt")), nearPass);
     // test_nearpass: 1 of 16 (exit 3), and the same files again (exit 7).
-    EXPECT_CLASS(judged(seenAs(Role::developer, report(16, 1))), nearPass);
-    GateObservation stuck = seenAs(Role::developer, report(16, 1));
+    EXPECT_CLASS(judged(seenAs(Role::code, report(16, 1))), nearPass);
+    GateObservation stuck = seenAs(Role::code, report(16, 1));
     stuck.previous = GateObservation::Previous{{"t1"}, true};
     EXPECT_CLASS(judged(stuck), stuckNearPass);
     // test_thrash: a section never accepted, and the build fails on the code it left unused (exit 8).
@@ -624,11 +584,11 @@ void oldFixtures()
                               "ImportError: cannot import name 'evaluate' from 'calc.engine'"}) {
         RunReport run;
         run.loadErrors = {found(error, "tests/eval.test.mjs", 2)};
-        EXPECT_CLASS(judged(seenAs(Role::developer, run, 8)), interfaceGap);
+        EXPECT_CLASS(judged(seenAs(Role::code, run, 8)), interfaceGap);
     }
-    // ... a tester's 4 of 12 failing on the stub (exit 1; with every passing test explained and half failing, 0 under `justified`).
-    GateObservation vacuous = seenAs(Role::tester, report(12, 4));
-    EXPECT_CLASS(judged(vacuous), testFailure);
+    // ... a tester's 4 of 12 failing on the stub (exit 1): the eight that pass on it do not do what their (default) intent says.
+    GateObservation vacuous = seenAs(Role::tests, report(12, 4));
+    EXPECT_CLASS(judged(vacuous), intentMismatch);
     // ... and an edit outside the allowlist (exit 1).
     GateObservation stray;
     stray.scope = {found("'stray.txt' is outside the item's editable files (src/main.cpp...)", "stray.txt", 0, FailureClass::scopeViolation)};
@@ -683,7 +643,6 @@ std::string sourceOf(const std::vector<std::pair<std::string, std::string>>& dec
 JudgeRules intentRules()
 {
     JudgeRules rules;
-    rules.testerRule = "intent";
     return rules;
 }
 
@@ -741,9 +700,8 @@ void intentRule()
     };
 
     {   // a tests node: against the stub, a test with no intent is `new` and must fail by an assertion
-        EXPECT_PASS(judged(intentSeen(Role::tester, suiteOf(tests(10, 10)), {}), rules));
-        const GateObservation vacuous = intentSeen(Role::tester, suiteOf(tests(10, 7)), {});
-        EXPECT_PASS(judged(vacuous, JudgeRules{}));   // share-70 accepts seven of ten failing: the intent rule is the stricter
+        EXPECT_PASS(judged(intentSeen(Role::tests, suiteOf(tests(10, 10)), {}), rules));
+        const GateObservation vacuous = intentSeen(Role::tests, suiteOf(tests(10, 7)), {});
         const Verdict v = judged(vacuous, rules);
         refusedWith(v, "GATE FAIL: 3 of 10 tests do not do what their intent says\n- t8: `intent: new` but it passes on the stub, so it does not test the new behaviour\n");
         CHECK(v.forWorker.contains("- t10: ") && v.forWorker.contains("\nNext: make each test do what its intent says"));
@@ -765,7 +723,7 @@ void intentRule()
         const auto judgedAs = [&](const char* intent) {
             std::vector<std::pair<std::string, std::string>> declared;
             for (const auto& t : run) declared.emplace_back(t.name, std::string{"// intent: "} + intent);
-            GateObservation seen = intentSeen(Role::tester, suiteOf(run), declared);
+            GateObservation seen = intentSeen(Role::tests, suiteOf(run), declared);
             seen.minTests = 4;
             return judged(seen, rules);
         };
@@ -780,7 +738,7 @@ void intentRule()
         EXPECT_PASS(judgedAs("guard: whatever the stub does"));
     }
     {   // an intent that is not one is a mismatch that says so, and a guard needs its reason
-        GateObservation seen = intentSeen(Role::tester, suiteOf(tests(3, 3)), {{"t1", "// intent: guard"}, {"t2", "// intent: maybe"}, {"t3", "// covers: a1, banana"}});
+        GateObservation seen = intentSeen(Role::tests, suiteOf(tests(3, 3)), {{"t1", "// intent: guard"}, {"t2", "// intent: maybe"}, {"t3", "// covers: a1, banana"}});
         const Verdict v = judged(seen, rules);
         refusedWith(v, "3 of 3 tests do not do what their intent says\n- t1: a `guard` says why the test rightly passes");
         CHECK(v.forWorker.contains("- t2: `intent: maybe` is not an intent") && v.forWorker.contains("- t3: `covers: banana` is not a statement id"));
@@ -790,29 +748,29 @@ void intentRule()
         std::vector<Spec> run = tests(4, 4);
         run[1].skipped = true;
         run.push_back({"given", true, "", "tests/given.test.mjs"});
-        GateObservation seen = intentSeen(Role::tester, suiteOf(run), {});
+        GateObservation seen = intentSeen(Role::tests, suiteOf(run), {});
         EXPECT_PASS(judged(seen, rules));
         CHECK_EQ(judge(seen, rules).tests, 4);
         seen.ownTests = {"tests/a.test.mjs", "tests/given.test.mjs"};
         refusedWith(judged(seen, rules), "- given: `intent: new` but it passes on the stub");
     }
     {   // row 6 and row 8 come first, as for every tester rule
-        EXPECT_CLASS(judged(seenAs(Role::tester, report(1, 1), 3), rules), formatError);
+        EXPECT_CLASS(judged(seenAs(Role::tests, report(1, 1), 3), rules), formatError);
         RunReport loading;
         loading.loadErrors = {found("Error: boom at top", "tests/x.test.mjs", 2, FailureClass::testFailure)};
-        EXPECT_CLASS(judged(intentSeen(Role::tester, loading, {}), rules), formatError);
+        EXPECT_CLASS(judged(intentSeen(Role::tests, loading, {}), rules), formatError);
     }
     {   // a node that wrote no test of its own is judged as a developer: every test passes
-        GateObservation seen = intentSeen(Role::developer, suiteOf(tests(3, 1)), {}, {});
+        GateObservation seen = intentSeen(Role::code, suiteOf(tests(3, 1)), {}, {});
         EXPECT_CLASS(judged(seen, rules), testFailure);
         seen.run = suiteOf(tests(3, 0));
         EXPECT_PASS(judged(seen, rules));
-        EXPECT_PASS(judged(seenAs(Role::coordinator, report(3, 0)), rules));
+        EXPECT_PASS(judged(seenAs(Role::compose, report(3, 0)), rules));
     }
     {   // a node that wrote tests and code: its tests judged on the baseline run, then everything on the run after
         const auto before = [](std::vector<Spec> run) { return std::optional<RunReport>{suiteOf(run)}; };
         const auto mixed = [&](std::vector<Spec> after, std::optional<RunReport> base, const std::vector<std::pair<std::string, std::string>>& declared) {
-            GateObservation seen = intentSeen(Role::developer, suiteOf(after), declared);
+            GateObservation seen = intentSeen(Role::code, suiteOf(after), declared);
             seen.baseline = std::move(base);
             return seen;
         };
@@ -862,11 +820,9 @@ void intentRule()
         CHECK(infra.outcome == Outcome::infra);
         EXPECT_CLASS(judged(mixed(allPass, before({{"t1", false}, {"t2", false, "S0Q-INFRA: no Chrome or Chromium found"}}), {}), rules), toolMissing);
     }
-    {   // the other rules know nothing of intents
-        EXPECT_CLASS(judged(intentSeen(Role::tester, suiteOf(tests(10, 6)), {{"t7", "// intent: guard: a"}}), JudgeRules{}), testFailure);
-        CHECK_EQ(judge(intentSeen(Role::tester, suiteOf(tests(10, 6)), {}), JudgeRules{}).rules, JudgeRules{}.id());
+    {
         CHECK(describeRules(rules).contains("`intent: guard: <reason>`") && describeRules(rules).contains("`covers: a1, a2`"));
-        CHECK(describeRules(rules).contains("judged by their intent there") && !describeRules(JudgeRules{}).contains("intent"));
+        CHECK(describeRules(rules).contains("judged by their intent there"));
         CHECK(describeRules(rules).starts_with("- Tester gate: ") && describeRules(rules).contains("\n- Developer gate: ") && describeRules(rules).ends_with("\n"));
     }
 }
@@ -875,7 +831,7 @@ void intentRule()
 void statementsAreEvidenced()
 {
     const std::vector<std::pair<std::string, std::string>> declared = {{"t1", "// covers: a1"}, {"t2", "// intent: preserve covers: a1, a2"}, {"t3", ""}, {"t4", "// covers: a3"}};
-    GateObservation seen = intentSeen(Role::developer, suiteOf({{"t1", true}, {"t2", true}, {"t3", true}, {"t4", false}}), declared, {});
+    GateObservation seen = intentSeen(Role::code, suiteOf({{"t1", true}, {"t2", true}, {"t3", true}, {"t4", false}}), declared, {});
     seen.statementIds = {"a1", "a2", "a3"};
     const Verdict failing = judged(seen, JudgeRules{});   // t4 fails: a3 is not met
     CHECK((failing.statements == std::vector<StatementEvidence>{{"a1", {"t1", "t2"}}, {"a2", {"t2"}}}));
@@ -890,7 +846,7 @@ void statementsAreEvidenced()
 
     // none for a tester (a test that passes on the stub is a guard, not evidence), for a precheck that failed, or for a node with no statements
     GateObservation tester = seen;
-    tester.role = Role::tester;
+    tester.role = Role::tests;
     tester.run = suiteOf({{"t1", false}, {"t2", true}, {"t3", false}, {"t4", false}});
     const Verdict stub = judged(tester, JudgeRules{});
     CHECK(stub.statements.empty() && stub.passing.empty());

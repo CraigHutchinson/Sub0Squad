@@ -1,4 +1,4 @@
-// The plan and its divisions: validation, plan-3 (personas, cards, gates), tolerant reading, amendment by a division, the completion of a division.
+// The plan and its divisions: validation, plan-4 (derived work, cards, gates), tolerant reading, amendment by a division, the completion of a division.
 #include "sub0squad/fixtures.hpp"
 #include "workflow_sim.hpp"
 #include "sub0squad/runner.hpp"
@@ -91,26 +91,23 @@ int main()
         Plan empty = makePlan(); empty.given = {{"tests/e.test.mjs", ""}};
         CHECK(!Plan::fromJson(empty.toJson()).has_value());
     }
-    { // a fixture's plan (a plan-4) is valid; cards and gates are enforced; a plan-3 of it has its persona enforced against its files, a plan-4 has none to disagree
+    { // a fixture's plan (a plan-4) is valid; cards and gates are enforced; the work of a node is derived from its files, so none can disagree with them
         const std::string bp = findFixture("calculator-web")->plan;
         CHECK(Plan::fromJson(bp).has_value());
         CHECK(!Plan::fromJson(bp, 50).has_value());                                  // cards over the token budget are rejected
         auto swap = [&](const std::string& from, const std::string& to) { std::string t = bp; auto p = t.find(from); if (p != std::string::npos) t.replace(p, from.size(), to); return t; };
-        CHECK(Plan::fromJson(swap("\"files\": [\"tests/eval.test.mjs\"]", "\"files\": [\"src/x.js\"]")).has_value());          // no persona to disagree: that node writes code now
-        const auto fixture4 = Plan::fromJson(bp);
-        CHECK(fixture4 && fixture4->schema == 4);
-        Plan as3 = *fixture4;
-        as3.schema = 3;
-        const std::string three = as3.toJson();                                       // the persona is written from the work: tester, developer
-        CHECK(Plan::fromJson(three).has_value() && three.find("\"persona\":\"tester\"") != std::string::npos);
-        auto swap3 = [&](const std::string& from, const std::string& to) { std::string t = three; auto p = t.find(from); if (p != std::string::npos) t.replace(p, from.size(), to); return t; };
-        CHECK(!Plan::fromJson(swap3("\"files\":[\"tests/eval.test.mjs\"]", "\"files\":[\"src/x.js\"]")).has_value());          // a tester writes only tests/
-        CHECK(!Plan::fromJson(swap3("\"files\":[\"src/calc.js\"]", "\"files\":[\"tests/y.test.mjs\"]")).has_value());          // a developer never writes tests
-        CHECK(!Plan::fromJson(swap3("\"persona\":\"developer\"", "\"persona\":\"wizard\"")).has_value());
-        const auto wizard = Plan::fromJson(swap3("\"persona\":\"developer\"", "\"persona\":\"wizard\""));
-        CHECK(!wizard && wizard.error().find("unknown persona 'wizard'") != std::string::npos);
-        const auto mismatch = Plan::fromJson(swap3("\"files\":[\"tests/eval.test.mjs\"]", "\"files\":[\"src/x.js\"]"));
-        CHECK(!mismatch && mismatch.error().find("a tester may only write under tests/, not 'src/x.js'") != std::string::npos);
+        CHECK(Plan::fromJson(swap("\"files\": [\"tests/eval.test.mjs\"]", "\"files\": [\"src/x.js\"]")).has_value());          // that node writes code now
+        const auto fixture = Plan::fromJson(bp);
+        CHECK(fixture.has_value());
+        const std::string written = fixture ? fixture->toJson() : std::string{};
+        CHECK(written.find("\"schema\":\"plan-4\"") != std::string::npos && written.find("\"rev\":1") != std::string::npos);
+        // The earlier formats are refused, and the error names the one to write.
+        for (const char* old : {"plan-2", "plan-3"}) {
+            std::string earlier = written;
+            earlier.replace(earlier.find("plan-4"), 6, old);
+            const auto refused = Plan::fromJson(earlier);
+            CHECK(!refused && refused.error().find(std::string{old} + " is retired: write plan-4") != std::string::npos);
+        }
         const auto command = Plan::fromJson(swap("\"minTests\": 8", "\"minTests\": 8, \"kind\": \"shell\", \"command\": \"rm -rf\""));   // a plan cannot carry commands
         CHECK(command && command->toJson().find("shell") == std::string::npos && command->toJson().find("rm -rf") == std::string::npos);
         CHECK(!Plan::fromJson(swap("\"kit\": \"web/app@1\"", "\"kit\": \"mystery\"")).has_value());
@@ -124,7 +121,7 @@ int main()
         CHECK(isKnownTask("calculator-py") && isKnownTask("calculator-cpp") && !isKnownTask("calculator-basic"));   // a blueprint is what a fixture offers
         const TriageResult unknown = triage("build a unit converter page with length and mass");
         CHECK(unknown.blueprint.empty() && unknown.architect == "deferred" && unknown.projectType == "web/app@1");
-        CHECK(needsPlanPacket("x", unknown, "w-1").find("plan-3 syntax") != std::string::npos);
+        CHECK(needsPlanPacket("x", unknown, "w-1").find("plan-4 syntax") != std::string::npos);
         // A blueprint builds ONE thing: it takes a request FOR that thing, never one that only mentions it (an operating system with a calculator among its
         // apps was once answered with the calculator).
         for (const char* more : {"Build a browser-based operating system in a single HTML file with a calculator, a notes app and a paint app",
@@ -227,7 +224,7 @@ int main()
         CHECK(completeDivision(frag, *base.find("ui-js")).empty());
     }
     { // Tolerant plan reading (what the 9B wrote: notes as one string) and an error that says where a type is wrong.
-        const std::string base = "{\"schema\":\"plan-3\",\"task\":\"x\",\"kit\":\"web/app@1\",\"items\":[{\"id\":\"a\",\"title\":\"A\",\"persona\":\"developer\",\"goal\":\"g\",\"files\":%FILES%,\"deps\":[],\"complexity\":%CX%,"
+        const std::string base = "{\"schema\":\"plan-4\",\"task\":\"x\",\"kit\":\"web/app@1\",\"items\":[{\"id\":\"a\",\"title\":\"A\",\"goal\":\"g\",\"files\":%FILES%,\"deps\":[],\"complexity\":%CX%,"
                                   "\"card\":{\"context\":\"c\",\"contract\":\"k\",\"acceptance\":[\"ok\"],\"notes\":%NOTES%},\"gate\":{\"tests\":%TESTS%,\"minTests\":%MIN%}}]}";
         const auto make = [&](const char* files, const char* cx, const char* notes, const char* tests, const char* mn) {
             std::string t = base;
@@ -241,7 +238,7 @@ int main()
         const auto bad = Plan::fromJson(make("{\"x\":1}", "2", "[\"n\"]", "[\"t\"]", "3"));                                      // an object where a list is wanted: not repairable, but it names the field
         CHECK(!bad.has_value() && bad.error().find("item #1") != std::string::npos && bad.error().find("files") != std::string::npos);
     }
-    { // plan-4 (loop-core.md section 5.3): no persona, a contract revision, constraints, budget and narrowing per node, acceptance and constraints at the root.
+    { // plan-4 (loop-core.md section 5.3): no kind of worker, a contract revision, constraints, budget and narrowing per node, acceptance and constraints at the root.
         const auto text = [](const std::string& items, const std::string& root = "") {
             return "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"web/app@1\",\"project\":\"p\"," + root + "\"reasons\":[],\"scaffold\":[],\"items\":[" + items + "]}";
         };
@@ -255,34 +252,26 @@ int main()
         const auto plan = Plan::fromJson(full);
         CHECK(plan.has_value());
         if (plan) {
-            CHECK_EQ(plan->schema, 4);
             CHECK(plan->toJson() == full);                                           // read and written, byte for byte
             CHECK(plan->acceptance == std::vector<std::string>{"the page opens"} && plan->constraints == std::vector<std::string>{"no network"});
             const WorkItem& g = *plan->find("game");
             CHECK(g.rev == 1 && g.constraints == std::vector<std::string>{"one script"} && g.budget.passes == 3 && g.budget.tokens == 2000 && g.narrow.at("critique.reviewer") == "none");
-            // the work is derived from the files and the persona is never written
+            // the work is derived from the files and no kind of worker is written
             CHECK(workOf(g) == Work::code && workOf(*plan->find("spec")) == Work::tests && workOf(*plan->find("both")) == Work::mixed);
-            CHECK(plan->toJson().find("persona") == std::string::npos);
+            CHECK(plan->toJson().find("worker") == std::string::npos);
         }
         // a revision number, a budget with every field, and a narrow value written as a number all read; the budget and the narrow keys are written back canonical
         const auto loose = Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"passes\":2,\"tokens\":\"900\",\"costUnits\":0.5,\"wallSeconds\":30},\"narrow\":{\"delegate.maxDepth\":2}")));
         CHECK(loose && loose->items[0].narrow.at("delegate.maxDepth") == "2" && loose->items[0].budget == (NodeBudget{2, 900, 0.5, 30}));
         if (loose) CHECK(loose->toJson().find("\"narrow\":{\"delegate.maxDepth\":\"2\"}") != std::string::npos);
-        // persona is refused in a plan-4 and the error says what to write instead
-        const auto persona = Plan::fromJson(text("{\"id\":\"a\",\"title\":\"T\",\"persona\":\"developer\",\"goal\":\"g\",\"files\":[\"src/a.js\"],\"gate\":{\"tests\":[\"tests/a.test.mjs\"]}}"));
-        CHECK(!persona && persona.error().find("item 'a': a plan-4 has no persona") != std::string::npos && persona.error().find("derived from its files") != std::string::npos);
-        // a plan-3 is still read (persona agreeing with its files, as before) and keeps its bytes; the plan-4 fields are refused in it, naming the fix
-        const Plan three = makePlan();
-        CHECK(three.schema == 3 && three.toJson().find("\"schema\":\"plan-3\"") != std::string::npos);
-        const auto back = Plan::fromJson(three.toJson());
-        CHECK(back && back->schema == 3 && back->toJson() == three.toJson());
-        Plan withRoot = three;
-        withRoot.acceptance = {"x"};
-        const auto refusedRoot = Plan::fromJson(withRoot.toJson());
-        CHECK(!refusedRoot && refusedRoot.error().find("a plan-3 has no root acceptance or constraints: write plan-4") != std::string::npos);
-        Plan withRev = three;
-        withRev.items[0].constraints = {"x"};
-        CHECK(!withRev.validate() && withRev.validate().error().find("a plan-3 has no revision, constraints, budget or narrow") != std::string::npos);
+        // a key a plan-4 does not have is not read: the work of a node is its files'
+        const auto stray = Plan::fromJson(text("{\"id\":\"a\",\"title\":\"T\",\"role\":\"tester\",\"goal\":\"g\",\"files\":[\"src/a.js\"],\"gate\":{\"tests\":[\"tests/a.test.mjs\"]}}"));
+        CHECK(stray && workOf(stray->items[0]) == Work::code);
+        // a plan is a plan-4 whatever made it, and what the engine writes it reads back
+        const Plan written = makePlan();
+        CHECK(written.toJson().find("\"schema\":\"plan-4\"") != std::string::npos);
+        const auto back = Plan::fromJson(written.toJson());
+        CHECK(back && back->toJson() == written.toJson());
         // the structure rules of a plan-4
         CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"colour\":1}"))) && Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"colour\":1}"))).error().find("budget has no 'colour'") != std::string::npos);
         const auto badNarrow = Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"narrow\":{\"budget.passes.leaf\":\"2\"}")));
@@ -313,7 +302,7 @@ int main()
             const auto split = Plan::amended(*base, "a", fragment);
             CHECK(split.has_value());
             if (split) {
-                CHECK(split->schema == 4 && split->find("a")->files.empty() && split->find("a.a") && split->find("a.b"));
+                CHECK(split->find("a")->files.empty() && split->find("a.a") && split->find("a.b"));
                 CHECK(Plan::fromJson(split->toJson()).has_value());
             }
         }

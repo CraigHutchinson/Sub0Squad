@@ -67,7 +67,6 @@ int runLlmAgent(const std::vector<std::string>& args)
     WorkItem effective;
     if (const WorkItem* found = plan->find(itemId)) effective = *found;
     const WorkItem* item = plan->find(itemId) ? &effective : nullptr;
-    if (item) (void)readCardOverride(dir / "items" / itemId / "card-override.json", effective.card);  // a rearchitect job rewrote the card
     if (!item) { std::fprintf(stderr, "llm-agent: no item '%s'\n", itemId.c_str()); return 1; }
 
     // ---- the prompt: a fixed system block, the work card, included files from accepted dependencies, and the previous failure only ----
@@ -234,7 +233,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         auto reply = chatCompleteMessages(turnEngine, convo, maxTokens, timeoutSec, combinedSink, aborts < 2 ? guard : StreamGuard{});
         if (!reply) {
             if (feed) feed->finish(docName, "control", callKey, 0);
-            recordActivityTouch(runStore.get(), "agent", itemId, std::string{workWord(workOf(*item))}, itemId, "", attempt, callKey,
+            recordActivityTouch(runStore.get(), "agent", itemId, std::string{toString(workOf(*item))}, itemId, "", attempt, callKey,
                                 "shown", "refused", "", "", 0, 0, itemId, reply.error());
             recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "the engine call failed: " + reply.error());
             std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
@@ -243,7 +242,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         }
         if (feed) feed->finish(docName, "control", callKey, reply->promptTokens + reply->completionTokens);
         recordTurnInStore(runStore.get(), storeDir,
-                          {docName, itemId, "", "", std::string{workWord(workOf(*item))}, attempt, turn, turnEngine, turnEngine.seed,
+                          {docName, itemId, "", "", std::string{toString(workOf(*item))}, attempt, turn, turnEngine, turnEngine.seed,
                            formatMessagesForStore(convo), *reply, reply->finishReason, ""});
         ++turns;
         recordCall(attemptDir, turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
@@ -364,7 +363,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         fs::create_directories(out, ec);
         for (const auto& [path, text] : files) if (!writeFile(out / path, text)) { std::fprintf(stderr, "llm-agent: cannot write %s\n", path.c_str()); return 1; }
         for (const auto& [path, text] : files)
-            recordActivityTouch(runStore.get(), "agent", itemId, std::string{workWord(workOf(*item))}, itemId, "", attempt,
+            recordActivityTouch(runStore.get(), "agent", itemId, std::string{toString(workOf(*item))}, itemId, "", attempt,
                                 "call/" + itemId + "/a" + std::to_string(attempt) + "/t" + std::to_string(turn),
                                 "edit", "committed", path);
         haveFiles = true;

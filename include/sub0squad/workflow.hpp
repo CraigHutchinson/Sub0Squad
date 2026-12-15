@@ -1,8 +1,8 @@
 #pragma once
 /// @file workflow.hpp
-/// Workflows: a project-scope task delegated into work items (docs/architecture/process-design.md). `WorkflowStore` is rebuilt from the journal;
-/// `advance()` is the level-triggered engine, a pure function from (workflow, which carries its process, its labelled jobs, settings, policy) to the next
-/// actions: it walks the STAGES of the workflow's process (process.hpp), deriving each one's state from the record, so a restarted daemon derives exactly the same next steps and needs no special recovery. No I/O happens here.
+/// Workflows: a project-scope task delegated into nodes (docs/architecture/process-design.md, docs/architecture/loop-core.md). `WorkflowStore` is rebuilt from the journal;
+/// `advance()` is the level-triggered engine (the node loop, loop_engine.hpp), a pure function from (workflow, which carries its process, its labelled jobs, settings) to the next
+/// actions: it derives every node's stage from the record, so a restarted daemon derives exactly the same next steps and needs no special recovery. No I/O happens here.
 
 #include "sub0squad/budget.hpp"
 #include "sub0squad/engine.hpp"
@@ -14,7 +14,6 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
-#include "sub0squad/process.hpp"
 
 #include <map>
 #include "sub0squad/clarify.hpp"
@@ -43,8 +42,8 @@ struct WorkflowSpec
     /// "" (the default): the process says (developer's and tester's executor). Otherwise this overrides it for every item: developers' items run it, testers'
     /// run it too except that `fork` means the canvas for them (a test file has no sections).
     std::string executor;
-    /// The process this workflow runs (docs/architecture/process-design.md): resolved when the workflow is submitted and kept in the spec, so the journal says what ran.
-    Process process = standardProcess();
+    /// The process this workflow runs (`process-2`, docs/architecture/loop-core.md section 5.1): resolved when the workflow is submitted and kept in the spec, so the journal says what ran.
+    LoopProcess process = builtinProcess("standard");
     /// A mends table of this workflow's own (`mends-1` JSON, mends.hpp), "" for none: kept in the spec so the journal says which mends could apply, and
     /// written by the daemon to `<sandbox>/mends.json`, where the gate merges it over the built-in table.
     std::string mends;
@@ -61,18 +60,13 @@ struct WorkflowSpec
     std::optional<LadderSpec> ladder;             ///< optional configurable multi-engine ladder (`ladder-1`)
     std::string dataClass = "private";            ///< data classification governing off-machine admission ("private", "synthetic", "public")
     std::vector<std::pair<std::string, std::string>> kits{};  ///< `{id, contentHash}` of the kits snapshotted into the sandbox at submit
-    /// The loop core (docs/architecture/loop-core.md, steps 6 to 8; the only engine from step 9): the workflow runs under `loop`, the node loop as data, and `advance`
-    /// is `advanceLoop`. Written only when set, so a spec reads as before. `loop` is the process in `process-2` form (`fromProcess1` of `process` for a process-1).
-    bool loopCore = false;
-    LoopProcess loop;
     std::string loopScript;                       ///< `loop-script-1` JSON (review.hpp) for the scripted agents, "" for none: written to `<sandbox>/loop-script.json` by the daemon
     Envelope rootBudget;                          ///< `do --budget-tokens N --budget-cost C --budget-wall S` (0 = the process's own)
 
-    /// The process this workflow runs, whichever format it is in (`loop` under the loop core, else `process`): the questions the daemon and the command line ask of it.
-    [[nodiscard]] std::string processName() const { return loopCore ? loop.name : process.name; }
-    [[nodiscard]] int processVersion() const { return loopCore ? loop.version : process.version; }
-    [[nodiscard]] bool producesPlan() const { return loopCore ? loop.producesPlan() : process.producesPlan(); }
-    /// The parameters of the job the process runs as `name` (a stage of kind `job`, a root step), or nullptr.
+    [[nodiscard]] std::string processName() const { return process.name; }
+    [[nodiscard]] int processVersion() const { return process.version; }
+    [[nodiscard]] bool producesPlan() const { return process.producesPlan(); }
+    /// The parameters of the job the process runs as `name` (a root step), or nullptr.
     [[nodiscard]] const JobParams* jobStep(std::string_view name) const;
     /// Whether a job of the process accepts a brief (a planning stage that asks the owner what the request leaves open).
     [[nodiscard]] bool asksBrief() const;
@@ -85,7 +79,7 @@ struct WorkflowSpec
     [[nodiscard]] static std::expected<WorkflowSpec, std::string> fromJson(std::string_view text);
 };
 
-/// "" or why `key` is not a role of a route or a ladder: the persona words are retired, and the message names the key that replaces each (`node.hpp`'s `engineRoleOf`).
+/// "" or why `key` is not a role of a route or a ladder: the old worker words are retired, and the message names the key that replaces each (`node.hpp`'s `engineRoleOf`).
 [[nodiscard]] std::string retiredRoleProblem(std::string_view key);
 
 enum class WorkflowState { running, awaitingPlan, succeeded, failed, cancelled };
@@ -197,9 +191,8 @@ struct BriefStep
 };
 [[nodiscard]] BriefStep nextBriefStep(const WorkflowRecord& wf, const ClarifyPlan& questions);
 
-/// Evaluate one running workflow. Idempotent: calling it again before its actions are applied returns the same actions.
-[[nodiscard]] std::vector<WorkflowAction> advance(const WorkflowRecord& wf, const JobStore& jobs, const WorkflowSettings& settings,
-                                                  const IDecisionPolicy& policy);
+/// Evaluate one running workflow: the node loop (loop_engine.hpp). Idempotent: calling it again before its actions are applied returns the same actions.
+[[nodiscard]] std::vector<WorkflowAction> advance(const WorkflowRecord& wf, const JobStore& jobs, const WorkflowSettings& settings);
 
 /// The FIRST cause of a failed workflow (catalogue row 14): the item whose ladder ended first, by journal order. Items that fail later may have failed because of
 /// it (a coordinator whose part failed, a dependant) or independently; blaming the last one reported a part that was never attempted. "" when no item failed.
@@ -216,10 +209,10 @@ struct ItemStatus
 };
 [[nodiscard]] std::vector<ItemStatus> itemStatuses(const WorkflowRecord& wf, const JobStore& jobs);
 
-/// Per-stage view of the workflow's process, DERIVED from the record and its jobs on every call (nothing about a stage is journaled).
+/// Per-step view of the workflow's process (its root steps and its delegation), DERIVED from the record and its jobs on every call (nothing about a stage is journaled).
 struct StageStatus
 {
-    std::string name, kind;   ///< kind: job | items
+    std::string name, kind;   ///< kind: job | nodes
     std::string state;        ///< waiting (its entry does not hold) | active | done | failed (a job out of tries, or an item that failed)
     std::string waitingOn;    ///< waiting: the first atom of its entry that is false; active: of its exit; "" when done
 };

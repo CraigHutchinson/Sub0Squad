@@ -1,9 +1,8 @@
 #pragma once
 /// @file plan.hpp
-/// `plan-3` and `plan-4`: the data a planner produces. A plan is validated as data and never executed on trust (DESIGN.md section 6 (archived: docs/archive.md)).
-/// `plan-4` (docs/architecture/loop-core.md section 5.3) is `plan-3` without `persona` (a node's work is derived from its files, node.hpp) and with a contract
-/// revision, constraints, an optional budget and narrowing per node, and acceptance and constraints at the root. Both are read; `Plan::schema` says which one a
-/// plan is and `toJson` writes that one, so a plan-3 keeps its bytes. plan-3 is retired in step 9 of the design.
+/// `plan-4`: the data a planner produces. A plan is validated as data and never executed on trust (DESIGN.md section 6 (archived: docs/archive.md)).
+/// `plan-4` (docs/architecture/loop-core.md section 5.3) states no kind of worker (a node's work is derived from its files, node.hpp) and has a contract revision,
+/// constraints, an optional budget and narrowing per node, and acceptance and constraints at the root. It is the only plan format: a plan-3 is refused.
 
 #include <cstdint>
 #include <expected>
@@ -67,7 +66,6 @@ struct WorkItem
     /// when both name regions and neither region holds the other, and only with SUB0SQUAD_CANVAS_TARGET=1: nothing merges their outputs yet.
     std::string region{};
     std::string kit{};               ///< the kit of this item ("web/library@1"); empty: the plan's root kit
-    // plan-4 (a plan-3 holds the defaults):
     int rev = 1;                              ///< the revision of this node's contract; only `reviseContract` raises it (a revision of the whole item, journalled)
     std::vector<std::string> constraints{};    ///< this node's own; its effective ones are its own plus every ancestor's (`constraintsOf`)
     NodeBudget budget{};                      ///< a limit of its own, never wider than the division gives
@@ -107,13 +105,11 @@ struct Plan
     /// squad's own tests come from tester items, never from the plan that is judged by them.
     std::vector<PlanFile> given;
     std::vector<PlanLimitation> limitations;  ///< put to the owner before the items run
-    int schema = 3;                    ///< 3 or 4: which format this plan is read from and written as
-    std::vector<std::string> acceptance{};  ///< plan-4: what the whole request must satisfy, as observable statements (root clauses R1, R2, ...)
-    std::vector<std::string> constraints{};  ///< plan-4: what every node must respect
+    std::vector<std::string> acceptance{};  ///< what the whole request must satisfy, as observable statements (root clauses R1, R2, ...)
+    std::vector<std::string> constraints{};  ///< what every node must respect
 
     [[nodiscard]] std::string toJson() const;
-    /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), a plan-3's stated persona agrees with its files
-    /// (a tester writes only tests, a developer none) and a plan-4 states none (refused naming the replacement), cards within `cardBudgetTokens`. A plan-2 is refused.
+    /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), cards within `cardBudgetTokens`. A plan-3 (or plan-2) is refused: write plan-4.
     [[nodiscard]] static std::expected<Plan, std::string> fromJson(std::string_view text, int cardBudgetTokens = kCardBudgetTokens);
     [[nodiscard]] const WorkItem* find(std::string_view id) const;
     /// Ids of every item `id` depends on, directly or not.
@@ -127,8 +123,8 @@ struct Plan
     [[nodiscard]] std::expected<void, std::string> validate(int cardBudgetTokens = kCardBudgetTokens) const;
     /// Divide and conquer: replace item `parentId` by the items of `fragment` (a self-contained plan). Fragment ids are prefixed with
     /// `parentId + "."`; fragment roots inherit the parent's dependencies; whatever depended on the parent now depends on the fragment's
-    /// leaves; the fragment's files must cover the parent's; recursion is limited to `maxDepth` levels. The result is validated.
-    [[nodiscard]] static std::expected<Plan, std::string> amended(const Plan& base, const std::string& parentId, const Plan& fragment, int maxDepth = 2, int cardBudgetTokens = kCardBudgetTokens);
+    /// leaves; the fragment's files must cover the parent's; the depth limit is the ladder's (`delegate.maxDepth`). The result is validated.
+    [[nodiscard]] static std::expected<Plan, std::string> amended(const Plan& base, const std::string& parentId, const Plan& fragment, int cardBudgetTokens = kCardBudgetTokens);
 };
 
 }  // namespace sub0squad

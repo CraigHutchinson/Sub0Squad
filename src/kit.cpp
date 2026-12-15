@@ -165,7 +165,7 @@ std::expected<KitId, std::string> KitId::parse(std::string_view text)
 
 std::string JudgeRules::id() const
 {
-    return std::format("{};min={};np={}/{};sf={}/{};sub={}", testerRule, defaultMinTests, nearPassMinTests, nearPassMaxFailPercent, sameFailuresMinTests,
+    return std::format("{};min={};np={}/{};sf={}/{};sub={}", testRule, defaultMinTests, nearPassMinTests, nearPassMaxFailPercent, sameFailuresMinTests,
                        sameFailuresMaxFailPercent, countSubtests ? 1 : 0);
 }
 
@@ -199,7 +199,7 @@ std::string toJson(const KitManifest& kit)
     if (!kit.themes.empty()) writeStrings(w, "themes", kit.themes);
     if (!kit.discoveryBrief.empty()) w.kv("discoveryBrief", kit.discoveryBrief);
     const JudgeRules& j = kit.judge;
-    w.key("judge").beginObject().kv("testerRule", j.testerRule).kv("defaultMinTests", j.defaultMinTests).kv("nearPassMinTests", j.nearPassMinTests)
+    w.key("judge").beginObject().kv("testRule", j.testRule).kv("defaultMinTests", j.defaultMinTests).kv("nearPassMinTests", j.nearPassMinTests)
         .kv("nearPassMaxFailPercent", j.nearPassMaxFailPercent).kv("sameFailuresMinTests", j.sameFailuresMinTests)
         .kv("sameFailuresMaxFailPercent", j.sameFailuresMaxFailPercent).kvBool("countSubtests", j.countSubtests).endObject();
     w.endObject();
@@ -278,7 +278,8 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                         if (!judged.insert(jk).second) throw Refusal{"given twice"};
                         simdjson::ondemand::value jv = jf.value();
                         constexpr int kMaxTests = 1'000'000;
-                        if (jk == "testerRule") kit.judge.testerRule = json::toString(jv);
+                        if (jk == "testerRule") throw Refusal{"testerRule is retired: write \"testRule\": \"intent\" (the test-intent rule is the only rule)"};
+                        else if (jk == "testRule") kit.judge.testRule = json::toString(jv);
                         else if (jk == "defaultMinTests") kit.judge.defaultMinTests = count(jv, kMaxTests);
                         else if (jk == "nearPassMinTests") kit.judge.nearPassMinTests = count(jv, kMaxTests);
                         else if (jk == "nearPassMaxFailPercent") kit.judge.nearPassMaxFailPercent = count(jv, 100);
@@ -300,8 +301,8 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
     if (!parsed) return std::unexpected(std::format("kit.json: {}", parsed.error()));
     kit.id = std::move(*parsed);
     if (kit.runner.empty()) return std::unexpected(std::format("kit {}: no runner is named", kit.id.str()));
-    if (std::ranges::find(kTesterRules, kit.judge.testerRule) == kTesterRules.end())
-        return std::unexpected(std::format("kit {}: unknown tester rule '{}' (share-70, justified, one-fails or intent)", kit.id.str(), kit.judge.testerRule));
+    if (kit.judge.testRule != kTestRule)
+        return std::unexpected(std::format("kit {}: unknown test rule '{}' (intent is the only rule)", kit.id.str(), kit.judge.testRule));
 
     if (!kit.planRules.empty() && kit.planRules != "cpp-interface" && kit.planRules != "web-modules")
         return std::unexpected(std::format("kit {}: unknown plan rules '{}' (cpp-interface or web-modules)", kit.id.str(), kit.planRules));

@@ -1,5 +1,5 @@
 // Architect jobs: the dedicated roles of the escalation ladder (OPTIMIZATION.md (archived: docs/archive.md)). `decompose` asks the model to divide a failing work
-// item into smaller work packages (a plan-3 fragment); `rearchitect` rewrites the item's work card, shorter and focused on the failures; `answer` is the
+// item into smaller work packages (a plan-4 fragment); `rearchitect` rewrites the item's work card, shorter and focused on the failures; `answer` is the
 // planner answering what a tester asked for: it changes the card or declines with a reason.
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.
 #include "agent_impl.hpp"
@@ -81,7 +81,7 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> allowed)
 std::string cardText(const WorkItem& it)
 {
     std::ostringstream o;
-    o << "Item '" << it.id << "' (" << workWord(workOf(it)) << "): " << it.goal << "\nFiles: ";
+    o << "Item '" << it.id << "' (" << toString(workOf(it)) << "): " << it.goal << "\nFiles: ";
     for (std::size_t i = 0; i < it.files.size(); ++i) o << (i ? ", " : "") << it.files[i];
     o << "\nContext: " << it.card.context << "\nContract:\n" << it.card.contract << "\nAcceptance:\n";
     for (const auto& a : it.card.acceptance) o << "- " << a << "\n";
@@ -143,18 +143,6 @@ bool parseCard(const std::string& text, WorkCard& card)
     } catch (const simdjson::simdjson_error&) { return false; }
 }
 
-std::string cardJson(const WorkCard& c)
-{
-    json::Writer w;
-    w.beginObject().kv("context", c.context).kv("contract", c.contract).key("acceptance").beginArray();
-    for (const auto& a : c.acceptance) w.str(a);
-    w.endArray().key("notes").beginArray();
-    for (const auto& a : c.notes) w.str(a);
-    w.endArray().endObject();
-    return w.take();
-}
-
-
 /// "" or why `changes` do not make a valid revision of `itemId` in `plan`: they are applied with `revisedItem` (the one way a contract changes), the item replaced in the
 /// plan and the result validated, as the daemon will, so a revision that would be refused there is sent back here.
 std::string revisionProblem(const Plan& plan, const fs::path& dir, const std::string& itemId, const std::map<std::string, FieldChange>& changes)
@@ -191,17 +179,23 @@ std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, 
     return out;
 }
 
-}  // namespace
-
-bool readCardOverride(const fs::path& file, WorkCard& card)
+/// A rewritten card as the contract revision it is: `attempt-N/contract.json` (`contract-1`) naming the card's context, contract, acceptance and notes. The daemon applies it
+/// with `revisedItem` when the job ends (`reviseContract`), so a card changes in the one way a contract changes and the revision is journalled.
+bool writeCardRevision(const fs::path& dir, const std::string& itemId, int attempt, const WorkCard& card, const std::string& answer)
 {
-    const std::string text = slurp(file);
-    if (text.empty()) return false;
-    WorkCard parsed;
-    if (!parseCard(text, parsed)) return false;
-    card.context = parsed.context; card.contract = parsed.contract; card.acceptance = parsed.acceptance; card.notes = parsed.notes;
-    return true;
+    ContractChange change;
+    change.node = itemId;
+    change.pass = attempt;
+    change.decision = "revised";
+    change.answer = answer;
+    change.changes["card.context"] = FieldChange{{card.context}, false};
+    change.changes["card.contract"] = FieldChange{{card.contract}, false};
+    change.changes["card.acceptance"] = FieldChange{card.acceptance, true};
+    change.changes["card.notes"] = FieldChange{card.notes, true};
+    return writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(change));
 }
+
+}  // namespace
 
 int runMockArchitect(const std::vector<std::string>& args)
 {
@@ -249,9 +243,7 @@ int runMockArchitect(const std::vector<std::string>& args)
         WorkCard c = it.card;
         const std::string failure = latestFailure(dir, itemId, attempt);
         c.notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + failure.substr(0, 300)});
-        const fs::path overridePath = dir / "items" / itemId / "card-override.json";
-        archiveExistingFile(overridePath, "card-override-prev-");
-        if (!writeFile(overridePath, cardJson(c))) return 1;
+        if (!writeCardRevision(dir, itemId, attempt, c, "(mock architect) the card is rewritten")) return 1;
         events::progress(1, 1, "rewritten");
         std::printf("rewrote the card of '%s'\n", itemId.c_str());
         return 0;
@@ -293,10 +285,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
     } else if (mode == "answer") {
         system = renderPrompt("architect/answer-system");
-        WorkCard current = it.card;
-        (void)readCardOverride(dir / "items" / itemId / "card-override.json", current);   // an earlier answer already changed it
-        WorkItem shown = it;
-        shown.card = current;
+        const WorkItem& shown = it;   // an earlier answer already revised the contract: the plan holds it
         const std::string asked = slurp(dir / "items" / itemId / ("attempt-" + std::to_string(attempt - 1)) / "concerns.md");
         if (asked.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' asked nothing\n", attempt - 1, itemId.c_str()); return 1; }
         user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
@@ -390,9 +379,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 std::string reply = clipped(answer, 1200);
                 if (include) {
                     if (card.acceptance.empty()) card.acceptance = it.card.acceptance;
-                    const fs::path overridePath = dir / "items" / itemId / "card-override.json";
-                    archiveExistingFile(overridePath, "card-override-prev-");
-                    if (!writeFile(overridePath, cardJson(card))) return 1;
+                    if (!writeCardRevision(dir, itemId, attempt, card, reply)) return 1;
                     reply += "\nThe contract is now:\n" + clipped(card.contract, 2500);
                 }
                 agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: the request is " + decision);
@@ -432,7 +419,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
             if (!parseCard(json, card)) error = "the rewritten card is not valid";
             else if (card.estimatedTokens() > 1500) error = "the rewritten card is over the token budget";
             else {
-                // What the new card drops is said, not silently lost: the override replaces the acceptance lines.
+                // What the new card drops is said, not silently lost: the revision replaces the acceptance lines.
                 std::string dropped;
                 for (const auto& line : it.card.acceptance)
                     if (std::find(card.acceptance.begin(), card.acceptance.end(), line) == card.acceptance.end()) dropped += "- " + line + "\n";
@@ -444,9 +431,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                     std::printf("%s", report.c_str());
                 }
                 agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: the card was rewritten");
-                const fs::path overridePath = dir / "items" / itemId / "card-override.json";
-                archiveExistingFile(overridePath, "card-override-prev-");
-                if (!writeFile(overridePath, cardJson(card))) return 1;
+                if (!writeCardRevision(dir, itemId, attempt, card, "the card was rewritten after failed attempts")) return 1;
                 events::progress(kTurns, kTurns, "rewritten");
                 std::printf("rewrote the card of '%s' (about %d tokens)\n", itemId.c_str(), card.estimatedTokens());
                 return 0;

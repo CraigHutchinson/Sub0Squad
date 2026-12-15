@@ -66,7 +66,7 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
     {   // the harness-expert's briefing: everything a decider needs, in one file next to the node's files
         BriefingInput b;
         b.workflow = wfId; b.request = rid; b.kind = req->kind; b.title = req->title; b.task = wf->spec.taskText.empty() ? wf->spec.task : wf->spec.taskText;
-        b.item = item; b.work = std::string{workWord(workOf(*wi))}; b.itemTitle = wi->title; b.goal = wi->goal; b.files = wi->files; b.contract = wi->card.contract; b.acceptance = wi->card.acceptance;
+        b.item = item; b.work = std::string{toString(workOf(*wi))}; b.itemTitle = wi->title; b.goal = wi->goal; b.files = wi->files; b.contract = wi->card.contract; b.acceptance = wi->card.acceptance;
         const auto kit = kitOfItem(sandbox, *wf->plan, item);
         b.harnessFacts = kit ? kit->facts + "\n" + describeRules(kit->judge) : "(no kit facts: " + kit.error() + ")";
         b.gates = in.gates; b.agentNote = in.agentNote; b.lastConversation = recallLastConversation(sandbox, item); b.triage = v.triage; b.analysis = v.analysis; b.options = req->options;
@@ -100,12 +100,12 @@ std::string Daemon::Impl::answerRequest(const std::string& wfId, const std::stri
         ss << in.rdbuf();
         if (const auto questions = ClarifyPlan::fromJson(ss.str())) if (const auto brief = resolveBrief(*questions, answer); !brief) return brief.error();
     }
-    // Under the loop core the engine decides what an answer does to a node (a revised contract is a new revision, a declined one changes nothing): an answer is read by the next
+    // The engine decides what an answer does to a node (a revised contract is a new revision, a declined one changes nothing): an answer is read by the next
     // pass and never voids an accepted node.
     const RequestRecord copy = *req;
     record("workflowRequestAnswered", wfbody::requestAnswered(wfId, rid, answer, resolution, by));
     if (const WorkflowRecord* w2 = wfStore.find(wfId); w2 && resolution != "stop")
-        applyGuidance(*w2, copy.scope, answer, copy.kind != "escalation" && !w2->spec.loopCore, by == "overseer" ? "Guidance from the overseer" : by == "planner" ? "The planner's answer to a request" : "Guidance from the owner");
+        applyGuidance(*w2, copy.scope, answer, false, by == "overseer" ? "Guidance from the overseer" : by == "planner" ? "The planner's answer to a request" : "Guidance from the owner");
     return {};
 }
 

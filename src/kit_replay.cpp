@@ -126,12 +126,12 @@ struct Command
     run.kit = &kit;
     run.ws = Workspace{root, {}};
     run.tests = item.gate.tests;
-    run.stubRun = seen.role == Role::tester;
+    run.stubRun = seen.role == Role::tests;
     run.keep = keep;
     run.deadline = Deadline{kObserveBudget};
     std::vector<std::string> mine = files::filesUnder(attemptDir / "out");
     std::ranges::sort(mine);
-    if (seen.role == Role::coordinator) mine.clear();
+    if (seen.role == Role::compose) mine.clear();
     Observed now = observeWorkspace(runner, run, mine);
     ms = std::chrono::duration_cast<milliseconds>(std::chrono::steady_clock::now() - began).count();
     seen.precheck = std::move(now.precheck);
@@ -234,7 +234,7 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
         row.recordedPass = gate.starts_with("GATE PASS");
         GateObservation seen = observationOf(item, attempt, dir);
         row.role = seen.role;
-        if (seen.role != Role::tester) seen.ownTests.clear();   // no baseline run was kept: a node that wrote tests and code is judged as a developer here
+        if (seen.role != Role::tests) seen.ownTests.clear();   // no baseline run was kept: a node that wrote tests and code is judged as a developer here
 
         if (!runner) row.note = "no built-in kit is called '" + plan.kitOf(item) + "'";
         else if (options.observe) row.note = observedObservation(dir, scratch, *kit, *runner, item, scratch / "kept" / std::to_string(report.workflows) / item.id, seen, row.ms);
@@ -253,11 +253,11 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
             if (seen.run) failing.emplace(attempt, failingTestNames(*seen.run));
             for (const std::string& rule : report.rules) {
                 JudgeRules rules = kit->judge;
-                rules.testerRule = rule;
+                rules.testRule = rule;
                 row.verdicts.push_back(judge(seen, rules));
             }
         }
-        if (seen.role == Role::tester) {
+        if (seen.role == Role::tests) {
             row.passesOnStub = seen.run && seen.run->leafCount() > 0 && seen.run->leafFailed() == 0;
             const Suite suite = suiteOf(dir, item);
             row.developerAccepted = !suite.empty() && acceptedAgainst(workflow, plan, suite);
@@ -271,7 +271,7 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
     }
 }
 
-[[nodiscard]] std::string_view roleName(Role role) { return role == Role::tester ? "tester" : role == Role::coordinator ? "coord" : "developer"; }
+[[nodiscard]] std::string_view roleName(Role role) { return role == Role::tests ? "tester" : role == Role::compose ? "coord" : "developer"; }
 
 [[nodiscard]] std::string shortVerdict(const Verdict& v) { return v.outcome == Outcome::pass ? std::string{"pass"} : std::string{toString(v.cls)}; }
 
@@ -282,7 +282,7 @@ ReplayReport replayRuns(const ReplayOptions& options)
     registerBuiltinRunners();
     ReplayReport report;
     report.rules = options.rules;
-    if (report.rules.empty()) report.rules.assign(kTesterRules.begin(), kTesterRules.end());
+    if (report.rules.empty()) report.rules.assign(1, std::string{kTestRule});
     report.observed = options.observe;
     std::optional<CheckDirectory> scratch;
     if (options.observe) scratch.emplace();
@@ -335,7 +335,7 @@ std::string replayText(const ReplayReport& report)
     for (std::size_t i = 0; i < report.rules.size(); ++i) {
         int judged = 0, accepted = 0, lost = 0, vacuous = 0, vacuousRefused = 0;
         for (const ReplayRow& row : report.rows) {
-            if (row.role != Role::tester || !row.judged || row.verdicts[i].outcome == Outcome::infra) continue;
+            if (row.role != Role::tests || !row.judged || row.verdicts[i].outcome == Outcome::infra) continue;
             const bool passed = row.verdicts[i].outcome == Outcome::pass;
             ++judged;
             accepted += passed ? 1 : 0;
@@ -348,7 +348,7 @@ std::string replayText(const ReplayReport& report)
 
     int compared = 0, agreed = 0;
     for (const ReplayRow& row : report.rows) {
-        if (row.role == Role::tester || !row.judged) continue;
+        if (row.role == Role::tests || !row.judged) continue;
         ++compared;
         agreed += (row.verdicts.front().outcome == Outcome::pass) == row.recordedPass ? 1 : 0;
     }
@@ -356,7 +356,7 @@ std::string replayText(const ReplayReport& report)
 
     if (!report.observed) return out;
     out += "\n| role | gates timed | median ms | worst ms |\n|---|---|---|---|\n";
-    for (const Role role : {Role::developer, Role::tester, Role::coordinator}) {
+    for (const Role role : {Role::code, Role::tests, Role::compose}) {
         std::vector<std::int64_t> times;
         for (const ReplayRow& row : report.rows)
             if (row.role == role && row.judged) times.push_back(row.ms);
@@ -396,14 +396,14 @@ int runKitReplay(const std::vector<std::string>& args)
         else if (args[i] == "--rules" && i + 1 < args.size()) {
             std::istringstream in(args[++i]);
             for (std::string rule; std::getline(in, rule, ',');) {
-                if (std::ranges::find(kTesterRules, rule) == kTesterRules.end()) bad = true;
+                if (rule != kTestRule) bad = true;
                 options.rules.push_back(rule);
             }
         } else if (args[i].starts_with("--")) bad = true;
         else options.dirs.emplace_back(args[i]);
     }
     if (bad || options.dirs.empty()) {
-        std::println("usage: sub0squad kit replay <workflow-dir>... [--rules share-70,justified,one-fails,intent] [--observe] [--json]");
+        std::println("usage: sub0squad kit replay <workflow-dir>... [--rules intent] [--observe] [--json]");
         return 2;
     }
     const ReplayReport report = replayRuns(options);

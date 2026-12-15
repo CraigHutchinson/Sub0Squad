@@ -18,7 +18,7 @@ struct TriageResult
     bool platformAssumed = false;        ///< a blueprint was chosen although the request names no platform (the default one): what the planning questions ask about
     int complexity = 1;                  ///< 1..5
     bool split = false;
-    std::vector<std::string> personas;   ///< personas the plan will use
+    std::vector<std::string> work;       ///< the kinds of work the plan will use (tests, code)
     std::string architect;               ///< "not needed" or "deferred"
     int cardBudgetTokens = 1500;
     std::vector<std::string> reasons;
@@ -31,7 +31,7 @@ struct TriageResult
 [[nodiscard]] TriageResult triage(const std::string& taskText, const KitCatalogue& kits = builtinKits());
 /// True for task names the mock planner can plan itself (the blueprints).
 [[nodiscard]] bool isKnownTask(const std::string& task);
-/// The `needs-plan.md` handoff: everything an architect (a frontier model or a person) needs to answer with one plan-3 file over `kits` (the
+/// The `needs-plan.md` handoff: everything an architect (a frontier model or a person) needs to answer with one plan-4 file over `kits` (the
 /// workflow's snapshot).
 [[nodiscard]] std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, const std::string& workflowId, const KitCatalogue& kits = builtinKits());
 

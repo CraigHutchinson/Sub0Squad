@@ -280,12 +280,12 @@ Split: write
         fake::Engine none({{"## app.core\nCheck: none\nSplit: write - no shared service, one counter\n\n" + child("app.count", "Provides: count()\n")}});
         CHECK_EQ(run(d4, none), 0);
     }
-    {   // The planner offers the snapshot's kits and writes a plan-3, checked against them.
+    {   // The planner offers the snapshot's kits and writes a plan-4, checked against them.
         auto three = Plan::fromJson(good);
         CHECK(three.has_value());
         if (three) {
             const std::string reply = three->toJson();
-            CHECK(reply.find("\"schema\":\"plan-3\"") != std::string::npos && reply.find("\"harness\"") == std::string::npos && reply.find("mustFailOnStub") == std::string::npos);
+            CHECK(reply.find("\"schema\":\"plan-4\"") != std::string::npos && reply.find("\"harness\"") == std::string::npos && reply.find("mustFailOnStub") == std::string::npos);
             Plan stray = *three;
             stray.kit = "rust/app@1";
 
@@ -296,7 +296,7 @@ Split: write
             CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
             if (rq.size() == 2) {
                 const std::string system = rq[0].messages.front().second;
-                for (const char* part : {"ONE JSON object in `plan-3` form", "KITS (set \"kit\"", "- \"cpp/app@1\"", "- \"web/app@1\"", "Its plan must supply: ", "\"limitations\"",
+                for (const char* part : {"ONE JSON object in `plan-4` form", "KITS (set \"kit\"", "- \"cpp/app@1\"", "- \"web/app@1\"", "Its plan must supply: ", "\"limitations\"",
                                          "HARNESS LIMITS", "chosen kit", "AMBITION AND DESIGN", "REUSABLE WORK PACKAGES"}) CHECK(system.find(part) != std::string::npos);
                 CHECK(system.find("PROJECT HARNESSES") == std::string::npos && system.find("mustFailOnStub") == std::string::npos);
                 CHECK(rq[1].last().find("'rust/app@1' is not installed") != std::string::npos);
@@ -304,9 +304,9 @@ Split: write
             const auto written = Plan::fromJson(slurp(d / "plan.json"));
             CHECK(written.has_value() && written->kit == "cpp/app@1");
 
-            // A reply in the retired form goes back with the reason, and the plan-3 that follows is the one written.
+            // A reply in the retired form goes back with the reason, and the plan-4 that follows is the one written.
             std::string older = reply;
-            older.replace(older.find("plan-3"), 6, "plan-2");
+            older.replace(older.find("plan-4"), 6, "plan-2");
             const fs::path retired = makeTempDir("planner-kits-older");
             fake::Engine two({{older}, {reply}});
             CHECK_EQ(runLlmPlanner(plannerArgs(retired, two)), 0);
@@ -318,13 +318,13 @@ Split: write
             fake::Engine no({{"no"}, {"no"}, {"no"}});
             CHECK_EQ(runLlmArchitect({"--mode", "decompose", "--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "1", "--engine", no.profile(), "--timeout", "30"}), 3);
             const auto asked = no.requests();
-            CHECK(!asked.empty() && asked[0].all().find("\"schema\":\"plan-3\"") != std::string::npos && asked[0].all().find("\"kit\":\"cpp/app@1\"") != std::string::npos);
+            CHECK(!asked.empty() && asked[0].all().find("\"schema\":\"plan-4\"") != std::string::npos && asked[0].all().find("\"kit\":\"cpp/app@1\"") != std::string::npos);
             CHECK(!asked.empty() && asked[0].all().find("- \"cpp/app@1\" (test files end in ") != std::string::npos && asked[0].all().find("mustFailOnStub") == std::string::npos);
 
             const KitCatalogue& kits = builtinKits();
             CHECK(prosePlannerPrompt(1, kits).find("- py/app@1: ") != std::string::npos);
             const std::string packet = needsPlanPacket("write a word counter", triage("write a word counter", kits), "w-000001", kits);
-            CHECK(packet.find("`plan-3`") != std::string::npos && packet.find("- py/app@1: ") != std::string::npos && packet.find("\"kind\"") == std::string::npos);
+            CHECK(packet.find("`plan-4`") != std::string::npos && packet.find("- py/app@1: ") != std::string::npos && packet.find("\"kind\"") == std::string::npos);
         }
     }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
@@ -578,7 +578,7 @@ Split: write
         CHECK(system.find("at most about " + std::to_string(Plan::kCardBudgetTokens) + " tokens") != std::string::npos);
         // A reply cut off at the limit is not answered with a request for less detail.
         const fs::path d = makeTempDir("planner-cut");
-        fake::Engine engine({{"{\"schema\":\"plan-3\",", "length"}, {good}});
+        fake::Engine engine({{"{\"schema\":\"plan-4\",", "length"}, {good}});
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
@@ -627,7 +627,7 @@ Split: write
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(0));
         CHECK(Plan::fromJson(slurp(d / "plan.json")).has_value() && slurp(d / "planner.json").find("\"supplied\":true") != std::string::npos);
-        put(d / "plan.json", "{\"schema\":\"plan-3\"}");
+        put(d / "plan.json", "{\"schema\":\"plan-4\"}");
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 1);   // a supplied plan that is not a plan is refused
     }
     {   // Prose first (docs/proving/experiments.md): the lead's prose is kept on disk and given to the formatter, which turns it into the plan.
@@ -693,7 +693,7 @@ Split: write
     }
     {   // A planner that never produces a valid plan leaves no plan behind and says so.
         const fs::path d = makeTempDir("planner-fail");
-        fake::Engine engine({{"I cannot do that."}, {"{\"schema\":\"plan-3\"}"}});
+        fake::Engine engine({{"I cannot do that."}, {"{\"schema\":\"plan-4\"}"}});
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine, 2)), 1);
         CHECK(!fs::exists(d / "plan.json"));
         CHECK(slurp(d / "planner.json").find("\"valid\":false") != std::string::npos);

@@ -11,13 +11,13 @@ namespace sub0squad {
 struct Predicate::Node
 {
     enum class Kind { either, both, negate, compare, number, truth,
-                      always, planPresent, briefPresent, stageDone, stageActive, stageFailed, itemsAll, itemsAny, itemsCount, jobSucceeded, jobFailed, jobActive, jobTries, openBlocking,
+                      always, planPresent, briefPresent, stageDone, stageActive, stageFailed, nodesAll, nodesAny, nodesCount, jobSucceeded, jobFailed, jobActive, jobTries, openBlocking,
                       nodeRoot, nodeDelegates, nodeHeld, contractStale, nodePass, nodeDepth, nodeComplexity, contractRev, budgetLeft, critiqueNow, critiqueFindings,
                       acceptanceMet, evidenceUnverified, childrenAll, childrenAny, childrenCount };
     Kind kind = Kind::truth;
     bool isNumber = false;                      ///< the type of the node's value: a number or a truth value
     std::int64_t literal = 0;                   ///< number, truth (0 or 1)
-    std::string name;                           ///< a stage, a step, an item or child state or a budget kind ("" for `items.count()` and `children.count()`)
+    std::string name;                           ///< a stage, a step, an item or child state or a budget kind ("" for `nodes.count()` and `children.count()`)
     std::string op;                             ///< compare
     std::vector<std::shared_ptr<const Node>> kids;
     std::size_t begin = 0, end = 0;             ///< the node's text, as offsets into the predicate
@@ -194,15 +194,15 @@ struct Parser
             n->name = name;
             return done(n);
         }
-        if (head == "items") {
+        if (head == "nodes") {
             const std::size_t fieldAt = at + 1;
             const std::string field = member();
             if (!error.empty()) return make(Node::Kind::truth, from);
-            if (field != "all" && field != "any" && field != "count") { fail(fieldAt, "'items' has '.all(STATE)', '.any(STATE)' and '.count(STATE)', not '." + field + "'"); return make(Node::Kind::truth, from); }
+            if (field != "all" && field != "any" && field != "count") { fail(fieldAt, "'nodes' has '.all(STATE)', '.any(STATE)' and '.count(STATE)', not '." + field + "'"); return make(Node::Kind::truth, from); }
             const std::size_t stateAt = at + 1;
             const std::string state = argument(field == "count");
-            if (error.empty() && !state.empty() && !isState(state)) fail(stateAt, "'" + state + "' is not an item state (pending, running, accepted, failed)");
-            auto n = make(field == "all" ? Node::Kind::itemsAll : field == "any" ? Node::Kind::itemsAny : Node::Kind::itemsCount, from);
+            if (error.empty() && !state.empty() && !isState(state)) fail(stateAt, "'" + state + "' is not a node state (pending, running, accepted, failed)");
+            auto n = make(field == "all" ? Node::Kind::nodesAll : field == "any" ? Node::Kind::nodesAny : Node::Kind::nodesCount, from);
             n->isNumber = field == "count";
             n->name = state;
             return done(n);
@@ -226,7 +226,7 @@ struct Parser
         }
         if (head == "node" || head == "contract" || head == "budget" || head == "critique" || head == "acceptance" || head == "evidence" || head == "children") {
             if (!vocabulary.nodeFacts) {
-                fail(from, "'" + head + "' reads the facts of a node, and no node is in scope here (a process-1 predicate has none)");
+                fail(from, "'" + head + "' reads the facts of a node, and no node is in scope here");
                 return make(Node::Kind::truth, from);
             }
             const std::size_t fieldAt = at + 1;
@@ -269,7 +269,7 @@ struct Parser
             n->name = state;
             return done(n);
         }
-        fail(from, "unknown name '" + head + "' (the vocabulary is: always, plan.present, brief.present, stage.NAME.done, items.all(STATE), items.count(STATE), job(STEP).succeeded, requests.openBlocking; in a process-2: node.*, contract.*, budget.left(KIND), critique.*, acceptance.met, evidence.unverified, children.*)");
+        fail(from, "unknown name '" + head + "' (the vocabulary is: always, plan.present, brief.present, stage.NAME.done, nodes.all(STATE), nodes.count(STATE), job(STEP).succeeded, requests.openBlocking; in a process-2: node.*, contract.*, budget.left(KIND), critique.*, acceptance.met, evidence.unverified, children.*)");
         return make(Node::Kind::truth, from);
     }
 };
@@ -299,9 +299,9 @@ std::int64_t value(const Node& n, const Snapshot& s)
         case K::stageDone: return stage().done;
         case K::stageActive: return stage().active;
         case K::stageFailed: return stage().failed;
-        case K::itemsAll: return count("") > 0 && count(n.name) == count("");   // `all` over nothing is false: a stage whose items do not exist yet is not done
-        case K::itemsAny: return count(n.name) > 0;
-        case K::itemsCount: return count(n.name);
+        case K::nodesAll: return count("") > 0 && count(n.name) == count("");   // `all` over nothing is false: a stage whose items do not exist yet is not done
+        case K::nodesAny: return count(n.name) > 0;
+        case K::nodesCount: return count(n.name);
         case K::jobSucceeded: return job().succeeded;
         case K::jobFailed: return job().failed;
         case K::jobActive: return job().active;

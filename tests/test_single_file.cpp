@@ -72,10 +72,10 @@ std::string quoted(const std::vector<std::string>& v)
     for (const auto& s : v) out += (out.empty() ? "\"" : ",\"") + s + "\"";
     return out;
 }
-std::string item(const std::string& id, const std::string& persona, const std::vector<std::string>& files, const std::vector<std::string>& deps, const std::string& cardJson,
+std::string item(const std::string& id, const std::vector<std::string>& files, const std::vector<std::string>& deps, const std::string& cardJson,
                  const std::vector<std::string>& tests)
 {
-    return "{\"id\":\"" + id + "\",\"title\":\"" + id + "\",\"persona\":\"" + persona + "\",\"complexity\":2,\"goal\":\"" + id + "\",\"files\":[" + quoted(files) + "],\"deps\":[" + quoted(deps) + "],\"card\":" +
+    return "{\"id\":\"" + id + "\",\"title\":\"" + id + "\",\"complexity\":2,\"goal\":\"" + id + "\",\"files\":[" + quoted(files) + "],\"deps\":[" + quoted(deps) + "],\"card\":" +
            cardJson + ",\"gate\":{\"tests\":[" + quoted(tests) + "],\"minTests\":2}}";
 }
 const char* const kContract =
@@ -88,18 +88,18 @@ std::string pagePlan(int developers, bool withRunTest = false)
 {
     const std::string testCard = card("A developer will build the page against your tests; there is no browser.", kContract, "");
     std::vector<std::string> tests = {kTests}, testers = {"test-page"};
-    std::string items = item("test-page", "tester", {kTests}, {}, testCard, {kTests});
+    std::string items = item("test-page", {kTests}, {}, testCard, {kTests});
     if (withRunTest) {
         tests.push_back(kRunTests);
         testers.push_back("test-run");
-        items += "," + item("test-run", "tester", {kRunTests}, {}, testCard, {kRunTests});
+        items += "," + item("test-run", {kRunTests}, {}, testCard, {kRunTests});
     }
     std::string include;
     for (const auto& t : tests) include += (include.empty() ? "\"" : ",\"") + t + "\"";
     const std::string devCard = card("Write the page; the tests are the specification.", kContract, include);
-    items += "," + item(developers == 1 ? "dev-page" : "dev-head", "developer", {"index.html"}, testers, devCard, tests);
-    if (developers == 2) items += "," + item("dev-script", "developer", {"index.html"}, testers, devCard, tests);
-    return "{\"schema\":\"plan-3\",\"task\":\"a counter page\",\"kit\":\"web/app@1\",\"project\":\"counter\",\"scaffold\":[],\"reasons\":[\"the ladder's one-page plan\"],\"items\":[" + items + "]}";
+    items += "," + item(developers == 1 ? "dev-page" : "dev-head", {"index.html"}, testers, devCard, tests);
+    if (developers == 2) items += "," + item("dev-script", {"index.html"}, testers, devCard, tests);
+    return "{\"schema\":\"plan-4\",\"task\":\"a counter page\",\"kit\":\"web/app@1\",\"project\":\"counter\",\"scaffold\":[],\"reasons\":[\"the ladder's one-page plan\"],\"items\":[" + items + "]}";
 }
 
 /// The page's outline as a primer declares it: the reference page with each inline function replaced by one `@@` line. `functions` receives each function's text.

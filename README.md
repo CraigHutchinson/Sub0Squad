@@ -79,21 +79,21 @@ sub0squad project status                      # the workflow and each item
   `sub0squad project submit --task calculator-py`. A task with no blueprint stops at "awaiting a plan" and says where the request is.
 * **Kits:** how a kind of deliverable is planned, built and checked is data (`registry/kits/`, or `<state>/kits/` for your own),
   chosen for each node of a plan; `sub0squad kit list` shows them ([design](docs/architecture/kit-core.md)).
-* **A workflow of your own.** A workflow is a **process**: a file listing its **stages** in order (job stages run one registered tool; item stages run the plan's
-  items), with start/done conditions such as `stage.build.done && !requests.openBlocking` ([docs/architecture/process-design.md](docs/architecture/process-design.md) §§1–2).
+* **A workflow of your own.** A workflow is a **process** (`process-2`): a file listing the **root steps** the workflow runs (each runs one registered tool) around the
+  `delegate` block that builds the plan's nodes, with how a node is written, reviewed and escalated, its budgets, and start/done conditions such as `stage.build.done && !requests.openBlocking` ([docs/architecture/process-design.md](docs/architecture/process-design.md) §§1–2).
   Built in: `standard`, `sections`, `reviewed`, `planned`, `clarified`, `designed` and `iterative`. A new one is a copy with changes, or a file you wrote:
 
   ```sh
   sub0squad process list                        # built-in processes and the files in $SUB0SQUAD_HOME/state/processes/
-  sub0squad process add my-flow --from reviewed --set build.ascent.maxRoundTrips=5 --describe "reviewed, five integration round trips"
+  sub0squad process add my-flow --from reviewed --set budget.passes.branch=6 --describe "reviewed, five integration round trips"
   sub0squad do "write a calculator in Python" --process my-flow
   sub0squad project wait w-000002 --timeout 900
   sub0squad process show my-flow                # the file: every stage and parameter, so it says what runs
   ```
 
-  `--without integrate`, a stage added in the file (`process tools` lists job-stage tools; `process check FILE` validates; `process add NAME --file FILE`
+  `--without integrate`, a step added in the file (`process tools` lists the tools a step runs; `process check FILE` validates; `process add NAME --file FILE`
   registers it), or another condition is a new workflow with no code changed. `project status --json` shows each stage's state and what a waiting stage waits on;
-  a running workflow keeps its own copy of the process. With the mock agent the executors are unused, but the stages, ladder rungs and wall times are real.
+  a running workflow keeps its own copy of the process. With the mock agent the executors are unused, but the stages, ladder moves and wall times are real.
 * **If something is wrong:** `sub0squad doctor` again; `sub0squad status` and `sub0squad logs ID` show the jobs; the daemon's log is under `state/up/`.
   After a rebuild restart the daemon (`down`, `up`): a submit from a different build than the running daemon is refused and says so. `sub0squad archive --label NAME`
   (daemon stopped) sets the finished runs aside under `$SUB0SQUAD_HOME/archive/` and leaves a fresh, empty state.

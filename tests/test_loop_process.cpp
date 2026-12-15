@@ -1,8 +1,7 @@
-// process-2, the node loop as data (docs/architecture/loop-core.md sections 5.1, 8 and 9), step 1: pure. Pinned here: the seven built-in files (embedded,
-// parsed once, round-tripping byte for byte), that each of today's six equals the conversion of its process-1 code, that the converter handles every shape of
-// process the stage tests build and refuses the two it has no form for, every key rule of the format (unknown keys, step order, moves, predicates that read a
-// later step or no node, taken names, ranges, cross rules), `set`, `removeStep` and `parameterPaths` (all or nothing), the registry of user files, and the
-// ladder as an ordered list of moves (names, switches, lacks). That the ladder decides as `RulePolicy` does is in test_policy; nothing calls this code but tests.
+// process-2, the node loop as data (docs/architecture/loop-core.md sections 5.1, 8 and 9). Pinned here: the seven built-in files (embedded, parsed once,
+// round-tripping byte for byte), every shape of process the stage tests build, every key rule of the format (unknown keys, step order, moves, predicates that read a
+// later step, taken names, ranges, cross rules), `set`, `removeStep` and `parameterPaths` (all or nothing), the registry of user files (a file of an earlier schema is
+// refused), and the ladder as an ordered list of moves (names, switches, lacks). How the ladder decides is in test_policy.
 #include "check.hpp"
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/moves.hpp"
@@ -29,7 +28,7 @@ static std::string with(std::string text, const std::string& from, const std::st
 }
 static const LoopProcess& builtin(const char* name)
 {
-    for (const LoopProcess& p : builtinLoopProcesses()) if (p.name == name) return p;
+    for (const LoopProcess& p : builtinProcesses()) if (p.name == name) return p;
     std::fprintf(stderr, "no built-in process '%s'\n", name);
     std::exit(2);
 }
@@ -40,9 +39,9 @@ static void builtins()
 {
     // Seven, in registry order, valid, distinct, and each round-trips through its own JSON.
     std::vector<std::string> names;
-    for (const LoopProcess& p : builtinLoopProcesses()) names.push_back(p.name);
+    for (const LoopProcess& p : builtinProcesses()) names.push_back(p.name);
     CHECK_EQ(names, (std::vector<std::string>{"standard", "sections", "reviewed", "planned", "clarified", "designed", "iterative"}));
-    for (const LoopProcess& p : builtinLoopProcesses()) {
+    for (const LoopProcess& p : builtinProcesses()) {
         CHECK_EQ(p.validate(), std::string(""));
         CHECK_EQ(p.version, 2);
         auto back = LoopProcess::fromJson(p.toJson());
@@ -54,24 +53,16 @@ static void builtins()
         CHECK_EQ(slurp(path), p.toJson() + "\n");
         CHECK(!contains(slurp(path), "\r"));
     }
-    // Today's six ARE their process-1 code, converted: a file edited without the code (or the code without the file) fails here, until step 9 deletes the code.
-    for (const Process* old : builtinProcesses()) {
-        auto converted = fromProcess1(*old);
-        CHECK(converted.has_value());
-        if (!converted) { std::fprintf(stderr, "%s: %s\n", old->name.c_str(), converted.error().c_str()); continue; }
-        CHECK(*converted == builtin(old->name.c_str()));
-        CHECK_EQ(converted->toJson() + "\n", slurp(fs::path{SUB0SQUAD_REGISTRY_DIR} / "processes" / (old->name + "@2.json")));
-    }
     // What the standard process means, spelled out (the goldens hold the engine to it from step 6).
     const LoopProcess s = standard();
     CHECK(s.root.size() == 2 && s.delegate.has_value() && s.producesPlan());
     CHECK(s.root[0].name == "plan" && s.root[0].stage == LoopStage::shape && s.root[0].when == "always" && s.root[0].done == "plan.present" && s.root[0].job.tool == "mock-planner");
     CHECK(s.root[1].name == "integrate" && s.root[1].stage == LoopStage::integrate && s.root[1].when == "stage.build.done && !requests.openBlocking" && s.root[1].job.tool == "kit:integrate");
-    CHECK(s.delegate->name == "build" && s.delegate->when == "stage.plan.done" && s.delegate->done == "items.all(accepted)" && s.delegate->maxDepth == 2);
+    CHECK(s.delegate->name == "build" && s.delegate->when == "stage.plan.done" && s.delegate->done == "nodes.all(accepted)" && s.delegate->maxDepth == 2);
     CHECK(s.decide.moves == allMoves() && s.decide.strategies == (std::vector<std::string>{"think", "engine"}) && !s.decide.requests && !s.decide.arbitrator);
     CHECK(s.budget.leafPasses == 10 && s.budget.branchPasses == 4 && s.budget.rootPasses == 1 && s.budget.ceiling == 0 && s.budget.tokens == 0 && s.budget.costUnits == 0);
-    CHECK(s.critique.reviewer == "none" && s.critique.scope == "off" && s.acceptance.statements == "off" && s.acceptance.reviewer == "none" && s.acceptance.testRule == "kit");
-    CHECK(s.stop.converged == 0 && s.stop.oscillation == 0 && !s.stop.diminishing && s.lostJob == "attempt");
+    CHECK(s.critique.reviewer == "none" && s.critique.scope == "off" && s.acceptance.statements == "off" && s.acceptance.reviewer == "none");
+    CHECK(s.stop.converged == 0 && s.stop.oscillation == 0 && !s.stop.diminishing && s.lostJob == "rerun");
     CHECK(s.wall.agentLlm == 10800 && s.wall.gate == 120 && s.wall.reviewLlm == 1800);
     CHECK(s.mayNarrow == (std::vector<std::string>{"budget", "critique", "delegate", "kit"}));
     // The others are the standard process and a difference each.
@@ -94,85 +85,62 @@ static void builtins()
         planned.critique = {"independent", {"other-engine", "fresh-context", "mechanical"}, "node.complexity <= 1 && !node.delegates", "echo", 1};
         planned.budget.leafPasses = 3; planned.budget.ceiling = 5; planned.budget.estimateFactor = 6;
         planned.stop = {2, 2, true};
-        planned.acceptance = {"required", "not-author", "intent"};
-        planned.lostJob = "rerun";
+        planned.acceptance = {"required", "not-author"};
         CHECK(planned == it);
         CHECK(it.decide.moves == allMoves() && it.budget.branchPasses == 4 && it.budget.reservePercent == 20 && it.critique.panel == 1);
     }
 }
 
-static void converter()
+static void shapes()
 {
-    // Custom parameters: the switches become the moves, the strategies and requests carry over, the rounds become the branch's passes, the walls the walls.
+    // Custom parameters: the switches are the moves, the strategies and requests are the lists and flags, the rounds the branch's passes, the walls the walls.
     {
-        Process p = standardProcess();
+        LoopProcess p = standard();
         p.name = "mine"; p.version = 3;
-        CHECK(p.set("build.leaf.allow.escalate", "false").has_value() && p.set("build.leaf.allow.rearchitect", "false").has_value() && p.set("build.leaf.allow.nearPassRepair", "false").has_value());
-        CHECK(p.set("build.leaf.allow.strategies", "false").has_value() && p.set("build.leaf.allow.requests", "true").has_value() && p.set("build.ascent.maxRoundTrips", "5").has_value());
-        CHECK(p.set("build.leaf.wallSeconds.gate", "45").has_value() && p.set("build.leaf.executor.developer", "canvas").has_value() && p.set("build.leaf.thrashControl", "false").has_value());
+        p.decide.moves.erase(std::remove_if(p.decide.moves.begin(), p.decide.moves.end(), [](Move m) { return m == Move::escalate || m == Move::rearchitect || m == Move::interfaceGap || m == Move::nearPassRetry; }), p.decide.moves.end());
+        p.decide.strategies.clear();
+        CHECK(p.set("decide.requests", "true").has_value() && p.set("budget.passes.branch", "6").has_value());
+        CHECK(p.set("wallSeconds.gate", "45").has_value() && p.set("author.executor.code", "canvas").has_value() && p.set("author.thrashControl", "false").has_value());
         CHECK(p.set("plan.job.wallSeconds", "33").has_value() && p.set("integrate.job.wallSeconds", "77").has_value());
-        auto l = fromProcess1(p);
-        CHECK(l.has_value());
-        if (l) {
-            CHECK(l->name == "mine" && l->version == 4 && l->decide.strategies.empty() && l->decide.requests && l->budget.branchPasses == 6 && l->wall.gate == 45 && l->author.codeExecutor == "canvas" && !l->author.thrashControl);
-            CHECK(std::find(l->decide.moves.begin(), l->decide.moves.end(), Move::escalate) == l->decide.moves.end() && std::find(l->decide.moves.begin(), l->decide.moves.end(), Move::nearPassRetry) == l->decide.moves.end());
-            CHECK(l->root[0].job.wallSeconds == 33 && l->root[1].job.wallSeconds == 77);
-            CHECK(lacksOf(l->decide.moves) == (std::vector<std::string>{"rearchitect", "escalate"}));
-            auto again = LoopProcess::fromJson(l->toJson());
-            CHECK(again.has_value() && *again == *l);
-        }
+        CHECK_EQ(p.validate(), std::string(""));
+        CHECK(p.decide.strategies.empty() && p.decide.requests && p.budget.branchPasses == 6 && p.wall.gate == 45 && p.author.codeExecutor == "canvas" && !p.author.thrashControl);
+        CHECK(p.root[0].job.wallSeconds == 33 && p.root[1].job.wallSeconds == 77);
+        CHECK(lacksOf(p.decide.moves) == (std::vector<std::string>{"rearchitect", "escalate"}));
+        auto again = LoopProcess::fromJson(p.toJson());
+        CHECK(again.has_value() && *again == p);
     }
-    // No integration: the items are the result.
+    // No integration: the nodes are the result.
     {
-        Process p = standardProcess();
-        CHECK(p.removeStage("integrate").has_value());
-        auto l = fromProcess1(p);
-        CHECK(l.has_value() && l->root.size() == 1 && l->delegate.has_value());
+        LoopProcess p = standard();
+        CHECK(p.removeStep("integrate").has_value());
+        CHECK(p.root.size() == 1 && p.delegate.has_value() && p.validate().empty());
     }
-    // Jobs only: no plan, no items, no delegate; a stage waiting for the one before it keeps its predicate.
+    // Jobs only: no plan, no delegate; a step waiting for the one before it keeps its predicate.
     {
-        auto p = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"two-jobs\",\"stages\":["
-                                   "{\"name\":\"first\",\"kind\":\"job\",\"job\":{\"step\":\"lint\",\"label\":\"the lint\",\"tool\":\"plan-lint\",\"args\":[\"/sb/a.json\"],\"retries\":2,\"wallSeconds\":30}},"
-                                   "{\"name\":\"second\",\"kind\":\"job\",\"entry\":\"stage.first.done && job(lint).tries >= 2\",\"job\":{\"step\":\"scan\",\"tool\":\"qa\",\"args\":[\"/sb\"]}}]}");
+        auto p = LoopProcess::fromJson("{\"schema\":\"process-2\",\"name\":\"two-jobs\",\"root\":["
+                                       "{\"name\":\"first\",\"stage\":\"frame\",\"job\":{\"step\":\"lint\",\"label\":\"the lint\",\"tool\":\"plan-lint\",\"args\":[\"/sb/a.json\"],\"retries\":2,\"wallSeconds\":30}},"
+                                       "{\"name\":\"second\",\"stage\":\"shape\",\"when\":\"stage.first.done && job(lint).tries >= 2\",\"job\":{\"step\":\"scan\",\"tool\":\"qa\",\"args\":[\"/sb\"]}}]}");
         CHECK(p.has_value());
-        auto l = p ? fromProcess1(*p) : std::unexpected(std::string{"no process"});
-        CHECK(l.has_value());
-        if (l) {
-            CHECK(!l->delegate && l->root.size() == 2 && l->root[0].stage == LoopStage::shape && l->root[1].stage == LoopStage::shape && !l->producesPlan());
-            CHECK(l->root[1].when == "stage.first.done && job(lint).tries >= 2" && l->root[1].done == "job(scan).succeeded" && l->root[0].job.label == "the lint");
+        if (p) {
+            CHECK(!p->delegate && p->root.size() == 2 && p->root[0].stage == LoopStage::frame && p->root[1].stage == LoopStage::shape && !p->producesPlan());
+            CHECK(p->root[1].when == "stage.first.done && job(lint).tries >= 2" && p->root[1].done == "job(scan).succeeded" && p->root[0].job.label == "the lint");
         }
     }
     // Integration with no plan at all: the tool needs a plan, but nothing builds one, so there is no delegate to precede it.
     {
-        auto p = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"early\",\"stages\":[{\"name\":\"integrate\",\"kind\":\"job\",\"job\":{\"step\":\"integrator\",\"tool\":\"kit:integrate\"}}]}");
-        auto l = p ? fromProcess1(*p) : std::unexpected(std::string{"no process"});
-        CHECK(l.has_value() && l->root.size() == 1 && l->root[0].stage == LoopStage::shape);
+        auto p = LoopProcess::fromJson("{\"schema\":\"process-2\",\"name\":\"early\",\"root\":[{\"name\":\"integrate\",\"stage\":\"integrate\",\"job\":{\"step\":\"integrator\",\"tool\":\"kit:integrate\"}}]}");
+        CHECK(p.has_value() && p->root.size() == 1 && p->root[0].stage == LoopStage::integrate && !p->delegate);
     }
-    // A single planner stage (the lease test's process), and the clarify stage's frame.
+    // A single planner step (the lease test's process).
     {
-        auto p = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"lease-plan\",\"stages\":[{\"name\":\"plan\",\"kind\":\"job\",\"job\":{\"step\":\"planner\",\"tool\":\"llm-planner\",\"args\":[\"--engine\",\"${engine}\"]}}]}");
-        auto l = p ? fromProcess1(*p) : std::unexpected(std::string{"no process"});
-        CHECK(l.has_value() && l->root.size() == 1 && l->root[0].stage == LoopStage::shape);
+        auto p = LoopProcess::fromJson("{\"schema\":\"process-2\",\"name\":\"lease-plan\",\"root\":[{\"name\":\"plan\",\"stage\":\"shape\",\"job\":{\"step\":\"planner\",\"tool\":\"llm-planner\"}}]}");
+        CHECK(p.has_value() && p->root.size() == 1 && p->root[0].stage == LoopStage::shape);
     }
-    // The two shapes with no loop form are refused, naming the stage.
+    // A step that reads one that comes after it is refused, naming it.
     {
-        Process late = standardProcess();
-        late.name = "late-plan";
-        late.stages.push_back(standardProcess().stages[0]);
-        late.stages.back().name = "replan"; late.stages.back().job.step = "replanner";
-        const auto bad = fromProcess1(late);
-        CHECK(!bad.has_value() && contains(bad.error(), "stage 'replan' accepts the plan after the stage that builds it"));
-        Process early = standardProcess();
-        early.name = "early-integrate";
-        early.stages.insert(early.stages.begin(), standardProcess().stages[2]);
-        early.stages[0].name = "premature"; early.stages[0].job.step = "first-integrator"; early.stages[0].entry = "always";
-        const auto bad2 = fromProcess1(early);
-        CHECK(!bad2.has_value() && contains(bad2.error(), "stage 'premature' runs tool 'kit:integrate', which needs the plan, before the stage that builds it"));
-        Process order = clarifiedProcess();   // a frame step after a shape step cannot be written in a loop
-        std::swap(order.stages[0], order.stages[1]);
-        order.stages[0].entry = "always"; order.stages[1].entry = "always";
-        const auto bad3 = fromProcess1(order);
-        CHECK(!bad3.has_value() && contains(bad3.error(), "has no loop form") && contains(bad3.error(), "frame"));
+        LoopProcess order = builtin("clarified");   // the frame step after the shape step that waits for it
+        std::swap(order.root[0], order.root[1]);
+        CHECK(contains(order.validate(), "clarify"));
     }
 }
 
@@ -183,7 +151,7 @@ static void formatRules()
     // The file as a whole.
     CHECK(contains(errorOf("not json"), "bad process"));
     CHECK(contains(errorOf("{\"name\":\"x\"}"), "needs \"schema\": \"process-2\""));
-    CHECK(contains(errorOf("{\"schema\":\"process-1\"}"), "unsupported process schema 'process-1' (process-2 is the only one)"));
+    CHECK(contains(errorOf("{\"schema\":\"process-1\"}"), "process-1 is retired: write process-2"));
     CHECK(contains(errorOf("{\"schema\":\"process-2\",\"name\":\"x\"}"), "needs at least one root step or a delegate block"));
     CHECK(contains(errorOf(with(base, "\"name\":\"standard\"", "\"name\":\"Bad Name\"")), "must be 1 to 40 characters"));
     CHECK(contains(errorOf(with(base, "\"version\":2", "\"version\":0")), "version must be 1..1000"));
@@ -267,8 +235,8 @@ static void formatRules()
         p.delegate->when = "stage.integrate.done";
         CHECK(contains(p.validate(), "delegate: when \"stage.integrate.done\""));
         p = standard();
-        p.delegate->done = "items.all(finished)";
-        CHECK(contains(p.validate(), "delegate: done \"items.all(finished)\": column 11: 'finished' is not an item state"));
+        p.delegate->done = "nodes.all(finished)";
+        CHECK(contains(p.validate(), "delegate: done \"nodes.all(finished)\": column 11: 'finished' is not a node state"));
         p = standard();
         p.root[1].when = "job(reviewer).succeeded";
         CHECK(contains(p.validate(), "'reviewer' is not the step of a job stage"));
@@ -350,7 +318,6 @@ static void formatRules()
         bad([](LoopProcess& p) { p.critique.panel = 3; }, "critique.panel must be 1..2, not 3");
         bad([](LoopProcess& p) { p.critique.fallback = {"telepathy"}; }, "critique.fallback: 'telepathy' is not one of other-engine, fresh-context, mechanical");
         bad([](LoopProcess& p) { p.acceptance.statements = "maybe"; }, "acceptance.statements 'maybe' must be one of off, required");
-        bad([](LoopProcess& p) { p.acceptance.testRule = "share-70"; }, "acceptance.testRule 'share-70' must be one of kit, intent");
         bad([](LoopProcess& p) { p.lostJob = "forget"; }, "resume.lostJob 'forget' must be one of attempt, rerun");
         bad([](LoopProcess& p) { p.mayNarrow = {"process"}; }, "child.mayNarrow: 'process' is not one of budget, critique, delegate, kit");
         // the rules between settings: a review that cannot happen is refused, not silently skipped
@@ -361,11 +328,6 @@ static void formatRules()
         bad([](LoopProcess& p) { p = builtin("iterative"); p.critique.panel = 2; p.decide.arbitrator = false; }, "critique.panel 2 needs decide.arbitrator");
         bad([](LoopProcess& p) { p = builtin("iterative"); p.critique.trivialWhen = "node.complexity <="; }, "critique.trivialWhen");
         { LoopProcess p = builtin("iterative"); p.critique.panel = 2; CHECK_EQ(p.validate(), std::string("")); }
-    }
-    // A process-1 predicate has no node: the atoms are refused there, with the reason.
-    {
-        Process old = standardProcess();
-        CHECK(contains(old.set("integrate.entry", "node.root").error(), "'node' reads the facts of a node, and no node is in scope here"));
     }
 }
 
@@ -418,7 +380,7 @@ static void editing()
         CHECK(paths.front() == "plan.when" && paths.back() == "child.mayNarrow");
         CHECK(std::find(paths.begin(), paths.end(), "plan.job.args") == paths.end() && std::find(paths.begin(), paths.end(), "child.process") == paths.end());
         for (const char* path : {"plan.job.wallSeconds", "integrate.done", "delegate.maxDepth", "author.executor.code", "critique.reviewer", "critique.trivialWhen", "decide.moves", "budget.passes.leaf",
-                                 "budget.tokens", "budget.costUnits", "stop.converged", "acceptance.testRule", "wallSeconds.gate", "resume.lostJob"})
+                                 "budget.tokens", "budget.costUnits", "stop.converged", "wallSeconds.gate", "resume.lostJob"})
             CHECK(std::find(paths.begin(), paths.end(), path) != paths.end());
         const std::string json = standardJson();
         for (const auto& path : paths) CHECK(contains(json, ("\"" + path.substr(path.rfind('.') + 1) + "\":").c_str()));   // every parameter is written
@@ -442,27 +404,27 @@ static void editing()
 static void registry()
 {
     const fs::path dir = makeTempDir("loop-process-registry");
-    CHECK(findLoopProcess("standard", dir).has_value() && findLoopProcess("iterative", {}).has_value() && findLoopProcess("reviewed", {}).has_value());
+    CHECK(findProcess("standard", dir).has_value() && findProcess("iterative", {}).has_value() && findProcess("reviewed", {}).has_value());
     LoopProcess mine = standard();
     mine.name = "mine";
     CHECK(mine.set("author.thrashControl", "false").has_value());
     { std::ofstream(dir / "mine.json") << mine.toJson() << "\n"; }
-    auto found = findLoopProcess("mine", dir);
+    auto found = findProcess("mine", dir);
     CHECK(found.has_value() && *found == mine);
     { std::ofstream(dir / "liar.json") << mine.toJson() << "\n"; }
-    CHECK(contains(findLoopProcess("liar", dir).error(), "holds a process named 'mine', not 'liar'"));
+    CHECK(contains(findProcess("liar", dir).error(), "holds a process named 'mine', not 'liar'"));
     { std::ofstream(dir / "broken.json") << with(mine.toJson(), "\"critique\":{", "\"critic\":{\"x\":1,"); }
-    CHECK(contains(findLoopProcess("broken", dir).error(), "unknown key") && contains(findLoopProcess("broken", dir).error(), "broken.json"));
+    CHECK(contains(findProcess("broken", dir).error(), "unknown key") && contains(findProcess("broken", dir).error(), "broken.json"));
     { std::ofstream(dir / "old.json") << "{\"schema\":\"process-1\",\"name\":\"old\",\"stages\":[]}"; }
-    CHECK(contains(findLoopProcess("old", dir).error(), "unsupported process schema 'process-1'"));
-    const auto none = findLoopProcess("ghost", dir);
+    CHECK(contains(findProcess("old", dir).error(), "process-1 is retired: write process-2"));
+    const auto none = findProcess("ghost", dir);
     CHECK(!none.has_value() && contains(none.error(), "no process named 'ghost'") && contains(none.error(), "standard, sections, reviewed, planned, clarified, designed, iterative"));
-    CHECK(!findLoopProcess("../etc/passwd", dir).has_value());   // a name is never a path
-    const auto names = loopProcessNames(dir);
+    CHECK(!findProcess("../etc/passwd", dir).has_value());   // a name is never a path
+    const auto names = processNames(dir);
     CHECK(names.size() == 11 && names[0] == "standard" && names[6] == "iterative");   // built-ins first, then the user's, sorted
     if (names.size() == 11) CHECK(names[7] == "broken" && names[8] == "liar" && names[9] == "mine" && names[10] == "old");
     removeTree(dir);
-    // The files are embedded: nothing else under processes/ is (the process-1 files wait for step 9 on disk only).
+    // The files are embedded, and nothing else is under processes/.
     int embedded = 0;
     for (const EmbeddedFile& f : embeddedRegistryFiles()) if (std::string_view{f.path}.starts_with("processes/")) { ++embedded; CHECK(std::string_view{f.path}.ends_with("@2.json")); }
     CHECK_EQ(embedded, 7);
@@ -479,33 +441,30 @@ static void moves()
     CHECK(parseMove("nothing") == std::nullopt && parseMove("") == std::nullopt && parseMove("Retry") == std::nullopt);
     CHECK(toString(Move::pauseHarness) == "pause-harness" && toString(Move::nearPassRetry) == "near-pass-retry" && toString(Move::escalate) == "escalate");
     CHECK(moveNames().starts_with("pause-harness, failover-provider, budget-spent, think-if-stuck,") && moveNames().ends_with("rearchitect, escalate"));
-    // The switches: each removes its moves and no others; all on is the whole ladder; the four always-present moves never go.
-    CHECK(movesOf({}) == allMoves());
-    const auto without = [](const MoveAllows& a) {
-        const std::vector<Move> kept = movesOf(a);
-        std::vector<std::string> gone;
-        for (const Move m : allMoves()) if (std::find(kept.begin(), kept.end(), m) == kept.end()) gone.emplace_back(toString(m));
-        return gone;
+    // The rungs: a list without a rung's moves lacks that rung and no other; the four moves no rung owns are never lacking.
+    const auto minus = [](std::initializer_list<std::string_view> names) {
+        std::vector<Move> kept;
+        for (const Move m : allMoves()) if (std::find(names.begin(), names.end(), toString(m)) == names.end()) kept.push_back(m);
+        return kept;
     };
-    CHECK(without({.decompose = false}) == (std::vector<std::string>{"divide-if-oversize", "divide"}));
-    CHECK(without({.sections = false}) == (std::vector<std::string>{"sections-if-oversize", "sections"}));
-    CHECK(without({.reviseTests = false}) == (std::vector<std::string>{"tests-disputed", "tests-repeat", "revise-tests"}));
-    CHECK(without({.rearchitect = false}) == (std::vector<std::string>{"interface-gap", "rearchitect"}));
-    CHECK(without({.escalate = false}) == (std::vector<std::string>{"escalate"}));
-    CHECK(without({.thinkFirst = false}) == (std::vector<std::string>{"think-if-stuck", "resume-section"}));
-    CHECK(without({.nearPassRepair = false}) == (std::vector<std::string>{"near-pass-retry"}));
-    const auto none = movesOf({false, false, false, false, false, false, false});
-    CHECK(none == (std::vector<Move>{Move::pauseHarness, Move::failoverProvider, Move::budgetSpent, Move::retry}));
+    CHECK(lacksOf(minus({"divide-if-oversize", "divide"})) == (std::vector<std::string>{"decompose"}));
+    CHECK(lacksOf(minus({"sections-if-oversize", "sections"})) == (std::vector<std::string>{"sections"}));
+    CHECK(lacksOf(minus({"tests-disputed", "tests-repeat", "revise-tests"})) == (std::vector<std::string>{"reviseTests"}));
+    CHECK(lacksOf(minus({"interface-gap", "rearchitect"})) == (std::vector<std::string>{"rearchitect"}));
+    CHECK(lacksOf(minus({"escalate"})) == (std::vector<std::string>{"escalate"}));
+    CHECK(lacksOf(minus({"think-if-stuck", "resume-section"})) == (std::vector<std::string>{"thinkFirst"}));
+    CHECK(lacksOf(minus({"near-pass-retry"})).empty());   // the near-pass allowance is no rung: nothing is named lacking
+    const std::vector<Move> none = {Move::pauseHarness, Move::failoverProvider, Move::budgetSpent, Move::retry};
     // lacksOf names the rungs a list does without, in the order a decision writes `processLacks`; a rung is lacking only when ALL its moves are.
     CHECK(lacksOf(allMoves()).empty());
     CHECK(lacksOf(none) == (std::vector<std::string>{"decompose", "sections", "reviseTests", "rearchitect", "escalate", "thinkFirst"}));
-    CHECK(lacksOf(movesOf({.decompose = false, .thinkFirst = false, .nearPassRepair = false})) == (std::vector<std::string>{"decompose", "thinkFirst"}));
+    CHECK(lacksOf(minus({"divide-if-oversize", "divide", "think-if-stuck", "resume-section", "near-pass-retry"})) == (std::vector<std::string>{"decompose", "thinkFirst"}));
     {
         std::vector<Move> partial = allMoves();
         partial.erase(std::find(partial.begin(), partial.end(), Move::divide));   // `divide` alone gone: the rung is still there (through `divide-if-oversize`)
         CHECK(lacksOf(partial).empty());
     }
-    // chooseMove and MovePolicy: a decision over a list, with the list's own `fail` reasons.
+    // chooseMove: a decision over a list, with the list's own `fail` reasons.
     DecisionContext c;
     c.workflow = "w"; c.item = "x"; c.attempt = 1; c.failedRole = "gate"; c.localAttempts = 2; c.totalAttempts = 2; c.frontier = OffMachinePolicy::stub;
     const auto retryOnly = std::vector<Move>{Move::pauseHarness, Move::failoverProvider, Move::budgetSpent, Move::retry};
@@ -515,7 +474,7 @@ static void moves()
     d = chooseMove(c, allMoves());
     CHECK(d.action == Action::decompose || d.action == Action::rearchitect || d.action == Action::escalate || d.action == Action::reviseTests);
     c.localAttempts = 0;
-    CHECK(chooseMove(c, retryOnly).action == Action::retry && MovePolicy{retryOnly}.decide(c).action == Action::retry && std::string{MovePolicy{retryOnly}.name()} == "moves-1");
+    CHECK(chooseMove(c, retryOnly).action == Action::retry);
     c.totalAttempts = 10;
     CHECK(chooseMove(c, retryOnly).action == Action::fail && chooseMove(c, retryOnly).reasons.back().starts_with("attempt budget exhausted (10 attempts"));
     c.totalAttempts = 0; c.failureClass = FailureClass::engineUnavailable;
@@ -525,7 +484,7 @@ static void moves()
 int main()
 {
     builtins();
-    converter();
+    shapes();
     formatRules();
     editing();
     registry();

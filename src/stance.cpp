@@ -31,7 +31,7 @@ std::string stanceText(std::string_view stance, Work work, WorkerShape shape)
 {
     // `closed` is exactly the wording of every run up to 2026-12-01; `baseline` adds only the way to push back.
     const bool specialist = stance == "specialist", section = shape == WorkerShape::section;
-    PromptValues values{{"who", std::string{workWord(work)}}, {"closed", stance == "closed"}, {"tester", work == Work::tests}};
+    PromptValues values{{"who", std::string{work == Work::tests ? "tester" : work == Work::compose ? "integrator" : "developer"}}, {"closed", stance == "closed"}, {"tester", work == Work::tests}};
     if (!section) {
         values["verb"] = std::string{shape == WorkerShape::canvas ? "change" : "write"};
         values["specialist"] = specialist;

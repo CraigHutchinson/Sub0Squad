@@ -100,14 +100,6 @@ void checkRealBrowser()
     fs::remove_all(d);
 }
 
-/// The tester rule of the gates this test runs next: that of the Python kit in the workflow's snapshot, which is where a gate reads it.
-void setTesterRule(const fs::path& workflow, const char* rule)
-{
-    KitManifest kit = builtinKit("py/app@1");
-    kit.judge.testerRule = rule;
-    CHECK(writeKitDir(kit, workflow / "kits" / "py" / "app@1").has_value());
-}
-
 /// The fake DOM's canvas, window and frames, as a visual request's tests use them.
 void checkVisualDomStub()
 {
@@ -208,23 +200,18 @@ int main()
             put(vacuous, file);
             CHECK(gate(d, "test-engine", 9) != 0);
             const std::string g = slurp(d / "items" / "test-engine" / "attempt-9" / "gate.txt");
-            CHECK(g.find("only 4 of 12 tests fail against the stub") != std::string::npos);
-            CHECK(g.find("pass against the stub") != std::string::npos);
-            CHECK(g.find("test_case_1") != std::string::npos && g.find("test_case_8") != std::string::npos);
-            CHECK(g.find("test_case_9") == std::string::npos);                       // it failed, as it should
-            CHECK(g.find("CONCERN (missing)") != std::string::npos);
-            // Under the "justified" rule, tests that rightly pass on the stub may stay when each says why and at least half still fail.
+            CHECK(g.find("4 of 12 tests fail against") == std::string::npos && g.find("8 of 12 tests do not do what their intent says") != std::string::npos);
+            CHECK(g.find("test_case_1:") != std::string::npos && g.find("test_case_8:") != std::string::npos);
+            CHECK(g.find("test_case_9:") == std::string::npos);                       // it failed, as it should
+            // Tests that rightly pass on the stub may stay when each says why: `intent: guard: <reason>`.
             std::string mixed = "import unittest\nfrom calc.engine import evaluate\n\n\nclass Eval(unittest.TestCase):\n";
             for (int i = 1; i <= 12; ++i)
-                mixed += (i <= 5 ? "    # passes on stub: a constant of the contract\n" : "") + std::string{"    def test_case_"} + std::to_string(i) + "(self):\n        " +
-                         (i <= 5 ? "self.assertTrue(True)" : "self.assertEqual(evaluate('1+1'), 2)") + "\n\n";
+                mixed += (i <= 8 ? "    # intent: guard: a constant of the contract\n" : "") + std::string{"    def test_case_"} + std::to_string(i) + "(self):\n        " +
+                         (i <= 8 ? "self.assertTrue(True)" : "self.assertEqual(evaluate('1+1'), 2)") + "\n\n";
             put(vacuous, mixed);
-            CHECK(gate(d, "test-engine", 9) != 0);   // the kit's rule is share-70
-            setTesterRule(d, "justified");
             CHECK_EQ(gate(d, "test-engine", 9), 0);
             put(vacuous, file);                          // eight pass and none says why
             CHECK(gate(d, "test-engine", 9) != 0);
-            setTesterRule(d, "share-70");
             CHECK_EQ(gate(d, "test-engine", 1), 0);   // put the reference tests back as the accepted ones
         }
         CHECK_EQ(agent(d, "test-app", 1), 0);
@@ -311,12 +298,12 @@ int main()
     }
     // A web project that is not the calculator: one self-contained page. The integrator checks what THIS page loads, not the calculator's modules.
     {
-        const auto item = [](const std::string& id, const std::string& persona, const std::string& file, const std::string& deps) {
-            return R"J({"id":")J" + id + R"J(","title":"t","persona":")J" + persona + R"J(","goal":"g","complexity":1,"files":[")J" + file + R"J("],"deps":[)J" + deps +
+        const auto item = [](const std::string& id, const std::string& file, const std::string& deps) {
+            return R"J({"id":")J" + id + R"J(","title":"t","goal":"g","complexity":1,"files":[")J" + file + R"J("],"deps":[)J" + deps +
                    R"J(],"card":{"context":"c","contract":"c","acceptance":["a"],"include":[],"notes":[]},"gate":{"tests":["tests/page.test.mjs"],"minTests":1}})J";
         };
-        const std::string planJson = R"J({"schema":"plan-3","task":"a page","kit":"web/app@1","project":"page","reasons":[],"items":[)J"
-            + item("test-page", "tester", "tests/page.test.mjs", "") + "," + item("dev-page", "developer", "index.html", "\"test-page\"") + "]}";
+        const std::string planJson = R"J({"schema":"plan-4","task":"a page","kit":"web/app@1","project":"page","reasons":[],"items":[)J"
+            + item("test-page", "tests/page.test.mjs", "") + "," + item("dev-page", "index.html", "\"test-page\"") + "]}";
         const auto integrate = [&](const std::string& page) {
             const fs::path d = makeTempDir("platform-web-page");
             put(d / "plan.json", planJson);

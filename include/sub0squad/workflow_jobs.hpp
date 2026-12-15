@@ -1,10 +1,9 @@
 #pragma once
 /// @file workflow_jobs.hpp
-/// What both workflow engines build and read (docs/architecture/loop-core.md section 6.6): the job of each role, the readers of what a job reported (`exitJson`), a
-/// node's view of its jobs, and the steps every node takes whatever the process format: a coordinator's integration rounds, a leaf's attempt, gate and escalation
-/// ladder, a root job step. The engine of `process-1` (`advance` in workflow.cpp) and the loop engine (loop_engine.hpp) are two readers of the same record that
-/// differ in how they find the next node and when a node counts as accepted; everything a node does is written once, here. No I/O beyond reading a failed attempt's
-/// own record, and no clock: every function is a function of the workflow record, its jobs and the settings.
+/// What the loop engine builds and reads (docs/architecture/loop-core.md section 6.6): the job of each role, the readers of what a job reported (`exitJson`), a
+/// node's view of its jobs, and the steps every node takes: a coordinator's integration rounds, a leaf's attempt, gate and escalation ladder, a root job step. The
+/// loop engine (loop_engine.hpp) decides how it finds the next node and when a node counts as accepted; everything a node does is written once, here. No I/O beyond
+/// reading a failed attempt's own record, and no clock: every function is a function of the workflow record, its jobs and the settings.
 
 #include "sub0squad/failure_class.hpp"
 #include "sub0squad/loop_process.hpp"
@@ -26,19 +25,18 @@
 
 namespace sub0squad {
 
-/// What the per-node steps read of a process, whichever format it came from: how an author works, the wall times of its jobs, which rungs of the ladder exist
-/// (the decision record names the ones that do not), and the bounds of a division and of a coordinator's rounds.
+/// What the per-node steps read of a process: how an author works, the wall times of its jobs, the ladder (its moves, and the rungs it lacks, which the decision
+/// record names), and the bounds of a division and of a coordinator's rounds.
 struct NodeRules
 {
     AuthorParams author;
     WallParams wall;
-    MoveAllows allows;
-    bool nearPassRepair = true, requests = false, strategies = true;
+    std::vector<Move> moves = allMoves();     ///< the ladder on a failing gate, in order (`decide.moves`)
+    std::vector<std::string> lacks;           ///< the rungs `moves` lacks (`lacksOf`), written into every decision
+    bool requests = false, strategies = true;
     int maxDepth = 2, maxRoundTrips = 3;
     int leafPasses = 10;   ///< the attempts a leaf may spend in all (`budget.passes.leaf`): the ladder's `budget-spent` move
 };
-/// The rules of an `items` stage of `process-1`.
-[[nodiscard]] NodeRules rulesOf(const LeafParams& leaf, const AscentParams& ascent);
 /// The rules of a `process-2`: the moves it lists say which rungs exist.
 [[nodiscard]] NodeRules rulesOf(const LoopProcess& process);
 
@@ -153,7 +151,6 @@ struct NodeCtx
     const WorkflowRecord& wf;
     WorkflowSettings& st;
     const NodeRules& rules;
-    const IDecisionPolicy& policy;     ///< the ladder: `RulePolicy` for `process-1`, `MovePolicy` over the process's moves for the loop
     const std::vector<NodeView>& views;
 };
 /// Harness limitations go to the owner before anything is built (a blocking one holds every node until answered; `stop` rejects the request). True when the pass

@@ -68,9 +68,9 @@ int main(int, char** argv)
     // A process with no plan and no items (two job stages) runs through the daemon: no "awaiting a plan", both jobs run, the workflow succeeds (row 56).
     {
         const fs::path file = sq.home() / "two-jobs.json";
-        { std::ofstream(file) << "{\"schema\":\"process-1\",\"name\":\"two-jobs\",\"stages\":["
-                                   "{\"name\":\"scan\",\"kind\":\"job\",\"job\":{\"step\":\"scan\",\"tool\":\"qa\",\"args\":[\"${sandbox}\"]}},"
-                                   "{\"name\":\"again\",\"kind\":\"job\",\"entry\":\"stage.scan.done\",\"job\":{\"step\":\"rescan\",\"label\":\"second scan\",\"tool\":\"qa\",\"args\":[\"${sandbox}\"]}}]}\n"; }
+        { std::ofstream(file) << "{\"schema\":\"process-2\",\"name\":\"two-jobs\",\"root\":["
+                                   "{\"name\":\"scan\",\"stage\":\"frame\",\"job\":{\"step\":\"scan\",\"tool\":\"qa\",\"args\":[\"${sandbox}\"]}},"
+                                   "{\"name\":\"again\",\"stage\":\"shape\",\"when\":\"stage.scan.done\",\"job\":{\"step\":\"rescan\",\"label\":\"second scan\",\"tool\":\"qa\",\"args\":[\"${sandbox}\"]}}]}\n"; }
         CHECK_EQ(cliAll(sq, {"process", "check", file.string()}).exitCode, 0);
         CHECK_EQ(cliAll(sq, {"process", "add", "two-jobs", "--file", file.string()}).exitCode, 0);
         const Result sub = cliAll(sq, {"project", "submit", "--task", "custom", "--process", "two-jobs"});
@@ -78,20 +78,20 @@ int main(int, char** argv)
         CHECK(contains(sub.out, "w-000002"));
         CHECK_EQ(sq.cli({"project", "wait", "w-000002", "--timeout", "60"}).exitCode, 0);
         const std::string st = sq.cli({"project", "status", "w-000002", "--json"}).out;
-        CHECK(contains(st, "\"state\":\"succeeded\"") && contains(st, "\"note\":\"scan passed; second scan passed\"") && contains(st, "\"process\":\"two-jobs@1\""));
+        CHECK(contains(st, "\"state\":\"succeeded\"") && contains(st, "\"note\":\"scan passed; second scan passed\"") && contains(st, "\"process\":\"two-jobs@2\""));
         CHECK(contains(st, "{\"name\":\"again\",\"kind\":\"job\",\"state\":\"done\",\"waitingOn\":\"\"}"));
         // a file with a mistake is refused by `check` and by `add`, with the stage and the reason
         const fs::path bad = sq.home() / "bad.json";
-        { std::ofstream(bad) << "{\"schema\":\"process-1\",\"name\":\"bad\",\"stages\":[{\"name\":\"a\",\"kind\":\"job\",\"job\":{\"step\":\"s\",\"tool\":\"sh\"}}]}\n"; }
+        { std::ofstream(bad) << "{\"schema\":\"process-2\",\"name\":\"bad\",\"root\":[{\"name\":\"a\",\"stage\":\"shape\",\"job\":{\"step\":\"s\",\"tool\":\"sh\"}}]}\n"; }
         const Result check = cliAll(sq, {"process", "check", bad.string()});
-        CHECK(check.exitCode != 0 && contains(check.out, "stage 'a': job.tool 'sh' is not a registered stage tool"));
+        CHECK(check.exitCode != 0 && contains(check.out, "step 'a': job.tool 'sh' is not a registered stage tool"));
         CHECK(cliAll(sq, {"process", "add", "bad", "--file", bad.string()}).exitCode != 0);
         CHECK(!fs::exists(state / "processes" / "bad.json"));
         // a stage fewer, from the command line
         CHECK_EQ(cliAll(sq, {"process", "add", "no-int", "--without", "integrate"}).exitCode, 0);
         CHECK(!contains(sq.cli({"process", "show", "no-int"}).out, "\"integrate\""));
-        const Result reader = cliAll(sq, {"process", "add", "broken", "--without", "build"});
-        CHECK(reader.exitCode != 0 && contains(reader.out, "--without build") && contains(reader.out, "stage 'integrate': entry"));
+        const Result reader = cliAll(sq, {"process", "add", "broken", "--without", "plan"});
+        CHECK(reader.exitCode != 0 && contains(reader.out, "--without plan") && contains(reader.out, "is not an earlier stage"));
         CHECK(contains(sq.cli({"process", "tools"}).out, "kit:integrate"));
         // The mends table: listed; a workflow's own table is checked at submit, kept in its spec and written to its sandbox, where the gate reads it.
         const std::string listed = sq.cli({"process", "mends"}).out;

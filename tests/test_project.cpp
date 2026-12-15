@@ -2,7 +2,7 @@
 // retried, escalated to the stub frontier tier, integrated, and accounted in the ledger. Real compiler runs decide every outcome.
 #include <fstream>
 #include "e2e.hpp"
-#include "sub0squad/process.hpp"
+#include "sub0squad/loop_process.hpp"
 
 using namespace e2e;
 
@@ -217,14 +217,15 @@ int main(int, char** argv)
         Squad sq(exe, "projdesign");
         const auto fixture = sq.home() / "fixture.design.md";
         { std::ofstream f(fixture, std::ios::binary); f << "## app\n\n## app.core\nCheck: unit tests\n"; }
-        sub0squad::Process p = sub0squad::standardProcess();
+        sub0squad::LoopProcess p = sub0squad::builtinProcess("standard");
         p.name = "mock-designed";
-        sub0squad::Stage design = p.stages.front();
+        sub0squad::RootStep design = p.root.front();
         design.name = "design";
-        design.exit = "job(designer).succeeded";
+        design.stage = sub0squad::LoopStage::shape;
+        design.done = "job(designer).succeeded";
         design.job = {"designer", "design", "mock-designer", {"--workflow-dir", "${sandbox}", "--design-file", fixture.generic_string()}, "stub", 60, 0, ""};
-        p.stages.front().entry = "stage.design.done";
-        p.stages.insert(p.stages.begin(), design);
+        p.root.front().when = "stage.design.done";
+        p.root.insert(p.root.begin(), design);
         std::filesystem::create_directories(sq.home() / "state" / "processes");
         { std::ofstream f(sq.home() / "state" / "processes" / "mock-designed.json", std::ios::binary); f << p.toJson(); }
         sq.startDaemon(4);
@@ -270,7 +271,10 @@ int main(int, char** argv)
             CHECK(s.find(std::string{"\"action\":\""} + action + "\"") != std::string::npos);
         CHECK(s.find("\"action\":\"disputed\"") != std::string::npos);   // the producer's earlier acceptance was voided
         const auto engine = sq.home() / "state" / "workflows" / wf / "items" / "dev-engine";
-        CHECK(std::filesystem::exists(engine / "card-override.json"));       // the dedicated job rewrote the card
+        bool revised = false;   // the dedicated job rewrote the card: a contract revision beside one of its attempts
+        for (const auto& e : std::filesystem::directory_iterator(engine))
+            if (e.is_directory() && std::filesystem::exists(e.path() / "contract.json")) revised = true;
+        CHECK(revised);
         const auto tests = sq.home() / "state" / "workflows" / wf / "items" / "test-engine";
         CHECK(std::filesystem::exists(tests / "attempt-2"));                  // the tester item was re-run after the dispute
         CHECK(std::filesystem::exists(tests / "dispute.txt"));               // what the producer was told (the mock agent does not consume it)
@@ -289,13 +293,13 @@ int main(int, char** argv)
         const std::string wf = "w-000001";
         CHECK(field(wfStatus(sq, wf), "state") == "awaiting-plan");
         const auto packet = sq.home() / "state" / "workflows" / wf / "needs-plan.md";
-        // The handoff asks for plan-3 over the listed kits.
-        CHECK(std::filesystem::exists(packet) && slurp(packet).find("plan-3 syntax") != std::string::npos);
+        // The handoff asks for plan-4 over the listed kits.
+        CHECK(std::filesystem::exists(packet) && slurp(packet).find("plan-4 syntax") != std::string::npos);
         CHECK(slurp(packet).find("- web/app@1:") != std::string::npos);
         const auto planFile = sq.home() / "plan.json";
         { std::ofstream o(planFile); o << sq.cli({"blueprint", "calculator-web"}).out; }
         CHECK(sq.cli({"project", "plan", wf, "--file", (sq.home() / "missing.json").string()}).exitCode != 0);
-        { std::ofstream o(sq.home() / "bad.json"); o << "{\"schema\":\"plan-3\",\"items\":[]}"; }
+        { std::ofstream o(sq.home() / "bad.json"); o << "{\"schema\":\"plan-4\",\"items\":[]}"; }
         CHECK(sq.cli({"project", "plan", wf, "--file", (sq.home() / "bad.json").string()}).exitCode != 0);  // an invalid plan is rejected with a reason
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode == 0);
         CHECK(waitWorkflow(sq, wf, "succeeded", 90000));

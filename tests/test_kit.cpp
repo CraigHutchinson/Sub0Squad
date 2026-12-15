@@ -18,7 +18,7 @@ namespace {
 const char* kFull = R"J({"schema":"kit-1","id":"web/app@1","description":"A browser application","runner":"node-test","targets":["browser"],
 "children":["web/library"],"needs":["node","chrome"],"cannot":["reach the internet"],"testSuffix":".test.mjs","sourceGlob":"**/*.js",
 "deliverableStyle":"plain ES module","brief":"@file:brief.md","facts":"@file:facts.md","ownScaffoldBrief":"inline \"quoted\"\ntext","divideBySections":true,
-"requestWords":["html","browser"],"judge":{"testerRule":"justified","defaultMinTests":2,"nearPassMinTests":11,"nearPassMaxFailPercent":16,
+"requestWords":["html","browser"],"judge":{"testRule":"intent","defaultMinTests":2,"nearPassMinTests":11,"nearPassMaxFailPercent":16,
 "sameFailuresMinTests":6,"sameFailuresMaxFailPercent":41,"countSubtests":false}})J";
 
 const std::map<std::string, std::string> kTexts = {{"brief.md", "Build it.\n"}, {"facts.md", "Facts.\n"}};
@@ -66,8 +66,8 @@ void checkEmbedded()
     for (const char* root : {"kits", "fixtures", "prompts"})
         for (const auto& e : fs::recursive_directory_iterator(registry / root))
             if (e.is_regular_file()) disk[e.path().lexically_relative(registry).generic_string()] = sub0platform::readFileText(e.path());
-    for (const auto& e : fs::directory_iterator(registry / "processes"))   // the process-2 files only: the process-1 files wait for the flip (loop-core.md step 9)
-        if (e.is_regular_file() && e.path().filename().string().ends_with("@2.json")) disk[e.path().lexically_relative(registry).generic_string()] = sub0platform::readFileText(e.path());
+    for (const auto& e : fs::directory_iterator(registry / "processes"))
+        if (e.is_regular_file()) disk[e.path().lexically_relative(registry).generic_string()] = sub0platform::readFileText(e.path());
     for (const char* table : {"mends.json", "diagnostics.json"}) disk[table] = sub0platform::readFileText(registry / table);   // the one copy of the mends and diagnostics tables
     const auto embedded = embeddedRegistryFiles();
     CHECK_EQ(embedded.size(), disk.size());
@@ -123,7 +123,7 @@ void checkBuiltins()
     for (const KitManifest& kit : kits.all()) {
         CHECK(!kit.brief.empty() && !kit.facts.empty() && !kit.brief.starts_with("@file:") && !kit.facts.starts_with("@file:"));
         CHECK(!kit.files.empty() && !kit.needs.empty() && !kit.testSuffix.empty() && !kit.requestWords.empty());
-        CHECK_EQ(kit.judge.id(), std::string{"share-70;min=1;np=10/15;sf=5/40;sub=1"});
+        CHECK_EQ(kit.judge.id(), std::string{"intent;min=1;np=10/15;sf=5/40;sub=1"});
     }
     const KitManifest& web = builtinKit("web/app@1");
     CHECK(web.file("index.html") != nullptr && web.file("index.html")->role == KitFile::Role::stub);
@@ -355,7 +355,7 @@ int main()
         CHECK_EQ(kit->children, std::vector<std::string>{"web/library"});
         CHECK_EQ(kit->needs.size(), 2u);
         CHECK_EQ(kit->requestWords.size(), 2u);
-        CHECK_EQ(kit->judge.id(), std::string{"justified;min=2;np=11/16;sf=6/41;sub=0"});
+        CHECK_EQ(kit->judge.id(), std::string{"intent;min=2;np=11/16;sf=6/41;sub=0"});
         CHECK_EQ(kit->files.size(), 3u);
         CHECK_EQ(kit->files[0].path, std::string{"index.html"});
         CHECK(kit->file("package.json") != nullptr && kit->file("package.json")->content == "{}\n");
@@ -394,7 +394,7 @@ int main()
     {   // defaults
         const auto kit = parseKit(minimal(), {});
         CHECK(kit.has_value());
-        if (kit) CHECK_EQ(kit->judge.id(), std::string{"share-70;min=1;np=10/15;sf=5/40;sub=1"});
+        if (kit) CHECK_EQ(kit->judge.id(), std::string{"intent;min=1;np=10/15;sf=5/40;sub=1"});
     }
 
     refused("not json", "not valid JSON");
@@ -412,14 +412,15 @@ int main()
     const auto emptyDiscovery = parseKit(minimal(R"J(,"tasks":[],"themes":[],"discoveryBrief":"")J"), {});
     CHECK(legacy && emptyDiscovery && toJson(*legacy) == toJson(*emptyDiscovery) && legacy->contentHash == emptyDiscovery->contentHash);
     if (legacy) {
-        CHECK_EQ(legacy->contentHash, std::string{"50104c15daa090abfc4b1aade4dbce58dbcff1ef"});
+        CHECK_EQ(legacy->contentHash, std::string{"bffdc5b4c505a6dc90acc5cb58160abe9c7bd218"});   // moved once, with `testerRule: share-70` becoming `testRule: intent`
         CHECK(!toJson(*legacy).contains("discoveryBrief") && !toJson(*legacy).contains("\"themes\""));
     }
     refused(minimal(R"J(,"tasks":"drawing")J"), "the field 'tasks'");
     refused(minimal(R"J(,"targets":"browser")J"), "the field 'targets'");
     refused(minimal(R"J(,"divideBySections":"yes")J"), "divideBySections");
-    refused(minimal(R"J(,"judge":{"testerRule":"none-fails"})J"), "unknown tester rule");
-    for (const auto rule : kTesterRules) CHECK(parseKit(minimal(",\"judge\":{\"testerRule\":\"" + std::string{rule} + "\"}"), {}).has_value());
+    refused(minimal(R"J(,"judge":{"testRule":"none-fails"})J"), "unknown test rule");
+    refused(minimal(R"J(,"judge":{"testerRule":"share-70"})J"), "testerRule is retired: write \"testRule\": \"intent\"");
+    CHECK(parseKit(minimal(R"J(,"judge":{"testRule":"intent"})J"), {}).has_value());
     refused(minimal(R"J(,"planRules":"make-it-up")J"), "unknown plan rules");
     refused(minimal(R"J(,"judge":{"nearPassMaxFailPercent":101})J"), "outside");
     refused(minimal(R"J(,"judge":{"defaultMinTests":-1})J"), "outside");

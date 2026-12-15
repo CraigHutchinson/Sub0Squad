@@ -41,7 +41,7 @@ int main()
         };
         {   // run-v10's defect: the entry point is undefined. ONE mend decision, the next attempt writes only that section, the gate passes: no rearchitect.
             SCENARIO("mend-add-section");
-            Sim s = startSim(2, OffMachinePolicy::off, false, standardProcess(), true);
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("standard"), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             auto acts = s.step();
             auto ids = s.run(acts);
@@ -72,7 +72,7 @@ int main()
         {   // The same signature again and again: mended twice, and the THIRD time the ladder decides (the interface-gap rule: rearchitect), with the two
             // mended attempts not counted against it.
             SCENARIO("mend-recurs-then-ladder");
-            Sim s = startSim(2, OffMachinePolicy::off, false, standardProcess(), true);
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("standard"), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             const std::string same = gateResult(6, "undefined-contract-symbol", "add-section", "calc::evaluate");
             std::vector<std::string> order;
@@ -115,7 +115,7 @@ int main()
         {   // What does NOT mend: a process that disables the mend, or all mends; a mend that needs a model when there is none. The ladder decides as before.
             SCENARIO("mend-not-applied");
             const std::string gap = gateResult(6, "undefined-contract-symbol", "add-section", "calc::evaluate");
-            const auto firstDecision = [&](const Process& p, bool llm) {
+            const auto firstDecision = [&](const LoopProcess& p, bool llm) {
                 Sim s = startSim(2, OffMachinePolicy::off, false, p, llm);
                 s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
                 for (int guard = 0; guard < 6 && s.wfs.find("w-000001")->decisions.empty(); ++guard) {
@@ -125,26 +125,26 @@ int main()
                 const auto& d = s.wfs.find("w-000001")->decisions;
                 return d.empty() ? std::string{"none"} : d[0].action;
             };
-            CHECK_EQ(firstDecision(standardProcess(), true), std::string("mend"));
-            auto without = Process::fromJson(standardProcess().toJson());
+            CHECK_EQ(firstDecision(builtinProcess("standard"), true), std::string("mend"));
+            auto without = LoopProcess::fromJson(builtinProcess("standard").toJson());
             CHECK(without.has_value());
             if (without) {
                 without->name = "no-contract-mend";
-                without->stages[1].leaf.mendsDisabled = {"undefined-contract-symbol"};
+                without->author.mendsDisabled = {"undefined-contract-symbol"};
                 CHECK(without->validate().empty());
-                auto back = Process::fromJson(without->toJson());       // the list is part of the file
-                CHECK(back.has_value() && back->stages[1].leaf.mendsDisabled == std::vector<std::string>{"undefined-contract-symbol"});
+                auto back = LoopProcess::fromJson(without->toJson());       // the list is part of the file
+                CHECK(back.has_value() && back->author.mendsDisabled == std::vector<std::string>{"undefined-contract-symbol"});
                 CHECK_EQ(firstDecision(*without, true), std::string("rearchitect"));
-                Process off = standardProcess();
+                LoopProcess off = builtinProcess("standard");
                 off.name = "no-mends";
-                CHECK(off.set("build.leaf.mends.enabled", "false").has_value());
+                CHECK(off.set("author.mends.enabled", "false").has_value());
                 CHECK_EQ(firstDecision(off, true), std::string("rearchitect"));
             }
-            CHECK_EQ(firstDecision(standardProcess(), false), std::string("rearchitect"));   // add-section writes a section: with the mock agent there is no model to write it
+            CHECK_EQ(firstDecision(builtinProcess("standard"), false), std::string("rearchitect"));   // add-section writes a section: with the mock agent there is no model to write it
         }
         {   // A gate result that is not a mend, or is malformed, changes nothing: the exit code alone is read, as before.
             SCENARIO("mend-result-ignored");
-            Sim s = startSim(2, OffMachinePolicy::off, false, standardProcess(), true);
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("standard"), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             auto ids = s.run(s.step());
             s.finishJob(ids[0], JobState::succeeded);

@@ -255,7 +255,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             w.endArray().endObject();
         }
         w.endArray();
-        if (wf.spec.loopCore) {   // the node tree of the loop (docs/architecture/loop-core.md 4): the root first, then every plan item with its pass, stage, revision, staleness and deficiencies
+        {   // the node tree of the loop (docs/architecture/loop-core.md 4): the root first, then every plan item with its pass, stage, revision, staleness and deficiencies
             WorkflowSettings spend;
             std::vector<LedgerRecord> own;
             for (const auto& r : ledger) if (r.workflow == wf.id) own.push_back(r);

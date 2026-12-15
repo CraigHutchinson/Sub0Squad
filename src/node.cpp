@@ -148,17 +148,6 @@ bool writesCode(Work work) { return work == Work::code || work == Work::mixed; }
 
 std::string_view engineRoleOf(Work work) { return work == Work::tests ? "test-author" : "author"; }
 
-std::string_view workWord(Work work)
-{
-    switch (work) {
-        case Work::tests: return "tester";
-        case Work::compose: return "integrator";
-        case Work::code:
-        case Work::mixed: break;
-    }
-    return "developer";
-}
-
 std::string parentOf(std::string_view id)
 {
     const auto dot = id.rfind('.');

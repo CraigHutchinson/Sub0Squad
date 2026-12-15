@@ -18,7 +18,7 @@ namespace sub0squad {
 struct ReplayOptions
 {
     std::vector<std::filesystem::path> dirs;  ///< workflow directories, or directories that hold them
-    std::vector<std::string> rules;           ///< tester rules to judge under; empty: every one of kTesterRules
+    std::vector<std::string> rules;           ///< test rules to judge under; empty: `intent`, the only one
     bool observe = false;
 };
 
@@ -28,7 +28,7 @@ struct ReplayRow
     std::string run;                  ///< the workflow directory, as found under the directory given
     std::string item;
     int attempt = 1;
-    Role role = Role::developer;
+    Role role = Role::code;
     std::string recorded;             ///< the first line of the run's gate.txt
     bool recordedPass = false;
     bool judged = false;              ///< an observation could be built; else `note` says why not

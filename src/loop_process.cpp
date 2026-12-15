@@ -107,7 +107,6 @@ std::vector<Field> settingFields(LoopProcess& p)
     f.flag("stop.diminishing", p.stop.diminishing);
     f.text("acceptance.statements", p.acceptance.statements);
     f.text("acceptance.reviewer", p.acceptance.reviewer);
-    f.text("acceptance.testRule", p.acceptance.testRule);
     f.num("wallSeconds.agentLlm", p.wall.agentLlm);
     f.num("wallSeconds.agentOther", p.wall.agentOther);
     f.num("wallSeconds.gate", p.wall.gate);
@@ -275,6 +274,17 @@ std::string assignText(const Field& f, std::string_view value, const std::string
 
 // ---- validation ----
 
+/// "" or what is wrong with one argument's `${...}` placeholders.
+std::string badPlaceholder(const std::string& arg)
+{
+    for (std::size_t at = arg.find("${"); at != std::string::npos; at = arg.find("${", at + 2)) {
+        const std::size_t close = arg.find('}', at);
+        const std::string name = close == std::string::npos ? arg.substr(at) : arg.substr(at, close - at + 1);
+        if (name != "${task}" && name != "${sandbox}" && name != "${workflow}" && name != "${engine}" && name != "${request}" && name != "${maxTokens}") return "'" + name + "' is not a placeholder (${task}, ${sandbox}, ${workflow}, ${engine}, ${request} and ${maxTokens} are)";
+    }
+    return {};
+}
+
 std::string range(long long v, long long lo, long long hi, const std::string& what)
 {
     return v < lo || v > hi ? what + " must be " + std::to_string(lo) + ".." + std::to_string(hi) + ", not " + std::to_string(v) : std::string{};
@@ -330,6 +340,53 @@ std::string_view toString(LoopStage stage)
     return "?";
 }
 
+bool validProcessName(std::string_view n)
+{
+    if (n.empty() || n.size() > 40) return false;
+    for (const char c : n) if (!(std::islower(static_cast<unsigned char>(c)) || std::isdigit(static_cast<unsigned char>(c)) || c == '-')) return false;
+    return n.front() != '-';
+}
+
+std::string validateJob(const JobParams& j, const std::string& where)
+{
+    if (!validProcessName(j.step)) return where + "job.step '" + j.step + "' must be 1 to 40 characters of a-z, 0-9 and '-'";
+    for (const char* taken : {"agent", "gate", "decompose", "rearchitect", "answer"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of an item's job: pick another name";
+    // the jobs a node's pass adds (docs/architecture/loop-core.md section 5.4)
+    for (const char* taken : {"review", "arbitrate", "revise", "regate"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of a node's job: pick another name";
+    if (j.label.empty() || j.label.size() > 40) return where + "job.label must be 1 to 40 characters";
+    for (const char c : j.label) if (!std::isprint(static_cast<unsigned char>(c)) || c == '"' || c == '\\') return where + "job.label must be plain printable text";
+    const auto& tools = stageTools();
+    if (std::none_of(tools.begin(), tools.end(), [&](const StageTool& t) { return j.tool == t.name; })) {
+        std::string known;
+        for (const auto& t : tools) known += (known.empty() ? "" : ", ") + std::string{t.name};
+        return where + "job.tool '" + j.tool + "' is not a registered stage tool (" + known + ")";
+    }
+    if (j.args.size() > 16) return where + "job.args has more than 16 arguments";
+    for (const auto& a : j.args) {
+        if (a.size() > 200) return where + "job.args: an argument is longer than 200 characters";
+        if (const std::string bad = badPlaceholder(a); !bad.empty()) return where + "job.args: " + bad;
+    }
+    if (j.tier != "stub" && j.tier != "local") return where + "job.tier '" + j.tier + "' must be stub or local";
+    if (j.accept != "" && j.accept != "plan" && j.accept != "brief") return where + "job.accept '" + j.accept + "' must be \"\", \"plan\" or \"brief\"";
+    for (const std::string& bad : {range(j.wallSeconds, 10, 86400, where + "job.wallSeconds"), range(j.retries, 0, 5, where + "job.retries")}) if (!bad.empty()) return bad;
+    return {};
+}
+
+const std::vector<StageTool>& stageTools()
+{
+    static const std::vector<StageTool> tools = {
+        {"mock-designer", "check the module design in --design-file and write it to <sandbox>/design.md (a machinery-test fixture: no model designs yet)", false},
+        {"llm-designer", "a model divides the request into modules, one call per module that divides, written to <sandbox>/design.md", false},
+        {"mock-planner", "write the blueprint plan of a known task to the path after --out (a machinery-test fixture: a real-model run plans with llm-planner)", false},
+        {"llm-planner", "a model plans from the request alone: plan-4 JSON written to <sandbox>/plan.json, refused plans repaired from the validator's messages", false},
+        {"kit:integrate", "the integrator of the plan's kit: merge the accepted items into <sandbox>/project and run the whole suite", true},
+        {"qa", "quality findings over a source tree: duplicated code, the same helper declared twice, very long functions", false},
+        {"plan-lint", "audit a plan file: width, critical path, rough time, serial tails", false},
+        {"plan-questions", "the planning questions: what the request leaves open (platform, executor), written to <sandbox>/questions.json for a stage that accepts a brief", false},
+    };
+    return tools;
+}
+
 const RootStep* LoopProcess::step(std::string_view n) const
 {
     for (const auto& s : root) if (s.name == n) return &s;
@@ -378,7 +435,7 @@ std::string LoopProcess::validate() const
         rank = rankOf(s.stage);
         previous = s.stage;
         if (rank == 3 && !delegateChecked) if (const std::string bad = checkDelegate(); !bad.empty()) return bad;   // the integrate steps may read the delegate block
-        if (const std::string bad = validateJob(s.job, where, true); !bad.empty()) return bad;
+        if (const std::string bad = validateJob(s.job, where); !bad.empty()) return bad;
         if (const std::string bad = predicateProblem(s.when, vocabulary, where, "when"); !bad.empty()) return bad;
         if (const std::string bad = predicateProblem(s.done, vocabulary, where, "done"); !bad.empty()) return bad;
         vocabulary.stages.push_back(s.name);
@@ -428,7 +485,6 @@ std::string LoopProcess::validate() const
     if (const std::string bad = range(stop.oscillation, 0, 5, "stop.oscillation"); !bad.empty()) return bad;
     if (const std::string bad = oneOf(acceptance.statements, {"off", "required"}, "acceptance.statements"); !bad.empty()) return bad;
     if (const std::string bad = oneOf(acceptance.reviewer, {"none", "not-author"}, "acceptance.reviewer"); !bad.empty()) return bad;
-    if (const std::string bad = oneOf(acceptance.testRule, {"kit", "intent"}, "acceptance.testRule"); !bad.empty()) return bad;
     if (acceptance.reviewer == "not-author" && !reviewed) return "acceptance.reviewer 'not-author' needs critique.reviewer 'independent': no node could ever be reviewed";
     // wall times
     for (const std::string& bad : {range(wall.agentLlm, 60, 604800, "wallSeconds.agentLlm"), range(wall.agentOther, 10, 3600, "wallSeconds.agentOther"), range(wall.gate, 10, 3600, "wallSeconds.gate"),
@@ -508,6 +564,7 @@ std::expected<LoopProcess, std::string> LoopProcess::fromJson(std::string_view t
             }
             for (const auto& [path, value] : found) {
                 if (path == "schema") {
+                    if (value.kind == Scalar::Kind::text && value.s.starts_with("process-") && value.s != "process-2") throw std::runtime_error(value.s + " is retired: write process-2 (`sub0squad process show standard` is the worked example)");
                     if (value.kind != Scalar::Kind::text || value.s != "process-2") throw std::runtime_error("unsupported process schema '" + value.s + "' (process-2 is the only one)");
                     schemaSeen = true;
                 } else if (path == "name" || path == "description") {
@@ -583,51 +640,7 @@ std::vector<std::string> LoopProcess::parameterPaths() const
     return v;
 }
 
-std::expected<LoopProcess, std::string> fromProcess1(const Process& old)
-{
-    LoopProcess p;
-    p.name = old.name;
-    p.version = std::min(old.version + 1, 1000);
-    p.description = old.description;
-    const Stage* items = old.itemsStage();
-    bool afterItems = false;
-    for (const Stage& s : old.stages) {
-        if (s.kind == StageKind::items) {
-            afterItems = true;
-            p.delegate = DelegateParams{s.name, s.entry, s.exit, 2};
-            const LeafParams& l = s.leaf;
-            p.author.codeExecutor = l.developerExecutor;
-            p.author.testsExecutor = l.testerExecutor;
-            p.author.contractSections = l.contractSections;
-            p.author.memberSections = l.memberSections;
-            p.author.thrashControl = l.thrashControl;
-            p.author.mendsEnabled = l.mendsEnabled;
-            p.author.mendsDisabled = l.mendsDisabled;
-            p.decide.moves = movesOf({.decompose = l.allowDecompose, .sections = l.allowSections, .reviseTests = l.allowReviseTests, .rearchitect = l.allowRearchitect,
-                                      .escalate = l.allowEscalate, .thinkFirst = l.allowThinkFirst, .nearPassRepair = l.allowNearPassRepair});
-            p.decide.strategies = l.allowStrategies ? std::vector<std::string>{"think", "engine"} : std::vector<std::string>{};
-            p.decide.requests = l.allowRequests;
-            p.budget.branchPasses = s.ascent.maxRoundTrips + 1;
-            p.wall = {l.agentWallLlmSeconds, l.agentWallOtherSeconds, l.gateWallSeconds, l.architectWallLlmSeconds, l.architectWallOtherSeconds, p.wall.reviewLlm, p.wall.reviewOther};
-            continue;
-        }
-        const auto& tools = stageTools();
-        const bool needsPlan = std::any_of(tools.begin(), tools.end(), [&](const StageTool& t) { return s.job.tool == t.name && t.needsPlan; });
-        if (afterItems && s.job.accept == "plan") return std::unexpected("stage '" + s.name + "' accepts the plan after the stage that builds it: the loop has no form for it");
-        if (items && !afterItems && needsPlan) return std::unexpected("stage '" + s.name + "' runs tool '" + s.job.tool + "', which needs the plan, before the stage that builds it: the loop has no form for it");
-        RootStep step;
-        step.name = s.name;
-        step.stage = afterItems ? LoopStage::integrate : s.job.accept == "brief" ? LoopStage::frame : LoopStage::shape;
-        step.when = s.entry;
-        step.done = s.exit;
-        step.job = s.job;
-        p.root.push_back(std::move(step));
-    }
-    if (const std::string bad = p.validate(); !bad.empty()) return std::unexpected("process '" + old.name + "' has no loop form: " + bad);
-    return p;
-}
-
-const std::vector<LoopProcess>& builtinLoopProcesses()
+const std::vector<LoopProcess>& builtinProcesses()
 {
     static const std::vector<LoopProcess> all = [] {
         std::vector<LoopProcess> v;
@@ -646,9 +659,15 @@ const std::vector<LoopProcess>& builtinLoopProcesses()
     return all;
 }
 
-std::expected<LoopProcess, std::string> findLoopProcess(std::string_view name, const fs::path& userDir)
+const LoopProcess& builtinProcess(std::string_view name)
 {
-    for (const LoopProcess& p : builtinLoopProcesses()) if (name == p.name) return p;
+    for (const LoopProcess& p : builtinProcesses()) if (p.name == name) return p;
+    throw std::logic_error("no built-in process named '" + std::string{name} + "'");
+}
+
+std::expected<LoopProcess, std::string> findProcess(std::string_view name, const fs::path& userDir)
+{
+    for (const LoopProcess& p : builtinProcesses()) if (name == p.name) return p;
     if (!validProcessName(name)) return std::unexpected("'" + std::string{name} + "' is not a process name (a-z, 0-9 and '-')");
     if (!userDir.empty()) {
         const fs::path file = userDir / (std::string{name} + ".json");
@@ -662,13 +681,13 @@ std::expected<LoopProcess, std::string> findLoopProcess(std::string_view name, c
             return p;
         }
     }
-    return std::unexpected("no process named '" + std::string{name} + "' (known: " + joined(loopProcessNames(userDir)) + ")");
+    return std::unexpected("no process named '" + std::string{name} + "' (known: " + joined(processNames(userDir)) + ")");
 }
 
-std::vector<std::string> loopProcessNames(const fs::path& userDir)
+std::vector<std::string> processNames(const fs::path& userDir)
 {
     std::vector<std::string> names;
-    for (const LoopProcess& p : builtinLoopProcesses()) names.push_back(p.name);
+    for (const LoopProcess& p : builtinProcesses()) names.push_back(p.name);
     std::vector<std::string> mine;
     std::error_code ec;
     if (!userDir.empty())

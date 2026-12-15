@@ -4,9 +4,8 @@
 //   * a mention in a file that is not on the list fails (a new assumption),
 //   * a file with more mentions than its allowance fails,
 //   * a file with FEWER mentions than its allowance fails too, until the allowance is lowered to the count (so a mend is recorded and cannot be undone).
-// The persona guard (docs/architecture/loop-core.md step 4) is the same kind of list for one word: a node's work is derived from its files (`workOf`), so the word
-// `persona` survives in `src/` only where a plan-3 is read and written, where the model is still taught plan-3 (the planner's, the architect's and the triage
-// hand-off's prompt text) and where the old decision record keeps its key. Step 9 deletes them all.
+// The retired-engine guard (docs/architecture/loop-core.md step 9) is the same kind of list for the words of the old engine: `src/` and `include/` name none of them. A
+// node's work is derived from its files (`workOf`, node.hpp), the ladder is `chooseMove` over a process's moves, and a card changes only by a contract revision.
 #include "check.hpp"
 
 #include <algorithm>
@@ -74,19 +73,24 @@ int main()
     }
     for (const auto& [path, n] : allowed)
         if (!found.count(path)) { std::fprintf(stderr, "topic: %s no longer names the calculator: remove it from tests/data/topic-allowlist.txt (it allowed %zu)\n", path.c_str(), n); CHECK(false); }
-    {   // the persona guard
-        const std::set<std::string> personaFiles = {"src/plan.cpp", "src/planner.cpp", "src/policy.cpp", "src/triage.cpp"};
-        std::set<std::string> named;
-        for (const auto& e : fs::recursive_directory_iterator(root / "src")) {
-            if (!e.is_regular_file()) continue;
-            const std::string ext = e.path().extension().string();
-            if (ext != ".cpp" && ext != ".hpp" && ext != ".h") continue;
-            if (occurrences(slurp(e.path()), "persona") > 0) named.insert(fs::relative(e.path(), root).generic_string());
-        }
-        for (const auto& path : named)
-            if (!personaFiles.contains(path)) { std::fprintf(stderr, "persona: %s names the persona: ask workOf(item) (node.hpp) and route by engineRoleOf\n", path.c_str()); CHECK(false); }
-        for (const auto& path : personaFiles)
-            if (!named.contains(path)) { std::fprintf(stderr, "persona: %s no longer names the persona: remove it from the list in tests/test_topic.cpp\n", path.c_str()); CHECK(false); }
+    {   // the retired-engine guard: the words of the engine step 9 deleted appear nowhere in src/ or include/
+        const std::vector<std::pair<std::string, std::string>> retired = {
+            {"persona", "ask workOf(item) (node.hpp) and route by engineRoleOf"},
+            {"StageKind", "a process is a LoopProcess (loop_process.hpp)"},
+            {"RulePolicy", "the ladder is chooseMove over a process's moves (moves.hpp)"},
+            {"AscentParams", "a branch's round trips are budget.passes.branch (loop_process.hpp)"},
+            {"card-override", "a rewritten card is a contract revision (reviseContract)"},
+            {"share-70", "the one test rule is intent (verdict.hpp)"},
+            {"process-1", "a process is process-2 (loop_process.hpp)"}};
+        for (const char* dir : {"src", "include"})
+            for (const auto& e : fs::recursive_directory_iterator(root / dir)) {
+                if (!e.is_regular_file()) continue;
+                const std::string ext = e.path().extension().string();
+                if (ext != ".cpp" && ext != ".hpp" && ext != ".h") continue;
+                const std::string text = slurp(e.path());
+                for (const auto& [word, instead] : retired)
+                    if (occurrences(text, word) > 0) { std::fprintf(stderr, "retired: %s names '%s': %s\n", fs::relative(e.path(), root).generic_string().c_str(), word.c_str(), instead.c_str()); CHECK(false); }
+            }
     }
     return finish();
 }

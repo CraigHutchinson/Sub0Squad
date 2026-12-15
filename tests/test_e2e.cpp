@@ -263,9 +263,9 @@ int main(int argc, char** argv)
         const std::string worker = sq.submitWorker("cw", {"--steps", "1200", "--step-ms", "50"});   // a minute: longer than everything below
         CHECK(sq.waitState(worker, "running"));
         const std::filesystem::path file = sq.home() / "two-jobs.json";
-        { std::ofstream(file) << "{\"schema\":\"process-1\",\"name\":\"two-jobs\",\"stages\":["
-                                   "{\"name\":\"scan\",\"kind\":\"job\",\"job\":{\"step\":\"scan\",\"tool\":\"qa\",\"args\":[\"${sandbox}\"]}},"
-                                   "{\"name\":\"again\",\"kind\":\"job\",\"entry\":\"stage.scan.done\",\"job\":{\"step\":\"rescan\",\"tool\":\"qa\",\"args\":[\"${sandbox}\"]}}]}\n"; }
+        { std::ofstream(file) << "{\"schema\":\"process-2\",\"name\":\"two-jobs\",\"root\":["
+                                   "{\"name\":\"scan\",\"stage\":\"frame\",\"job\":{\"step\":\"scan\",\"tool\":\"qa\",\"args\":[\"${sandbox}\"]}},"
+                                   "{\"name\":\"again\",\"stage\":\"shape\",\"when\":\"stage.scan.done\",\"job\":{\"step\":\"rescan\",\"tool\":\"qa\",\"args\":[\"${sandbox}\"]}}]}\n"; }
         CHECK_EQ(sq.cli({"process", "add", "two-jobs", "--file", file.string()}).exitCode, 0);
         CHECK_EQ(sq.cli({"project", "submit", "--task", "custom", "--process", "two-jobs"}).exitCode, 0);
         const std::string plain = sq.submitWorker("cp", {"--steps", "1", "--step-ms", "5"});

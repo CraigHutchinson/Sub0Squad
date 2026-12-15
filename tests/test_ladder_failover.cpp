@@ -7,6 +7,7 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/moves.hpp"
 #include "sub0squad/policy.hpp"
 #include "sub0squad/workflow.hpp"
 
@@ -18,7 +19,6 @@ namespace fs = std::filesystem;
 int main()
 {
     registerBuiltinRunners();
-    RulePolicy policy;
 
     // 1. Provider quota exhaustion hops horizontally to sibling engine without consuming a task attempt.
     {
@@ -32,7 +32,7 @@ int main()
         ctx.providerHops = 0;
         ctx.maxProviderHops = 3;
 
-        const Decision dec = policy.decide(ctx);
+        const Decision dec = chooseMove(ctx, allMoves());
         CHECK(dec.action == Action::failover);
         CHECK_EQ(dec.targetEngine, std::string{"claude-sonnet"});
         CHECK_EQ(dec.tier, std::string{"local"});
@@ -53,11 +53,11 @@ int main()
         ctx.nextSiblingEngine = "claude-sonnet";
         ctx.providerHops = 3;
         ctx.maxProviderHops = 3;
-        CHECK(policy.decide(ctx).action == Action::pause);
+        CHECK(chooseMove(ctx, allMoves()).action == Action::pause);
 
         ctx.providerHops = 0;
         ctx.nextSiblingEngine.clear();
-        CHECK(policy.decide(ctx).action == Action::pause);
+        CHECK(chooseMove(ctx, allMoves()).action == Action::pause);
     }
 
     // 3. Harness defect pauses loudly instead of retrying or escalating to frontier.
@@ -68,7 +68,7 @@ int main()
         ctx.attempt = 1;
         ctx.failedRole = "gate";
         ctx.failureClass = FailureClass::harnessDefect;
-        const Decision dec = policy.decide(ctx);
+        const Decision dec = chooseMove(ctx, allMoves());
         CHECK(dec.action == Action::pause);
     }
 
@@ -246,7 +246,7 @@ int main()
                 run.plan->items.push_back(sibling);
                 auto armed = st;
                 armed.offMachine = {OffMachinePolicy::ownerApprovedRun, {"remote"}, {"synthetic"}, 1, run.id};
-                const auto batch = advance(run, jobs, armed, policy);
+                const auto batch = advance(run, jobs, armed);
                 CHECK(batch.size() == 2);
                 if (batch.size() == 2) {
                     CHECK(batch[0].job.reservesOffMachineCall);
@@ -255,16 +255,16 @@ int main()
                     CHECK_EQ(batch[1].job.leaseResource, std::string{"engine:local"});
                     JobStore replay;
                     replay.apply(JournalRecord{1, 1002.0, "jobSubmitted", journalbody::submitted("j-000001", batch[0].job)});
-                    const auto next = advance(run, replay, armed, policy);
+                    const auto next = advance(run, replay, armed);
                     CHECK(next.size() == 1 && next.front().job.leaseResource == "engine:local");
                 }
                 run.id = "w-000002";
-                const auto denied = advance(run, jobs, armed, policy);
+                const auto denied = advance(run, jobs, armed);
                 CHECK(denied.size() == 2 && denied.front().job.leaseResource == "engine:local");
             }
 
             // Step A: initial advance queues attempt 1 on eng-a.
-            auto acts = advance(*wfs.find("w-000001"), jobs, st, policy);
+            auto acts = advance(*wfs.find("w-000001"), jobs, st);
             CHECK(acts.size() == 1);
             if (!acts.empty()) {
                 CHECK(acts[0].kind == WorkflowAction::Kind::startJob);
@@ -277,7 +277,7 @@ int main()
 
                 // Step B: advance emits failover decision + attempt 2 on eng-b.
                 st.nowSec = 1004.0;
-                acts = advance(*wfs.find("w-000001"), jobs, st, policy);
+                acts = advance(*wfs.find("w-000001"), jobs, st);
                 CHECK(acts.size() == 2);
                 if (acts.size() == 2) {
                     CHECK(acts[0].kind == WorkflowAction::Kind::recordDecision && acts[0].decisionAction == "failover");
@@ -292,7 +292,7 @@ int main()
 
                     // Step C: advance at t=1015 (cooldown active) emits pause decision + blocking request (no workflow fail).
                     st.nowSec = 1015.0;
-                    acts = advance(*wfs.find("w-000001"), jobs, st, policy);
+                    acts = advance(*wfs.find("w-000001"), jobs, st);
                     CHECK(acts.size() == 2);
                     if (acts.size() == 2) {
                         CHECK(acts[0].kind == WorkflowAction::Kind::recordDecision && acts[0].decisionAction == "pause");

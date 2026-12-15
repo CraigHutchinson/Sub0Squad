@@ -189,7 +189,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
     const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
     const bool developer = l && writesCode(workOf(*l->item));
 
-    if (v.outcome == Outcome::pass && req.ratchet && seen.role != Role::tester && seen.run) {
+    if (v.outcome == Outcome::pass && req.ratchet && seen.role != Role::tests && seen.run) {
         std::vector<std::string> passed;
         for (const auto& t : seen.run->tests)
             if (t.outcome == TestOutcome::passed) passed.push_back(t.name);
@@ -214,7 +214,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
         json::Writer w;
         w.beginObject().kv("item", req.itemId).kv("attempt", req.attempt);
         if (l) w.kv("kit", l->kit.id.str()).kv("kitHash", l->kit.contentHash);
-        w.kv("role", seen.role == Role::tester ? "tester" : seen.role == Role::coordinator ? "coordinator" : "developer");
+        w.kv("role", seen.role == Role::tests ? "tests" : seen.role == Role::compose ? "compose" : "code");
         if (!key.empty()) w.kv("observation", std::format("attempt-{}/observation.json", req.attempt)).kvBool("reused", out.reused);
         if (seen.run && !seen.run->rawId.empty()) w.kv("rawId", seen.run->rawId);
         w.key("durationMs").beginObject().kv("prepare", took.prepare).kv("precheck", took.precheck).kv("run", took.run).endObject().endObject();
@@ -356,7 +356,6 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     const WorkItem& item = *l->item;
     const bool coordinator = workOf(item) == Work::compose;   // writes nothing: its tests run over the merged outputs of its parts
     rules = l->kit.judge;
-    if (!req.testRule.empty()) rules.testerRule = req.testRule;
     seen = observationOf(item, req.attempt, attemptDir);
     seen.item = req.itemId;
     const fs::path mine = attemptDir / "out";
@@ -367,13 +366,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         previous.sameFiles = std::ranges::all_of(item.files, [&](const std::string& f) { return slurp(mine / f) == slurp(before / "out" / f); });
         seen.previous = std::move(previous);
     }
-    const bool intent = rules.testerRule == "intent";
-    // Evidence and own tests belong to the loop core's rule: under every other rule a verdict is byte for byte what it was.
-    if (!intent) {
-        seen.ownTests.clear();
-        seen.statementIds.clear();
-    }
-    if (intent && req.attempt > 1 && !seen.ownTests.empty()) seen.lastPassing = lastPassingBefore(req.workflowDir, req.itemId, req.attempt);
+    if (req.attempt > 1 && !seen.ownTests.empty()) seen.lastPassing = lastPassingBefore(req.workflowDir, req.itemId, req.attempt);
     ScopedRunStore store(req.workflowDir, req.itemId, req.attempt, false);
     sweep(req.workflowDir / "items" / req.itemId);
 
@@ -407,7 +400,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     // The test-intent rule's baseline (loop-core.md 5.7): a node that wrote tests and code has its own tests run before its change as well. A tester's own run
     // against the stubs is its baseline; a node that wrote no test has none.
     std::vector<std::string> baselineTests;
-    if (intent && !coordinator && seen.role != Role::tester)
+    if (!coordinator && seen.role != Role::tests)
         for (const auto& t : seen.ownTests)
             if (std::ranges::find(item.gate.tests, t) != item.gate.tests.end()) baselineTests.push_back(t);
     const Workspace baseWs{attemptDir / "ws-base", {}};
@@ -430,7 +423,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     run.ws = ws;
     run.tests = item.gate.tests;
     run.network = networkAllowed();
-    run.stubRun = seen.role == Role::tester;
+    run.stubRun = seen.role == Role::tests;
     // Named `ws`, like an attempt's workspace: what walks a workflow's files passes over it.
     run.keep = req.workflowDir / "items" / req.itemId / "ws";
     run.deadline = total;
@@ -488,7 +481,7 @@ GateObservation observationOf(const WorkItem& item, int attempt, const std::file
     seen.item = item.id;
     seen.attempt = attempt;
     const Work work = workOf(item);
-    seen.role = work == Work::tests ? Role::tester : work == Work::compose ? Role::coordinator : Role::developer;
+    seen.role = work == Work::tests ? Role::tests : work == Work::compose ? Role::compose : Role::code;
     seen.minTests = item.gate.minTests;
     seen.statementIds = statementIds(item);
     for (const auto& f : item.files)
@@ -500,8 +493,8 @@ GateObservation observationOf(const WorkItem& item, int attempt, const std::file
 
 void describeSources(GateObservation& seen, const std::filesystem::path& ws, const std::vector<std::string>& tests)
 {
-    if (seen.role != Role::tester) seen.importedNames = importedLines(ws, tests);
-    if (seen.role == Role::tester || !seen.ownTests.empty() || !seen.statementIds.empty())
+    if (seen.role != Role::tests) seen.importedNames = importedLines(ws, tests);
+    if (seen.role == Role::tests || !seen.ownTests.empty() || !seen.statementIds.empty())
         for (const auto& t : tests) seen.testSources.push_back(slurp(ws / t));
 }
 
@@ -736,11 +729,10 @@ int runKitGate(const std::vector<std::string>& args)
     req.attempt = std::atoi(jobArg(a, "attempt", "1").c_str());
     req.publish = jobArg(a, "no-publish").empty();
     req.ratchet = jobArg(a, "ratchet") == "1";
-    req.testRule = jobArg(a, "test-rule");
     if (const std::string budget = jobArg(a, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
     req.runDir = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
     if (req.workflowDir.empty() || req.itemId.empty()) {
-        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--test-rule R] [--budget-ms B]");
+        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]");
         return 1;
     }
     const GateOutcome out = runGate(req);

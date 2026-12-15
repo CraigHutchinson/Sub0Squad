@@ -24,12 +24,6 @@
 #include "sub0squad/workflow.hpp"
 #include "sub0squad/orchestration_layer.hpp"
 
-static const Stage& itemsStageOfProcess(const Process& p)
-{
-    for (const Stage& s : p.stages) if (s.kind == StageKind::items) return s;
-    return p.stages.front();
-}
-
 int main()
 {
     sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
@@ -279,13 +273,13 @@ int main()
         for (const bool given : {true, false}) {
             Sim s;
             WorkflowSpec spec;
-            spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; spec.process = plannedProcess();
+            spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm"; spec.engines = {"e=http://127.0.0.1:9/v1"}; spec.process = builtinProcess("planned");
             if (given) { spec.maxTokens = 24000; spec.maxTokensGiven = true; }
             const auto back = WorkflowSpec::fromJson(spec.toJson());
             CHECK(back && back->maxTokensGiven == given);
             s.submit(spec);
             std::string cap = "none";
-            for (const auto& a : advance(*s.wfs.find("w-000001"), s.jobs, s.settings, s.policy))
+            for (const auto& a : advance(*s.wfs.find("w-000001"), s.jobs, s.settings))
                 if (a.kind == WorkflowAction::Kind::startJob && a.job.role == "planner")
                     for (std::size_t k = 0; k + 1 < a.job.argv.size(); ++k) if (a.job.argv[k] == "--max-tokens") cap = a.job.argv[k + 1];
             CHECK_EQ(cap, std::string(given ? "24000" : "0"));
@@ -393,13 +387,11 @@ int main()
             CHECK_EQ(count(s, "decompose") + count(s, "escalate") + count(s, "fail"), 0);
         }
         {
-            Process process = standardProcess();
-            CHECK(process.set("build.leaf.allow.nearPassRepair", "false").has_value());
-            CHECK(process.set("build.leaf.allow.rearchitect", "false").has_value());
-            CHECK(process.set("build.leaf.allow.strategies", "false").has_value());
+            LoopProcess process = withoutMoves(builtinProcess("standard"), {"near-pass-retry", "rearchitect", "interface-gap"});
+            process.decide.strategies.clear();
             Sim s = startSim(1, OffMachinePolicy::off, false, process);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
-            const auto next = [&] { return advance(*s.wfs.find("w-000001"), s.jobs, s.settings, s.policy); };
+            const auto next = [&] { return advance(*s.wfs.find("w-000001"), s.jobs, s.settings); };
             const auto agents = s.run(next());
             CHECK_EQ(agents.size(), 1u);
             s.finishJob(agents.at(0), JobState::succeeded);
@@ -486,8 +478,8 @@ int main()
             WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
             WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs");
             p.items = {t, a};
-            Process withRequests = standardProcess();
-            for (Stage& st : withRequests.stages) if (st.kind == StageKind::items) st.leaf.allowRequests = true;
+            LoopProcess withRequests = builtinProcess("standard");
+            withRequests.decide.requests = true;
             Sim s = startSim(2, OffMachinePolicy::off, false, withRequests);
             s.feed("workflowPlanned", wfbody::planned("w-000001", p));
             const std::string concern = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":{\"concerns\":[{\"kind\":\"wrong\",\"text\":\"tests/e.test.mjs builds a RegExp that throws\"}]}}";
@@ -536,6 +528,28 @@ int main()
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
             CHECK_EQ(count(s, "rearchitect"), 1);
             CHECK_EQ(count(s, "retry"), 0);
+        }
+        {   // the rewritten card is a CONTRACT REVISION (loop-core.md step 9): the rearchitect job wrote attempt-N/contract.json, the engine asks the daemon to apply it
+            // (`reviseContract`) before the next attempt, and the node's revision rises. With no contract.json (the scenario above) nothing is revised.
+            SCENARIO("interface-gap-revises-contract");
+            const auto sandbox = makeTempDir("gap-revises-contract");
+            Sim s;
+            s.settings.offMachine.policy = OffMachinePolicy::off;
+            WorkflowSpec spec;
+            spec.task = "t"; spec.sandboxDir = sandbox.generic_string(); spec.maxLocalAttempts = 2;
+            s.submit(spec);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+            ContractChange change;
+            change.node = "a"; change.pass = 2; change.decision = "revised"; change.answer = "the interface moved";
+            change.changes["card.contract"].values = {"the revised contract"};
+            std::filesystem::create_directories(sandbox / "items" / "a" / "attempt-2");
+            { std::ofstream(sandbox / "items" / "a" / "attempt-2" / "contract.json") << toJson(change); }
+            drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":6}"} : ok; });
+            const WorkflowRecord& wf = *s.wfs.find("w-000001");
+            CHECK(wf.state == WorkflowState::succeeded);
+            CHECK_EQ(count(s, "rearchitect"), 1);
+            CHECK(wf.plan && wf.plan->find("a") && wf.plan->find("a")->rev == 2 && wf.plan->find("a")->card.contract == "the revised contract");
+            std::filesystem::remove_all(sandbox);
         }
     }
     {   // Row 14: a workflow that fails names the item that failed FIRST, and lists what failed after it. (The loop used to keep whichever failing item it reached
@@ -663,9 +677,9 @@ int main()
         CHECK(raised.size() == 1 && raised[0].kind == "missing");
         const std::string asked = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":" + concernsResult(raised) + "}";
         const std::string included = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":0,\"result\":{\"decision\":\"included\",\"answer\":\"createPong also returns getBall()\"}}";
-        Process twoWay = standardProcess();
-        for (Stage& st : twoWay.stages) if (st.kind == StageKind::items) st.leaf.allowRequests = true;
-        const auto begin = [&](const Process& process) {
+        LoopProcess twoWay = builtinProcess("standard");
+        twoWay.decide.requests = true;
+        const auto begin = [&](const LoopProcess& process) {
             Sim s = startSim(2, OffMachinePolicy::stub, false, process);
             s.feed("workflowPlanned", wfbody::planned("w-000001", *games));
             return s;
@@ -676,8 +690,8 @@ int main()
         if (games && raised.size() == 1) {
             {   // Off (the default): the request lands in the journal and nothing else changes; the ladder spends an attempt as before.
                 SCENARIO("two-way-off");
-                CHECK(!itemsStageOfProcess(standardProcess()).leaf.allowRequests);
-                Sim s = begin(standardProcess());
+                CHECK(!builtinProcess("standard").decide.requests);
+                Sim s = begin(builtinProcess("standard"));
                 auto ids = s.run(s.step());
                 s.finishJob(ids[0], JobState::failed, asked);
                 const auto acts = s.step();

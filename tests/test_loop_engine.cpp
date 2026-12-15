@@ -46,8 +46,7 @@ Sim startLoop(const Sandbox& sb, const LoopProcess& process, Plan plan, double r
     WorkflowSpec spec;
     spec.task = "t";
     spec.sandboxDir = sb.dir.string();
-    spec.loopCore = true;
-    spec.loop = process;
+    spec.process = process;
     spec.maxLocalAttempts = 2;
     spec.rootBudget.tokens = rootTokens;
     s.submit(spec);
@@ -57,7 +56,7 @@ Sim startLoop(const Sandbox& sb, const LoopProcess& process, Plan plan, double r
 
 LoopProcess iterative()
 {
-    auto p = findLoopProcess("iterative", {});
+    auto p = findProcess("iterative", {});
     CHECK(p.has_value());
     return p ? *p : LoopProcess{};
 }
@@ -528,7 +527,6 @@ int main()
         SCENARIO("loop-contract-requests-merged");
         Sandbox sb;
         Plan plan = simPlan({{"p", "P", "goal p", {}, {}, 2}, {"p.a", "A", "goal a", {"src/calc.js"}, {}, 2}, {"p.b", "B", "goal b", {"src/ui.js"}, {}, 2}});
-        plan.schema = 4;
         Sim s = startLoop(sb, process, plan);
         const auto finishAll = [&](const std::vector<std::string>& ids) { for (const auto& id : ids) s.finishJob(id, JobState::succeeded); };
         Scope scope;
@@ -596,7 +594,6 @@ int main()
         SCENARIO("loop-branch-hand-up");
         Sandbox sb;
         Plan plan = simPlan({{"p", "P", "goal p", {}, {}, 2}, {"p.a", "A", "goal a", {"src/calc.js"}, {}, 1}, {"p.b", "B", "goal b", {"src/ui.js"}, {"p.a"}, 1}});
-        plan.schema = 4;
         Sim s = startLoop(sb, process, plan);
         auto ids = s.run(s.step());   // the branch's round and the first child start together
         CHECK(ids.size() == 2 && s.job(ids[0])->spec.role == "gate" && s.job(ids[0])->spec.item == "p" && s.job(ids[1])->spec.item == "p.a");

@@ -16,8 +16,9 @@
 
 namespace sub0squad {
 
-/// Who wrote what is judged. A coordinator writes nothing and is judged as a developer.
-enum class Role { developer, tester, coordinator };
+/// What the node writes, as `Work` says it (node.hpp): a `code` node is judged on every test passing, a `tests` node on the intent of its tests, a `compose` node
+/// writes nothing and is judged as `code` over its children's work.
+enum class Role { code, tests, compose };
 
 /// What a test says it is for (docs/architecture/loop-core.md section 5.7), written in a comment on one of the three lines above its declaration:
 /// `// intent: guard: the stub already returns an empty list   covers: a2`. `unstated` is no `intent:` at all.
@@ -33,7 +34,7 @@ struct TestIntent
 };
 
 /// The intents the test files declare, by test name (a runner's `Class.method` is looked up as `method`). A test with no `intent:` and no `covers:` comment, and a
-/// test whose declaration is not found, has no entry. The one reader of these comments: the judge and `passOnStubExplained` both use it.
+/// test whose declaration is not found, has no entry. The one reader of these comments.
 [[nodiscard]] std::map<std::string, TestIntent> intentsOf(const std::vector<std::string>& sources, const std::vector<std::string>& names);
 
 /// What the judge reads. Built by the gate from files; built by a replay from recorded runs.
@@ -48,7 +49,7 @@ struct GateObservation
 
     std::string item;                             ///< named in the pass line
     int attempt = 1;
-    Role role = Role::developer;
+    Role role = Role::code;
     int minTests = 0;                             ///< 0: the item gives none (JudgeRules::defaultMinTests)
     std::vector<Diagnostic> scope;                ///< allowlist and missing-file findings (scopeViolation, formatError)
     std::vector<Diagnostic> precheck;             ///< compile findings from the runner's precheck

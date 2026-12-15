@@ -49,18 +49,18 @@ int main()
         CHECK(eval("stage.plan.done", s) && !eval("stage.plan.active", s));
         CHECK(!eval("stage.build.done", s) && eval("stage.build.active", s) && eval("stage.build.failed", s));
     }
-    // Items: all, any, count; `all` over NO items is false (a stage whose items do not exist yet is not done).
+    // Nodes: all, any, count; `all` over NO nodes is false (a stage whose items do not exist yet is not done).
     {
         Snapshot s;
-        CHECK(!eval("items.all(accepted)", s) && !eval("items.any(accepted)", s) && eval("items.count() == 0", s) && eval("items.count(accepted) == 0", s));
+        CHECK(!eval("nodes.all(accepted)", s) && !eval("nodes.any(accepted)", s) && eval("nodes.count() == 0", s) && eval("nodes.count(accepted) == 0", s));
         s.accepted = 2; s.pending = 1;
-        CHECK(!eval("items.all(accepted)", s) && eval("items.any(accepted)", s) && eval("items.any(pending)", s) && !eval("items.any(failed)", s) && !eval("items.any(running)", s));
-        CHECK(eval("items.count() == 3", s) && eval("items.count(accepted) >= 2", s) && eval("items.count(accepted) > 1", s) && !eval("items.count(accepted) > 2", s));
-        CHECK(eval("items.count(pending) < 2", s) && eval("items.count(pending) <= 1", s) && eval("items.count(failed) != 1", s));
+        CHECK(!eval("nodes.all(accepted)", s) && eval("nodes.any(accepted)", s) && eval("nodes.any(pending)", s) && !eval("nodes.any(failed)", s) && !eval("nodes.any(running)", s));
+        CHECK(eval("nodes.count() == 3", s) && eval("nodes.count(accepted) >= 2", s) && eval("nodes.count(accepted) > 1", s) && !eval("nodes.count(accepted) > 2", s));
+        CHECK(eval("nodes.count(pending) < 2", s) && eval("nodes.count(pending) <= 1", s) && eval("nodes.count(failed) != 1", s));
         s.pending = 0;
-        CHECK(eval("items.all(accepted)", s));
+        CHECK(eval("nodes.all(accepted)", s));
         s.running = 1; s.failed = 1;
-        CHECK(!eval("items.all(accepted)", s) && eval("items.any(running)", s) && eval("items.any(failed)", s));
+        CHECK(!eval("nodes.all(accepted)", s) && eval("nodes.any(running)", s) && eval("nodes.any(failed)", s));
     }
     // Jobs of a step: the latest one's outcome and how many there were; a step with no job is all false.
     {
@@ -102,13 +102,13 @@ int main()
         CHECK(contains(errorOf("requests.open"), "'requests' has only '.openBlocking'"));
         CHECK(contains(errorOf("stage.integrate.done"), "'integrate' is not an earlier stage") && contains(errorOf("stage.integrate.done"), "plan, build"));   // no cycles: only what came before
         CHECK(contains(errorOf("stage.plan.finished"), "a stage has '.done', '.active' and '.failed'"));
-        CHECK(contains(errorOf("items.all(done)"), "'done' is not an item state"));
-        CHECK(contains(errorOf("items.all()"), "expected a name inside '()'"));
-        CHECK(contains(errorOf("items.most(accepted)"), "'items' has '.all(STATE)'"));
+        CHECK(contains(errorOf("nodes.all(done)"), "'done' is not a node state"));
+        CHECK(contains(errorOf("nodes.all()"), "expected a name inside '()'"));
+        CHECK(contains(errorOf("nodes.most(accepted)"), "'nodes' has '.all(STATE)'"));
         CHECK(contains(errorOf("job(reviewer).succeeded"), "'reviewer' is not the step of a job stage") && contains(errorOf("job(reviewer).succeeded"), "planner, integrator"));
         CHECK(contains(errorOf("job(planner).exitCode"), "a job has '.succeeded'"));
-        CHECK(contains(errorOf("items.count(accepted)"), "a predicate is a condition, not a number"));
-        CHECK(contains(errorOf("items.count(accepted) && plan.present"), "'&&' joins two conditions"));
+        CHECK(contains(errorOf("nodes.count(accepted)"), "a predicate is a condition, not a number"));
+        CHECK(contains(errorOf("nodes.count(accepted) && plan.present"), "'&&' joins two conditions"));
         CHECK(contains(errorOf("plan.present || 3"), "'||' joins two conditions"));
         CHECK(contains(errorOf("!3"), "'!' negates a condition"));
         CHECK(contains(errorOf("plan.present < 3"), "compares two numbers or two conditions"));
@@ -132,11 +132,11 @@ int main()
         CHECK_EQ(why("stage.build.done && !requests.openBlocking", s), std::string("!requests.openBlocking"));
         s.openBlocking = false;
         CHECK_EQ(why("stage.build.done && !requests.openBlocking", s), std::string(""));
-        CHECK_EQ(why("items.all(accepted) || job(integrator).succeeded", s), std::string("items.all(accepted)"));
-        CHECK_EQ(why("plan.present && items.count(accepted) >= 2", s), std::string("plan.present"));
+        CHECK_EQ(why("nodes.all(accepted) || job(integrator).succeeded", s), std::string("nodes.all(accepted)"));
+        CHECK_EQ(why("plan.present && nodes.count(accepted) >= 2", s), std::string("plan.present"));
         s.planPresent = true;
-        CHECK_EQ(why("plan.present && items.count(accepted) >= 2", s), std::string("items.count(accepted) >= 2"));
-        CHECK_EQ(why("!(items.count() == 0)", s), std::string("!(items.count() == 0)"));
+        CHECK_EQ(why("plan.present && nodes.count(accepted) >= 2", s), std::string("nodes.count(accepted) >= 2"));
+        CHECK_EQ(why("!(nodes.count() == 0)", s), std::string("!(nodes.count() == 0)"));
     }
     // The facts of a NODE (loop-core.md section 5.2): each atom true and false, the numbers compared, the budgets by kind, the children by state.
     {
@@ -164,9 +164,9 @@ int main()
         CHECK(nodeEval("children.all(accepted) && !children.any(pending) && !children.any(stale)", s));
         s.node.children.stale = 3;
         CHECK(nodeEval("children.all(stale) && children.all(accepted)", s));
-        // The two vocabularies meet: items.* is the plan's, children.* the node's, and a stage and a node fact mix in one predicate.
+        // The two vocabularies meet: nodes.* is the plan's, children.* the node's, and a stage and a node fact mix in one predicate.
         s.accepted = 2; s.stages["plan"] = {true, false, false};
-        CHECK(nodeEval("stage.plan.done && items.count(accepted) == 2 && children.count() == 3 && node.pass == 3", s));
+        CHECK(nodeEval("stage.plan.done && nodes.count(accepted) == 2 && children.count() == 3 && node.pass == 3", s));
         // firstFalse names the node atom that keeps a predicate from holding.
         auto p = Predicate::parse("node.root && budget.left(tokens) > 50 && children.all(failed)", kNodeVocabulary);
         CHECK(p.has_value());

@@ -75,13 +75,13 @@ bool guardResumeSection(const DecisionContext& c, Decision& d)
 
 bool guardTestsDisputed(const DecisionContext& c, Decision& d)
 {
-    if (!c.concernDisputesTests || !c.hasTesterDep || c.reviseTried) return false;
+    if (!c.concernDisputesTests || !c.hasTestDep || c.reviseTried) return false;
     return take(d, Action::reviseTests, "local", "a worker of this item reported that the tests are wrong and named a test file: the tests are suspect before another attempt is spent; send them back to the tester");
 }
 
 bool guardTestsRepeat(const DecisionContext& c, Decision& d)
 {
-    if (!c.repeatedFailure || !c.hasTesterDep || c.reviseTried) return false;
+    if (!c.repeatedFailure || !c.hasTestDep || c.reviseTried) return false;
     return take(d, Action::reviseTests, "local", "the same tests failed with the same messages twice: repairing does not change the outcome, so the tests are suspect; send them back to the tester");
 }
 
@@ -94,13 +94,13 @@ bool guardInterfaceGap(const DecisionContext& c, Decision& d)
 
 bool guardSectionsIfOversize(const DecisionContext& c, Decision& d)
 {
-    if (!(c.oversize && c.developerItem() && c.divideBySections && !c.sectionsTried && !c.forked)) return false;
+    if (!(c.oversize && c.codeNode() && c.divideBySections && !c.sectionsTried && !c.forked)) return false;
     return take(d, Action::sections, "local", "plan phase: the item is estimated too big for one reply; this platform divides by sections of a file, so the next attempt writes it as forked sections (a skeleton, then one function per session)");
 }
 
 bool guardDivideIfOversize(const DecisionContext& c, Decision& d)
 {
-    if (!(c.oversize && c.developerItem() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
+    if (!(c.oversize && c.codeNode() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
     return take(d, Action::decompose, "local", "plan phase: the item is estimated too big for one attempt, so it is divided before any code is written");
 }
 
@@ -118,7 +118,7 @@ bool guardNearPassRetry(const DecisionContext& c, Decision& d)
 
 bool guardSections(const DecisionContext& c, Decision& d)
 {
-    if (!c.developerItem() || !c.divideBySections || c.sectionsTried) return false;
+    if (!c.codeNode() || !c.divideBySections || c.sectionsTried) return false;
     if (c.forked) {
         d.reasons.push_back("the failed attempt already ran as forked sections: the `sections` rung would repeat it, so it is skipped");
         return false;
@@ -128,13 +128,13 @@ bool guardSections(const DecisionContext& c, Decision& d)
 
 bool guardDivide(const DecisionContext& c, Decision& d)
 {
-    if (!(c.developerItem() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
+    if (!(c.codeNode() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
     return take(d, Action::decompose, "local", "first rung: let the model decide how to divide the item into smaller work packages");
 }
 
 bool guardReviseTests(const DecisionContext& c, Decision& d)
 {
-    if (c.reviseTried || !c.hasTesterDep) return false;
+    if (c.reviseTried || !c.hasTestDep) return false;
     if (c.testsNeverFailed) {
         d.reasons.push_back("no test of this item has failed yet (every failure came before the tests ran): nothing speaks against the tests, so they are not sent back");
         return false;
@@ -154,35 +154,38 @@ bool guardEscalate(const DecisionContext& c, Decision& d)
     return take(d, Action::escalate, "frontier-stub", "every local rung was tried: escalate once to the frontier tier (stub: nothing leaves the machine)");
 }
 
+/// The rungs of the ladder a decision names when a process lacks them (`lacksOf`): each is the group of moves that belong to one capability.
+enum class Rung { always, decompose, sections, reviseTests, rearchitect, escalate, thinkFirst, nearPass };
+
 /// One row of the table that IS the ladder: the move, its name in a process file, its guard, whether it belongs to the SPENT part of the ladder (after the
-/// local attempts: the reason "local attempts exhausted" comes before the first of these), and the switch that removes it.
+/// local attempts: the reason "local attempts exhausted" comes before the first of these), and the rung it belongs to.
 struct Row
 {
     Move move;
     std::string_view name;
     Guard guard;
     bool spent;
-    bool MoveAllows::*allow;   ///< nullptr: never removed
+    Rung rung;
 };
 
 constexpr std::array<Row, 17> kRows{{
-    {Move::pauseHarness, "pause-harness", guardPauseHarness, false, nullptr},
-    {Move::failoverProvider, "failover-provider", guardFailoverProvider, false, nullptr},
-    {Move::budgetSpent, "budget-spent", guardBudgetSpent, false, nullptr},
-    {Move::thinkIfStuck, "think-if-stuck", guardThinkIfStuck, false, &MoveAllows::thinkFirst},
-    {Move::resumeSection, "resume-section", guardResumeSection, false, &MoveAllows::thinkFirst},
-    {Move::testsDisputed, "tests-disputed", guardTestsDisputed, false, &MoveAllows::reviseTests},
-    {Move::testsRepeat, "tests-repeat", guardTestsRepeat, false, &MoveAllows::reviseTests},
-    {Move::interfaceGap, "interface-gap", guardInterfaceGap, false, &MoveAllows::rearchitect},
-    {Move::sectionsIfOversize, "sections-if-oversize", guardSectionsIfOversize, false, &MoveAllows::sections},
-    {Move::divideIfOversize, "divide-if-oversize", guardDivideIfOversize, false, &MoveAllows::decompose},
-    {Move::retry, "retry", guardRetry, false, nullptr},
-    {Move::nearPassRetry, "near-pass-retry", guardNearPassRetry, false, &MoveAllows::nearPassRepair},
-    {Move::sections, "sections", guardSections, true, &MoveAllows::sections},
-    {Move::divide, "divide", guardDivide, true, &MoveAllows::decompose},
-    {Move::reviseTests, "revise-tests", guardReviseTests, true, &MoveAllows::reviseTests},
-    {Move::rearchitect, "rearchitect", guardRearchitect, true, &MoveAllows::rearchitect},
-    {Move::escalate, "escalate", guardEscalate, true, &MoveAllows::escalate},
+    {Move::pauseHarness, "pause-harness", guardPauseHarness, false, Rung::always},
+    {Move::failoverProvider, "failover-provider", guardFailoverProvider, false, Rung::always},
+    {Move::budgetSpent, "budget-spent", guardBudgetSpent, false, Rung::always},
+    {Move::thinkIfStuck, "think-if-stuck", guardThinkIfStuck, false, Rung::thinkFirst},
+    {Move::resumeSection, "resume-section", guardResumeSection, false, Rung::thinkFirst},
+    {Move::testsDisputed, "tests-disputed", guardTestsDisputed, false, Rung::reviseTests},
+    {Move::testsRepeat, "tests-repeat", guardTestsRepeat, false, Rung::reviseTests},
+    {Move::interfaceGap, "interface-gap", guardInterfaceGap, false, Rung::rearchitect},
+    {Move::sectionsIfOversize, "sections-if-oversize", guardSectionsIfOversize, false, Rung::sections},
+    {Move::divideIfOversize, "divide-if-oversize", guardDivideIfOversize, false, Rung::decompose},
+    {Move::retry, "retry", guardRetry, false, Rung::always},
+    {Move::nearPassRetry, "near-pass-retry", guardNearPassRetry, false, Rung::nearPass},
+    {Move::sections, "sections", guardSections, true, Rung::sections},
+    {Move::divide, "divide", guardDivide, true, Rung::decompose},
+    {Move::reviseTests, "revise-tests", guardReviseTests, true, Rung::reviseTests},
+    {Move::rearchitect, "rearchitect", guardRearchitect, true, Rung::rearchitect},
+    {Move::escalate, "escalate", guardEscalate, true, Rung::escalate},
 }};
 
 static_assert([] {
@@ -219,13 +222,6 @@ std::string moveNames()
     return names;
 }
 
-std::vector<Move> movesOf(const MoveAllows& allows)
-{
-    std::vector<Move> v;
-    for (const Row& r : kRows) if (r.allow == nullptr || allows.*r.allow) v.push_back(r.move);
-    return v;
-}
-
 Decision chooseMove(const DecisionContext& c, std::span<const Move> order)
 {
     Decision d;
@@ -251,13 +247,13 @@ Decision chooseMove(const DecisionContext& c, std::span<const Move> order)
 
 std::vector<std::string> lacksOf(std::span<const Move> order)
 {
-    struct Rung { const char* name; bool MoveAllows::*allow; };
-    static constexpr Rung rungs[] = {{"decompose", &MoveAllows::decompose}, {"sections", &MoveAllows::sections}, {"reviseTests", &MoveAllows::reviseTests},
-                                     {"rearchitect", &MoveAllows::rearchitect}, {"escalate", &MoveAllows::escalate}, {"thinkFirst", &MoveAllows::thinkFirst}};
+    struct Named { const char* name; Rung rung; };
+    static constexpr Named rungs[] = {{"decompose", Rung::decompose}, {"sections", Rung::sections}, {"reviseTests", Rung::reviseTests},
+                                      {"rearchitect", Rung::rearchitect}, {"escalate", Rung::escalate}, {"thinkFirst", Rung::thinkFirst}};
     std::vector<std::string> lacks;
-    for (const Rung& rung : rungs) {
+    for (const Named& rung : rungs) {
         const bool present = std::any_of(kRows.begin(), kRows.end(), [&](const Row& r) {
-            return r.allow == rung.allow && std::find(order.begin(), order.end(), r.move) != order.end();
+            return r.rung == rung.rung && std::find(order.begin(), order.end(), r.move) != order.end();
         });
         if (!present) lacks.emplace_back(rung.name);
     }

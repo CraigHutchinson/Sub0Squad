@@ -88,7 +88,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             ss << in.rdbuf();
             std::string reason;
             auto fragment = Plan::fromJson(ss.str());
+            const int maxDepth = wf->spec.process.delegate ? wf->spec.process.delegate->maxDepth : 0;   // the process's own cap (`delegate.maxDepth`), the one the ladder divides under
             if (!fragment) reason = "fragment invalid: " + fragment.error();
+            else if (static_cast<int>(std::count(a.item.begin(), a.item.end(), '.')) >= maxDepth) reason = "item '" + a.item + "' is already at the maximum division depth (" + std::to_string(maxDepth) + ")";
             else if (auto merged = Plan::amended(*wf->plan, a.item, *fragment)) {
                 if (const auto ok = validateAgainstSnapshot(*merged, sandbox); !ok) {
                     record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, ok.error()));
@@ -200,9 +202,8 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             else if (auto revised = revisedItem(*before, change->changes)) {
                 Plan next = *wf->plan;
                 for (auto& item : next.items) if (item.id == a.item) item = *revised;
-                next.schema = 4;   // a revision is plan-4 content: a plan-3 has no revision number, and keeps its bytes until one is made
                 if (const auto bad = next.validate(); !bad) reason = bad.error();
-                else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.loopCore ? wf->spec.loop.mayNarrow : std::vector<std::string>{}); !narrower.empty()) reason = narrower;
+                else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.process.mayNarrow); !narrower.empty()) reason = narrower;
                 else if (const auto ok = validateAgainstSnapshot(next, sandbox); !ok) reason = ok.error();
                 else {
                     std::string by = "architect";
@@ -243,8 +244,8 @@ void Daemon::Impl::advanceWorkflows()
             if (!wf || wf->state != WorkflowState::running) continue;
             const auto scope = mockScopes.find(id);
             settings.offMachine = scope == mockScopes.end() ? opts.offMachine : scope->second;
-            settings.ledger = wf->spec.loopCore ? std::span<const LedgerRecord>{ledgerCache(*wf)} : std::span<const LedgerRecord>{};   // the budgets' spend (loop-core.md B7); advance only reads it
-            const auto actions = advance(*wf, store, settings, policy);  // copies what it needs: the store is mutated below
+            settings.ledger = std::span<const LedgerRecord>{ledgerCache(*wf)};   // the budgets' spend (loop-core.md B7); advance only reads it
+            const auto actions = advance(*wf, store, settings);  // copies what it needs: the store is mutated below
             settings.ledger = {};
             for (const auto& a : actions) { executeWorkflowAction(id, a); acted = true; }
         }

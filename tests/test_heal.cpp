@@ -20,7 +20,7 @@ int main(int, char** argv)
     {   // ---- heal: the prevention is off, the defect happens, and the harness repairs it ----
         Squad sq(exe, "heal");
         sq.startDaemon(4, {"--frontier", "off"});
-        CHECK_EQ(sq.cli({"process", "add", "no-prevention", "--set", "build.leaf.contractSections=false", "--describe", "the standard process without contract-first sections: reproduces run-v10"}).exitCode, 0);
+        CHECK_EQ(sq.cli({"process", "add", "no-prevention", "--set", "author.contractSections=false", "--describe", "the standard process without contract-first sections: reproduces run-v10"}).exitCode, 0);
         Calculator calc;
         fs::path dir;
         const std::string status = runWorkflow(sq, calc, "no-prevention", dir);

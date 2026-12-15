@@ -32,6 +32,9 @@ namespace fs = std::filesystem;
 
 namespace {
 
+/// The word a stance prompt calls a node by (the baselines are named by it).
+std::string who(Work work) { return work == Work::tests ? "tester" : work == Work::compose ? "integrator" : "developer"; }
+
 const fs::path kDir = fs::path{SUB0SQUAD_TEST_DATA} / "prompts" / "census";
 std::set<std::string> gProduced;
 
@@ -119,10 +122,10 @@ int main()
         census("stance.concern-syntax", stance, concernSyntax(stance));
         for (const Work work : works)
             for (const auto& shape : shapes)
-                census("stance.text", std::string{stance} + "-" + std::string{workWord(work)} + "-" + shape.name, stanceText(stance, work, shape.shape));
+                census("stance.text", std::string{stance} + "-" + who(work) + "-" + shape.name, stanceText(stance, work, shape.shape));
         for (const Work work : {Work::code, Work::tests}) {
             for (const std::string& brief : briefs) {
-                const std::string tag = std::string{stance} + "-" + std::string{workWord(work)} + (brief.empty() ? "-nobrief" : "-brief");
+                const std::string tag = std::string{stance} + "-" + who(work) + (brief.empty() ? "-nobrief" : "-brief");
                 census("agent.system-block", tag, agent::systemBlock(work, brief, stance));
                 census("canvas.system-block", tag, agent::canvasSystemBlock(work, brief, stance));
             }

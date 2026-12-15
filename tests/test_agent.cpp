@@ -231,7 +231,7 @@ int main()
             const auto rq = engine.requests();
             prompt = rq.empty() ? std::string{} : rq[0].all();
             result = slurp(runDir / "result.json");
-            card = slurp(d / "items" / "test-games" / "card-override.json");
+            card = slurp(d / "items" / "test-games" / "attempt-2" / "contract.json");   // the card change is a contract revision
             return rc;
         };
         std::string prompt, result, card;

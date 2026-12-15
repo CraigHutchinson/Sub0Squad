@@ -54,7 +54,7 @@ int main(int argc, char** argv)
         if (c[1] == "up") { sawUp = true; CHECK(r.out.find("daemon: started") != std::string::npos && r.out.find("portal: http://127.0.0.1:") != std::string::npos); }
         if (c[1] == "do") { sawDo = true; ++doCount; CHECK(r.out.find("workflow w-00000" + std::to_string(doCount)) != std::string::npos && r.out.find("awaiting a plan") == std::string::npos); }   // the blueprint loaded itself
         if (c[1] == "process" && c.size() > 2 && c[2] == "add") sawProcessAdd = true;
-        if (c[1] == "process" && c.size() > 2 && c[2] == "show") CHECK(r.out.find("\"name\":\"my-flow\"") != std::string::npos && r.out.find("\"maxRoundTrips\":5") != std::string::npos && r.out.find("\"name\":\"review\"") != std::string::npos);
+        if (c[1] == "process" && c.size() > 2 && c[2] == "show") CHECK(r.out.find("\"name\":\"my-flow\"") != std::string::npos && r.out.find("\"branch\":6") != std::string::npos && r.out.find("\"name\":\"review\"") != std::string::npos);
         if (c[1] == "process" && c.size() > 2 && c[2] == "list") CHECK(r.out.find("standard") != std::string::npos && r.out.find("sections") != std::string::npos && r.out.find("reviewed") != std::string::npos);
         if (c[1] == "down") { sawDown = true; CHECK(r.out.find("daemon: stopped") != std::string::npos && r.out.find("portal: stopped") != std::string::npos); }
         if (c[1] == "project" && c.size() > 2 && c[2] == "status") CHECK(r.out.find("succeeded") != std::string::npos);
@@ -65,13 +65,13 @@ int main(int argc, char** argv)
     const fs::path wf = home / "state" / "workflows" / "w-000001";
     CHECK(fs::exists(wf / "report.md"));
     CHECK(fs::exists(wf / "project" / "build" / "app") || fs::exists(wf / "project" / "build" / "app.exe"));
-    // A process runs in its loop form under the loop core, whose files are version 2 of each (loop-core.md 8).
-    const std::string processVersion = kLoopCore ? "2" : "1";
+    // The built-in processes are `process-2` files at version 2; one the README adds is the user's own, at version 1.
+    const std::string processVersion = "2";
     // The second workflow ran the process the README made, kept in its spec (the daemon is down: the journal is read offline).
     CHECK(fs::exists(home / "state" / "workflows" / "w-000002" / "report.md"));
     CHECK(fs::exists(home / "state" / "processes" / "my-flow.json"));
     const Result second = run({exe, "project", "status", "w-000002", "--json"});
-    CHECK(second.out.find("\"process\":\"my-flow@" + processVersion + "\"") != std::string::npos && second.out.find("\"state\":\"succeeded\"") != std::string::npos);
+    CHECK(second.out.find("\"process\":\"my-flow@1\"") != std::string::npos && second.out.find("\"state\":\"succeeded\"") != std::string::npos);
     // ... and that process has a stage the standard one lacks: it ran (a real `qa` job through the daemon) and is done, after the three standard stages.
     CHECK(second.out.find("{\"name\":\"review\",\"kind\":\"job\",\"state\":\"done\",\"waitingOn\":\"\"}") != std::string::npos);
     CHECK(second.out.find("all items accepted; integration passed; review passed") != std::string::npos);

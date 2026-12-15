@@ -547,7 +547,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             withoutBlocks = json;
         } else if (!haveDocument || problems.empty()) {   // a first reply, or a whole new plan: the old document is replaced
             if (reply->finishReason == "length") problems.push_back("the reply was cut off at the token limit: reply with the complete JSON object again, keeping every item, rule and example, with nothing said twice and no commentary");
-            else if (json.empty()) problems.push_back("the reply holds no JSON object: reply with ONE plan-3 JSON object and nothing else");
+            else if (json.empty()) problems.push_back("the reply holds no JSON object: reply with ONE plan-4 JSON object and nothing else");
         }
         if (problems.empty()) {
             auto plan = Plan::fromJson(json);
@@ -558,7 +558,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         std::fprintf(stderr, "llm-planner: turn %d: the JSON was mended (quotes escaped, brackets closed)\n", turn);
                     }
             if (!plan) problems.push_back("the plan is refused: " + plan.error() + (plan.error().find("not valid JSON") != std::string::npos
-                    ? ". Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, persona, goal, files, deps, complexity, card, gate) goes inside the 'items' list" : ""));
+                    ? ". Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list" : ""));
             else {
                 if (plan->task.empty()) plan->task = request;
                 if (edited) plan->scaffold.clear();   // the document's files are the scaffold

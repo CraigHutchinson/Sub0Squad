@@ -37,7 +37,6 @@ static WorkItem item(const std::string& id, Strings files, Strings deps = {}, in
 static Plan tree()
 {
     Plan p;
-    p.schema = 4;
     p.task = "t";
     p.kit = "web/app@1";
     p.acceptance = {"the page opens", "five apps"};
@@ -50,7 +49,7 @@ static Plan tree()
 
 static LoopProcess process()
 {
-    auto p = findLoopProcess("iterative", {});
+    auto p = findProcess("iterative", {});
     if (!p) { std::fprintf(stderr, "no iterative process: %s\n", p.error().c_str()); std::exit(2); }
     return *p;
 }
@@ -81,10 +80,6 @@ static void helpers()
     CHECK(workOf(*p.find("mixed")) == Work::mixed);
     CHECK(workOf(*p.find("wm")) == Work::compose);
     CHECK_EQ(std::string(toString(Work::mixed)), std::string("mixed"));
-    CHECK_EQ(workWord(Work::code), std::string("developer"));
-    CHECK_EQ(workWord(Work::tests), std::string("tester"));
-    CHECK_EQ(workWord(Work::compose), std::string("integrator"));
-    CHECK_EQ(workWord(Work::mixed), std::string("developer"));
 
     CHECK_EQ(statementIds(*p.find("game")), (Strings{"a1", "a2"}));
     CHECK_EQ(rootClauseIds(p), (Strings{"R1", "R2"}));
@@ -278,7 +273,6 @@ static void budgets()
 
     // unlimited stays unlimited all the way down; passes by kind
     Plan p;
-    p.schema = 4;
     p.kit = "web/app@1";
     p.items = {item("a", {"src/a.js"}, {}, 1), item("b", {}, {"b.x", "b.y"}, 3), item("b.x", {"src/bx.js"}), item("b.y", {"src/by.js"}, {}, 1)};
     const Envelope none = envelopeOf(proc, p, "b.x", flags);

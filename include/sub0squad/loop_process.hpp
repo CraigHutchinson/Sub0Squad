@@ -6,11 +6,10 @@
 /// the termination rules and the acceptance floor. Every parameter is written in a file, an unknown key is refused naming it, and a predicate is checked
 /// when the file is LOADED (it may read the steps before it only, so no cycle is describable, and the facts of the node it belongs to).
 ///
-/// Built-in processes are files under `registry/processes/NAME@2.json`, embedded in the binary (no C++ builder): one copy of each. Until the flip
-/// (design step 9) today's `process-1` processes are converted by `fromProcess1`, and a test holds each built-in file equal to the conversion.
+/// Built-in processes are files under `registry/processes/NAME@2.json`, embedded in the binary (no C++ builder): one copy of each. `process-2` is the only
+/// process format: a user's file in an earlier schema is refused ("<schema> is retired: write process-2").
 
 #include "sub0squad/moves.hpp"
-#include "sub0squad/process.hpp"
 
 #include <expected>
 #include <filesystem>
@@ -20,6 +19,40 @@
 #include <vector>
 
 namespace sub0squad {
+
+/// What a root step runs: one registered tool as a job of the workflow.
+struct JobParams
+{
+    std::string step;                      ///< the job's role in the journal, the ledger and the portal (`planner`, `integrator`, ...); unique in the process
+    std::string label;                     ///< how the step is named in the workflow's closing note ("integration failed: ...")
+    /// A registered stage tool (`stageTools()`): a sub-command of this program, or `kit:integrate` (the integrator of the plan's kit).
+    std::string tool;
+    /// The tool's arguments. `${task}`, `${sandbox}`, `${workflow}`, `${engine}` (the planner's engine profile in command-line form), `${maxTokens}` (the run's `--max-tokens`, 0 when it set none) and `${request}` (the owner's words) are replaced by the workflow's task name, sandbox directory, id, engine and request; nothing else is.
+    std::vector<std::string> args;
+    std::string tier = "stub";             ///< the job's tier label
+    int wallSeconds = 120;
+    int retries = 0;                       ///< a failed job is run again this many times before the workflow fails
+    /// What the daemon accepts from the job when it succeeds: "" nothing; "plan" it loads `<sandbox>/plan.json` as the workflow's plan; "brief" it reads
+    /// `<sandbox>/questions.json` (clarify.hpp), puts the open questions to the owner as one blocking clarification, and records the brief once they
+    /// are answered (or at once when nothing is open).
+    std::string accept;
+    bool operator==(const JobParams&) const = default;
+};
+
+/// One registered stage tool.
+struct StageTool
+{
+    const char* name;          ///< what a root step's `tool` says
+    const char* what;          ///< one line for `process tools`
+    bool needsPlan;            ///< the tool integrates the plan, so the step cannot run before a plan exists
+};
+/// Every tool a root step may run. Closed: a process file cannot name an arbitrary program.
+[[nodiscard]] const std::vector<StageTool>& stageTools();
+/// Whether `name` is a usable process, step or mend name: 1 to 40 characters of a-z, 0-9 and '-', not starting with '-'.
+[[nodiscard]] bool validProcessName(std::string_view name);
+/// "" or what is wrong with a job's parameters (its step, label, tool, arguments' placeholders, tier, accept, limits), prefixed with `where` ("step 'plan': ").
+/// The step names of the jobs a node's pass adds (`review`, `arbitrate`, `revise`, `regate`) are reserved too.
+[[nodiscard]] std::string validateJob(const JobParams& job, const std::string& where);
 
 /// The six stages of a node's pass. A root step is one of `frame`, `shape` or `integrate`; the others are the engine's.
 enum class LoopStage { frame, shape, critique, decide, delegate, integrate };
@@ -38,7 +71,7 @@ struct RootStep
 /// The root's delegation: its plan's top-level items, each a node.
 struct DelegateParams
 {
-    std::string name = "build", when = "always", done = "items.all(accepted)";
+    std::string name = "build", when = "always", done = "nodes.all(accepted)";
     int maxDepth = 2;                           ///< the deepest division (1 to 8)
     bool operator==(const DelegateParams&) const = default;
 };
@@ -92,7 +125,7 @@ struct StopParams
 /// The acceptance floor's settings.
 struct AcceptanceParams
 {
-    std::string statements = "off", reviewer = "none", testRule = "kit";   ///< off | required; none | not-author; kit | intent
+    std::string statements = "off", reviewer = "none";   ///< off | required; none | not-author
     bool operator==(const AcceptanceParams&) const = default;
 };
 
@@ -118,7 +151,7 @@ struct LoopProcess
     StopParams stop;
     AcceptanceParams acceptance;
     WallParams wall;
-    std::string lostJob = "attempt";            ///< attempt | rerun: a lost job counts as a failed attempt, or runs again at the same pass
+    std::string lostJob = "rerun";              ///< rerun | attempt: a lost job runs again at the same pass, or counts as a failed attempt
     std::vector<std::string> mayNarrow = {"budget", "critique", "delegate", "kit"};   ///< what a node's `narrow` may set: a subset of these
 
     bool operator==(const LoopProcess&) const = default;
@@ -142,15 +175,13 @@ struct LoopProcess
     [[nodiscard]] std::vector<std::string> parameterPaths() const;
 };
 
-/// Today's process in loop form (design steps 1 to 8 only; deleted in step 9): the stage rules of section 8 of the design. Refuses a process-1 that has
-/// no loop form, naming the stage.
-[[nodiscard]] std::expected<LoopProcess, std::string> fromProcess1(const Process& old);
-
 /// Every built-in process, in registry order, parsed once from the embedded `registry/processes/*@2.json`.
-[[nodiscard]] const std::vector<LoopProcess>& builtinLoopProcesses();
+[[nodiscard]] const std::vector<LoopProcess>& builtinProcesses();
+/// The built-in process called `name` (`standard`, `sections`, `reviewed`, `planned`, `clarified`, `designed`, `iterative`); an unknown name is a defect of the caller, not an input.
+[[nodiscard]] const LoopProcess& builtinProcess(std::string_view name);
 /// The process called `name`: a built-in, else `<userDir>/<name>.json`. `userDir` may be empty or missing (only built-ins are then found).
-[[nodiscard]] std::expected<LoopProcess, std::string> findLoopProcess(std::string_view name, const std::filesystem::path& userDir);
-/// Names of every process `findLoopProcess` finds, built-ins first then the user's files, sorted within each.
-[[nodiscard]] std::vector<std::string> loopProcessNames(const std::filesystem::path& userDir);
+[[nodiscard]] std::expected<LoopProcess, std::string> findProcess(std::string_view name, const std::filesystem::path& userDir);
+/// Names of every process `findProcess` finds, built-ins first then the user's files, sorted within each.
+[[nodiscard]] std::vector<std::string> processNames(const std::filesystem::path& userDir);
 
 }  // namespace sub0squad

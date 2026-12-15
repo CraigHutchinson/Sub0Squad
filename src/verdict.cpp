@@ -13,8 +13,6 @@ namespace sub0squad {
 namespace {
 
 constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 1300, kNamed = 12;
-constexpr int kStubFailPercent = 70;   // the "share-70" rule's share
-constexpr std::string_view kIntentRule = "intent";
 
 /// Whether a line is a comment in the syntax of any kit's test files (`//`, `/*`, `*`, `#`).
 [[nodiscard]] bool isCommentLine(const std::string& line)
@@ -60,12 +58,6 @@ constexpr std::string_view kIntentRule = "intent";
         }
     }
     return notes;
-}
-
-/// Whether the comment above the test called `name` says why it passes on the stub.
-[[nodiscard]] bool passOnStubExplained(const std::vector<std::string>& sources, const std::string& name)
-{
-    return std::ranges::any_of(notesAbove(sources, name), [](const std::string& note) { return note.contains("passes on stub:"); });
 }
 
 [[nodiscard]] std::string trimmed(std::string text)
@@ -289,7 +281,7 @@ void refuseLoad(Verdict& v, const GateObservation& seen, const RunReport& run)
     // The findings alone are searched: the "while loading" lines carry file names, which may themselves say "error".
     if (namesMissingSymbol(locatedList(errors))) return refuseGap(v, seen, errors, std::format("a file failed while loading:\n{}", list));
     const bool syntax = errors.front().message.contains("SyntaxError");
-    const FailureClass cls = seen.role == Role::tester ? FailureClass::formatError : syntax ? FailureClass::compileError : FailureClass::testFailure;
+    const FailureClass cls = seen.role == Role::tests ? FailureClass::formatError : syntax ? FailureClass::compileError : FailureClass::testFailure;
     refuse(v, cls, errors, "a file failed while loading, so its tests did not run (this is not a test count)", list,
            "make the file load: fix the first error above.");
 }
@@ -334,7 +326,7 @@ enum class Before { passed, assertion, crashed, absent, neutral };
 /// against: the node that consumes them is judged on them after); a node that wrote tests and code is judged on the baseline run too. Empty when every test does what it says.
 [[nodiscard]] std::vector<Diagnostic> intentMismatches(const GateObservation& seen, std::size_t& judged)
 {
-    const bool tester = seen.role == Role::tester;
+    const bool tester = seen.role == Role::tests;
     const RunReport& run = *seen.run;
     std::vector<const TestResult*> mine;
     for (const auto* t : run.leaves())
@@ -399,14 +391,14 @@ void refuseIntent(Verdict& v, std::vector<Diagnostic> found, std::size_t judged)
            "`intent: guard: <reason>` in a comment above it), and a `preserve` test must pass.");
 }
 
-/// Rows 3 to 13: what a run says about the code. `warning` is what a passing verdict says besides its pass line.
-void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules, std::string& warning)
+/// Rows 3 to 13: what a run says about the code.
+void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
 {
     const RunReport& run = *seen.run;
     std::vector<Diagnostic> failures;
     for (const auto* t : failedLeaves(run)) failures.push_back(testFinding(*t, FailureClass::testFailure));
     // A tester's tests are meant to fail against the stubs: their failures are findings only when something else refuses the suite.
-    if (seen.role != Role::tester) v.findings = failures;
+    if (seen.role != Role::tests) v.findings = failures;
 
     if (!run.buildErrors.empty()) return refuseCompile(v, seen, run.buildErrors, "the build failed");
     if (!run.loadErrors.empty() || (!run.complete && !run.timedOut)) return refuseLoad(v, seen, run);
@@ -430,55 +422,16 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules, 
         found[0].message = headline;
         if (!run.tests.empty()) { found[0].test = run.tests.front().name; found[0].file = run.tests.front().file; found[0].line = run.tests.front().line; }
         if (namesMissingSymbol(failures)) return refuseGap(v, seen, std::move(found), std::format("{}\n{}", headline, body));
-        return refuse(v, seen.role == Role::tester ? FailureClass::formatError : FailureClass::testFailure, std::move(found), headline, body,
+        return refuse(v, seen.role == Role::tests ? FailureClass::formatError : FailureClass::testFailure, std::move(found), headline, body,
                       std::format("write {} separate tests, one `test()` call (or test function) for each behaviour.", required));
     }
 
-    // Row 9 under `intent`: the tests this node wrote, each against its own intent. A node with no test of its own is judged below as a developer.
-    if (rules.testerRule == kIntentRule && (seen.role == Role::tester || !seen.ownTests.empty())) {
+    // Row 9: the tests this node wrote, each against its own intent. A node with no test of its own is judged below as a code node (every test must pass).
+    if (seen.role == Role::tests || !seen.ownTests.empty()) {
         std::size_t judged = 0;
         std::vector<Diagnostic> found = intentMismatches(seen, judged);
         if (!found.empty()) return refuseIntent(v, std::move(found), judged);
-        if (seen.role == Role::tester) return;
-    }
-
-    if (seen.role == Role::tester) {
-        std::vector<std::string> passing, unexplained;
-        std::vector<const TestResult*> vacuous;
-        const bool justified = rules.testerRule == "justified";
-        for (const auto* t : run.leaves()) {
-            if (t->outcome != TestOutcome::passed) continue;
-            passing.push_back(t->name);
-            if (justified && passOnStubExplained(seen.testSources, t->name)) continue;
-            unexplained.push_back(t->name);
-            vacuous.push_back(t);
-        }
-        const bool oneFails = rules.testerRule == "one-fails";
-        if (oneFails && failed > 0) {
-            if (!passing.empty()) warning = std::format("WARNING: these pass against the stub, so they would pass with nothing implemented: {}\n", listed(passing));
-            return;
-        }
-        const bool share = failed * 100 >= total * kStubFailPercent;
-        const bool excused = justified && unexplained.empty() && !passing.empty() && failed * 2 >= total;
-        if (!oneFails && (share || excused)) return;
-        const std::string headline = std::format("only {} of {} tests fail against the stub: they do not exercise the contract", failed, total);
-        std::string body = passing.empty() ? std::string{} : std::format("These pass against the stub, so they would pass with nothing implemented: {}\n", listed(passing));
-        if (justified)
-            body += "A test that rightly passes on the stub may stay: write `passes on stub: <reason>` in a comment on the line above it. At least half the tests must still fail.\n";
-        std::vector<Diagnostic> found(1);
-        found[0].message = headline;
-        if (!vacuous.empty()) { found[0].test = vacuous.front()->name; found[0].file = vacuous.front()->file; found[0].line = vacuous.front()->line; }
-        for (std::size_t i = 1; i < vacuous.size(); ++i) {
-            Diagnostic d;
-            d.test = vacuous[i]->name;
-            d.file = vacuous[i]->file;
-            d.line = vacuous[i]->line;
-            d.message = "passes against the stub";
-            found.push_back(std::move(d));
-        }
-        return refuse(v, FailureClass::testFailure, std::move(found), headline, body,
-                      "make these tests check what the stub cannot give. Where the contract gives no way to observe a fact, do not invent a rule so that a "
-                      "test fails: raise a CONCERN (missing) that says what a test would need.");
+        if (seen.role == Role::tests) return;
     }
 
     if (failed == 0) return;
@@ -582,24 +535,15 @@ std::string withoutAdvice(const std::string& gateText)
 std::string describeRules(const JudgeRules& rules)
 {
     const std::string count = rules.countSubtests ? "subtests count one each" : "only top-level tests count";
-    const bool intent = rules.testerRule == kIntentRule;
-    const std::string stub = intent
-        ? std::string{"each says what it is for in a comment above it: `intent: new` (the default: it must FAIL by an assertion against the stubs, so it checks what the "
-                      "stubs cannot give), `intent: preserve` (it passes against the stubs and keeps passing), `intent: fix` (it fails there by an assertion today) or "
-                      "`intent: guard: <reason>` (it rightly passes against the stubs, and says why); `covers: a1, a2` names the acceptance statements it checks"}
-        : rules.testerRule == "one-fails"
-        ? std::string{"at least one must FAIL against the stubs (a test that passes against a stub checks nothing: it is accepted, and named as a warning)"}
-        : rules.testerRule == "justified"
-        ? std::format("at least {} % must FAIL against the stubs, or at least half when every test that passes against them says why in a "
-                      "`passes on stub: <reason>` comment on the line above it", kStubFailPercent)
-        : std::format("at least {} % must FAIL against the stubs (a test that passes against a stub checks nothing)", kStubFailPercent);
+    const std::string stub = "each says what it is for in a comment above it: `intent: new` (the default: it must FAIL by an assertion against the stubs, so it checks what the "
+                             "stubs cannot give), `intent: preserve` (it passes against the stubs and keeps passing), `intent: fix` (it fails there by an assertion today) or "
+                             "`intent: guard: <reason>` (it rightly passes against the stubs, and says why); `covers: a1, a2` names the acceptance statements it checks";
     return std::format("- Tester gate: the tests must load, number at least the item's minimum ({}), and {}. A file that fails while loading is a load error, "
                        "never a test.\n"
                        "- Developer gate: every test of the item's test files must pass. A failure with at least {} tests and at most {} % failing is a near "
                        "pass and is repaired rather than divided; the same tests failing again, with at least {} tests and at most {} % failing, sends the tests "
-                       "back to the tester.{}\n",
-                       count, stub, rules.nearPassMinTests, rules.nearPassMaxFailPercent, rules.sameFailuresMinTests, rules.sameFailuresMaxFailPercent,
-                       intent ? " A node that writes tests as well as code has its own tests run before its change too, and judged by their intent there." : "");
+                       "back to the tester. A node that writes tests as well as code has its own tests run before its change too, and judged by their intent there.\n",
+                       count, stub, rules.nearPassMinTests, rules.nearPassMaxFailPercent, rules.sameFailuresMinTests, rules.sameFailuresMaxFailPercent);
 }
 
 namespace {
@@ -608,7 +552,7 @@ namespace {
 /// test is a guard, not evidence: the node that consumes its tests is judged on them.
 void addEvidence(Verdict& v, const GateObservation& seen)
 {
-    if (seen.statementIds.empty() || !seen.run || seen.role == Role::tester || !seen.precheck.empty()) return;
+    if (seen.statementIds.empty() || !seen.run || seen.role == Role::tests || !seen.precheck.empty()) return;
     for (const auto* t : seen.run->leaves())
         if (t->outcome == TestOutcome::passed) v.passing.push_back(t->name);
     std::ranges::sort(v.passing);
@@ -651,7 +595,7 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
         refuseInfra(v, std::move(d));
         return v;
     };
-    if (std::ranges::find(kTesterRules, rules.testerRule) == kTesterRules.end()) return fault(std::format("unknown tester rule '{}'", rules.testerRule));
+    if (rules.testRule != kTestRule) return fault(std::format("unknown test rule '{}' (intent is the only rule)", rules.testRule));
 
     if (!seen.scope.empty()) {   // row 1
         std::string body;
@@ -686,15 +630,14 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
                 return v;
             }
 
-    std::string warning;
     if (!seen.precheck.empty()) refuseCompile(v, seen, seen.precheck, "does not compile");
-    else if (seen.run) judgeRun(v, seen, rules, warning);
+    else if (seen.run) judgeRun(v, seen, rules);
     else return fault("the gate observed no test run");
 
     if (v.forWorker.empty()) {   // nothing refused it
         v.outcome = Outcome::pass;
         v.findings.clear();
-        v.forWorker = std::format("GATE PASS: {} attempt {} ({} tests, {} failing against stubs where expected)\n{}", seen.item, seen.attempt, v.tests, v.failed, warning);
+        v.forWorker = std::format("GATE PASS: {} attempt {} ({} tests, {} failing against stubs where expected)\n", seen.item, seen.attempt, v.tests, v.failed);
         return v;
     }
 

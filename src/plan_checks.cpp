@@ -185,7 +185,8 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
     if (testerIds.empty()) problems.push_back("the plan has no tester item: the work is test-first, so a tester item (one that writes only under tests/, no dependencies) must write the tests the developers are graded by");
 
     for (const auto& it : plan.items) {
-        if (it.card.acceptance.empty()) problems.push_back("item '" + it.id + "' has no acceptance: list the observable checks that say it is done");
+        if (workOf(it) != Work::tests && it.card.acceptance.empty())   // a tests node is accepted by the intent verdict; no test evidences its statements (loop-core.md 5.7)
+            problems.push_back("item '" + it.id + "' has no acceptance: list the observable checks that say it is done");
         if (it.card.contract.empty()) problems.push_back("item '" + it.id + "' has an empty contract: state the interface exactly (names, parameters, results, errors)");
         const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));
         if ((workOf(it) == Work::tests || writesCode(workOf(it))) && it.gate.minTests > reachable)

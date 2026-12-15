@@ -200,7 +200,7 @@ NodeFacts rootFacts(const WorkflowRecord& wf, const std::vector<LoopNode>& nodes
 /// the step it belongs to and closes the ones that waited for it, with no bookkeeping to repair.
 Derived derive(const WorkflowRecord& wf, const Mine& mine, const std::vector<LoopNode>& nodes, bool strict)
 {
-    const LoopProcess& process = wf.spec.loop;
+    const LoopProcess& process = wf.spec.process;
     Derived d;
     Snapshot& snap = d.snapshot;
     snap.planPresent = wf.plan.has_value();
@@ -1082,8 +1082,7 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
     std::vector<NodeView> views;
     views.reserve(nodes.size());
     for (const LoopNode& n : nodes) views.push_back(n.view);
-    const MovePolicy policy{c.process.decide.moves};
-    const NodeCtx nc{wf, c.st, c.rules, policy, views};
+    const NodeCtx nc{wf, c.st, c.rules, views};
     if (advanceLimitations(nc, anyActive, c.out)) return true;
     const bool asks = asksCritique(c.process);
     std::string failedNode;
@@ -1131,7 +1130,7 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
 
 static std::vector<WorkflowAction> advancePass(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings& settings)
 {
-    const LoopProcess& process = wf.spec.loop;
+    const LoopProcess& process = wf.spec.process;
     WorkflowSettings st = settings;
     st.offMachine = settings.offMachine.forWorkflow(wf.id);
     st.reservedCalls = 0;
@@ -1179,7 +1178,7 @@ static std::vector<WorkflowAction> advancePass(const WorkflowRecord& wf, const J
 std::vector<WorkflowAction> advanceLoop(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings& settings)
 {
     std::vector<WorkflowAction> out = advancePass(wf, store, settings);
-    if (!asksCritique(wf.spec.loop) || decided(wf, "", "handUp")) return out;
+    if (!asksCritique(wf.spec.process) || decided(wf, "", "handUp")) return out;
     for (auto at = out.begin(); at != out.end(); ++at) {   // the root hands up what it ends with, before it finishes
         if (at->kind != WorkflowAction::Kind::finish || (at->finalState != WorkflowState::succeeded && at->finalState != WorkflowState::failed)) continue;
         at = out.insert(at, handUp(wf, jobsOf(wf, store), settings, "", 1, at->finalState == WorkflowState::failed));
@@ -1191,7 +1190,7 @@ std::vector<WorkflowAction> advanceLoop(const WorkflowRecord& wf, const JobStore
 std::vector<StageStatus> loopStageStatuses(const WorkflowRecord& wf, const JobStore& store)
 {
     const Mine mine = jobsOf(wf, store);
-    const bool asks = asksCritique(wf.spec.loop);
+    const bool asks = asksCritique(wf.spec.process);
     const std::vector<LoopNode> nodes = nodesOf(wf, mine, asks);
     std::vector<StageStatus> r;
     for (const StepView& sv : derive(wf, mine, nodes, asks || !wf.revisions.empty()).steps)
@@ -1204,7 +1203,7 @@ std::vector<ItemStatus> loopItemStatuses(const WorkflowRecord& wf, const JobStor
     std::vector<ItemStatus> r;
     if (!wf.plan) return r;
     const Mine mine = jobsOf(wf, store);
-    const bool asks = asksCritique(wf.spec.loop);
+    const bool asks = asksCritique(wf.spec.process);
     const bool strict = asks || !wf.revisions.empty();
     for (const LoopNode& n : nodesOf(wf, mine, asks)) {
         const NodeView& v = n.view;
@@ -1222,7 +1221,7 @@ std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& s
 {
     std::vector<NodeStatus> r;
     const Mine mine = jobsOf(wf, store);
-    const bool asks = asksCritique(wf.spec.loop);
+    const bool asks = asksCritique(wf.spec.process);
     const bool strict = asks || !wf.revisions.empty();
     const std::vector<LoopNode> nodes = nodesOf(wf, mine, asks);
     const Envelope rootEnvelope = wf.spec.rootBudget;
@@ -1256,7 +1255,7 @@ std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& s
         s.id = id; s.parent = parentOf(id); s.work = std::string{toString(workOf(*v.item))}; s.state = nodeState(n, wf, strict);
         s.stale = n.stale;
         s.pass = v.maxAttempt; s.contractRev = v.item->rev;
-        s.passBudget = envelopeOf(wf.spec.loop, *wf.plan, id, rootEnvelope).passes;
+        s.passBudget = envelopeOf(wf.spec.process, *wf.plan, id, rootEnvelope).passes;
         if (blockedByRequest(wf, id) && s.state != "accepted" && s.state != "failed") s.state = "held";
         for (const auto& d : wf.decisions)
             if (d.item == id && d.action == "accept") {

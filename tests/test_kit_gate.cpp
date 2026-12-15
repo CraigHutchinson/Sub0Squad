@@ -1,5 +1,5 @@
 // The kit core's gate and integrator (include/sub0squad/kit_gate.hpp, docs/architecture/kit-core.md sections 5, 6, 8 and 9), and what the engine does with a
-// verdict: plan-3 and its checks; every step of the flow on a real Python workspace; deadlines; leftovers; reuse; a gate that cannot judge. argv[1] is the
+// verdict: plan-4 and its checks; every step of the flow on a real Python workspace; deadlines; leftovers; reuse; a gate that cannot judge. argv[1] is the
 // program (the `kit-gate` job is run as the daemon runs it).
 #include "workflow_sim.hpp"
 
@@ -99,7 +99,7 @@ void plans()
     }
     refused(swapped("\"kit\":\"py/app@1\"", "\"kit\":\"py\""), "the plan's kit");
     refused(swapped("\"schema\":\"plan-4\"", "\"schema\":\"plan-9\""), "unsupported plan schema");
-    refused(swapped("\"schema\":\"plan-4\"", "\"schema\":\"plan-2\""), "plan-2 is retired: write plan-3 with \"kit\"");
+    refused(swapped("\"schema\":\"plan-4\"", "\"schema\":\"plan-2\""), "plan-2 is retired: write plan-4");
 
     const auto invalid = [&](Plan p, const std::string& why) {
         const auto ok = p.validateKits(builtinKits());
@@ -145,7 +145,7 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(has(text(dir / "items/test-engine/accepted.json"), "\"kit\":\"py/app@1\""));
     CHECK(fs::exists(dir / "items/test-engine/accepted/tests/eval_test.py"));
     CHECK(has(text(dir / "items/test-engine/attempt-1/gate.txt"), "GATE PASS: test-engine attempt 1"));
-    CHECK(has(text(tester.verdictFile), "\"role\":\"tester\"") && has(text(tester.verdictFile), "\"schema\":\"verdict-1\""));
+    CHECK(has(text(tester.verdictFile), "\"role\":\"tests\"") && has(text(tester.verdictFile), "\"schema\":\"verdict-1\""));
     CHECK(!fs::exists(dir / "items/test-engine/attempt-1/ws/.s0q"));
 
     // the planted defect fails; the verdict, the failures and the attempt's record say so
@@ -320,15 +320,15 @@ void keptBuild(const fs::path& base)
         options.observe = observe;
         const ReplayReport replayed = replayRuns(options);
         CHECK_EQ(replayed.rows.size(), std::size_t{4});
-        CHECK_EQ(replayed.rules.size(), kTesterRules.size());
+        CHECK_EQ(replayed.rules.size(), std::size_t{1});
         for (const ReplayRow& row : replayed.rows) {
             CHECK(row.judged);
             if (!row.judged) { std::fprintf(stderr, "%s %d: %s\n", row.item.c_str(), row.attempt, row.note.c_str()); continue; }
             for (const Verdict& v : row.verdicts) CHECK_EQ(v.outcome == Outcome::pass, row.recordedPass);
-            if (row.role == Role::tester) CHECK(row.developerAccepted && !row.revised && !row.passesOnStub);
+            if (row.role == Role::tests) CHECK(row.developerAccepted && !row.revised && !row.passesOnStub);
             CHECK(!observe || row.ms > 0);
         }
-        CHECK(has(replayText(replayed), "| share-70 | 1 | 1 | 0 | 0 |"));
+        CHECK(has(replayText(replayed), "| intent | 1 | 1 | 0 | 0 |"));
         CHECK(has(replayJson(replayed), "\"schema\":\"replay-1\""));
     }
     CHECK_EQ(runKitReplay({dir.string(), "--rules", "no-such-rule"}), 2);
@@ -468,13 +468,12 @@ void dataOnly(const fs::path& base)
 }
 
 
-/// The tester suites of every scripted fixture under the test-intent rule (docs/architecture/loop-core.md section 5.7): each is gated once as `kit-gate --test-rule
-/// intent` runs it, and the recorded run is judged again under share-70 and intent. A fixture test that rightly passes on the stub says so (`intent: guard: <reason>`),
-/// so both rules accept every suite; a tests node's own run against the stubs is its baseline, so no second run is made.
+/// The tester suites of every scripted fixture under the test-intent rule (docs/architecture/loop-core.md section 5.7): each is gated once, and the recorded run is
+/// judged again. A fixture test that rightly passes on the stub says so (`intent: guard: <reason>`), so the rule accepts every suite; a tests node's own run against the
+/// stubs is its baseline, so no second run is made.
 void fixtureSuites(const fs::path& base)
 {
     ReplayOptions options;
-    options.rules = {"share-70", "intent"};
     std::size_t suites = 0;
     for (const KitFixture& fixture : builtinFixtures()) {
         const Plan plan = fixturePlan(fixture.name.c_str());
@@ -489,7 +488,6 @@ void fixtureSuites(const fs::path& base)
             ++suites;
             writeAttempt(dir, item.id, 1, fixture, plan);
             GateRequest req{.workflowDir = dir, .itemId = item.id, .attempt = 1};
-            req.testRule = "intent";
             const GateOutcome out = runGate(req);
             CHECK(out.verdict.outcome == Outcome::pass);
             if (out.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s attempt 1 under intent:\n%s", item.id.c_str(), out.verdict.forWorker.c_str());
@@ -500,8 +498,8 @@ void fixtureSuites(const fs::path& base)
     const ReplayReport replayed = replayRuns(options);
     CHECK_EQ(replayed.rows.size(), suites);
     for (const ReplayRow& row : replayed.rows) {
-        CHECK(row.judged && row.verdicts.size() == 2);
-        if (row.judged && row.verdicts.size() == 2) CHECK(row.verdicts[0].outcome == Outcome::pass && row.verdicts[1].outcome == Outcome::pass);
+        CHECK(row.judged && row.verdicts.size() == 1);
+        if (row.judged && row.verdicts.size() == 1) CHECK(row.verdicts[0].outcome == Outcome::pass);
     }
 }
 
@@ -524,9 +522,7 @@ void intentGate(const fs::path& base, const fs::path& exe)
         put(out / "tests/double_test.py", tests);
     };
     const auto gateAs = [&](int n, bool publish) {
-        GateRequest req{.workflowDir = dir, .itemId = "double", .attempt = n, .publish = publish};
-        req.testRule = "intent";
-        return runGate(req);
+        return runGate(GateRequest{.workflowDir = dir, .itemId = "double", .attempt = n, .publish = publish});
     };
     const std::string doubled = "def double(n):\n    return n * 2\n", added = "def double(n):\n    return n + n\n";
     const std::string head = "import unittest\n\nfrom calc.double import double\n\n\nclass DoubleTests(unittest.TestCase):\n"
@@ -573,22 +569,16 @@ void intentGate(const fs::path& base, const fs::path& exe)
     CHECK(triples.verdict.outcome == Outcome::fail);
     CHECK(triples.verdict.cls == FailureClass::testFailure && has(triples.verdict.forWorker, "test_triples"));
 
-    // The job, as the daemon runs it: --test-rule reaches the judge, and a rule that is none is the harness's fault, never the worker's.
+    // The job, as the daemon runs it.
     write(7, added, guarded);
     const fs::path run = base / "intent-run";
     fs::create_directories(run);
-    const auto argvFor = [&](const std::string& rule) {
-        return std::vector<std::string>{exe.string(), "kit-gate", "--workflow-dir", dir.string(), "--item", "double", "--attempt", "7", "--test-rule", rule, "--budget-ms", "60000"};
-    };
+    const std::vector<std::string> argv = {exe.string(), "kit-gate", "--workflow-dir", dir.string(), "--item", "double", "--attempt", "7", "--budget-ms", "60000"};
     const std::vector<std::pair<std::string, std::string>> env = {{"SUB0SQUAD_RUN_DIR", run.string()}};
-    const ProcResult job = runTree(argvFor("intent"), base, Deadline{std::chrono::seconds(90)}, env);
+    const ProcResult job = runTree(argv, base, Deadline{std::chrono::seconds(90)}, env);
     CHECK_EQ(job.exitCode, 0);
     CHECK(has(job.output, "GATE PASS: double attempt 7"));
     CHECK(has(text(dir / "items/double/attempt-7/verdict.json"), "\"rules\":\"intent;"));
-    const ProcResult none = runTree(argvFor("vibes"), base, Deadline{std::chrono::seconds(90)}, env);
-    CHECK_EQ(none.exitCode, 1);
-    CHECK(has(none.output, "GATE NOT RUN") && has(none.output, "unknown tester rule 'vibes'"));
-    CHECK(has(text(run / "result.json"), "\"class\":\"harness_defect\""));
 }
 
 }  // namespace

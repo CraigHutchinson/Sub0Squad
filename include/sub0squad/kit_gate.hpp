@@ -32,7 +32,6 @@ struct GateRequest
     bool ratchet = false;   ///< a test name once accepted must pass again
     std::optional<std::filesystem::path> candidateDir{};   ///< precheck only: files not yet the attempt's output
     bool partial = false;   ///< precheck only: a file still being written in sections
-    std::string testRule{};  ///< "": the kit's `judge.testerRule`; else one of kTesterRules, whatever the kit says (`kit-gate --test-rule intent`: the loop's `acceptance.testRule`)
     std::chrono::milliseconds budget{110'000};           ///< what the caller can wait; the job passes its wall minus 10 s
     std::filesystem::path runDir{};                      ///< where the job's `result.json` goes; empty: none
 };
@@ -99,7 +98,7 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
 [[nodiscard]] std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId,
                                                               const std::filesystem::path& workflowDir, const Workspace& ws);
 
-/// `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--test-rule R] [--budget-ms B]`: exit 0 on pass, 1 otherwise.
+/// `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]`: exit 0 on pass, 1 otherwise.
 int runKitGate(const std::vector<std::string>& args);
 /// `kit-integrate --workflow-dir D [--budget-ms B] [--drive 1]`.
 int runKitIntegrate(const std::vector<std::string>& args);

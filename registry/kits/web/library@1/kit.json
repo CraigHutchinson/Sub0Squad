@@ -18,6 +18,6 @@
   "tasks": ["javascript library", "geometry"],
   "themes": ["2D geometry", "3D geometry", "vectors", "transforms", "mesh data"],
   "discoveryBrief": "@file:discovery.md",
-  "judge": {"testerRule": "share-70", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }

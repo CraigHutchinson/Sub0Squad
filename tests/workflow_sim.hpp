@@ -2,13 +2,15 @@
 // Shared fixtures of the workflow-engine tests (test_workflow, test_workflow_stages, test_workflow_mends, test_plan, test_policy): the engine driven as a pure
 // function over a journal held in memory, the small plans the scenarios use, and the golden action logs.
 #include "check.hpp"
-#include "loop_core.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <algorithm>
+#include <initializer_list>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/review.hpp"
@@ -16,16 +18,11 @@
 
 using namespace sub0squad;
 
-/// The spec as the program submits it: under the loop core, `loopCore` is on and `loop` is the (already `set`) process in loop form.
-inline WorkflowSpec& underTest(WorkflowSpec& spec)
+/// The process without the moves named (the rungs of the ladder a scenario turns off): `decide.moves` keeps the order of the rest.
+inline LoopProcess withoutMoves(LoopProcess process, std::initializer_list<std::string_view> names)
 {
-    if (!kLoopCore) return spec;
-    if (spec.loopCore) return spec;   // a scenario of the loop engine brings its own process
-    const auto loop = fromProcess1(spec.process);
-    if (!loop) { std::fprintf(stderr, "process '%s' has no loop form: %s\n", spec.process.name.c_str(), loop.error().c_str()); CHECK(false); return spec; }
-    spec.loopCore = true;
-    spec.loop = *loop;
-    return spec;
+    std::erase_if(process.decide.moves, [&](Move m) { return std::ranges::find(names, toString(m)) != names.end(); });
+    return process;
 }
 
 // A scenario says how a failed gate ended by a number (kitGateCode's in kit_run.hpp); the job's record carries the verdict of that class.
@@ -70,12 +67,11 @@ struct Sim
     WorkflowStore wfs;
     std::uint64_t seq = 0;
     WorkflowSettings settings{.exe = "/bin/sub0squad"};
-    RulePolicy policy;
     bool rawGates = false;   ///< a failed gate keeps exactly what the test gave: a test of the gate's own records says its verdict (or none) itself
     ClarifyPlan questions;   ///< what the planning job "wrote" (questions.json), for a process with a stage that accepts a brief
 
-    /// Submit a workflow as w-000001 (under the loop core in the `_loop` build).
-    void submit(WorkflowSpec spec) { feed("workflowSubmitted", wfbody::submitted("w-000001", underTest(spec))); }
+    /// Submit a workflow as w-000001.
+    void submit(const WorkflowSpec& spec) { feed("workflowSubmitted", wfbody::submitted("w-000001", spec)); }
     void feed(const char* type, const std::string& body)
     {
         JournalRecord r{++seq, 1000.0 + static_cast<double>(seq), type, body};
@@ -86,8 +82,7 @@ struct Sim
     std::vector<WorkflowAction> step()
     {
         const WorkflowRecord& wf = *wfs.find("w-000001");
-        CHECK(wf.spec.loopCore == kLoopCore);   // the `_loop` build runs every scenario under the loop core, the other build under none
-        auto acts = advance(wf, jobs, settings, policy);
+        auto acts = advance(wf, jobs, settings);
         std::string line = "{\"scenario\":\"" + gScenario + "\",\"pass\":" + std::to_string(gTrace[gScenario].size() + 1) + ",\"actions\":[";
         for (std::size_t i = 0; i < acts.size(); ++i) line += (i ? "," : "") + acts[i].toJson();
         line += "],\"items\":[";
@@ -124,7 +119,6 @@ struct Sim
                     if (!revised) break;
                     Plan next = *wf.plan;
                     for (auto& item : next.items) if (item.id == a.item) item = *revised;
-                    next.schema = 4;   // a revision is plan-4 content (a plan-3 has no revision)
                     feed("workflowContractRevised", wfbody::contractRevised("w-000001", a.item, revised->rev, change->answer, "architect", next));
                     break;
                 }
@@ -171,7 +165,7 @@ inline Plan simPlan(std::vector<WorkItem> items)
 inline Plan makePlan() { return simPlan({{"a", "A", "goal a", {"src/calc.js"}, {}, 1}, {"b", "B", "goal b", {"src/ui.js"}, {"a"}, 2}, {"c", "C", "goal c", {"style.css"}, {}, 1}}); }
 inline Plan onePlan() { return simPlan({{"a", "A", "g", {"src/calc.js"}, {}, 1}}); }
 
-inline Sim startSim(int maxLocal = 2, OffMachinePolicy fm = OffMachinePolicy::stub, bool ask = false, const Process& process = standardProcess(), bool llm = false)
+inline Sim startSim(int maxLocal = 2, OffMachinePolicy fm = OffMachinePolicy::stub, bool ask = false, const LoopProcess& process = builtinProcess("standard"), bool llm = false)
 {
     Sim s;
     s.settings.offMachine.policy = fm;

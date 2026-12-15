@@ -1,5 +1,5 @@
 {
- "schema": "plan-3",
+ "schema": "plan-4",
  "task": "single-worker scientific calculator",
  "kit": "cpp/app@1",
  "project": "sci-calc-cpp",
@@ -21,7 +21,6 @@
   {
    "id": "app",
    "title": "Scientific calculator (engine and command-line app)",
-   "persona": "developer",
    "goal": "Implement the engine and the command-line app so the provided tests pass",
    "complexity": 4,
    "card": {

@@ -1,10 +1,9 @@
 #pragma once
 /// @file moves.hpp
-/// The escalation ladder as DATA (docs/architecture/loop-core.md section 9). `RulePolicy` (policy.hpp) walks a fixed order of rungs and a process could only
-/// switch whole rungs off with six flags. Here the ladder is an ORDERED LIST of named moves: a process says which moves its decide stage may take and in
-/// what order, and `chooseMove` takes the first whose guard holds. A guard is C++ (it reads some twenty facts of the failed attempt and its history, which
-/// the closed predicate language cannot express) and each one holds today's condition and reason text verbatim, so the ladder over the full list is
-/// byte for byte what `RulePolicy` decides (test_policy proves it over a grid of contexts).
+/// The escalation ladder as DATA (docs/architecture/loop-core.md section 9): an ORDERED LIST of named moves. A process says which moves its decide stage may take
+/// and in what order, and `chooseMove` takes the first whose guard holds. A guard is C++ (it reads some twenty facts of the failed attempt and its history, which
+/// the closed predicate language cannot express) and each one holds its condition and its reason text verbatim (test_policy proves the full list over a grid of
+/// contexts, and the golden action logs hold every decision it writes).
 ///
 /// A new move is one enum value, one guard function and one row of the table in moves.cpp.
 
@@ -49,38 +48,12 @@ enum class Move
 /// The names of every move, comma separated, for an error message.
 [[nodiscard]] std::string moveNames();
 
-/// The switches of a process that remove moves (today's `leaf.allow.*` of a process-1 file). `movesOf` is the move list they mean.
-struct MoveAllows
-{
-    bool decompose = true;        ///< `divide-if-oversize`, `divide`
-    bool sections = true;         ///< `sections-if-oversize`, `sections`
-    bool reviseTests = true;      ///< `tests-disputed`, `tests-repeat`, `revise-tests`
-    bool rearchitect = true;      ///< `interface-gap`, `rearchitect`
-    bool escalate = true;         ///< `escalate`
-    bool thinkFirst = true;       ///< `think-if-stuck`, `resume-section`
-    bool nearPassRepair = true;   ///< `near-pass-retry`
-};
-/// `allMoves()` without the moves a switch removes. `pause-harness`, `failover-provider`, `budget-spent` and `retry` are never removed.
-[[nodiscard]] std::vector<Move> movesOf(const MoveAllows& allows);
-
-/// The ladder: the first move in `order` whose guard holds, else `fail` (with today's reason). The reasons of the decision are `RulePolicy`'s, in the same
-/// order; the `ctx.allow*` flags are NOT read (the order says which rungs exist), `ctx.maxDepth` is (until the flip, section 9 of the design).
+/// The ladder: the first move in `order` whose guard holds, else `fail` with its reason. `ctx.processLacks` is not read (the order says which rungs exist; the
+/// engine writes `lacksOf(order)` into the context), `ctx.maxDepth` is.
 [[nodiscard]] Decision chooseMove(const DecisionContext& ctx, std::span<const Move> order);
 
 /// The rungs a move list lacks (none of the rung's moves is in it), in the names `processLacks` writes in a decision: decompose, sections, reviseTests,
 /// rearchitect, escalate, thinkFirst.
 [[nodiscard]] std::vector<std::string> lacksOf(std::span<const Move> order);
-
-/// `chooseMove` as a decision policy over a fixed move list.
-class MovePolicy final : public IDecisionPolicy
-{
-public:
-    explicit MovePolicy(std::vector<Move> order) : order_(std::move(order)) {}
-    [[nodiscard]] Decision decide(const DecisionContext& ctx) const override { return chooseMove(ctx, order_); }
-    [[nodiscard]] const char* name() const override { return "moves-1"; }
-
-private:
-    std::vector<Move> order_;
-};
 
 }  // namespace sub0squad

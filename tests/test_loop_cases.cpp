@@ -2,7 +2,7 @@
 // `calculator-py`'s plan (the mock planner) and a loop script of reviews; the daemon is killed between the stages of a pass and started again, a job is lost, the ledger
 // is lost and rebuilt, and each time the workflow must reach what an undisturbed one reaches: the same jobs, the same decisions, none twice, spend equal to the ledger's.
 // argv[1] is the program.
-#include "loop_run.hpp"
+#include "daemon_cases.hpp"
 
 using namespace looprun;
 

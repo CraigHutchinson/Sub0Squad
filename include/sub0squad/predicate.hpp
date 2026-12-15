@@ -13,8 +13,8 @@
 ///   plan.present                             the workflow has a plan
 ///   brief.present                            the workflow's brief is recorded (the planning questions are settled: clarify.hpp)
 ///   stage.NAME.done | .active | .failed      the derived state of a stage EARLIER in the process (never the stage itself or a later one: no cycles)
-///   items.all(STATE) | items.any(STATE)      over the plan's items; STATE is pending | running | accepted | failed; `all` over no items is FALSE
-///   items.count(STATE) | items.count()       a number, to compare with a literal
+///   nodes.all(STATE) | nodes.any(STATE)      over the plan's nodes; STATE is pending | running | accepted | failed; `all` over no nodes is FALSE
+///   nodes.count(STATE) | nodes.count()       a number, to compare with a literal
 ///   job(STEP).succeeded | .failed | .active  the latest item-less job of a stage's step (how a job stage is observed)
 ///   job(STEP).tries                          how many such jobs were submitted
 ///   requests.openBlocking                    an open blocking request exists
@@ -71,7 +71,7 @@ struct Vocabulary
 {
     std::vector<std::string> stages;   ///< the stages EARLIER than the one the predicate belongs to
     std::vector<std::string> steps;    ///< the step of every job stage of the process
-    bool nodeFacts = false;            ///< a node is in scope: the atoms of `NodeFacts` may be used (a process-1 predicate has none)
+    bool nodeFacts = false;            ///< a node is in scope: the atoms of `NodeFacts` may be used
 };
 
 /// A parsed, type-checked predicate. Cheap to copy.
@@ -82,7 +82,7 @@ public:
     [[nodiscard]] static std::expected<Predicate, std::string> parse(std::string_view text, const Vocabulary& vocabulary);
     /// The value over `snapshot`. Total: a name the snapshot lacks reads as false or 0.
     [[nodiscard]] bool eval(const Snapshot& snapshot) const;
-    /// Why the predicate is false: the text of the first atom (in reading order) whose value makes it false, e.g. `items.all(accepted)` or
+    /// Why the predicate is false: the text of the first atom (in reading order) whose value makes it false, e.g. `nodes.all(accepted)` or
     /// `!requests.openBlocking`. "" when the predicate is true.
     [[nodiscard]] std::string firstFalse(const Snapshot& snapshot) const;
     [[nodiscard]] const std::string& text() const { return text_; }

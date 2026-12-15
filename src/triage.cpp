@@ -67,8 +67,8 @@ std::string TriageResult::toJson() const
 {
     json::Writer w;
     w.beginObject().kv("schema", "triage-1").kv("projectType", projectType).kv("blueprint", blueprint).kv("complexity", complexity).kvBool("split", split);
-    w.key("personas").beginArray();
-    for (const auto& p : personas) w.str(p);
+    w.key("work").beginArray();
+    for (const auto& p : work) w.str(p);
     w.endArray().kv("architect", architect).kv("cardBudgetTokens", cardBudgetTokens).key("reasons").beginArray();
     for (const auto& r : reasons) w.str(r);
     w.endArray().endObject();
@@ -97,17 +97,17 @@ TriageResult triage(const std::string& original, const KitCatalogue& kits)
     int c = 1 + static_cast<int>(std::count(t.begin(), t.end(), ' ') / 12);
     for (const char* feature : {"scientific", "matrix", "plot", "graph", "units", "history", "database", "login", "network", "multi", "mobile"}) if (t.find(feature) != std::string::npos) ++c;
     r.complexity = std::min(5, std::max(1, c));
-    if (calc && python) { r.blueprint = "calculator-py"; r.personas = {"tester", "developer"}; r.split = true; }
-    else if (calc && native) { r.blueprint = "calculator-cpp"; r.personas = {"tester", "developer"}; r.split = true; }
-    else if (calc && web) { r.blueprint = "calculator-web"; r.personas = {"tester", "developer"}; r.split = true; }
-    else if (calc) { r.blueprint = "calculator-cpp"; r.personas = {"tester", "developer"}; r.split = true; r.platformAssumed = true; }   // no platform named: the native one
+    if (calc && python) { r.blueprint = "calculator-py"; r.work = {"tests", "code"}; r.split = true; }
+    else if (calc && native) { r.blueprint = "calculator-cpp"; r.work = {"tests", "code"}; r.split = true; }
+    else if (calc && web) { r.blueprint = "calculator-web"; r.work = {"tests", "code"}; r.split = true; }
+    else if (calc) { r.blueprint = "calculator-cpp"; r.work = {"tests", "code"}; r.split = true; r.platformAssumed = true; }   // no platform named: the native one
     if (!r.blueprint.empty()) {
         r.architect = "not needed";
         r.reasons.push_back("a known blueprint ('" + r.blueprint + "') covers this task: no architect, no project manager, no frontier");
         r.reasons.push_back(r.split ? "blueprint splits the work into independent items" : "blueprint is a single item: splitting would cost more than it saves");
     } else {
         r.architect = "deferred";
-        r.personas = {"tester", "developer"};
+        r.work = {"tests", "code"};
         r.split = true;
         r.reasons.push_back("no blueprint: an architect must write the plan; DEFERRED as a file handoff (needs-plan.md), nothing is sent anywhere");
     }

@@ -42,7 +42,7 @@ namespace sub0squad {
 /// was scripted. `--item ""` (or none) is the root, whose passes live in `<dir>/root/attempt-N/`. Written as `arbitration.json` there, the decision as the job's result.
 [[nodiscard]] int runMockArbitrator(const std::vector<std::string>& args);
 /// `mock-architect --mode decompose|rearchitect|answer|revise|arbitrate ...` and `llm-architect --mode ... --engine ...`: the dedicated jobs of the escalation ladder
-/// and of the roles above a node. decompose writes `attempt-N/fragment.json` (a plan-3 fragment the daemon merges) or declines (exit 3); rearchitect writes `card-override.json`;
+/// and of the roles above a node. decompose writes `attempt-N/fragment.json` (a plan-4 fragment the daemon merges) or declines (exit 3); rearchitect, and an `answer` that includes a change, write `attempt-N/contract.json` (a revision of the card, applied by the daemon as `reviseContract`);
 /// `revise` (the parent's answer to a child's contract request; `--item` is the child, `--request TEXT` its request, else the concerns of that pass) writes
 /// `attempt-N/contract.json` (`contract-1`: changes by revisable path, or a decline with its answer) and the decision as the job's result; `arbitrate` (`--question Q`;
 /// `--item ""` the root) writes `arbitration.json` (`arbitration-1`) and its decision as the job's result.
@@ -60,8 +60,6 @@ inline constexpr const char* kLoopScriptFile = "loop-script.json";
 [[nodiscard]] std::optional<Scope> latestScope(const std::filesystem::path& workflowDir, std::string_view node, int pass);
 /// Write `json` as the running job's `result.json` (SUB0SQUAD_RUN_DIR; nothing outside a job): what the shim carries into the journal with the job's end. False on a write failure.
 bool publishResult(std::string_view json);
-/// Read a `card-override.json` written by a rearchitect job into `card` (false if absent or invalid).
-[[nodiscard]] bool readCardOverride(const std::filesystem::path& file, WorkCard& card);
 /// `optimize-job --workflow-dir D --item I --engine E --treatments a,b --rounds R`: run ONE item in isolation (its inputs fixed) under each prompt
 /// treatment, gate every attempt without publishing, and report pass rate, failing tests, tokens and time per treatment.
 [[nodiscard]] int runOptimizeJob(const std::vector<std::string>& args);

@@ -763,7 +763,7 @@ int runCanvasAttempt(const AttemptContext& a)
         const int call = calls++;
         if (!reply) {
             if (feed) feed->finish(docName, "control", callKey, 0);
-            recordActivityTouch(runStore.get(), "agent", a.itemId, std::string{workWord(workOf(*a.item))}, a.itemId, "", a.attempt, callKey,
+            recordActivityTouch(runStore.get(), "agent", a.itemId, std::string{toString(workOf(*a.item))}, a.itemId, "", a.attempt, callKey,
                                 "shown", "refused", "", "", 0, 0, a.itemId, reply.error());
             recordVerdictInStore(runStore.get(), storeDir, a.itemId, "", a.attempt, call, "the engine call failed: " + reply.error());
             std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
@@ -772,7 +772,7 @@ int runCanvasAttempt(const AttemptContext& a)
         }
         if (feed) feed->finish(docName, "control", callKey, reply->promptTokens + reply->completionTokens);
         recordTurnInStore(runStore.get(), storeDir,
-                          {docName, a.itemId, "", "", std::string{workWord(workOf(*a.item))}, a.attempt, call, turnEngine, turnEngine.seed,
+                          {docName, a.itemId, "", "", std::string{toString(workOf(*a.item))}, a.attempt, call, turnEngine, turnEngine.seed,
                            formatMessagesForStore(convo), *reply, reply->finishReason, ""});
         recordCall(attemptDir, call, a.engine.name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         totIn += static_cast<double>(reply->promptTokens);
@@ -1041,7 +1041,7 @@ int runCanvasAttempt(const AttemptContext& a)
         ++spent;
         if (!writeOut()) return 1;
         for (const auto& path : canvas.paths())
-            recordActivityTouch(runStore.get(), "agent", a.itemId, std::string{workWord(workOf(*a.item))}, a.itemId, "", a.attempt, callKey,
+            recordActivityTouch(runStore.get(), "agent", a.itemId, std::string{toString(workOf(*a.item))}, a.itemId, "", a.attempt, callKey,
                                 "edit", "committed", path, "r" + std::to_string(canvas.revision(path)));
         haveFiles = true;
         std::string missing;

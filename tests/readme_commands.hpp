@@ -1,6 +1,5 @@
 #pragma once
 // The commands of the README's "First use" section, as test_readme runs them.
-#include "loop_core.hpp"
 
 #include <sstream>
 #include <string>
@@ -38,9 +37,7 @@ inline std::vector<std::vector<std::string>> firstUseCommands(const std::string&
         if (!code) continue;
         auto w = words(line);
         if (w.empty() || w[0] != "sub0squad") continue;
-        std::vector<std::string> verb(w.begin() + 1, w.end());   // the command without the program: what `withLoopCore` reads
-        w = {exe};
-        for (auto& a : withLoopCore(std::move(verb))) w.push_back(std::move(a));
+        w[0] = exe;
         commands.push_back(std::move(w));
     }
     return commands;

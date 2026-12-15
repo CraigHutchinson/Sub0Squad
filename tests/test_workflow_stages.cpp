@@ -31,7 +31,7 @@ int main()
         const auto count = [](Sim& s, const char* action) { int n = 0; for (const auto& d : s.wfs.find("w-000001")->decisions) if (d.action == action) ++n; return n; };
         const auto gate = [](const char* tests) { GateSpec g; g.tests = {tests}; g.minTests = 1; return g; };
         {
-            auto process = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"lease-plan\",\"stages\":[{\"name\":\"plan\",\"kind\":\"job\",\"job\":{\"step\":\"planner\",\"tool\":\"llm-planner\",\"args\":[\"--engine\",\"${engine}\"]}}]}");
+            auto process = LoopProcess::fromJson("{\"schema\":\"process-2\",\"name\":\"lease-plan\",\"root\":[{\"name\":\"plan\",\"stage\":\"shape\",\"job\":{\"step\":\"planner\",\"tool\":\"llm-planner\",\"args\":[\"--engine\",\"${engine}\"]}}]}");
             CHECK(process.has_value());
             if (process) {
                 Sim s;
@@ -39,7 +39,7 @@ int main()
                 spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm";
                 spec.engines = {"e=http://127.0.0.1:9/v1,slots=4"}; spec.process = *process;
                 s.submit(spec);
-                const auto acts = advance(*s.wfs.find("w-000001"), s.jobs, s.settings, s.policy);
+                const auto acts = advance(*s.wfs.find("w-000001"), s.jobs, s.settings);
                 CHECK(acts.size() == 1);
                 if (!acts.empty()) {
                     CHECK(acts[0].job.leaseResource == "http://127.0.0.1:9/v1");
@@ -60,7 +60,7 @@ int main()
         const auto stuck = [&](const JobRecord& j) { return (j.spec.role == "gate" && j.spec.item == "a") || j.spec.role == "decompose" ? Outcome{JobState::failed, ""} : Outcome{JobState::succeeded, ""}; };
         {   // the standard process divides a stuck wide item into modules; the sections process never does, and starts it as forked sections
             SCENARIO("process-standard-divides");
-            Sim s = startSim(2, OffMachinePolicy::off, false, standardProcess(), true);
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("standard"), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", widePlan()));
             drive(s, stuck);
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::failed);
@@ -68,13 +68,13 @@ int main()
         }
         {
             SCENARIO("process-sections-never-divides");
-            Sim s = startSim(2, OffMachinePolicy::off, false, sectionsProcess(), true);
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("sections"), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", widePlan()));
             // t first (a canvas session), then a's FIRST attempt is already the fork executor
             auto acts = s.step();
             CHECK(acts.size() == 1 && acts[0].job.item == "t" && acts[0].job.argv[1] == "llm-agent");
             CHECK(std::find(acts[0].job.argv.begin(), acts[0].job.argv.end(), "canvas") != acts[0].job.argv.end());      // a tester's item runs on the canvas
-            s = startSim(2, OffMachinePolicy::off, false, sectionsProcess(), true);
+            s = startSim(2, OffMachinePolicy::off, false, builtinProcess("sections"), true);
             s.feed("workflowPlanned", wfbody::planned("w-000001", widePlan()));
             bool devStartedAsFork = false;
             for (int guard = 0; guard < 120 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
@@ -88,10 +88,9 @@ int main()
         }
         {   // a process of one's own, by parameters alone: no escalation (the stub tier would otherwise be asked), no card rewrite, and its own wall times
             SCENARIO("process-custom-parameters");
-            Process mine = standardProcess();
+            LoopProcess mine = withoutMoves(builtinProcess("standard"), {"escalate", "rearchitect", "interface-gap"});
             mine.name = "mine";
-            CHECK(mine.set("build.leaf.allow.escalate", "false").has_value() && mine.set("build.leaf.allow.rearchitect", "false").has_value());
-            CHECK(mine.set("build.leaf.wallSeconds.gate", "45").has_value() && mine.set("integrate.job.wallSeconds", "77").has_value() && mine.set("plan.job.wallSeconds", "33").has_value());
+            CHECK(mine.set("wallSeconds.gate", "45").has_value() && mine.set("integrate.job.wallSeconds", "77").has_value() && mine.set("plan.job.wallSeconds", "33").has_value());
             Sim s = startSim(2, OffMachinePolicy::stub, false, mine);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             int gateWall = 0;
@@ -116,7 +115,7 @@ int main()
         }
         {   // the planner's wall time and retries, and the integration's wall time, come from the process
             SCENARIO("process-planner-and-integration");
-            Process fast = standardProcess();
+            LoopProcess fast = builtinProcess("standard");
             fast.name = "fast";
             CHECK(fast.set("plan.job.wallSeconds", "33").has_value() && fast.set("plan.job.retries", "0").has_value() && fast.set("integrate.job.wallSeconds", "77").has_value());
             Sim s = startSim(2, OffMachinePolicy::off, false, fast);
@@ -175,13 +174,13 @@ int main()
         const auto waitingOn = [](Sim& s, const char* name) { for (const auto& st : stageStatuses(*s.wfs.find("w-000001"), s.jobs)) if (st.name == name) return st.waitingOn; return std::string{"?"}; };
         {   // one stage MORE than the standard process: after integration the review runs a registered tool, and only then is the workflow done
             SCENARIO("stages-reviewed");
-            Sim s = startSim(2, OffMachinePolicy::off, false, reviewedProcess());
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("reviewed"));
             CHECK_EQ(stages(s), std::string("plan=active build=waiting integrate=waiting review=waiting"));
             CHECK_EQ(waitingOn(s, "plan"), std::string("plan.present"));
             CHECK_EQ(waitingOn(s, "build"), std::string("stage.plan.done"));
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             CHECK_EQ(stages(s), std::string("plan=done build=active integrate=waiting review=waiting"));
-            CHECK_EQ(waitingOn(s, "build"), std::string("items.all(accepted)"));
+            CHECK_EQ(waitingOn(s, "build"), std::string("nodes.all(accepted)"));
             drive(s, allPass);
             const WorkflowRecord& wf = *s.wfs.find("w-000001");
             CHECK(wf.state == WorkflowState::succeeded);
@@ -195,7 +194,7 @@ int main()
             // is open (the engine emits nothing: no second request, no planner); the answer makes the brief, the brief changes the TASK the planner
             // is started with, and the rest is the standard process.
             SCENARIO("stages-clarified-asks-once");
-            Sim s = startSim(2, OffMachinePolicy::off, false, clarifiedProcess());
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("clarified"));
             ClarifyFacts facts;
             facts.taskText = "write a calculator"; facts.task = "calculator-cpp";
             s.questions = clarify(facts);
@@ -230,7 +229,7 @@ int main()
         }
         {   // the same process when its extra stage fails: the workflow fails and says which step, with the job's note
             SCENARIO("stages-reviewed-review-fails");
-            Sim s = startSim(2, OffMachinePolicy::off, false, reviewedProcess());
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("reviewed"));
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             for (int guard = 0; guard < 60 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
                 const auto acts = s.step();
@@ -246,9 +245,9 @@ int main()
         }
         {   // one stage FEWER: without the integration stage the accepted items are the result
             SCENARIO("stages-no-integration");
-            Process p = standardProcess();
+            LoopProcess p = builtinProcess("standard");
             p.name = "items-only";
-            CHECK(p.removeStage("integrate").has_value());
+            CHECK(p.removeStep("integrate").has_value());
             Sim s = startSim(2, OffMachinePolicy::off, false, p);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             drive(s, allPass);
@@ -259,9 +258,9 @@ int main()
         }
         {   // no plan and no items at all: a process of job stages, the second waiting for the first; retries are the stage's
             SCENARIO("stages-jobs-only");
-            auto p = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"two-jobs\",\"stages\":["
-                                       "{\"name\":\"first\",\"kind\":\"job\",\"job\":{\"step\":\"lint\",\"label\":\"the lint\",\"tool\":\"plan-lint\",\"args\":[\"/sb/a.json\"],\"retries\":2,\"wallSeconds\":30}},"
-                                       "{\"name\":\"second\",\"kind\":\"job\",\"entry\":\"stage.first.done && job(lint).tries >= 2\",\"job\":{\"step\":\"scan\",\"tool\":\"qa\",\"args\":[\"/sb\"]}}]}");
+            auto p = LoopProcess::fromJson("{\"schema\":\"process-2\",\"name\":\"two-jobs\",\"root\":["
+                                       "{\"name\":\"first\",\"stage\":\"frame\",\"job\":{\"step\":\"lint\",\"label\":\"the lint\",\"tool\":\"plan-lint\",\"args\":[\"/sb/a.json\"],\"retries\":2,\"wallSeconds\":30}},"
+                                       "{\"name\":\"second\",\"stage\":\"shape\",\"when\":\"stage.first.done && job(lint).tries >= 2\",\"job\":{\"step\":\"scan\",\"tool\":\"qa\",\"args\":[\"/sb\"]}}]}");
             CHECK(p.has_value());
             if (p) {
                 Sim s = startSim(2, OffMachinePolicy::off, false, *p);
@@ -289,7 +288,7 @@ int main()
         }
         {   // Stage state is DERIVED, never stored: a dispute that voids an accepted item re-opens `build` and closes the stage that waited for it.
             SCENARIO("stages-derived-state");
-            Sim s = startSim(2, OffMachinePolicy::off, false, reviewedProcess());
+            Sim s = startSim(2, OffMachinePolicy::off, false, builtinProcess("reviewed"));
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             std::string integrator;
             for (int guard = 0; guard < 20 && integrator.empty(); ++guard) {
@@ -307,7 +306,7 @@ int main()
         }
         {   // a stage that integrates the plan cannot run before there is a plan: the workflow says so instead of starting a job with no command
             SCENARIO("stages-integrate-without-plan");
-            auto p = Process::fromJson("{\"schema\":\"process-1\",\"name\":\"early\",\"stages\":[{\"name\":\"integrate\",\"kind\":\"job\",\"job\":{\"step\":\"integrator\",\"tool\":\"kit:integrate\"}}]}");
+            auto p = LoopProcess::fromJson("{\"schema\":\"process-2\",\"name\":\"early\",\"root\":[{\"name\":\"integrate\",\"stage\":\"integrate\",\"job\":{\"step\":\"integrator\",\"tool\":\"kit:integrate\"}}]}");
             CHECK(p.has_value());
             if (p) {
                 Sim s = startSim(2, OffMachinePolicy::off, false, *p);
@@ -318,7 +317,7 @@ int main()
         }
         {   // the decision of a process that lacks rungs says which, so it can be explained from its own record
             SCENARIO("stages-process-lacks");
-            Sim s = startSim(1, OffMachinePolicy::off, false, sectionsProcess());
+            Sim s = startSim(1, OffMachinePolicy::off, false, builtinProcess("sections"));
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             for (int guard = 0; guard < 6 && s.wfs.find("w-000001")->decisions.empty(); ++guard) {
                 const auto acts = s.step();

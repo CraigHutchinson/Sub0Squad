@@ -7,7 +7,7 @@
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/ledger.hpp"
-#include "sub0squad/process.hpp"
+#include "sub0squad/loop_process.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/run_store.hpp"
 #include "e2e.hpp"
@@ -169,9 +169,9 @@ static void runTwoWay(const std::string& exe)
 {
     Squad sq(exe, "two-way");
     sq.startDaemon(4, {"--frontier", "off"});
-    sub0squad::Process process = sub0squad::standardProcess();
+    sub0squad::LoopProcess process = sub0squad::builtinProcess("standard");
     process.name = "two-way";
-    for (auto& stage : process.stages) if (stage.kind == sub0squad::StageKind::items) stage.leaf.allowRequests = true;
+    process.decide.requests = true;
     bench::put(sq.home() / "state" / "processes" / "two-way.json", process.toJson() + "\n");
     Calculator calc;
     std::mutex mu;

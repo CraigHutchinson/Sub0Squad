@@ -42,11 +42,8 @@ std::string WorkflowSpec::toJson() const
     if (stance != "baseline") w.kv("stance", stance);   // the same: a baseline spec reads exactly as before stances existed
     if (dataClass != "private") w.kv("dataClass", dataClass);
     if (ladder) w.kvRaw("ladder", ladder->toJson());
-    if (loopCore) {   // the loop core's settings, written only when it is on
-        w.kvBool("loopCore", true).kvRaw("loop", loop.toJson());
-        if (!loopScript.empty()) w.kvRaw("loopScript", loopScript);
-        if (rootBudget != Envelope{}) w.key("rootBudget").beginObject().kv("tokens", static_cast<std::int64_t>(rootBudget.tokens)).kv("costUnits", rootBudget.costUnits).kv("wallSeconds", static_cast<std::int64_t>(rootBudget.wallSeconds)).endObject();
-    }
+    if (!loopScript.empty()) w.kvRaw("loopScript", loopScript);   // written only when set
+    if (rootBudget != Envelope{}) w.key("rootBudget").beginObject().kv("tokens", static_cast<std::int64_t>(rootBudget.tokens)).kv("costUnits", rootBudget.costUnits).kv("wallSeconds", static_cast<std::int64_t>(rootBudget.wallSeconds)).endObject();
     if (!kits.empty()) {
         w.key("kits").beginArray();
         for (const auto& [id, hash] : kits) w.beginObject().kv("id", id).kv("contentHash", hash).endObject();
@@ -76,7 +73,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 else if (k == "executor") s.executor = json::toString(v);
                 else if (k == "process") {
                     std::string_view r = v.raw_json();
-                    auto p = Process::fromJson(std::string_view{r});
+                    auto p = LoopProcess::fromJson(r);
                     if (!p) throw std::runtime_error(p.error());
                     s.process = std::move(*p);
                 }
@@ -98,13 +95,6 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                     }
                 }
                 else if (k == "maxTokensGiven") s.maxTokensGiven = v.get_bool();
-                else if (k == "loopCore") s.loopCore = v.get_bool();
-                else if (k == "loop") {
-                    std::string_view r = v.raw_json();
-                    auto p = LoopProcess::fromJson(r);
-                    if (!p) throw std::runtime_error(p.error());
-                    s.loop = std::move(*p);
-                }
                 else if (k == "loopScript") {
                     std::string_view r = v.raw_json();
                     s.loopScript.assign(r);
@@ -172,15 +162,13 @@ std::string retiredRoleProblem(std::string_view key)
 
 const JobParams* WorkflowSpec::jobStep(std::string_view name) const
 {
-    if (loopCore) { const RootStep* s = loop.step(name); return s ? &s->job : nullptr; }
-    const Stage* s = process.stage(name);
-    return s && s->kind == StageKind::job ? &s->job : nullptr;
+    const RootStep* s = process.step(name);
+    return s ? &s->job : nullptr;
 }
 
 bool WorkflowSpec::asksBrief() const
 {
-    if (loopCore) return std::any_of(loop.root.begin(), loop.root.end(), [](const RootStep& s) { return s.job.accept == "brief"; });
-    return std::any_of(process.stages.begin(), process.stages.end(), [](const Stage& s) { return s.kind == StageKind::job && s.job.accept == "brief"; });
+    return std::any_of(process.root.begin(), process.root.end(), [](const RootStep& s) { return s.job.accept == "brief"; });
 }
 
 std::optional<EngineProfile> WorkflowSpec::engineFor(const std::string& role) const
@@ -436,106 +424,7 @@ BriefStep nextBriefStep(const WorkflowRecord& wf, const ClarifyPlan& questions)
 }
 
 // ---- engine ---------------------------------------------------------------------------------------------------------
-
-// ---- the engine of process-1 ----------------------------------------------------------------------------------------------
-// Everything a node does is in workflow_jobs.cpp; what is here is how this format finds the node: the stages of a `Process`, derived on every pass, the items
-// stage walking the plan's items in order. The loop engine (loop_engine.cpp) reads the same record through a `LoopProcess`.
-
-namespace {
-
-/// The parameters of the stage that runs the plan's items (the standard values when the process has no such stage: nothing then runs an item).
-const Stage& itemsStageOf(const WorkflowRecord& wf)
-{
-    static const Stage standard = [] { Stage s; s.kind = StageKind::items; return s; }();
-    const Stage* st = wf.spec.process.itemsStage();
-    return st ? *st : standard;
-}
-
-/// One stage as derived this pass. Nothing here is stored: it is a function of the workflow record and its jobs (docs/architecture/process-design.md section 1), so a dispute
-/// that voids an accepted item re-opens the stage it belongs to and closes the ones that waited for it, with no bookkeeping to repair.
-struct StageView
-{
-    const Stage* stage = nullptr;
-    bool entered = false, done = false, failed = false;
-    std::string waitingOn;   ///< the first atom that keeps it from being entered, or from being done
-};
-
-struct Derived
-{
-    Snapshot snapshot;
-    std::vector<StageView> stages;
-};
-
-Derived derive(const WorkflowRecord& wf, const Mine& mine, const std::vector<NodeView>& views)
-{
-    Derived d;
-    Snapshot& snap = d.snapshot;
-    snap.planPresent = wf.plan.has_value();
-    snap.briefPresent = !wf.brief.empty();
-    snap.openBlocking = anyOpenBlocking(wf);
-    for (const NodeView& v : views) {
-        const std::string_view state = stateOf(v, wf);
-        ++(state == "accepted" ? snap.accepted : state == "running" ? snap.running : state == "failed" ? snap.failed : snap.pending);
-    }
-    Vocabulary vocabulary;
-    for (const Stage& stage : wf.spec.process.stages) if (stage.kind == StageKind::job) vocabulary.steps.push_back(stage.job.step);
-    for (const JobRecord* j : mine.all) {
-        if (!j->spec.item.empty() || std::find(vocabulary.steps.begin(), vocabulary.steps.end(), j->spec.role) == vocabulary.steps.end()) continue;
-        Snapshot::JobFacts& f = snap.jobs[j->spec.role];   // jobs are in submission order: the last one seen is the latest
-        ++f.tries;
-        f.active = !terminalJob(j);
-        f.succeeded = j->state == JobState::succeeded;
-        f.failed = terminalJob(j) && !f.succeeded;
-    }
-    for (const Stage& stage : wf.spec.process.stages) {
-        StageView sv;
-        sv.stage = &stage;
-        const auto entry = Predicate::parse(stage.entry, vocabulary), exit = Predicate::parse(stage.exit, vocabulary);   // checked when the process was loaded
-        sv.entered = entry && entry->eval(snap);
-        sv.done = sv.entered && exit && exit->eval(snap);
-        if (!sv.entered) sv.waitingOn = entry ? entry->firstFalse(snap) : entry.error();
-        else if (!sv.done) sv.waitingOn = exit ? exit->firstFalse(snap) : exit.error();
-        if (stage.kind == StageKind::job) { const auto it = snap.jobs.find(stage.job.step); sv.failed = !sv.done && it != snap.jobs.end() && it->second.failed && it->second.tries >= 1 + stage.job.retries; }
-        else sv.failed = sv.entered && snap.failed > 0;
-        snap.stages[stage.name] = {sv.done, sv.entered && !sv.done, sv.failed};
-        vocabulary.stages.push_back(stage.name);
-        d.stages.push_back(std::move(sv));
-    }
-    return d;
-}
-
-/// What a finished workflow achieved, from its stages: the standard process reads "all items accepted; integration passed".
-std::string successNote(const Process& process)
-{
-    std::string note;
-    for (const Stage& s : process.stages) {
-        if (s.kind == StageKind::job && s.job.accept == "plan") continue;   // that there was a plan goes without saying
-        note += (note.empty() ? "" : "; ") + (s.kind == StageKind::items ? std::string{"all items accepted"} : s.job.label + " passed");
-    }
-    return note.empty() ? "every stage is done" : note;
-}
-
-/// The stage of kind `items`: every item of the plan under its executor (a coordinator ascends, anything else is a leaf), in plan order.
-/// Returns true when `advance` must return what is in `out` now.
-bool advanceItems(const WorkflowRecord& wf, const std::vector<NodeView>& views, WorkflowSettings& st, const IDecisionPolicy& policy, bool anyActive, std::vector<WorkflowAction>& out)
-{
-    const Stage& stage = itemsStageOf(wf);
-    const NodeRules rules = rulesOf(stage.leaf, stage.ascent);
-    const NodeCtx nc{wf, st, rules, policy, views};
-    if (advanceLimitations(nc, anyActive, out)) return true;
-    std::string failedItem;
-    const auto isAccepted = [&](const std::string& id) { for (const auto& v : views) if (v.item->id == id) return v.accepted; return false; };
-    for (const NodeView& v : views) {
-        if (v.accepted || v.active) continue;
-        if (!std::all_of(v.item->deps.begin(), v.item->deps.end(), isAccepted)) continue;
-        if (blockedByRequest(wf, v.item->id)) continue;  // waiting for the owner or the architect: nothing new starts for this node
-        if (workOf(*v.item) == Work::compose) advanceBranch(nc, v, out, failedItem);
-        else advanceLeaf(nc, v, out, failedItem);
-    }
-    return closeFailed(wf, failedItem, anyActive, out);
-}
-
-}  // namespace
+// The engine is the node loop (loop_engine.cpp); what is here is what is read of a failed workflow and the record's plain views.
 
 std::string firstCause(const WorkflowRecord& wf)
 {
@@ -552,77 +441,10 @@ std::vector<std::string> laterFailures(const WorkflowRecord& wf)
     return later;
 }
 
-std::vector<WorkflowAction> advance(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings& settings, const IDecisionPolicy& policy)
-{
-    if (wf.spec.loopCore) return advanceLoop(wf, store, settings);
-    WorkflowSettings st = settings;
-    st.offMachine = settings.offMachine.forWorkflow(wf.id);
-    st.reservedCalls = 0;
-    std::vector<WorkflowAction> out;
-    if (wf.state != WorkflowState::running) return out;
-    const Mine mine = jobsOf(wf, store);
-    bool anyActive = false;
-    for (const JobRecord* j : mine.all) {
-        if (!terminalJob(j)) anyActive = true;
-        if (j->spec.reservesOffMachineCall) ++st.reservedCalls;
-    }
+std::vector<WorkflowAction> advance(const WorkflowRecord& wf, const JobStore& store, const WorkflowSettings& settings) { return advanceLoop(wf, store, settings); }
 
-    if (wf.cancelRequested) {
-        for (const JobRecord* j : mine.all) if (!terminalJob(j) && j->state != JobState::cancelling) {
-            WorkflowAction a; a.kind = WorkflowAction::Kind::cancelJob; a.jobId = j->id; out.push_back(std::move(a));
-        }
-        if (!anyActive) out.push_back(finish(WorkflowState::cancelled, "cancelled by request"));
-        return out;
-    }
+std::vector<StageStatus> stageStatuses(const WorkflowRecord& wf, const JobStore& store) { return loopStageStatuses(wf, store); }
 
-    // The process: its stages in order, each derived from the record, each doing what its kind says. No stage, step or tool is named here.
-    std::vector<NodeView> views;
-    if (wf.plan) for (const auto& it : wf.plan->items) views.push_back(viewOf(it, mine, wf));
-    const Derived derived = derive(wf, mine, views);
-    bool allDone = true;
-    for (const StageView& sv : derived.stages) {
-        allDone = allDone && sv.done;
-        if (!sv.entered) continue;
-        if (sv.stage->kind == StageKind::job) { if (!sv.done && advanceJobStep(wf, mine, st, sv.stage->name, sv.stage->job, derived.snapshot, out)) return out; }
-        else if (wf.plan && advanceItems(wf, views, st, policy, anyActive, out)) return out;
-    }
-    if (allDone) {
-        std::string note = successNote(wf.spec.process), unanswered;
-        for (const auto& r : wf.requests)
-            if (r.kind == "question" && r.status == "open") unanswered += (unanswered.empty() ? "" : ", ") + r.id + " from '" + r.from + "'";
-        if (!unanswered.empty()) note += "; NOT a clean pass, unanswered requests: " + unanswered;   // what was asked and never answered is never lost
-        out.push_back(finish(WorkflowState::succeeded, note));
-    }
-    return out;
-}
-
-std::vector<StageStatus> stageStatuses(const WorkflowRecord& wf, const JobStore& store)
-{
-    if (wf.spec.loopCore) return loopStageStatuses(wf, store);
-    const Mine mine = jobsOf(wf, store);
-    std::vector<NodeView> views;
-    if (wf.plan) for (const auto& it : wf.plan->items) views.push_back(viewOf(it, mine, wf));
-    std::vector<StageStatus> r;
-    for (const StageView& sv : derive(wf, mine, views).stages)
-        r.push_back({sv.stage->name, sv.stage->kind == StageKind::job ? "job" : "items", sv.done ? "done" : sv.failed ? "failed" : sv.entered ? "active" : "waiting", sv.waitingOn});
-    return r;
-}
-
-std::vector<ItemStatus> itemStatuses(const WorkflowRecord& wf, const JobStore& store)
-{
-    if (wf.spec.loopCore) return loopItemStatuses(wf, store);
-    std::vector<ItemStatus> r;
-    if (!wf.plan) return r;
-    const Mine mine = jobsOf(wf, store);
-    for (const auto& it : wf.plan->items) {
-        const NodeView v = viewOf(it, mine, wf);
-        ItemStatus s;
-        s.id = it.id; s.title = it.title; s.attempts = v.maxAttempt; s.tier = v.latestTier;
-        if (workOf(it) == Work::compose) { for (const JobRecord* x : v.gates) s.attempts = std::max<int>(s.attempts, static_cast<int>(x->spec.attempt)); s.tier = v.gates.empty() ? "" : "local"; }
-        s.status = stateOf(v, wf);
-        r.push_back(std::move(s));
-    }
-    return r;
-}
+std::vector<ItemStatus> itemStatuses(const WorkflowRecord& wf, const JobStore& store) { return loopItemStatuses(wf, store); }
 
 }  // namespace sub0squad

@@ -14,8 +14,6 @@
 
 namespace sub0squad {
 
-enum class Work;   // node.hpp: a node's work kind, derived from its files
-
 struct DecisionContext
 {
     std::string workflow, item;
@@ -33,7 +31,7 @@ struct DecisionContext
     int totalAttempts = 0;         ///< every attempt-like job so far: agent, decompose and rearchitect all count
     int maxTotalAttempts = 10;   // 8 plus the near-pass repair allowance, so repairs never starve the final escalation
     bool splittable = false;       ///< more than one file, or complexity of at least 2
-    bool hasTesterDep = false;     ///< the item is graded by tests another item produced
+    bool hasTestDep = false;       ///< the node is graded by tests another node (a `tests` node) produced
     bool concernDisputesTests = false;  ///< a worker's concern says the tests are wrong and names a test file (GW29; only with requests on)
     bool repeatedFailure = false;  ///< the same tests failed with the same messages as the previous attempt (gate exit code 5)
     bool oversize = false;         ///< the attempt did not run: the agent measured the item as too big for one attempt (agent exit code 4)
@@ -54,19 +52,15 @@ struct DecisionContext
     /// (a compile error, a missing file) or in the agent. Nothing then speaks against the tests, so `reviseTests` is skipped (it would dispute accepted
     /// tests with an empty failure list). False when no gate reported, as gates before this field did: the ladder is then as it was.
     bool testsNeverFailed = false;
-    int maxDepth = 2;
-    /// Whose work it is. Only a DEVELOPER's item is ever divided: a tester writes one test file, and an architect asked to divide it invents
-    /// implementation work (docs/proving/interventions.md row 44).
-    /// The rungs of the ladder this workflow's PROCESS has (docs/architecture/process-design.md): a rung it lacks is skipped, and the ladder goes on to the next one. The
-    /// recorded decision lists the rungs the process lacks (`processLacks`, only when there are any), so it can be explained from its own inputs.
-    bool allowDecompose = true, allowSections = true, allowReviseTests = true, allowRearchitect = true, allowEscalate = true, allowThinkFirst = true;
-    /// The word for the node's work kind that the decision record has always carried (`workWord(workOf(item))`: tester, developer, integrator); step 9 of the
-    /// design renames it `work`. Read it only through `developerItem`.
-    std::string persona = "developer";
-    /// Whether this is a developer's item (a node that writes code): the only kind the ladder divides.
-    [[nodiscard]] bool developerItem() const noexcept { return persona == "developer"; }
-    /// Fills `persona` from the node's work kind (`workWord`), so that the engine names the old word nowhere.
-    void setWork(Work work);
+    int maxDepth = 2;                   ///< the deepest division (`delegate.maxDepth`); the ladder divides a node only above it
+    /// The rungs of the ladder this workflow's PROCESS lacks (`lacksOf(moves)`: decompose, sections, reviseTests, rearchitect, escalate, thinkFirst): the recorded decision
+    /// lists them (only when there are any), so it can be explained from its own inputs.
+    std::vector<std::string> processLacks;
+    /// The node's work kind, as `toString(Work)` (node.hpp) says it: `code`, `tests`, `mixed` or `compose`. Only a node that writes code is ever divided: a `tests` node
+    /// writes one test file, and an architect asked to divide it invents implementation work (docs/proving/interventions.md row 44).
+    std::string work = "code";
+    /// Whether this node writes code (`code` or `mixed`): the only kind the ladder divides.
+    [[nodiscard]] bool codeNode() const noexcept { return work == "code" || work == "mixed"; }
     /// The project's harness divides work by SECTIONS of a file, never into new modules (row 45: in a compiled language a new module needs a header that
     /// no item owns). Where the ladder would divide, it writes the item as forked sections instead, once.
     bool divideBySections = false, sectionsTried = false;
@@ -128,23 +122,5 @@ inline constexpr int kStructuralReserve = 2;
 /// skips the prefill of the card and tests it shares with the earlier attempt: measured 19 s cold against 4.5 s warm for a 3,000 token prompt on the 9B),
 /// otherwise the lowest free one. `used` holds the slots in use; the result is below `cap` whenever one is free.
 [[nodiscard]] int chooseLeaseSlot(int cap, const std::set<int>& used, int preferred);
-
-class IDecisionPolicy
-{
-public:
-    virtual ~IDecisionPolicy() = default;
-    [[nodiscard]] virtual Decision decide(const DecisionContext& ctx) const = 0;
-    [[nodiscard]] virtual const char* name() const = 0;
-};
-
-/// The default, transparent policy. After N local attempts the ladder is: decompose (the model decides the division), reviseTests (send
-/// back to the producer), rearchitect (a dedicated job rewrites the card), escalate to frontier-stub once if allowed, fail. Each rung is tried
-/// once, every rung counts as an attempt, and `maxTotalAttempts` bounds the whole ladder.
-class RulePolicy final : public IDecisionPolicy
-{
-public:
-    [[nodiscard]] Decision decide(const DecisionContext& ctx) const override;
-    [[nodiscard]] const char* name() const override { return "rules-1"; }
-};
 
 }  // namespace sub0squad

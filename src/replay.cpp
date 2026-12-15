@@ -91,7 +91,6 @@ int runReplay(const ReplayOptions& o)
             fs::create_directories(to.parent_path(), ec);
             fs::copy_file(ov.from, to, fs::copy_options::overwrite_existing, ec);
         }
-        if (fs::exists(o.sandbox / "items" / o.node / "card-override.json", ec)) fs::copy_file(o.sandbox / "items" / o.node / "card-override.json", v.dir / "items" / o.node / "card-override.json", fs::copy_options::overwrite_existing, ec);
         for (const auto& e : fs::directory_iterator(o.sandbox / "items" / o.node, ec)) {   // earlier failures: a division is asked with them in view
             const std::string n = e.path().filename().string();
             if (n.starts_with("attempt-") && fs::exists(e.path() / "gate.txt", ec)) {

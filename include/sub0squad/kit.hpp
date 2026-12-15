@@ -53,15 +53,14 @@ struct AcceptanceRun
     bool capture = false;
 };
 
-/// The test rules the judge knows (docs/architecture/kit-core.md 7.3; `intent`: docs/architecture/loop-core.md 5.7). The first three judge a tester's suite by how much of
-/// it fails on the stub, strictest first; `intent` judges each test by what it says it is for, and is the rule the loop core ends with (every kit stays on `share-70`
-/// until then).
-inline constexpr std::array<std::string_view, 4> kTesterRules{"share-70", "justified", "one-fails", "intent"};
+/// The test rule the judge applies (docs/architecture/loop-core.md 5.7): each test is judged by what it says it is for (new, preserve, fix, guard) against the
+/// baseline, not by how much of a suite fails on a stub. It is the only rule; a kit names it as `judge.testRule` and a kit that names the retired `testerRule` is refused.
+inline constexpr std::string_view kTestRule = "intent";
 
 /// What the judge needs; a rule set is named so a run records which one judged it.
 struct JudgeRules
 {
-    std::string testerRule = "share-70";  ///< one of kTesterRules (verdict.hpp applies it)
+    std::string testRule = std::string{kTestRule};   ///< `intent`, the only rule (verdict.hpp applies it)
     int defaultMinTests = 1;              ///< used when an item gives none
     int nearPassMinTests = 10;            ///< a near pass needs at least this many tests ...
     int nearPassMaxFailPercent = 15;      ///< ... and at most this share failing

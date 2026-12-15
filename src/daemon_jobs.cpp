@@ -407,7 +407,7 @@ void Daemon::Impl::ledgerFor(const std::string& id)
     const WorkflowRecord* wf = wfStore.find(job->spec.workflow);
     // Under the loop core the budgets read this workflow's records from memory (loop-core.md 5.9): load them (and fill the gaps) before a record is added, and
     // never write one twice. Today's engine reads no ledger, so its workflows' stores are written as they always were.
-    std::vector<LedgerRecord>* cache = wf && wf->spec.loopCore ? &ledgerCache(*wf) : nullptr;
+    std::vector<LedgerRecord>* cache = wf ? &ledgerCache(*wf) : nullptr;
     if (cache && std::any_of(cache->begin(), cache->end(), [&](const LedgerRecord& r) { return r.job == job->id && r.run == job->run; })) return;
     const LedgerRecord r = ledgerRecordOf(*job);
     if (!wf || wf->spec.sandboxDir.empty()) return;

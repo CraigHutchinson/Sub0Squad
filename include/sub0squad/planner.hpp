@@ -1,7 +1,7 @@
 #pragma once
 /// @file planner.hpp
 /// The planner role (docs/proving/experiments.md): a model turns the owner's request, and the owner's answers to the planning questions, into a plan
-/// document with no blueprint to copy: `plan-3` over the workflow's kit snapshot. The reply is validated like any plan (`Plan::fromJson`,
+/// document with no blueprint to copy: `plan-4` over the workflow's kit snapshot. The reply is validated like any plan (`Plan::fromJson`,
 /// `validateKits`), then by the mechanical plan checks (`checkPlan`) and the check
 /// of the plan's own scaffold (plan_scaffold.hpp); every problem goes back to the planner on a repair turn, as a compiler's errors go back to a developer. The first
 /// plan that passes is written to `<workflow-dir>/plan.json`; the record of every turn is kept in `<workflow-dir>/planner/` and `planner.json`.
@@ -22,7 +22,7 @@ namespace sub0squad {
 /// The system prompt: the planner's role, the plan form and its rules, and what each kit is and does. Exposed so a test can read it.
 /// `slots` > 0 tells the planner how many requests the engine runs at once and asks it to over-allocate ready work (plan-lint measures the result).
 /// `stance` (stance.hpp): `specialist` says every item becomes a dedicated assignment whose owner may contest the plan, so cards must carry the why.
-/// `kits`: the catalogue the plan-3 asked for names one of. A nonempty `discoveryRequest` offers the compact catalogue and read-only lookup.
+/// `kits`: the catalogue the plan-4 asked for names one of. A nonempty `discoveryRequest` offers the compact catalogue and read-only lookup.
 [[nodiscard]] std::string plannerSystemPrompt(int slots = 0, const std::string& stance = "baseline", const KitCatalogue& kits = builtinKits(),
                                               std::string_view discoveryRequest = {});
 

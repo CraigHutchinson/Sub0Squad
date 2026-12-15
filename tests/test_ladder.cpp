@@ -5,7 +5,7 @@
 //   * What U2 changes (asserted as today's behaviour, to be flipped): the plan records no grain and no justification; hello world is split into a tester item and a
 //     developer item (two items) where L0 asks for `whole`, ceiling 1.
 #include "sub0squad/plan_scaffold.hpp"
-#include "loop_run.hpp"
+#include "daemon_cases.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "check.hpp"
 #include "fake_engine.hpp"
@@ -24,19 +24,19 @@ namespace fs = std::filesystem;
 
 static std::string slurp(const fs::path& p) { std::ifstream in(p, std::ios::binary); std::stringstream ss; ss << in.rdbuf(); return ss.str(); }
 
-// L0 and L1 through a real daemon with the scripted tools (no model is asked anything), under today's engine and under the loop core: the same program is built either way, and
-// under the loop core the trivial nodes of hello world cost what they cost today (loop-core.md 13): no review, no arbitration, no decision but `accept`.
+// L0 and L1 through a real daemon with the scripted tools (no model is asked anything), under `standard` and under `iterative`: the same program is built either way, and
+// under `iterative` the trivial nodes of hello world cost what they cost today (loop-core.md 13): no review, no arbitration, no decision but `accept`.
 static void rungsUnderBothEngines(const std::string& exe)
 {
     using namespace looprun;
     for (const char* task : {"hello-cpp", "hello-cpp-fn"}) {
-        std::vector<std::string> today;   // role/item of every job under today's engine
+        std::vector<std::string> today;   // role/item of every job under `standard`
         for (const bool loop : {false, true}) {
-            const std::string tag = std::string{"ladder-"} + task + (loop ? "-loop" : "-old");
+            const std::string tag = std::string{"ladder-"} + task + (loop ? "-iterative" : "-standard");
             Squad sq(exe, tag.c_str());
             installProcess(sq);
             sq.startDaemon(4);
-            std::vector<std::string> a{"project", "submit", "--task", task, "--loop-core", loop ? "1" : "0"};
+            std::vector<std::string> a{"project", "submit", "--task", task};
             if (loop) { a.push_back("--process"); a.push_back("iterative-scripted"); }
             const std::string out = sq.cli(a).out;
             const auto at = out.find("w-");
@@ -73,7 +73,7 @@ static void helloCostsWhatItDoes(const std::string& exe)
     for (std::size_t at; (at = planReply.find("\"acceptance\": []")) != std::string::npos;) planReply.replace(at, 16, "\"acceptance\": [\"at least 3 tests, each checking one behaviour\"]");
     std::vector<std::string> today;
     for (const bool loop : {false, true}) {
-        const std::string tag = std::string{"ladder-cost-"} + (loop ? "loop" : "old");
+        const std::string tag = std::string{"ladder-cost-"} + (loop ? "iterative" : "standard");
         Squad sq(exe, tag.c_str());
         sq.startDaemon(4);
         fake::Engine engine([&](const fake::Request& rq, int) -> fake::Reply {
@@ -82,8 +82,7 @@ static void helloCostsWhatItDoes(const std::string& exe)
             const char* file = all.find("Implement greeting") != std::string::npos ? "src/hello.cpp" : "tests/hello.test.cpp";
             return {std::string{"=== FILE: "} + file + " ===\n" + fixture->file(file, false) + "=== END FILE ===\n"};
         });
-        std::vector<std::string> a{"do", "write a hello world program in C++", "--agent", "llm", "--engine", engine.profile(8192), "--max-tokens", "3000", "--size-budget", "0", "--defaults",
-                                   "--loop-core", loop ? "1" : "0"};
+        std::vector<std::string> a{"do", "write a hello world program in C++", "--agent", "llm", "--engine", engine.profile(8192), "--max-tokens", "3000", "--size-budget", "0", "--defaults"};
         if (loop) { a.push_back("--process"); a.push_back("iterative"); }
         CHECK_EQ(sq.cli(a, true).exitCode, 0);
         const std::string wf = "w-000001";
@@ -169,7 +168,7 @@ int main(int argc, char** argv)
         // gives up with no plan. A check the plan cannot meet is the harness's to relax (H, U2); until then the loop is as long as --max-turns.
         const fs::path dLoop = makeTempDir("ladder-l0-loop");
         adoptKits(dLoop);
-        const std::string never = R"({"schema":"plan-3","task":"t","kit":"cpp/app@1","items":[]})";
+        const std::string never = R"({"schema":"plan-4","task":"t","kit":"cpp/app@1","items":[]})";
         fake::Engine loop({{never}, {never}, {never}});
         CHECK(runLlmPlanner({"--workflow-dir", dLoop.string(), "--engine", loop.profile(), "--request", "write a hello world program in C++", "--max-turns", "3", "--timeout", "30"}) != 0);
         CHECK_EQ(loop.requestCount(), static_cast<std::size_t>(3));
