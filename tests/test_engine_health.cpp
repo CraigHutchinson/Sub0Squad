@@ -101,5 +101,17 @@ int main()
         CHECK(!fresh.isEligible("eng-t", 501.0));
     }
 
+    // A fault record naming no known class is skipped and counted, not read as an outage of the engine.
+    {
+        EngineHealthStore store;
+        store.apply(JournalRecord{1, 600.0, "engine.fault", R"({"engineId":"eng-u","failureClass":"no_such_class","reason":"x"})"});
+        store.apply(JournalRecord{2, 601.0, "engine.fault", R"({"engineId":"eng-u","reason":"no class at all"})"});
+        CHECK(!store.stateOf("eng-u").has_value());
+        CHECK(store.isEligible("eng-u", 602.0));
+        CHECK_EQ(store.skippedFaults(), 2);
+        store.apply(JournalRecord{3, 603.0, "engine.fault", enginebody::fault("eng-u", FailureClass::engineUnavailable, "503")});
+        CHECK(store.stateOf("eng-u").has_value() && store.skippedFaults() == 2);
+    }
+
     return finish();
 }

@@ -86,6 +86,12 @@ void EngineHealthStore::apply(const JournalRecord& rec)
         return;
     }
     if (engineId.empty()) return;
+    // Every writer goes through `enginebody::fault`, so a fault naming no known class is not a record of this system: it is skipped and counted, not read as an outage.
+    std::optional<FailureClass> fault;
+    if (rec.type == "engine.fault") {
+        fault = parseFailureClass(fcName);
+        if (!fault) { ++skippedFaults_; return; }
+    }
 
     auto& entry = entries_[engineId];
     if (rec.type == "engine.fault" && entry.status == EngineHealthStatus::disabled) return;
@@ -106,7 +112,7 @@ void EngineHealthStore::apply(const JournalRecord& rec)
         return;
     }
 
-    const FailureClass fc = parseFailureClass(fcName).value_or(FailureClass::engineUnavailable);
+    const FailureClass fc = *fault;
     ++entry.consecutiveFaults;
     entry.lastFault = fc;
     entry.reason = reason;

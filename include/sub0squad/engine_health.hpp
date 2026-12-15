@@ -57,6 +57,9 @@ public:
     /// Returns the stored health entry for `engineId`, or nullopt if never faulted/recorded.
     [[nodiscard]] std::optional<EngineHealthEntry> stateOf(std::string_view engineId) const;
 
+    /// The `engine.fault` records skipped because they named no known failure class (shown in the workflow status when not zero).
+    [[nodiscard]] int skippedFaults() const noexcept { return skippedFaults_; }
+
     /// Picks the first eligible candidate in `rung` that also passes `OffMachineAuthorization::permits`.
     [[nodiscard]] std::optional<std::string> selectCandidate(
         const LadderRung& rung,
@@ -68,6 +71,7 @@ public:
 
 private:
     std::map<std::string, EngineHealthEntry> entries_;
+    int skippedFaults_ = 0;
 };
 
 }  // namespace sub0squad

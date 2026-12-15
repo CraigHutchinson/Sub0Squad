@@ -127,6 +127,7 @@ void writeEngineHealth(json::Writer& w, const WorkflowSpec& spec, const EngineHe
         w.endObject();
     }
     w.endObject();
+    if (health.skippedFaults() > 0) w.kv("engineHealthSkipped", health.skippedFaults());
 }
 
 /// Finds a uniquely attributable rung for a journaled agent lease.
