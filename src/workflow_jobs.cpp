@@ -323,23 +323,20 @@ int failoversApplied(const WorkflowRecord& wf, const std::string& item)
     return n;
 }
 
-std::optional<FailureClass> attemptFailureClass(const std::filesystem::path& attemptDir)
+std::optional<FailureClass> jobFailureClass(const JobRecord& job)
 {
-    const std::string text = attemptFailureJson(attemptDir);
-    if (text.empty()) return std::nullopt;
-    std::string kind;
+    if (job.exitJson.find("\"failureClass\"") == std::string::npos) return std::nullopt;
+    std::optional<FailureClass> out;
     try {
-        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+        json::withObject(job.exitJson, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
-                if (json::keyOf(f) == "kind" && f.value().type().value() == simdjson::ondemand::json_type::string) {
-                    kind = json::toString(f.value());
-                }
+                if (json::keyOf(f) != "result") continue;
+                for (auto g : f.value().get_object())
+                    if (json::keyOf(g) == "failureClass") out = parseFailureClass(json::toString(g.value()));
             }
         });
-    } catch (const simdjson::simdjson_error&) {
-        return std::nullopt;
-    }
-    return parseFailureClass(kind);
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    return out;
 }
 
 namespace {
@@ -964,8 +961,10 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (wf.spec.ladder.has_value()) {
                 ctx.providerHops = failovers;
                 ctx.maxProviderHops = wf.spec.ladder->maxProviderHopsPerAttempt;
-                if (!wf.spec.sandboxDir.empty()) {
-                    const auto fc = attemptFailureClass(std::filesystem::path{wf.spec.sandboxDir} / "items" / v.item->id / ("attempt-" + std::to_string(n)));
+                {
+                    // The class is in the journal: the author's own job result, or the gate's verdict. attempt-N/failure.json is only for people and the status.
+                    const auto said = role == "gate" ? verdictOf(*latest) : std::nullopt;
+                    const auto fc = role == "gate" ? (said ? said->cls : std::nullopt) : jobFailureClass(*latest);
                     if (fc.has_value()) {
                         ctx.failureClass = *fc;
                         if (failureCategory(*fc) == FailureCategory::provider) {

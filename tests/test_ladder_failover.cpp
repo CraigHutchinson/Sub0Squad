@@ -271,8 +271,10 @@ int main()
                 CHECK_EQ(acts[0].job.leaseResource, std::string{"engine:eng-a"});
                 const std::string j1 = jobs.nextId();
                 feed("jobSubmitted", journalbody::submitted(j1, acts[0].job), 1002.0);
-                feed("jobFinished", journalbody::finished(j1, 1, JobState::failed, R"({"code":1})", "quota empty"), 1003.0);
-                recordAttemptFailure(sb / "items" / "core" / "attempt-1", "agent", FailureClass::quotaExhausted, "out of quota");
+                // The class is in the author job's own result (the journal), not read back from attempt-1/failure.json: no such file exists here, and a daemon that
+                // restarts decides the same (H8).
+                feed("jobFinished", journalbody::finished(j1, 1, JobState::failed, R"({"code":1,"result":{"failureClass":"quota_exhausted"}})", "quota empty"), 1003.0);
+                CHECK(!fs::exists(sb / "items" / "core" / "attempt-1" / "failure.json"));
                 feed("engine.fault", enginebody::fault("eng-a", FailureClass::quotaExhausted, "out of quota"), 1003.0);
 
                 // Step B: advance emits failover decision + attempt 2 on eng-b.
@@ -286,8 +288,7 @@ int main()
                     feed("workflowDecision", wfbody::decision("w-000001", acts[0].item, acts[0].attempt, acts[0].decisionAction, acts[0].decisionTier, acts[0].decisionJson), 1004.0);
                     const std::string j2 = jobs.nextId();
                     feed("jobSubmitted", journalbody::submitted(j2, acts[1].job), 1004.0);
-                    feed("jobFinished", journalbody::finished(j2, 1, JobState::failed, R"({"code":1})", "429"), 1005.0);
-                    recordAttemptFailure(sb / "items" / "core" / "attempt-2", "agent", FailureClass::rateLimited, "429 rate limited");
+                    feed("jobFinished", journalbody::finished(j2, 1, JobState::failed, R"({"code":1,"result":{"failureClass":"rate_limited"}})", "429"), 1005.0);
                     feed("engine.fault", enginebody::fault("eng-b", FailureClass::rateLimited, "429 rate limited", 30.0), 1005.0);
 
                     // Step C: advance at t=1015 (cooldown active) emits pause decision + blocking request (no workflow fail).

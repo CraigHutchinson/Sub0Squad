@@ -300,7 +300,13 @@ int main()
         fake::Reply broken;
         broken.status = 500;
         fake::Engine engine({{broken}});
+        const fs::path runDir = d / "job-run";
+        fs::create_directories(runDir);
+        setRunDir(runDir.string());
         CHECK(runLlmAgent(agentArgs(d, engine, 1, 0)) != 0);
+        setRunDir("");
+        // The class also travels in the job's own result, which the daemon journals and the moves ladder reads (not the file above).
+        CHECK(slurp(runDir / "result.json").find("\"failureClass\":\"engine_unavailable\"") != std::string::npos);
         const std::string kind = failureKind(attemptDir(d, 1));
         CHECK_EQ(kind, std::string{"engine_unavailable"});
         CHECK(parseFailureClass(kind).has_value());

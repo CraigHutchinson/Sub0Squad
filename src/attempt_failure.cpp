@@ -1,6 +1,7 @@
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0platform/file.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -35,6 +36,19 @@ void writeAttemptRecord(const fs::path& attemptDir, const std::string& role, con
 void recordAttemptFailure(const fs::path& attemptDir, const std::string& role, FailureClass kind, const std::string& reason)
 {
     writeAttemptRecord(attemptDir, role, std::string{toString(kind)}, reason);
+    // An author's class also goes into the running job's `result.json`, which the shim carries into the journal with the job's end: the moves ladder decides from
+    // the journal, never from this file (a gate's class is in its own verdict). Outside a job there is nothing to carry it.
+    if (role != "agent") return;
+    const char* runDir = std::getenv("SUB0SQUAD_RUN_DIR");
+    if (!runDir || !*runDir) return;
+    const fs::path result = fs::path{runDir} / "result.json";
+    std::string text = sub0platform::readFileText(result);
+    while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
+    const std::string field = "\"failureClass\":\"" + std::string{toString(kind)} + "\"";
+    if (text.size() < 2 || text.front() != '{' || text.back() != '}') text = "{" + field + "}";
+    else if (text.size() == 2) text = "{" + field + "}";
+    else text.insert(text.size() - 1, "," + field);
+    (void)sub0platform::writeFile(result, text + "\n");
 }
 
 void recordAttemptExit(const fs::path& attemptDir, const std::string& role, const std::string& reason)
