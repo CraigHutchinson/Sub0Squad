@@ -98,10 +98,8 @@ canvas_agent|the transaction changes nothing: the files are e
 canvas_agent|them open from now on while it has room. Do not 
 canvas_agent|when it is new), SEARCH/REPLACE for a few lines;
 canvas_agent|where the compiler noticed it, which is not alwa
-designer|
-First sort the request's clauses. A clause that
-designer|
-Name the shared core first: a section `## app.c
+designer|\nFirst sort the request's clauses. A clause that
+designer|\nName the shared core first: a section `## app.c
 designer| restates its parent: its Provides and Observabl
 designer|, which is no module: name an id written here, o
 designer|: directive-cited: its reason not to divide only

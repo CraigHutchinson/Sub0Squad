@@ -637,108 +637,13 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === include/wc/wc.hpp ===
-1| #pragma once
-2| #include <cstddef>
-3| #include <string>
-4| 
-5| namespace wc {
-6| 
-7| /// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).
-8| std::size_t countWords(const std::string& text);
-9| 
-10| }  // namespace wc
+<view>
 === END include/wc/wc.hpp ===
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "cpp/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [],
-10|   "items": [
-11|     {
-12|       "id": "test-wc",
-13|       "title": "Tests for countWords",
-14|       "persona": "tester",
-15|       "goal": "Tests for countWords",
-16|       "complexity": 2,
-17|       "card": {
-18|         "context": "A small word-count library.",
-19|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-20|         "acceptance": [
-21|           "at least 5 tests, each checking one behaviour"
-22|         ],
-23|         "include": [
-24|           "include/wc/wc.hpp"
-25|         ],
-26|         "notes": [],
-27|         "examples": []
-28|       },
-29|       "gate": {
-30|         "minTests": 3,
-31|         "tests": [
-32|           "tests/wc.test.cpp"
-33|         ]
-34|       },
-35|       "files": [
-36|         "tests/wc.test.cpp"
-37|       ],
-38|       "deps": []
-39|     },
-40|     {
-41|       "id": "dev-wc",
-42|       "title": "Implement countWords",
-43|       "persona": "developer",
-44|       "goal": "Implement countWords",
-45|       "complexity": 1,
-46|       "card": {
-47|         "context": "A small word-count library.",
-48|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-49|         "acceptance": [
-50|           "every test in tests/wc.test.cpp passes"
-51|         ],
-52|         "include": [
-53|           "tests/wc.test.cpp",
-54|           "include/wc/wc.hpp"
-55|         ],
-56|         "notes": [],
-57|         "examples": [
-58|           "countWords(\"hello world\") = 2",
-59|           "countWords(\"\") = 0",
-60|           "countWords(\"  a   b  \") = 2",
-61|           "countWords(\"one\\ntwo\\tthree\") = 3"
-62|         ]
-63|       },
-64|       "gate": {
-65|         "minTests": 4,
-66|         "tests": [
-67|           "tests/wc.test.cpp"
-68|         ]
-69|       },
-70|       "files": [
-71|         "src/wc.cpp"
-72|       ],
-73|       "deps": [
-74|         "test-wc"
-75|       ]
-76|     }
-77|   ]
-78| }
+<view>
 === END plan.json ===
 === src/wc.cpp ===
-1| #include "wc/wc.hpp"
-2| 
-3| namespace wc {
-4| 
-5| std::size_t countWords(const std::string&)
-6| {
-7|     return 0;
-8| }
-9| 
-10| }  // namespace wc
+<view>
 === END src/wc.cpp ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -754,7 +659,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -770,108 +675,13 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === include/wc/wc.hpp ===
-1| #pragma once
-2| #include <cstddef>
-3| #include <string>
-4| 
-5| namespace wc {
-6| 
-7| /// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).
-8| std::size_t countWords(const std::string& text);
-9| 
-10| }  // namespace wc
+<view>
 === END include/wc/wc.hpp ===
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "cpp/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [],
-10|   "items": [
-11|     {
-12|       "id": "test-wc",
-13|       "title": "Tests for countWords",
-14|       "persona": "tester",
-15|       "goal": "Tests for countWords",
-16|       "complexity": 2,
-17|       "card": {
-18|         "context": "A small word-count library.",
-19|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-20|         "acceptance": [
-21|           "at least 5 tests, each checking one behaviour"
-22|         ],
-23|         "include": [
-24|           "include/wc/wc.hpp"
-25|         ],
-26|         "notes": [],
-27|         "examples": []
-28|       },
-29|       "gate": {
-30|         "minTests": 3,
-31|         "tests": [
-32|           "tests/wc.test.cpp"
-33|         ]
-34|       },
-35|       "files": [
-36|         "tests/wc.test.cpp"
-37|       ],
-38|       "deps": []
-39|     },
-40|     {
-41|       "id": "dev-wc",
-42|       "title": "Implement countWords",
-43|       "persona": "developer",
-44|       "goal": "Implement countWords",
-45|       "complexity": 1,
-46|       "card": {
-47|         "context": "A small word-count library.",
-48|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-49|         "acceptance": [
-50|           "every test in tests/wc.test.cpp passes"
-51|         ],
-52|         "include": [
-53|           "tests/wc.test.cpp",
-54|           "include/wc/wc.hpp"
-55|         ],
-56|         "notes": [],
-57|         "examples": [
-58|           "countWords(\"hello world\") = 2",
-59|           "countWords(\"\") = 0",
-60|           "countWords(\"  a   b  \") = 2",
-61|           "countWords(\"one\\ntwo\\tthree\") = 3"
-62|         ]
-63|       },
-64|       "gate": {
-65|         "minTests": 4,
-66|         "tests": [
-67|           "tests/wc.test.cpp"
-68|         ]
-69|       },
-70|       "files": [
-71|         "src/wc.cpp"
-72|       ],
-73|       "deps": [
-74|         "test-wc"
-75|       ]
-76|     }
-77|   ]
-78| }
+<view>
 === END plan.json ===
 === src/wc.cpp ===
-1| #include "wc/wc.hpp"
-2| 
-3| namespace wc {
-4| 
-5| std::size_t countWords(const std::string&)
-6| {
-7|     return 0;
-8| }
-9| 
-10| }  // namespace wc
+<view>
 === END src/wc.cpp ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -887,7 +697,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -896,10 +706,7 @@ Never copy the file into a SEARCH block. Rewrite the whole file (in the usual ==
 
 The lines you asked to read:
 === plan.json lines 1-4 ===
-   1| {
-   2|   "schema": "plan-3",
-   3|   "task": "write a word counting library in C++",
-   4|   "kit": "cpp/app@1",
+<view>
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -910,108 +717,13 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === include/wc/wc.hpp ===
-1| #pragma once
-2| #include <cstddef>
-3| #include <string>
-4| 
-5| namespace wc {
-6| 
-7| /// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).
-8| std::size_t countWords(const std::string& text);
-9| 
-10| }  // namespace wc
+<view>
 === END include/wc/wc.hpp ===
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "cpp/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [],
-10|   "items": [
-11|     {
-12|       "id": "test-wc",
-13|       "title": "Tests for countWords",
-14|       "persona": "tester",
-15|       "goal": "Tests for countWords",
-16|       "complexity": 2,
-17|       "card": {
-18|         "context": "A small word-count library.",
-19|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-20|         "acceptance": [
-21|           "at least 5 tests, each checking one behaviour"
-22|         ],
-23|         "include": [
-24|           "include/wc/wc.hpp"
-25|         ],
-26|         "notes": [],
-27|         "examples": []
-28|       },
-29|       "gate": {
-30|         "minTests": 3,
-31|         "tests": [
-32|           "tests/wc.test.cpp"
-33|         ]
-34|       },
-35|       "files": [
-36|         "tests/wc.test.cpp"
-37|       ],
-38|       "deps": []
-39|     },
-40|     {
-41|       "id": "dev-wc",
-42|       "title": "Implement countWords",
-43|       "persona": "developer",
-44|       "goal": "Implement countWords",
-45|       "complexity": 1,
-46|       "card": {
-47|         "context": "A small word-count library.",
-48|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-49|         "acceptance": [
-50|           "every test in tests/wc.test.cpp passes"
-51|         ],
-52|         "include": [
-53|           "tests/wc.test.cpp",
-54|           "include/wc/wc.hpp"
-55|         ],
-56|         "notes": [],
-57|         "examples": [
-58|           "countWords(\"hello world\") = 2",
-59|           "countWords(\"\") = 0",
-60|           "countWords(\"  a   b  \") = 2",
-61|           "countWords(\"one\\ntwo\\tthree\") = 3"
-62|         ]
-63|       },
-64|       "gate": {
-65|         "minTests": 4,
-66|         "tests": [
-67|           "tests/wc.test.cpp"
-68|         ]
-69|       },
-70|       "files": [
-71|         "src/wc.cpp"
-72|       ],
-73|       "deps": [
-74|         "test-wc"
-75|       ]
-76|     }
-77|   ]
-78| }
+<view>
 === END plan.json ===
 === src/wc.cpp ===
-1| #include "wc/wc.hpp"
-2| 
-3| namespace wc {
-4| 
-5| std::size_t countWords(const std::string&)
-6| {
-7|     return 0;
-8| }
-9| 
-10| }  // namespace wc
+<view>
 === END src/wc.cpp ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -1027,7 +739,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -1036,15 +748,9 @@ Never copy the file into a SEARCH block. Rewrite the whole file (in the usual ==
 
 The lines you asked to read:
 === plan.json lines 1-4 ===
-   1| {
-   2|   "schema": "plan-3",
-   3|   "task": "write a word counting library in C++",
-   4|   "kit": "cpp/app@1",
+<view>
 === plan.json lines 1-4 ===
-   1| {
-   2|   "schema": "plan-3",
-   3|   "task": "write a word counting library in C++",
-   4|   "kit": "cpp/app@1",
+<view>
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1055,113 +761,13 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === include/wc/wc.hpp ===
-1| #pragma once
-2| #include <cstddef>
-3| #include <string>
-4| 
-5| namespace wc {
-6| 
-7| /// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).
-8| std::size_t countWords(const std::string& text);
-9| 
-10| }  // namespace wc
+<view>
 === END include/wc/wc.hpp ===
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "cpp/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [],
-10|   "items": [
-11|     {
-12|       "id": "test-wc",
-13|       "title": "Tests for countWords",
-14|       "persona": "tester",
-15|       "goal": "Tests for countWords",
-16|       "complexity": 2,
-17|       "card": {
-18|         "context": "A small word-count library.",
-19|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-20|         "acceptance": [
-21|           "at least 5 tests, each checking one behaviour"
-22|         ],
-23|         "include": [
-24|           "include/wc/wc.hpp"
-25|         ],
-26|         "notes": [],
-27|         "examples": [
-28|           "countWords(\"hello world\") = 2",
-29|           "countWords(\"\") = 0",
-30|           "countWords(\"  a   b  \") = 2",
-31|           "countWords(\"one\\ntwo\\tthree\") = 3"
-32|         ]
-33|       },
-34|       "gate": {
-35|         "minTests": 4,
-36|         "tests": [
-37|           "tests/wc.test.cpp"
-38|         ]
-39|       },
-40|       "files": [
-41|         "tests/wc.test.cpp"
-42|       ],
-43|       "deps": []
-44|     },
-45|     {
-46|       "id": "dev-wc",
-47|       "title": "Implement countWords",
-48|       "persona": "developer",
-49|       "goal": "Implement countWords",
-50|       "complexity": 1,
-51|       "card": {
-52|         "context": "A small word-count library.",
-53|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-54|         "acceptance": [
-55|           "every test in tests/wc.test.cpp passes"
-56|         ],
-57|         "include": [
-58|           "tests/wc.test.cpp",
-59|           "include/wc/wc.hpp"
-60|         ],
-61|         "notes": [],
-62|         "examples": [
-63|           "countWords(\"hello world\") = 2",
-64|           "countWords(\"\") = 0",
-65|           "countWords(\"  a   b  \") = 2",
-66|           "countWords(\"one\\ntwo\\tthree\") = 3"
-67|         ]
-68|       },
-69|       "gate": {
-70|         "minTests": 4,
-71|         "tests": [
-72|           "tests/wc.test.cpp"
-73|         ]
-74|       },
-75|       "files": [
-76|         "src/wc.cpp"
-77|       ],
-78|       "deps": [
-79|         "test-wc"
-80|       ]
-81|     }
-82|   ]
-83| }
+<view>
 === END plan.json ===
 === src/wc.cpp ===
-1| #include "wc/wc.hpp"
-2| 
-3| namespace wc {
-4| 
-5| std::size_t countWords(const std::string&)
-6| {
-7|     return 0;
-8| }
-9| 
-10| }  // namespace wc
+<view>
 === END src/wc.cpp ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -1177,7 +783,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -1193,436 +799,7 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), 5+ apps (calculator, notes, file manager, paint, settings), 2 playable games, and one original special feature documented in-app.",
-4|   "kit": "web/app@1",
-5|   "project": "browser-os",
-6|   "reasons": [
-7|     "Split by independent module: window manager, desktop shell, apps, games, special feature.",
-8|     "Each pair is one tester (tests from contract) + one developer (implements against those tests).",
-9|     "Modules are ES modules wired by index.html; no build step."
-10|   ],
-11|   "scaffold": [],
-12|   "items": [
-13|     {
-14|       "id": "test-core",
-15|       "title": "Window manager tests",
-16|       "persona": "tester",
-17|       "goal": "Write tests for the window manager.",
-18|       "complexity": 2,
-19|       "card": {
-20|         "context": "Browser OS core. Module src/window-manager.js exports createWindowManager(doc).",
-21|         "contract": "createWindowManager(doc) returns { open(id,title), close(id), minimize(id), maximize(id), restore(id), focus(id), isOpen(id), openCount() }. open() creates a div.window with dataset.id and dataset.title and appends to doc.body; close() removes it; minimize() adds class minimized; maximize() toggles class maximized; focus() adds class focused to that window and removes it from all others; isOpen(id) true iff a window with that dataset.id exists; openCount() returns number of .window elements.",
-22|         "acceptance": [
-23|           "open then isOpen true",
-24|           "close then isOpen false",
-25|           "openCount reflects open windows",
-26|           "focus moves focused class",
-27|           "maximize toggles class"
-28|         ],
-29|         "include": [],
-30|         "notes": [
-31|           "Use tests/helpers/dom-stub.mjs createDom()."
-32|         ],
-33|         "examples": [
-34|           "open('a','A'); isOpen('a') = true",
-35|           "open('a','A'); openCount() = 1",
-36|           "close('a'); isOpen('a') = false"
-37|         ]
-38|       },
-39|       "gate": {
-40|         "kind": "node-test",
-41|         "minTests": 3,
-42|         "mustFailOnStub": true,
-43|         "tests": [
-44|           "tests/window-manager.test.mjs"
-45|         ]
-46|       },
-47|       "files": [
-48|         "tests/window-manager.test.mjs"
-49|       ],
-50|       "deps": []
-51|     },
-52|     {
-53|       "id": "dev-core",
-54|       "title": "Window manager",
-55|       "persona": "developer",
-56|       "goal": "Implement src/window-manager.js.",
-57|       "complexity": 3,
-58|       "card": {
-59|         "context": "Implement the window manager per contract.",
-60|         "contract": "Same interface and behavior as the tester contract.",
-61|         "acceptance": [
-62|           "All tests in tests/window-manager.test.mjs pass."
-63|         ],
-64|         "include": [
-65|           "tests/window-manager.test.mjs"
-66|         ],
-67|         "notes": [],
-68|         "examples": [
-69|           "open('a','A'); isOpen('a') = true",
-70|           "open('a','A'); openCount() = 1",
-71|           "close('a'); isOpen('a') = false"
-72|         ]
-73|       },
-74|       "gate": {
-75|         "kind": "node-test",
-76|         "minTests": 3,
-77|         "mustFailOnStub": false,
-78|         "tests": [
-79|           "tests/window-manager.test.mjs"
-80|         ]
-81|       },
-82|       "files": [
-83|         "src/window-manager.js"
-84|       ],
-85|       "deps": [
-86|         "test-core"
-87|       ]
-88|     },
-89|     {
-90|       "id": "test-shell",
-91|       "title": "Desktop shell tests",
-92|       "persona": "tester",
-93|       "goal": "Write tests for start menu, taskbar clock, right-click menu.",
-94|       "complexity": 2,
-95|       "card": {
-96|         "context": "Desktop shell module src/shell.js exports createShell(doc).",
-97|         "contract": "createShell(doc) returns { toggleStartMenu(), tickClock(date), showContextMenu(x,y), hideContextMenu() }. toggleStartMenu() toggles class open on element #start-menu. tickClock(date) sets #clock text to HH:MM (24h) and #date text to YYYY-MM-DD from the given Date. showContextMenu(x,y) appends a div.context-menu with dataset.x and dataset.y to doc.body. hideContextMenu() removes all .context-menu elements.",
-98|         "acceptance": [
-99|           "toggleStartMenu toggles class open",
-100|           "tickClock sets clock and date text",
-101|           "showContextMenu appends menu with x/y",
-102|           "hideContextMenu removes it"
-103|         ],
-104|         "include": [],
-105|         "notes": [],
-106|         "examples": [
-107|           "toggleStartMenu(); #start-menu classList contains open = true",
-108|           "tickClock(new Date(2024,0,5,9,30,0)); #clock text = '09:30'",
-109|           "showContextMenu(10,20); .context-menu dataset.x = '10'"
-110|         ]
-111|       },
-112|       "gate": {
-113|         "kind": "node-test",
-114|         "minTests": 3,
-115|         "mustFailOnStub": true,
-116|         "tests": [
-117|           "tests/shell.test.mjs"
-118|         ]
-119|       },
-120|       "files": [
-121|         "tests/shell.test.mjs"
-122|       ],
-123|       "deps": []
-124|     },
-125|     {
-126|       "id": "dev-shell",
-127|       "title": "Desktop shell",
-128|       "persona": "developer",
-129|       "goal": "Implement src/shell.js.",
-130|       "complexity": 3,
-131|       "card": {
-132|         "context": "Implement the shell per contract.",
-133|         "contract": "Same interface and behavior as the tester contract.",
-134|         "acceptance": [
-135|           "All tests in tests/shell.test.mjs pass."
-136|         ],
-137|         "include": [
-138|           "tests/shell.test.mjs"
-139|         ],
-140|         "notes": [],
-141|         "examples": [
-142|           "toggleStartMenu(); #start-menu classList contains open = true",
-143|           "tickClock(new Date(2024,0,5,9,30,0)); #clock text = '09:30'",
-144|           "showContextMenu(10,20); .context-menu dataset.x = '10'"
-145|         ]
-146|       },
-147|       "gate": {
-148|         "kind": "node-test",
-149|         "minTests": 3,
-150|         "mustFailOnStub": false,
-151|         "tests": [
-152|           "tests/shell.test.mjs"
-153|         ]
-154|       },
-155|       "files": [
-156|         "src/shell.js"
-157|       ],
-158|       "deps": [
-159|         "test-shell"
-160|       ]
-161|     },
-162|     {
-163|       "id": "test-apps",
-164|       "title": "Apps tests",
-165|       "persona": "tester",
-166|       "goal": "Write tests for calculator, notes, file manager, settings.",
-167|       "complexity": 2,
-168|       "card": {
-169|         "context": "Apps module src/apps.js exports createApps(doc).",
-170|         "contract": "createApps(doc) returns { calcEvaluate(expr), notesAdd(text), notesList(), fileList(), setTheme(theme), getTheme() }. calcEvaluate(expr) evaluates a + - * / expression with parentheses using standard precedence and returns a number (throws on invalid input). notesAdd(text) pushes text to an in-memory list; notesList() returns that list (copy). fileList() returns a fixed array of file names. setTheme(theme) stores theme; getTheme() returns it (default 'light').",
-171|         "acceptance": [
-172|           "calcEvaluate('2+3*4') = 14",
-173|           "calcEvaluate('(2+3)*4') = 20",
-174|           "notesAdd then notesList contains text",
-175|           "setTheme/getTheme round-trips"
-176|         ],
-177|         "include": [],
-178|         "notes": [],
-179|         "examples": [
-180|           "calcEvaluate('2+3*4') = 14",
-181|           "calcEvaluate('(2+3)*4') = 20",
-182|           "setTheme('dark'); getTheme() = 'dark'"
-183|         ]
-184|       },
-185|       "gate": {
-186|         "kind": "node-test",
-187|         "minTests": 3,
-188|         "mustFailOnStub": true,
-189|         "tests": [
-190|           "tests/apps.test.mjs"
-191|         ]
-192|       },
-193|       "files": [
-194|         "tests/apps.test.mjs"
-195|       ],
-196|       "deps": []
-197|     },
-198|     {
-199|       "id": "dev-apps",
-200|       "title": "Apps",
-201|       "persona": "developer",
-202|       "goal": "Implement src/apps.js.",
-203|       "complexity": 3,
-204|       "card": {
-205|         "context": "Implement the apps module per contract.",
-206|         "contract": "Same interface and behavior as the tester contract.",
-207|         "acceptance": [
-208|           "All tests in tests/apps.test.mjs pass."
-209|         ],
-210|         "include": [
-211|           "tests/apps.test.mjs"
-212|         ],
-213|         "notes": [],
-214|         "examples": [
-215|           "calcEvaluate('2+3*4') = 14",
-216|           "calcEvaluate('(2+3)*4') = 20",
-217|           "setTheme('dark'); getTheme() = 'dark'"
-218|         ]
-219|       },
-220|       "gate": {
-221|         "kind": "node-test",
-222|         "minTests": 3,
-223|         "mustFailOnStub": false,
-224|         "tests": [
-225|           "tests/apps.test.mjs"
-226|         ]
-227|       },
-228|       "files": [
-229|         "src/apps.js"
-230|       ],
-231|       "deps": [
-232|         "test-apps"
-233|       ]
-234|     },
-235|     {
-236|       "id": "test-games",
-237|       "title": "Games tests",
-238|       "persona": "tester",
-239|       "goal": "Write tests for snake and memory game logic.",
-240|       "complexity": 2,
-241|       "card": {
-242|         "context": "Games module src/games.js exports createGames(doc).",
-243|         "contract": "createGames(doc) returns { snakeStep(state), memoryFlip(state, index) }. snakeStep(state) where state = {pos:[x,y], dir:[dx,dy], food:[x,y], alive:true, score:0} returns a new state with pos advanced by dir; if pos equals food, score increments and pos stays at food (food not relocated). memoryFlip(state, index) where state = {cards:[...], flipped:[], matched:[]} returns a new state with index added to flipped (or removed if already flipped).",
-244|         "acceptance": [
-245|           "snakeStep advances pos",
-246|           "snakeStep increments score on food",
-247|           "memoryFlip adds index to flipped",
-248|           "memoryFlip removes index if already flipped"
-249|         ],
-250|         "include": [],
-251|         "notes": [],
-252|         "examples": [
-253|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).pos = [1,0]",
-254|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).score = 1",
-255|           "memoryFlip({cards:['a','b','a'],flipped:[],matched:[]},0).flipped = [0]"
-256|         ]
-257|       },
-258|       "gate": {
-259|         "kind": "node-test",
-260|         "minTests": 3,
-261|         "mustFailOnStub": true,
-262|         "tests": [
-263|           "tests/games.test.mjs"
-264|         ]
-265|       },
-266|       "files": [
-267|         "tests/games.test.mjs"
-268|       ],
-269|       "deps": []
-270|     },
-271|     {
-272|       "id": "dev-games",
-273|       "title": "Games",
-274|       "persona": "developer",
-275|       "goal": "Implement src/games.js.",
-276|       "complexity": 3,
-277|       "card": {
-278|         "context": "Implement the games module per contract.",
-279|         "contract": "Same interface and behavior as the tester contract.",
-280|         "acceptance": [
-281|           "All tests in tests/games.test.mjs pass."
-282|         ],
-283|         "include": [
-284|           "tests/games.test.mjs"
-285|         ],
-286|         "notes": [],
-287|         "examples": [
-288|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).pos = [1,0]",
-289|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).score = 1",
-290|           "memoryFlip({cards:['a','b','a'],flipped:[],matched:[]},0).flipped = [0]"
-291|         ]
-292|       },
-293|       "gate": {
-294|         "kind": "node-test",
-295|         "minTests": 3,
-296|         "mustFailOnStub": false,
-297|         "tests": [
-298|           "tests/games.test.mjs"
-299|         ]
-300|       },
-301|       "files": [
-302|         "src/games.js"
-303|       ],
-304|       "deps": [
-305|         "test-games"
-306|       ]
-307|     },
-308|     {
-309|       "id": "test-feature",
-310|       "title": "Special feature tests",
-311|       "persona": "tester",
-312|       "goal": "Write tests for the special feature (Focus Mode).",
-313|       "complexity": 2,
-314|       "card": {
-315|         "context": "Special feature module src/feature.js exports createFeature(doc). Feature: Focus Mode, a full-screen zen overlay with a countdown timer, toggled from the start menu and documented in an in-app help note.",
-316|         "contract": "createFeature(doc) returns { toggle(), isActive(), startTimer(seconds), tick(), remaining() }. toggle() toggles class focus-active on element #focus-mode. isActive() returns whether #focus-mode has class focus-active. startTimer(seconds) sets internal remaining to seconds and updates #focus-timer text to seconds. tick() decrements remaining by 1 (floor 0) and updates #focus-timer text. remaining() returns the internal remaining value.",
-317|         "acceptance": [
-318|           "toggle toggles focus-active",
-319|           "startTimer sets remaining and text",
-320|           "tick decrements remaining",
-321|           "remaining floors at 0"
-322|         ],
-323|         "include": [],
-324|         "notes": [],
-325|         "examples": [
-326|           "toggle(); isActive() = true",
-327|           "startTimer(25); remaining() = 25",
-328|           "startTimer(25); tick(); remaining() = 24"
-329|         ]
-330|       },
-331|       "gate": {
-332|         "kind": "node-test",
-333|         "minTests": 3,
-334|         "mustFailOnStub": true,
-335|         "tests": [
-336|           "tests/feature.test.mjs"
-337|         ]
-338|       },
-339|       "files": [
-340|         "tests/feature.test.mjs"
-341|       ],
-342|       "deps": []
-343|     },
-344|     {
-345|       "id": "dev-feature",
-346|       "title": "Special feature",
-347|       "persona": "developer",
-348|       "goal": "Implement src/feature.js.",
-349|       "complexity": 3,
-350|       "card": {
-351|         "context": "Implement the special feature per contract.",
-352|         "contract": "Same interface and behavior as the tester contract.",
-353|         "acceptance": [
-354|           "All tests in tests/feature.test.mjs pass."
-355|         ],
-356|         "include": [
-357|           "tests/feature.test.mjs"
-358|         ],
-359|         "notes": [],
-360|         "examples": [
-361|           "toggle(); isActive() = true",
-362|           "startTimer(25); remaining() = 25",
-363|           "startTimer(25); tick(); remaining() = 24"
-364|         ]
-365|       },
-366|       "gate": {
-367|         "kind": "node-test",
-368|         "minTests": 3,
-369|         "mustFailOnStub": false,
-370|         "tests": [
-371|           "tests/feature.test.mjs"
-372|         ]
-373|       },
-374|       "files": [
-375|         "src/feature.js"
-376|       ],
-377|       "deps": [
-378|         "test-feature"
-379|       ]
-380|     },
-381|     {
-382|       "id": "test-page",
-383|       "title": "Single-file page tests",
-384|       "persona": "tester",
-385|       "goal": "Write tests that index.html is a complete single-file OS.",
-386|       "complexity": 2,
-387|       "card": {
-388|         "context": "The request is one self-contained index.html with embedded CSS and JS. Tests read index.html as text with node:fs.",
-389|         "contract": "index.html at repo root contains embedded <style> and <script> and no external <script src=. It must include: a desktop; a start menu (id=\"start-menu\"); a taskbar with a live clock (id=\"clock\") and date (id=\"date\"); a right-click context menu (contextmenu handling); draggable/resizable windows with minimize, maximize and close buttons; apps: calculator, notes, file manager, paint, settings (wallpaper/theme); two playable games (snake, memory); and the special feature Focus Mode (full-screen zen overlay with countdown timer) with in-app help documentation.",
-390|         "acceptance": [
-391|           "index.html contains <style> and <script> and no <script src=",
-392|           "index.html contains start-menu, clock, date, contextmenu and window min/max/close controls",
-393|           "index.html mentions calculator, notes, file manager, paint, settings, snake, memory and focus"
-394|         ],
-395|         "include": [],
-396|         "notes": [
-397|           "Read index.html with node:fs; tests must fail while index.html is missing or a stub."
-398|         ],
-399|         "examples": [
-400|           "index.html contains 'id=\"start-menu\"' = true",
-401|           "index.html contains '<script>' with no src = true",
-402|           "index.html mentions 'focus' and 'snake' = true"
-403|         ]
-404|       },
-405|       "gate": {
-406|         "kind": "node-test",
-407|         "minTests": 3,
-408|         "mustFailOnStub": true,
-409|         "tests": [
-410|           "tests/page.test.mjs"
-411|         ]
-412|       },
-413|       "files": [
-414|         "tests/page.test.mjs"
-415|       ],
-416|       "deps": []
-417|     },
-418|     {
-419|       "id": "dev-page",
-420|       "title": "Single-file index.html",
-421|       "persona": "developer",
-422|       "goal": "Write index.html: the complete single-file browser OS.",
-423|       "complexity": 5,
-424|       "card": {
-425|         "context": "One self-contained index.html at the repo root; no external assets or module imports; all CSS and JS embedded.",
-426|         
-427|       }
-428|     }
-429|   ]
-430| }
+<view>
 === END plan.json ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -1638,7 +815,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -1654,436 +831,7 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), 5+ apps (calculator, notes, file manager, paint, settings), 2 playable games, and one original special feature documented in-app.",
-4|   "kit": "web/app@1",
-5|   "project": "browser-os",
-6|   "reasons": [
-7|     "Split by independent module: window manager, desktop shell, apps, games, special feature.",
-8|     "Each pair is one tester (tests from contract) + one developer (implements against those tests).",
-9|     "Modules are ES modules wired by index.html; no build step."
-10|   ],
-11|   "scaffold": [],
-12|   "items": [
-13|     {
-14|       "id": "test-core",
-15|       "title": "Window manager tests",
-16|       "persona": "tester",
-17|       "goal": "Write tests for the window manager.",
-18|       "complexity": 2,
-19|       "card": {
-20|         "context": "Browser OS core. Module src/window-manager.js exports createWindowManager(doc).",
-21|         "contract": "createWindowManager(doc) returns { open(id,title), close(id), minimize(id), maximize(id), restore(id), focus(id), isOpen(id), openCount() }. open() creates a div.window with dataset.id and dataset.title and appends to doc.body; close() removes it; minimize() adds class minimized; maximize() toggles class maximized; focus() adds class focused to that window and removes it from all others; isOpen(id) true iff a window with that dataset.id exists; openCount() returns number of .window elements.",
-22|         "acceptance": [
-23|           "open then isOpen true",
-24|           "close then isOpen false",
-25|           "openCount reflects open windows",
-26|           "focus moves focused class",
-27|           "maximize toggles class"
-28|         ],
-29|         "include": [],
-30|         "notes": [
-31|           "Use tests/helpers/dom-stub.mjs createDom()."
-32|         ],
-33|         "examples": [
-34|           "open('a','A'); isOpen('a') = true",
-35|           "open('a','A'); openCount() = 1",
-36|           "close('a'); isOpen('a') = false"
-37|         ]
-38|       },
-39|       "gate": {
-40|         "kind": "node-test",
-41|         "minTests": 3,
-42|         "mustFailOnStub": true,
-43|         "tests": [
-44|           "tests/window-manager.test.mjs"
-45|         ]
-46|       },
-47|       "files": [
-48|         "tests/window-manager.test.mjs"
-49|       ],
-50|       "deps": []
-51|     },
-52|     {
-53|       "id": "dev-core",
-54|       "title": "Window manager",
-55|       "persona": "developer",
-56|       "goal": "Implement src/window-manager.js.",
-57|       "complexity": 3,
-58|       "card": {
-59|         "context": "Implement the window manager per contract.",
-60|         "contract": "Same interface and behavior as the tester contract.",
-61|         "acceptance": [
-62|           "All tests in tests/window-manager.test.mjs pass."
-63|         ],
-64|         "include": [
-65|           "tests/window-manager.test.mjs"
-66|         ],
-67|         "notes": [],
-68|         "examples": [
-69|           "open('a','A'); isOpen('a') = true",
-70|           "open('a','A'); openCount() = 1",
-71|           "close('a'); isOpen('a') = false"
-72|         ]
-73|       },
-74|       "gate": {
-75|         "kind": "node-test",
-76|         "minTests": 3,
-77|         "mustFailOnStub": false,
-78|         "tests": [
-79|           "tests/window-manager.test.mjs"
-80|         ]
-81|       },
-82|       "files": [
-83|         "src/window-manager.js"
-84|       ],
-85|       "deps": [
-86|         "test-core"
-87|       ]
-88|     },
-89|     {
-90|       "id": "test-shell",
-91|       "title": "Desktop shell tests",
-92|       "persona": "tester",
-93|       "goal": "Write tests for start menu, taskbar clock, right-click menu.",
-94|       "complexity": 2,
-95|       "card": {
-96|         "context": "Desktop shell module src/shell.js exports createShell(doc).",
-97|         "contract": "createShell(doc) returns { toggleStartMenu(), tickClock(date), showContextMenu(x,y), hideContextMenu() }. toggleStartMenu() toggles class open on element #start-menu. tickClock(date) sets #clock text to HH:MM (24h) and #date text to YYYY-MM-DD from the given Date. showContextMenu(x,y) appends a div.context-menu with dataset.x and dataset.y to doc.body. hideContextMenu() removes all .context-menu elements.",
-98|         "acceptance": [
-99|           "toggleStartMenu toggles class open",
-100|           "tickClock sets clock and date text",
-101|           "showContextMenu appends menu with x/y",
-102|           "hideContextMenu removes it"
-103|         ],
-104|         "include": [],
-105|         "notes": [],
-106|         "examples": [
-107|           "toggleStartMenu(); #start-menu classList contains open = true",
-108|           "tickClock(new Date(2024,0,5,9,30,0)); #clock text = '09:30'",
-109|           "showContextMenu(10,20); .context-menu dataset.x = '10'"
-110|         ]
-111|       },
-112|       "gate": {
-113|         "kind": "node-test",
-114|         "minTests": 3,
-115|         "mustFailOnStub": true,
-116|         "tests": [
-117|           "tests/shell.test.mjs"
-118|         ]
-119|       },
-120|       "files": [
-121|         "tests/shell.test.mjs"
-122|       ],
-123|       "deps": []
-124|     },
-125|     {
-126|       "id": "dev-shell",
-127|       "title": "Desktop shell",
-128|       "persona": "developer",
-129|       "goal": "Implement src/shell.js.",
-130|       "complexity": 3,
-131|       "card": {
-132|         "context": "Implement the shell per contract.",
-133|         "contract": "Same interface and behavior as the tester contract.",
-134|         "acceptance": [
-135|           "All tests in tests/shell.test.mjs pass."
-136|         ],
-137|         "include": [
-138|           "tests/shell.test.mjs"
-139|         ],
-140|         "notes": [],
-141|         "examples": [
-142|           "toggleStartMenu(); #start-menu classList contains open = true",
-143|           "tickClock(new Date(2024,0,5,9,30,0)); #clock text = '09:30'",
-144|           "showContextMenu(10,20); .context-menu dataset.x = '10'"
-145|         ]
-146|       },
-147|       "gate": {
-148|         "kind": "node-test",
-149|         "minTests": 3,
-150|         "mustFailOnStub": false,
-151|         "tests": [
-152|           "tests/shell.test.mjs"
-153|         ]
-154|       },
-155|       "files": [
-156|         "src/shell.js"
-157|       ],
-158|       "deps": [
-159|         "test-shell"
-160|       ]
-161|     },
-162|     {
-163|       "id": "test-apps",
-164|       "title": "Apps tests",
-165|       "persona": "tester",
-166|       "goal": "Write tests for calculator, notes, file manager, settings.",
-167|       "complexity": 2,
-168|       "card": {
-169|         "context": "Apps module src/apps.js exports createApps(doc).",
-170|         "contract": "createApps(doc) returns { calcEvaluate(expr), notesAdd(text), notesList(), fileList(), setTheme(theme), getTheme() }. calcEvaluate(expr) evaluates a + - * / expression with parentheses using standard precedence and returns a number (throws on invalid input). notesAdd(text) pushes text to an in-memory list; notesList() returns that list (copy). fileList() returns a fixed array of file names. setTheme(theme) stores theme; getTheme() returns it (default 'light').",
-171|         "acceptance": [
-172|           "calcEvaluate('2+3*4') = 14",
-173|           "calcEvaluate('(2+3)*4') = 20",
-174|           "notesAdd then notesList contains text",
-175|           "setTheme/getTheme round-trips"
-176|         ],
-177|         "include": [],
-178|         "notes": [],
-179|         "examples": [
-180|           "calcEvaluate('2+3*4') = 14",
-181|           "calcEvaluate('(2+3)*4') = 20",
-182|           "setTheme('dark'); getTheme() = 'dark'"
-183|         ]
-184|       },
-185|       "gate": {
-186|         "kind": "node-test",
-187|         "minTests": 3,
-188|         "mustFailOnStub": true,
-189|         "tests": [
-190|           "tests/apps.test.mjs"
-191|         ]
-192|       },
-193|       "files": [
-194|         "tests/apps.test.mjs"
-195|       ],
-196|       "deps": []
-197|     },
-198|     {
-199|       "id": "dev-apps",
-200|       "title": "Apps",
-201|       "persona": "developer",
-202|       "goal": "Implement src/apps.js.",
-203|       "complexity": 3,
-204|       "card": {
-205|         "context": "Implement the apps module per contract.",
-206|         "contract": "Same interface and behavior as the tester contract.",
-207|         "acceptance": [
-208|           "All tests in tests/apps.test.mjs pass."
-209|         ],
-210|         "include": [
-211|           "tests/apps.test.mjs"
-212|         ],
-213|         "notes": [],
-214|         "examples": [
-215|           "calcEvaluate('2+3*4') = 14",
-216|           "calcEvaluate('(2+3)*4') = 20",
-217|           "setTheme('dark'); getTheme() = 'dark'"
-218|         ]
-219|       },
-220|       "gate": {
-221|         "kind": "node-test",
-222|         "minTests": 3,
-223|         "mustFailOnStub": false,
-224|         "tests": [
-225|           "tests/apps.test.mjs"
-226|         ]
-227|       },
-228|       "files": [
-229|         "src/apps.js"
-230|       ],
-231|       "deps": [
-232|         "test-apps"
-233|       ]
-234|     },
-235|     {
-236|       "id": "test-games",
-237|       "title": "Games tests",
-238|       "persona": "tester",
-239|       "goal": "Write tests for snake and memory game logic.",
-240|       "complexity": 2,
-241|       "card": {
-242|         "context": "Games module src/games.js exports createGames(doc).",
-243|         "contract": "createGames(doc) returns { snakeStep(state), memoryFlip(state, index) }. snakeStep(state) where state = {pos:[x,y], dir:[dx,dy], food:[x,y], alive:true, score:0} returns a new state with pos advanced by dir; if pos equals food, score increments and pos stays at food (food not relocated). memoryFlip(state, index) where state = {cards:[...], flipped:[], matched:[]} returns a new state with index added to flipped (or removed if already flipped).",
-244|         "acceptance": [
-245|           "snakeStep advances pos",
-246|           "snakeStep increments score on food",
-247|           "memoryFlip adds index to flipped",
-248|           "memoryFlip removes index if already flipped"
-249|         ],
-250|         "include": [],
-251|         "notes": [],
-252|         "examples": [
-253|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).pos = [1,0]",
-254|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).score = 1",
-255|           "memoryFlip({cards:['a','b','a'],flipped:[],matched:[]},0).flipped = [0]"
-256|         ]
-257|       },
-258|       "gate": {
-259|         "kind": "node-test",
-260|         "minTests": 3,
-261|         "mustFailOnStub": true,
-262|         "tests": [
-263|           "tests/games.test.mjs"
-264|         ]
-265|       },
-266|       "files": [
-267|         "tests/games.test.mjs"
-268|       ],
-269|       "deps": []
-270|     },
-271|     {
-272|       "id": "dev-games",
-273|       "title": "Games",
-274|       "persona": "developer",
-275|       "goal": "Implement src/games.js.",
-276|       "complexity": 3,
-277|       "card": {
-278|         "context": "Implement the games module per contract.",
-279|         "contract": "Same interface and behavior as the tester contract.",
-280|         "acceptance": [
-281|           "All tests in tests/games.test.mjs pass."
-282|         ],
-283|         "include": [
-284|           "tests/games.test.mjs"
-285|         ],
-286|         "notes": [],
-287|         "examples": [
-288|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).pos = [1,0]",
-289|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).score = 1",
-290|           "memoryFlip({cards:['a','b','a'],flipped:[],matched:[]},0).flipped = [0]"
-291|         ]
-292|       },
-293|       "gate": {
-294|         "kind": "node-test",
-295|         "minTests": 3,
-296|         "mustFailOnStub": false,
-297|         "tests": [
-298|           "tests/games.test.mjs"
-299|         ]
-300|       },
-301|       "files": [
-302|         "src/games.js"
-303|       ],
-304|       "deps": [
-305|         "test-games"
-306|       ]
-307|     },
-308|     {
-309|       "id": "test-feature",
-310|       "title": "Special feature tests",
-311|       "persona": "tester",
-312|       "goal": "Write tests for the special feature (Focus Mode).",
-313|       "complexity": 2,
-314|       "card": {
-315|         "context": "Special feature module src/feature.js exports createFeature(doc). Feature: Focus Mode, a full-screen zen overlay with a countdown timer, toggled from the start menu and documented in an in-app help note.",
-316|         "contract": "createFeature(doc) returns { toggle(), isActive(), startTimer(seconds), tick(), remaining() }. toggle() toggles class focus-active on element #focus-mode. isActive() returns whether #focus-mode has class focus-active. startTimer(seconds) sets internal remaining to seconds and updates #focus-timer text to seconds. tick() decrements remaining by 1 (floor 0) and updates #focus-timer text. remaining() returns the internal remaining value.",
-317|         "acceptance": [
-318|           "toggle toggles focus-active",
-319|           "startTimer sets remaining and text",
-320|           "tick decrements remaining",
-321|           "remaining floors at 0"
-322|         ],
-323|         "include": [],
-324|         "notes": [],
-325|         "examples": [
-326|           "toggle(); isActive() = true",
-327|           "startTimer(25); remaining() = 25",
-328|           "startTimer(25); tick(); remaining() = 24"
-329|         ]
-330|       },
-331|       "gate": {
-332|         "kind": "node-test",
-333|         "minTests": 3,
-334|         "mustFailOnStub": true,
-335|         "tests": [
-336|           "tests/feature.test.mjs"
-337|         ]
-338|       },
-339|       "files": [
-340|         "tests/feature.test.mjs"
-341|       ],
-342|       "deps": []
-343|     },
-344|     {
-345|       "id": "dev-feature",
-346|       "title": "Special feature",
-347|       "persona": "developer",
-348|       "goal": "Implement src/feature.js.",
-349|       "complexity": 3,
-350|       "card": {
-351|         "context": "Implement the special feature per contract.",
-352|         "contract": "Same interface and behavior as the tester contract.",
-353|         "acceptance": [
-354|           "All tests in tests/feature.test.mjs pass."
-355|         ],
-356|         "include": [
-357|           "tests/feature.test.mjs"
-358|         ],
-359|         "notes": [],
-360|         "examples": [
-361|           "toggle(); isActive() = true",
-362|           "startTimer(25); remaining() = 25",
-363|           "startTimer(25); tick(); remaining() = 24"
-364|         ]
-365|       },
-366|       "gate": {
-367|         "kind": "node-test",
-368|         "minTests": 3,
-369|         "mustFailOnStub": false,
-370|         "tests": [
-371|           "tests/feature.test.mjs"
-372|         ]
-373|       },
-374|       "files": [
-375|         "src/feature.js"
-376|       ],
-377|       "deps": [
-378|         "test-feature"
-379|       ]
-380|     },
-381|     {
-382|       "id": "test-page",
-383|       "title": "Single-file page tests",
-384|       "persona": "tester",
-385|       "goal": "Write tests that index.html is a complete single-file OS.",
-386|       "complexity": 2,
-387|       "card": {
-388|         "context": "The request is one self-contained index.html with embedded CSS and JS. Tests read index.html as text with node:fs.",
-389|         "contract": "index.html at repo root contains embedded <style> and <script> and no external <script src=. It must include: a desktop; a start menu (id=\"start-menu\"); a taskbar with a live clock (id=\"clock\") and date (id=\"date\"); a right-click context menu (contextmenu handling); draggable/resizable windows with minimize, maximize and close buttons; apps: calculator, notes, file manager, paint, settings (wallpaper/theme); two playable games (snake, memory); and the special feature Focus Mode (full-screen zen overlay with countdown timer) with in-app help documentation.",
-390|         "acceptance": [
-391|           "index.html contains <style> and <script> and no <script src=",
-392|           "index.html contains start-menu, clock, date, contextmenu and window min/max/close controls",
-393|           "index.html mentions calculator, notes, file manager, paint, settings, snake, memory and focus"
-394|         ],
-395|         "include": [],
-396|         "notes": [
-397|           "Read index.html with node:fs; tests must fail while index.html is missing or a stub."
-398|         ],
-399|         "examples": [
-400|           "index.html contains 'id=\"start-menu\"' = true",
-401|           "index.html contains '<script>' with no src = true",
-402|           "index.html mentions 'focus' and 'snake' = true"
-403|         ]
-404|       },
-405|       "gate": {
-406|         "kind": "node-test",
-407|         "minTests": 3,
-408|         "mustFailOnStub": true,
-409|         "tests": [
-410|           "tests/page.test.mjs"
-411|         ]
-412|       },
-413|       "files": [
-414|         "tests/page.test.mjs"
-415|       ],
-416|       "deps": []
-417|     },
-418|     {
-419|       "id": "dev-page",
-420|       "title": "Single-file index.html",
-421|       "persona": "developer",
-422|       "goal": "Write index.html: the complete single-file browser OS.",
-423|       "complexity": 5,
-424|       "card": {
-425|         "context": "One self-contained index.html at the repo root; no external assets or module imports; all CSS and JS embedded.",
-426|         
-427|       }
-428|     }
-429|   ]
-430| }
+<view>
 === END plan.json ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -2099,7 +847,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -2108,19 +856,7 @@ Never copy the file into a SEARCH block. Rewrite the whole file (in the usual ==
 
 The lines you asked to read:
 === plan.json lines 418-430 ===
- 418|     {
- 419|       "id": "dev-page",
- 420|       "title": "Single-file index.html",
- 421|       "persona": "developer",
- 422|       "goal": "Write index.html: the complete single-file browser OS.",
- 423|       "complexity": 5,
- 424|       "card": {
- 425|         "context": "One self-contained index.html at the repo root; no external assets or module imports; all CSS and JS embedded.",
- 426|         
- 427|       }
- 428|     }
- 429|   ]
- 430| }
+<view>
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -2131,436 +867,7 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), 5+ apps (calculator, notes, file manager, paint, settings), 2 playable games, and one original special feature documented in-app.",
-4|   "kit": "web/app@1",
-5|   "project": "browser-os",
-6|   "reasons": [
-7|     "Split by independent module: window manager, desktop shell, apps, games, special feature.",
-8|     "Each pair is one tester (tests from contract) + one developer (implements against those tests).",
-9|     "Modules are ES modules wired by index.html; no build step."
-10|   ],
-11|   "scaffold": [],
-12|   "items": [
-13|     {
-14|       "id": "test-core",
-15|       "title": "Window manager tests",
-16|       "persona": "tester",
-17|       "goal": "Write tests for the window manager.",
-18|       "complexity": 2,
-19|       "card": {
-20|         "context": "Browser OS core. Module src/window-manager.js exports createWindowManager(doc).",
-21|         "contract": "createWindowManager(doc) returns { open(id,title), close(id), minimize(id), maximize(id), restore(id), focus(id), isOpen(id), openCount() }. open() creates a div.window with dataset.id and dataset.title and appends to doc.body; close() removes it; minimize() adds class minimized; maximize() toggles class maximized; focus() adds class focused to that window and removes it from all others; isOpen(id) true iff a window with that dataset.id exists; openCount() returns number of .window elements.",
-22|         "acceptance": [
-23|           "open then isOpen true",
-24|           "close then isOpen false",
-25|           "openCount reflects open windows",
-26|           "focus moves focused class",
-27|           "maximize toggles class"
-28|         ],
-29|         "include": [],
-30|         "notes": [
-31|           "Use tests/helpers/dom-stub.mjs createDom()."
-32|         ],
-33|         "examples": [
-34|           "open('a','A'); isOpen('a') = true",
-35|           "open('a','A'); openCount() = 1",
-36|           "close('a'); isOpen('a') = false"
-37|         ]
-38|       },
-39|       "gate": {
-40|         "kind": "node-test",
-41|         "minTests": 3,
-42|         "mustFailOnStub": true,
-43|         "tests": [
-44|           "tests/window-manager.test.mjs"
-45|         ]
-46|       },
-47|       "files": [
-48|         "tests/window-manager.test.mjs"
-49|       ],
-50|       "deps": []
-51|     },
-52|     {
-53|       "id": "dev-core",
-54|       "title": "Window manager",
-55|       "persona": "developer",
-56|       "goal": "Implement src/window-manager.js.",
-57|       "complexity": 3,
-58|       "card": {
-59|         "context": "Implement the window manager per contract.",
-60|         "contract": "Same interface and behavior as the tester contract.",
-61|         "acceptance": [
-62|           "All tests in tests/window-manager.test.mjs pass."
-63|         ],
-64|         "include": [
-65|           "tests/window-manager.test.mjs"
-66|         ],
-67|         "notes": [],
-68|         "examples": [
-69|           "open('a','A'); isOpen('a') = true",
-70|           "open('a','A'); openCount() = 1",
-71|           "close('a'); isOpen('a') = false"
-72|         ]
-73|       },
-74|       "gate": {
-75|         "kind": "node-test",
-76|         "minTests": 3,
-77|         "mustFailOnStub": false,
-78|         "tests": [
-79|           "tests/window-manager.test.mjs"
-80|         ]
-81|       },
-82|       "files": [
-83|         "src/window-manager.js"
-84|       ],
-85|       "deps": [
-86|         "test-core"
-87|       ]
-88|     },
-89|     {
-90|       "id": "test-shell",
-91|       "title": "Desktop shell tests",
-92|       "persona": "tester",
-93|       "goal": "Write tests for start menu, taskbar clock, right-click menu.",
-94|       "complexity": 2,
-95|       "card": {
-96|         "context": "Desktop shell module src/shell.js exports createShell(doc).",
-97|         "contract": "createShell(doc) returns { toggleStartMenu(), tickClock(date), showContextMenu(x,y), hideContextMenu() }. toggleStartMenu() toggles class open on element #start-menu. tickClock(date) sets #clock text to HH:MM (24h) and #date text to YYYY-MM-DD from the given Date. showContextMenu(x,y) appends a div.context-menu with dataset.x and dataset.y to doc.body. hideContextMenu() removes all .context-menu elements.",
-98|         "acceptance": [
-99|           "toggleStartMenu toggles class open",
-100|           "tickClock sets clock and date text",
-101|           "showContextMenu appends menu with x/y",
-102|           "hideContextMenu removes it"
-103|         ],
-104|         "include": [],
-105|         "notes": [],
-106|         "examples": [
-107|           "toggleStartMenu(); #start-menu classList contains open = true",
-108|           "tickClock(new Date(2024,0,5,9,30,0)); #clock text = '09:30'",
-109|           "showContextMenu(10,20); .context-menu dataset.x = '10'"
-110|         ]
-111|       },
-112|       "gate": {
-113|         "kind": "node-test",
-114|         "minTests": 3,
-115|         "mustFailOnStub": true,
-116|         "tests": [
-117|           "tests/shell.test.mjs"
-118|         ]
-119|       },
-120|       "files": [
-121|         "tests/shell.test.mjs"
-122|       ],
-123|       "deps": []
-124|     },
-125|     {
-126|       "id": "dev-shell",
-127|       "title": "Desktop shell",
-128|       "persona": "developer",
-129|       "goal": "Implement src/shell.js.",
-130|       "complexity": 3,
-131|       "card": {
-132|         "context": "Implement the shell per contract.",
-133|         "contract": "Same interface and behavior as the tester contract.",
-134|         "acceptance": [
-135|           "All tests in tests/shell.test.mjs pass."
-136|         ],
-137|         "include": [
-138|           "tests/shell.test.mjs"
-139|         ],
-140|         "notes": [],
-141|         "examples": [
-142|           "toggleStartMenu(); #start-menu classList contains open = true",
-143|           "tickClock(new Date(2024,0,5,9,30,0)); #clock text = '09:30'",
-144|           "showContextMenu(10,20); .context-menu dataset.x = '10'"
-145|         ]
-146|       },
-147|       "gate": {
-148|         "kind": "node-test",
-149|         "minTests": 3,
-150|         "mustFailOnStub": false,
-151|         "tests": [
-152|           "tests/shell.test.mjs"
-153|         ]
-154|       },
-155|       "files": [
-156|         "src/shell.js"
-157|       ],
-158|       "deps": [
-159|         "test-shell"
-160|       ]
-161|     },
-162|     {
-163|       "id": "test-apps",
-164|       "title": "Apps tests",
-165|       "persona": "tester",
-166|       "goal": "Write tests for calculator, notes, file manager, settings.",
-167|       "complexity": 2,
-168|       "card": {
-169|         "context": "Apps module src/apps.js exports createApps(doc).",
-170|         "contract": "createApps(doc) returns { calcEvaluate(expr), notesAdd(text), notesList(), fileList(), setTheme(theme), getTheme() }. calcEvaluate(expr) evaluates a + - * / expression with parentheses using standard precedence and returns a number (throws on invalid input). notesAdd(text) pushes text to an in-memory list; notesList() returns that list (copy). fileList() returns a fixed array of file names. setTheme(theme) stores theme; getTheme() returns it (default 'light').",
-171|         "acceptance": [
-172|           "calcEvaluate('2+3*4') = 14",
-173|           "calcEvaluate('(2+3)*4') = 20",
-174|           "notesAdd then notesList contains text",
-175|           "setTheme/getTheme round-trips"
-176|         ],
-177|         "include": [],
-178|         "notes": [],
-179|         "examples": [
-180|           "calcEvaluate('2+3*4') = 14",
-181|           "calcEvaluate('(2+3)*4') = 20",
-182|           "setTheme('dark'); getTheme() = 'dark'"
-183|         ]
-184|       },
-185|       "gate": {
-186|         "kind": "node-test",
-187|         "minTests": 3,
-188|         "mustFailOnStub": true,
-189|         "tests": [
-190|           "tests/apps.test.mjs"
-191|         ]
-192|       },
-193|       "files": [
-194|         "tests/apps.test.mjs"
-195|       ],
-196|       "deps": []
-197|     },
-198|     {
-199|       "id": "dev-apps",
-200|       "title": "Apps",
-201|       "persona": "developer",
-202|       "goal": "Implement src/apps.js.",
-203|       "complexity": 3,
-204|       "card": {
-205|         "context": "Implement the apps module per contract.",
-206|         "contract": "Same interface and behavior as the tester contract.",
-207|         "acceptance": [
-208|           "All tests in tests/apps.test.mjs pass."
-209|         ],
-210|         "include": [
-211|           "tests/apps.test.mjs"
-212|         ],
-213|         "notes": [],
-214|         "examples": [
-215|           "calcEvaluate('2+3*4') = 14",
-216|           "calcEvaluate('(2+3)*4') = 20",
-217|           "setTheme('dark'); getTheme() = 'dark'"
-218|         ]
-219|       },
-220|       "gate": {
-221|         "kind": "node-test",
-222|         "minTests": 3,
-223|         "mustFailOnStub": false,
-224|         "tests": [
-225|           "tests/apps.test.mjs"
-226|         ]
-227|       },
-228|       "files": [
-229|         "src/apps.js"
-230|       ],
-231|       "deps": [
-232|         "test-apps"
-233|       ]
-234|     },
-235|     {
-236|       "id": "test-games",
-237|       "title": "Games tests",
-238|       "persona": "tester",
-239|       "goal": "Write tests for snake and memory game logic.",
-240|       "complexity": 2,
-241|       "card": {
-242|         "context": "Games module src/games.js exports createGames(doc).",
-243|         "contract": "createGames(doc) returns { snakeStep(state), memoryFlip(state, index) }. snakeStep(state) where state = {pos:[x,y], dir:[dx,dy], food:[x,y], alive:true, score:0} returns a new state with pos advanced by dir; if pos equals food, score increments and pos stays at food (food not relocated). memoryFlip(state, index) where state = {cards:[...], flipped:[], matched:[]} returns a new state with index added to flipped (or removed if already flipped).",
-244|         "acceptance": [
-245|           "snakeStep advances pos",
-246|           "snakeStep increments score on food",
-247|           "memoryFlip adds index to flipped",
-248|           "memoryFlip removes index if already flipped"
-249|         ],
-250|         "include": [],
-251|         "notes": [],
-252|         "examples": [
-253|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).pos = [1,0]",
-254|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).score = 1",
-255|           "memoryFlip({cards:['a','b','a'],flipped:[],matched:[]},0).flipped = [0]"
-256|         ]
-257|       },
-258|       "gate": {
-259|         "kind": "node-test",
-260|         "minTests": 3,
-261|         "mustFailOnStub": true,
-262|         "tests": [
-263|           "tests/games.test.mjs"
-264|         ]
-265|       },
-266|       "files": [
-267|         "tests/games.test.mjs"
-268|       ],
-269|       "deps": []
-270|     },
-271|     {
-272|       "id": "dev-games",
-273|       "title": "Games",
-274|       "persona": "developer",
-275|       "goal": "Implement src/games.js.",
-276|       "complexity": 3,
-277|       "card": {
-278|         "context": "Implement the games module per contract.",
-279|         "contract": "Same interface and behavior as the tester contract.",
-280|         "acceptance": [
-281|           "All tests in tests/games.test.mjs pass."
-282|         ],
-283|         "include": [
-284|           "tests/games.test.mjs"
-285|         ],
-286|         "notes": [],
-287|         "examples": [
-288|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).pos = [1,0]",
-289|           "snakeStep({pos:[0,0],dir:[1,0],food:[1,0],alive:true,score:0}).score = 1",
-290|           "memoryFlip({cards:['a','b','a'],flipped:[],matched:[]},0).flipped = [0]"
-291|         ]
-292|       },
-293|       "gate": {
-294|         "kind": "node-test",
-295|         "minTests": 3,
-296|         "mustFailOnStub": false,
-297|         "tests": [
-298|           "tests/games.test.mjs"
-299|         ]
-300|       },
-301|       "files": [
-302|         "src/games.js"
-303|       ],
-304|       "deps": [
-305|         "test-games"
-306|       ]
-307|     },
-308|     {
-309|       "id": "test-feature",
-310|       "title": "Special feature tests",
-311|       "persona": "tester",
-312|       "goal": "Write tests for the special feature (Focus Mode).",
-313|       "complexity": 2,
-314|       "card": {
-315|         "context": "Special feature module src/feature.js exports createFeature(doc). Feature: Focus Mode, a full-screen zen overlay with a countdown timer, toggled from the start menu and documented in an in-app help note.",
-316|         "contract": "createFeature(doc) returns { toggle(), isActive(), startTimer(seconds), tick(), remaining() }. toggle() toggles class focus-active on element #focus-mode. isActive() returns whether #focus-mode has class focus-active. startTimer(seconds) sets internal remaining to seconds and updates #focus-timer text to seconds. tick() decrements remaining by 1 (floor 0) and updates #focus-timer text. remaining() returns the internal remaining value.",
-317|         "acceptance": [
-318|           "toggle toggles focus-active",
-319|           "startTimer sets remaining and text",
-320|           "tick decrements remaining",
-321|           "remaining floors at 0"
-322|         ],
-323|         "include": [],
-324|         "notes": [],
-325|         "examples": [
-326|           "toggle(); isActive() = true",
-327|           "startTimer(25); remaining() = 25",
-328|           "startTimer(25); tick(); remaining() = 24"
-329|         ]
-330|       },
-331|       "gate": {
-332|         "kind": "node-test",
-333|         "minTests": 3,
-334|         "mustFailOnStub": true,
-335|         "tests": [
-336|           "tests/feature.test.mjs"
-337|         ]
-338|       },
-339|       "files": [
-340|         "tests/feature.test.mjs"
-341|       ],
-342|       "deps": []
-343|     },
-344|     {
-345|       "id": "dev-feature",
-346|       "title": "Special feature",
-347|       "persona": "developer",
-348|       "goal": "Implement src/feature.js.",
-349|       "complexity": 3,
-350|       "card": {
-351|         "context": "Implement the special feature per contract.",
-352|         "contract": "Same interface and behavior as the tester contract.",
-353|         "acceptance": [
-354|           "All tests in tests/feature.test.mjs pass."
-355|         ],
-356|         "include": [
-357|           "tests/feature.test.mjs"
-358|         ],
-359|         "notes": [],
-360|         "examples": [
-361|           "toggle(); isActive() = true",
-362|           "startTimer(25); remaining() = 25",
-363|           "startTimer(25); tick(); remaining() = 24"
-364|         ]
-365|       },
-366|       "gate": {
-367|         "kind": "node-test",
-368|         "minTests": 3,
-369|         "mustFailOnStub": false,
-370|         "tests": [
-371|           "tests/feature.test.mjs"
-372|         ]
-373|       },
-374|       "files": [
-375|         "src/feature.js"
-376|       ],
-377|       "deps": [
-378|         "test-feature"
-379|       ]
-380|     },
-381|     {
-382|       "id": "test-page",
-383|       "title": "Single-file page tests",
-384|       "persona": "tester",
-385|       "goal": "Write tests that index.html is a complete single-file OS.",
-386|       "complexity": 2,
-387|       "card": {
-388|         "context": "The request is one self-contained index.html with embedded CSS and JS. Tests read index.html as text with node:fs.",
-389|         "contract": "index.html at repo root contains embedded <style> and <script> and no external <script src=. It must include: a desktop; a start menu (id=\"start-menu\"); a taskbar with a live clock (id=\"clock\") and date (id=\"date\"); a right-click context menu (contextmenu handling); draggable/resizable windows with minimize, maximize and close buttons; apps: calculator, notes, file manager, paint, settings (wallpaper/theme); two playable games (snake, memory); and the special feature Focus Mode (full-screen zen overlay with countdown timer) with in-app help documentation.",
-390|         "acceptance": [
-391|           "index.html contains <style> and <script> and no <script src=",
-392|           "index.html contains start-menu, clock, date, contextmenu and window min/max/close controls",
-393|           "index.html mentions calculator, notes, file manager, paint, settings, snake, memory and focus"
-394|         ],
-395|         "include": [],
-396|         "notes": [
-397|           "Read index.html with node:fs; tests must fail while index.html is missing or a stub."
-398|         ],
-399|         "examples": [
-400|           "index.html contains 'id=\"start-menu\"' = true",
-401|           "index.html contains '<script>' with no src = true",
-402|           "index.html mentions 'focus' and 'snake' = true"
-403|         ]
-404|       },
-405|       "gate": {
-406|         "kind": "node-test",
-407|         "minTests": 3,
-408|         "mustFailOnStub": true,
-409|         "tests": [
-410|           "tests/page.test.mjs"
-411|         ]
-412|       },
-413|       "files": [
-414|         "tests/page.test.mjs"
-415|       ],
-416|       "deps": []
-417|     },
-418|     {
-419|       "id": "dev-page",
-420|       "title": "Single-file index.html",
-421|       "persona": "developer",
-422|       "goal": "Write index.html: the complete single-file browser OS.",
-423|       "complexity": 5,
-424|       "card": {
-425|         "context": "One self-contained index.html at the repo root; no external assets or module imports; all CSS and JS embedded.",
-426|         
-427|       }
-428|     }
-429|   ]
-430| }
+<view>
 === END plan.json ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -2576,7 +883,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -2585,24 +892,11 @@ Never copy the file into a SEARCH block. Rewrite the whole file (in the usual ==
 
 The lines you asked to read:
 === plan.json lines 418-430 ===
- 418|     {
- 419|       "id": "dev-page",
- 420|       "title": "Single-file index.html",
- 421|       "persona": "developer",
- 422|       "goal": "Write index.html: the complete single-file browser OS.",
- 423|       "complexity": 5,
- 424|       "card": {
- 425|         "context": "One self-contained index.html at the repo root; no external assets or module imports; all CSS and JS embedded.",
- 426|         
- 427|       }
- 428|     }
- 429|   ]
- 430| }
+<view>
 === plan.json lines 2-3 ===
-   2|   "schema": "plan-3",
-   3|   "task": "Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), 5+ apps (calculator, notes, file manager, paint, settings), 2 playable games, and one original special feature documented in-app.",
+<view>
 === plan.json lines 5-5 ===
-   5|   "project": "browser-os",
+<view>
 === nowhere.js: the plan document has no such file ===
 
 === MESSAGE user ===
@@ -2614,95 +908,7 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === plan.json ===
-1| {
-2|   "schema": "plan-2",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "cpp/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [
-10|     {
-11|       "path": "include/wc/wc.hpp",
-12|       "content": "#pragma once\n#include <cstddef>\n#include <string>\n\nnamespace wc {\n\n/// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).\nstd::size_t countWords(const std::string& text);\n\n}  // namespace wc\n"
-13|     },
-14|     {
-15|       "path": "src/wc.cpp",
-16|       "content": "#include \"wc/wc.hpp\"\n\nnamespace wc {\n\nstd::size_t countWords(const std::string&)\n{\n    return 0;\n}\n\n}  // namespace wc\n"
-17|     }
-18|   ],
-19|   "items": [
-20|     {
-21|       "id": "test-wc",
-22|       "title": "Tests for countWords",
-23|       "persona": "tester",
-24|       "goal": "Tests for countWords",
-25|       "complexity": 2,
-26|       "card": {
-27|         "context": "A small word-count library.",
-28|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-29|         "acceptance": [
-30|           "at least 5 tests, each checking one behaviour"
-31|         ],
-32|         "include": [],
-33|         "notes": [],
-34|         "examples": [
-35|           "countWords(\"hello world\") = 2",
-36|           "countWords(\"\") = 0",
-37|           "countWords(\"  a   b  \") = 2",
-38|           "countWords(\"one\\ntwo\\tthree\") = 3"
-39|         ]
-40|       },
-41|       "gate": {
-42|         "minTests": 4,
-43|         "tests": [
-44|           "tests/wc.test.cpp"
-45|         ]
-46|       },
-47|       "files": [
-48|         "tests/wc.test.cpp"
-49|       ],
-50|       "deps": []
-51|     },
-52|     {
-53|       "id": "dev-wc",
-54|       "title": "Implement countWords",
-55|       "persona": "developer",
-56|       "goal": "Implement countWords",
-57|       "complexity": 1,
-58|       "card": {
-59|         "context": "A small word-count library.",
-60|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-61|         "acceptance": [
-62|           "every test in tests/wc.test.cpp passes"
-63|         ],
-64|         "include": [
-65|           "tests/wc.test.cpp"
-66|         ],
-67|         "notes": [],
-68|         "examples": [
-69|           "countWords(\"hello world\") = 2",
-70|           "countWords(\"\") = 0",
-71|           "countWords(\"  a   b  \") = 2",
-72|           "countWords(\"one\\ntwo\\tthree\") = 3"
-73|         ]
-74|       },
-75|       "gate": {
-76|         "minTests": 4,
-77|         "tests": [
-78|           "tests/wc.test.cpp"
-79|         ]
-80|       },
-81|       "files": [
-82|         "src/wc.cpp"
-83|       ],
-84|       "deps": [
-85|         "test-wc"
-86|       ]
-87|     }
-88|   ]
-89| }
+<view>
 === END plan.json ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -2718,7 +924,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -2734,113 +940,13 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === include/wc/wc.hpp ===
-1| #pragma once
-2| #include <cstddef>
-3| #include <string>
-4| 
-5| namespace wc {
-6| 
-7| /// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).
-8| std::size_t countWords(const std::string& text);
-9| 
-10| }  // namespace wc
+<view>
 === END include/wc/wc.hpp ===
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "rust/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [],
-10|   "items": [
-11|     {
-12|       "id": "test-wc",
-13|       "title": "Tests for countWords",
-14|       "persona": "tester",
-15|       "goal": "Tests for countWords",
-16|       "complexity": 2,
-17|       "card": {
-18|         "context": "A small word-count library.",
-19|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-20|         "acceptance": [
-21|           "at least 5 tests, each checking one behaviour"
-22|         ],
-23|         "include": [
-24|           "include/wc/wc.hpp"
-25|         ],
-26|         "notes": [],
-27|         "examples": [
-28|           "countWords(\"hello world\") = 2",
-29|           "countWords(\"\") = 0",
-30|           "countWords(\"  a   b  \") = 2",
-31|           "countWords(\"one\\ntwo\\tthree\") = 3"
-32|         ]
-33|       },
-34|       "gate": {
-35|         "minTests": 4,
-36|         "tests": [
-37|           "tests/wc.test.cpp"
-38|         ]
-39|       },
-40|       "files": [
-41|         "tests/wc.test.cpp"
-42|       ],
-43|       "deps": []
-44|     },
-45|     {
-46|       "id": "dev-wc",
-47|       "title": "Implement countWords",
-48|       "persona": "developer",
-49|       "goal": "Implement countWords",
-50|       "complexity": 1,
-51|       "card": {
-52|         "context": "A small word-count library.",
-53|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-54|         "acceptance": [
-55|           "every test in tests/wc.test.cpp passes"
-56|         ],
-57|         "include": [
-58|           "tests/wc.test.cpp",
-59|           "include/wc/wc.hpp"
-60|         ],
-61|         "notes": [],
-62|         "examples": [
-63|           "countWords(\"hello world\") = 2",
-64|           "countWords(\"\") = 0",
-65|           "countWords(\"  a   b  \") = 2",
-66|           "countWords(\"one\\ntwo\\tthree\") = 3"
-67|         ]
-68|       },
-69|       "gate": {
-70|         "minTests": 4,
-71|         "tests": [
-72|           "tests/wc.test.cpp"
-73|         ]
-74|       },
-75|       "files": [
-76|         "src/wc.cpp"
-77|       ],
-78|       "deps": [
-79|         "test-wc"
-80|       ]
-81|     }
-82|   ]
-83| }
+<view>
 === END plan.json ===
 === src/wc.cpp ===
-1| #include "wc/wc.hpp"
-2| 
-3| namespace wc {
-4| 
-5| std::size_t countWords(const std::string&)
-6| {
-7|     return 0;
-8| }
-9| 
-10| }  // namespace wc
+<view>
 === END src/wc.cpp ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -2856,7 +962,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -2872,113 +978,13 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === include/wc/wc.hpp ===
-1| #pragma once
-2| #include <cstddef>
-3| #include <string>
-4| 
-5| namespace wc {
-6| 
-7| /// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).
-8| std::size_t countWords(const std::string& text);
-9| 
-10| }  // namespace wc
+<view>
 === END include/wc/wc.hpp ===
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "cpp/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [],
-10|   "items": [
-11|     {
-12|       "id": "test-wc",
-13|       "title": "Tests for countWords",
-14|       "persona": "tester",
-15|       "goal": "Tests for countWords",
-16|       "complexity": 2,
-17|       "card": {
-18|         "context": "A small word-count library.",
-19|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-20|         "acceptance": [
-21|           "at least 5 tests, each checking one behaviour"
-22|         ],
-23|         "include": [
-24|           "include/wc/wc.hpp"
-25|         ],
-26|         "notes": [],
-27|         "examples": [
-28|           "countWords(\"hello world\") = 2",
-29|           "countWords(\"\") = 0",
-30|           "countWords(\"  a   b  \") = 2",
-31|           "countWords(\"one\\ntwo\\tthree\") = 3"
-32|         ]
-33|       },
-34|       "gate": {
-35|         "minTests": 4,
-36|         "tests": [
-37|           "tests/wc.test.cpp"
-38|         ]
-39|       },
-40|       "files": [
-41|         "tests/wc.test.cpp"
-42|       ],
-43|       "deps": []
-44|     },
-45|     {
-46|       "id": "dev-wc",
-47|       "title": "Implement countWords",
-48|       "persona": "developer",
-49|       "goal": "Implement countWords",
-50|       "complexity": 1,
-51|       "card": {
-52|         "context": "A small word-count library.",
-53|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-54|         "acceptance": [
-55|           "every test in tests/wc.test.cpp passes"
-56|         ],
-57|         "include": [
-58|           "tests/wc.test.cpp",
-59|           "include/wc/wc.hpp"
-60|         ],
-61|         "notes": [],
-62|         "examples": [
-63|           "countWords(\"hello world\") = 2",
-64|           "countWords(\"\") = 0",
-65|           "countWords(\"  a   b  \") = 2",
-66|           "countWords(\"one\\ntwo\\tthree\") = 3"
-67|         ]
-68|       },
-69|       "gate": {
-70|         "minTests": 4,
-71|         "tests": [
-72|           "tests/wc.test.cpp"
-73|         ]
-74|       },
-75|       "files": [
-76|         "src/wc.cpp"
-77|       ],
-78|       "deps": [
-79|         "test-wc"
-80|       ]
-81|     }
-82|   ]
-83| }
+<view>
 === END plan.json ===
 === src/wc.cpp ===
-1| #include "wc/wc.hpp"
-2| 
-3| namespace wc {
-4| 
-5| std::size_t countWords(const std::string&)
-6| {
-7|     return 0;
-8| }
-9| 
-10| }  // namespace wc
+<view>
 === END src/wc.cpp ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -2994,7 +1000,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -3010,113 +1016,13 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === include/wc/wc.hpp ===
-1| #pragma once
-2| #include <cstddef>
-3| #include <string>
-4| 
-5| namespace wc {
-6| 
-7| /// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).
-8| std::size_t countWords(const std::string& text);
-9| 
-10| }  // namespace wc
+<view>
 === END include/wc/wc.hpp ===
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "cpp/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [],
-10|   "items": [
-11|     {
-12|       "id": "test-wc",
-13|       "title": "Tests for countWords",
-14|       "persona": "tester",
-15|       "goal": "Tests for countWords",
-16|       "complexity": 2,
-17|       "card": {
-18|         "context": "A small word-count library.",
-19|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-20|         "acceptance": [
-21|           "at least 5 tests, each checking one behaviour"
-22|         ],
-23|         "include": [
-24|           "include/wc/wc.hpp"
-25|         ],
-26|         "notes": [],
-27|         "examples": [
-28|           "countWords(\"hello world\") = 2",
-29|           "countWords(\"\") = 0",
-30|           "countWords(\"  a   b  \") = 2",
-31|           "countWords(\"one\\ntwo\\tthree\") = 3"
-32|         ]
-33|       },
-34|       "gate": {
-35|         "minTests": 4,
-36|         "tests": [
-37|           "tests/wc.test.cpp"
-38|         ]
-39|       },
-40|       "files": [
-41|         "tests/wc.test.cpp"
-42|       ],
-43|       "deps": []
-44|     },
-45|     {
-46|       "id": "dev-wc",
-47|       "title": "Implement countWords",
-48|       "persona": "developer",
-49|       "goal": "Implement countWords",
-50|       "complexity": 1,
-51|       "card": {
-52|         "context": "A small word-count library.",
-53|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-54|         "acceptance": [
-55|           "every test in tests/wc.test.cpp passes"
-56|         ],
-57|         "include": [
-58|           "tests/wc.test.cpp",
-59|           "include/wc/wc.hpp"
-60|         ],
-61|         "notes": [],
-62|         "examples": [
-63|           "countWords(\"hello world\") = 2",
-64|           "countWords(\"\") = 0",
-65|           "countWords(\"  a   b  \") = 2",
-66|           "countWords(\"one\\ntwo\\tthree\") = 3"
-67|         ]
-68|       },
-69|       "gate": {
-70|         "minTests": 4,
-71|         "tests": [
-72|           "tests/wc.test.cpp"
-73|         ]
-74|       },
-75|       "files": [
-76|         "src/wc.cpp"
-77|       ],
-78|       "deps": [
-79|         "test-wc"
-80|       ]
-81|     }
-82|   ]
-83| }
+<view>
 === END plan.json ===
 === src/wc.cpp ===
-1| #include "wc/wc.hpp"
-2| 
-3| namespace wc {
-4| 
-5| std::size_t countWords(const std::string&)
-6| {
-7|     return 0;
-8| }
-9| 
-10| }  // namespace wc
+<view>
 === END src/wc.cpp ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -3132,7 +1038,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
@@ -3149,108 +1055,13 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
 === include/wc/wc.hpp ===
-1| #pragma once
-2| #include <cstddef>
-3| #include <string>
-4| 
-5| namespace wc {
-6| 
-7| /// The number of words in `text`: maximal runs of characters that are not whitespace (space, tab, newline).
-8| std::size_t countWords(const std::string& text);
-9| 
-10| }  // namespace wc
+<view>
 === END include/wc/wc.hpp ===
 === plan.json ===
-1| {
-2|   "schema": "plan-3",
-3|   "task": "write a word counting library in C++",
-4|   "kit": "cpp/app@1",
-5|   "project": "wordcount",
-6|   "reasons": [
-7|     "a one-function library: one tester item, one developer item"
-8|   ],
-9|   "scaffold": [],
-10|   "items": [
-11|     {
-12|       "id": "test-wc",
-13|       "title": "Tests for countWords",
-14|       "persona": "tester",
-15|       "goal": "Tests for countWords",
-16|       "complexity": 2,
-17|       "card": {
-18|         "context": "A small word-count library.",
-19|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-20|         "acceptance": [
-21|           "at least 5 tests, each checking one behaviour"
-22|         ],
-23|         "include": [
-24|           "include/wc/wc.hpp"
-25|         ],
-26|         "notes": [],
-27|         "examples": []
-28|       },
-29|       "gate": {
-30|         "minTests": 3,
-31|         "tests": [
-32|           "tests/wc.test.cpp"
-33|         ]
-34|       },
-35|       "files": [
-36|         "tests/wc.test.cpp"
-37|       ],
-38|       "deps": []
-39|     },
-40|     {
-41|       "id": "dev-wc",
-42|       "title": "Implement countWords",
-43|       "persona": "developer",
-44|       "goal": "Implement countWords",
-45|       "complexity": 1,
-46|       "card": {
-47|         "context": "A small word-count library.",
-48|         "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
-49|         "acceptance": [
-50|           "every test in tests/wc.test.cpp passes"
-51|         ],
-52|         "include": [
-53|           "tests/wc.test.cpp",
-54|           "include/wc/wc.hpp"
-55|         ],
-56|         "notes": [],
-57|         "examples": [
-58|           "countWords(\"hello world\") = 2",
-59|           "countWords(\"\") = 0",
-60|           "countWords(\"  a   b  \") = 2",
-61|           "countWords(\"one\\ntwo\\tthree\") = 3"
-62|         ]
-63|       },
-64|       "gate": {
-65|         "minTests": 4,
-66|         "tests": [
-67|           "tests/wc.test.cpp"
-68|         ]
-69|       },
-70|       "files": [
-71|         "src/wc.cpp"
-72|       ],
-73|       "deps": [
-74|         "test-wc"
-75|       ]
-76|     }
-77|   ]
-78| }
+<view>
 === END plan.json ===
 === src/wc.cpp ===
-1| #include "wc/wc.hpp"
-2| 
-3| namespace wc {
-4| 
-5| std::size_t countWords(const std::string&)
-6| {
-7|     return 0;
-8| }
-9| 
-10| }  // namespace wc
+<view>
 === END src/wc.cpp ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
@@ -3266,7 +1077,7 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 >>>>>>> REPLACE
 === END EDIT ===
 A worked example. The draft shows
-  41|     return "draft";
+<view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";

@@ -118,7 +118,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         }
         if (!drafts.empty())
             feedback = (origin.empty() ? std::string{"Your best earlier draft is below. It failed:\n"} : "An earlier draft from before '" + origin + "' was divided is below (it may be incomplete or wrong: keep what is right, fix the rest). It failed:\n") +
-                       clip(draftGate, 1200) + "\n" + drafts + "Change only what is needed and keep everything else. " + kEditSyntax + "\n";
+                       clip(draftGate, 1200) + "\n" + drafts + "Change only what is needed and keep everything else. " + editSyntax() + "\n";
         else if (attempt > 1) feedback = "Your previous attempt produced nothing usable. Reply in the required file format.\n";
         if (!disputeText.empty()) feedback = disputeText + (feedback.empty() ? std::string{} : "\n" + feedback);
     }
@@ -325,7 +325,7 @@ int runLlmAgent(const std::vector<std::string>& args)
                 recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "the reply could not be applied: " + applied.error());
                 std::printf("turn %d: reply rejected: %s\n", turn, applied.error().c_str());
                 if (turn == turnLimit) break;
-                continueWith(reply->content, reply->finishReason == "length", "Your reply could not be applied: " + applied.error() + ". " + kFileSyntax);
+                continueWith(reply->content, reply->finishReason == "length", "Your reply could not be applied: " + applied.error() + ". " + fileSyntax());
                 continue;
             }
             files = draft.files();
@@ -347,7 +347,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             recordRefusalInStore(runStore.get(), storeDir, docName, itemId, "", attempt, turn, "empty-files", "no usable files in reply", reply->content);
             recordVerdictInStore(runStore.get(), storeDir, itemId, "", attempt, turn, "no usable files in the reply (finish " + reply->finishReason + ")");
             if (turn == turnLimit) break;
-            continueWith(reply->content, reply->finishReason == "length", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. " + kFileSyntax);
+            continueWith(reply->content, reply->finishReason == "length", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. " + fileSyntax());
             continue;
         }
         std::string filesKey;
@@ -385,7 +385,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         std::string numbered;
         for (const auto& [path, text] : currentFiles) numbered += "=== DRAFT: " + path + " ===\n" + draftView(path, text, lastGate, perFile) + "=== END DRAFT ===\n";
         // The earlier reply is not repeated: the numbered files are the current state, and a long edit reply would only crowd the window.
-        continueWith("[your previous reply is not repeated: the files as they now stand are shown below]", false, std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} + "Your files were checked by running the tests and failed:\n" + clip(lastGate, 1500) + "\n" + numbered + "Fix exactly these failures. " + std::string{kEditSyntax});
+        continueWith("[your previous reply is not repeated: the files as they now stand are shown below]", false, std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} + "Your files were checked by running the tests and failed:\n" + clip(lastGate, 1500) + "\n" + numbered + "Fix exactly these failures. " + std::string{editSyntax()});
     }
     events::metric("tokens.in", totIn);
     events::metric("tokens.out", totOut);

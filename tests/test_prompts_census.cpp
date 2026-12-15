@@ -11,6 +11,7 @@
 #include "sub0squad/overseer.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/planner.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/triage.hpp"
@@ -98,7 +99,8 @@ void checkNoNewProse()
     for (const char* unit : {"stance", "agent_card", "canvas_agent", "llm_agent", "planner", "architect", "reviewer", "designer", "triage", "briefing", "overseer"})
         for (const std::string& literal : literalsOf(slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "src" / (std::string{unit} + ".cpp")))) {
             if (literal.size() <= 60 || std::count(literal.begin(), literal.end(), ' ') < 8) continue;
-            const std::string key = std::string{unit} + "|" + literal.substr(0, 48);
+            std::string key = std::string{unit} + "|" + literal.substr(0, 48);
+            for (std::size_t at = key.find('\n'); at != std::string::npos; at = key.find('\n', at + 2)) key.replace(at, 1, "\\n");   // one line of the allowlist per literal
             if (!allowed.contains(key)) std::fprintf(stderr, "prose in code (move it to registry/prompts or allowlist it): %s\n", key.c_str());
             CHECK(allowed.contains(key));
         }
@@ -128,8 +130,8 @@ int main()
     }
     census("stance.concern-acknowledgement", "one", concernAcknowledgement({{"wrong", "x"}}));
     census("stance.concern-acknowledgement", "two", concernAcknowledgement({{"wrong", "x"}, {"", "y"}}));
-    census("agent.file-syntax", "constant", std::string{agent::kFileSyntax});
-    census("agent.edit-syntax", "constant", std::string{agent::kEditSyntax});
+    census("agent.file-syntax", "constant", agent::fileSyntax());
+    census("agent.edit-syntax", "constant", agent::editSyntax());
 
     // The planner: every stance and slot count, with and without the catalogue lookup.
     for (const char* stance : {"baseline", "specialist"})
@@ -227,8 +229,19 @@ int main()
         }
     }
 
-    // The allowlist names the prose that stays in code once the prompts have moved: before the move (the baseline) there is no registry/prompts to check against.
-    if (fs::exists(fs::path{SUB0SQUAD_SOURCE_DIR} / "registry" / "prompts")) checkNoNewProse();
+    // The prompts only the architect, the designer and the reviewer's correction turn send: no fake engine reaches them, so each is rendered here with marked values.
+    // Their files were recorded from the text those builders held in code (git history of src/architect.cpp, designer.cpp, reviewer.cpp).
+    census("architect.decompose-system", "marked", renderPrompt("architect/decompose-system", {{"kit", "@@kit@@"}, {"testSuffix", "@@testSuffix@@"}, {"kitText", "@@kitText@@"}}));
+    census("architect.rearchitect-system", "constant", renderPrompt("architect/rearchitect-system"));
+    census("architect.answer-system", "constant", renderPrompt("architect/answer-system"));
+    census("architect.revise-system", "marked", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"@@fields@@"}}}));
+    census("architect.revise-system", "two-fields", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"card.contract", "card.acceptance"}}}));
+    census("architect.arbitrate-system", "constant", renderPrompt("architect/arbitrate-system"));
+    census("architect.rejected-retry", "marked", renderPrompt("architect/rejected-retry", {{"error", "@@error@@"}}));
+    census("reviewer.rejected-retry", "marked", renderPrompt("reviewer/rejected-retry", {{"error", "@@error@@"}}));
+    census("designer.system", "constant", renderPrompt("designer/system"));
+
+    checkNoNewProse();
 
     // No census file may be left behind by a case that no longer exists.
     if (fs::exists(kDir)) for (const auto& entry : fs::directory_iterator(kDir)) {

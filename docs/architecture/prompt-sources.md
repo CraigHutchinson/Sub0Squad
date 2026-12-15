@@ -1,6 +1,6 @@
 # Prompt sources: build design
 
-Status: design by an Opus-class agent *(2026-12-15)*, partly built and unverified (the unit, embedding and CLI exist and part of the builders moved; nothing was built or tested; see the backlog entry "Verify and merge prompt-sources"). Proposals marked **(provisional)** are taken under "Automate with
+Status: design by an Opus-class agent *(2026-12-15)*; the first group of prompts has moved and is proven byte-identical by the census (section 8). Proposals marked **(provisional)** are taken under "Automate with
 best judgement" ([status.md](../core/status.md#5-standing-rules)). The composer that later fits these prompts to a context window is a separate,
 design-only document: [prompt-composer.md](prompt-composer.md).
 
@@ -186,3 +186,20 @@ Byte-exact: `test_planner` goldens (`tests/data/planner/golden/*`, regenerated o
 `closed` texts). Substring or branch-on-text (fake engines): `test_agent`, `test_canvas_agent`, `test_fork`, `calculator_fake.hpp`,
 `test_executors`, `test_single_file`, `test_reviewer`, `test_heal`, `test_ladder`, `test_judge`, `test_mends`, `test_nearpass`,
 `test_project`, `test_plan`, `test_kit`; `validation/tiers/t0_sandbox.py`. A byte-identical move leaves all of them green; none is edited.
+
+## 8. The census and how to record it again
+
+`tests/data/prompts/census/` holds what the prompts were: the direct builders over a matrix of inputs (`test_prompts_census`) and every distinct message the fake
+engines of `test_agent`, `test_canvas_agent`, `test_fork`, `test_planner` and `test_reviewer` received (`prompts_census_*`, `requests--<test>.txt`, scratch paths
+replaced by `<scratch>`, numbered source views by `<view>`; for `test_fork` the system messages only, because its user turns depend on thread timing). The files were recorded from the code of `main` before any prompt moved; the architect, designer and correction-turn prompts, which no fake
+engine reaches, were recorded from the text those builders held in code. A difference is a defect in the change, never a file to regenerate, unless the wording
+changed on purpose (a prompt experiment, [experiments.md](../proving/experiments.md); a rewrite such as loop core step 9).
+
+To record the census again after such a change, build, then run this one command and read `git diff tests/data/prompts/census` before committing it:
+
+```
+SUB0SQUAD_WRITE_CENSUS=1 ctest --test-dir out/build/dev -R census
+```
+
+A case that no longer exists needs its file deleted by hand (`test_prompts_census` fails on a stale file). Without the variable the same tests compare:
+`ctest --test-dir out/build/dev -R census`.

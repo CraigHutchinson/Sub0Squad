@@ -44,6 +44,9 @@ fails; do not add features.
     `test_loop_engine` sandbox paths. Step 7 (daemon, status, ledger; Linux only): the nine `_loop` end-to-end variants on MinGW; `test_loop_cases`
     (daemon killed and started again mid-pass, a shim and its tool killed to make a `lost` job, `store/segments/ledger.ndjson` deleted under a dead daemon
     and rebuilt from the jobs); `project status` node lines. Step 8 (Linux only): the real C++ builds of `hello-cpp` and `hello-cpp-fn` through `test_ladder` and `test_loop_cases` on MinGW (cmake, ctest, the header scaffold); `os-mini-web`'s `standalone.html` and `node --test` runs with Windows paths; `test_ladder` and `test_loop_cases` reading `tests/data/loop/*/script.json` (LF only).
+15. The prompts as files ([prompt-sources.md](../architecture/prompt-sources.md)): `test_prompts`, `test_prompts_census` and `prompts_census_*` (the census files compared
+    byte for byte: LF only on a Windows checkout); `registry/prompts` embedded without CRLF; `sub0squad prompts list|show`
+    with `std::print` and `<format>` (MinGW 13 lacks `<print>`: check every `std::print` file builds); `json::Writer::kv` fed `std::int64_t` only.
 
 ## Done Means
 

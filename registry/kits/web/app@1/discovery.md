@@ -1,0 +1,1 @@
+For inline SVG in a browser app, plan the viewBox, coordinate system, accessible name, and interaction. Use the browser helper to assert SVG namespace, attributes and interactions in real headless Chrome. A browser screenshot can support visual review. A standalone SVG file with its own delivery and validation requires a separate capability proof.

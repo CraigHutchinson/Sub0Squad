@@ -3,6 +3,7 @@
 #include "json_util.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/prompts.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -115,26 +116,8 @@ TriageResult triage(const std::string& original, const KitCatalogue& kits)
 
 std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, const std::string& workflowId, const KitCatalogue& kits)
 {
-    std::string s;
-    s += "# Plan needed for workflow " + workflowId + "\n\n";
-    s += "You are asked to act as the **architect** (a frontier model or a person). Triage found no blueprint for this task, so the squad needs a plan.\n";
-    s += "Answer with ONE file in `plan-3` JSON and supply it with `sub0squad project plan " + workflowId + " --file plan.json`.\n\n";
-    s += "## Task\n\n" + taskText + "\n\n## Triage\n\n```json\n" + t.toJson() + "\n```\n\n";
-    s += "## What the squad can do\n\n- Personas: `tester` (writes only under tests/), `developer` (writes implementation files, never tests).\n";
-    s += kitPlanningIndex(kits, taskText);
-    s += "\nExplore the same snapshot with `sub0squad kit list --workflow-dir <workflow-dir> --query TEXT` "
-         "(optionally filter with `--task`, `--theme`, `--target`, `--runner`). "
-         "Read the chosen kit with `sub0squad kit show ID --workflow-dir <workflow-dir>` before writing the plan. Use the directory containing this handoff as `<workflow-dir>`.\n\n";
-    s += "- Gates are declarative: `{ \"tests\": [...], \"minTests\": N }`; a test file ends in its kit's test suffix, and a tester's tests must fail against the stubs. A plan never contains commands.\n";
-    s += "- Workers are SMALL local models: keep every item tiny (one to three files), test-first (a tester item with no dependencies, then the developer item that depends on it and `include`s the test file).\n\n";
-    s += "## plan-3 syntax\n\n```json\n{ \"schema\": \"plan-3\", \"task\": \"...\", \"kit\": \"<kit id>\", \"project\": \"name\", \"reasons\": [\"why this split\"],\n";
-    s += "  \"items\": [ { \"id\": \"short-id\", \"title\": \"...\", \"persona\": \"tester|developer\", \"goal\": \"one sentence\", \"files\": [\"relative/paths\"], \"deps\": [\"ids\"], \"complexity\": 1,\n";
-    s += "    \"card\": { \"context\": \"1-2 sentences\", \"contract\": \"the interface, exact\", \"acceptance\": [\"observable checks\"], \"include\": [\"files from dependencies to inline\"], \"notes\": [] },\n";
-    s += "    \"gate\": { \"tests\": [\"tests/<area><test suffix>\"], \"minTests\": 6 } } ] }\n```\n\n";
-    s += "## Rules the daemon enforces\n\n- Item ids are `[a-z0-9_-]` and say role and area: `test-NAME` (tester), `dev-NAME` (developer), `int-NAME` (integrator); dependencies exist and are acyclic; editable files are disjoint, relative, no `..`.\n";
-    s += "- Each work card must be at most about " + std::to_string(t.cardBudgetTokens) + " tokens (length/4): that is the context a small model receives. Be exact and brief.\n";
-    s += "- The tester gate requires most tests to FAIL against the kit's stubs, so tests must really exercise the contract.\n";
-    return s;
+    return renderPrompt("triage/needs-plan", {{"workflowId", workflowId}, {"task", taskText}, {"triage", t.toJson()}, {"kitIndex", kitPlanningIndex(kits, taskText)},
+                                              {"cardBudget", std::to_string(t.cardBudgetTokens)}});
 }
 
 }  // namespace sub0squad

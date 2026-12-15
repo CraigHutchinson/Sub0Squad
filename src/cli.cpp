@@ -71,6 +71,7 @@ const char* const kUsage =
     "  kit list [--task T] [--theme T] [--target T] [--runner R] [--query TEXT] [--workflow-dir DIR] [--json]   search installed or pinned kits\n"
     "  kit show ID [--workflow-dir DIR] [--json]   inspect an exact kit's planning guidance, runner and files\n"
     "  kit replay DIR... [--rules share-70,justified,one-fails,intent] [--observe] [--json]   judge recorded gate attempts again under each tester rule; --observe re-runs the kept workspaces and times them\n"
+    "  prompts list | show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...   the prompts a model is sent (registry/prompts): their values, or one rendered\n"
     "  qa DIR|WORKFLOW                      quality findings over sources: duplicated code, the same helper declared twice, very long functions\n"
     "  recall WF words... [--item NODE] [--limit N]   search what a workflow already did: conversations, replies, gate outputs, briefings\n"
     "  plan-lint FILE [--tps N] [--slots N [--sigma X]]   audit a plan: width, critical path, rough time, serial tails; with --slots, the slot fill expected when item sizes are unknown\n"

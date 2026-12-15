@@ -63,11 +63,12 @@ void checkEmbedded()
     // What is compiled in is what is on disk, byte for byte, and nothing more or less.
     const fs::path registry = fs::path{SUB0SQUAD_SOURCE_DIR} / "registry";
     std::map<std::string, std::string> disk;
-    for (const char* root : {"kits", "fixtures"})
+    for (const char* root : {"kits", "fixtures", "prompts"})
         for (const auto& e : fs::recursive_directory_iterator(registry / root))
             if (e.is_regular_file()) disk[e.path().lexically_relative(registry).generic_string()] = sub0platform::readFileText(e.path());
     for (const auto& e : fs::directory_iterator(registry / "processes"))   // the process-2 files only: the process-1 files wait for the flip (loop-core.md step 9)
         if (e.is_regular_file() && e.path().filename().string().ends_with("@2.json")) disk[e.path().lexically_relative(registry).generic_string()] = sub0platform::readFileText(e.path());
+    for (const char* table : {"mends.json", "diagnostics.json"}) disk[table] = sub0platform::readFileText(registry / table);   // the one copy of the mends and diagnostics tables
     const auto embedded = embeddedRegistryFiles();
     CHECK_EQ(embedded.size(), disk.size());
     std::string_view previous;

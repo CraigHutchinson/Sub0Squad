@@ -19,6 +19,9 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 3. **Folding structured rows & folded API docs:** move compact fold-line parsing and `path:line` issue-focus round trips onto Sub0Canvas structured rows; refresh live IDE MCP UI to `a65ed8c` and run quota-scoped (`smoke` default; `full` gate) live `canvas_batch`/`script` A/B, Codex CLI vs MCP guardian-review comparison, VSIX, and native port-8092 local-model follow-ups ([../proving/shootout/README.md](../proving/shootout/README.md), [../sessions/folded-api-docs-and-tool-validation.md](../sessions/folded-api-docs-and-tool-validation.md)); add `canvas_patch`/`append_continue` and `S3`/`S4` OSS dogfooding ([../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md)).
    - **Context vs. visibility trade-off (`isolated` flip-side):** `isolated: true` + `returnFold: false` achieves single-file/multi-file token parity, but hiding sibling blocks, shared imports/types/constants, invariants, callers, or concurrent sibling edits can blind workers in coupled modules. Follow up with configurable visibility modes (`isolated` / `signatures` / `deps` / `neighbors` / `full`), pinned file-level imports/shared declarations, or sibling-change/drift notices, and evaluate both sides on `S3`/`S4` ([../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md)).
 
+- **Prompt composer (design only, awaiting the owner's go-ahead):** fitting prompts to a context window, [prompt-composer.md](../architecture/prompt-composer.md). Build nothing until the owner agrees.
+- **Prompt experiment: the plan-3 `minTests` disagreement.** The planner, architect decompose and triage prompts carry three copies of the plan-3 schema that say `minTests` 5, 3 and 6. Merging them changes bytes, so it is a paired prompt experiment ([experiments.md](../proving/experiments.md)), not part of the move.
+
 ## Next (Unified Workflow, CLI Tooling & Design-First)
 
 - **Unified workflow phases U0–U8:** plan as canvas docs, kept work, generic sizing/parallelism ceiling, telemetry, micro-delegation: [../sessions/unified-workflow.md](../sessions/unified-workflow.md). U4 (one cycle) and U7's stale marking are absorbed by the loop core (Now, item 0).
@@ -74,11 +77,12 @@ of its own receives from the default fixture; move that text to the fixture so t
 
 ## Left over from the merged drafts (owner, 2026-12-15)
 
-- **Prompts as files (draft #28, still open):** verify and merge. Nothing was built or run: record the census baselines from unchanged `main`, make
-  `test_prompts_census` and `prompts_census_*` pass, prove every moved prompt byte-identical, then re-baseline once for the loop core's wording. Prose
-  still in code (inline nudges in the agents, canvas and fork, architect user turns, daemon guidance, kit frames, wizard, CLI worker) is listed in
-  `tests/data/prompts/p1-allowlist.txt`; the prompt composer that fits prompts to a context window is design only
-  (`docs/architecture/prompt-composer.md` on the #28 branch; link it when #28 merges). The PR's author could not build with a toolchain that lacks `<print>`.
+- **Prompts as files (merged from #28):** the worker, stance, canvas, planner, architect, reviewer, designer and triage prompts, the two kit discovery
+  briefs, and the mends and diagnostics tables render from `registry/prompts/` and `registry/`, proven byte-identical to the code they replaced by the census
+  ([prompt-sources.md](../architecture/prompt-sources.md#8-the-census-and-how-to-record-it-again)). Still prose in code (inline nudges in the agents, canvas and
+  fork, architect user turns, designer clauses, daemon guidance, kit frames, wizard, CLI worker) is listed in `tests/data/prompts/p1-allowlist.txt`. The prompt
+  composer that fits prompts to a context window is design only: [prompt-composer.md](../architecture/prompt-composer.md). Loop core step 9 changes wording on
+  purpose: edit the files, then record the census again with the one command of that section and review the diff.
 - **Kit designer ([kit-designer.md](../architecture/kit-designer.md), merged from #27):** the skeleton `kit/designer@1` is data only and its instrument was
   checked by a Node run alone. Still to do: a fixture that runs it through the gate, the owner decisions at the end of its design, a check that its
   request words ("new kit", "create a kit") do not capture triage, a `kit/runner@1` child that turns a runner request into a reviewed patch, and

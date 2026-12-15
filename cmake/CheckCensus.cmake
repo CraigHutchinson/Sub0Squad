@@ -1,6 +1,6 @@
 # Runs one test program with SUB0SQUAD_PROMPT_CENSUS set (tests/prompt_census.hpp makes its fake engines write every distinct message they received) and compares
 # the result with the census file the code produced before the prompts moved (docs/architecture/prompt-sources.md section 6). Run as:
-#   cmake -DEXE=<test> -DSUB0=<sub0squad> -DNAME=<name> -DCENSUS_DIR=<tests/data/prompts/census> -DWORK=<dir> -P CheckCensus.cmake
+#   cmake -DEXE=<test> -DSUB0=<sub0squad> -DNAME=<name> -DCENSUS_DIR=<tests/data/prompts/census> -DWORK=<dir> [-DROLES=system] -P CheckCensus.cmake
 # SUB0SQUAD_WRITE_CENSUS=1 records the file instead of comparing it.
 if(NOT EXE OR NOT NAME OR NOT CENSUS_DIR OR NOT WORK)
   message(FATAL_ERROR "CheckCensus.cmake needs -DEXE, -DNAME, -DCENSUS_DIR and -DWORK")
@@ -9,6 +9,9 @@ file(MAKE_DIRECTORY "${WORK}")
 set(captured "${WORK}/requests--${NAME}.txt")
 file(REMOVE "${captured}")
 set(ENV{SUB0SQUAD_PROMPT_CENSUS} "${captured}")
+if(ROLES)
+  set(ENV{SUB0SQUAD_PROMPT_CENSUS_ROLES} "${ROLES}")   # only the messages of this role (a test whose other turns depend on thread timing)
+endif()
 execute_process(COMMAND "${EXE}" "${SUB0}" RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
   message(FATAL_ERROR "${EXE} failed (${result}): the census needs its scenarios to pass")
