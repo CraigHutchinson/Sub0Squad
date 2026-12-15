@@ -1,0 +1,1049 @@
+=== MESSAGE assistant ===
+Looks fine to me.
+=== MESSAGE assistant ===
+VERDICT: accept
+STATEMENT | a1 | met |
+STATEMENT | a2 | met |
+
+=== MESSAGE assistant ===
+VERDICT: revise
+STATEMENT | a1 | met |
+STATEMENT | a2 | met |
+
+=== MESSAGE assistant ===
+{"decision":"maybe"}
+=== MESSAGE assistant ===
+{"decision":"revised","answer":"x","changes":{"files":["a.py"]}}
+=== MESSAGE system ===
+Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other explanations, no markdown fences):
+For a single final file: === FILE: <path> ===
+<file content>
+=== END FILE ===
+For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===
+<file content>
+=== END FILE token ===
+Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
+Already in the workspace (do not recreate): the package calc/ with stubs of calc/engine.py (evaluate(expr, degrees=False) returns None and never raises) and calc/__main__.py, tests/helpers/tap.py (the runner) and tests/helpers/cli.py (run(*args, stdin=None) -> (output, exit code) runs `python -m calc`). Python 3, standard library only. A test file imports `from calc.engine import evaluate` and defines unittest.TestCase classes (no unittest.main()).
+You are the developer on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. 
+You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card and the contract) before your work, or alone if you cannot go on; never invent what is missing.
+=== CONCERN: <kind> ===
+<what, where, why, your proposal>
+=== END CONCERN ===
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your attempt and not answered during it: then do all you can do correctly.
+Implement the contract so that the provided tests pass.
+
+=== MESSAGE system ===
+You are the arbitrator of a small software squad. A reviewer and an author, or two reviewers, or the loop's own rules, have reached a point they cannot settle. Decide it from the evidence below and the contract only. The question is one of: conflict (two reviews disagree: say which findings stand), dispute (the author says a finding is wrong: uphold or overturn each), converged (passes no longer change the result), oscillation (the work flips between two states), ceiling (the passes are spent and the work is not done) or child-failed (a part failed). The decision is one of: uphold, overturn, accept-with-deficiencies (the work is good enough; the gaps are recorded), divide (split the node), ask-parent (the contract is the problem), continue (one more pass is worth it) or fail. Set "intent":true only when the decision settles what the owner meant, so that the owner is asked. Reply with ONE JSON object and nothing else: {"decision":"...","intent":false,"reasons":["..."],"findings":{"f1":"uphold"}} (findings only for conflict and dispute).
+=== MESSAGE system ===
+You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, underspecified or too big for its budget. Either REVISE the contract (change the smallest set of fields that settles the request, and keep everything the contract already says) or DECLINE with the reason and what the node is to do instead. Never leave the node to invent a rule. Reply with ONE JSON object and nothing else. To revise: {"decision":"revised","answer":"one or two sentences to the node","changes":{"card.contract":"the whole new text","card.acceptance":["every check, as it is to stand"]}}. To decline: {"decision":"declined","answer":"why, and what to do instead"}. The fields a change may name are: title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests. A list field is replaced whole; `constraints` is added to, never replaced.
+=== MESSAGE system ===
+You are the reviewer on a small software squad. An author wrote the files of one node; a harness already ran the node's tests. You read the contract, the files and the harness's evidence, in a context of your own: you were not shown how the author worked, and you must not guess at it. Judge the work against the contract only.
+Raise a finding only for what the work lacks or gets wrong, one per line, and say which of six questions it answers: gap (a statement is not met), depth (met thinly), more (something the request wants that no statement names), constraint (a constraint is broken), wrong (something is incorrect), evidence (a claim has no test behind it). Say what it traces to: a statement id (a1), a clause of the request (R1), contract, or extra when nothing asked for it. Propose now (fix it in the next pass), register (worth keeping for later) or decline.
+Reply with lines of this form and nothing else:
+VERDICT: accept   (or revise: there is at least one finding to take now)
+STATEMENT | a1 | met | test:NAME OF A PASSING TEST   (or unmet; one line for every statement)
+SCOPE | a1 | same   (or different: only when asked, one line per statement of the author's scope)
+FINDING | question | trace | value 1 to 3 | cost S, M or L | now, register or decline | file:line or empty | what is wrong, in one line
+Only a test named in the harness's evidence is evidence that a statement is met; say so by `test:` and its name, or leave the evidence empty.
+=== MESSAGE user ===
+# The request
+calculator-py
+
+# The node `dev-engine` (contract revision 1)
+Expression engine: Implement the engine so the provided tests pass
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Statements it must meet:
+- a1: every test in tests/eval_test.py passes
+- a2: Python 3, standard library only
+
+# The files of this pass
+=== FILE: calc/engine.py ===
+import math
+
+
+class _Parser:
+    def __init__(self, text, degrees):
+        self.s, self.degrees, self.pos = text, degrees, 0
+
+    def run(self):
+        v = self.expr()
+        self.skip()
+        if self.pos != len(self.s):
+            raise ValueError("unexpected '%s'" % self.s[self.pos])
+        return v
+
+    def skip(self):
+        while self.pos < len(self.s) and self.s[self.pos].isspace():
+            self.pos += 1
+
+    def eat(self, c):
+        self.skip()
+        if self.pos < len(self.s) and self.s[self.pos] == c:
+            self.pos += 1
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("modulo by zero")
+                v = math.fmod(v, d)
+            else:
+                return v
+
+    # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    def unary(self):
+        if self.eat("-"):
+            return -self.unary()
+        if self.eat("+"):
+            return self.unary()
+        base = self.postfix()
+        if self.eat("^"):
+            return math.pow(base, self.unary())
+        return base
+
+    def postfix(self):
+        v = self.primary()
+        while self.eat("!"):
+            v = self.factorial(v)
+        return v
+
+    @staticmethod
+    def factorial(v):
+        if v < 0 or v != math.floor(v) or v > 170:
+            raise ValueError("factorial needs an integer from 0 to 170")
+        return float(math.factorial(int(v)))
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+        if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+            self.pos += 2
+            while self.pos < len(self.s) and self.s[self.pos].isdigit():
+                self.pos += 1
+        try:
+            return float(self.s[start:self.pos])
+        except ValueError:
+            raise ValueError("bad number '%s'" % self.s[start:self.pos])
+
+    def name(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+            self.pos += 1
+        ident = self.s[start:self.pos]
+        consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+        self.skip()
+        if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+            return consts[ident]
+        if not self.eat("("):
+            raise ValueError("unknown name '%s'" % ident)
+        args = []
+        if not self.eat(")"):
+            args.append(self.expr())
+            while self.eat(","):
+                args.append(self.expr())
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+        return self.call(ident, args)
+
+    def call(self, f, a):
+        if f in ("pow", "min", "max"):
+            if len(a) != 2:
+                raise ValueError(f + " takes two arguments")
+            return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+        if len(a) != 1:
+            raise ValueError(f + " takes one argument")
+        x = a[0]
+        rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+        deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+        table = {
+            "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+            "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+            "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+            "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+            "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+            "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+            "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+        }
+        if f not in table:
+            raise ValueError("unknown function '%s'" % f)
+        return table[f]()
+
+
+def evaluate(expr, degrees=False):
+    try:
+        return _Parser(expr, degrees).run()
+    except (ArithmeticError, RecursionError) as e:
+        raise ValueError(str(e))
+
+=== END FILE ===
+
+# What the harness found
+GATE PASS: dev-engine attempt 1 (16 tests, 0 failing against stubs where expected)
+
+The harness ran 16 test(s); 0 failed.
+
+# What the author said it understood
+- a1: all the tests pass
+- a2: only the standard library
+Answer one SCOPE line per statement above: does the author read it the way its words in the contract mean it (same) or not (different)?
+
+Review the pass.
+=== MESSAGE user ===
+# The request
+calculator-py
+
+# The node `dev-engine` (contract revision 1)
+Expression engine: Implement the engine so the provided tests pass
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Statements it must meet:
+- a1: every test in tests/eval_test.py passes
+- a2: Python 3, standard library only
+
+# The files of this pass
+=== FILE: calc/engine.py ===
+import math
+
+
+class _Parser:
+    def __init__(self, text, degrees):
+        self.s, self.degrees, self.pos = text, degrees, 0
+
+    def run(self):
+        v = self.expr()
+        self.skip()
+        if self.pos != len(self.s):
+            raise ValueError("unexpected '%s'" % self.s[self.pos])
+        return v
+
+    def skip(self):
+        while self.pos < len(self.s) and self.s[self.pos].isspace():
+            self.pos += 1
+
+    def eat(self, c):
+        self.skip()
+        if self.pos < len(self.s) and self.s[self.pos] == c:
+            self.pos += 1
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("modulo by zero")
+                v = math.fmod(v, d)
+            else:
+                return v
+
+    # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    def unary(self):
+        if self.eat("-"):
+            return -self.unary()
+        if self.eat("+"):
+            return self.unary()
+        base = self.postfix()
+        if self.eat("^"):
+            return math.pow(base, self.unary())
+        return base
+
+    def postfix(self):
+        v = self.primary()
+        while self.eat("!"):
+            v = self.factorial(v)
+        return v
+
+    @staticmethod
+    def factorial(v):
+        if v < 0 or v != math.floor(v) or v > 170:
+            raise ValueError("factorial needs an integer from 0 to 170")
+        return float(math.factorial(int(v)))
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+        if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+            self.pos += 2
+            while self.pos < len(self.s) and self.s[self.pos].isdigit():
+                self.pos += 1
+        try:
+            return float(self.s[start:self.pos])
+        except ValueError:
+            raise ValueError("bad number '%s'" % self.s[start:self.pos])
+
+    def name(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+            self.pos += 1
+        ident = self.s[start:self.pos]
+        consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+        self.skip()
+        if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+            return consts[ident]
+        if not self.eat("("):
+            raise ValueError("unknown name '%s'" % ident)
+        args = []
+        if not self.eat(")"):
+            args.append(self.expr())
+            while self.eat(","):
+                args.append(self.expr())
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+        return self.call(ident, args)
+
+    def call(self, f, a):
+        if f in ("pow", "min", "max"):
+            if len(a) != 2:
+                raise ValueError(f + " takes two arguments")
+            return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+        if len(a) != 1:
+            raise ValueError(f + " takes one argument")
+        x = a[0]
+        rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+        deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+        table = {
+            "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+            "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+            "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+            "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+            "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+            "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+            "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+        }
+        if f not in table:
+            raise ValueError("unknown function '%s'" % f)
+        return table[f]()
+
+
+def evaluate(expr, degrees=False):
+    try:
+        return _Parser(expr, degrees).run()
+    except (ArithmeticError, RecursionError) as e:
+        raise ValueError(str(e))
+
+=== END FILE ===
+
+# What the harness found
+GATE PASS: dev-engine attempt 1 (16 tests, 0 failing against stubs where expected)
+
+The harness ran 16 test(s); 0 failed.
+
+Review the pass.
+=== MESSAGE user ===
+Question: ceiling
+The whole project: calculator-py
+
+
+Decide it.
+=== MESSAGE user ===
+Question: dispute
+Item 'dev-engine' (developer): Implement the engine so the provided tests pass
+Files: calc/engine.py
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+The review review.json:
+{"schema":"review-1","node":"dev-engine","pass":2,"reviewer":"reviewer:x","independence":"other-engine","scripted":false,"contractRev":1,"artefact":"","verdict":"revise","statements":[],"scope":[],"findings":[{"id":"f1","question":"wrong","text":"scene is blank","anchor":"","trace":"a1","value":3,"cost":"S","proposed":"now","fingerprint":"fp"}]}
+What the author objected to:
+## CONCERN: contradictory  (dev-engine, turn 0)
+
+The contract asks for no network and for a download.
+
+
+
+Decide it.
+=== MESSAGE user ===
+Task: Implement the engine so the provided tests pass
+Files to write: calc/engine.py
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+Provided file tests/eval_test.py:
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+
+Your best earlier draft is below. It failed:
+GATE FAIL: 1 of 16 tests failed
+FAIL 9 - EvalTests.test_modulo: AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
+  the test expected 1 but the code gave 3.3333333333333335 (eval_test.py:8)
+Next: repair only what these failures name; the rest passes.
+
+=== DRAFT: calc/engine.py (155 lines) ===
+   1| import math
+   2| 
+   3| 
+   4| class _Parser:
+   5|     def __init__(self, text, degrees):
+   6|         self.s, self.degrees, self.pos = text, degrees, 0
+   7| 
+   8|     def run(self):
+   9|         v = self.expr()
+  10|         self.skip()
+  11|         if self.pos != len(self.s):
+  12|             raise ValueError("unexpected '%s'" % self.s[self.pos])
+  13|         return v
+  14| 
+  15|     def skip(self):
+  16|         while self.pos < len(self.s) and self.s[self.pos].isspace():
+  17|             self.pos += 1
+  18| 
+  19|     def eat(self, c):
+  20|         self.skip()
+  21|         if self.pos < len(self.s) and self.s[self.pos] == c:
+  22|             self.pos += 1
+  23|             return True
+  24|         return False
+  25| 
+  26|     def expr(self):
+  27|         v = self.term()
+  28|         while True:
+  29|             if self.eat("+"):
+  30|                 v += self.term()
+  31|             elif self.eat("-"):
+  32|                 v -= self.term()
+  33|             else:
+  34|                 return v
+  35| 
+  36|     def term(self):
+  37|         v = self.unary()
+  38|         while True:
+  39|             if self.eat("*"):
+  40|                 v *= self.unary()
+  41|             elif self.eat("/"):
+  42|                 d = self.unary()
+  43|                 if d == 0:
+  44|                     raise ValueError("division by zero")
+  45|                 v /= d
+  46|             elif self.eat("%"):
+  47|                 d = self.unary()
+  48|                 if d == 0:
+  49|                     raise ValueError("modulo by zero")
+  50|                 v = v / d
+  51|             else:
+  52|                 return v
+  53| 
+  54|     # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+  55|     def unary(self):
+  56|         if self.eat("-"):
+  57|             return -self.unary()
+  58|         if self.eat("+"):
+  59|             return self.unary()
+  60|         base = self.postfix()
+  61|         if self.eat("^"):
+  62|             return math.pow(base, self.unary())
+  63|         return base
+  64| 
+  65|     def postfix(self):
+  66|         v = self.primary()
+  67|         while self.eat("!"):
+  68|             v = self.factorial(v)
+  69|         return v
+  70| 
+  71|     @staticmethod
+  72|     def factorial(v):
+  73|         if v < 0 or v != math.floor(v) or v > 170:
+  74|             raise ValueError("factorial needs an integer from 0 to 170")
+  75|         return float(math.factorial(int(v)))
+  76| 
+  77|     def primary(self):
+  78|         self.skip()
+  79|         if self.pos >= len(self.s):
+  80|             raise ValueError("unexpected end of expression")
+  81|         if self.eat("("):
+  82|             v = self.expr()
+  83|             if not self.eat(")"):
+  84|                 raise ValueError("missing closing parenthesis")
+  85|             return v
+  86|         c = self.s[self.pos]
+  87|         if c.isdigit() or c == ".":
+  88|             return self.number()
+  89|         if c.isalpha():
+  90|             return self.name()
+  91|         raise ValueError("unexpected '%s'" % c)
+  92| 
+  93|     def number(self):
+  94|         start = self.pos
+  95|         while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+  96|             self.pos += 1
+  97|         if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+  98|             self.pos += 2
+  99|             while self.pos < len(self.s) and self.s[self.pos].isdigit():
+ 100|                 self.pos += 1
+ 101|         try:
+ 102|             return float(self.s[start:self.pos])
+ 103|         except ValueError:
+ 104|             raise ValueError("bad number '%s'" % self.s[start:self.pos])
+ 105| 
+ 106|     def name(self):
+ 107|         start = self.pos
+ 108|         while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+ 109|             self.pos += 1
+ 110|         ident = self.s[start:self.pos]
+ 111|         consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+ 112|         self.skip()
+ 113|         if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+ 114|             return consts[ident]
+ 115|         if not self.eat("("):
+ 116|             raise ValueError("unknown name '%s'" % ident)
+ 117|         args = []
+ 118|         if not self.eat(")"):
+ 119|             args.append(self.expr())
+ 120|             while self.eat(","):
+ 121|                 args.append(self.expr())
+ 122|             if not self.eat(")"):
+ 123|                 raise ValueError("missing closing parenthesis")
+ 124|         return self.call(ident, args)
+ 125| 
+ 126|     def call(self, f, a):
+ 127|         if f in ("pow", "min", "max"):
+ 128|             if len(a) != 2:
+ 129|                 raise ValueError(f + " takes two arguments")
+ 130|             return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+ 131|         if len(a) != 1:
+ 132|             raise ValueError(f + " takes one argument")
+ 133|         x = a[0]
+ 134|         rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+ 135|         deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+ 136|         table = {
+ 137|             "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+ 138|             "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+ 139|             "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+ 140|             "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+ 141|             "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+ 142|             "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+ 143|             "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+ 144|         }
+ 145|         if f not in table:
+ 146|             raise ValueError("unknown function '%s'" % f)
+ 147|         return table[f]()
+ 148| 
+ 149| 
+ 150| def evaluate(expr, degrees=False):
+ 151|     try:
+ 152|         return _Parser(expr, degrees).run()
+ 153|     except (ArithmeticError, RecursionError) as e:
+ 154|         raise ValueError(str(e))
+=== END DRAFT ===
+Change only what is needed and keep everything else. Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+(LINES 345 is one line; AFTER 120 inserts after line 120. Numbers are those of the draft shown, and several edits may be given: they are applied together.) Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<exact lines to replace>
+=======
+<new lines>
+>>>>>>> REPLACE
+=== END EDIT ===
+A worked example. The draft shows
+  41|     return "draft";
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+A reviewer read your last pass and found 1 thing to fix in this one, the most valuable first. Fix these and change nothing else:
+- [wrong, a1] the division is not a modulo (at calc/engine.py:12)
+
+=== MESSAGE user ===
+Task: Implement the engine so the provided tests pass
+Files to write: calc/engine.py
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+Provided file tests/eval_test.py:
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+
+Your best earlier draft is below. It failed:
+GATE FAIL: 1 of 16 tests failed
+FAIL 9 - EvalTests.test_modulo: AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
+  the test expected 1 but the code gave 3.3333333333333335 (eval_test.py:8)
+Next: repair only what these failures name; the rest passes.
+
+=== DRAFT: calc/engine.py (155 lines) ===
+   1| import math
+   2| 
+   3| 
+   4| class _Parser:
+   5|     def __init__(self, text, degrees):
+   6|         self.s, self.degrees, self.pos = text, degrees, 0
+   7| 
+   8|     def run(self):
+   9|         v = self.expr()
+  10|         self.skip()
+  11|         if self.pos != len(self.s):
+  12|             raise ValueError("unexpected '%s'" % self.s[self.pos])
+  13|         return v
+  14| 
+  15|     def skip(self):
+  16|         while self.pos < len(self.s) and self.s[self.pos].isspace():
+  17|             self.pos += 1
+  18| 
+  19|     def eat(self, c):
+  20|         self.skip()
+  21|         if self.pos < len(self.s) and self.s[self.pos] == c:
+  22|             self.pos += 1
+  23|             return True
+  24|         return False
+  25| 
+  26|     def expr(self):
+  27|         v = self.term()
+  28|         while True:
+  29|             if self.eat("+"):
+  30|                 v += self.term()
+  31|             elif self.eat("-"):
+  32|                 v -= self.term()
+  33|             else:
+  34|                 return v
+  35| 
+  36|     def term(self):
+  37|         v = self.unary()
+  38|         while True:
+  39|             if self.eat("*"):
+  40|                 v *= self.unary()
+  41|             elif self.eat("/"):
+  42|                 d = self.unary()
+  43|                 if d == 0:
+  44|                     raise ValueError("division by zero")
+  45|                 v /= d
+  46|             elif self.eat("%"):
+  47|                 d = self.unary()
+  48|                 if d == 0:
+  49|                     raise ValueError("modulo by zero")
+  50|                 v = v / d
+  51|             else:
+  52|                 return v
+  53| 
+  54|     # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+  55|     def unary(self):
+  56|         if self.eat("-"):
+  57|             return -self.unary()
+  58|         if self.eat("+"):
+  59|             return self.unary()
+  60|         base = self.postfix()
+  61|         if self.eat("^"):
+  62|             return math.pow(base, self.unary())
+  63|         return base
+  64| 
+  65|     def postfix(self):
+  66|         v = self.primary()
+  67|         while self.eat("!"):
+  68|             v = self.factorial(v)
+  69|         return v
+  70| 
+  71|     @staticmethod
+  72|     def factorial(v):
+  73|         if v < 0 or v != math.floor(v) or v > 170:
+  74|             raise ValueError("factorial needs an integer from 0 to 170")
+  75|         return float(math.factorial(int(v)))
+  76| 
+  77|     def primary(self):
+  78|         self.skip()
+  79|         if self.pos >= len(self.s):
+  80|             raise ValueError("unexpected end of expression")
+  81|         if self.eat("("):
+  82|             v = self.expr()
+  83|             if not self.eat(")"):
+  84|                 raise ValueError("missing closing parenthesis")
+  85|             return v
+  86|         c = self.s[self.pos]
+  87|         if c.isdigit() or c == ".":
+  88|             return self.number()
+  89|         if c.isalpha():
+  90|             return self.name()
+  91|         raise ValueError("unexpected '%s'" % c)
+  92| 
+  93|     def number(self):
+  94|         start = self.pos
+  95|         while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+  96|             self.pos += 1
+  97|         if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+  98|             self.pos += 2
+  99|             while self.pos < len(self.s) and self.s[self.pos].isdigit():
+ 100|                 self.pos += 1
+ 101|         try:
+ 102|             return float(self.s[start:self.pos])
+ 103|         except ValueError:
+ 104|             raise ValueError("bad number '%s'" % self.s[start:self.pos])
+ 105| 
+ 106|     def name(self):
+ 107|         start = self.pos
+ 108|         while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+ 109|             self.pos += 1
+ 110|         ident = self.s[start:self.pos]
+ 111|         consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+ 112|         self.skip()
+ 113|         if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+ 114|             return consts[ident]
+ 115|         if not self.eat("("):
+ 116|             raise ValueError("unknown name '%s'" % ident)
+ 117|         args = []
+ 118|         if not self.eat(")"):
+ 119|             args.append(self.expr())
+ 120|             while self.eat(","):
+ 121|                 args.append(self.expr())
+ 122|             if not self.eat(")"):
+ 123|                 raise ValueError("missing closing parenthesis")
+ 124|         return self.call(ident, args)
+ 125| 
+ 126|     def call(self, f, a):
+ 127|         if f in ("pow", "min", "max"):
+ 128|             if len(a) != 2:
+ 129|                 raise ValueError(f + " takes two arguments")
+ 130|             return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+ 131|         if len(a) != 1:
+ 132|             raise ValueError(f + " takes one argument")
+ 133|         x = a[0]
+ 134|         rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+ 135|         deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+ 136|         table = {
+ 137|             "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+ 138|             "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+ 139|             "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+ 140|             "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+ 141|             "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+ 142|             "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+ 143|             "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+ 144|         }
+ 145|         if f not in table:
+ 146|             raise ValueError("unknown function '%s'" % f)
+ 147|         return table[f]()
+ 148| 
+ 149| 
+ 150| def evaluate(expr, degrees=False):
+ 151|     try:
+ 152|         return _Parser(expr, degrees).run()
+ 153|     except (ArithmeticError, RecursionError) as e:
+ 154|         raise ValueError(str(e))
+=== END DRAFT ===
+Change only what is needed and keep everything else. Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+(LINES 345 is one line; AFTER 120 inserts after line 120. Numbers are those of the draft shown, and several edits may be given: they are applied together.) Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<exact lines to replace>
+=======
+<new lines>
+>>>>>>> REPLACE
+=== END EDIT ===
+A worked example. The draft shows
+  41|     return "draft";
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+A reviewer read your last pass and found 1 thing to fix in this one, the most valuable first. Fix these and change nothing else:
+- [wrong, a1] the division is not a modulo (at calc/engine.py:12)
+
+Before you write any file, say in your own words what you understand each statement of your contract to ask of you, in one block:
+=== SCOPE ===
+a1: (what this statement asks of your files, in your words)
+a2: (what this statement asks of your files, in your words)
+assume: (anything you take for granted; leave the line out when there is none)
+exclude: (anything you will not do; leave the line out when there is none)
+ask: (anything you cannot do without an answer; leave the line out when there is none)
+=== END SCOPE ===
+Then do the work. The block is checked against the statements and read by a reviewer: do not copy the statements.
+
+=== MESSAGE user ===
+The request of the whole project: calculator-py
+Item 'dev-engine' (developer): Implement the engine so the provided tests pass
+Files: calc/engine.py
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+The node asks:
+## CONCERN: contradictory  (dev-engine, turn 0)
+
+The contract asks for no network and for a download.
+
+
+Answer it.
+=== MESSAGE user ===
+Your reply was rejected: a revise verdict needs a finding proposed now. Reply again with the corrected lines only.
+=== MESSAGE user ===
+Your reply was rejected: the arbitration: the reply.decision: 'maybe' is not one of uphold, overturn, accept-with-deficiencies, divide, ask-parent, continue, fail. Reply again with the corrected JSON object only, changing just what the error names.
+=== MESSAGE user ===
+Your reply was rejected: the revision: the reply.changes: 'files' is not a field a revision may change (title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests). Reply again with the corrected JSON object only, changing just what the error names.
+=== MESSAGE user ===
+Your reply was rejected: there is no SCOPE line for a1. Reply again with the corrected lines only.
+=== MESSAGE user ===
+Your reply was rejected: there is no VERDICT line. Reply again with the corrected lines only.

@@ -1,0 +1,9 @@
+Before you write any file, say in your own words what you understand each statement of your contract to ask of you, in one block:
+=== SCOPE ===
+a1: (what this statement asks of your files, in your words)
+a2: (what this statement asks of your files, in your words)
+assume: (anything you take for granted; leave the line out when there is none)
+exclude: (anything you will not do; leave the line out when there is none)
+ask: (anything you cannot do without an answer; leave the line out when there is none)
+=== END SCOPE ===
+Then do the work. The block is checked against the statements and read by a reviewer: do not copy the statements.

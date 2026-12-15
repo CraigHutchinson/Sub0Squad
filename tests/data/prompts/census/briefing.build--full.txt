@@ -1,0 +1,61 @@
+# Briefing for r-1: stuck node
+
+You are asked to decide about node `dev-count` (developer) of workflow `w-000001`. Everything needed is below; nothing else is assumed.
+
+## The request from the owner
+
+write a word counter
+
+## The node
+
+**Counter**: count words
+
+Files it must deliver: `src/count.js` `src/util.js`
+
+Contract:
+
+count(text) returns the number of words
+
+Acceptance:
+- empty text is 0
+- words are split on spaces
+
+## How the harness behaves here
+
+The gate runs node --test.
+
+## Evidence (recent gate outputs, oldest first)
+
+Attempt output 1 of 2:
+```
+GATE FAIL: one
+```
+Attempt output 2 of 2:
+```
+GATE FAIL: two
+```
+
+What the worker reported:
+```
+the engine call failed
+```
+
+## What the worker last saw and answered (tail of its conversation)
+
+(the last turn)
+
+## What was already tried
+
+- attempt 1 failed
+- attempt 2 failed
+
+## The overseer's analysis
+
+Class: **owner**. No mechanical cause.
+
+## The choices
+
+- retry
+- stop
+- Give guidance in your own words: it becomes the feedback of the node's next attempt.
+- Change the requirement or the node's contract: say what, and which nodes it concerns.

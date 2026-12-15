@@ -287,6 +287,16 @@ set_tests_properties(test_ladder PROPERTIES TIMEOUT 900)
 sub0squad_add_test(test_planner agents)
 target_compile_definitions(test_planner PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(test_planner PROPERTIES TIMEOUT 300)
+# Every prompt the daemon builds, rendered over a matrix and compared with the files under tests/data/prompts/census (docs/architecture/prompt-sources.md).
+sub0squad_add_test(test_prompts_census agents)
+target_include_directories(test_prompts_census PRIVATE src)
+target_compile_definitions(test_prompts_census PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+# What the executors send to a fake engine, over the scenarios of the tests that already run them: every distinct message, compared with the census.
+foreach(t test_agent test_canvas_agent test_fork test_planner test_reviewer)
+  add_test(NAME prompts_census_${t} COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:${t}> -DSUB0=$<TARGET_FILE:sub0squad> -DNAME=${t}
+           -DCENSUS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/data/prompts/census -DWORK=${CMAKE_CURRENT_BINARY_DIR}/census -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCensus.cmake)
+  set_tests_properties(prompts_census_${t} PROPERTIES TIMEOUT 900)
+endforeach()
 sub0squad_add_test(test_canvas_agent agents)
 set_tests_properties(test_canvas_agent PROPERTIES TIMEOUT 300)
 sub0squad_add_test(test_fork agents)

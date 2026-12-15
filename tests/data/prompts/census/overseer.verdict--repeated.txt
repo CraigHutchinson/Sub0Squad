@@ -1,0 +1,3 @@
+triage: owner
+analysis: The same tests failed with the same messages across attempts: either the contract is being misread or those tests contradict it. Nothing mechanical was found; the manager chooses a strategy (think harder, a stronger engine, a different division). This is not a question for the owner.
+guidance: 

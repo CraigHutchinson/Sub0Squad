@@ -1,0 +1,765 @@
+=== MESSAGE assistant ===
+
+=== MESSAGE assistant ===
+=== READ: calc/engine.py SYMBOL term ===
+
+=== MESSAGE assistant ===
+I am not sure.
+=== MESSAGE assistant ===
+I think the answer is to use a recursive descent parser.
+=== MESSAGE assistant ===
+[your previous reply was cut off at the token limit and is not repeated here]
+=== MESSAGE assistant ===
+[your previous reply was stopped and is not repeated here]
+=== MESSAGE system ===
+Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other explanations, no markdown fences):
+For a single final file: === FILE: <path> ===
+<file content>
+=== END FILE ===
+For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===
+<file content>
+=== END FILE token ===
+Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
+Already in the workspace (do not recreate): the package calc/ with stubs of calc/engine.py (evaluate(expr, degrees=False) returns None and never raises) and calc/__main__.py, tests/helpers/tap.py (the runner) and tests/helpers/cli.py (run(*args, stdin=None) -> (output, exit code) runs `python -m calc`). Python 3, standard library only. A test file imports `from calc.engine import evaluate` and defines unittest.TestCase classes (no unittest.main()).
+YOUR ASSIGNMENT. You are the developer for one piece of this project: a dedicated, specialised assignment that is yours alone. Other specialists own the other pieces, a planner owns the plan, and the harness checks every result. Within your piece you are the expert: you decide how it is done, and you are trusted to do it as well as it can be done.
+YOUR STANDING.
+- The card, the contract, the worked examples and the provided files are claims made by other specialists, not orders. Check them against each other before you build on them.
+- If something is wrong, contradictory, missing or too big for one piece, say so in a CONCERN block. Never bend correct work to fit an expectation you believe is wrong, and never work around a defect in silence: a concern with evidence is a contribution, not a failure.
+- If part of the work belongs to another piece, or should be split off and delegated, propose it in a CONCERN (too-big or missing) and name the part. Do your own part regardless.
+- Keep to the exact interfaces you are given, so the other pieces fit, and write only the files you are asked to write.
+You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card and the contract) before your work, or alone if you cannot go on; never invent what is missing.
+=== CONCERN: <kind> ===
+<what, where, why, your proposal>
+=== END CONCERN ===
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your attempt and not answered during it: then do all you can do correctly.
+Your piece is the implementation: make the contract true. The provided tests are how your work is checked; if a test contradicts the contract or its worked examples, raise a concern and keep the code that is right rather than satisfy the test.
+
+=== MESSAGE system ===
+Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other explanations, no markdown fences):
+For a single final file: === FILE: <path> ===
+<file content>
+=== END FILE ===
+For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===
+<file content>
+=== END FILE token ===
+Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
+Already in the workspace (do not recreate): the package calc/ with stubs of calc/engine.py (evaluate(expr, degrees=False) returns None and never raises) and calc/__main__.py, tests/helpers/tap.py (the runner) and tests/helpers/cli.py (run(*args, stdin=None) -> (output, exit code) runs `python -m calc`). Python 3, standard library only. A test file imports `from calc.engine import evaluate` and defines unittest.TestCase classes (no unittest.main()).
+You are the developer on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. 
+You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card and the contract) before your work, or alone if you cannot go on; never invent what is missing.
+=== CONCERN: <kind> ===
+<what, where, why, your proposal>
+=== END CONCERN ===
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your attempt and not answered during it: then do all you can do correctly.
+Implement the contract so that the provided tests pass.
+
+=== MESSAGE system ===
+Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other explanations, no markdown fences):
+For a single final file: === FILE: <path> ===
+<file content>
+=== END FILE ===
+For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===
+<file content>
+=== END FILE token ===
+Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
+Already in the workspace (do not recreate): the package calc/ with stubs of calc/engine.py (evaluate(expr, degrees=False) returns None and never raises) and calc/__main__.py, tests/helpers/tap.py (the runner) and tests/helpers/cli.py (run(*args, stdin=None) -> (output, exit code) runs `python -m calc`). Python 3, standard library only. A test file imports `from calc.engine import evaluate` and defines unittest.TestCase classes (no unittest.main()).
+You are the tester on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. 
+You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card and the contract) before your work, or alone if you cannot go on; never invent what is missing.
+As the tester, you owe each fact of the contract a test or a CONCERN (missing: say what a test would need to see it).
+=== CONCERN: <kind> ===
+<what, where, why, your proposal>
+=== END CONCERN ===
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your attempt and not answered during it: then do all you can do correctly.
+Write tests for the contract; do not write the implementation.
+
+=== MESSAGE system ===
+Reply with the complete content of every file you are asked for, in exactly this format and nothing else (no explanations, no markdown fences):
+For a single final file: === FILE: <path> ===
+<file content>
+=== END FILE ===
+For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===
+<file content>
+=== END FILE token ===
+Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
+Already in the workspace (do not recreate): the package calc/ with stubs of calc/engine.py (evaluate(expr, degrees=False) returns None and never raises) and calc/__main__.py, tests/helpers/tap.py (the runner) and tests/helpers/cli.py (run(*args, stdin=None) -> (output, exit code) runs `python -m calc`). Python 3, standard library only. A test file imports `from calc.engine import evaluate` and defines unittest.TestCase classes (no unittest.main()).
+You are the developer on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. Implement the contract so that the provided tests pass.
+
+=== MESSAGE system ===
+You are the planner of a small software squad: you own every work card. A tester asks for something it needs before it can do its work. Either INCLUDE it (add to the contract the smallest exact observable or rule that settles it, keeping everything the contract already says) or DECLINE it with the reason and what the tester is to do instead. Never leave the tester to invent a rule. Reply with ONE JSON object and nothing else. To include: {"decision":"included","answer":"one or two sentences to the tester","context":"..","contract":"the whole new contract","acceptance":["checks"],"notes":[]}. To decline: {"decision":"declined","answer":"why, and what to do instead"}
+=== MESSAGE system ===
+You edit a shared document. Each turn you are shown the files as they now stand, with line numbers (`N| text`; the numbers are not part of the file) and long function bodies FOLDED to `... (N lines folded: a-b; name)`. Reply with one TRANSACTION and nothing else (no explanations, no markdown fences). The forms:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<a few lines copied exactly from the file, without the line numbers>
+=======
+<what replaces them>
+>>>>>>> REPLACE
+=== END EDIT ===
+For a single final file: === FILE: <path> ===
+<file content>
+=== END FILE ===
+For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===
+<file content>
+=== END FILE token ===
+Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
+Pick the form ONCE, by the first rule that fits, and do not reconsider it:
+1. The file does not exist yet, or is only a stub: FILE, the complete new file. It replaces everything, folded parts included, so do not read them first. A long file may be written in steps: FILE with its first part, then one SYMBOL edit for each function still to add.
+2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
+3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is at most about 15 lines and must occur once in the file (indentation need not match exactly); the REPLACE part may be empty to delete them.
+To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
+When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
+  41|     return "draft";
+and the label must read ready. The whole reply is:
+=== EDIT: src/labels.cpp ===
+<<<<<<< SEARCH
+    return "draft";
+=======
+    return "ready";
+>>>>>>> REPLACE
+=== END EDIT ===
+Never copy unchanged text or the numbered view back beyond the few SEARCH lines. Every edit is kept, and checked: when the files do not compile or parse afterwards you are shown the errors, with the line numbers of the files as they then stand, and fix them with small edits (not a rewrite).
+(A CONCERN block, described below, may come before the transaction.)
+Already in the workspace (do not recreate): the package calc/ with stubs of calc/engine.py (evaluate(expr, degrees=False) returns None and never raises) and calc/__main__.py, tests/helpers/tap.py (the runner) and tests/helpers/cli.py (run(*args, stdin=None) -> (output, exit code) runs `python -m calc`). Python 3, standard library only. A test file imports `from calc.engine import evaluate` and defines unittest.TestCase classes (no unittest.main()).
+Derive each assertion from the stated contract. Use documented invalid inputs when testing exceptions. For behavior the contract leaves open, inspect the relevant implementation before choosing an expectation.
+You are the tester on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, keep to your contract and the exact interfaces you are given so the other pieces fit, and change only the files you are asked to write. 
+You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card and the contract) before your work, or alone if you cannot go on; never invent what is missing.
+As the tester, you owe each fact of the contract a test or a CONCERN (missing: say what a test would need to see it).
+=== CONCERN: <kind> ===
+<what, where, why, your proposal>
+=== END CONCERN ===
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your attempt and not answered during it: then do all you can do correctly.
+Write tests for the contract; do not write the implementation.
+
+On a plan turn, follow the plan-only instruction instead of the transaction format.
+=== MESSAGE system ===
+You rewrite work cards for a small model that keeps failing a task. Make the card shorter, concrete and focused on what failed: exact interface, worked input/output examples, the specific pitfalls. Reply with ONE JSON object and nothing else: {"context":"1-2 sentences","contract":"exact interface and examples","acceptance":["checks"],"notes":["pitfalls"]}
+=== MESSAGE user ===
+=== calc/engine.py lines 36-52 ===
+  36|     def term(self):
+  37|         v = self.unary()
+  38|         while True:
+  39|             if self.eat("*"):
+  40|                 v *= self.unary()
+  41|             elif self.eat("/"):
+  42|                 d = self.unary()
+  43|                 if d == 0:
+  44|                     raise ValueError("division by zero")
+  45|                 v /= d
+  46|             elif self.eat("%"):
+  47|                 d = self.unary()
+  48|                 if d == 0:
+  49|                     raise ValueError("modulo by zero")
+  50|                 v = v / d
+  51|             else:
+  52|                 return v
+Now reply with your edits (or complete files).
+=== MESSAGE user ===
+=== calc/engine.py lines 36-52 ===
+  36|     def term(self):
+  37|         v = self.unary()
+  38|         while True:
+  39|             if self.eat("*"):
+  40|                 v *= self.unary()
+  41|             elif self.eat("/"):
+  42|                 d = self.unary()
+  43|                 if d == 0:
+  44|                     raise ValueError("division by zero")
+  45|                 v /= d
+  46|             elif self.eat("%"):
+  47|                 d = self.unary()
+  48|                 if d == 0:
+  49|                     raise ValueError("modulo by zero")
+  50|                 v = v / d
+  51|             else:
+  52|                 return v
+You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a complete file, not another read.
+=== MESSAGE user ===
+Item 'test-games' (tester): Write tests for a playable snake game.
+Files: tests/games.test.mjs
+Context: src/games.js exports createSnake(doc) and createPong(doc). Tests use dom-stub.
+Contract:
+createSnake(doc) returns { move(dir), step(), getScore(), getStatus() }. move('up'|'down'|'left'|'right') sets direction; step() moves the snake one cell (status 'playing'); getScore() returns integer score (starts 0); getStatus() returns 'playing'|'over'. createPong(doc) returns { movePaddle(dir), step(), getScore() } where movePaddle('left'|'right') shifts the paddle, step() advances the ball, getScore() returns integer.
+Acceptance:
+- snake and pong behave as specified
+- tests fail against the stub
+Worked examples:
+- snake: getScore() starts 0
+- snake: move('up') then step() -> status 'playing'
+- snake: step() after eating food increments getScore()
+- pong: movePaddle('left') -> paddle shifted left
+- pong: step() -> status/score changes
+
+The tester asks:
+## CONCERN: missing  (test-games, turn 0)
+
+The contract says pong's step() advances the ball, but createPong returns only movePaddle, step and getScore: no test can see the ball move.
+I need a way to observe it, such as getBall() returning { x, y }, or the line dropped from what I must test.
+
+
+Answer it.
+=== MESSAGE user ===
+Item 'test-games' (tester): Write tests for a playable snake game.
+Files: tests/games.test.mjs
+Context: src/games.js exports createSnake(doc) and createPong(doc). Tests use dom-stub.
+Contract:
+createSnake(doc) returns { move(dir), step(), getScore(), getStatus() }. move('up'|'down'|'left'|'right') sets direction; step() moves the snake one cell (status 'playing'); getScore() returns integer score (starts 0); getStatus() returns 'playing'|'over'. createPong(doc) returns { movePaddle(dir), step(), getScore() } where movePaddle('left'|'right') shifts the paddle, step() advances the ball, getScore() returns integer.
+Acceptance:
+- snake and pong behave as specified
+- tests fail against the stub
+Worked examples:
+- snake: getScore() starts 0
+- snake: move('up') then step() -> status 'playing'
+- snake: step() after eating food increments getScore()
+- pong: movePaddle('left') -> paddle shifted left
+- pong: step() -> status/score changes
+(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)
+
+Why each attempt failed:
+attempt 1: no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop
+attempt 2: GATE FAIL: only 6 of 15 tests fail against the stub
+
+The latest failed check:
+GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract
+
+
+Keep every acceptance line the work still has to meet, as written. Rewrite the card.
+=== MESSAGE user ===
+Task: Implement the engine so the provided tests pass
+Files to write: calc/engine.py
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+Provided file tests/eval_test.py:
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+
+=== MESSAGE user ===
+Task: Implement the engine so the provided tests pass
+Files to write: calc/engine.py
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+Provided file tests/eval_test.py:
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+
+Your best earlier draft is below. It failed:
+GATE FAIL: 1 of 16 tests failed
+FAIL 9 - EvalTests.test_modulo: AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
+  the test expected 1 but the code gave 3.3333333333333335 (eval_test.py:8)
+Next: repair only what these failures name; the rest passes.
+
+=== DRAFT: calc/engine.py (155 lines) ===
+   1| import math
+   2| 
+   3| 
+   4| class _Parser:
+   5|     def __init__(self, text, degrees):
+   6|         self.s, self.degrees, self.pos = text, degrees, 0
+   7| 
+   8|     def run(self):
+   9|         v = self.expr()
+  10|         self.skip()
+  11|         if self.pos != len(self.s):
+  12|             raise ValueError("unexpected '%s'" % self.s[self.pos])
+  13|         return v
+  14| 
+  15|     def skip(self):
+  16|         while self.pos < len(self.s) and self.s[self.pos].isspace():
+  17|             self.pos += 1
+  18| 
+  19|     def eat(self, c):
+  20|         self.skip()
+  21|         if self.pos < len(self.s) and self.s[self.pos] == c:
+  22|             self.pos += 1
+  23|             return True
+  24|         return False
+  25| 
+  26|     def expr(self):
+  27|         v = self.term()
+  28|         while True:
+  29|             if self.eat("+"):
+  30|                 v += self.term()
+  31|             elif self.eat("-"):
+  32|                 v -= self.term()
+  33|             else:
+  34|                 return v
+  35| 
+  36|     def term(self):
+  37|         v = self.unary()
+  38|         while True:
+  39|             if self.eat("*"):
+  40|                 v *= self.unary()
+  41|             elif self.eat("/"):
+  42|                 d = self.unary()
+  43|                 if d == 0:
+  44|                     raise ValueError("division by zero")
+  45|                 v /= d
+  46|             elif self.eat("%"):
+  47|                 d = self.unary()
+  48|                 if d == 0:
+  49|                     raise ValueError("modulo by zero")
+  50|                 v = v / d
+  51|             else:
+  52|                 return v
+  53| 
+  54|     # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+  55|     def unary(self):
+  56|         if self.eat("-"):
+  57|             return -self.unary()
+  58|         if self.eat("+"):
+  59|             return self.unary()
+  60|         base = self.postfix()
+  61|         if self.eat("^"):
+  62|             return math.pow(base, self.unary())
+  63|         return base
+  64| 
+  65|     def postfix(self):
+  66|         v = self.primary()
+  67|         while self.eat("!"):
+  68|             v = self.factorial(v)
+  69|         return v
+  70| 
+  71|     @staticmethod
+  72|     def factorial(v):
+  73|         if v < 0 or v != math.floor(v) or v > 170:
+  74|             raise ValueError("factorial needs an integer from 0 to 170")
+  75|         return float(math.factorial(int(v)))
+  76| 
+  77|     def primary(self):
+  78|         self.skip()
+  79|         if self.pos >= len(self.s):
+  80|             raise ValueError("unexpected end of expression")
+  81|         if self.eat("("):
+  82|             v = self.expr()
+  83|             if not self.eat(")"):
+  84|                 raise ValueError("missing closing parenthesis")
+  85|             return v
+  86|         c = self.s[self.pos]
+  87|         if c.isdigit() or c == ".":
+  88|             return self.number()
+  89|         if c.isalpha():
+  90|             return self.name()
+  91|         raise ValueError("unexpected '%s'" % c)
+  92| 
+  93|     def number(self):
+  94|         start = self.pos
+  95|         while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+  96|             self.pos += 1
+  97|         if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+  98|             self.pos += 2
+  99|             while self.pos < len(self.s) and self.s[self.pos].isdigit():
+ 100|                 self.pos += 1
+ 101|         try:
+ 102|             return float(self.s[start:self.pos])
+ 103|         except ValueError:
+ 104|             raise ValueError("bad number '%s'" % self.s[start:self.pos])
+ 105| 
+ 106|     def name(self):
+ 107|         start = self.pos
+ 108|         while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+ 109|             self.pos += 1
+ 110|         ident = self.s[start:self.pos]
+ 111|         consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+ 112|         self.skip()
+ 113|         if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+ 114|             return consts[ident]
+ 115|         if not self.eat("("):
+ 116|             raise ValueError("unknown name '%s'" % ident)
+ 117|         args = []
+ 118|         if not self.eat(")"):
+ 119|             args.append(self.expr())
+ 120|             while self.eat(","):
+ 121|                 args.append(self.expr())
+ 122|             if not self.eat(")"):
+ 123|                 raise ValueError("missing closing parenthesis")
+ 124|         return self.call(ident, args)
+ 125| 
+ 126|     def call(self, f, a):
+ 127|         if f in ("pow", "min", "max"):
+ 128|             if len(a) != 2:
+ 129|                 raise ValueError(f + " takes two arguments")
+ 130|             return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+ 131|         if len(a) != 1:
+ 132|             raise ValueError(f + " takes one argument")
+ 133|         x = a[0]
+ 134|         rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+ 135|         deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+ 136|         table = {
+ 137|             "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+ 138|             "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+ 139|             "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+ 140|             "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+ 141|             "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+ 142|             "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+ 143|             "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+ 144|         }
+ 145|         if f not in table:
+ 146|             raise ValueError("unknown function '%s'" % f)
+ 147|         return table[f]()
+ 148| 
+ 149| 
+ 150| def evaluate(expr, degrees=False):
+ 151|     try:
+ 152|         return _Parser(expr, degrees).run()
+ 153|     except (ArithmeticError, RecursionError) as e:
+ 154|         raise ValueError(str(e))
+=== END DRAFT ===
+Change only what is needed and keep everything else. Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+(LINES 345 is one line; AFTER 120 inserts after line 120. Numbers are those of the draft shown, and several edits may be given: they are applied together.) Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<exact lines to replace>
+=======
+<new lines>
+>>>>>>> REPLACE
+=== END EDIT ===
+A worked example. The draft shows
+  41|     return "draft";
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+=== MESSAGE user ===
+Task: Write tests for the calculator engine before it exists
+Files to write: tests/eval_test.py
+
+Context: A developer will implement the engine against your tests, so they must be correct and specific.
+
+Contract:
+The engine: evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters. Here invalid input raises ValueError.
+
+Acceptance:
+- a unittest file: imports `from calc.engine import evaluate` (engine tests), defines unittest.TestCase subclasses, no main and no unittest.main()
+- at least 10 test cases: operators, precedence, ^ associativity, factorial, decimals, constants, radians and degrees, logs, two-argument functions, error cases
+- floating point results are compared with a tolerance of 1e-9, never with exact equality
+- tests do not depend on each other
+
+Notes:
+- Output only tests/eval_test.py
+
+No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
+
+Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
+=== MESSAGE user ===
+Task: Write tests for the calculator engine before it exists
+Files to write: tests/eval_test.py
+
+Context: A developer will implement the engine against your tests, so they must be correct and specific.
+
+Contract:
+The engine: evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters. Here invalid input raises ValueError.
+
+Acceptance:
+- a unittest file: imports `from calc.engine import evaluate` (engine tests), defines unittest.TestCase subclasses, no main and no unittest.main()
+- at least 10 test cases: operators, precedence, ^ associativity, factorial, decimals, constants, radians and degrees, logs, two-argument functions, error cases
+- floating point results are compared with a tolerance of 1e-9, never with exact equality
+- tests do not depend on each other
+
+Notes:
+- Output only tests/eval_test.py
+
+Your concern (missing) is recorded with this attempt; no one can answer during the attempt. Now do your piece as well as it can be done: reply with your work in the required form. Where you questioned an expectation, follow the contract and its worked examples as you understand them, and keep code that is right even if a test you questioned then fails.
+
+
+No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
+
+Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
+=== MESSAGE user ===
+Task: Write tests for the calculator engine before it exists
+Files to write: tests/eval_test.py
+
+Context: A developer will implement the engine against your tests, so they must be correct and specific.
+
+Contract:
+The engine: evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters. Here invalid input raises ValueError.
+
+Acceptance:
+- a unittest file: imports `from calc.engine import evaluate` (engine tests), defines unittest.TestCase subclasses, no main and no unittest.main()
+- at least 10 test cases: operators, precedence, ^ associativity, factorial, decimals, constants, radians and degrees, logs, two-argument functions, error cases
+- floating point results are compared with a tolerance of 1e-9, never with exact equality
+- tests do not depend on each other
+
+Notes:
+- Output only tests/eval_test.py
+
+Your previous attempt produced nothing usable. Reply in the required file format.
+
+=== MESSAGE user ===
+Your concern (missing) is recorded with this attempt; no one can answer during the attempt. Now do your piece as well as it can be done: reply with your work in the required form. Where you questioned an expectation, follow the contract and its worked examples as you understand them, and keep code that is right even if a test you questioned then fails.
+
+=== MESSAGE user ===
+Your concern (underspecified) is recorded with this attempt; no one can answer during the attempt. Now do your piece as well as it can be done: reply with your work in the required form. Where you questioned an expectation, follow the contract and its worked examples as you understand them, and keep code that is right even if a test you questioned then fails.
+
+=== MESSAGE user ===
+Your reply contained none of the requested files. For a single final file: === FILE: <path> ===
+<file content>
+=== END FILE ===
+For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===
+<file content>
+=== END FILE token ===
+Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
+
+=== MESSAGE user ===
+Your reply was cut off at the token limit. It ended with these complete lines:
+```
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+```
+Continue with the line that follows them, then the rest of the block, and finish it. Only the remaining lines: no header, no fence, nothing already written, no explanation.
+Continue the open block and finish it with the original closing marker.
+=== MESSAGE user ===
+Your reply was cut off at the token limit. It ended with these complete lines:
+```
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+```
+and then the unfinished line `raise ValueError("modulo`.
+Continue from the start of that unfinished line: write it again in full, then the rest of the block, and finish it. Only the remaining lines: no header, no fence, nothing already written, no explanation.
+Continue the open block and finish it with the original closing marker.
+=== MESSAGE user ===
+Your reply was cut off at the token limit. It ended with these complete lines:
+```
+=== EDIT: calc/engine.py LINES 50 ===
+```
+and then the unfinished line `v = math.f`.
+Continue from the start of that unfinished line: write it again in full, then the rest of the block, and finish it. Only the remaining lines: no header, no fence, nothing already written, no explanation.
+Continue the open block and finish it with the original closing marker.
+=== MESSAGE user ===
+Your reply was rejected: the reply contained no JSON object. Reply again with the corrected JSON object only, changing just what the error names.
+=== MESSAGE user ===
+Your reply was stopped: its SEARCH block copied more than 40 lines of the file. Do not copy the file. Name the lines to replace instead (the numbers are in the draft shown):
+=== EDIT: <path> LINES a-b ===
+<only the new text for those lines>
+=== END EDIT ===
+Keep each edit to the few lines that change.

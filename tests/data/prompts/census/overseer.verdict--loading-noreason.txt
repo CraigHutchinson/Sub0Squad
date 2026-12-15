@@ -1,0 +1,3 @@
+triage: guidance
+analysis: The file fails while loading, before any test runs.
+guidance: Your file fails while loading, so no test ran at all. Do not read files or call the code under test at the top level of the file: do every read and call inside the test bodies, and expect a file to be missing (check with existsSync inside the test). Check every import path and every name you import.

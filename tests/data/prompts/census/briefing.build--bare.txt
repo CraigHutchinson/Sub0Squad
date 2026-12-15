@@ -1,0 +1,38 @@
+# Briefing for r-2: t
+
+You are asked to decide about node `i` (tester) of workflow `w-2`. Everything needed is below; nothing else is assumed.
+
+## The request from the owner
+
+x
+
+## The node
+
+**T**: g
+
+Files it must deliver:
+
+Contract:
+
+c
+
+## How the harness behaves here
+
+f
+
+## Evidence (recent gate outputs, oldest first)
+
+(none: the attempts never reached the gate)
+
+## What was already tried
+
+(nothing recorded)
+
+## The overseer's analysis
+
+Class: **guidance**. a
+
+## The choices
+
+- Give guidance in your own words: it becomes the feedback of the node's next attempt.
+- Change the requirement or the node's contract: say what, and which nodes it concerns.

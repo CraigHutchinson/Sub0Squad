@@ -1,0 +1,6 @@
+Page 1 of 1 (5 matching kits)
+- cpp/app@1: A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file. [target=native; runner=ctest; task=command-line program, native application; theme=c++, cmake]
+- kit/designer@1: A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs… [target=node; runner=node-test; task=kit authoring, tool integration; theme=new kit, runner request, fixtures, unity, engine project]
+- py/app@1: A Python 3 program run as a module, standard library only, tested with unittest, one run per test file. [target=python; runner=unittest; task=python program, automation script; theme=python]
+- web/app@1: A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome. [target=browser; runner=node-test; task=web application, visualization; theme=inline SVG, SVG, interactive diagram, HTML, CSS]
+- web/library@1: A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node. [target=node, browser; runner=node-test; task=javascript library, geometry; theme=2D geometry, 3D geometry, vectors, transforms, mesh data]

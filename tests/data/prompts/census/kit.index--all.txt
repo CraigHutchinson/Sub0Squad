@@ -1,0 +1,15 @@
+- cpp/app@1 (native; ctest): A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.
+  Tasks: command-line program, native application
+  Themes: c++, cmake
+- kit/designer@1 (node; node-test): A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs a kit and never runs the tool the kit is for.
+  Tasks: kit authoring, tool integration
+  Themes: new kit, runner request, fixtures, unity, engine project
+- py/app@1 (python; unittest): A Python 3 program run as a module, standard library only, tested with unittest, one run per test file.
+  Tasks: python program, automation script
+  Themes: python
+- web/app@1 (browser; node-test): A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome.
+  Tasks: web application, visualization
+  Themes: inline SVG, SVG, interactive diagram, HTML, CSS
+- web/library@1 (node, browser; node-test): A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node.
+  Tasks: javascript library, geometry
+  Themes: 2D geometry, 3D geometry, vectors, transforms, mesh data

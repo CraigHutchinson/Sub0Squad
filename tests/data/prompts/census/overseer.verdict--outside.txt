@@ -1,0 +1,3 @@
+triage: guidance
+analysis: The attempt wrote a file it may not write.
+guidance: You wrote a file outside the files you were given. Write only the files named in the task, each in the form === FILE: path === ... === END FILE ===.

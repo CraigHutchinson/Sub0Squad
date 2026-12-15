@@ -1,0 +1,16 @@
+- kit/designer@1 (node; node-test): A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs a kit and never runs the tool the kit is for.
+  Tasks: kit authoring, tool integration
+  Themes: new kit, runner request, fixtures, unity, engine project
+- "kit/designer@1" (test files end in ".test.mjs"; runs in: node): You design a candidate kit: a directory `candidate/<family>/<kind>@<n>/` holding `kit.json` (schema `kit-1`), the briefs it names as `@file:` fields, `files/` for its scaffold, and `fixtures/`. You write data and prose only. A kit names a built-in runner; it never carries a command, and you never write or load a runner. If no built-in runner can check the new deliverable, set `runner` to the id of the runner you need and write `runner-request.md` (command shape, report format, probes, a sample of the tool's raw output). Such a kit is unproven. The tool itself is never run here: host tools are not installed or licensed for you, and the network is off. Already in the workspace (do not recreate): package.json, tests/helpers/kit-lint.mjs (`lintKit(dir)` returns a list of problems) and tests/helpers/net-guard.mjs.
+
+  It cannot: reach the internet; run the tool the kit is for; install a host tool; write or load a runner; put a command in a manifest.
+  Its plan must supply: A plan gives, as a scaffold file block, a STUB of every file a developer writes under `candidate/`. Order the items: a spike item that writes `tool-notes.md` (command line, report format, licence and install needs, whether a built-in runner fits), then the fixtures (golden and mutants first), then the manifest and briefs. When no built-in runner fits, add an item for `runner-request.md`; a runner itself is a separate `cpp/app` plan, never an item of this one. Declare the limit that the tool cannot be run here.
+
+  Needs: node
+  Specialist guidance: For a new kit, name the deliverable, the host tool and its version, the runner that would check it and whether one exists, and what the kit cannot do. The kit proves nothing about the tool until its fixtures were recorded from a live run; until then it is unproven.
+runner: node-test
+content: bdbecd50b3391f69e6803fdee324030e00ee1bdf
+files:
+  instrument package.json
+  instrument tests/helpers/kit-lint.mjs
+  instrument tests/helpers/net-guard.mjs

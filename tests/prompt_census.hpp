@@ -7,6 +7,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace census {
@@ -24,10 +25,24 @@ public:
     {
         if (!path_) return;
         std::lock_guard<std::mutex> lock(mu_);
-        messages_.insert({role, content});
+        messages_.insert({role, scrubbed(content)});
     }
 
 private:
+    /// A scratch directory of a test (this machine's path, a random suffix) is replaced by `<scratch>`, so the census holds no machine paths and does not change between runs.
+    static std::string scrubbed(std::string text)
+    {
+        const std::string mark = "/s0q-";
+        for (std::size_t at = text.find(mark); at != std::string::npos; at = text.find(mark)) {
+            std::size_t from = at;
+            while (from > 0 && std::string_view{" \t\n()'\"`"}.find(text[from - 1]) == std::string_view::npos) --from;
+            std::size_t to = at;
+            while (to < text.size() && std::string_view{" \t\n()'\"`"}.find(text[to]) == std::string_view::npos) ++to;
+            text.replace(from, to - from, "<scratch>");
+        }
+        return text;
+    }
+
     Collector()
     {
         if (const char* p = std::getenv("SUB0SQUAD_PROMPT_CENSUS"); p && *p) path_ = p;

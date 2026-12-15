@@ -1,0 +1,14 @@
+- cpp/app@1 (native; ctest): A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.
+  Tasks: command-line program, native application
+  Themes: c++, cmake
+- "cpp/app@1" (test files end in ".test.cpp"; runs in: native): The harness builds C++20 with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure), standard library only. The library is every src/*.cpp except src/main.cpp; the command-line app is src/main.cpp (built only when it exists); every tests/NAME.test.cpp is its own test executable. The harness supplies CMakeLists.txt and tests/helpers/ (do not recreate them): tests/helpers/check.hpp gives TEST(name){...}, CHECK(cond), CHECK_EQ(a, b), CHECK_NEAR(a, b, tol) and CHECK_THROWS(expr) (a failure shows each side's own text and value; write the value under test first and the constant you expect second); a test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main). To test the command-line app a test file includes "helpers/app.hpp" and calls app::run("ARGS") (one string is ONE argument, so app::run("sample label") gives the program one argument; a string starting with - is a command line of options, app::run("--name \"sample label\""); or app::run("ARG1", "ARG2", ...), one string per argument; app::run() gives no arguments), which runs the built app and returns .output (stdout and stderr together) and .code (the exit code). The project's own interface (headers) and the STUBS of every source file a developer writes (including src/main.cpp when there is an app) come from the plan's scaffold. A tester's tests must fail against the stubs (at least 70 % of them); a developer's file must pass every test.
+  It cannot: use third-party libraries; reach the internet.
+  Its plan must supply: The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
+  Needs: cmake, ninja, cxx
+runner: ctest
+content: f4e0f31914948e0f5c651da71f8b0b0f46979d2a
+files:
+  instrument CMakeLists.txt
+  instrument tests/helpers/app.hpp
+  instrument tests/helpers/check.hpp
+  instrument tests/helpers/main.cpp

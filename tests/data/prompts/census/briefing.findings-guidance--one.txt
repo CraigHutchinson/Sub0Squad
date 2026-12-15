@@ -1,0 +1,2 @@
+A reviewer read your last pass and found 1 thing to fix in this one, the most valuable first. Fix these and change nothing else:
+- [gap, a1] the loop ignores empty input (at src/a.cpp:12)

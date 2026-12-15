@@ -1,0 +1,3 @@
+A reviewer read your last pass and found 2 things to fix in this one, the most valuable first. Fix these and change nothing else:
+- [wrong, contract] an error is not reported
+- [gap, a1] the loop ignores empty input (at src/a.cpp:12)

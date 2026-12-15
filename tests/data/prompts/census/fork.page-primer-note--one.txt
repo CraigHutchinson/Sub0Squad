@@ -1,0 +1,26 @@
+
+A page (.html, .htm) is written in this skeleton IN FULL except its script's functions: write the whole markup, and the whole `<style>` with real CSS rules (layout, spacing, colours, fonts, the look of every control), not a comment or a placeholder; nobody writes them afterwards. Only the functions of the page's `<script>` are `@@` lines, indented as the script's other lines.
+Example (page):
+=== SKELETON: index.html ===
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Counter</title>
+<style>
+body { font-family: sans-serif; margin: 2rem; }
+#count { font-size: 2rem; }
+button { padding: 0.4rem 0.8rem; }
+</style>
+</head>
+<body>
+<p id="count">0</p>
+<button id="inc">+1</button>
+<script>
+let count = 0;
+@@ function render()
+@@ function increment()
+</script>
+</body>
+</html>
+=== END SKELETON ===

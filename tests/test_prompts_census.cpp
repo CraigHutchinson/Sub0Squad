@@ -128,8 +128,8 @@ int main()
     }
     census("stance.concern-acknowledgement", "one", concernAcknowledgement({{"wrong", "x"}}));
     census("stance.concern-acknowledgement", "two", concernAcknowledgement({{"wrong", "x"}, {"", "y"}}));
-    census("agent.file-syntax", "constant", agent::fileSyntax());
-    census("agent.edit-syntax", "constant", agent::editSyntax());
+    census("agent.file-syntax", "constant", std::string{agent::kFileSyntax});
+    census("agent.edit-syntax", "constant", std::string{agent::kEditSyntax});
 
     // The planner: every stance and slot count, with and without the catalogue lookup.
     for (const char* stance : {"baseline", "specialist"})
@@ -227,7 +227,8 @@ int main()
         }
     }
 
-    checkNoNewProse();
+    // The allowlist names the prose that stays in code once the prompts have moved: before the move (the baseline) there is no registry/prompts to check against.
+    if (fs::exists(fs::path{SUB0SQUAD_SOURCE_DIR} / "registry" / "prompts")) checkNoNewProse();
 
     // No census file may be left behind by a case that no longer exists.
     if (fs::exists(kDir)) for (const auto& entry : fs::directory_iterator(kDir)) {

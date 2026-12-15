@@ -1,0 +1,3 @@
+triage: fatal
+analysis: The engine or the tooling was unreachable ("engine call failed: Connection refused"). No worker can fix this: start or repair it, then answer retry.
+guidance: 
