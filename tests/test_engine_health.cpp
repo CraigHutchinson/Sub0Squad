@@ -90,5 +90,16 @@ int main()
     health.apply(JournalRecord{10, 426.0, "engine.recovered", enginebody::recovered("eng-b")});
     CHECK(health.isEligible("eng-b", 426.0));
 
+    // Pins the rule that runs: the daemon records an `engine.fault` for every provider-category class, so a timeout or a protocol error cools the engine down as
+    // an outage does (owner question in docs/core/backlog.md: should timeouts not trip the breaker?).
+    for (const FailureClass timeoutLike : {FailureClass::engineTimeout, FailureClass::protocolError}) {
+        CHECK(failureCategory(timeoutLike) == FailureCategory::provider);
+        EngineHealthStore fresh;
+        fresh.apply(JournalRecord{1, 500.0, "engine.fault", enginebody::fault("eng-t", timeoutLike, "timed out")});
+        const auto t = fresh.stateOf("eng-t");
+        CHECK(t.has_value() && t->status == EngineHealthStatus::cooldown && t->lastFault == timeoutLike && t->consecutiveFaults == 1);
+        CHECK(!fresh.isEligible("eng-t", 501.0));
+    }
+
     return finish();
 }
