@@ -979,10 +979,22 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    reviews, arbitrations and re-gates. (6) The `loopScript` is kept as raw `loop-script-1` JSON, validated at submit, and the daemon writes it to
    `<sandbox>/loop-script.json`. (7) `--process NAME` under `--loop-core 1` names a loop process (`iterative`); the three budget flags and
    `--loop-script` are refused without `--loop-core 1`.
-   *Not built in this step, for step 7 and 8:* conflicting reviews of a panel (12.1), the `revise` job and `askParent` flow that emits `reviseContract` (the
-   action, the daemon's execution and the staleness it causes are built and tested; the engine only reacts to a revision, it does not yet ask for one),
-   the budget estimate check (12.12), `handUp` records for branches and the root, and the per-workflow ledger (`WorkflowSettings::ledger` is empty, so
-   token and cost spend read 0 and only passes and wall time count until step 7). `nodeStatuses` is built but no status output prints it yet.
+   *Second part (2026-12-15), the rest of step 6.* (8) **Contract requests** (`askParentFlow`): a request is a non-blocking `proposal` from the node whose title starts "contract
+   request", at its pass (pass 0: the budget estimate, before any author job). One step records an `askParent` decision (with the revision the node was at) and raises the
+   request; the next starts the parent's `revise` job (`--request` carries the text); when it ends the engine emits `reviseContract` (only when `contract.json` says `revised`)
+   and `answerRequest`. Answered, the request is `revised` (the node's `rev` is above what the decision recorded; the pass records `revise` and the next pass works to the new
+   contract, the answer reaching it as guidance) or `declined` (what was asked is registered and the node is accepted with `contract-request-declined:r-N`). A refused revision
+   leaves `rev` where it was, so it reads as a decline. Asked: by a `scope.json` whose `questions` are open, by the guard's `askParent` disposition, and by 12.12 (`budget.estimateFactor`
+   times `card.estimatedTokens()` over the node's token envelope; once per node). Not asked: by a concern of a failed attempt (today's `proposal` of the old engine is unchanged).
+   (9) **Panels**: under `critique.panel: 2` the engine starts both review jobs together (the second with `--panel 2`, which writes `review-2.json`); two reviews that disagree (the
+   verdicts differ, or one finds a statement met that the other does not) are one `arbitrate` decision (`conflict`) and job; `uphold` (or no decision) keeps the first review,
+   `overturn` the second, and an `intent: true` decision asks the owner once. The arbitration is no pass of the node's own: the termination history skips it. (10) **`handUp`**: a
+   branch records `handUp` once its round has passed and every node below it is accepted, the root just before the workflow's `finish` (success or failure); a branch's round is
+   not reviewed (its children were, and its gate judged the integration), which corrects 4.3's "critiqued and decided like a leaf's": the record is the decision. `held` is not
+   written (a held node writes no decision at all). (11) **`reviseContract` raises the plan to plan-4** (daemon and `Sim`): a plan-3 has no revision number, so a revision of
+   a plan-3 had been refused by `validate`. (12) A pass reads the jobs by item (`Mine::of`), and the scope check reads the pass's own `scope.json`; with these F1 is under the target.
+   *Still to do, steps 7 and 8:* the per-workflow ledger (`WorkflowSettings::ledger` is empty, so token and cost spend read 0, and the guard's `askParent` by budget left cannot
+   fire yet), `nodeStatuses` in the status outputs, resume, `test_loop_cases`, the `_loop` end-to-end registrations, and the other fixtures of section 12 (12.2, 12.6, 12.8, 12.13).
    *F1, measured on this host (one pass of `advance` over 200 nodes and 2,000 jobs):* see the commit message of this step.
 7. **Daemon, status, budgets from the ledger, resume, end-to-end parity.**
    Files: `daemon_impl.hpp`, `daemon_jobs.cpp` (the per-workflow ledger cache of 5.9 with the start-up gap fill); `daemon_workflow.cpp`

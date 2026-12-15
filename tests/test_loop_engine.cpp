@@ -40,7 +40,7 @@ Review reviewOfPass(const std::string& node, int pass, std::string independence,
     return r;
 }
 
-Sim startLoop(const Sandbox& sb, const LoopProcess& process, Plan plan)
+Sim startLoop(const Sandbox& sb, const LoopProcess& process, Plan plan, double rootTokens = 0)
 {
     Sim s;
     WorkflowSpec spec;
@@ -49,6 +49,7 @@ Sim startLoop(const Sandbox& sb, const LoopProcess& process, Plan plan)
     spec.loopCore = true;
     spec.loop = process;
     spec.maxLocalAttempts = 2;
+    spec.rootBudget.tokens = rootTokens;
     s.submit(spec);
     s.feed("workflowPlanned", wfbody::planned("w-000001", plan));
     return s;
@@ -246,6 +247,125 @@ int main()
         CHECK(!hasDecision(acts, "revise") && !hasDecision(acts, "accept"));
         acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {}));
         CHECK(hasDecision(acts, "accept"));
+    }
+    {   // 12.1: two reviewers of a panel disagree: one arbitration (`conflict`), its decision applied, an `intent` decision asks the owner with the decision as the default
+        SCENARIO("loop-panel-conflict");
+        Sandbox sb;
+        LoopProcess p = process;
+        CHECK(p.set("critique.panel", "2").has_value());
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        CHECK(acts.size() == 2 && acts[0].job.role == "review" && acts[1].job.role == "review");   // both reviewers start together
+        const auto reviewers = s.run(acts);
+        const Review first = reviewOfPass("a", 1, "other-engine", {});
+        const Review second = reviewOfPass("a", 1, "other-engine", {finding("f1", "the second reviewer wants a helper named")});
+        sb.write("a", 1, "review.json", toJson(first));
+        sb.write("a", 1, "review-2.json", toJson(second));
+        for (const auto& id : reviewers) s.finishJob(id, JobState::succeeded, reviewResult(first));
+        acts = s.step();
+        CHECK(acts.size() == 2 && decisionOf(acts, "arbitrate") != nullptr && acts[1].job.role == "arbitrate" && acts[1].job.argv.back() == "conflict");
+        const auto arbitration = s.run(acts);
+        s.finishJob(arbitration[0], JobState::succeeded, "{\"code\":0,\"result\":{\"arbitration\":{\"decision\":\"overturn\",\"intent\":true}}}");
+        acts = s.step();   // the second review stands: its finding is taken now; the owner is asked what was meant
+        const WorkflowAction* revise = decisionOf(acts, "revise");
+        CHECK(revise && revise->decisionJson.find("\"take\":[\"f1\"]") != std::string::npos);
+        CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::raiseRequest && a.request.from == "arbitrator" && !a.request.blocking; }));
+        CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "agent" && a.job.attempt == 2; }));
+        s.run(acts);
+        CHECK(std::ranges::count_if(s.jobs.jobs(), [](const JobRecord& j) { return j.spec.role == "arbitrate"; }) == 1);
+    }
+    for (const bool revised : {true, false}) {   // 12.4: the author's scope leaves a question open: the parent is asked, revises the contract (next pass works to it) or declines
+        SCENARIO(revised ? "loop-contract-request-revised" : "loop-contract-request-declined");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        Scope scope;
+        scope.node = "a";
+        scope.questions = {"is the grid 8 or 10 wide?"};
+        auto acts = authorAndGate(s, "a", 1);
+        sb.write("a", 1, "scope.json", toJson(scope));
+        acts = s.step();
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {}));
+        CHECK(acts.size() == 2 && decisionOf(acts, "askParent") != nullptr && acts[1].kind == WorkflowAction::Kind::raiseRequest && acts[1].request.kind == "proposal" && !acts[1].request.blocking);
+        s.run(acts);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].job.role == "revise" && acts[0].job.attempt == 1);
+        auto ids = s.run(acts);
+        ContractChange change;
+        change.node = "a"; change.pass = 1; change.decision = revised ? "revised" : "declined"; change.answer = revised ? "the grid is 10 wide" : "use 8";
+        if (revised) change.changes["goal"] = FieldChange{{"goal a: a 10 wide grid"}, false};
+        sb.write("a", 1, "contract.json", toJson(change));
+        s.finishJob(ids[0], JobState::succeeded, "{\"code\":0,\"result\":{\"decision\":\"" + change.decision + "\",\"answer\":\"" + change.answer + "\"}}");
+        acts = s.step();
+        CHECK(revised ? (acts.size() == 2 && acts[0].kind == WorkflowAction::Kind::reviseContract && acts[1].kind == WorkflowAction::Kind::answerRequest)
+                      : (acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::answerRequest));
+        s.run(acts);
+        acts = s.step();
+        if (revised) {
+            CHECK(s.wfs.find("w-000001")->plan->find("a")->rev == 2 && s.wfs.find("w-000001")->revisions.size() == 1);
+            CHECK(acts.size() == 2 && decisionOf(acts, "revise") != nullptr && acts[1].job.role == "agent" && acts[1].job.attempt == 2);
+        } else {
+            const WorkflowAction* accept = decisionOf(acts, "accept");
+            CHECK(accept && accept->decisionJson.find("contract-request-declined:r-1") != std::string::npos);
+        }
+    }
+    {   // 12.12: a card the envelope cannot hold (estimate times the factor over the node's tokens) is asked of the parent before any author job
+        SCENARIO("loop-budget-too-small");
+        Sandbox sb;
+        Plan plan = planOf();
+        plan.items[0].card.context = std::string(1600, 'x');   // about 400 tokens; 6 times that is over the 800 tokens of the envelope
+        Sim s = startLoop(sb, process, plan, 1000);
+        auto acts = s.step();
+        CHECK(acts.size() == 2 && decisionOf(acts, "askParent") != nullptr && acts[1].kind == WorkflowAction::Kind::raiseRequest);
+        CHECK(acts.size() == 2 && acts[1].request.detail.find("estimated at 4") != std::string::npos && acts[1].request.detail.find("envelope of 800") != std::string::npos);
+        CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob; }));
+        s.run(acts);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].job.role == "revise" && acts[0].job.attempt == 0);
+        const auto ids = s.run(acts);
+        ContractChange change;
+        change.node = "a"; change.pass = 0; change.decision = "declined"; change.answer = "do it small";
+        sb.write("a", 0, "contract.json", toJson(change));
+        s.finishJob(ids[0], JobState::succeeded);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::answerRequest);
+        s.run(acts);
+        acts = s.step();   // asked once: the author works
+        CHECK(acts.size() == 1 && acts[0].job.role == "agent" && acts[0].job.attempt == 1);
+    }
+    {   // a workflow ends with the root's hand-up
+        SCENARIO("loop-root-hand-up");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf(1));
+        auto acts = authorAndGate(s, "a", 1);
+        s.run(acts);
+        auto ids = s.run(s.step());
+        CHECK(ids.size() == 1 && s.job(ids[0])->spec.role == "integrator");
+        s.finishJob(ids[0], JobState::succeeded);
+        acts = s.step();
+        CHECK(acts.size() == 2 && acts[0].kind == WorkflowAction::Kind::recordDecision && acts[0].decisionAction == "handUp" && acts[0].item.empty());
+        CHECK(acts.size() == 2 && acts[1].kind == WorkflowAction::Kind::finish && acts[1].finalState == WorkflowState::succeeded);
+        CHECK(acts[0].decisionJson.find("\"outcome\":\"accepted\"") != std::string::npos);
+    }
+    {   // a branch whose round passed hands up
+        SCENARIO("loop-branch-hand-up");
+        Sandbox sb;
+        Plan plan = simPlan({{"p", "P", "goal p", {}, {}, 2}, {"p.a", "A", "goal a", {"src/calc.js"}, {}, 1}, {"p.b", "B", "goal b", {"src/ui.js"}, {"p.a"}, 1}});
+        plan.schema = 4;
+        Sim s = startLoop(sb, process, plan);
+        auto ids = s.run(s.step());   // the branch's round and the first child start together
+        CHECK(ids.size() == 2 && s.job(ids[0])->spec.role == "gate" && s.job(ids[0])->spec.item == "p" && s.job(ids[1])->spec.item == "p.a");
+        s.finishJob(ids[0], JobState::succeeded);
+        s.finishJob(ids[1], JobState::succeeded);
+        ids = s.run(s.step());
+        s.finishJob(ids[0], JobState::succeeded);   // the gate of p.a
+        auto acts = s.step();
+        CHECK(!hasDecision(acts, "handUp"));   // p.b is not done: nothing is handed up
+        s.run(acts);
+        acts = authorAndGate(s, "p.b", 1);
+        s.run(acts);
+        acts = s.step();
+        const WorkflowAction* hand = decisionOf(acts, "handUp");
+        CHECK(hand && hand->item == "p" && hand->decisionJson.find("\"children\":{\"total\":2") != std::string::npos);
     }
     checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "loop-actions", "loop");
     return finish();

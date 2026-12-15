@@ -55,7 +55,7 @@ fails; do not add features.
     against the fake engine. On Windows check: `mock-reviewer`, `mock-arbitrator` and `llm-reviewer` with a workflow directory holding spaces; `outputTreeId` (a
     path-order walk with generic separators, so equal on every system); `loop-script.json`, `review.json` and `contract.json` written with LF only; `SUB0SQUAD_RUN_DIR`
     `result.json` written by `publishResult` (atomic rename over an existing file); the `scope.json` of a `=== SCOPE ===` block with CRLF replies (`takeScope` trims `\r`).
-    Step 6 (loop engine; Linux only): check `loop-script.json` and `review.json` are read back with LF only, `--loop-script` accepts a CRLF file, `test_loop_engine` sandbox paths.
+    Step 6 (loop engine; Linux only): check `loop-script.json`, `review.json`, `review-2.json` and `contract.json` read back with LF only, `--loop-script` accepts a CRLF file, `test_loop_engine` sandbox paths.
 
 ## Done Means
 

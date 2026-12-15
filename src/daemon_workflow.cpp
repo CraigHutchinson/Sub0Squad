@@ -200,6 +200,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             else if (auto revised = revisedItem(*before, change->changes)) {
                 Plan next = *wf->plan;
                 for (auto& item : next.items) if (item.id == a.item) item = *revised;
+                next.schema = 4;   // a revision is plan-4 content: a plan-3 has no revision number, and keeps its bytes until one is made
                 if (const auto bad = next.validate(); !bad) reason = bad.error();
                 else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.loopCore ? wf->spec.loop.mayNarrow : std::vector<std::string>{}); !narrower.empty()) reason = narrower;
                 else if (const auto ok = validateAgainstSnapshot(next, sandbox); !ok) reason = ok.error();

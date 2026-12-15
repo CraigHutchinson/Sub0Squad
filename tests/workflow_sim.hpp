@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "sub0squad/loop_process.hpp"
+#include "sub0squad/review.hpp"
 #include "sub0squad/workflow.hpp"
 
 using namespace sub0squad;
@@ -119,7 +120,21 @@ struct Sim
                 case WorkflowAction::Kind::loadPlan: break;
                 case WorkflowAction::Kind::writeDispute: break;
                 case WorkflowAction::Kind::setStrategy: break;
-                case WorkflowAction::Kind::reviseContract: break;   // the loop-engine program applies what a scenario scripts (test_loop_engine.cpp)
+                case WorkflowAction::Kind::reviseContract: {   // as the daemon does (without the kit snapshot check): the change the parent's job wrote, applied with `revisedItem`
+                    const WorkflowRecord& wf = *wfs.find("w-000001");
+                    if (!wf.plan || !wf.plan->find(a.item)) break;
+                    std::ifstream in(std::filesystem::path{wf.spec.sandboxDir} / "items" / a.item / ("attempt-" + std::to_string(a.attempt)) / "contract.json", std::ios::binary);
+                    const std::string text{std::istreambuf_iterator<char>(in), {}};
+                    const auto change = contractChangeFromJson(text);
+                    if (!change || change->decision != "revised") break;
+                    const auto revised = revisedItem(*wf.plan->find(a.item), change->changes);
+                    if (!revised) break;
+                    Plan next = *wf.plan;
+                    for (auto& item : next.items) if (item.id == a.item) item = *revised;
+                    next.schema = 4;   // a revision is plan-4 content (a plan-3 has no revision)
+                    feed("workflowContractRevised", wfbody::contractRevised("w-000001", a.item, revised->rev, change->answer, "architect", next));
+                    break;
+                }
                 case WorkflowAction::Kind::settleBrief: {   // as the daemon does: ask once, or record the brief
                     const BriefStep step = nextBriefStep(*wfs.find("w-000001"), questions);
                     if (step.kind == BriefStep::Kind::ask) { RequestRecord r = step.request; r.id = "r-" + std::to_string(wfs.find("w-000001")->requests.size() + 1); feed("workflowRequestRaised", wfbody::requestRaised("w-000001", r)); }
