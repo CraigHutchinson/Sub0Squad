@@ -6,6 +6,8 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/triage.hpp"
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -86,6 +88,28 @@ void checkBuiltins()
     std::vector<std::string> ids;
     for (const KitManifest& kit : kits.all()) ids.push_back(kit.id.str());
     CHECK_EQ(ids, (std::vector<std::string>{"cpp/app@1", "py/app@1", "web/app@1", "web/library@1"}));
+    const auto matches = kits.query({.task = "VISUALIZATION", .theme = "SVG", .target = "browser", .runner = "node-test",
+                                     .text = "Inline SVG"});
+    CHECK_EQ(matches.size(), std::size_t{1});
+    if (matches.size() == 1) CHECK_EQ(matches.front()->id.str(), std::string{"web/app@1"});
+    CHECK(kits.query({.task = "visualization", .theme = "svg", .target = "node"}).empty());
+    CHECK(kits.query({.text = "image generation"}).empty());
+    CHECK(kits.query({.text = "third-party packages"}).empty());
+    CHECK(kits.query({.text = "node-test xyzzy"}).empty());
+    const auto tied = kits.query({.text = "node-test"});
+    CHECK_EQ(tied.size(), std::size_t{2});
+    if (tied.size() == 2) {
+        CHECK_EQ(tied[0]->id.str(), std::string{"web/app@1"});
+        CHECK_EQ(tied[1]->id.str(), std::string{"web/library@1"});
+    }
+    const auto all = kits.query();
+    CHECK_EQ(all.size(), ids.size());
+    CHECK(kitIndexPage(all, 2).contains("Page is outside 1-1"));
+    const std::vector<const KitManifest*> many(13, &builtinKit("web/app@1"));
+    CHECK(kitIndexPage(many).contains("Page 1 of 2 (13 matching kits)"));
+    CHECK(kitIndexPage(many, 2).contains("Page 2 of 2 (13 matching kits)"));
+    CHECK(kitDetail(builtinKit("web/app@1"), true).contains("\"children\":[\"web/library\"]"));
+    for (std::size_t i = 0; i < all.size(); ++i) CHECK_EQ(all[i]->id.str(), ids[i]);
     CHECK(kits.find("web/app@2") == nullptr);
     CHECK(kits.find("not an id") == nullptr);
     CHECK_EQ(builtinKit("web/app@1").runner, std::string{"node-test"});
@@ -134,7 +158,7 @@ void checkKitDirs()
     // A user's kit: a data directory is enough. A long text may be a file beside kit.json.
     const fs::path user = dir / "user";
     const fs::path mine = user / "web" / "mine@2";
-    put(mine / "kit.json", minimal(R"J(,"brief":"@file:brief.md")J", "web/mine@2"));
+    put(mine / "kit.json", minimal(R"J(,"brief":"@file:brief.md","themes":["cartography"],"tasks":["map drawing"])J", "web/mine@2"));
     put(mine / "brief.md", "Mine.\n");
     put(mine / "files" / "lib" / "helper.mjs", "export {}\n");
     put(mine / "files" / "page.html", "<p>\n");
@@ -143,6 +167,9 @@ void checkKitDirs()
     const auto loaded = KitCatalogue::load(user);
     CHECK(loaded.has_value());
     if (loaded) {
+        const auto hits = loaded->query({.theme = "cartography", .text = "map drawing"});
+        CHECK_EQ(hits.size(), std::size_t{1});
+        if (hits.size() == 1) CHECK(hits.front() == loaded->find("web/mine@2"));
         CHECK_EQ(loaded->all().size(), builtinKits().all().size() + 1);
         const KitManifest* kit = loaded->find("web/mine@2");
         CHECK(kit != nullptr);
@@ -150,6 +177,20 @@ void checkKitDirs()
             CHECK_EQ(kit->brief, std::string{"Mine.\n"});
             CHECK_EQ(kit->instrumentPaths(), std::vector<std::string>{"lib/helper.mjs"});
             CHECK(kit->file("page.html") != nullptr && kit->file("page.html")->role == KitFile::Role::stub);
+        }
+        CHECK_EQ(triage("map drawing", *loaded).projectType, triage("map drawing", builtinKits()).projectType);
+        const auto saved = snapshotKits(*loaded, dir / "workflow");
+        CHECK(saved.has_value());
+        put(mine / "kit.json", minimal(R"J(,"description":"Satellite mosaics")J", "web/mine@2"));
+        const auto changed = KitCatalogue::load(user);
+        CHECK(changed && changed->query({.theme = "cartography"}).empty());
+        CHECK(changed && changed->query({.text = "satellite mosaics"}).size() == 1);
+        const auto frozen = KitCatalogue::readSnapshot(kitSnapshotDir(dir / "workflow"));
+        CHECK(frozen && frozen->query({.text = "satellite mosaics"}).empty());
+        CHECK(frozen && frozen->query({.theme = "cartography"}).size() == 1);
+        if (frozen && kit) {
+            const auto* pinned = frozen->find("web/mine@2");
+            CHECK(pinned && pinned->contentHash == kit->contentHash);
         }
         CHECK(loaded->find("web/app@1") != nullptr);
     } else {
@@ -356,6 +397,14 @@ int main()
     refused(minimal(R"J(,"judge":{"share":1})J"), "judge.share");
     refused(minimal(R"J(,"runner":"ctest")J"), "given twice");
     refused(minimal(R"J(,"judge":{"countSubtests":true,"countSubtests":false})J"), "given twice");
+    const auto legacy = parseKit(minimal(), {});
+    const auto emptyDiscovery = parseKit(minimal(R"J(,"tasks":[],"themes":[],"discoveryBrief":"")J"), {});
+    CHECK(legacy && emptyDiscovery && toJson(*legacy) == toJson(*emptyDiscovery) && legacy->contentHash == emptyDiscovery->contentHash);
+    if (legacy) {
+        CHECK_EQ(legacy->contentHash, std::string{"50104c15daa090abfc4b1aade4dbce58dbcff1ef"});
+        CHECK(!toJson(*legacy).contains("discoveryBrief") && !toJson(*legacy).contains("\"themes\""));
+    }
+    refused(minimal(R"J(,"tasks":"drawing")J"), "the field 'tasks'");
     refused(minimal(R"J(,"targets":"browser")J"), "the field 'targets'");
     refused(minimal(R"J(,"divideBySections":"yes")J"), "divideBySections");
     refused(minimal(R"J(,"judge":{"testerRule":"none-fails"})J"), "unknown tester rule");

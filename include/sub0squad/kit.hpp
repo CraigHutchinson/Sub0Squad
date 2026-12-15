@@ -92,6 +92,9 @@ struct KitManifest
     std::string planRules{};
     std::string planBrief{};                ///< what a plan for this kit must supply, as a planner is told; "" : nothing beyond every plan's
     std::vector<std::string> requestWords;  ///< detection hints for triage
+    std::vector<std::string> tasks{};       ///< positive discovery facets, independent of requestWords
+    std::vector<std::string> themes{};      ///< positive discovery facets, independent of requestWords
+    std::string discoveryBrief{};          ///< specialist guidance for selecting and planning with this kit
     JudgeRules judge;
     std::vector<KitFile> files;             ///< sorted by path
     std::string contentHash;                ///< sub0canvas::contentId over toJson(*this) and every file's path, role and content
@@ -121,6 +124,17 @@ struct KitManifest
 /// into place, so a reader never sees half a kit under that name. The snapshot taken at submit.
 [[nodiscard]] std::expected<void, std::string> writeKitDir(const KitManifest& kit, const std::filesystem::path& dir);
 
+/// Read-only catalogue filters. Nonempty facets intersect by exact, ASCII case-insensitive value.
+struct KitQuery
+{
+    std::string_view task{}, theme{}, target{}, runner{};
+    std::string_view text{};   ///< every ASCII alphanumeric query token must occur in the kit's ID, facets, runner or legacy description
+    std::string_view suggestFor{};   ///< rank task/theme phrases found in a natural-language request, omitting kits with no positive match
+
+    /// Set one named facet or query; false for an unknown key, an empty value or a repeated key.
+    bool set(std::string_view key, std::string_view value);
+};
+
 /// Every kit that can be named: the built-ins, then a user's. Immutable once loaded.
 class KitCatalogue
 {
@@ -132,11 +146,25 @@ public:
     [[nodiscard]] static std::expected<KitCatalogue, std::string> readSnapshot(const std::filesystem::path& dir);
     [[nodiscard]] const KitManifest* find(const KitId& id) const;
     [[nodiscard]] const KitManifest* find(std::string_view text) const;  ///< "web/app@1"
+    /// Query the whole catalogue in ID order, or suggestion score then ID when suggestFor is set. Results borrow this catalogue.
+    [[nodiscard]] std::vector<const KitManifest*> query(const KitQuery& filters = {}) const;
     [[nodiscard]] std::span<const KitManifest> all() const { return kits_; }  ///< sorted by id
 
 private:
     std::vector<KitManifest> kits_;
 };
+
+/// One concise row per result, including discovery facets; used for CLI queries and planner indexes.
+[[nodiscard]] std::string kitIndex(std::span<const KitManifest* const> kits, bool asJson = false);
+
+/// Compact, one-based page for a bounded planning prompt. All matching IDs remain reachable by page.
+[[nodiscard]] std::string kitIndexPage(std::span<const KitManifest* const> kits, std::size_t page = 1);
+
+/// Full inspection of one exact kit, including planning constraints, discovery guidance and file roles.
+[[nodiscard]] std::string kitDetail(const KitManifest& kit, bool asJson = false);
+
+/// Initial planning presentation: complete compact index plus the leading task-specific kit details.
+[[nodiscard]] std::string kitPlanningIndex(const KitCatalogue& kits, std::string_view request);
 
 /// The built-in catalogue (registry_files.hpp), read on first use. Throws std::runtime_error when an embedded kit is wrong: a broken build.
 [[nodiscard]] const KitCatalogue& builtinKits();

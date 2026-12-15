@@ -121,8 +121,10 @@ std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, 
     s += "Answer with ONE file in `plan-3` JSON and supply it with `sub0squad project plan " + workflowId + " --file plan.json`.\n\n";
     s += "## Task\n\n" + taskText + "\n\n## Triage\n\n```json\n" + t.toJson() + "\n```\n\n";
     s += "## What the squad can do\n\n- Personas: `tester` (writes only under tests/), `developer` (writes implementation files, never tests).\n";
-    s += "- Kits (name the one that fits the project in \"kit\"):\n";
-    for (const KitManifest& kit : kits.all()) s += describeKit(kit);
+    s += kitPlanningIndex(kits, taskText);
+    s += "\nExplore the same snapshot with `sub0squad kit list --workflow-dir <workflow-dir> --query TEXT` "
+         "(optionally filter with `--task`, `--theme`, `--target`, `--runner`). "
+         "Read the chosen kit with `sub0squad kit show ID --workflow-dir <workflow-dir>` before writing the plan. Use the directory containing this handoff as `<workflow-dir>`.\n\n";
     s += "- Gates are declarative: `{ \"tests\": [...], \"minTests\": N }`; a test file ends in its kit's test suffix, and a tester's tests must fail against the stubs. A plan never contains commands.\n";
     s += "- Workers are SMALL local models: keep every item tiny (one to three files), test-first (a tester item with no dependencies, then the developer item that depends on it and `include`s the test file).\n\n";
     s += "## plan-3 syntax\n\n```json\n{ \"schema\": \"plan-3\", \"task\": \"...\", \"kit\": \"<kit id>\", \"project\": \"name\", \"reasons\": [\"why this split\"],\n";

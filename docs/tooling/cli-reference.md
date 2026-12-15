@@ -34,6 +34,48 @@ Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the suppli
 - `request list [WF]` (offline-capable) · `request raise WF [--kind question] [--from user] [--title T] [--detail D] [--blocking] [--option O]... [--scope a,b]` (JSON) · `request answer WF RID --answer TEXT [--resolution retry|stop]` (JSON).
 - `process list` · `process show NAME` (JSON) · `process tools` · `process check FILE` · `process mends [--json | --check FILE]` · `process add NAME [--from standard] [--without STAGE]... [--set STAGE.PARAM=VAL]... [--describe TEXT] | [--file FILE]`.
 
+## Kit Discovery
+
+- `kit list [--task TASK] [--theme THEME] [--target TARGET] [--runner RUNNER] [--query TEXT] [--workflow-dir DIR] [--json]` lists built-in and installed user kits in ID order. The facets intersect and compare exact values case-insensitively. Text search requires every ASCII word in the query to occur in the ID, runner, target or discovery tags. Kits without discovery tags can also match words in their description. An empty result is successful and returns `[]` with `--json`.
+- `kit show ID [--workflow-dir DIR] [--json]` takes an exact versioned ID such as `web/app@1`. Inspect the runner, host tools, limits, allowed child kits, scaffold requirements and specialist guidance before choosing. JSON gives the canonical manifest, content hash and roles of supplied files. Both commands read the pinned workflow catalogue when `--workflow-dir` is present.
+- User manifests can set `tasks` and `themes` to arrays of capability labels and `discoveryBrief` to planning guidance. Keep discovery labels positive. Triage still uses `requestWords`.
+
+```bash
+sub0squad kit list --task visualization --theme SVG --target browser --runner node-test --json
+sub0squad kit list --query '3D geometry'
+sub0squad kit show web/app@1
+```
+
+A manual planning handoff points to the pinned catalogue. For a model planner, opt in by appending `--kit-discovery` to the plan job's `args` in a custom process. Starting with the built-in `planned` process, run the following with a configured local engine profile named `local`.
+
+```bash
+sub0squad process show planned | python3 -c '
+import json
+import sys
+
+process = json.load(sys.stdin)
+process["name"] = "planned-discovery"
+plan = next(stage for stage in process["stages"] if stage["name"] == "plan")
+assert plan["job"]["tool"] == "llm-planner"
+plan["job"]["args"].append("--kit-discovery")
+json.dump(process, sys.stdout)
+' > planned-discovery.json
+sub0squad process add planned-discovery --file planned-discovery.json
+sub0squad do "Build an interactive browser diagram with inline SVG" --agent llm --engine local --process planned-discovery
+```
+
+The JSON and prose planners can read the pinned catalogue before drafting. A reply that consists of lookup lines spends the existing read allowance. The final reply follows the normal plan or prose contract.
+
+```text
+=== READ: kit-catalogue ===
+=== READ: kit-catalogue SYMBOL list target=browser;theme=SVG;query=inline svg ===
+=== READ: kit-catalogue SYMBOL list target=browser;page=2 ===
+=== READ: kit-catalogue SYMBOL show web/app@1 ===
+=== READ: kit-catalogue/web/app@1 LINES 1-20 ===
+```
+
+The existing web app kit supports inline SVG inside an HTML deliverable with real-browser checks. The web library kit supports 2D and 3D geometry as ES-module data and functions with deterministic Node tests. A standalone SVG or mesh deliverable needs a fixture that proves file delivery and checks the chosen format with a suitable parser or viewer. An image-generation kit needs a verified local model and execution path, explicit asset delivery, and observable QA for the produced image before it can be advertised as selectable.
+
 ## Process Jobs
 
 Low-level durable process-job submission, logs, and lifecycle control.
@@ -64,10 +106,10 @@ Replay, quality checks, proving blocks, scenarios, coverage, and utilities.
 
 Plumbing subcommands dispatched by `sub0squad.cpp` and invoked by the daemon/shims (not normal user entry points).
 
-- **LLM workers:** `llm-planner`, `llm-agent` (`--executor session|canvas`), `llm-fork` (`--attempt-wall 900`, `--section-wall 150`, `--contract-sections 1`, `--member-sections 1`, `--thrash-control 1`), `llm-designer`, `llm-architect`. *(Note: `llm-canvas` does not exist; canvas mode is `llm-agent --executor canvas`.)*
+- **LLM workers:** `llm-planner` (`--kit-discovery`), `llm-agent` (`--executor session|canvas`), `llm-fork` (`--attempt-wall 900`, `--section-wall 150`, `--contract-sections 1`, `--member-sections 1`, `--thrash-control 1`), `llm-designer`, `llm-architect`. *(Note: `llm-canvas` does not exist; canvas mode is `llm-agent --executor canvas`.)*
 - **CLI workers:** `cli-agent --backend <claude|adapter> [--adapter-cmd TOKEN]... [--probe] [--workflow-dir DIR --item ID --attempt N] [--workspace DIR --artifacts DIR] [--model M] [--prompt TEXT | --prompt-file PATH] [--mcp-config PATH] [--restricted 0|1] [--timeout SEC]` → `adapter-probe-1` or `agent-outcome-1`.
 - **Mock workers:** `mock-worker`, `mock-planner`, `mock-designer`, `mock-architect`, `mock-agent`.
-- **Planning, mends, kits, shim:** `plan-questions`, `mend-apply`, `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--test-rule R] [--budget-ms B]`, `kit-integrate --workflow-dir D [--budget-ms B] [--drive 1]` (the one gate and integrator; `--test-rule R` judges under tester rule R, one of `share-70`, `justified`, `one-fails`, `intent`, whatever the kit says), `kit list` and `kit show ID` (the installed kits, built-in and `<state>/kits`), `kit replay <workflow-dir>... [--rules share-70,justified,one-fails,intent] [--observe] [--json]` (judge recorded attempts again; `--observe` re-runs the kept workspaces and times them), `exec-shim <runDir>`.
+- **Planning, mends, kits, shim:** `plan-questions`, `mend-apply`, `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--test-rule R] [--budget-ms B]`, `kit-integrate --workflow-dir D [--budget-ms B] [--drive 1]` (the one gate and integrator; `--test-rule R` judges under tester rule R, one of `share-70`, `justified`, `one-fails`, `intent`, whatever the kit says), `kit replay <workflow-dir>... [--rules share-70,justified,one-fails,intent] [--observe] [--json]` (judge recorded attempts again; `--observe` re-runs the kept workspaces and times them), `exec-shim <runDir>`.
 
 ## Environment Variables
 

@@ -195,6 +195,9 @@ std::string toJson(const KitManifest& kit)
         .kv("facts", kit.facts).kv("ownScaffoldBrief", kit.ownScaffoldBrief).kvBool("divideBySections", kit.divideBySections).kv("planRules", kit.planRules)
         .kv("planBrief", kit.planBrief);
     writeStrings(w, "requestWords", kit.requestWords);
+    if (!kit.tasks.empty()) writeStrings(w, "tasks", kit.tasks);
+    if (!kit.themes.empty()) writeStrings(w, "themes", kit.themes);
+    if (!kit.discoveryBrief.empty()) w.kv("discoveryBrief", kit.discoveryBrief);
     const JudgeRules& j = kit.judge;
     w.key("judge").beginObject().kv("testerRule", j.testerRule).kv("defaultMinTests", j.defaultMinTests).kv("nearPassMinTests", j.nearPassMinTests)
         .kv("nearPassMaxFailPercent", j.nearPassMaxFailPercent).kv("sameFailuresMinTests", j.sameFailuresMinTests)
@@ -264,6 +267,9 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 else if (key == "planRules") kit.planRules = json::toString(v);
                 else if (key == "planBrief") kit.planBrief = longText(v);
                 else if (key == "requestWords") strings(v, kit.requestWords);
+                else if (key == "tasks") strings(v, kit.tasks);
+                else if (key == "themes") strings(v, kit.themes);
+                else if (key == "discoveryBrief") kit.discoveryBrief = json::toString(v);
                 else if (key == "judge") {
                     std::set<std::string> judged;
                     for (auto jf : v.get_object()) {
@@ -418,6 +424,195 @@ const KitManifest* KitCatalogue::find(std::string_view text) const
 {
     const auto id = KitId::parse(text);
     return id ? find(*id) : nullptr;
+}
+
+namespace {
+
+char asciiLower(char c)
+{
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+}
+
+bool sameFacet(std::string_view left, std::string_view right)
+{
+    return std::ranges::equal(left, right, {}, asciiLower, asciiLower);
+}
+
+bool matchesFacet(std::span<const std::string> values, std::string_view filter)
+{
+    return filter.empty() || std::ranges::any_of(values, [&](std::string_view value) { return sameFacet(value, filter); });
+}
+
+void addKitWords(std::set<std::string>& words, std::string_view text)
+{
+    std::string word;
+    for (const char raw : text) {
+        const char c = asciiLower(raw);
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) word += c;
+        else if (!word.empty()) {
+            words.insert(word);
+            word.clear();
+        }
+    }
+    if (!word.empty()) words.insert(std::move(word));
+}
+
+std::set<std::string> kitWords(std::string_view text)
+{
+    std::set<std::string> words;
+    addKitWords(words, text);
+    return words;
+}
+
+std::string joinedFacets(std::span<const std::string> values)
+{
+    std::string text;
+    for (const auto& value : values) text += (text.empty() ? "" : ", ") + value;
+    return text;
+}
+
+std::string clipKitSummary(std::string_view text, std::size_t limit)
+{
+    if (text.size() <= limit) return std::string{text};
+    while ((static_cast<unsigned char>(text[limit]) & 0xc0) == 0x80) --limit;
+    return std::string{text.substr(0, limit)} + "…";
+}
+
+std::string kitPlanningDetail(const KitManifest& kit)
+{
+    std::string detail = describeKit(kit);
+    if (!kit.needs.empty()) detail += "  Needs: " + joinedFacets(kit.needs) + "\n";
+    if (!kit.discoveryBrief.empty()) detail += "  Specialist guidance: " + kit.discoveryBrief + "\n";
+    return detail;
+}
+
+}  // namespace
+
+bool KitQuery::set(std::string_view key, std::string_view value)
+{
+    for (const auto& [name, field] : {std::pair<std::string_view, std::string_view*>{"task", &task}, {"theme", &theme},
+                                    {"target", &target}, {"runner", &runner}, {"query", &text}}) {
+        if (key != name) continue;
+        if (!field->empty() || value.empty()) return false;
+        *field = value;
+        return true;
+    }
+    return false;
+}
+
+std::vector<const KitManifest*> KitCatalogue::query(const KitQuery& filters) const
+{
+    const auto searchWords = kitWords(filters.text);
+    const auto requestWords = kitWords(filters.suggestFor);
+    std::vector<std::pair<const KitManifest*, std::size_t>> matches;
+    for (const auto& kit : kits_) {
+        if (!matchesFacet(kit.tasks, filters.task) || !matchesFacet(kit.themes, filters.theme) ||
+            !matchesFacet(kit.targets, filters.target) || (!filters.runner.empty() && !sameFacet(kit.runner, filters.runner))) continue;
+        if (!filters.text.empty()) {
+            auto words = kitWords(kit.id.str());
+            addKitWords(words, kit.runner);
+            // Legacy kits have only a short description to say what they provide.
+            if (kit.tasks.empty() && kit.themes.empty()) addKitWords(words, kit.description);
+            for (const auto* facet : {&kit.tasks, &kit.themes, &kit.targets})
+                for (const auto& value : *facet) addKitWords(words, value);
+            if (searchWords.empty() || !std::ranges::includes(words, searchWords)) continue;
+        }
+        std::size_t score = 0;
+        if (!filters.suggestFor.empty()) {
+            if (filters.suggestFor.contains(kit.id.str())) score += 10;
+            for (const auto* facet : {&kit.tasks, &kit.themes}) {
+                for (const auto& value : *facet) {
+                    const auto words = kitWords(value);
+                    if (!words.empty() && std::ranges::includes(requestWords, words)) score += words.size();
+                }
+            }
+            if (score == 0) continue;
+        }
+        matches.emplace_back(&kit, score);
+    }
+    std::ranges::stable_sort(matches, std::greater<>{}, &std::pair<const KitManifest*, std::size_t>::second);
+    std::vector<const KitManifest*> result;
+    for (const auto& [kit, score] : matches) result.push_back(kit);
+    return result;
+}
+
+std::string kitIndex(std::span<const KitManifest* const> kits, bool asJson)
+{
+    if (asJson) {
+        json::Writer w;
+        w.beginArray();
+        for (const auto* kit : kits) {
+            w.beginObject().kv("id", kit->id.str()).kv("description", kit->description).kv("runner", kit->runner);
+            writeStrings(w, "tasks", kit->tasks);
+            writeStrings(w, "themes", kit->themes);
+            writeStrings(w, "targets", kit->targets);
+            w.endObject();
+        }
+        return w.endArray().take();
+    }
+    if (kits.empty()) return "No matching kits.\n";
+    std::string index;
+    for (const auto* kit : kits) {
+        index += std::format("- {} ({}; {}): {}\n", kit->id.str(), joinedFacets(kit->targets), kit->runner, kit->description);
+        if (!kit->tasks.empty()) index += "  Tasks: " + joinedFacets(kit->tasks) + "\n";
+        if (!kit->themes.empty()) index += "  Themes: " + joinedFacets(kit->themes) + "\n";
+    }
+    return index;
+}
+
+std::string kitIndexPage(std::span<const KitManifest* const> kits, std::size_t page)
+{
+    constexpr std::size_t pageSize = 12;
+    if (kits.empty()) return "No matching kits.\n";
+    const auto pages = (kits.size() - 1) / pageSize + 1;
+    if (page == 0 || page > pages) return std::format("Page is outside 1-{}.\n", pages);
+    const auto offset = (page - 1) * pageSize;
+    std::string text = std::format("Page {} of {} ({} matching kits)\n", page, pages, kits.size());
+    for (const auto* kit : kits.subspan(offset, std::min(pageSize, kits.size() - offset))) {
+        text += std::format("- {}: {} [target={}; runner={}", kit->id.str(), clipKitSummary(kit->description, 160),
+                            clipKitSummary(joinedFacets(kit->targets), 36), clipKitSummary(kit->runner, 24));
+        if (!kit->tasks.empty()) text += "; task=" + clipKitSummary(joinedFacets(kit->tasks), 42);
+        if (!kit->themes.empty()) text += "; theme=" + clipKitSummary(joinedFacets(kit->themes), 64);
+        text += "]\n";
+    }
+    return text;
+}
+
+std::string kitDetail(const KitManifest& kit, bool asJson)
+{
+    if (asJson) {
+        json::Writer w;
+        w.beginObject().kvRaw("manifest", toJson(kit)).kv("contentHash", kit.contentHash).key("files").beginArray();
+        for (const auto& file : kit.files)
+            w.beginObject().kv("path", file.path).kv("role", file.role == KitFile::Role::stub ? "stub" : "instrument").endObject();
+        return w.endArray().endObject().take();
+    }
+    const std::array row{&kit};
+    std::string detail = kitIndex(row) + kitPlanningDetail(kit) +
+                         std::format("runner: {}\ncontent: {}\nfiles:\n", kit.runner, kit.contentHash);
+    for (const auto& file : kit.files)
+        detail += std::format("  {:<10} {}\n", file.role == KitFile::Role::stub ? "stub" : "instrument", file.path);
+    return detail;
+}
+
+std::string kitPlanningIndex(const KitCatalogue& kits, std::string_view request)
+{
+    std::string text = "Kits in this workflow (choose the exact ID that fits; follow any explicitly requested platform):\n";
+    text += kitIndexPage(kits.query());
+    const auto suggested = kits.query({.suggestFor = request});
+    if (!suggested.empty()) {
+        text += "\nPossible fits for this request (inspect their constraints before choosing):\n";
+        for (const auto* kit : std::span{suggested}.first(std::min<std::size_t>(suggested.size(), 2))) {
+            const auto detail = kitPlanningDetail(*kit);
+            if (detail.size() <= 2500) text += detail;
+            else {
+                text += "- " + kit->id.str() + " (inspect the full detail)\n";
+                if (!kit->discoveryBrief.empty() && kit->discoveryBrief.size() <= 640)
+                    text += "  Specialist guidance: " + kit->discoveryBrief + "\n";
+            }
+        }
+    }
+    return text;
 }
 
 const KitCatalogue& builtinKits()
