@@ -1,4 +1,4 @@
-// Process as data (docs/PROCESS_DESIGN.md section 13): a process is an ordered list of stages that is read, written, validated and registered. Pinned here:
+// Process as data (docs/architecture/process-design.md section 1): a process is an ordered list of stages that is read, written, validated and registered. Pinned here:
 // the file format (every parameter of every stage written, unknown keys refused, types, ranges, tools, placeholders and predicates checked when the file is
 // LOADED), the registry (a built-in equals its file under registry/processes, a user's file is found by name, a file that lies about its name is refused),
 // `set` and `removeStage` (all or nothing), and a workflow spec that carries its process through the journal. That the ENGINE obeys a process is in

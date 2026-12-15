@@ -1,6 +1,6 @@
 #pragma once
 /// @file predicate.hpp
-/// The predicate language of a process (docs/PROCESS_DESIGN.md section 3): when a stage is entered and when it is done are expressions over a SNAPSHOT of
+/// The predicate language of a process (docs/architecture/process-design.md section 2): when a stage is entered and when it is done are expressions over a SNAPSHOT of
 /// journal facts. The language is closed and total: no loops, no functions of the user's, no arithmetic, no clock and no file system, so a process file cannot
 /// make the engine loop, cannot be steered by a worker writing a file, and evaluates the same on a replay. Everything is checked when the process is LOADED
 /// (an unknown name, a stage that is not earlier in the list, a comparison of a truth value with a number), so evaluating a parsed predicate never fails.

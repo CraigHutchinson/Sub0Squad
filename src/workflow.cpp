@@ -451,7 +451,7 @@ const Stage& itemsStageOf(const WorkflowRecord& wf)
     return st ? *st : standard;
 }
 
-/// One stage as derived this pass. Nothing here is stored: it is a function of the workflow record and its jobs (docs/PROCESS_DESIGN.md 2.2), so a dispute
+/// One stage as derived this pass. Nothing here is stored: it is a function of the workflow record and its jobs (docs/architecture/process-design.md section 1), so a dispute
 /// that voids an accepted item re-opens the stage it belongs to and closes the ones that waited for it, with no bookkeeping to repair.
 struct StageView
 {

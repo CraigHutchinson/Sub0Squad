@@ -1,6 +1,6 @@
 #pragma once
 /// @file mends.hpp
-/// The self-mending ledger (docs/INTERVENTIONS.md, BUILDING_BLOCKS.md (archived: docs/ARCHIVE.md); catalogue rows 59 to 63): a KNOWN, MECHANICAL error is repaired by the harness
+/// The self-mending ledger (docs/proving/interventions.md, BUILDING_BLOCKS.md (archived: docs/archive.md); catalogue rows 59 to 63): a KNOWN, MECHANICAL error is repaired by the harness
 /// itself. `registry/mends.json` is a table of mends; each is a SIGNATURE (patterns matched against the FIRST error of a gate's output, capturing the name it
 /// is about), what the signature requires before it applies, a named deterministic ACTION, and the fixture that proves it. The gate looks its failure up here
 /// and reports the match in its result; the engine then records the decision `mend` (which is journaled) and starts the action as the next attempt, without
@@ -94,7 +94,7 @@ struct KnownDiagnostic
 /// Apply the named edit to one function's text. nullopt when the edit is unknown or changes nothing.
 [[nodiscard]] std::optional<std::string> applyDiagnosticEdit(const std::string& edit, const std::string& functionText);
 /// The first error of `output` WITHOUT its place (`path:line:col:`): what stays the same when the same mistake is made again on another line. The measure
-/// of a section turn: a first error that CHANGED is progress, one that repeated is thrash (docs/METRICS.md section 4a).
+/// of a section turn: a first error that CHANGED is progress, one that repeated is thrash (docs/proving/metrics.md).
 [[nodiscard]] std::string errorKind(const std::string& output);
 
 // ---- The first cause of a fork that left a section unwritten (catalogue row 75) ----

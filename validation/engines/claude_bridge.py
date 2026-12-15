@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """An OpenAI-compatible engine on loopback, answered by headless Claude calls: for the squad smoke test.
 
-EVERY PROMPT IT SERVES LEAVES THE MACHINE (the task card, the plan, the project's code). The standing rule is local models only (docs/STATUS.md
-section 6), so it does not start without --send-off-machine, and it is run only when the owner asks for such a run.
+EVERY PROMPT IT SERVES LEAVES THE MACHINE (the task card, the plan, the project's code). The standing rule is local models only (docs/core/status.md
+section 5), so it does not start without --send-off-machine, and it is run only when the owner asks for such a run.
 
 Each request is one `claude -p` call with no tools, no settings, no slash commands, no saved session and an empty working directory: the model sees
 the squad's messages and nothing of this machine. The CLI uses the sign-in it already has; this program reads no credential.

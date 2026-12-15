@@ -1,6 +1,6 @@
 #pragma once
 /// @file stance.hpp
-/// How a worker is told what it is, and the one channel it has to object (docs/PROMPTS.md, docs/EXPERIMENTS.md E1).
+/// How a worker is told what it is, and the one channel it has to object (docs/tooling/prompts.md, docs/proving/experiments.md E1).
 ///
 /// The STANCE is the part of a worker's system block that says who the worker is and what standing it has. Three are defined, so they can be compared
 /// on the same seeds:
@@ -9,7 +9,7 @@
 /// * `specialist`: the worker owns a dedicated, specialised assignment; it is the expert for that piece and is trusted to decide how; the card and the
 ///   provided tests are claims by other specialists to be checked, not orders; it may contest them, ask, and propose to delegate what is not its own.
 ///
-/// A CONCERN is how a worker contests or asks without leaving the reply format (the worker probe, docs/EXPERIMENTS.md section 7, found that a worker's
+/// A CONCERN is how a worker contests or asks without leaving the reply format (the worker probe, docs/tooling/prompts.md, found that a worker's
 /// objection had nowhere to go and was discarded as prose):
 /// ```
 /// === CONCERN: wrong ===

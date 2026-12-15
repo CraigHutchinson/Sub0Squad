@@ -1,6 +1,6 @@
 #pragma once
 /// @file plan.hpp
-/// `plan-3` and `plan-4`: the data a planner produces. A plan is validated as data and never executed on trust (DESIGN.md section 6 (archived: docs/ARCHIVE.md)).
+/// `plan-3` and `plan-4`: the data a planner produces. A plan is validated as data and never executed on trust (DESIGN.md section 6 (archived: docs/archive.md)).
 /// `plan-4` (docs/architecture/loop-core.md section 5.3) is `plan-3` without `persona` (a node's work is derived from its files, node.hpp) and with a contract
 /// revision, constraints, an optional budget and narrowing per node, and acceptance and constraints at the root. Both are read; `Plan::schema` says which one a
 /// plan is and `toJson` writes that one, so a plan-3 keeps its bytes. plan-3 is retired in step 9 of the design.
@@ -17,7 +17,7 @@ namespace sub0squad {
 
 class KitCatalogue;
 
-/// The whole input of one small item (SQUAD_UX_AND_HARNESS.md section 3 (archived: docs/ARCHIVE.md)).
+/// The whole input of one small item (SQUAD_UX_AND_HARNESS.md section 3 (archived: docs/archive.md)).
 struct WorkCard
 {
     std::string context;                  ///< one or two sentences: why this item exists
@@ -26,7 +26,7 @@ struct WorkCard
     std::vector<std::string> include;     ///< files from accepted dependency outputs to inline (size capped)
     std::vector<std::string> notes;
     /// Worked examples of the contract, one per line (`2 + 3 * 4 = 14`): checkable facts the planner commits to, shown to the tester AND the developer
-    /// (docs/CLEAN_SLATE.md section 3). A real project's author can write them, which a reference implementation is not.
+    /// (docs/proving/experiments.md). A real project's author can write them, which a reference implementation is not.
     std::vector<std::string> examples;
     [[nodiscard]] int estimatedTokens() const;  ///< length/4 over every field
 };
@@ -75,7 +75,7 @@ struct WorkItem
 };
 
 /// A file the PLAN supplies to every workspace: the project's own interface (a header, the stubs of what developers will write). The kit keeps the
-/// build files and test helpers (CMakeLists.txt, tests/helpers/); the project's contract is the planner's to write (docs/CLEAN_SLATE.md).
+/// build files and test helpers (CMakeLists.txt, tests/helpers/); the project's contract is the planner's to write (docs/proving/experiments.md).
 struct PlanFile
 {
     std::string path, content;

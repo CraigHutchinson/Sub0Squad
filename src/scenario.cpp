@@ -287,7 +287,7 @@ int runScenarioCommand(const std::vector<std::string>& args)
     const double minLower = std::atof(jobArg(a, "min-lower", "0.6").c_str());
     const std::string executor = jobArg(a, "executor", "session");
     const std::string treatment = jobArg(a, "treatment", "baseline"), repairTurns = jobArg(a, "repair-turns", "2"), maxTokens = jobArg(a, "max-tokens", "3500");
-    const std::string stance = jobArg(a, "stance", "baseline");   // stance.hpp: an arm of docs/EXPERIMENTS.md E1
+    const std::string stance = jobArg(a, "stance", "baseline");   // stance.hpp: an arm of docs/proving/experiments.md E1
     if (stance != "baseline" && stance != "specialist") { std::fprintf(stderr, "scenario run: --stance must be baseline or specialist\n"); return 64; }
     const fs::path outDir = jobArg(a, "out", "out/scenarios");
     const long baseSeed = std::atol(jobArg(a, "seed", "1000").c_str());

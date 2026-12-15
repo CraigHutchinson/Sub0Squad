@@ -1,5 +1,5 @@
-# Component layering check (docs/COMPONENTS.md): a source or header may include only its own layer or a lower one; and only Sub0Platform
-# includes operating-system headers (docs/PLATFORM.md).
+# Component layering check (docs/architecture/components.md): a source or header may include only its own layer or a lower one; and only Sub0Platform
+# includes operating-system headers (docs/architecture/components.md).
 # Run as: cmake -DSRC_DIR=<repo> -P CheckLayers.cmake (without SRC_DIR it is an error: it used to check nothing and say ok). Known upward includes are listed in KNOWN_VIOLATIONS; the list may only shrink
 # (a listed violation that no longer exists is an error, so fixed ones are removed and cannot come back).
 if(NOT SRC_DIR OR NOT EXISTS "${SRC_DIR}/src")
@@ -70,7 +70,7 @@ endforeach()
 if(unmapped)
   list(APPEND bad "files not assigned to a layer: ${unmapped}")
 endif()
-# The platform rule (docs/PLATFORM.md section 2): only Sub0Platform, a library of its own below layer 0, includes operating-system headers or reads /proc.
+# The platform rule (docs/architecture/components.md): only Sub0Platform, a library of its own below layer 0, includes operating-system headers or reads /proc.
 # The list is empty; it stays as the mechanism, so a new direct use fails here until it moves behind a Sub0Platform module.
 set(KNOWN_SYSTEM_USERS "")
 set(systemHeader "^#include <((unistd|spawn|poll|signal|fcntl|dirent|termios|pty|netdb|pwd|grp|dlfcn|windows|winsock2|ws2tcpip)\\.h|csignal|(sys|arpa|netinet|linux)/[a-z_0-9]+\\.h)>")

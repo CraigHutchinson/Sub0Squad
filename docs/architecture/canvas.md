@@ -6,11 +6,11 @@ How Sub0Squad workers read, edit, and fork code over **[Sub0Canvas](https://gith
 
 | Sub0Canvas doc | Covers |
 |---|---|
-| `docs/CANVAS.md` | Transactions, outline, edits |
-| `docs/FOLDING.md` | Folding, claims, reply framing |
-| `docs/BACKBONE.md` | Event store, layers, claims, subscriptions |
-| `docs/LAYERED_DOCUMENT.md` | Issues layer design |
-| `docs/INTEGRATION.md` | Breaking changes reaching Squad from `main` |
+| Sub0Canvas `docs/CANVAS.md` | Transactions, outline, edits |
+| Sub0Canvas `docs/FOLDING.md` | Folding, claims, reply framing |
+| Sub0Canvas `docs/BACKBONE.md` | Event store, layers, claims, subscriptions |
+| Sub0Canvas `docs/LAYERED_DOCUMENT.md` | Issues layer design |
+| Sub0Canvas `docs/INTEGRATION.md` | Breaking changes reaching Squad from `main` |
 
 ## Three Executors (`--executor session|canvas|fork`)
 

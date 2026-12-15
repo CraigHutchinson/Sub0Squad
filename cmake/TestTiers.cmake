@@ -1,4 +1,4 @@
-# Test tiers and areas (docs/DEV_SETUP.md "Test tiers"; the family's CI strategy, CraigHutchinson/.github docs/ci-strategy.md).
+# Test tiers and areas (docs/dev/dev-setup.md "Test Tiers & CI"; the family's CI strategy, CraigHutchinson/.github docs/ci-strategy.md).
 #
 # Every ctest test carries exactly one TIER label and one AREA label:
 #   smoke  the quick set: a few fast tests from every area, run on every change (`ctest -L smoke`, or `ctest --preset quick`);

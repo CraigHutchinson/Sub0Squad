@@ -1,7 +1,7 @@
 name: CI full
 
 # Full tier (CraigHutchinson/.github docs/ci-strategy.md): `ctest --preset full`, every test (smoke and full labels, cmake/TestTiers.cmake),
-# on Linux GCC and Clang, and on Windows with MinGW-w64 UCRT, the native Windows toolchain this project supports (docs/DEV_SETUP.md).
+# on Linux GCC and Clang, and on Windows with MinGW-w64 UCRT, the native Windows toolchain this project supports (docs/dev/dev-setup.md).
 # The shared MSVC leg is off: the program is built with GCC-style flags and MinGW's libstdc++, not MSVC. No macOS leg: the POSIX backend
 # reads /proc. Triggers: release tags, manual dispatch, a pull request labelled ci:full, and a weekly run that is skipped when main has not
 # changed since the last successful full run. Honours CI_MODE (off | smoke | full) and ci:skip.
@@ -42,7 +42,7 @@ jobs:
       timeout-minutes: 90
     permissions: { contents: read, statuses: write, actions: read, pull-requests: read, checks: read }
 
-  # The Windows leg: MinGW-w64 UCRT from MSYS2, as docs/DEV_SETUP.md "A native Windows build" describes.
+  # The Windows leg: MinGW-w64 UCRT from MSYS2, as docs/dev/dev-setup.md "Building (Linux, Windows, WSL)" describes.
   windows-mingw:
     needs: gate
     if: needs.gate.outputs.run == 'true'

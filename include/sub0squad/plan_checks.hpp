@@ -1,6 +1,6 @@
 #pragma once
 /// @file plan_checks.hpp
-/// The mechanical checks of a plan a MODEL wrote (docs/CLEAN_SLATE.md section 4). `Plan::validate` says whether a plan is well formed; these say whether it is
+/// The mechanical checks of a plan a MODEL wrote (docs/proving/experiments.md). `Plan::validate` says whether a plan is well formed; these say whether it is
 /// one the squad can succeed with, from the failures the first campaign found: tests nobody checked, a contract with no examples, an item with no
 /// acceptance, a developer who is not held to any tests, a scaffold that does not carry the project's own stubs. Each problem is one plain sentence that the
 /// planner is shown on its repair turn, so it says what to change.

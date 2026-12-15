@@ -57,7 +57,7 @@ inline std::string withVerdict(std::string exitJson)
     return exitJson.insert(exitJson.rfind('}'), ",\"result\":{" + verdict + "}");
 }
 
-// Golden action logs (docs/PROCESS_DESIGN.md section 5): every pass of the engine in a scenario is traced as one JSON line (the actions it returned and the
+// Golden action logs (docs/architecture/process-design.md section 1): every pass of the engine in a scenario is traced as one JSON line (the actions it returned and the
 // state of every item), and the trace of each scenario is compared with tests/data/actions/<scenario>.ndjson. The engine must reproduce them byte
 // for byte. SUB0SQUAD_WRITE_GOLDENS=1 rewrites them (a deliberate act: review the diff).
 inline std::string gScenario = "unnamed";

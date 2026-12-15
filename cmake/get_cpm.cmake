@@ -1,7 +1,7 @@
 # cmake/get_cpm.cmake — download CPM.cmake on first configure if not cached.
 # Pin the version here; bump deliberately when updating.
 set(CPM_DOWNLOAD_VERSION 0.43.2)
-# Prefer the shared cache (CPM_SOURCE_CACHE, docs/DEV_SETUP.md) so the bootstrap is downloaded once per machine, not per build dir.
+# Prefer the shared cache (CPM_SOURCE_CACHE, docs/dev/dev-setup.md) so the bootstrap is downloaded once per machine, not per build dir.
 if(DEFINED ENV{CPM_SOURCE_CACHE} AND NOT "$ENV{CPM_SOURCE_CACHE}" STREQUAL "")
   set(CPM_DOWNLOAD_LOCATION "$ENV{CPM_SOURCE_CACHE}/cpm/CPM_${CPM_DOWNLOAD_VERSION}.cmake")
   file(MAKE_DIRECTORY "$ENV{CPM_SOURCE_CACHE}/cpm")

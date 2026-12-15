@@ -1,4 +1,4 @@
-// The predicate language of a process (docs/PROCESS_DESIGN.md section 3, predicate.hpp). Pinned here: every name of the vocabulary and what it reads; the
+// The predicate language of a process (docs/architecture/process-design.md section 2, predicate.hpp). Pinned here: every name of the vocabulary and what it reads; the
 // operators and their precedence; that `all` over no items is false; that everything wrong is refused when the text is PARSED, with the column (so evaluating
 // never fails); that a stage can read only the stages it was given (the earlier ones); and `firstFalse`, the atom that explains why a stage waits.
 #include "check.hpp"

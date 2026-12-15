@@ -26,7 +26,7 @@ constexpr std::size_t kLogCapBytes = 64u * 1024u * 1024u;  // per stream; M1 cap
 constexpr std::size_t kMaxEventLine = 64u * 1024u;
 constexpr std::uint64_t kChildExit = 1, kStop = 2;
 
-/// The supervisor of one job run (docs/PLATFORM.md section 6): starts the job in a group of its own with its stdout, stderr and event channel piped,
+/// The supervisor of one job run (docs/architecture/components.md): starts the job in a group of its own with its stdout, stderr and event channel piped,
 /// copies each stream to its file on a thread of its own, waits for the job's end, a stop request (a cancel) or the wall time, then tears the whole
 /// tree down and writes exit.json.
 class Shim

@@ -4,7 +4,7 @@ Status: in progress (core backbone Phases 1–5 landed 2026-12-13: unified `run_
 
 ## Goal
 
-Adopt [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (`docs/BACKBONE.md`) as Sub0Squad's single working surface, event store, and viewer shell—forward-only (no legacy compatibility layers).
+Adopt [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (`Sub0Canvas docs/BACKBONE.md`) as Sub0Squad's single working surface, event store, and viewer shell—forward-only (no legacy compatibility layers).
 
 ## Remaining Steps (in Order)
 

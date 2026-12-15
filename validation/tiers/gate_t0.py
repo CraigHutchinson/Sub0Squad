@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The tier 0 validation gate: every tier 0 case must pass on the proving engine, on THIS build, in every one of at least N runs, before tier 1 and
-above are run (docs/BLOCK_PROVING_GROUNDS.md, "Model tiers and the tier 0 gate").
+above are run (docs/proving/block-proving-grounds.md, "Model tiers and the tier 0 gate").
 
     python validation/tiers/gate_t0.py <repo> --engine qwen35 [--build VERSION | --exe PATH] [--min-runs 3] [--set smoke] [--json]
 

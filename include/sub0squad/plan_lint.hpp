@@ -1,7 +1,7 @@
 #pragma once
 /// @file plan_lint.hpp
 /// A cheap audit of a plan's shape before any work runs: how wide it is, how long its critical path is, and where it is serial.
-/// Rule based and advisory (the orchestration rule of WORK_GRAPH.md section 11 (archived: docs/ARCHIVE.md): front-load parallelism and small packages).
+/// Rule based and advisory (the orchestration rule of WORK_GRAPH.md section 11 (archived: docs/archive.md): front-load parallelism and small packages).
 
 #include "sub0squad/plan.hpp"
 
@@ -18,7 +18,7 @@ struct PlanLint
     int maxWidth = 0;                              ///< most items that can run at once
     double serialFraction = 0;                     ///< critical tokens over total tokens (1 = fully serial)
     double minutesSerial = 0, minutesCritical = 0; ///< at `tokensPerSecond` for one request: everything one after another, and the critical path alone
-    /// Slot fill (owner direction, docs/CLEAN_SLATE.md section 6): how well the plan keeps `slots` busy when the size of every item is UNKNOWN. A plan is
+    /// Slot fill (owner direction, docs/proving/experiments.md): how well the plan keeps `slots` busy when the size of every item is UNKNOWN. A plan is
     /// scheduled many times over (a fixed-seed Monte Carlo: each item's estimate times a log-normal factor of spread `sigma`, ready items start in plan
     /// order on the first free slot). Over-allocating ready work beats under-using slots, because items of different sizes finish at different times and
     /// a freed slot needs something to take.
