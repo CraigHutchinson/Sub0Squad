@@ -75,7 +75,7 @@ int main()
     for (const auto& [path, n] : allowed)
         if (!found.count(path)) { std::fprintf(stderr, "topic: %s no longer names the calculator: remove it from tests/data/topic-allowlist.txt (it allowed %zu)\n", path.c_str(), n); CHECK(false); }
     {   // the persona guard
-        const std::set<std::string> personaFiles = {"src/plan.cpp", "src/planner.cpp", "src/policy.cpp", "src/architect.cpp", "src/triage.cpp"};
+        const std::set<std::string> personaFiles = {"src/plan.cpp", "src/planner.cpp", "src/policy.cpp", "src/triage.cpp"};
         std::set<std::string> named;
         for (const auto& e : fs::recursive_directory_iterator(root / "src")) {
             if (!e.is_regular_file()) continue;
