@@ -7,6 +7,7 @@
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/reviewer.hpp"
 #include "sub0squad/runner.hpp"
@@ -241,6 +242,26 @@ int main()
             const auto review = reviewFromJson(slurp(passDir(d, 1) / "review-2.json"));
             CHECK(review && review->scope.size() == 2 && review->scope[0].sameMeaning && !review->scope[1].sameMeaning);
             CHECK(!fs::exists(passDir(d, 1) / "review.json"));
+        }
+        {   // The prompt agrees with the parser (docs/proving/prompt-review.md): a reply made of the prompt's own example lines is accepted as it stands, and so
+            // is the "nothing to report" answer, accept with no FINDING line.
+            const std::string system = renderPrompt("reviewer/system");
+            std::string fromPrompt;
+            for (const char* head : {"VERDICT: revise\n", "STATEMENT | a1 | met | test:", "STATEMENT | a2 | unmet |\n", "FINDING | gap | a2 |"}) {
+                const auto at = system.find(head);
+                CHECK(at != std::string::npos);
+                if (at != std::string::npos) fromPrompt += system.substr(at, system.find('\n', at) + 1 - at);
+            }
+            for (const std::string& reply : {fromPrompt, std::string{"VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\n"}}) {
+                fs::remove(passDir(d, 1) / "review.json");
+                fake::Engine engine({{reply}});
+                CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 0);
+                CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));   // accepted at once: nothing was sent back
+                const auto review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+                CHECK(review.has_value());
+                if (review && reply == fromPrompt) CHECK(review->verdict == "revise" && review->findings.size() == 1 && review->findings[0].trace == "a2" && review->findings[0].value == 3);
+                if (review && reply != fromPrompt) CHECK(review->verdict == "accept" && review->findings.empty());
+            }
         }
         removeTree(d);
     }

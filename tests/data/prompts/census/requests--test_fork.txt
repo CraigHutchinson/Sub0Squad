@@ -16,7 +16,7 @@ You can push back (this is two-way). If what you were given is wrong or lacking,
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your attempt and not answered during it: then do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your pass and not answered during it: then do all you can do correctly.
 
 === MESSAGE system ===
 You write ONE function of a file that several workers are writing at the same time. You are shown the file with line numbers (`N| text`; the numbers are not part of the file): every function is declared, and a function that is not written yet has a body that only raises `not implemented: <name>`. Reply with exactly one edit block (a CONCERN block, described below, may come before it) and nothing else (no explanations, no markdown fences):
@@ -30,5 +30,5 @@ You can push back (this is two-way). If what you were given is wrong or lacking,
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your attempt and not answered during it: then do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your pass and not answered during it: then do all you can do correctly.
 

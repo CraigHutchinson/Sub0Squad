@@ -2,7 +2,11 @@ Reply with EDITS, not the whole files. The earlier draft is shown with line numb
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
-(LINES 345 is one line; AFTER 120 inserts after line 120. Numbers are those of the draft shown, and several edits may be given: they are applied together.) Or a search block, which must match the current text exactly once:
+The header names the lines, in one of these forms:
+- `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
+- `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
+- `=== EDIT: <path> AFTER 120 ===` inserts after line 120
+Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
