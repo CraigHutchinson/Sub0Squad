@@ -42,7 +42,7 @@ SCOPE | a2 | different
 
 ## PRE-FLIGHT CHECKLIST
 Before you reply, check:
-- [ ] Exactly one VERDICT line, and nothing else in the reply.
+- [ ] Only VERDICT, STATEMENT and FINDING lines (and SCOPE lines if asked), in that order, and nothing else; exactly one VERDICT line.
 - [ ] A STATEMENT line for every statement, with the ids as shown.
 - [ ] SCOPE lines only if asked for, and then one for every statement.
 - [ ] Every FINDING line has its eight parts, a valid question, value, cost and proposal, and a trace; at most 20 FINDING lines.
