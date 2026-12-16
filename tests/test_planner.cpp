@@ -90,6 +90,41 @@ int main()
         CHECK(!rq.empty());
         if (!rq.empty()) golden("architect-decompose.txt", rq[0].all());
     }
+    {   // Run 8: the architect works on a hosted engine (`offmachine=1`, the planner's completion profile): a revise and a decompose job each run to completion, and a
+        // command-line worker given to `llm-architect` is refused by name before any call, not with a URL error from the transport.
+        const std::string hostedFlag = ",offmachine=1";
+        const fs::path revised = makeTempDir("architect-hosted-revise");
+        CHECK(snapshotKits(builtinKits(), revised).has_value());
+        put(revised / "plan.json", slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "games-pushback" / "plan.json"));
+        fake::Engine parent({{"{\"decision\":\"declined\",\"answer\":\"Test only getScore(): the ball is not part of the interface.\"}"}});
+        CHECK(EngineProfile::parse(parent.profile() + hostedFlag)->leavesMachine());
+        CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", revised.string(), "--item", "dev-games", "--attempt", "1", "--request", "getBall() is missing from the interface",
+                                  "--engine", parent.profile() + hostedFlag, "--timeout", "30"}), 0);
+        CHECK_EQ(parent.requestCount(), static_cast<std::size_t>(1));
+        CHECK(slurp(revised / "nodes" / "dev-games" / "pass-1" / "contract.json").find("\"decision\":\"declined\"") != std::string::npos);
+
+        Plan base; base.task = "x"; base.kit = "web/app@1";
+        const auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 1; return g; };
+        WorkItem tt; tt.id = "tt"; tt.files = {"tests/e.test.mjs"}; tt.gate = gate("tests/e.test.mjs");
+        WorkItem eng; eng.id = "eng"; eng.files = {"src/e.js", "src/f.js"}; eng.deps = {"tt"}; eng.complexity = 3; eng.gate = gate("tests/e.test.mjs");
+        base.items = {tt, eng};
+        Plan fragment; fragment.task = "x"; fragment.kit = "web/app@1";
+        WorkItem ft; ft.id = "t-f"; ft.files = {"tests/f.test.mjs"}; ft.gate = gate("tests/f.test.mjs");
+        WorkItem fe; fe.id = "d-e"; fe.files = {"src/e.js"}; fe.deps = {"t-f"}; fe.gate = gate("tests/f.test.mjs");
+        WorkItem ff; ff.id = "d-f"; ff.files = {"src/f.js"}; ff.deps = {"t-f"}; ff.gate = gate("tests/f.test.mjs");
+        fragment.items = {ft, fe, ff};
+        const fs::path divided = makeTempDir("architect-hosted-decompose");
+        CHECK(snapshotKits(builtinKits(), divided).has_value());
+        put(divided / "plan.json", base.toJson());
+        fake::Engine divider({{fragment.toJson()}});
+        CHECK_EQ(runLlmArchitect({"--mode", "decompose", "--workflow-dir", divided.string(), "--item", "eng", "--attempt", "1", "--engine", divider.profile() + hostedFlag, "--timeout", "30"}), 0);
+        CHECK(slurp(divided / "nodes" / "eng" / "pass-1" / "fragment.json").find("\"d-f\"") != std::string::npos);
+
+        fake::Engine untouched({{"never asked"}});
+        CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", revised.string(), "--item", "dev-games", "--attempt", "2", "--request", "x",
+                                  "--engine", "cli=/opt/adapter,kind=cli-adapter,model=m" + hostedFlag, "--timeout", "30"}), 64);
+        CHECK_EQ(untouched.requestCount(), static_cast<std::size_t>(0));
+    }
     {   // A good plan passes every check, including the compile check of its own stub.
         auto plan = Plan::fromJson(good);
         CHECK(plan.has_value());

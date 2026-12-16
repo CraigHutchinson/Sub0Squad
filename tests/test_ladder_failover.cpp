@@ -10,8 +10,11 @@
 #include "sub0squad/moves.hpp"
 #include "sub0squad/policy.hpp"
 #include "sub0squad/workflow.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 
+#include <algorithm>
 #include <filesystem>
+#include <iterator>
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -164,6 +167,37 @@ int main()
         CHECK(!retiredRoute.has_value() && retiredRoute.error().find("'tester' is retired") != std::string::npos && retiredRoute.error().find("'test-author'") != std::string::npos);
         const auto routed = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":["eng-a=http://127.0.0.1:8092/v1,model=m1","eng-b=http://127.0.0.1:8093/v1,model=m2"],"route":{"test-author":"eng-b"}})");
         CHECK(routed.has_value() && routed->engineFor("test-author") && routed->engineFor("test-author")->name == "eng-b" && routed->engineFor("author")->name == "eng-a");
+        // Run 8: hosted command-line workers first, the planner's completion engine second. The architect and the arbitrator complete chat messages, so they take the
+        // planner's engine unrouted and never the worker's program path; a route given by name still wins; with no completion engine at all they keep the first engine.
+        const std::string hostedCli = R"("cli=/opt/adapter,kind=cli-adapter,model=q,offmachine=1")", planEngine = R"("plan=http://127.0.0.1:8095/v1,model=q,offmachine=1")";
+        const auto hosted = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":[)" + hostedCli + "," + planEngine + R"(],"route":{"planner":"plan"}})");
+        CHECK(hosted.has_value());
+        if (hosted) {
+            CHECK(hosted->engineFor("author") && hosted->engineFor("author")->isCli());
+            for (const char* role : {"architect", "arbitrator", "planner"}) CHECK(hosted->engineFor(role) && hosted->engineFor(role)->name == "plan" && !hosted->engineFor(role)->isCli());
+            WorkflowRecord wf;
+            wf.spec = *hosted;
+            wf.spec.sandboxDir = "/sb";
+            WorkflowSettings st;
+            st.exe = "/bin/sub0squad";
+            WorkItem item;
+            item.id = "dev-calc";
+            for (const char* mode : {"revise", "decompose", "answer", "rearchitect"}) {
+                const JobSpec job = architectJob(wf, st, item, 1, mode, WallParams{});
+                CHECK_EQ(job.tool, std::string{"llm-architect"});
+                const auto at = std::ranges::find(job.argv, std::string{"--engine"});
+                CHECK(at != job.argv.end() && std::next(at) != job.argv.end() && std::next(at)->starts_with("plan=http://127.0.0.1:8095/v1"));
+                CHECK(job.leaseResource == "http://127.0.0.1:8095/v1");
+            }
+            const JobSpec arbitrate = arbitrateJob(wf, st, "dev-calc", 1, "ceiling", WallParams{});
+            CHECK_EQ(arbitrate.tool, std::string{"llm-architect"});
+            const auto engineAt = std::ranges::find(arbitrate.argv, std::string{"--engine"});
+            CHECK(engineAt != arbitrate.argv.end() && std::next(engineAt) != arbitrate.argv.end() && std::next(engineAt)->starts_with("plan=http://127.0.0.1:8095/v1"));
+        }
+        const auto named = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":[)" + hostedCli + "," + planEngine + R"(,"other=http://127.0.0.1:8096/v1,model=o"],"route":{"architect":"other","planner":"plan"}})");
+        CHECK(named.has_value() && named->engineFor("architect")->name == "other" && named->engineFor("arbitrator")->name == "plan");
+        const auto onlyCli = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":[)" + hostedCli + "]}");
+        CHECK(onlyCli.has_value() && onlyCli->engineFor("architect") && onlyCli->engineFor("architect")->isCli());
     }
 
     // 7. Full advance() loop: eng-a quota_exhausted -> horizontal failover to eng-b -> eng-b rate_limited -> pause blocker.
