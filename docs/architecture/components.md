@@ -1,5 +1,7 @@
 # Components: Units, Layers, and Libraries
 
+The words used here (node, pass, job, product, and so on) are defined once in [concepts.md](concepts.md).
+
 A **unit** is one source/header pair with one responsibility. A **layer** is a static library that may depend only on lower layers. Single source of truth for unit membership: `cmake/Layers.cmake`.
 
 ## Layer Stack

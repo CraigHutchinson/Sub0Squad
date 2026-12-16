@@ -1,5 +1,7 @@
 # Loop core: build design
 
+Terms (node, pass, product, ladder for engines only) are defined in [concepts.md](concepts.md); since C2 passes are `pass-N` directories, which reverses B2 below.
+
 Status: increment A of [iterative-workflow.md](iterative-workflow.md) (section 14), after the finished [kit core](kit-core.md). **Built: steps 1 to 9; the loop core is the only engine** (step 9 deleted the old one; sections 3, 8 and 14 describe what it replaced). Design by an
 Opus-class agent, to be built step by step from this document by implementing agents working from its text alone. The eight decisions
 of the workflow design's section 15 are **taken with their recommended answers, provisional** (owner, 2026-12-15: "Continue, plan steps

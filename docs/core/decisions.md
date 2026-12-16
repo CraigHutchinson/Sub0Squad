@@ -34,6 +34,19 @@ Active technical decisions that constrain the codebase. Historical prototypes an
     guard against a baseline) replaces fail-on-stub; (6) a fresh context of the same engine counts as review but is marked, and
     `unreviewed` is a deficiency; (7) one `ideas` register per project, built in increment B (increment A records ideas in decisions);
     (8) built after the kit core and before U4 to U7, replacing the backlog items its section 12 lists.
+18. **Concept model, owner decisions (2026-12-16):** the [concept review](../architecture/concept-review.md) adopted; the model, terms and
+    backlog live in [concepts.md](../architecture/concepts.md). (1) The five corrections: the tree shows scopes, not stores (ledger, journal,
+    engine health and inbox are installation files with per-workflow views); a run is under a job, a campaign beside the project, a session
+    outside the tree; node types sit over the derived work kind and never restate it; `stance` is split (the experiment setting
+    `baseline|specialist|closed` is the `standing`; the who-word and role sentence are the `discipline`); an executor is role, discipline and
+    engine; the project becomes a real entity with an id. (2) Names: node replaces item (paths `nodes/`, engine facts; the plan-file field
+    stays until plan-5), pass replaces attempt (paths `pass-N`; reverses [loop-core](../architecture/loop-core.md) B2), the built output is
+    `product/` and "project" means only the long-lived owner-level thing (CLI `project submit|status|wait|watch` becomes `workflow ...` when
+    the project entity lands), ladder is for engines only, the slot model's slot becomes hole in documents. Renames are done in the files a
+    commit touches; the rest is a backlog list. (3) **No legacy:** old on-disk state is refused with a message naming the replacement, by a
+    format marker file in the state and workflow directories; no conversion script; incompatible old runs are removed. (4) Kits do not own
+    processes: a kit nominates a default and the processes it offers, may introduce a namespaced `process-2` file by extension using only the
+    closed tool list, and a process never names a node type; the owner's `--process` wins. (5) Review nodes nest one deep, built in increment B.
 
 ## Working-Title Rename Checklist
 
