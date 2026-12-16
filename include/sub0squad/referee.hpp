@@ -16,8 +16,12 @@ struct DisputedValue
 {
     std::string name, file;   ///< the test's name, and its file in the project
     int line = 0;
-    std::string expected, actual;
+    std::string expected, actual, message;
 };
+
+/// The two values are the same number to one part in a thousand million and written differently, and the assertion compared numbers (its message quotes no
+/// text): a test that asks for more digits than arithmetic gives is wrong whatever the code, and needs nobody to say so.
+[[nodiscard]] bool onlyRounding(const DisputedValue& value);
 
 /// The failures of a gate's `verdict.json` that a blind check can settle: those with both values and in one of `testFiles`, of a run of five tests or more
 /// with at most two failing. Empty otherwise: a part that is mostly wrong is not a disputed value.

@@ -16,7 +16,7 @@
 
 namespace sub0squad {
 
-/// The moves, in the order of today's ladder (`allMoves()`).
+/// The moves, in the order of today's ladder (`allMoves()`: the default ladder, which leaves out the opt-in ones at the end).
 enum class Move
 {
     pauseHarness,       ///< a harness defect: pause
@@ -35,12 +35,13 @@ enum class Move
     divide,             ///< first rung of a spent ladder where it does not
     reviseTests,        ///< send the tests back to their producer
     rearchitect,        ///< a dedicated job rewrites the card
-    escalate            ///< the frontier stub, once
+    escalate,           ///< the frontier stub, once
+    repairNearPass      ///< opt-in: a near pass is repaired while passes remain, listed before the rungs that would divide or rewrite it
 };
 
 /// The move called `name` (`pause-harness`, `failover-provider`, `budget-spent`, `think-if-stuck`, `resume-section`, `tests-disputed`, `tests-repeat`,
 /// `interface-gap`, `sections-if-oversize`, `divide-if-oversize`, `retry`, `near-pass-retry`, `sections`, `divide`, `revise-tests`, `rearchitect`,
-/// `escalate`), or nothing.
+/// `escalate`, `repair-near-pass`), or nothing.
 [[nodiscard]] std::optional<Move> parseMove(std::string_view name);
 [[nodiscard]] std::string_view toString(Move m);
 /// Every move in today's order.

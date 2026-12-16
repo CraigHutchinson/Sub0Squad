@@ -77,6 +77,7 @@ std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const st
                             else if (k == "line") v.line = static_cast<int>(g.value().get_int64().value());
                             else if (k == "expected") v.expected = json::toString(g.value());
                             else if (k == "actual") v.actual = json::toString(g.value());
+                            else if (k == "message") v.message = json::toString(g.value());
                         }
                         found.push_back(std::move(v));
                     }
@@ -90,6 +91,14 @@ std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const st
         return v.name.empty() || v.expected.empty() || v.actual.empty() || std::ranges::find(testFiles, v.file) == testFiles.end();
     });
     return found;
+}
+
+bool onlyRounding(const DisputedValue& value)
+{
+    if (value.message.find('\'') != std::string::npos || value.message.find('"') != std::string::npos || trimmedValue(value.expected) == trimmedValue(value.actual)) return false;
+    char *pEnd = nullptr, *qEnd = nullptr;
+    const double p = std::strtod(value.expected.c_str(), &pEnd), q = std::strtod(value.actual.c_str(), &qEnd);
+    return !value.expected.empty() && !value.actual.empty() && *pEnd == '\0' && *qEnd == '\0' && std::fabs(p - q) <= 1e-9 * std::max(1.0, std::fabs(p));
 }
 
 bool mostlyPassing(std::string_view verdictJson)

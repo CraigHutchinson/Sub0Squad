@@ -3,16 +3,16 @@
     "cpp/app@1": "11ba145dd2b9b9eecfaf694e9a1be77b667671fa",
     "kit/designer@1": "3d74f4c1b85681bbdc0eac397b0361ddea2cf00f",
     "py/app@1": "e51da25f4caa480c5fd1983a8a69085dd348a04f",
-    "web/app@1": "a8d22d3a20ec46f56716a332112b0a386aba7986",
-    "web/library@1": "adaa37f640fd53c6edab509ed7cd9d3278ec88f1"
+    "web/app@1": "0c4a56c7ffd61bfe88117aa30d04a920a9f8aa37",
+    "web/library@1": "92d50179aa0e18aaab68b3f53fc75971fb4cf5c3"
   },
-  "kits_hash": "848e80c0f76325cddf86e069110e6f562f571e561a643d437da0e961142935cd",
-  "pinned_at": "d78fd73272c576b054c32ef0764af5e59688150e",
+  "kits_hash": "61466682a309f9f30e9378a5f8ac91c9da6a695e3e7da4c11c5fe891b86940db",
+  "pinned_at": "e0b12f5a603a9c5f335b539a8ed82bb5a02b66b9",
   "process_hashes": {
     "iterative": "11c245e21aa6a453b3158f310cd552282c6d8576e3e059fe94d62f9c084b84a5",
     "planned": "a859eb97a1314a330838b87fcf91c94644173498cdefae73917411495a5eff5d",
     "standard": "3a087f68826cd4848f0b147d32f46b4914a11453998421f7d41f7a5cbec9f275"
   },
-  "prompt_census_sha256": "0ea9b807face4da63eae59f72237e8934420fe81b383c5efc723e2d3b8fa513c",
+  "prompt_census_sha256": "f584c4d7c94b7b0bcf9a50bef8adb20de9f37c158ce5c6978ceac2e5a084564c",
   "schema": "element-identity-1"
 }

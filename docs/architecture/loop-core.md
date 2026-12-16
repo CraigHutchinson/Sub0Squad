@@ -769,6 +769,7 @@ the processes differ in root steps, executors and moves, and every other setting
 | `revise-tests` | tests not yet sent back and some test has failed: `reviseTests` | `allow.reviseTests` |
 | `rearchitect` | `rearchitect` | `allow.rearchitect` |
 | `escalate` | the frontier stub, once, when it has a reference | `allow.escalate` |
+| `repair-near-pass` | listed by a process that wants it, before the rungs it replaces: at most 15 % failing and passes left: `retry` | — |
 | (end) | `fail`, with today's reason | — |
 
 Each guard is a function `bool guard<Move>(const DecisionContext&, Decision&)` holding today's condition and reason text verbatim (corrected from the sketch `std::optional<Decision> guard(ctx)`: three of today's reasons are NOTES added to a decision whose rung did not fire, so a guard must be able to write to the decision it does not take: "the failed attempt already ran as forked sections ..." from `sections`, "no test of this item has failed yet ..." from `revise-tests`, and "local attempts exhausted (N)", which `chooseMove` writes before the first move of the spent half of the ladder, or before `fail` when none is left);

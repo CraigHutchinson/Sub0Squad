@@ -118,7 +118,7 @@ bool guardNearPassRetry(const DecisionContext& c, Decision& d)
 
 bool guardSections(const DecisionContext& c, Decision& d)
 {
-    if (!c.codeNode() || !c.divideBySections || c.sectionsTried || c.mostlyPasses) return false;
+    if (!c.codeNode() || !c.divideBySections || c.sectionsTried) return false;
     if (c.forked) {
         d.reasons.push_back("the failed attempt already ran as forked sections: the `sections` rung would repeat it, so it is skipped");
         return false;
@@ -128,8 +128,7 @@ bool guardSections(const DecisionContext& c, Decision& d)
 
 bool guardDivide(const DecisionContext& c, Decision& d)
 {
-    // Parts cut from code that nearly works pass their own tests and do not fit back together.
-    if (!(c.codeNode() && !c.divideBySections && !c.decomposeTried && !c.mostlyPasses && c.splittable && c.depth < c.maxDepth)) return false;
+    if (!(c.codeNode() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
     return take(d, Action::decompose, "local", "first rung: let the model decide how to divide the item into smaller work packages");
 }
 
@@ -145,9 +144,16 @@ bool guardReviseTests(const DecisionContext& c, Decision& d)
 
 bool guardRearchitect(const DecisionContext& c, Decision& d)
 {
-    // Rewriting the card of code that nearly passes moves its target: one test of 32 failing became four after such a rewrite.
-    if (c.rearchitectTried || c.mostlyPasses) return false;
+    if (c.rearchitectTried) return false;
     return take(d, Action::rearchitect, "local", "a dedicated job rewrites the work card, shorter and focused on the failures");
+}
+
+// Parts cut from code that nearly works pass their own tests and do not fit back together, and a rewritten card moves its target (one test of 32 failing
+// became four). A process that lists this before those rungs repairs such code while passes remain instead.
+bool guardRepairNearPass(const DecisionContext& c, Decision& d)
+{
+    if (!(c.mostlyPasses && c.totalAttempts < c.maxTotalAttempts)) return false;
+    return take(d, Action::retry, "local", "near pass with passes left: repaired whole, not divided, rewritten or given up");
 }
 
 bool guardEscalate(const DecisionContext& c, Decision& d)
@@ -170,7 +176,7 @@ struct Row
     Rung rung;
 };
 
-constexpr std::array<Row, 17> kRows{{
+constexpr std::array<Row, 18> kRows{{
     {Move::pauseHarness, "pause-harness", guardPauseHarness, false, Rung::always},
     {Move::failoverProvider, "failover-provider", guardFailoverProvider, false, Rung::always},
     {Move::budgetSpent, "budget-spent", guardBudgetSpent, false, Rung::always},
@@ -188,6 +194,7 @@ constexpr std::array<Row, 17> kRows{{
     {Move::reviseTests, "revise-tests", guardReviseTests, true, Rung::reviseTests},
     {Move::rearchitect, "rearchitect", guardRearchitect, true, Rung::rearchitect},
     {Move::escalate, "escalate", guardEscalate, true, Rung::escalate},
+    {Move::repairNearPass, "repair-near-pass", guardRepairNearPass, true, Rung::nearPass},
 }};
 
 static_assert([] {
@@ -211,7 +218,7 @@ const std::vector<Move>& allMoves()
 {
     static const std::vector<Move> all = [] {
         std::vector<Move> v;
-        for (const Row& r : kRows) v.push_back(r.move);
+        for (const Row& r : kRows) if (r.move != Move::repairNearPass) v.push_back(r.move);   // the opt-in move is in no default ladder
         return v;
     }();
     return all;

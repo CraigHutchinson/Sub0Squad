@@ -295,6 +295,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         return wrongImports(text, built);
     };
     std::vector<DisputedValue> disputed;
+    std::vector<std::pair<std::string, std::string>> roundedOnly;
     std::string system, user;
     if (mode == "referee") {
         std::vector<std::string> testFiles;
@@ -302,11 +303,20 @@ int runLlmArchitect(const std::vector<std::string>& args)
         for (const auto& dep : it.deps)
             if (const WorkItem* tests = plan->find(dep); tests && workOf(*tests) == Work::tests) { testFiles = tests->files; testsFrom = WorkflowLayout{dir}.acceptedDir(dep); break; }
         std::string cases;
+        std::vector<std::pair<std::string, std::string>> rounded;
         for (auto& v : disputedValues(slurp(WorkflowLayout{dir}.passDir(itemId, attempt) / "verdict.json"), testFiles)) {
+            if (onlyRounding(v)) { rounded.emplace_back(v.file, v.name); continue; }
             const std::string blind = blindCase(slurp(testsFrom / v.file), v);
             if (blind.empty()) continue;
             cases += "\nCase " + std::to_string(disputed.size() + 1) + ":\n" + blind;
             disputed.push_back(std::move(v));
+        }
+        roundedOnly = rounded;
+        if (disputed.empty() && !rounded.empty()) {   // nothing to ask
+            const fs::path pass = WorkflowLayout{dir}.passDir(itemId, attempt);
+            if (!writeFile(pass / "referee.json", setAsideJson(rounded))) return 1;
+            std::printf("rounding=%zu\n", rounded.size());
+            return 0;
         }
         if (disputed.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' disputes no value\n", attempt, itemId.c_str()); return 1; }
         system = renderPrompt("architect/referee-system");
@@ -389,7 +399,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
             if (values.size() != disputed.size()) error = "\"values\" must hold one string for each of the " + std::to_string(disputed.size()) + " cases";
             else {
                 // Set aside only where the blind answer is the code's: an answer that is the test's, or neither, leaves the test as it is.
-                std::vector<std::pair<std::string, std::string>> aside;
+                std::vector<std::pair<std::string, std::string>> aside = roundedOnly;
                 std::string said;
                 for (std::size_t n = 0; n < disputed.size(); ++n) {
                     const DisputedValue& v = disputed[n];
