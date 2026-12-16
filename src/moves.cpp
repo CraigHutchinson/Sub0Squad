@@ -145,7 +145,8 @@ bool guardReviseTests(const DecisionContext& c, Decision& d)
 
 bool guardRearchitect(const DecisionContext& c, Decision& d)
 {
-    if (c.rearchitectTried) return false;
+    // Rewriting the card of code that nearly passes moves its target: one test of 32 failing became four after such a rewrite.
+    if (c.rearchitectTried || c.mostlyPasses) return false;
     return take(d, Action::rearchitect, "local", "a dedicated job rewrites the work card, shorter and focused on the failures");
 }
 

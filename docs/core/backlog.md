@@ -66,6 +66,9 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
   No missing wait or stub this time. A parser passing 19 of 20 failed on a test expecting `-(3 + 2)` to be -1. Two runs in a row ended on a wrong expected value
   that `reviseTests` did not remove, since the tester sees its own value again. The first part of the triage step to build: ask for the value blind (the contract
   and the input, neither the test's answer nor the code's), and set the test aside when that agrees with the code. Built (`src/referee.cpp`): asked once per node after a second failing attempt, for at most two failures.
+- **Hosted calculator runs 7 and 8 (2026-12-16).** 7 reached the bridge's 60-call cap (20 items accepted) after near-passing modules were divided into parts
+  that did not fit: a node failing at most 15 % is no longer divided, and the blind check is asked again for other tests. 8 (29 calls, $0.019) lost a scanner at
+  1 failing test of 32 after `rearchitect` rewrote its contract into one that contradicts itself: such a node's card is no longer rewritten either.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.
