@@ -408,7 +408,7 @@ std::string WorkflowAction::toJson() const
         case Kind::sendDown: w.kv("item", item).kv("attempt", attempt); break;
         case Kind::reviseContract: w.kv("item", item).kv("attempt", attempt); break;
         case Kind::addWaits: w.kv("item", item).kv("waits", note); break;
-        case Kind::setAside: w.kv("item", item).kv("from", fromItem).kv("attempt", attempt); break;
+        case Kind::setAside: w.kv("item", item).kv("from", fromItem).kv("attempt", attempt).kv("which", note); break;
         case Kind::raiseRequest:
             w.kv("requestKind", request.kind).kv("from", request.from).kv("title", request.title).kv("detail", request.detail).kv("attempt", request.attempt).kvBool("blocking", request.blocking).key("scope").beginArray();
             for (const auto& s : request.scope) w.str(s);

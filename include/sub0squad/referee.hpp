@@ -27,6 +27,9 @@ struct DisputedValue
 /// with at most two failing. Empty otherwise: a part that is mostly wrong is not a disputed value.
 [[nodiscard]] std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const std::vector<std::string>& testFiles);
 
+/// Every failing test a gate's `verdict.json` names, as (file, name).
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> failingTestsIn(std::string_view verdictJson);
+
 /// A gate's `verdict.json` of 10 tests or more with at most 15 % of them failing: code that is repaired, not divided.
 [[nodiscard]] bool mostlyPassing(std::string_view verdictJson);
 

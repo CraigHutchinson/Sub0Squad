@@ -156,6 +156,9 @@ bool guardRepairNearPass(const DecisionContext& c, Decision& d)
     return take(d, Action::retry, "local", "near pass with passes left: repaired whole, not divided, rewritten or given up");
 }
 
+// Not a rung: listing it lets the scheduler accept a near pass whose passes are spent, its failing tests set aside and declared (workflow_jobs.cpp).
+bool guardAcceptNearPass(const DecisionContext&, Decision&) { return false; }
+
 bool guardEscalate(const DecisionContext& c, Decision& d)
 {
     if (!(c.frontier == OffMachinePolicy::stub && c.frontierAttempts < c.maxFrontierAttempts && c.frontierHasReference)) return false;
@@ -176,7 +179,7 @@ struct Row
     Rung rung;
 };
 
-constexpr std::array<Row, 18> kRows{{
+constexpr std::array<Row, 19> kRows{{
     {Move::pauseHarness, "pause-harness", guardPauseHarness, false, Rung::always},
     {Move::failoverProvider, "failover-provider", guardFailoverProvider, false, Rung::always},
     {Move::budgetSpent, "budget-spent", guardBudgetSpent, false, Rung::always},
@@ -195,6 +198,7 @@ constexpr std::array<Row, 18> kRows{{
     {Move::rearchitect, "rearchitect", guardRearchitect, true, Rung::rearchitect},
     {Move::escalate, "escalate", guardEscalate, true, Rung::escalate},
     {Move::repairNearPass, "repair-near-pass", guardRepairNearPass, true, Rung::nearPass},
+    {Move::acceptNearPass, "accept-near-pass", guardAcceptNearPass, true, Rung::nearPass},
 }};
 
 static_assert([] {
@@ -218,7 +222,7 @@ const std::vector<Move>& allMoves()
 {
     static const std::vector<Move> all = [] {
         std::vector<Move> v;
-        for (const Row& r : kRows) if (r.move != Move::repairNearPass) v.push_back(r.move);   // the opt-in move is in no default ladder
+        for (const Row& r : kRows) if (r.move != Move::repairNearPass && r.move != Move::acceptNearPass) v.push_back(r.move);   // the opt-in move is in no default ladder
         return v;
     }();
     return all;

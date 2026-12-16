@@ -93,6 +93,29 @@ std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const st
     return found;
 }
 
+std::vector<std::pair<std::string, std::string>> failingTestsIn(std::string_view verdictJson)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    try {
+        json::withObject(verdictJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "findings") continue;
+                for (auto element : f.value().get_array()) {
+                    simdjson::ondemand::object finding = element.get_object().value();
+                    std::pair<std::string, std::string> test;
+                    for (auto g : finding) {
+                        const std::string_view k = json::keyOf(g);
+                        if (k == "file") test.first = json::toString(g.value());
+                        else if (k == "test") test.second = json::toString(g.value());
+                    }
+                    if (!test.first.empty() && !test.second.empty()) out.push_back(std::move(test));
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    return out;
+}
+
 bool onlyRounding(const DisputedValue& value)
 {
     if (value.message.find('\'') != std::string::npos || value.message.find('"') != std::string::npos || trimmedValue(value.expected) == trimmedValue(value.actual)) return false;

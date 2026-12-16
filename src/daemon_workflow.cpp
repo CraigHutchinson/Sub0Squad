@@ -126,12 +126,15 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!wf) break;
             const WorkflowLayout layout{std::filesystem::path{wf->spec.sandboxDir}};
             const std::filesystem::path pass = layout.passDir(a.fromItem, a.attempt);
-            for (const auto& [file, name] : setAsideIn(sub0platform::readFileText(pass / "referee.json"))) {
+            // "failing": every test the pass's verdict names, when a near pass is taken with gaps; else the ones the blind check settled.
+            const auto aside = a.note == "failing" ? failingTestsIn(sub0platform::readFileText(pass / "verdict.json")) : setAsideIn(sub0platform::readFileText(pass / "referee.json"));
+            if (a.note == "failing") (void)sub0platform::writeFile(pass / "gaps.json", setAsideJson(aside));
+            for (const auto& [file, name] : aside) {
                 const std::filesystem::path test = layout.acceptedDir(a.item) / file;
                 (void)sub0platform::writeFile(test, skipTest(sub0platform::readFileText(test), name));
-                logf("workflow %s: test '%s' of '%s' set aside: a blind check gave the value the code of '%s' gives", wfId.c_str(), name.c_str(), a.item.c_str(), a.fromItem.c_str());
+                logf("workflow %s: test '%s' of '%s' set aside for '%s' (%s)", wfId.c_str(), name.c_str(), a.item.c_str(), a.fromItem.c_str(), a.note == "failing" ? "a known gap: nothing left to try" : "a blind check or rounding showed it wrong");
             }
-            (void)sub0platform::writeFile(pass / "referee-applied", "");
+            if (a.note != "failing") (void)sub0platform::writeFile(pass / "referee-applied", "");
             break;
         }
         case WorkflowAction::Kind::writeDispute: {

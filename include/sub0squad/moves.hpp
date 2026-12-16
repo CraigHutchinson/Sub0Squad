@@ -36,12 +36,13 @@ enum class Move
     reviseTests,        ///< send the tests back to their producer
     rearchitect,        ///< a dedicated job rewrites the card
     escalate,           ///< the frontier stub, once
-    repairNearPass      ///< opt-in: a near pass is repaired while passes remain, listed before the rungs that would divide or rewrite it
+    repairNearPass,     ///< opt-in: a near pass is repaired while passes remain, listed before the rungs that would divide or rewrite it
+    acceptNearPass      ///< opt-in: a near pass with nothing left to try is accepted, its failing tests set aside and declared
 };
 
 /// The move called `name` (`pause-harness`, `failover-provider`, `budget-spent`, `think-if-stuck`, `resume-section`, `tests-disputed`, `tests-repeat`,
 /// `interface-gap`, `sections-if-oversize`, `divide-if-oversize`, `retry`, `near-pass-retry`, `sections`, `divide`, `revise-tests`, `rearchitect`,
-/// `escalate`, `repair-near-pass`), or nothing.
+/// `escalate`, `repair-near-pass`, `accept-near-pass`), or nothing.
 [[nodiscard]] std::optional<Move> parseMove(std::string_view name);
 [[nodiscard]] std::string_view toString(Move m);
 /// Every move in today's order.

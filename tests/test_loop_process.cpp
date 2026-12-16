@@ -440,7 +440,7 @@ static void moves()
     }
     CHECK(parseMove("nothing") == std::nullopt && parseMove("") == std::nullopt && parseMove("Retry") == std::nullopt);
     CHECK(toString(Move::pauseHarness) == "pause-harness" && toString(Move::nearPassRetry) == "near-pass-retry" && toString(Move::escalate) == "escalate");
-    CHECK(moveNames().starts_with("pause-harness, failover-provider, budget-spent, think-if-stuck,") && moveNames().ends_with("rearchitect, escalate, repair-near-pass"));
+    CHECK(moveNames().starts_with("pause-harness, failover-provider, budget-spent, think-if-stuck,") && moveNames().ends_with("escalate, repair-near-pass, accept-near-pass"));
     // The rungs: a list without a rung's moves lacks that rung and no other; the four moves no rung owns are never lacking.
     const auto minus = [](std::initializer_list<std::string_view> names) {
         std::vector<Move> kept;

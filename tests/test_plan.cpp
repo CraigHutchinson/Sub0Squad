@@ -235,6 +235,7 @@ int main()
         }
         CHECK(onlyRounding({"n", "f", 1, "0.3", "0.30000000000000004", "Expected values to be strictly equal: + 0.30000000000000004 - 0.3"}));
         CHECK(!onlyRounding({"n", "f", 1, "0.3", "0.30000000000000004", "'0.30000000000000004' !== '0.3'"}) && !onlyRounding({"n", "f", 1, "8", "10", "10 !== 8"}));
+        CHECK(failingTestsIn(verdict) == (std::vector<std::pair<std::string, std::string>>{{"tests/p.test.mjs", "brackets: -(3 + 2) = -1"}}));
         CHECK(mostlyPassing(verdict) && !mostlyPassing(R"({"tests":20,"failed":4})") && !mostlyPassing(R"({"tests":8,"failed":1})"));
         CHECK(sameValue("\"-5\"", "-5") && sameValue("-5.0", "-5") && !sameValue("-1", "-5"));
         CHECK(skipTest(source, "brackets: -(3 + 2) = -1").contains("test.skip('brackets"));
