@@ -41,6 +41,6 @@ and line 41 must return the label ready. The whole reply is:
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 ## PRE-FLIGHT CHECKLIST
-- Either ONLY read lines, or edits (a whole FILE block only when most of a file changes) — not a mixture.
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block may come first where your instructions allow one).
 - Every header names a path from the draft shown, and LINES numbers are the draft's numbers, without the `N|` margin.
 - Each SEARCH block matches the current text exactly once.
