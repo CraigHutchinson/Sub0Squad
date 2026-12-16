@@ -75,6 +75,8 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Hosted calculator run 13 passed (2026-12-16, commit 6050e0f):** 6 calls, 11,528 tokens in, 10,920 out, $0.0043, no test set aside. Checked by hand in a
   browser: the request's features work. Three defects no test caught: `0.1+0.2` shows 0.30000000000000004, the `=` key does not evaluate (Enter does), and a
   digit after "Error" is appended to it.
+- **Hosted browser OS run (2026-12-16, commit 3eae77e):** failed. 27 items accepted, 2 failed, 7 pending; 123 calls, $0.125. Three tests set aside as known
+  gaps. `dev-os-core` stayed one file of 290 to 690 lines and never passed: its last pass did not compile. `dev-gta.dev-gta.dev-state` kept failing 3 of 6.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.
