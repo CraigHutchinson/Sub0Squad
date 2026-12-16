@@ -43,7 +43,7 @@ PRE-FLIGHT CHECKLIST
 Before replying, check:
 - [ ] The reply is only child sections: no prose before, between or after them, and no `##` heading that is not a child id.
 - [ ] At most 8 children, each id exactly one level below the parent, each written once.
-- [ ] Every section has design lines, one `Provides:`, one `Check:`, one `Size:` plain number and one `Split:` line, in that order.
+- [ ] Every section has design lines, one `Provides:`, a `Needs:` line only when it calls another module, at least one `Observable:`, one `Check:`, one `Size:` plain number and one `Split:` line, in that order. Field lines start the line, exact case, no bullets or bold.
 - [ ] Every `Needs:` line names only full ids written here or shown to you, and the needs form no loop.
 - [ ] No child repeats its parent's Provides and Observable, and no exported name is provided by two children.
 - [ ] Every module with more than one separately testable responsibility says `Split: divide`.
