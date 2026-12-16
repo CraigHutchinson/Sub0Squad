@@ -1060,6 +1060,11 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTestDep = true; break; } }
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
             Decision dec = chooseMove(ctx, rules.moves);
+            // Code that nearly passes keeps being repaired while passes remain: it has no division or rewrite to go to, so the ladder ends early for it.
+            if (dec.action == Action::fail && !v.restorable && ctx.mostlyPasses && n < rules.leafPasses) {
+                dec.action = Action::retry;
+                dec.reasons.push_back("near pass with passes left (" + std::to_string(n) + " of " + std::to_string(rules.leafPasses) + " used): repair again instead of giving up");
+            }
             const bool restore = dec.action == Action::fail && v.restorable;  // fall back to the accepted version from before the dispute
             const auto order = strategyOrder(wf, engineRoleOf(workOf(*v.item)), rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);

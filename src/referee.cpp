@@ -85,10 +85,11 @@ std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const st
         });
     } catch (const simdjson::simdjson_error&) { return {}; }
     if (failed < 1 || static_cast<std::size_t>(failed) > kMostDisputed || tests < kFewestTests || found.size() != static_cast<std::size_t>(failed)) return {};
-    const bool settleable = std::ranges::all_of(found, [&](const DisputedValue& v) {
-        return !v.name.empty() && !v.expected.empty() && !v.actual.empty() && std::ranges::find(testFiles, v.file) != testFiles.end();
+    // One failure with no value to compare (an exception where an answer was due) does not keep the other from being asked about.
+    std::erase_if(found, [&](const DisputedValue& v) {
+        return v.name.empty() || v.expected.empty() || v.actual.empty() || std::ranges::find(testFiles, v.file) == testFiles.end();
     });
-    return settleable ? found : std::vector<DisputedValue>{};
+    return found;
 }
 
 bool mostlyPassing(std::string_view verdictJson)

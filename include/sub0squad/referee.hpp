@@ -19,8 +19,8 @@ struct DisputedValue
     std::string expected, actual;
 };
 
-/// The failures of a gate's `verdict.json` that a blind check can settle: at most two, in a run of five tests or more, each with both values and in one of
-/// `testFiles`. Empty when any failure is otherwise: a part that is mostly wrong is not a disputed value.
+/// The failures of a gate's `verdict.json` that a blind check can settle: those with both values and in one of `testFiles`, of a run of five tests or more
+/// with at most two failing. Empty otherwise: a part that is mostly wrong is not a disputed value.
 [[nodiscard]] std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const std::vector<std::string>& testFiles);
 
 /// A gate's `verdict.json` of 10 tests or more with at most 15 % of them failing: code that is repaired, not divided.
