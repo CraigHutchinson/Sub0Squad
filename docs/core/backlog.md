@@ -54,6 +54,15 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Gap, not a retirement:** known-diagnostic hints and edits (`registry/diagnostics.json`) reach only the `fork` executor; `session` and `canvas` never see them.
 - **Leftover wording:** `kit.cpp` "legacy kits" comment (a facet-less user kit, not legacy). The audit's H8 resume proof is at advance level (`test_ladder_failover`: the class comes from the journaled author result with no `failure.json`); a daemon-kill proof in `test_loop_cases` was not added.
 
+**Reimagine the fixtures for the new engine (owner, 2026-12-16).** The fixtures under `registry/fixtures/` (calculator-cpp, calculator-py, calculator-web,
+hello-cpp, os-mini-web and the rest) are early pre-planning work: they bake a fixed plan, stub names and wording into the registry, and they do not apply
+to normal project runs. Rethink them for the loop core and the concept model: what a fixture is for (a proving scenario with an oracle, not a project
+template), where it lives (a proving area, not the kit's registry path), how its plan is made (written as plan-5 with node types, or produced by the
+planner and only checked), and which ones still earn their place. First fix, before the Qwen smoke tests: `cpp/app@1` and `py/app@1` briefs name calculator
+files the kits do not ship (`include/calc/calc.hpp`, `calc::evaluate`, `calc/engine.py`), so any other C++ or Python project is told they exist; the
+briefs describe only what the kit ships, the calculator specifics move to the fixtures' own briefs, the kit description baselines move by that wording
+only, and a test refuses a kit brief that names a file the kit does not ship.
+
 **Final task, after the work above (owner, 2026-12-15): a consistency and structure pass over the docs.** One Opus review, then a Sonnet agent
 applies it, with the full tier green after:
 - check and update this backlog (tick what landed, drop what is stale, merge duplicates, keep the order honest);
