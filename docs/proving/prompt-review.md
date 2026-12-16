@@ -142,7 +142,20 @@ PRE-FLIGHT CHECKLIST); heading style follows the reply syntax the parser reads �
 `##` only where the reply cannot contain `##` (designer child ids are `##`, so caps);
 fragments and partials carry no headings, the including prompt supplies them;
 example commands/output are complete lines, unwrapped where a parser or test extracts
-them verbatim; placeholders that render blocks sit on their own line.
+them verbatim; placeholders that render blocks sit on their own line. No document
+starts with its own filename or path: the renderer passes text verbatim, so the model
+would be sent it, and no parser or census entry expects it.
+
+Before restructuring or elaborating a prompt, first list the questions the document
+should answer for the agent using it — task and success, inputs supplied and how more
+context is gathered (or that none can be), exact output form, limits and checks,
+missing/ambiguous handling, worked examples, failure/retry behaviour — derived from
+the task and the runtime that consumes the reply, not from what the current text
+covers. Then check the new document against that list (answered / partial /
+unanswered, with evidence); gaps needing elaboration, judgement or testing are
+flagged as pre-merge follow-ups on the PR, not silently filled or dropped. Runtime
+context supplied in the user turn counts, but is named as such: a document that only
+works because of unexplained runtime context is partial, not answered.
 
 Before editing any prompt text, inventory: template values and partials (renderer
 refuses supplied-but-unread values), test-asserted substrings and extracted example
