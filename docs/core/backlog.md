@@ -25,6 +25,16 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
   request waits in an inbox page (port 8790) until a person submits the reply, which is parsed and gated like a model's. Next, as used: fold the inbox into the
   portal (it is docked in the portal as a frame; next, a view of its own), link a request to its work node, a reply form per expected shape (plan, files, edits), a way to hand one request to a model, and
   requests from hosted or CLI engines beside it.
+- **Reply handling, from the first hand-answered run (owner, 2026-12-16; 46 exchanges, another model's replies pasted by hand).**
+  - **A missing end marker could be implicit.** A reply whose last `=== EDIT` lacks `=== END EDIT ===`, or whose block ends where the next header starts, is
+    refused whole (turns 21 and 33). Take the next header or the end of the reply as the end, and record that it was implied.
+  - **The read limit's wording is too hard.** "You have used your reads: your next reply MUST be an edit ... not another read" leaves a model that never got what
+    it needed from its first read to guess. Allow a different read, refuse only a repeated one, or give more context in the first answer.
+  - **The run stuck on one repeated proposal** (turns 27, 40 and 43 are byte for byte the same reply; so are 38 and 42). Detect a repeat and change something:
+    say so to the worker, give other context, or stop the node.
+  - **HTML tags were missing from replies** from about turn 22, though the requests held them (a fixture became a list of empty strings, and edits replaced
+    lines with nothing). The inbox sends the box's text unchanged, so the loss is likely where the reply was copied from (a chat page rendering HTML);
+    unconfirmed. Ask for replies inside a code block and accept the fence, and warn on submit when an HTML file's edit holds no tag.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.
