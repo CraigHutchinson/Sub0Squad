@@ -267,8 +267,8 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     if (*wait) {
         const Ran done = runCommand(exe, {"project", "wait", wf, "--timeout", "900"});
         std::printf("%s", done.out.c_str());
-        w.set("project", done.code == 0 ? "ok" : "fix", done.code == 0 ? wf + " finished: " + (sandbox / "project").string() + " and report.md beside it" : wf + " did not succeed: `sub0squad project status " + wf + "`");
-    } else w.set("project", "ok", wf + " runs on: `sub0squad project status " + wf + "`; results in " + (sandbox / "project").string());
+        w.set("project", done.code == 0 ? "ok" : "fix", done.code == 0 ? wf + " finished: " + (WorkflowLayout{sandbox}.productDir()).string() + " and report.md beside it" : wf + " did not succeed: `sub0squad project status " + wf + "`");
+    } else w.set("project", "ok", wf + " runs on: `sub0squad project status " + wf + "`; results in " + (WorkflowLayout{sandbox}.productDir()).string());
 
     // ---- stop, if wanted ----
     const auto stop = w.confirm("Stop the daemon and the portal now (`sub0squad down`)?", false);

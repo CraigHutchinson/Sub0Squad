@@ -13,6 +13,7 @@
 //               attempt carries on from this canvas.
 // Throughput by default: sections run side by side up to the idle slots (planParallel); one at a time needs a stated reason; memory pressure sheds forks.
 #include "sub0squad/verdict.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/fork.hpp"
 
 #include "agent_impl.hpp"
@@ -441,7 +442,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     if (!plan || !plan->find(o.itemId)) { res.exitCode = 2; res.failure = "skeleton"; res.error = "cannot load the plan or the item"; return res; }
     WorkItem item = *plan->find(o.itemId);
     const ItemChecks checks{o.dir, *plan, o.itemId};
-    const fs::path itemDir = o.dir / "items" / o.itemId, attemptDir = itemDir / ("attempt-" + std::to_string(o.attempt)), out = attemptDir / "out";
+    const fs::path itemDir = WorkflowLayout{o.dir}.nodeDir(o.itemId), attemptDir = itemDir / WorkflowLayout::passDirName(o.attempt), out = attemptDir / "out";
     std::error_code ec;
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);
@@ -553,7 +554,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     // ---- 1. the document: the earlier attempt's canvas when it stopped short, else a declared skeleton completed by the harness ----
     if (!o.mendSection.empty() && o.attempt > 1) {
         // The mend `add-section`: the previous attempt's files as they stand, whatever it failed on; nothing accepted is written again.
-        const fs::path before = itemDir / ("attempt-" + std::to_string(o.attempt - 1));
+        const fs::path before = itemDir / WorkflowLayout::passDirName(o.attempt - 1);
         const Earlier e = readEarlier(before / "fork.json");
         for (const auto& f : item.files) if (const std::string text = slurp(before / "out" / f); !text.empty()) canvas.addFile(f, text);
         const std::string path = canvas.has(o.mendFile) ? o.mendFile : canvas.paths().empty() ? std::string{} : canvas.paths().front();
@@ -605,18 +606,18 @@ ForkResult runCanvasFork(const ForkOptions& o)
         int from = 0, bestScore = -1;
         Earlier e;
         for (int n = 1; n < o.attempt; ++n) {
-            Earlier x = readEarlier(itemDir / ("attempt-" + std::to_string(n)) / "fork.json");
+            Earlier x = readEarlier(itemDir / WorkflowLayout::passDirName(n) / "fork.json");
             if (x.sections.empty() || x.testsTotal <= 0 || x.testsFailed < 0 || x.testsFailed * 2 > x.testsTotal) continue;
             const int score = (x.testsTotal - x.testsFailed) * 10000 / x.testsTotal;
             if (score >= bestScore) { bestScore = score; from = n; e = std::move(x); }
         }
         const bool byTests = from != 0;
         if (!from) {
-            e = readEarlier(itemDir / ("attempt-" + std::to_string(o.attempt - 1)) / "fork.json");
+            e = readEarlier(itemDir / WorkflowLayout::passDirName(o.attempt - 1) / "fork.json");
             if (!e.sections.empty() && (e.failure == "budget" || e.failure == "sections-missing" || e.failure == "compile")) from = o.attempt - 1;
         }
         if (from) {
-            const fs::path before = itemDir / ("attempt-" + std::to_string(from));
+            const fs::path before = itemDir / WorkflowLayout::passDirName(from);
             Canvas candidate;
             for (const auto& f : item.files) if (const std::string text = slurp(before / "out" / f); !text.empty()) candidate.addFile(f, text);
             if (!candidate.paths().empty() && precheckCanvas(candidate, checks, o.attempt, attemptDir, true).empty()) {
@@ -1206,7 +1207,7 @@ int runLlmFork(const std::vector<std::string>& args)
     o.engine = *profile;
     // The manager's `think` strategy for this item (strategy.json, written by the daemon): reasoning on and room for it. Without this a fork after the
     // strategy was the same fork again (catalogue row 73).
-    if (slurp(o.dir / "items" / o.itemId / "strategy.json").find("\"think\":true") != std::string::npos) {
+    if (slurp(WorkflowLayout{o.dir}.nodeDir(o.itemId) / "strategy.json").find("\"think\":true") != std::string::npos) {
         o.engine.thinking = true;
         o.maxTokens = std::max(o.maxTokens, kThinkingMaxTokens);
         o.timeoutSec = std::max(o.timeoutSec, 3600);
@@ -1238,7 +1239,7 @@ int runLlmFork(const std::vector<std::string>& args)
     const double tokensOut = static_cast<double>(r.completionTokens);
     events::metric("tokens.in", static_cast<double>(r.promptTokens));
     events::metric("tokens.out", tokensOut);
-    events::metric("tokens.work", r.exitCode == 2 ? 0.0 : deliverableTokens(o.engine, o.dir / "items" / o.itemId / ("attempt-" + std::to_string(o.attempt)) / "out", tokensOut));
+    events::metric("tokens.work", r.exitCode == 2 ? 0.0 : deliverableTokens(o.engine, WorkflowLayout{o.dir}.passDir(o.itemId, o.attempt) / "out", tokensOut));
     // As a workflow's agent job the attempt succeeds when it wrote its files: the gate job is the judge, as for every executor (a near pass is the
     // gate's exit 3 there; alone, the fork's own exit code is 3).
     if (arg(args, "agent-exit", "0") == "1") return r.exitCode == 2 ? 2 : 0;

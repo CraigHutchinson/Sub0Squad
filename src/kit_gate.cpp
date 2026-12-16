@@ -1,4 +1,5 @@
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "file_util.hpp"
 #include "job_args.hpp"
@@ -38,7 +39,7 @@ constexpr double kPrecheckShare = 0.2;
 
 [[nodiscard]] fs::path attemptDirOf(const fs::path& dir, const std::string& item, int attempt)
 {
-    return dir / "items" / item / std::format("attempt-{}", attempt);
+    return WorkflowLayout{dir}.passDir(item, attempt);
 }
 
 [[nodiscard]] std::vector<std::string> sortedFilesUnder(const fs::path& dir)
@@ -215,7 +216,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
         w.beginObject().kv("item", req.itemId).kv("attempt", req.attempt);
         if (l) w.kv("kit", l->kit.id.str()).kv("kitHash", l->kit.contentHash);
         w.kv("role", seen.role == Role::tests ? "tests" : seen.role == Role::compose ? "compose" : "code");
-        if (!key.empty()) w.kv("observation", std::format("attempt-{}/observation.json", req.attempt)).kvBool("reused", out.reused);
+        if (!key.empty()) w.kv("observation", std::format("{}/observation.json", WorkflowLayout::passDirName(req.attempt))).kvBool("reused", out.reused);
         if (seen.run && !seen.run->rawId.empty()) w.kv("rawId", seen.run->rawId);
         w.key("durationMs").beginObject().kv("prepare", took.prepare).kv("precheck", took.precheck).kv("run", took.run).endObject().endObject();
         std::string text = toJson(v);
@@ -267,7 +268,7 @@ void sweep(const fs::path& itemDir)
 {
     std::error_code ec;
     for (fs::directory_iterator it(itemDir, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_directory(ec) || !it->path().filename().string().starts_with("attempt-")) continue;
+        if (!it->is_directory(ec) || !WorkflowLayout::isPassDirName(it->path().filename().string())) continue;
         (void)sub0platform::removeTree(it->path() / "ws" / ".s0q");
         (void)sub0platform::removeTree(it->path() / "ws-pre");
         (void)sub0platform::removeTree(it->path() / "ws-base");
@@ -368,7 +369,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     }
     if (req.attempt > 1 && !seen.ownTests.empty()) seen.lastPassing = lastPassingBefore(req.workflowDir, req.itemId, req.attempt);
     ScopedRunStore store(req.workflowDir, req.itemId, req.attempt, false);
-    sweep(req.workflowDir / "items" / req.itemId);
+    sweep(WorkflowLayout{req.workflowDir}.nodeDir(req.itemId));
 
     events::progress(0, 4, "allowlist");
     if (!coordinator) {
@@ -415,7 +416,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         baseScratch.emplace(baseWs);
     }
     key = observationKey(*l, rules, ws.root, baselineTests.empty() ? nullptr : &baseWs.root);
-    const fs::path kept = req.workflowDir / "items" / req.itemId / "observations" / (key + ".json");
+    const fs::path kept = WorkflowLayout{req.workflowDir}.nodeDir(req.itemId) / "observations" / (key + ".json");
     took.prepare = sinceMs(began);
 
     RunRequest run;
@@ -425,7 +426,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     run.network = networkAllowed();
     run.stubRun = seen.role == Role::tests;
     // Named `ws`, like an attempt's workspace: what walks a workflow's files passes over it.
-    run.keep = req.workflowDir / "items" / req.itemId / "ws";
+    run.keep = WorkflowLayout{req.workflowDir}.nodeDir(req.itemId) / "ws";
     run.deadline = total;
     run.onPhase = [](std::string_view) { events::progress(2, 4, "test"); };
 
@@ -502,7 +503,7 @@ std::expected<void, std::string> buildBaseline(const KitManifest& kit, const Pla
                                                const std::filesystem::path& out, const std::vector<std::string>& ownTests, const Workspace& ws)
 {
     if (auto built = buildWorkspace(kit, plan, itemId, workflowDir, ws); !built) return built;
-    copyTree(workflowDir / "items" / itemId / "accepted", ws.root);   // what the node itself last had accepted
+    copyTree(WorkflowLayout{workflowDir}.acceptedDir(itemId), ws.root);   // what the node itself last had accepted
     for (const auto& t : ownTests)
         if (!writeFile(ws.root / t, slurp(out / t))) return std::unexpected("cannot write '" + (ws.root / t).generic_string() + "'");
     return {};
@@ -617,7 +618,7 @@ std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Pl
                                                 const Workspace& ws)
 {
     if (auto written = writeFiles(startingFiles(kit, plan), ws.root); !written) return written;
-    for (const auto& dep : plan.dependencyClosure(itemId)) copyTree(workflowDir / "items" / dep / "accepted", ws.root);
+    for (const auto& dep : plan.dependencyClosure(itemId)) copyTree(WorkflowLayout{workflowDir}.acceptedDir(dep), ws.root);
     return {};
 }
 
@@ -637,7 +638,7 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
     }
     md += "\n## Run it\n\n" + delivery.runIt + "\n";
     if (kit.sourceGlob.contains("js")) {   // Quality (advisory): duplicated blocks, helpers declared twice, long functions. Never a gate.
-        const std::string q = qaText(qaScan(workflowDir / "project" / "src"));
+        const std::string q = qaText(qaScan(WorkflowLayout{workflowDir}.productDir() / "src"));
         writeFile(workflowDir / "qa.txt", q);
         md += "\n## Quality findings (advisory)\n\n" + (q.empty() ? std::string{"none\n"} : "```\n" + q + "```\n");
     }
@@ -666,13 +667,13 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     auto loaded = load(workflowDir, {});
     if (!loaded) return fail(loaded.error());
     const Loaded& l = **loaded;
-    const fs::path project = workflowDir / "project";
+    const fs::path project = WorkflowLayout{workflowDir}.productDir();
     std::error_code ec;
     fs::remove_all(project, ec);
     events::progress(0, 3, "merge");
     if (auto written = writeFiles(startingFiles(l.kit, l.plan), project); !written) return fail(written.error());
     for (const auto& it : l.plan.items) {
-        const fs::path accepted = workflowDir / "items" / it.id / "accepted";
+        const fs::path accepted = WorkflowLayout{workflowDir}.acceptedDir(it.id);
         if (!fs::exists(accepted, ec)) return fail("item '" + it.id + "' has no accepted output");
         copyTree(accepted, project);
     }

@@ -1,4 +1,5 @@
 #include "sub0squad/loop_engine.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
 
@@ -76,7 +77,7 @@ std::string readText(const fs::path& file)
 /// The directory of one pass of a node (sandbox.hpp's `passDirectory`, which this layer may not include): `items/<node>/attempt-N/`.
 fs::path passDir(const WorkflowRecord& wf, std::string_view node, int pass)
 {
-    return fs::path{wf.spec.sandboxDir} / "items" / std::string{node} / ("attempt-" + std::to_string(pass));
+    return WorkflowLayout{fs::path{wf.spec.sandboxDir}}.passDir(node, pass);
 }
 
 bool hasAction(const WorkflowRecord& wf, const std::string& node, int pass, std::string_view action)

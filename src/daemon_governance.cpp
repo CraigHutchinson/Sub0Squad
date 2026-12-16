@@ -3,6 +3,7 @@
 
 #include "daemon_impl.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/node.hpp"
@@ -20,11 +21,11 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
         const WorkItem* it = wf.plan->find(id);
         if (!it || workOf(*it) == Work::compose) continue;
         std::error_code ec;
-        std::filesystem::create_directories(sandbox / "items" / id, ec);
-        const std::filesystem::path disputePath = sandbox / "items" / id / "dispute.txt";
+        std::filesystem::create_directories(WorkflowLayout{sandbox}.nodeDir(id), ec);
+        const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(id) / "dispute.txt";
         archiveExistingFile(disputePath, "dispute-prev-");
         (void)sub0platform::writeFile(disputePath, source + " about your work:\n" + text + "\nTake it into account and keep what already works.\n");
-        if (voidAccepted && std::filesystem::exists(sandbox / "items" / id / "accepted.json")) {
+        if (voidAccepted && std::filesystem::exists(WorkflowLayout{sandbox}.nodeDir(id) / "accepted.json")) {
             int attempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wf.id && j.spec.item == id) attempt = std::max<int>(attempt, static_cast<int>(j.spec.attempt));
             json::Writer w;
@@ -48,7 +49,7 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
     const std::filesystem::path sandbox{wf->spec.sandboxDir};
     OverseerInput in;
     for (int k = std::max(1, req->attempt - 3); k <= req->attempt; ++k) {
-        std::ifstream f(sandbox / "items" / item / ("attempt-" + std::to_string(k)) / "gate.txt");
+        std::ifstream f(WorkflowLayout{sandbox}.passDir(item, k) / "gate.txt");
         std::stringstream ss;
         ss << f.rdbuf();
         if (!ss.str().empty()) in.gates.push_back(ss.str());
@@ -72,8 +73,8 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
         b.gates = in.gates; b.agentNote = in.agentNote; b.lastConversation = recallLastConversation(sandbox, item); b.triage = v.triage; b.analysis = v.analysis; b.options = req->options;
         for (const auto& dd : wf->decisions) if (dd.item == item) b.history.push_back("attempt " + std::to_string(dd.attempt) + ": " + dd.action + (dd.tier.empty() ? "" : " (" + dd.tier + ")"));
         std::error_code ec;
-        std::filesystem::create_directories(sandbox / "items" / item, ec);
-        (void)sub0platform::writeFile(sandbox / "items" / item / ("briefing-" + rid + ".md"), buildBriefing(b));
+        std::filesystem::create_directories(WorkflowLayout{sandbox}.nodeDir(item), ec);
+        (void)sub0platform::writeFile(WorkflowLayout{sandbox}.nodeDir(item) / ("briefing-" + rid + ".md"), buildBriefing(b));
     }
     record("workflowRequestAnalysed", wfbody::requestAnalysed(wfId, rid, v.triage, v.analysis));
     logf("workflow %s: overseer on %s: %s (%s)", wfId.c_str(), rid.c_str(), v.triage.c_str(), v.analysis.c_str());

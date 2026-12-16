@@ -1,4 +1,5 @@
 #include "sub0squad/workflow_status.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
@@ -241,16 +242,16 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             std::string why;
             int whyAttempt = 0;
             if (it.status != "accepted")
-                for (int n = it.attempts; n >= 1 && why.empty(); --n) { why = attemptFailureJson(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id / ("attempt-" + std::to_string(n))); whyAttempt = n; }
+                for (int n = it.attempts; n >= 1 && why.empty(); --n) { why = attemptFailureJson(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(it.id, n)); whyAttempt = n; }
             if (!why.empty()) w.endArray().kv("lastFailureAttempt", whyAttempt).kvRaw("lastFailure", why).key("healed").beginArray();
             else w.endArray().key("healed").beginArray();
             if (it.status == "accepted") for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "mend") w.str(d.tier);
             w.endArray();
             if (it.attempts >= 1)
-                if (const std::string fork = forkSummaryJson(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id / ("attempt-" + std::to_string(it.attempts))); !fork.empty()) w.key("fork").raw(fork);
-            if (it.attempts >= 1) w.kv("concerns", concernsOf(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id / ("attempt-" + std::to_string(it.attempts))));
+                if (const std::string fork = forkSummaryJson(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(it.id, it.attempts)); !fork.empty()) w.key("fork").raw(fork);
+            if (it.attempts >= 1) w.kv("concerns", concernsOf(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(it.id, it.attempts)));
             if (it.status == "accepted")
-                if (const std::string by = checkedByJson(std::filesystem::path{wf.spec.sandboxDir} / "items" / it.id); !by.empty()) w.key("checkedBy").raw(by);
+                if (const std::string by = checkedByJson(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.nodeDir(it.id)); !by.empty()) w.key("checkedBy").raw(by);
             w.key("deps").beginArray();
             if (pi) for (const auto& d : pi->deps) w.str(d);
             w.endArray().endObject();

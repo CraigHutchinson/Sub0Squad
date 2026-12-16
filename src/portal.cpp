@@ -1,5 +1,6 @@
 // The portal's HTTP server: Sub0Canvas shell, embedded viewer assets, generated site origin, /healthz, and POST /rpc (`canvas-event-provider-1`).
 #include "portal_impl.hpp"
+#include "sub0squad/paths.hpp"
 #include "portal_provider.hpp"
 
 #include "sub0platform/file.hpp"
@@ -183,7 +184,7 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                 if (rel.empty() || rel.back() == '/') rel += "index.html";
                 const std::string root = sandboxOf(cached, wf);
                 fs::path full;
-                if (root.empty() || !insideSandbox(fs::path(root) / "project", rel, full) || !fs::is_regular_file(full)) {
+                if (root.empty() || !insideSandbox(WorkflowLayout{fs::path(root)}.productDir(), rel, full) || !fs::is_regular_file(full)) {
                     respond(c, 404, "text/plain", "not found\n");
                 } else {
                     const std::string csp = "Content-Security-Policy: default-src http://127.0.0.1:" + std::to_string(port + 1) +

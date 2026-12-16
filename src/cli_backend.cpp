@@ -1,4 +1,5 @@
 #include "sub0squad/cli_backend.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
@@ -666,7 +667,7 @@ int runCliAgent(const std::vector<std::string>& args)
     }
 
     const fs::path attemptDir = (!workflowDir.empty() && !item.empty())
-                                    ? (fs::path{workflowDir} / "items" / item / ("attempt-" + std::to_string(attempt)))
+                                    ? (WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt))
                                     : fs::path{};
     if (artifacts.empty() && !attemptDir.empty()) artifacts = attemptDir.string();
     if (workspace.empty() && !attemptDir.empty()) {

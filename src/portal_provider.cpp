@@ -6,6 +6,7 @@
 #include "sub0canvas/presence.hpp"
 #include "sub0canvas/query.hpp"
 #include "sub0squad/portal.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/triage.hpp"
 
@@ -92,7 +93,7 @@ void collectProjectFiles(const fs::path& sandbox, std::vector<std::pair<std::str
 {
     filesOut.clear();
     seqOut.clear();
-    const fs::path projRoot = sandbox / "project";
+    const fs::path projRoot = WorkflowLayout{sandbox}.productDir();
     std::error_code ec;
     if (!fs::is_directory(projRoot, ec)) return;
 

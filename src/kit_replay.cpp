@@ -1,4 +1,5 @@
 #include "sub0squad/kit_replay.hpp"
+#include "sub0squad/paths.hpp"
 #include "file_util.hpp"
 
 #include "report_json.hpp"
@@ -8,7 +9,6 @@
 #include "sub0squad/node.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <chrono>
 #include <format>
 #include <map>
@@ -142,20 +142,20 @@ struct Command
     return {};
 }
 
-/// The workflow directories at and under `top`: those with a plan.json and items/.
+/// The workflow directories at and under `top`: those with a plan.json and a nodes directory.
 [[nodiscard]] std::vector<fs::path> workflowsUnder(const fs::path& top)
 {
     std::vector<fs::path> found;
     const auto take = [&](const fs::path& dir) {
         std::error_code ec;
-        if (fs::is_regular_file(dir / "plan.json", ec) && fs::is_directory(dir / "items", ec)) found.push_back(dir);
+        if (fs::is_regular_file(dir / "plan.json", ec) && fs::is_directory(WorkflowLayout{dir}.nodesDir(), ec)) found.push_back(dir);
     };
     take(top);
     std::error_code ec;
     for (fs::recursive_directory_iterator it(top, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_directory(ec)) continue;
         const std::string name = it->path().filename().string();
-        if (name == "items" || name == ".bodies" || name == "node_modules" || name == "_deps") {
+        if (name == WorkflowLayout::nodesDirName() || name == ".bodies" || name == "node_modules" || name == "_deps") {
             it.disable_recursion_pending();
             continue;
         }
@@ -171,10 +171,7 @@ struct Command
     std::error_code ec;
     for (fs::directory_iterator it(itemDir, ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = it->path().filename().string();
-        int n = 0;
-        if (!name.starts_with("attempt-")) continue;
-        const auto [stop, error] = std::from_chars(name.data() + 8, name.data() + name.size(), n);
-        if (error == std::errc{} && stop == name.data() + name.size()) attempts.push_back(n);
+        if (const int n = WorkflowLayout::passOfDirName(name); n > 0) attempts.push_back(n);
     }
     std::ranges::sort(attempts);
     return attempts;
@@ -197,9 +194,9 @@ using Suite = std::map<std::string, std::string>;
 {
     for (const WorkItem& dev : plan.items) {
         if (workOf(dev) == Work::tests || std::ranges::none_of(dev.gate.tests, [&](const std::string& t) { return suite.contains(t); })) continue;
-        const fs::path itemDir = workflow / "items" / dev.id;
+        const fs::path itemDir = WorkflowLayout{workflow}.nodeDir(dev.id);
         for (const int attempt : attemptsOf(itemDir)) {
-            const fs::path dir = itemDir / std::format("attempt-{}", attempt);
+            const fs::path dir = itemDir / WorkflowLayout::passDirName(attempt);
             if (!files::slurp(dir / "gate.txt").starts_with("GATE PASS")) continue;
             const bool same = std::ranges::all_of(dev.gate.tests, [&](const std::string& t) {
                 const auto it = suite.find(t);
@@ -216,11 +213,11 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
 {
     const KitManifest* kit = builtinKits().find(plan.kitOf(item));
     const IRunner* runner = kit ? findRunner(kit->runner) : nullptr;
-    const fs::path itemDir = workflow / "items" / item.id;
+    const fs::path itemDir = WorkflowLayout{workflow}.nodeDir(item.id);
     const std::vector<int> attempts = attemptsOf(itemDir);
     std::map<int, std::vector<std::string>> failing;   // per attempt, for the one that follows it
     for (const int attempt : attempts) {
-        const fs::path dir = itemDir / std::format("attempt-{}", attempt);
+        const fs::path dir = itemDir / WorkflowLayout::passDirName(attempt);
         const std::string gate = files::slurp(dir / "gate.txt");
         if (gate.empty()) {
             ++report.ungated;
@@ -246,7 +243,7 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
             if (const auto before = failing.find(attempt - 1); before != failing.end()) {
                 GateObservation::Previous previous;
                 previous.failingTests = before->second;
-                const fs::path last = itemDir / std::format("attempt-{}", attempt - 1) / "out";
+                const fs::path last = itemDir / WorkflowLayout::passDirName(attempt - 1) / "out";
                 previous.sameFiles = std::ranges::all_of(item.files, [&](const std::string& f) { return files::slurp(dir / "out" / f) == files::slurp(last / f); });
                 seen.previous = std::move(previous);
             }
@@ -263,7 +260,7 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
             row.developerAccepted = !suite.empty() && acceptedAgainst(workflow, plan, suite);
             row.revised = row.recordedPass && std::ranges::any_of(attempts, [&](int later) {
                 if (later <= attempt) return false;
-                const Suite next = suiteOf(itemDir / std::format("attempt-{}", later), item);
+                const Suite next = suiteOf(itemDir / WorkflowLayout::passDirName(later), item);
                 return !next.empty() && next != suite;
             });
         }
@@ -297,12 +294,12 @@ ReplayReport replayRuns(const ReplayOptions& options)
             if (under != ".") name += "/" + under;
             std::error_code ec;
             std::vector<std::string> items;
-            for (fs::directory_iterator it(workflow / "items", ec), end; !ec && it != end; it.increment(ec))
+            for (fs::directory_iterator it(WorkflowLayout{workflow}.nodesDir(), ec), end; !ec && it != end; it.increment(ec))
                 if (it->is_directory(ec)) items.push_back(it->path().filename().string());
             std::ranges::sort(items);
             for (const std::string& id : items) {
                 if (const WorkItem* item = plan->find(id)) replayItem(workflow, *plan, *item, options, scratch ? scratch->path() : fs::path{}, name, report);
-                else report.unplanned += static_cast<int>(attemptsOf(workflow / "items" / id).size());
+                else report.unplanned += static_cast<int>(attemptsOf(WorkflowLayout{workflow}.nodeDir(id)).size());
             }
         }
     }

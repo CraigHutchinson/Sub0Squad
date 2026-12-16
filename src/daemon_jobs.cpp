@@ -4,6 +4,7 @@
 #include "daemon_impl.hpp"
 
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0platform/file.hpp"
 
 namespace sub0squad {
@@ -286,7 +287,7 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
     // without one of its own (killed at its wall, lost, a tool that records nothing), the daemon writes what the exit record says.
     if (job && state != JobState::succeeded && !job->spec.workflow.empty() && !job->spec.item.empty() && job->spec.attempt > 0)
         if (const WorkflowRecord* wf = wfStore.find(job->spec.workflow)) {
-            const std::filesystem::path attemptDir = std::filesystem::path{wf->spec.sandboxDir} / "items" / job->spec.item / ("attempt-" + std::to_string(job->spec.attempt));
+            const std::filesystem::path attemptDir = WorkflowLayout{std::filesystem::path{wf->spec.sandboxDir}}.passDir(job->spec.item, job->spec.attempt);
             const std::string have = attemptFailureJson(attemptDir);
             const std::string role = job->spec.role == "gate" ? "gate" : job->spec.role == "agent" ? "agent" : job->spec.role;
             if (have.find("\"role\":\"" + role + "\"") == std::string::npos)
@@ -310,7 +311,7 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
                     st && st->status != EngineHealthStatus::healthy && st->status != EngineHealthStatus::disabled)
                     record("engine.recovered", enginebody::recovered(engineId));
             } else if (const WorkflowRecord* wf = wfStore.find(job->spec.workflow)) {
-                const std::filesystem::path attemptDir = std::filesystem::path{wf->spec.sandboxDir} / "items" / job->spec.item / ("attempt-" + std::to_string(job->spec.attempt));
+                const std::filesystem::path attemptDir = WorkflowLayout{std::filesystem::path{wf->spec.sandboxDir}}.passDir(job->spec.item, job->spec.attempt);
                 std::string kind, reason;
                 double retryAfterSec = 0.0;
                 const std::string failureText = attemptFailureJson(attemptDir);

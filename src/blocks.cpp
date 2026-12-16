@@ -1,4 +1,5 @@
 #include "sub0squad/blocks.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "agent_impl.hpp"
 #include "json_util.hpp"
@@ -364,7 +365,7 @@ ParallelProof parallelSectionsProof(const fs::path& workDir, int width, const Sl
         o.availableMiB = [] { return 1L << 20; };
         if (run == 0) o.sequentialReason = "the proving ground's sequential baseline"; else o.parallel = width;
         results[run] = runCanvasFork(o);
-        merged[run] = slurp(dir / "items" / "dev-engine" / "attempt-1" / "out" / file);
+        merged[run] = slurp(WorkflowLayout{dir}.passDir("dev-engine", 1) / "out" / file);
     }
     p.ran = true;
     p.sections = static_cast<int>(results[1].sections.size());

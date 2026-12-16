@@ -2,6 +2,7 @@
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "agent_impl.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/review.hpp"
 
@@ -122,7 +123,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
             card << "\nYou build on '" << dep->id << "' (files " << (dep->files.empty() ? std::string{} : dep->files[0]) << "). What it promises, which you rely on:\n" << dep->card.contract << "\n";
     for (const auto& inc : item->card.include) {
         std::string content;
-        for (const auto& dep : plan.dependencyClosure(itemId)) { const fs::path f = dir / "items" / dep / "accepted" / inc; if (fs::exists(f)) { content = slurp(f); break; } }
+        for (const auto& dep : plan.dependencyClosure(itemId)) { const fs::path f = WorkflowLayout{dir}.acceptedDir(dep) / inc; if (fs::exists(f)) { content = slurp(f); break; } }
         if (content.empty())   // a file of the plan's own scaffold (the project's header) or a test its author gave: shown as it was planned
             for (const auto* list : {&plan.scaffold, &plan.given})
                 for (const auto& f : *list) if (content.empty() && f.path == inc) content = f.content;
@@ -142,7 +143,7 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
     std::map<std::string, ProjectFile> files;
     for (const auto& [path, text] : starting) files[path] = {text, "the project's starting file"};
     for (const auto& item : plan.items) {   // plan order, so the answer is the same on every machine
-        const fs::path accepted = dir / "items" / item.id / "accepted";
+        const fs::path accepted = WorkflowLayout{dir}.acceptedDir(item.id);
         std::error_code ec;
         for (fs::recursive_directory_iterator it(accepted, ec), last; !ec && it != last; it.increment(ec))
             if (it->is_regular_file(ec)) files[it->path().lexically_relative(accepted).generic_string()] = {slurp(it->path()), "accepted from " + item.id};
@@ -332,7 +333,7 @@ DeltaSink combineDeltaSinks(DeltaSink a, DeltaSink b)
 
 std::string takeDispute(const fs::path& dir, const std::string& itemId, int attempt)
 {
-    const fs::path itemDir = dir / "items" / itemId, file = itemDir / "dispute.txt";
+    const fs::path itemDir = WorkflowLayout{dir}.nodeDir(itemId), file = itemDir / "dispute.txt";
     std::error_code ec;
     if (!fs::exists(file, ec)) return {};
     std::string text = clip(slurp(file), 1500);
@@ -343,7 +344,7 @@ std::string takeDispute(const fs::path& dir, const std::string& itemId, int atte
 std::string reviewFindingsFor(const fs::path& dir, const std::string& itemId, int attempt)
 {
     for (int n = attempt - 1; n >= 1; --n) {
-        const std::string text = slurp(dir / "items" / itemId / ("attempt-" + std::to_string(n)) / "review.json");
+        const std::string text = slurp(WorkflowLayout{dir}.passDir(itemId, n) / "review.json");
         if (text.empty()) continue;
         const auto review = reviewFromJson(text);
         return review ? findingsGuidance(*review) : std::string{};

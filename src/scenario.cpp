@@ -1,4 +1,5 @@
 #include "sub0squad/scenario.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "file_util.hpp"
 #include "job_args.hpp"
@@ -128,9 +129,9 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
         for (const auto& f : it->files) {
             const std::string text = fx.fixture->file(f, false);
             if (text.empty()) { err = "no reference file for " + f; return false; }
-            writeFile(dir / "items" / it->id / "accepted" / f, text);
+            writeFile(WorkflowLayout{dir}.acceptedDir(it->id) / f, text);
         }
-        writeFile(dir / "items" / it->id / "accepted.json", "{\"item\":\"" + it->id + "\",\"attempt\":1}");
+        writeFile(WorkflowLayout{dir}.nodeDir(it->id) / "accepted.json", "{\"item\":\"" + it->id + "\",\"attempt\":1}");
     }
     return true;
 }
@@ -141,7 +142,7 @@ bool gatePasses(const Fixture& fx, const std::string& item, int attempt)
     const ProcResult c = run({exePath(), "kit-gate", "--workflow-dir", fx.dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"}, fx.dir, 300);
     fx.lastGateOutput = c.output;
     if (fx.record) {
-        const auto verdict = verdictFromJson(slurp(fx.dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "verdict.json"));
+        const auto verdict = verdictFromJson(slurp(WorkflowLayout{fx.dir}.passDir(item, attempt) / "verdict.json"));
         const std::string said = !verdict ? "no verdict" : verdict->outcome == Outcome::pass ? "pass" : std::string{toString(verdict->cls)};
         fx.record->push_back(fx.name + " " + item + " " + std::to_string(attempt) + " " + said);
     }
@@ -150,7 +151,7 @@ bool gatePasses(const Fixture& fx, const std::string& item, int attempt)
 
 void writeAttempt(const Fixture& fx, const std::string& item, int attempt, const std::map<std::string, std::string>& files)
 {
-    for (const auto& [path, text] : files) writeFile(fx.dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "out" / path, text);
+    for (const auto& [path, text] : files) writeFile(WorkflowLayout{fx.dir}.passDir(item, attempt) / "out" / path, text);
 }
 
 std::map<std::string, std::string> referenceFiles(const Fixture& fx, const WorkItem& it, bool buggy)
@@ -173,8 +174,8 @@ bool judge(const Fixture& fx, const Def& def, const std::string& item, int attem
     const WorkItem* dev = fx.plan.find(fx.platform->dev);
     if (!tester || !dev) return false;
     std::error_code ec;
-    fs::remove_all(fx.dir / "items" / item / "accepted", ec);
-    copyTree(fx.dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "out", fx.dir / "items" / item / "accepted");
+    fs::remove_all(WorkflowLayout{fx.dir}.acceptedDir(item), ec);
+    copyTree(WorkflowLayout{fx.dir}.passDir(item, attempt) / "out", WorkflowLayout{fx.dir}.acceptedDir(item));
     writeAttempt(fx, dev->id, 900, referenceFiles(fx, *dev, false));
     return gatePasses(fx, dev->id, 900);
 }
@@ -333,10 +334,10 @@ int runScenarioCommand(const std::vector<std::string>& args)
                     t.generated = c.exitCode == 0;
                     if (t.generated) t.passed = judge(fx, d, item, attempt);
                     t.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-                    const std::string metrics = slurp(dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "agent.json");
+                    const std::string metrics = slurp(WorkflowLayout{dir}.passDir(item, attempt) / "agent.json");
                     t.tokensIn = numberAfter(metrics, "\"tokensIn\":");
                     t.tokensOut = numberAfter(metrics, "\"tokensOut\":");
-                    if (t.generated && d.start != Start::empty) t.changed = changedShare(draft, dir / "items" / item / ("attempt-" + std::to_string(attempt)) / "out", *it);
+                    if (t.generated && d.start != Start::empty) t.changed = changedShare(draft, WorkflowLayout{dir}.passDir(item, attempt) / "out", *it);
                 }
             };
             std::vector<std::thread> pool;

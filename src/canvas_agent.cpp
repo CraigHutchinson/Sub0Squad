@@ -5,6 +5,7 @@
 // a runaway reply is cancelled while it streams, a reply cut off at the token limit is continued by appending. Off by default (`--canvas 1`).
 #include "agent_impl.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/attempt_failure.hpp"
 
@@ -246,7 +247,7 @@ void persistCanvas(const Canvas& canvas, const fs::path& attemptDir)
 
 int runCanvasAttempt(const AttemptContext& a)
 {
-    const fs::path attemptDir = a.dir / "items" / a.itemId / ("attempt-" + std::to_string(a.attempt)), out = attemptDir / "out";
+    const fs::path attemptDir = WorkflowLayout{a.dir}.passDir(a.itemId, a.attempt), out = attemptDir / "out";
     std::error_code ec;
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);

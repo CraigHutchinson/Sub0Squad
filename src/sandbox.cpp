@@ -1,4 +1,5 @@
 #include "sub0squad/design.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/sandbox.hpp"
 
 #include "file_util.hpp"
@@ -89,8 +90,7 @@ std::expected<LoopScript, std::string> readLoopScript(const fs::path& workflowDi
 
 fs::path passDirectory(const fs::path& workflowDir, std::string_view node, int pass)
 {
-    const std::string attempt = "attempt-" + std::to_string(pass);
-    return node.empty() ? workflowDir / "root" / attempt : workflowDir / "items" / std::string{node} / attempt;
+    return WorkflowLayout{workflowDir}.passDir(node, pass);
 }
 
 std::string outputTreeId(const fs::path& outDir)
@@ -325,7 +325,7 @@ int runMendApply(const std::vector<std::string>& args)
     const int attempt = std::atoi(jobArg(a, "attempt", "0").c_str()), line = std::atoi(jobArg(a, "line", "0").c_str()), column = std::atoi(jobArg(a, "column", "0").c_str());
     if (dir.empty() || itemId.empty() || attempt < 2 || file.empty() || std::filesystem::path{file}.has_root_path() || file.find("..") != std::string::npos) { std::fprintf(stderr, "mend-apply: --workflow-dir D --item I --attempt N (2 or more) --action A --file F --line L --column C --symbol S\n"); return 64; }
     if (action != "silence-unused") { std::fprintf(stderr, "mend-apply: '%s' is not an action the harness applies without a model (silence-unused is)\n", action.c_str()); return 64; }
-    const fs::path itemDir = dir / "items" / itemId, before = itemDir / ("attempt-" + std::to_string(attempt - 1)), now = itemDir / ("attempt-" + std::to_string(attempt));
+    const fs::path itemDir = WorkflowLayout{dir}.nodeDir(itemId), before = itemDir / WorkflowLayout::passDirName(attempt - 1), now = itemDir / WorkflowLayout::passDirName(attempt);
     const std::string text = files::slurp(before / "out" / file);
     if (text.empty()) { std::fprintf(stderr, "mend-apply: attempt %d left no %s\n", attempt - 1, file.c_str()); return 1; }
     const auto mended = silenceUnused(text, file, line, column, symbol);

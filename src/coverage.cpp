@@ -1,4 +1,5 @@
 #include "sub0squad/coverage.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/run_store.hpp"
 
 #include <cstdio>
@@ -21,8 +22,8 @@ int countUnifiedControlCalls(const fs::path& at, std::map<fs::path, LoadedRunSto
     if (leaf == "planner") {
         wfDir = at.parent_path();
         prefix = "call/planner/";
-    } else if (leaf.starts_with("attempt-") && at.parent_path().parent_path().filename() == "items") {
-        const std::string attemptNum = leaf.substr(8);
+    } else if (WorkflowLayout::isPassDirName(leaf) && at.parent_path().parent_path().filename() == WorkflowLayout::nodesDirName()) {
+        const std::string attemptNum = std::to_string(WorkflowLayout::passOfDirName(leaf));
         const std::string itemId = at.parent_path().filename().string();
         wfDir = at.parent_path().parent_path().parent_path();
         prefix = "call/" + itemId + "/a" + attemptNum + "/";
@@ -54,7 +55,7 @@ std::optional<fs::path> attemptDirForKey(const fs::path& wfDir, const std::strin
     const std::size_t slash2 = rest.find('/', slash1 + 1);
     const std::string seg = slash2 == std::string::npos ? rest.substr(slash1 + 1) : rest.substr(slash1 + 1, slash2 - slash1 - 1);
     if (seg.size() < 2 || seg[0] != 'a') return std::nullopt;
-    return wfDir / "items" / part / ("attempt-" + seg.substr(1));
+    return WorkflowLayout{wfDir}.nodeDir(part) / WorkflowLayout::passDirName(std::atoi(seg.c_str() + 1));
 }
 
 int linesIn(const fs::path& p)

@@ -3,6 +3,7 @@
 
 #include "daemon_impl.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/node.hpp"
@@ -82,7 +83,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf || !wf->plan) break;
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
-            const std::filesystem::path frag = sandbox / "items" / a.item / ("attempt-" + std::to_string(a.attempt)) / "fragment.json";
+            const std::filesystem::path frag = WorkflowLayout{sandbox}.passDir(a.item, a.attempt) / "fragment.json";
             std::ifstream in(frag);
             std::stringstream ss;
             ss << in.rdbuf();
@@ -116,12 +117,12 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             std::string failures;
             int from = 0;
             for (int n = static_cast<int>(a.attempt); n >= 1 && failures.empty(); --n) {
-                std::string gate = sub0platform::readFileText(sandbox / "items" / a.fromItem / ("attempt-" + std::to_string(n)) / "gate.txt");
+                std::string gate = sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(a.fromItem, n) / "gate.txt");
                 if (gate.find(" tests failed") != std::string::npos) { failures = std::move(gate); from = n; }
             }
             const std::string quoted = failures.empty() ? std::string{"(no attempt of '" + a.fromItem + "' reached the tests: there are no failing tests to quote)\n"}
                                                         : "From attempt " + std::to_string(from) + ":\n" + failures;
-            const std::filesystem::path disputePath = sandbox / "items" / a.item / "dispute.txt";
+            const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(a.item) / "dispute.txt";
             archiveExistingFile(disputePath, "dispute-prev-");
             (void)sub0platform::writeFile(disputePath,
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
@@ -139,7 +140,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!wf) break;
             bool think = a.note == "think", engine = a.note == "engine";
             for (const auto& dd : wf->decisions) if (dd.item == a.item && dd.action == "strategy") { think = think || dd.tier == "think"; engine = engine || dd.tier == "engine"; }
-            const std::filesystem::path f = std::filesystem::path{wf->spec.sandboxDir} / "items" / a.item / "strategy.json";
+            const std::filesystem::path f = WorkflowLayout{std::filesystem::path{wf->spec.sandboxDir}}.nodeDir(a.item) / "strategy.json";
             (void)sub0platform::writeFile(f, std::string{"{\"think\":"} + (think || engine ? "true" : "false") + ",\"engine\":" + (engine ? "true" : "false") + ",\"latest\":\"" + a.note + "\"}\n");
             logf("workflow %s: manager strategy '%s' for '%s'", wfId.c_str(), a.note.c_str(), a.item.c_str());
             break;
@@ -150,7 +151,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf || !wf->plan) break;
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
-            std::ifstream in(sandbox / "items" / a.item / ("attempt-" + std::to_string(a.attempt)) / "gate.txt");
+            std::ifstream in(WorkflowLayout{sandbox}.passDir(a.item, a.attempt) / "gate.txt");
             std::stringstream ss;
             ss << in.rdbuf();
             const std::string failure = ss.str();
@@ -173,7 +174,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!pick) break;
             int childAttempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.item == pick->id) childAttempt = std::max<int>(childAttempt, static_cast<int>(j.spec.attempt));
-            const std::filesystem::path disputePath = sandbox / "items" / pick->id / "dispute.txt";
+            const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(pick->id) / "dispute.txt";
             archiveExistingFile(disputePath, "dispute-prev-");
             (void)sub0platform::writeFile(disputePath,
                                       "Your part of '" + a.item + "' passed its own tests, but the integration of '" + a.item + "' (its tests over all the parts together) failed. Failures reported:\n" +
@@ -192,7 +193,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf || !wf->plan) break;
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
-            const std::filesystem::path file = sandbox / "items" / a.item / ("attempt-" + std::to_string(a.attempt)) / "contract.json";
+            const std::filesystem::path file = WorkflowLayout{sandbox}.passDir(a.item, a.attempt) / "contract.json";
             std::string reason;
             const WorkItem* before = wf->plan->find(a.item);
             auto change = contractChangeFromJson(sub0platform::readFileText(file));

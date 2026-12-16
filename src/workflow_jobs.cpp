@@ -1,4 +1,5 @@
 #include "sub0squad/workflow_jobs.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
 
@@ -806,7 +807,7 @@ void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAct
 /// journals it) before the next attempt is built from the plan.
 void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::vector<WorkflowAction>& out)
 {
-    std::ifstream in(std::filesystem::path{wf.spec.sandboxDir} / "items" / item.id / ("attempt-" + std::to_string(pass)) / "contract.json", std::ios::binary);
+    std::ifstream in(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(item.id, pass) / "contract.json", std::ios::binary);
     std::stringstream text;
     text << in.rdbuf();
     const auto change = contractChangeFromJson(text.str());

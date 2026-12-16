@@ -4,6 +4,7 @@
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.
 #include "agent_impl.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/paths.hpp"
 #include "file_util.hpp"
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
@@ -45,7 +46,7 @@ std::string arg(const std::vector<std::string>& a, const std::string& key, const
 std::string latestFailure(const fs::path& dir, const std::string& item, int beforeAttempt)
 {
     for (int n = beforeAttempt - 1; n >= 1; --n) {
-        const std::string g = slurp(dir / "items" / item / ("attempt-" + std::to_string(n)) / "gate.txt");
+        const std::string g = slurp(WorkflowLayout{dir}.passDir(item, n) / "gate.txt");
         if (!g.empty() && g.rfind("GATE PASS", 0) != 0) return g.size() > 1500 ? g.substr(0, 1500) : g;
     }
     return {};
@@ -56,7 +57,7 @@ std::string failureHistory(const fs::path& dir, const std::string& item, int bef
 {
     std::string out;
     for (int n = 1; n < beforeAttempt; ++n) {
-        const fs::path attempt = dir / "items" / item / ("attempt-" + std::to_string(n));
+        const fs::path attempt = WorkflowLayout{dir}.passDir(item, n);
         std::string why;
         if (const std::string record = attemptFailureJson(attempt); !record.empty()) {
             try {
@@ -232,7 +233,7 @@ int runMockArchitect(const std::vector<std::string>& args)
         return 3;
     }
     if (mode == "answer") {
-        const fs::path attemptDir = dir / "items" / itemId / ("attempt-" + std::to_string(attempt));
+        const fs::path attemptDir = WorkflowLayout{dir}.passDir(itemId, attempt);
         std::error_code ec;
         fs::create_directories(attemptDir, ec);
         if (!publishAnswer(attemptDir, "declined", "(mock planner) do what the card says and test only what it states")) return 1;
@@ -286,7 +287,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
     } else if (mode == "answer") {
         system = renderPrompt("architect/answer-system");
         const WorkItem& shown = it;   // an earlier answer already revised the contract: the plan holds it
-        const std::string asked = slurp(dir / "items" / itemId / ("attempt-" + std::to_string(attempt - 1)) / "concerns.md");
+        const std::string asked = slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "concerns.md");
         if (asked.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' asked nothing\n", attempt - 1, itemId.c_str()); return 1; }
         user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "revise") {

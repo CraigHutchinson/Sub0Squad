@@ -1,4 +1,5 @@
 #include "sub0squad/recall.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
 #include "sub0squad/run_store.hpp"
@@ -137,10 +138,10 @@ std::vector<RecallHit> recallSearch(const fs::path& sandbox, const std::string& 
     for (fs::recursive_directory_iterator it(sandbox, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {
         if (ec) break;
         const std::string name = it->path().filename().string();
-        if (it->is_directory(ec) && (name == "ws" || name == "out" || name == "accepted" || name == "project" || name == "node_modules" || name == "store")) { it.disable_recursion_pending(); continue; }
+        if (it->is_directory(ec) && (name == "ws" || name == "out" || name == "accepted" || name == WorkflowLayout::productDirName() || name == "node_modules" || name == "store")) { it.disable_recursion_pending(); continue; }
         if (!it->is_regular_file(ec) || !kindOf(name) || it->file_size(ec) > 600000) continue;
         const std::string rel = fs::relative(it->path(), sandbox, ec).generic_string();
-        if (!item.empty() && rel.rfind("items/" + item + "/", 0) != 0) continue;
+        if (!item.empty() && rel.rfind(WorkflowLayout::nodeRelPrefix(item), 0) != 0) continue;
         files.push_back(it->path());
     }
     std::sort(files.begin(), files.end());
@@ -202,14 +203,14 @@ std::string recallLastConversation(const fs::path& sandbox, const std::string& i
     }
     int best = attempt > 0 ? attempt : 0;
     if (best <= 0) {
-        for (const auto& e : fs::directory_iterator(sandbox / "items" / item, ec)) {
+        for (const auto& e : fs::directory_iterator(WorkflowLayout{sandbox}.nodeDir(item), ec)) {
             const std::string n = e.path().filename().string();
-            int a = 0;
-            if (n.rfind("attempt-", 0) == 0 && std::sscanf(n.c_str(), "attempt-%d", &a) == 1 && fs::exists(e.path() / "conversation.md", ec)) best = std::max(best, a);
+            const int a = WorkflowLayout::passOfDirName(n);
+            if (a > 0 && fs::exists(e.path() / "conversation.md", ec)) best = std::max(best, a);
         }
     }
     if (!best) return {};
-    std::ifstream in(sandbox / "items" / item / ("attempt-" + std::to_string(best)) / "conversation.md");
+    std::ifstream in(WorkflowLayout{sandbox}.passDir(item, best) / "conversation.md");
     std::stringstream ss;
     ss << in.rdbuf();
     const std::string t = ss.str();

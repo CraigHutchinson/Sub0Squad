@@ -1,4 +1,5 @@
 #include "sub0squad/gate_records.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/node.hpp"
 
 #include "file_util.hpp"
@@ -24,12 +25,12 @@ namespace {
 /// Who built an accepted item (see provenanceMarkdown); "" when it is not accepted.
 std::string builtBy(const fs::path& dir, const std::string& itemId)
 {
-    const std::string accepted = slurp(dir / "items" / itemId / "accepted.json");
+    const std::string accepted = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "accepted.json");
     if (accepted.empty()) return {};
     const auto at = accepted.find("\"attempt\":");
     const int attempt = at == std::string::npos ? 0 : std::atoi(accepted.c_str() + at + 10);
-    const std::string agent = slurp(dir / "items" / itemId / ("attempt-" + std::to_string(attempt)) / "agent.json");
-    if (agent.empty()) return fs::exists(dir / "items" / itemId / ("attempt-" + std::to_string(attempt)) / "fork.json") ? "model" : "parts";   // forked sections write fork.json; a coordinator has no agent step
+    const std::string agent = slurp(WorkflowLayout{dir}.passDir(itemId, attempt) / "agent.json");
+    if (agent.empty()) return fs::exists(WorkflowLayout{dir}.passDir(itemId, attempt) / "fork.json") ? "model" : "parts";   // forked sections write fork.json; a coordinator has no agent step
     if (agent.find("\"tier\":\"frontier-stub\"") != std::string::npos) return "stub";
     if (agent.find("\"engine\":") != std::string::npos) return "model";
     return "mock";
@@ -38,10 +39,10 @@ std::string builtBy(const fs::path& dir, const std::string& itemId)
 /// True when the accepted attempt's agent sent its prompts off this machine (agent.json `offMachine`, GW8). A fork attempt says so in fork.json.
 bool builtOffMachine(const fs::path& dir, const std::string& itemId)
 {
-    const std::string accepted = slurp(dir / "items" / itemId / "accepted.json");
+    const std::string accepted = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "accepted.json");
     const auto at = accepted.find("\"attempt\":");
     if (at == std::string::npos) return false;
-    const fs::path attempt = dir / "items" / itemId / ("attempt-" + std::to_string(std::atoi(accepted.c_str() + at + 10)));
+    const fs::path attempt = WorkflowLayout{dir}.passDir(itemId, std::atoi(accepted.c_str() + at + 10));
     return slurp(attempt / "agent.json").find("\"offMachine\":true") != std::string::npos || slurp(attempt / "fork.json").find("\"offMachine\":true") != std::string::npos;
 }
 
@@ -54,7 +55,7 @@ std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
     for (const auto& it : plan.items) {
         const std::string by = builtBy(dir, it.id);
         if (builtOffMachine(dir, it.id)) ++offMachine;
-        const std::string accepted = slurp(dir / "items" / it.id / "accepted.json");
+        const std::string accepted = slurp(WorkflowLayout{dir}.nodeDir(it.id) / "accepted.json");
         const auto at = accepted.find("\"attempt\":");
         const auto ranAt = accepted.find("\"tests\":"), failAt = accepted.find("\"failing\":");
         const std::string checked = ranAt == std::string::npos ? std::string{"-"} :
@@ -115,7 +116,7 @@ std::optional<MendMatch> gateMend(const fs::path& dir, const fs::path& attemptDi
 
 std::string suiteRatchet(const fs::path& dir, const std::string& itemId, const std::vector<std::string>& passed, bool keep)
 {
-    const fs::path suite = dir / "items" / itemId / "suite.txt";
+    const fs::path suite = WorkflowLayout{dir}.nodeDir(itemId) / "suite.txt";
     const auto names = [](const std::string& text) {
         std::set<std::string> out;
         std::istringstream in(text);
@@ -130,7 +131,7 @@ std::string suiteRatchet(const fs::path& dir, const std::string& itemId, const s
         while (!name.empty() && name.back() == '\r') name.pop_back();
         ran.insert(std::move(name));
     }
-    const std::set<std::string> removed = names(slurp(dir / "items" / itemId / "suite-removals.txt"));
+    const std::set<std::string> removed = names(slurp(WorkflowLayout{dir}.nodeDir(itemId) / "suite-removals.txt"));
     std::string missing;
     for (const std::string& name : names(slurp(suite)))
         if (!ran.count(name) && !removed.count(name)) missing += (missing.empty() ? "" : "; ") + name;
@@ -144,10 +145,10 @@ std::string suiteRatchet(const fs::path& dir, const std::string& itemId, const s
 void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, int tests, int failing,
                      const std::vector<std::pair<std::string, std::string>>& extra)
 {
-    const fs::path attemptDir = dir / "items" / item.id / ("attempt-" + std::to_string(attempt));
+    const fs::path attemptDir = WorkflowLayout{dir}.passDir(item.id, attempt);
     const bool coordinator = workOf(item) == Work::compose;
     const bool revisionOnly = (plan.document == "shared" && !item.region.empty());
-    const fs::path accDir = dir / "items" / item.id / "accepted";
+    const fs::path accDir = WorkflowLayout{dir}.acceptedDir(item.id);
     std::error_code ec;
     fs::remove_all(accDir, ec);
     if (coordinator || revisionOnly) fs::create_directories(accDir, ec); else copyTree(attemptDir / "out", accDir);
@@ -191,7 +192,7 @@ void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const 
         }
     }
     aw.endArray().endObject();
-    writeFile(dir / "items" / item.id / "accepted.json", aw.take());
+    writeFile(WorkflowLayout{dir}.nodeDir(item.id) / "accepted.json", aw.take());
 }
 
 }  // namespace sub0squad

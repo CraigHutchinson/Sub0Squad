@@ -1,4 +1,5 @@
 #include "sub0squad/runner.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "runner_check.hpp"
 #include "sub0platform/file.hpp"
@@ -454,12 +455,12 @@ private:
         d.verification = std::to_string(d.passed) + " tests passed over the merged project, " +
                          (d.sanitized ? "built with AddressSanitizer and UBSan" : "built WITHOUT sanitizers (this compiler has no AddressSanitizer or UBSan runtime)") +
                          (app.empty() || !req.startProgram ? "." : "; the program starts.");
-        d.runIt = "```sh\ncd project\ncmake -S . -B build -G Ninja && cmake --build build\n" + (app.empty() ? std::string{"ctest --test-dir build"} : app) + "\n```";
+        d.runIt = "```sh\ncd " + std::string{WorkflowLayout::productDirName()} + "\ncmake -S . -B build -G Ninja && cmake --build build\n" + (app.empty() ? std::string{"ctest --test-dir build"} : app) + "\n```";
         if (!app.empty())
-            d.items.push_back({"app", "native-app", "The program", "project/" + app, "file",
-                               "cd project && cmake -S . -B build -G Ninja && cmake --build build && " + app});
+            d.items.push_back({"app", "native-app", "The program", WorkflowLayout::productRel(app), "file",
+                               "cd " + std::string{WorkflowLayout::productDirName()} + " && cmake -S . -B build -G Ninja && cmake --build build && " + app});
         d.items.push_back({"report", "report", "Final report", "report.md", "file", {}});
-        d.items.push_back({"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", "project/", "tree", {}});
+        d.items.push_back({"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", WorkflowLayout::productRel(), "tree", {}});
     }
 };
 

@@ -1,4 +1,5 @@
 #include "sub0squad/runner.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "runner_check.hpp"
 
@@ -173,12 +174,12 @@ private:
             if (it->is_regular_file(ec) && it->path().extension() == ".py") ++files;
         const std::string package = packageWithMain(req.ws.root);
         d.verification = std::to_string(d.passed) + " tests passed over the merged project in Python development mode with warnings as errors.";
-        d.runIt = "```sh\ncd project\n" + (package.empty() ? std::string{"python3 -B tests/helpers/tap.py tests/<name>_test.py"} : "python3 -m " + package) + "\n```";
+        d.runIt = "```sh\ncd " + std::string{WorkflowLayout::productDirName()} + "\n" + (package.empty() ? std::string{"python3 -B tests/helpers/tap.py tests/<name>_test.py"} : "python3 -m " + package) + "\n```";
         if (!package.empty())
-            d.items.push_back({"app", "native-app", "The command-line app", "project/" + package + "/__main__.py", "file",
-                               "cd project && python3 -m " + package});
+            d.items.push_back({"app", "native-app", "The command-line app", WorkflowLayout::productRel(package + "/__main__.py"), "file",
+                               "cd " + std::string{WorkflowLayout::productDirName()} + " && python3 -m " + package});
         d.items.push_back({"report", "report", "Final report", "report.md", "file", {}});
-        d.items.push_back({"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", "project/", "tree", {}});
+        d.items.push_back({"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", WorkflowLayout::productRel(), "tree", {}});
     }
 };
 

@@ -1,4 +1,5 @@
 #include "sub0squad/orchestration_layer.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/node.hpp"
 
 #include "json_util.hpp"
@@ -172,10 +173,10 @@ std::vector<sub0canvas::ItemInput> concernItemInputs(const WorkflowRecord& wf)
 
     std::error_code ec;
     std::vector<fs::path> files;
-    for (const auto& itemDir : fs::directory_iterator(root / "items", ec)) {
+    for (const auto& itemDir : fs::directory_iterator(WorkflowLayout{root}.nodesDir(), ec)) {
         if (!itemDir.is_directory(ec)) continue;
         for (const auto& attemptDir : fs::directory_iterator(itemDir.path(), ec))
-            if (attemptDir.path().filename().string().starts_with("attempt-") && fs::is_regular_file(attemptDir.path() / "concerns.md", ec))
+            if (WorkflowLayout::isPassDirName(attemptDir.path().filename().string()) && fs::is_regular_file(attemptDir.path() / "concerns.md", ec))
                 files.push_back(attemptDir.path() / "concerns.md");
     }
     std::ranges::sort(files);

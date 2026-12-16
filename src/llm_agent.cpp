@@ -1,5 +1,6 @@
 #include "agent_impl.hpp"
 #include "sub0squad/verdict.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/attempt_failure.hpp"
 
 #include "sub0squad/edits.hpp"
@@ -47,7 +48,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     const std::string stance = arg(args, "stance", "baseline");        // baseline | specialist (who the worker is told it is: stance.hpp, docs/proving/experiments.md E1)
     if (!isKnownStance(stance)) { std::fprintf(stderr, "llm-agent: --stance must be baseline or specialist\n"); return 64; }
     bool strategyThink = false;  // the manager's strategy for this item (written by the daemon): reasoning on and a bigger budget
-    { std::ifstream sf(fs::path(arg(args, "workflow-dir")) / "items" / arg(args, "item") / "strategy.json"); std::stringstream sss; sss << sf.rdbuf(); strategyThink = sss.str().find("\"think\":true") != std::string::npos; }
+    { std::ifstream sf(WorkflowLayout{fs::path(arg(args, "workflow-dir"))}.nodeDir(arg(args, "item")) / "strategy.json"); std::stringstream sss; sss << sf.rdbuf(); strategyThink = sss.str().find("\"think\":true") != std::string::npos; }
     const auto began = std::chrono::steady_clock::now();
 
     if (tier == "frontier-stub") {  // no frontier provider exists: the stub tier is the reference implementation, recorded as a stub
@@ -85,7 +86,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         int bestFail = 1 << 30;
         std::string bestText;
         for (int k = 1; k <= 12; ++k) {
-            const fs::path d = dir / "items" / owner / ("attempt-" + std::to_string(k));
+            const fs::path d = WorkflowLayout{dir}.passDir(owner, k);
             const std::string t = slurp(d / "out" / file);
             if (t.empty()) continue;
             const std::string g = slurp(d / "gate.txt");
@@ -141,11 +142,11 @@ int runLlmAgent(const std::vector<std::string>& args)
     }
     const long budget = sizeBudget;
     if (divide) {
-        writeFile(dir / "items" / itemId / "size.json", "{\"estimateTokens\":" + std::to_string(estimate) + ",\"budget\":" + std::to_string(budget) + ",\"configuredBudget\":" + std::to_string(sizeBudget) + ",\"capacity\":\"" + capacity + "\",\"tests\":" + std::to_string(testCount) + ",\"verdict\":\"split\"}\n");
-        writeFile(dir / "items" / itemId / "attempt-1" / "gate.txt", "PLAN PHASE: not attempted. Estimated " + std::to_string(estimate) + " completion tokens for " + std::to_string(testCount) + " tests, over the budget of " + std::to_string(sizeBudget) + ". Divide the item so each part is small.\n");
+        writeFile(WorkflowLayout{dir}.nodeDir(itemId) / "size.json", "{\"estimateTokens\":" + std::to_string(estimate) + ",\"budget\":" + std::to_string(budget) + ",\"configuredBudget\":" + std::to_string(sizeBudget) + ",\"capacity\":\"" + capacity + "\",\"tests\":" + std::to_string(testCount) + ",\"verdict\":\"split\"}\n");
+        writeFile(WorkflowLayout{dir}.passDir(itemId, 1) / "gate.txt", "PLAN PHASE: not attempted. Estimated " + std::to_string(estimate) + " completion tokens for " + std::to_string(testCount) + " tests, over the budget of " + std::to_string(sizeBudget) + ". Divide the item so each part is small.\n");
         events::note("plan phase: estimated " + std::to_string(estimate) + " tokens against a budget of " + std::to_string(budget) + (capacity.empty() ? std::string{} : " (" + capacity + ")") + ": split before implementing");
         std::printf("size verdict: split (estimate %ld tokens for %ld tests, budget %ld; %s)\n", estimate, testCount, budget, capacity.empty() ? "capacity unknown" : capacity.c_str());
-        recordAttemptFailure(dir / "items" / itemId / "attempt-1", "agent", FailureClass::oversize, "plan phase: not attempted; estimated " + std::to_string(estimate) + " completion tokens against a budget of " + std::to_string(budget));
+        recordAttemptFailure(WorkflowLayout{dir}.passDir(itemId, 1), "agent", FailureClass::oversize, "plan phase: not attempted; estimated " + std::to_string(estimate) + " completion tokens against a budget of " + std::to_string(budget));
         return 4;
     }
     const std::string executor = arg(args, "executor", "session");
@@ -176,7 +177,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         auto plan1 = chatComplete(*engine, system, card.str() + "\nBefore writing any code, reply with a short plan only (at most 120 words, no code): the structure you will use and the tricky cases you must handle.", 300, -1, timeoutSec);
         if (plan1) { userFinal = user + "\nYour plan:\n" + plan1->content + "\nNow write the complete files.\n"; extraIn = plan1->promptTokens; extraOut = plan1->completionTokens; }
     }
-    const fs::path attemptDir = dir / "items" / itemId / ("attempt-" + std::to_string(attempt));
+    const fs::path attemptDir = WorkflowLayout{dir}.passDir(itemId, attempt);
     const fs::path out = attemptDir / "out";
     std::error_code ec;
     fs::remove_all(out, ec);

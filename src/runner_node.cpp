@@ -1,4 +1,5 @@
 #include "sub0squad/runner.hpp"
+#include "sub0squad/paths.hpp"
 
 #include "runner_check.hpp"
 #include "sub0platform/file.hpp"
@@ -451,20 +452,20 @@ private:
             if (it->is_regular_file(ec)) ++files;
         if (!hasPage(req)) {
             d.verification = std::to_string(d.passed) + " tests passed over the merged project.";
-            d.runIt = "```sh\ncd project\nnode --test tests/*.test.mjs\n```";
+            d.runIt = "```sh\ncd " + std::string{WorkflowLayout::productDirName()} + "\nnode --test tests/*.test.mjs\n```";
             d.items = {{"report", "report", "Final report", "report.md", "file", {}},
-                       {"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", "project/", "tree", {}}};
+                       {"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", WorkflowLayout::productRel(), "tree", {}}};
             return;
         }
         d.verification = std::to_string(d.passed) + " tests passed over the merged project; the page and its modules were fetched from the static server.";
         d.runIt = servedOnly ? "This page reads local files from script, so it cannot open from disk as one file. Serve it:"
-                             : "Open `project/standalone.html` in a browser (one file, no server), or serve the sources:";
-        d.runIt += "\n\n```sh\ncd project\nnode --test tests/*.test.mjs\nnode serve.mjs 8080   # then open http://127.0.0.1:8080\n```";
+                             : "Open `" + WorkflowLayout::productRel("standalone.html") + "` in a browser (one file, no server), or serve the sources:";
+        d.runIt += "\n\n```sh\ncd " + std::string{WorkflowLayout::productDirName()} + "\nnode --test tests/*.test.mjs\nnode serve.mjs 8080   # then open http://127.0.0.1:8080\n```";
         d.items = {
-            {"page", "web-page", "The page", servedOnly ? "project/index.html" : "project/standalone.html", servedOnly ? "site" : "file",
-             "cd project && node serve.mjs 8080"},
+            {"page", "web-page", "The page", WorkflowLayout::productRel(servedOnly ? "index.html" : "standalone.html"), servedOnly ? "site" : "file",
+             "cd " + std::string{WorkflowLayout::productDirName()} + " && node serve.mjs 8080"},
             {"report", "report", "Final report", "report.md", "file", {}},
-            {"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", "project/", "tree", {}},
+            {"source", "source-tree", "Project sources (" + std::to_string(files) + " files)", WorkflowLayout::productRel(), "tree", {}},
         };
     }
 };

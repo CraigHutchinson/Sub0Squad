@@ -92,5 +92,23 @@ int main()
                     if (occurrences(text, word) > 0) { std::fprintf(stderr, "retired: %s names '%s': %s\n", fs::relative(e.path(), root).generic_string().c_str(), word.c_str(), instead.c_str()); CHECK(false); }
             }
     }
+    {   // the layout guard (docs/architecture/concept-review.md C1): the names of a workflow's directories are decided in WorkflowLayout (paths.cpp) and nowhere else
+        const std::vector<std::pair<std::string, std::string>> layout = {
+            {"/ \"items\"", "WorkflowLayout::nodeDir / nodesDir"},   {"\"items/", "WorkflowLayout::nodeRelPrefix"},
+            {"\"attempt-", "WorkflowLayout::passDir / passDirName / isPassDirName"}, {"/ \"project\"", "WorkflowLayout::productDir"},
+            {"\"project/", "WorkflowLayout::productRel"},          {"/ \"root\"", "WorkflowLayout::nodeDir with an empty id"}};
+        const std::set<std::string> flags = {"\"attempt-wall\"", "\\\"attempt-failure-1\\\""};   // a CLI flag and a record schema: names, not paths
+        for (const char* dir : {"src", "include"})
+            for (const auto& e : fs::recursive_directory_iterator(root / dir)) {
+                if (!e.is_regular_file() || e.path().filename() == "paths.cpp") continue;
+                const std::string ext = e.path().extension().string();
+                if (ext != ".cpp" && ext != ".hpp" && ext != ".h") continue;
+                std::string text = slurp(e.path());
+                for (const auto& flag : flags)
+                    for (std::size_t at = text.find(flag); at != std::string::npos; at = text.find(flag, at)) text.erase(at, flag.size());
+                for (const auto& [literal, instead] : layout)
+                    if (occurrences(text, literal) > 0) { std::fprintf(stderr, "layout: %s spells the path literal %s: use %s (paths.hpp)\n", fs::relative(e.path(), root).generic_string().c_str(), literal.c_str(), instead.c_str()); CHECK(false); }
+            }
+    }
     return finish();
 }

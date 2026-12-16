@@ -1,4 +1,5 @@
 #include "sub0squad/item_checks.hpp"
+#include "sub0squad/paths.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/replay.hpp"
 
@@ -78,24 +79,24 @@ int runReplay(const ReplayOptions& o)
         Variant v;
         v.seed = seed;
         v.dir = base / ("s" + std::to_string(seed));
-        fs::create_directories(v.dir / "items" / o.node, ec);
+        fs::create_directories(WorkflowLayout{v.dir}.nodeDir(o.node), ec);
         fs::copy_file(o.sandbox / "plan.json", v.dir / "plan.json", fs::copy_options::overwrite_existing, ec);
         if (fs::is_directory(kitSnapshotDir(o.sandbox), ec))   // the variant is judged by the same kits
             fs::copy(kitSnapshotDir(o.sandbox), kitSnapshotDir(v.dir), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         for (const auto& dep : plan->dependencyClosure(o.node)) {   // what the node is given: the accepted outputs of everything it depends on
-            const fs::path acc = o.sandbox / "items" / dep / "accepted";
-            if (fs::exists(acc, ec)) fs::copy(acc, v.dir / "items" / dep / "accepted", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+            const fs::path acc = WorkflowLayout{o.sandbox}.acceptedDir(dep);
+            if (fs::exists(acc, ec)) fs::copy(acc, WorkflowLayout{v.dir}.acceptedDir(dep), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         }
         for (const auto& ov : o.accepted) {   // the case under test: a dependency's accepted file replaced (validated above)
-            const fs::path to = v.dir / "items" / ov.item / "accepted" / ov.file;
+            const fs::path to = WorkflowLayout{v.dir}.acceptedDir(ov.item) / ov.file;
             fs::create_directories(to.parent_path(), ec);
             fs::copy_file(ov.from, to, fs::copy_options::overwrite_existing, ec);
         }
-        for (const auto& e : fs::directory_iterator(o.sandbox / "items" / o.node, ec)) {   // earlier failures: a division is asked with them in view
+        for (const auto& e : fs::directory_iterator(WorkflowLayout{o.sandbox}.nodeDir(o.node), ec)) {   // earlier failures: a division is asked with them in view
             const std::string n = e.path().filename().string();
-            if (n.starts_with("attempt-") && fs::exists(e.path() / "gate.txt", ec)) {
-                fs::create_directories(v.dir / "items" / o.node / n, ec);
-                fs::copy_file(e.path() / "gate.txt", v.dir / "items" / o.node / n / "gate.txt", fs::copy_options::overwrite_existing, ec);
+            if (WorkflowLayout::isPassDirName(n) && fs::exists(e.path() / "gate.txt", ec)) {
+                fs::create_directories(WorkflowLayout{v.dir}.nodeDir(o.node) / n, ec);
+                fs::copy_file(e.path() / "gate.txt", WorkflowLayout{v.dir}.nodeDir(o.node) / n / "gate.txt", fs::copy_options::overwrite_existing, ec);
             }
         }
         std::vector<std::string> argv{o.exe.string()};
@@ -124,7 +125,7 @@ int runReplay(const ReplayOptions& o)
     int passed = 0;
     std::println("{:<6} {:<8} {:>5} {:>12} {:>7} {:>8}  {}", "seed", "result", "turns", "completion", "wall s", "concerns", "first failure / note");
     for (const auto& v : vs) {
-        const fs::path attempt = v.dir / "items" / o.node / (o.decompose ? "attempt-9" : "attempt-1");
+        const fs::path attempt = WorkflowLayout{v.dir}.nodeDir(o.node) / WorkflowLayout::passDirName(o.decompose ? 9 : 1);
         const std::string log = sub0platform::readFileText(v.dir / "replay.log");
         int turns = 0;
         const std::string storePrefix = "call/" + o.node + "/a" + std::to_string(o.decompose ? 9 : 1) + "/";
