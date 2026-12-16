@@ -1,4 +1,5 @@
 // The plan and its divisions: validation, plan-4 (derived work, cards, gates), tolerant reading, amendment by a division, the completion of a division.
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "workflow_sim.hpp"
 #include "sub0squad/runner.hpp"
@@ -218,6 +219,20 @@ int main()
         CHECK(!wrongImports("import x from './controller.js'", built).empty());
         CHECK(!wrongImports("import { nope } from './controller.js';", built).empty());
         CHECK(wrongImports("import { createController as make } from './controller.js'; imports evaluate from './evaluator.js'; reads entries from controller.js", built).empty());
+    }
+    { // A card that says "using the evaluator" without a dependency on it: every pass ran against the evaluator's stub. The wait is added, never a cycle.
+        Plan plan;
+        const auto item = [](const char* id, const char* file, const char* contract, std::vector<std::string> deps = {}) {
+            WorkItem i; i.id = id; i.files = {file}; i.card.contract = contract; i.deps = std::move(deps); return i;
+        };
+        plan.items = {item("dev-evaluator", "src/evaluator.js", "exports evaluate(text); used by the calculator"),
+                      item("dev-calculator", "src/calculator.js", "Pressing equals evaluates the expression using the evaluator."),
+                      item("dev-page", "index.html", "loads the calculator from './src/calculator.js'"),
+                      item("dev-view", "src/view.js", "shows state; calls the page", {"dev-page"})};
+        const auto added = waitForNamedModules(plan);
+        CHECK(added.size() == 2 && plan.find("dev-calculator")->deps == std::vector<std::string>{"dev-evaluator"});
+        CHECK(plan.find("dev-page")->deps == std::vector<std::string>{"dev-calculator"} && plan.find("dev-evaluator")->deps.empty());
+        CHECK(waitForNamedModules(plan).empty());
     }
     { // The 'ui-js' division of the first real 9B run: a developer part graded by tests/ui-dom.test.mjs, which no item writes. It gets a tester.
         Plan base; base.task = "x"; base.kit = "web/app@1";

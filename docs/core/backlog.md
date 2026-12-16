@@ -51,7 +51,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Fourth hosted calculator run (2026-12-16, after the import check): 11 of 14 items accepted, still failed.** 32 calls, 127,499 tokens in, 44,116 out, $0.020.
   The calculator module imports the evaluator, but the planner gave its item no dependency on it, so all seven passes were gated against the evaluator's stub and
   every result was `Error`. A node whose code imports a module another node writes must wait for that node: add the dependency from the reply's imports (or
-  refuse the plan when a card says it uses a module it does not depend on) instead of failing the worker.
+  refuse the plan when a card says it uses a module it does not depend on) instead of failing the worker. Built: the dependency is added from the contract.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.

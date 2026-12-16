@@ -14,6 +14,7 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
@@ -365,6 +366,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 const auto completed = completeDivision(*fragment, it, &*kit);
                 for (const auto& c : completed) { agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "the harness completed the division: it forgot " + c); std::printf("completed the division: added a part for %s\n", c.c_str()); }
                 if (!completed.empty()) { auto again = Plan::fromJson(fragment->toJson()); if (again) fragment = std::move(again); }   // re-validate with the added parts
+                for (const auto& wait : waitForNamedModules(*fragment)) std::printf("mended the division: %s\n", wait.c_str());
             }
             if (!fragment) error = "the proposed division is invalid: " + fragment.error();
             else if (auto merged = Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise

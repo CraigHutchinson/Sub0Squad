@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <regex>
 #include <set>
 
 namespace sub0squad {
@@ -65,6 +66,31 @@ std::string unnameUnusedParams(const std::string& src)
 [[nodiscard]] const KitManifest* rootKitOf(const Plan& plan, const KitManifest* kit) { return kit ? kit : builtinKits().find(plan.kit); }
 
 }  // namespace
+
+std::vector<std::string> waitForNamedModules(Plan& plan)
+{
+    std::vector<std::string> added;
+    for (auto& user : plan.items) {
+        if (!writesCode(workOf(user))) continue;
+        for (const auto& other : plan.items) {
+            if (other.id == user.id || !writesCode(workOf(other))) continue;
+            // One already waits for the other, either way round: nothing to add, and the reverse edge would be a cycle.
+            if (plan.dependencyClosure(user.id).contains(other.id) || plan.dependencyClosure(other.id).contains(user.id)) continue;
+            for (const auto& file : other.files) {
+                if (!endsWith(file, ".js") && !endsWith(file, ".mjs")) continue;
+                const std::string base = file.substr(file.rfind('/') + 1), stem = base.substr(0, base.rfind('.'));
+                if (!std::all_of(stem.begin(), stem.end(), [](unsigned char ch) { return std::isalnum(ch) || ch == '_' || ch == '-'; })) continue;
+                const std::regex uses{"(\\b(using|uses|imports?|calls?|via)\\s+(the\\s+)?" + stem + "\\b)|(\\bfrom\\s+['\"]?[\\w./-]*\\b" + stem + "\\.m?js\\b)",
+                                      std::regex::icase};
+                if (!std::regex_search(user.card.contract, uses)) continue;
+                user.deps.push_back(other.id);
+                added.push_back("item '" + user.id + "': depends on '" + other.id + "' (its contract uses '" + file + "')");
+                break;
+            }
+        }
+    }
+    return added;
+}
 
 std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
 {
@@ -161,6 +187,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         const bool wantsMain = std::any_of(plan.items.begin(), plan.items.end(), [](const WorkItem& it) { return writesCode(workOf(it)) && std::find(it.files.begin(), it.files.end(), "src/main.cpp") != it.files.end(); });
         if (wantsMain && !hasMain) { plan.scaffold.push_back({"src/main.cpp", "int main() { return 0; }\n"}); mends.push_back("scaffold: stub src/main.cpp added (an empty main)"); }
     }
+    for (auto& wait : waitForNamedModules(plan)) mends.push_back(std::move(wait));
     return mends;
 }
 

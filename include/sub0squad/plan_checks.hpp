@@ -24,6 +24,10 @@ inline constexpr int kMinWorkedExamples = 3;
 /// `kit` is the plan's root kit (its test suffix and plan rules); nullptr: the built-in kit the plan names.
 [[nodiscard]] std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit = nullptr);
 
+/// A code item whose contract says it uses a script another code item writes ("using the evaluator", "from './evaluator.js'") waits for that item: otherwise
+/// its gate runs against the stub and fails whatever the worker writes. Adds the dependency where it makes no cycle, and describes each one added.
+[[nodiscard]] std::vector<std::string> waitForNamedModules(Plan& plan);
+
 /// Problems with `plan`, empty when it passes. Pure: no files, no engine. `kit` as for mendPlan.
 [[nodiscard]] std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit = nullptr);
 
