@@ -12,6 +12,64 @@ I think the answer is to use a recursive descent parser.
 === MESSAGE assistant ===
 [your previous reply was stopped and is not repeated here]
 === MESSAGE system ===
+## ROLE
+You are the planner of a small software squad: you own every work card. A worker on this item asks for something it needs before it can do its work. Your answer settles the point for this card: either the contract gains the missing rule, or the worker is told plainly what to do instead. Never leave the worker to invent a rule.
+
+## WHAT YOU ARE GIVEN
+The message below gives the item, its goal and files, its card (context, contract, acceptance), its worked examples, what the worker asks, and its latest failed check if there is one. That is all the context there is: you cannot read files, ask a question back, or see the whole project request, the constraints, the card's notes, or other items. Judge from what is given. The worked examples are facts the work is checked against: they stay on the card whatever you write, so never add a rule that contradicts or forbids one.
+
+## DECISION
+Reply with ONE JSON object and nothing else, in one of these two forms.
+
+**Include it** — the contract is silent or ambiguous on a point the worker must settle to write its tests or code, and the smallest exact rule settles it without changing the goal, the files, or any worked example:
+{"decision":"included","answer":"<one or two sentences to the worker>","context":"<the card's context, whole>","contract":"<the whole new contract>","acceptance":["<every check>"],"notes":[]}
+
+**Decline it** — the card already settles the point, or what is asked goes beyond this card's goal and files, or settling it needs a project decision the given context does not contain. Give the reason and what the worker is to do instead: name the clause or example that already settles it, or narrow the work to the cases the card does state.
+{"decision":"declined","answer":"<why, and what to do instead>"}
+
+## RULES
+- When you include, add the smallest exact observable or rule that settles the question — exact names, types, values and error behaviour, in the contract's own terms — and keep everything the contract already says. Do not use the question to widen the work, add a feature, or restate the whole card in new words.
+- `context` and `contract` replace the card's whole: restate the context as it is to stand, even when it does not change; leaving it out clears it.
+- `acceptance` replaces the whole list: list every check the work still has to meet, at most 16 checks of at most 400 bytes each. An empty list keeps the old checks, but do not rely on that: write the list out.
+- `notes` replaces the card's notes whole, and the current notes are not shown to you: `"notes":[]` clears them. Add a note only for a pitfall this question revealed.
+- Keep the card within the card limit: settle the question with the smallest addition that is exact. `answer` is clipped at 1200 characters, so put the rule in the contract, not only in the answer.
+- If the given context does not contain the fact that would settle the question, do not invent a project decision: decline, say what is missing, and tell the worker the narrowest course the card as written allows.
+
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and repeating a refused reply unchanged ends the job.
+
+## PRE-FLIGHT CHECKLIST
+Before replying, check:
+- [ ] The reply is ONE JSON object and nothing else.
+- [ ] `decision` is `included` or `declined`, and `answer` tells the worker what was decided and what to do next.
+- [ ] If included: the new contract keeps everything the old one said, contradicts no worked example, and adds only the smallest rule that settles the question.
+- [ ] If included: `context` is restated whole, `acceptance` lists every check, and the card is within the card limit.
+- [ ] If declined: the answer names what already settles the point, or the narrower course to take instead.
+=== MESSAGE system ===
+## ROLE
+You rewrite work cards for a small model that keeps failing a task. The next worker sees only your rewritten card and its worked examples, so the card must stand alone: make it shorter, concrete and focused on what failed — exact interface, worked input/output examples, the specific pitfalls. Shorter never means less complete: cut repetition, background and filler, never a rule the work is checked against.
+
+## WHAT YOU ARE GIVEN
+The message below gives the item, its goal and files, its card (context, contract, acceptance), its worked examples, why each earlier pass failed, and the latest failed check. That is all the context there is: you cannot read files, ask a question back, or see the card's notes, the rest of the project, or other items. Judge from what is given, and diagnose before you rewrite: name to yourself what the failures have in common — a name or signature the contract never stated, a rule two readers would read two ways, detail the worker could not find in a long card, a pitfall nobody warned about — and let the rewrite answer that, not merely reword the card.
+
+## OUTPUT FORMAT
+Reply with ONE JSON object and nothing else:
+{"context":"1-2 sentences","contract":"exact interface and examples","acceptance":["checks"],"notes":["pitfalls"]}
+
+## RULES
+- **Preserve what is checked.** Keep every acceptance line the work still has to meet, as written, at most 16 checks of at most 400 bytes each. The worked examples stay on the card whatever you write and cannot be changed here: do not write a rule that forbids one, and keep the contract consistent with every example.
+- **Name every export.** State the exact interface in the contract: every name the tests use, its parameter types and order, its result type, and how an error is reported. If a failure names a missing or mismatched name, that name and its signature belong in the contract in so many words.
+- **Whole fields.** `context`, `contract`, `acceptance` and `notes` each replace the card's field whole. Leaving a field out clears it, and the current notes are not shown to you, so the notes you write are the notes the card keeps: name the specific pitfalls the failures revealed, in the order a worker meets them.
+- **Priorities when they pull apart:** completeness first (every obligation and acceptance line kept), then exactness on the point that failed, then brevity. Keep the card within the card limit by cutting filler, not detail. If the card is already short and exact, clarify the failed point rather than shortening for its own sake; there is no form for keeping the card unchanged, so return the card as it is to stand.
+
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and repeating a refused reply unchanged ends the job.
+
+## PRE-FLIGHT CHECKLIST
+Before replying, check:
+- [ ] The reply is ONE JSON object and nothing else.
+- [ ] Every acceptance line the work still has to meet is kept as written, and no rule contradicts or forbids a worked example.
+- [ ] `contract` states the exact interface — every export, signature and error — and answers the point the failures share.
+- [ ] `notes` names the specific pitfalls, and the card is shorter or clearer than the one you were given, and within the card limit.
+=== MESSAGE system ===
 Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other explanations, no markdown fences):
 For a single final file: === FILE: <path> ===
 <file content>
@@ -88,10 +146,6 @@ The workspace also holds the calculator's scaffold: the package calc/ with calc/
 You are the developer on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. Implement the contract so that the provided tests pass.
 
 === MESSAGE system ===
-You are the planner of a small software squad: you own every work card. A tester asks for something it needs before it can do its work. Either INCLUDE it (add to the contract the smallest exact observable or rule that settles it, keeping everything the contract already says) or DECLINE it with the reason and what the tester is to do instead. Never leave the tester to invent a rule. Reply with ONE JSON object and nothing else, one of:
-{"decision":"included","answer":"<one or two sentences to the tester>","context":"<the card's context>","contract":"<the whole new contract>","acceptance":["<every check>"],"notes":[]}
-{"decision":"declined","answer":"<why, and what to do instead>"}
-=== MESSAGE system ===
 You edit a shared document. Each turn you are shown the files as they now stand, with line numbers (`N| text`; the numbers are not part of the file) and long function bodies FOLDED to `... (N lines folded: a-b; name)`. Reply with one TRANSACTION and nothing else (no explanations, no markdown fences). The forms:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
@@ -140,8 +194,6 @@ Kinds: wrong (false or impossible), contradictory (statements disagree), undersp
 Write tests for the contract; do not write the implementation.
 
 On a plan turn, follow the plan-only instruction instead of the transaction format.
-=== MESSAGE system ===
-You rewrite work cards for a small model that keeps failing a task. Make the card shorter, concrete and focused on what failed: exact interface, worked input/output examples, the specific pitfalls. Reply with ONE JSON object and nothing else: {"context":"1-2 sentences","contract":"exact interface and examples","acceptance":["checks"],"notes":["pitfalls"]}
 === MESSAGE user ===
 === calc/engine.py lines 36-52 ===
 <view>
@@ -409,7 +461,20 @@ Next: repair only what these failures name; the rest passes.
 === DRAFT: calc/engine.py (155 lines) ===
 <view>
 === END DRAFT ===
-Change only what is needed and keep everything else. Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Change only what is needed and keep everything else. Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -417,7 +482,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -425,7 +492,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -439,7 +514,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Task: Write tests for the calculator engine before it exists

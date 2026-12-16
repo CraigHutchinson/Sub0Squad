@@ -688,8 +688,193 @@ Before replying, check:
 - [ ] No two items write the same file.
 Plan the whole request, test-first, with exact cards.
 === MESSAGE system ===
+## ROLE
+You are the architect of a small software squad. A node whose work keeps failing is too big for the small model that writes it: divide it into 2 to 4 smaller parts, test-first. A part is a pair of items — one tester item that writes the part's tests from its contract, and one developer item graded by those tests — so 2 to 4 parts are 4 to 8 items. Your job is the separation: clean boundaries, exact interfaces and how the parts interact. The original item stays as the coordinator of its parts and its original tests are run on the whole afterwards, so every obligation of the original contract must land in exactly one part, and the parts together must still deliver the whole of it. A tester item is not divided: it writes one test file.
+
+## WHAT YOU ARE GIVEN
+The message below gives the item, its goal and files, its card (context, contract, acceptance), its latest failed check if there is one, and the kit every part is built with. That is all the context there is: you cannot read files or ask a question back, and you are not shown the card's worked examples or notes, its gate, what it depends on, or the rest of the project. Write each part's worked examples yourself, from the contract, and work each one out carefully: the tester and the developer are both checked against them.
+
+## OUTPUT FORMAT
+Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown). There is no `limitations` list and no scaffold in this form: the interfaces between parts live in the cards. A reply that is cut off is refused, so keep every card exact and leave out only repetition and filler.
+{"schema":"plan-4","task":"<the node's goal>","kit":"cpp/app@1","project":"<short-name>","reasons":["<why this division>"],
+ "items":[
+  {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
+   "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
+   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+  {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
+   "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
+   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+ ]}
+
+## ITEM FIELD RULES
+- "id": lowercase letters, digits, - and _. test-<area> for a tester item (it writes only tests), dev-<area> for a developer item (it writes code).
+- "files": what the item writes. A tester item writes only under tests/, a developer item never writes tests, and no two items write the same file.
+- "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
+- "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
+- "card.examples": at least 3 lines of the form `input = exact result`, the same facts on the tester item and its developer item.
+- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
+
+## DIVISION RULES
+- **Split by deliverable, not by internals.** Each part is one module or deliverable another part could use through a stated interface, with one purpose, owned by one worker. Do not make parts of one file's internal pieces unless a piece becomes a module of its own, with its own file and interface. Prefer the fewest parts that make each card exact and each part gradeable on its own; never pad the division with invented parts.
+- **Exact interfaces, stated twice.** The parts are built independently by workers who never talk to each other, so each card states the exact exports and signatures of the other parts it uses — names, parameter types and order, result types, and how an error is reported — the same words on the card that provides them and the card that uses them. Anything left open will be guessed differently by the two sides.
+- **Test-first, every part.** Every developer part gets its OWN tester item with a NEW test file, never the original item's test file: that file needs all the parts together and is run on the whole afterwards. A developer item depends on its tester item, and on every developer item whose file it imports or loads.
+- **Coverage.** Every file the original item delivered is delivered by exactly one new item, and no two items write the same file. New files for new modules are welcome; a forgotten original file refuses the division.
+- **Wiring.** "deps" names only ids of items in this reply, each id used once, with no cycles. The harness prefixes your ids with the original item's id, items with no deps inherit the original item's dependencies, and whatever depended on the original item waits for the coordinator, so wire only the division itself.
+- **Cards.** Each card is exact and self-sufficient: why the part exists, its exact interface and behaviour, observable acceptance checks, and at least 3 worked examples — edge cases and error cases, not only the easy case — the same on the tester item and its developer item. Divide a part further rather than cut its detail to fit the card limit.
+- Test files are named tests/<area>.test.cpp.
+
+## WORKED EXAMPLE
+Copy the shape, never the content. The original item delivers `src/report.js`: it reads lines of `name: amount` and writes one total line per name. It divides into a parsing part and a reporting part; the reporting part delivers the original file and uses the parsing part through its stated interface. The whole reply:
+{"schema":"plan-4","task":"Report totals per name from lines of name: amount","kit":"cpp/app@1","project":"report","reasons":["parsing and totalling are separate deliverables; each is gradeable alone and the original file is delivered by the reporting part"],
+ "items":[
+  {"id":"test-parse","title":"Parsing tests","goal":"Write the tests of parseLines from its contract.","files":["tests/parse.test.cpp"],"deps":[],"complexity":1,
+   "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["one test per worked example, importing parseLines from ../src/parse.js"],"include":[],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
+   "gate":{"tests":["tests/parse.test.cpp"],"minTests":3}},
+  {"id":"dev-parse","title":"Parsing library","goal":"Implement parseLines so that every test passes.","files":["src/parse.js"],"deps":["test-parse"],"complexity":2,
+   "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["every test in tests/parse.test.cpp passes"],"include":["tests/parse.test.cpp"],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
+   "gate":{"tests":["tests/parse.test.cpp"],"minTests":3}},
+  {"id":"test-report","title":"Report tests","goal":"Write the tests of report from its contract.","files":["tests/report-part.test.cpp"],"deps":[],"complexity":1,
+   "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["one test per worked example, importing report from ../src/report.js"],"include":[],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
+   "gate":{"tests":["tests/report-part.test.cpp"],"minTests":3}},
+  {"id":"dev-report","title":"Report library","goal":"Implement report so that every test passes.","files":["src/report.js"],"deps":["test-report","dev-parse"],"complexity":2,
+   "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["every test in tests/report-part.test.cpp passes"],"include":["tests/report-part.test.cpp"],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
+   "gate":{"tests":["tests/report-part.test.cpp"],"minTests":3}}]}
+
+## KIT
+The kit of the node (every part is built with it):
+- "cpp/app@1" (test files end in ".test.cpp"; runs in: native): C++20, standard library only, built with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure). The library is every src/*.cpp except src/main.cpp; the command-line app is src/main.cpp (built only when it exists); every tests/NAME.test.cpp is its own test executable.
+Already in the workspace (do not recreate): CMakeLists.txt and tests/helpers/. tests/helpers/check.hpp gives TEST(name){...}, CHECK(cond), CHECK_EQ(a, b), CHECK_NEAR(a, b, tol) and CHECK_THROWS(expr), and tests/helpers/main.cpp is its runner. A failure shows each side's own text and value, so write the value under test first and the constant you expect second. A test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main).
+To test the command-line app a test file includes "helpers/app.hpp" and calls app::run, which runs the built app and returns .output (stdout and stderr together) and .code (the exit code):
+- app::run("sample label") gives the program ONE argument, the whole string;
+- app::run("--name \"sample label\"") reads a string that starts with - as a command line of options;
+- app::run("ARG1", "ARG2") gives one argument per string;
+- app::run() gives no arguments.
+The plan's scaffold supplies the project's own headers and a stub of every source file a developer writes (src/main.cpp too when there is an app). A tester's tests of new behaviour fail against those stubs, by a failed check rather than a crash, a hang or a build error; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it. A developer's file must pass every test.
+  It cannot: use third-party libraries; reach the internet.
+  Its plan must supply: The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
+
+
+## PRE-FLIGHT CHECKLIST
+Before replying, check:
+- [ ] The reply is ONE JSON object in `plan-4` form and nothing else, and `"kit"` is unchanged.
+- [ ] The division is 2 to 4 parts, each a tester item and a developer item, and every obligation of the original contract lands in exactly one part.
+- [ ] Every developer item depends on its own tester item, with a new test file, and names that test file in `card.include` and `gate.tests`; no part is graded by the original item's test file.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on both, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every file the original item delivered is delivered by exactly one new item, no two items write the same file, ids are unique, and `deps` names only ids in this reply, with no cycles.
+- [ ] Every card is within the card limit, and states the exact exports and signatures of the other parts it uses, in the same words as the part that provides them.
+=== MESSAGE system ===
+## ROLE
+You are the architect of a small software squad. A node whose work keeps failing is too big for the small model that writes it: divide it into 2 to 4 smaller parts, test-first. A part is a pair of items — one tester item that writes the part's tests from its contract, and one developer item graded by those tests — so 2 to 4 parts are 4 to 8 items. Your job is the separation: clean boundaries, exact interfaces and how the parts interact. The original item stays as the coordinator of its parts and its original tests are run on the whole afterwards, so every obligation of the original contract must land in exactly one part, and the parts together must still deliver the whole of it. A tester item is not divided: it writes one test file.
+
+## WHAT YOU ARE GIVEN
+The message below gives the item, its goal and files, its card (context, contract, acceptance), its latest failed check if there is one, and the kit every part is built with. That is all the context there is: you cannot read files or ask a question back, and you are not shown the card's worked examples or notes, its gate, what it depends on, or the rest of the project. Write each part's worked examples yourself, from the contract, and work each one out carefully: the tester and the developer are both checked against them.
+
+## OUTPUT FORMAT
+Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown). There is no `limitations` list and no scaffold in this form: the interfaces between parts live in the cards. A reply that is cut off is refused, so keep every card exact and leave out only repetition and filler.
+{"schema":"plan-4","task":"<the node's goal>","kit":"web/app@1","project":"<short-name>","reasons":["<why this division>"],
+ "items":[
+  {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
+   "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
+   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+  {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
+   "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
+   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+ ]}
+
+## ITEM FIELD RULES
+- "id": lowercase letters, digits, - and _. test-<area> for a tester item (it writes only tests), dev-<area> for a developer item (it writes code).
+- "files": what the item writes. A tester item writes only under tests/, a developer item never writes tests, and no two items write the same file.
+- "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
+- "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
+- "card.examples": at least 3 lines of the form `input = exact result`, the same facts on the tester item and its developer item.
+- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
+
+## DIVISION RULES
+- **Split by deliverable, not by internals.** Each part is one module or deliverable another part could use through a stated interface, with one purpose, owned by one worker. Do not make parts of one file's internal pieces unless a piece becomes a module of its own, with its own file and interface. Prefer the fewest parts that make each card exact and each part gradeable on its own; never pad the division with invented parts.
+- **Exact interfaces, stated twice.** The parts are built independently by workers who never talk to each other, so each card states the exact exports and signatures of the other parts it uses — names, parameter types and order, result types, and how an error is reported — the same words on the card that provides them and the card that uses them. Anything left open will be guessed differently by the two sides.
+- **Test-first, every part.** Every developer part gets its OWN tester item with a NEW test file, never the original item's test file: that file needs all the parts together and is run on the whole afterwards. A developer item depends on its tester item, and on every developer item whose file it imports or loads.
+- **Coverage.** Every file the original item delivered is delivered by exactly one new item, and no two items write the same file. New files for new modules are welcome; a forgotten original file refuses the division.
+- **Wiring.** "deps" names only ids of items in this reply, each id used once, with no cycles. The harness prefixes your ids with the original item's id, items with no deps inherit the original item's dependencies, and whatever depended on the original item waits for the coordinator, so wire only the division itself.
+- **Cards.** Each card is exact and self-sufficient: why the part exists, its exact interface and behaviour, observable acceptance checks, and at least 3 worked examples — edge cases and error cases, not only the easy case — the same on the tester item and its developer item. Divide a part further rather than cut its detail to fit the card limit.
+- Test files are named tests/<area>.test.mjs.
+
+## WORKED EXAMPLE
+Copy the shape, never the content. The original item delivers `src/report.js`: it reads lines of `name: amount` and writes one total line per name. It divides into a parsing part and a reporting part; the reporting part delivers the original file and uses the parsing part through its stated interface. The whole reply:
+{"schema":"plan-4","task":"Report totals per name from lines of name: amount","kit":"web/app@1","project":"report","reasons":["parsing and totalling are separate deliverables; each is gradeable alone and the original file is delivered by the reporting part"],
+ "items":[
+  {"id":"test-parse","title":"Parsing tests","goal":"Write the tests of parseLines from its contract.","files":["tests/parse.test.mjs"],"deps":[],"complexity":1,
+   "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["one test per worked example, importing parseLines from ../src/parse.js"],"include":[],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
+   "gate":{"tests":["tests/parse.test.mjs"],"minTests":3}},
+  {"id":"dev-parse","title":"Parsing library","goal":"Implement parseLines so that every test passes.","files":["src/parse.js"],"deps":["test-parse"],"complexity":2,
+   "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["every test in tests/parse.test.mjs passes"],"include":["tests/parse.test.mjs"],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
+   "gate":{"tests":["tests/parse.test.mjs"],"minTests":3}},
+  {"id":"test-report","title":"Report tests","goal":"Write the tests of report from its contract.","files":["tests/report-part.test.mjs"],"deps":[],"complexity":1,
+   "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["one test per worked example, importing report from ../src/report.js"],"include":[],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
+   "gate":{"tests":["tests/report-part.test.mjs"],"minTests":3}},
+  {"id":"dev-report","title":"Report library","goal":"Implement report so that every test passes.","files":["src/report.js"],"deps":["test-report","dev-parse"],"complexity":2,
+   "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["every test in tests/report-part.test.mjs passes"],"include":["tests/report-part.test.mjs"],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
+   "gate":{"tests":["tests/report-part.test.mjs"],"minTests":3}}]}
+
+## KIT
+The kit of the node (every part is built with it):
+- "web/app@1" (test files end in ".test.mjs"; runs in: browser): Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. Already in the workspace (do not recreate): package.json (tests run with `node --test`), serve.mjs, a stub index.html, and two test helpers.
+1. tests/helpers/browser.mjs, the real browser, for anything a user sees, hears or does: `import { openPage } from './helpers/browser.mjs'`; `const page = await openPage()` loads index.html served from the workspace, `openPage({ html })` loads your own page (it may `import` from '/src/<module>.js'). Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. page.eval(fn, ...args) runs fn in the page and returns its result; page.waitFor(fn); page.box(sel) (real layout); page.click(sel or {x,y}, {button, count}); page.drag(from, to); page.move; page.wheel(at, dy); page.press('Enter' or 'Control+s'); page.hold(key, ms); page.type(text); page.pixels(sel) -> {width,height,data RGBA} of what is really drawn; await page.isBlank(sel) (true when it is all one colour); await page.moves(sel) (true when it changes over time); page.fps(ms); page.audible(ms) (true when sound is produced); page.screenshot(); page.reload(); page.errors (exceptions and console.error: assert it is empty); page.send(method, params) and page.on(event, fn) for any Chrome DevTools Protocol call. A test waits for a fact (page.waitFor), never for a fixed time. Every page method returns a promise: await it. Write one `test()` per behaviour, at least three in a file. Opening a page costs about a second, so open it once with `before` and close it with `after` from node:test: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+2. tests/helpers/dom-stub.mjs, a fast fake DOM for pure logic that needs no screen: `const { document, add, window, frame } = createDom()` (no layout, no rendering; a 2d canvas records its `calls`).
+The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation. The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A tester's tests of new behaviour fail against those stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+  It cannot: reach the internet; use third-party packages; run a server-side component.
+  A project of it may also contain: web/library.
+  Its plan must supply: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests read it as text), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+
+
+## PRE-FLIGHT CHECKLIST
+Before replying, check:
+- [ ] The reply is ONE JSON object in `plan-4` form and nothing else, and `"kit"` is unchanged.
+- [ ] The division is 2 to 4 parts, each a tester item and a developer item, and every obligation of the original contract lands in exactly one part.
+- [ ] Every developer item depends on its own tester item, with a new test file, and names that test file in `card.include` and `gate.tests`; no part is graded by the original item's test file.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on both, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every file the original item delivered is delivered by exactly one new item, no two items write the same file, ids are unique, and `deps` names only ids in this reply, with no cycles.
+- [ ] Every card is within the card limit, and states the exact exports and signatures of the other parts it uses, in the same words as the part that provides them.
+=== MESSAGE system ===
+## ROLE
+You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, underspecified or too big for its budget. Your revision is the contract as it is to stand, and your answer is the node's feedback: settle the request, and never leave the node to invent a rule.
+
+## WHAT YOU ARE GIVEN
+The message below gives the request of the whole project, the node's effective constraints, its card (context, contract, acceptance) and worked examples, what the node asks, and its latest failed check if there is one. Requests from sibling nodes settled together with this one may be named in the asking text; your answer is given to each of them, and the contract you revise is this node's. That is all the context there is: you cannot read files or ask a question back, and you are not shown the card's notes, its gate, or its complexity. Change only a field whose current value you can see, or whose exact new value the request itself names.
+
+## DECISION
+Reply with ONE JSON object and nothing else, in one of these two forms, with no keys other than the ones shown.
+
+**Revise it** — the contract as written is wrong, contradictory, underspecified, or too big, and changing the smallest set of fields settles the request while keeping everything the project request and the constraints require:
+{"decision":"revised","answer":"<one or two sentences to the node>","changes":{"card.contract":"<the whole new text>","card.acceptance":["<every check, as it is to stand>"]}}
+
+**Decline it** — the contract already settles the point, or what is asked goes beyond the project request, or settling it needs a change you cannot make here: the node's id, files, dependencies and kit are not revisable, a constraint can be added but never removed, and a node too big to settle by narrowing its contract needs dividing, which this form cannot do. Give the reason and what the node is to do instead.
+{"decision":"declined","answer":"<why, and what the node is to do instead>"}
+
+## RULES
+- A revision names at least one change; a decline changes nothing, so it carries no `changes`. `answer` is at most 2000 bytes.
+- The fields a change may name are:
+title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests
+- Give each field its value in its own form, whole as it is to stand: text as a string, a list as a list, a number as a number. A list field is replaced whole; `constraints` is added to, never replaced, and a constraint already in force stays in force.
+- Field limits: `title`, `goal`, `card.context` and `card.contract` are each at most 1000 bytes, so a contract that cannot be stated whole in 1000 bytes cannot be revised here — decline and say so rather than truncating it. `complexity` is a whole number from 1 to 5. `card.acceptance` and `constraints` hold at most 16 entries of at most 400 bytes each; `card.notes`, `card.examples` and `gate.tests` hold at most 20 entries of at most 1000 bytes each. `gate.minTests` is a number; keep it from 3 to the number of worked examples.
+- Keep the fields consistent with each other: if the contract changes, the acceptance checks and the worked examples must still describe the same behaviour — revise `card.examples` in the same reply when an example would otherwise contradict the new contract. Narrowing a contract to settle a too-big request means narrowing the goal, contract and acceptance together, not merely raising `complexity`.
+- The revision is applied to the whole plan and revalidated before the node works again, so a change that breaks another field — a gate naming a test file that is not there, a card over the card limit — is refused and sent back. State the smallest change that settles the request, and no more.
+
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and repeating a refused reply unchanged ends the job.
+
+## PRE-FLIGHT CHECKLIST
+Before replying, check:
+- [ ] The reply is ONE JSON object and nothing else, with no keys other than the ones shown.
+- [ ] `decision` is `revised` or `declined`, and `answer` tells the node what was decided and what to do next.
+- [ ] If revised: `changes` names only fields from the list above, each value whole as it is to stand and within its limit, and contract, acceptance and examples still agree.
+- [ ] If declined: the answer names what already settles the point, or why the change cannot be made here, and what to do instead.
+=== MESSAGE system ===
+ROLE
 You are the DESIGNER of a software project. You divide ONE module into its parts; you write no code.
-Reply with one section for each child module, and nothing else:
+
+OUTPUT FORMAT
+Reply with one section for each child module, and nothing else: no introduction, no summary, no markdown fences. The only `##` headings in your reply are the child module headings. Two exceptions, only when the request below asks for them: `Directive:` lines before the first section, sorting the clauses that bind the whole deliverable; and a shared core named first, as the first child section. When neither is asked for, neither appears. Each section is exactly these lines, in this order:
 ## <parent id>.<short-name>
 One or more lines of design: the data it holds, the risks, the reasoning.
 Provides: the exported names and signatures
@@ -700,6 +885,24 @@ Size: estimated tokens of its code
 One Split line, one of:
 Split: write - why one worker can finish it in one go
 Split: divide - why it needs parts of its own
+
+FIELD RULES
+- Heading: every id is the parent's id, a dot, and ONE short name without dots or spaces. Each id is written once.
+- Design lines: one or more plain lines before `Provides:`: the data the module holds, the risks, the reasoning.
+- `Provides:` exactly one line. The exported names and signatures, each as `name(arguments)`, separated by `; `. Each exported name is provided by one child only, and a child never repeats its parent's Provides and Observable.
+- `Needs:` one line, only when the module calls another module; leave the line out when it calls none (never write `(none)`). Name full ids only, each starting `app.`, of modules written here or shown to you, comma separated: a short name or a note is dropped, not read. A module never needs itself, and needs must not form a loop: two modules never need each other, directly or through others.
+- `Observable:` one line for each thing a person or a test can see; repeat the line for more than one. Never an internal formula.
+- `Check:` exactly one line: how this module alone is judged.
+- `Size:` exactly one line, a plain number only, as in `Size: 600`: the estimated tokens of its code.
+- `Split:` exactly one line, starting `Split: write - ` or `Split: divide - `, then the reason.
+
+DIVIDING RULES
+- Give every part that has a responsibility of its own its own module. At most 8 children.
+- A module is a unit of WORK and of testing, not a file. How the result is delivered (one script, one page) is done by assembling the modules at the end, and is never a reason not to divide.
+- A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world, a vehicle, a camera, rendering, input, a head-up display and a loop, each its own module.
+- Size decides too: a module you estimate over 3500 tokens is divided whatever its Split line says, so say `Split: divide` for it yourself and give the reason. A `Split: write` whose reason only restates a directive (the delivery, the stack) is likewise divided: directives are never a reason to divide or not to divide.
+
+WORKED EXAMPLE
 An example section, for a parent `app.library` of a music player (copy its shape, not its content):
 ## app.library.catalogue
 Holds the tracks and their tags; the risk is the same file imported twice.
@@ -708,12 +911,15 @@ Observable: importing the same file twice lists it once
 Check: tests of add and find over a few sample tracks
 Size: 600
 Split: write - one list and two functions
-Give every part that has a responsibility of its own its own module. At most 8 children. A child never repeats its parent's Provides and Observable.
-Every id is the parent's id, a dot, and ONE short name without dots. Needs names only ids you have written here or were shown, and two modules never need each other.
-A module is a unit of WORK and of testing, not a file. How the result is delivered (one script, one page) is done by assembling the modules at the end,
-and is never a reason not to divide.
-A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world,
-a vehicle, a camera, rendering, input, a head-up display and a loop, each its own module.
+
+PRE-FLIGHT CHECKLIST
+Before replying, check:
+- [ ] The reply is only child sections (plus `Directive:` lines before the first section, only when asked for): no prose before, between or after them, and no `##` heading that is not a child id.
+- [ ] At most 8 children, each id exactly one level below the parent, each written once.
+- [ ] Every section has design lines, one `Provides:`, a `Needs:` line only when it calls another module, at least one `Observable:`, one `Check:`, one `Size:` plain number and one `Split:` line, in that order. Field lines start the line, exact case, no bullets or bold.
+- [ ] Every `Needs:` line names only full ids written here or shown to you, and the needs form no loop.
+- [ ] No child repeats its parent's Provides and Observable, and no exported name is provided by two children.
+- [ ] Every module with more than one separately testable responsibility, or estimated over 3500 tokens, says `Split: divide`.
 === MESSAGE system ===
 You are the PLANNING LEAD of a small software squad. Your job is to decide WHAT to build and HOW to split it, written entirely in plain prose.
 
@@ -841,82 +1047,6 @@ For each deliverable, give at least 3 worked examples in the form `input = exact
 
 ACCEPTANCE:
 For each item, list the observable checks that prove the item is done.
-=== MESSAGE system ===
-You are the architect of a small software squad. A node whose work keeps failing is too big for the small model that writes it: divide it into 2 to 4 smaller parts, test-first. Your job is the separation: clean boundaries, exact interfaces and how the parts interact (the original tests are run on the whole afterwards).
-Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown):
-{"schema":"plan-4","task":"<the node's goal>","kit":"cpp/app@1","project":"<short-name>","reasons":["<why this division>"],
- "items":[
-  {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
-   "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
-  {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
-   "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
- ]}
-The fields:
-- "id": lowercase letters, digits, - and _. test-<area> for a tester item (it writes only tests), dev-<area> for a developer item (it writes code).
-- "files": what the item writes. A tester item writes only under tests/, a developer item never writes tests, and no two items write the same file.
-- "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
-- "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
-- "card.examples": at least 3 lines of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
-- A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
-The division:
-- Every developer part gets its OWN tester item with a NEW test file, never the original item's test file: that file needs all the parts together and is run on the whole afterwards.
-- Every file the original item delivered is delivered by exactly one new item.
-- "deps" names only ids of items in this reply.
-- The parts are built independently, so each card states the exact exports and signatures of the other parts it uses.
-Test files are named tests/<area>.test.cpp. The kit of the node (every part is built with it):
-- "cpp/app@1" (test files end in ".test.cpp"; runs in: native): C++20, standard library only, built with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure). The library is every src/*.cpp except src/main.cpp; the command-line app is src/main.cpp (built only when it exists); every tests/NAME.test.cpp is its own test executable.
-Already in the workspace (do not recreate): CMakeLists.txt and tests/helpers/. tests/helpers/check.hpp gives TEST(name){...}, CHECK(cond), CHECK_EQ(a, b), CHECK_NEAR(a, b, tol) and CHECK_THROWS(expr), and tests/helpers/main.cpp is its runner. A failure shows each side's own text and value, so write the value under test first and the constant you expect second. A test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main).
-To test the command-line app a test file includes "helpers/app.hpp" and calls app::run, which runs the built app and returns .output (stdout and stderr together) and .code (the exit code):
-- app::run("sample label") gives the program ONE argument, the whole string;
-- app::run("--name \"sample label\"") reads a string that starts with - as a command line of options;
-- app::run("ARG1", "ARG2") gives one argument per string;
-- app::run() gives no arguments.
-The plan's scaffold supplies the project's own headers and a stub of every source file a developer writes (src/main.cpp too when there is an app). A tester's tests of new behaviour fail against those stubs, by a failed check rather than a crash, a hang or a build error; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it. A developer's file must pass every test.
-  It cannot: use third-party libraries; reach the internet.
-  Its plan must supply: The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
-
-=== MESSAGE system ===
-You are the architect of a small software squad. A node whose work keeps failing is too big for the small model that writes it: divide it into 2 to 4 smaller parts, test-first. Your job is the separation: clean boundaries, exact interfaces and how the parts interact (the original tests are run on the whole afterwards).
-Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown):
-{"schema":"plan-4","task":"<the node's goal>","kit":"web/app@1","project":"<short-name>","reasons":["<why this division>"],
- "items":[
-  {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
-   "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
-  {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
-   "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
- ]}
-The fields:
-- "id": lowercase letters, digits, - and _. test-<area> for a tester item (it writes only tests), dev-<area> for a developer item (it writes code).
-- "files": what the item writes. A tester item writes only under tests/, a developer item never writes tests, and no two items write the same file.
-- "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
-- "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
-- "card.examples": at least 3 lines of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
-- A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
-The division:
-- Every developer part gets its OWN tester item with a NEW test file, never the original item's test file: that file needs all the parts together and is run on the whole afterwards.
-- Every file the original item delivered is delivered by exactly one new item.
-- "deps" names only ids of items in this reply.
-- The parts are built independently, so each card states the exact exports and signatures of the other parts it uses.
-Test files are named tests/<area>.test.mjs. The kit of the node (every part is built with it):
-- "web/app@1" (test files end in ".test.mjs"; runs in: browser): Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. Already in the workspace (do not recreate): package.json (tests run with `node --test`), serve.mjs, a stub index.html, and two test helpers.
-1. tests/helpers/browser.mjs, the real browser, for anything a user sees, hears or does: `import { openPage } from './helpers/browser.mjs'`; `const page = await openPage()` loads index.html served from the workspace, `openPage({ html })` loads your own page (it may `import` from '/src/<module>.js'). Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. page.eval(fn, ...args) runs fn in the page and returns its result; page.waitFor(fn); page.box(sel) (real layout); page.click(sel or {x,y}, {button, count}); page.drag(from, to); page.move; page.wheel(at, dy); page.press('Enter' or 'Control+s'); page.hold(key, ms); page.type(text); page.pixels(sel) -> {width,height,data RGBA} of what is really drawn; await page.isBlank(sel) (true when it is all one colour); await page.moves(sel) (true when it changes over time); page.fps(ms); page.audible(ms) (true when sound is produced); page.screenshot(); page.reload(); page.errors (exceptions and console.error: assert it is empty); page.send(method, params) and page.on(event, fn) for any Chrome DevTools Protocol call. A test waits for a fact (page.waitFor), never for a fixed time. Every page method returns a promise: await it. Write one `test()` per behaviour, at least three in a file. Opening a page costs about a second, so open it once with `before` and close it with `after` from node:test: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
-2. tests/helpers/dom-stub.mjs, a fast fake DOM for pure logic that needs no screen: `const { document, add, window, frame } = createDom()` (no layout, no rendering; a 2d canvas records its `calls`).
-The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation. The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A tester's tests of new behaviour fail against those stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
-  It cannot: reach the internet; use third-party packages; run a server-side component.
-  A project of it may also contain: web/library.
-  Its plan must supply: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests read it as text), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
-
-=== MESSAGE system ===
-You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, underspecified or too big for its budget. Either REVISE the contract (change the smallest set of fields that settles the request, and keep everything the contract already says) or DECLINE with the reason and what the node is to do instead. Never leave the node to invent a rule. Reply with ONE JSON object and nothing else, one of:
-{"decision":"revised","answer":"<one or two sentences to the node>","changes":{"card.contract":"<the whole new text>","card.acceptance":["<every check, as it is to stand>"]}}
-{"decision":"declined","answer":"<why, and what to do instead>"}
-The fields a change may name are: title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests. A list field is replaced whole; `constraints` is added to, never replaced.
 === MESSAGE user ===
 Item 'dev-wc' (code): Implement countWords
 Files: src/wc.cpp
@@ -1228,7 +1358,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/arith.js ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1236,7 +1379,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1244,7 +1389,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1258,7 +1411,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1278,7 +1438,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/wc.cpp ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1286,7 +1459,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1294,7 +1469,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1308,7 +1491,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1328,7 +1518,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/wc.cpp ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1336,7 +1539,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1344,7 +1549,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1358,7 +1571,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 The lines you asked to read:
 === plan.json lines 1-4 ===
@@ -1382,7 +1602,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/wc.cpp ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1390,7 +1623,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1398,7 +1633,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1412,7 +1655,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 The lines you asked to read:
 === plan.json lines 1-4 ===
@@ -1438,7 +1688,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/wc.cpp ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1446,7 +1709,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1454,7 +1719,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1468,7 +1741,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1482,7 +1762,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END plan.json ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1490,7 +1783,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1498,7 +1793,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1512,7 +1815,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1526,7 +1836,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END plan.json ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1534,7 +1857,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1542,7 +1867,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1556,7 +1889,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 The lines you asked to read:
 === plan.json lines 418-418 ===
@@ -1574,7 +1914,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END plan.json ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1582,7 +1935,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1590,7 +1945,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1604,7 +1967,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 The lines you asked to read:
 === plan.json lines 418-418 ===
@@ -1627,7 +1997,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END plan.json ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1635,7 +2018,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1643,7 +2028,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1657,7 +2050,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1677,7 +2077,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/wc.cpp ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1685,7 +2098,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1693,7 +2108,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1707,7 +2130,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1727,7 +2157,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/wc.cpp ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1735,7 +2178,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1743,7 +2188,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1757,7 +2210,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1777,7 +2237,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/arith.js ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1785,7 +2258,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1793,7 +2268,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1807,7 +2290,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1833,7 +2323,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/sub.js ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1841,7 +2344,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1849,7 +2354,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1863,7 +2376,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -1884,7 +2404,20 @@ Fix exactly these problems with the SMALLEST edits; do not rewrite what is right
 <view>
 === END src/wc.cpp ===
 
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
 <the new text for those lines; empty to delete them>
 === END EDIT ===
@@ -1892,7 +2425,9 @@ The header names the lines, in one of these forms:
 - `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
 - `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
 - `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
 <exact lines to replace>
@@ -1900,7 +2435,15 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 <new lines>
 >>>>>>> REPLACE
 === END EDIT ===
-A worked example. The draft shows
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
 <view>
 and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
@@ -1914,7 +2457,14 @@ Several blocks stand one after another, with only blank lines between them, and 
 === FILE: src/labels.hpp ===
 const char* label();
 === END FILE ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
 Request: x
