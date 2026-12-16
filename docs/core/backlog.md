@@ -44,6 +44,10 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
     could not load on any of its passes, and that failed the run. Fixed: a division carries its new files' stubs and is held to the plan's scaffold check.
   - **A near pass was thrown away.** `dev-eval` stood at 84 of 88 tests passing, then had its tests sent back and was divided into new modules. Prefer
     repairing the best draft to dividing when so few tests fail.
+- **Third hosted calculator run (2026-12-16, after the stub fix): 9 of 12 items accepted, still failed.** Tokenizer, evaluator and controller were written and
+  accepted; 37 calls, 136,933 tokens in, 42,199 out, $0.020. The page was divided and the architect, which sees only the failing item's card, wrote a part's
+  contract that imports `createController` as a default export while the accepted module exports it by name; seven passes followed the contract. Give a division
+  (and a rewritten card) the real exports of the accepted modules it builds on, and refuse a contract that names an import they do not provide.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.
