@@ -1,4 +1,5 @@
 #include "sub0squad/plan_checks.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/workflow_jobs.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -73,6 +74,8 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
             if (role == "rearchitect") v.rearchitectTried = true;
             if (role == "answer") { ++v.answerJobs; if (j->state == JobState::succeeded) ++v.answersGiven; }
             if (!v.latest || j->spec.attempt >= v.latest->spec.attempt) { v.latest = j; v.latestTier = j->spec.tier; }
+        } else if (role == "referee") {
+            v.referee = j;
         } else if (role == "gate") {
             v.gates.push_back(j);
             if (j->state == JobState::succeeded && j->spec.attempt > disputedAt) v.accepted = true;  // a dispute voids earlier acceptances
@@ -510,7 +513,7 @@ std::string actorOf(const JobSpec& spec)
     const std::string engine = mock ? std::string{"mock"} : engineNameOf(spec);
     const auto named = [&](const char* kind) { return std::string{kind} + ":" + (engine.empty() ? spec.tool : engine); };
     if (spec.tool == "mend-apply") return "harness:mend";
-    if (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer" || role == "revise") return named("author");
+    if (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer" || role == "revise" || role == "referee") return named("author");
     if (role == "review") return named("reviewer");
     if (role == "arbitrate") return named("arbitrator");
     if (spec.tool == "llm-planner" || spec.tool == "mock-planner") return named("planner");
@@ -820,6 +823,34 @@ void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::v
     out.push_back(std::move(a));
 }
 
+/// The blind check of a disputed value (referee.hpp), asked once per item after a second failing attempt and before the ladder spends another: true while it
+/// is being asked, or its result applied. It takes no attempt: the same pass is judged again once a wrong test is set aside.
+bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out)
+{
+    const WorkflowLayout layout{std::filesystem::path{wf.spec.sandboxDir}};
+    if (v.referee) {
+        if (static_cast<int>(v.referee->spec.attempt) != n || std::filesystem::exists(layout.passDir(v.item->id, n) / "referee-applied")) return false;
+        if (setAsideIn(sub0platform::readFileText(layout.passDir(v.item->id, n) / "referee.json")).empty()) return false;
+        for (const auto& dep : v.item->deps)
+            if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
+                WorkflowAction a; a.kind = WorkflowAction::Kind::setAside; a.item = tests->id; a.fromItem = v.item->id; a.attempt = n; out.push_back(std::move(a));
+                out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate)));
+                return true;
+            }
+        return false;
+    }
+    if (n < 2 || wf.spec.agent != "llm" || !wf.spec.engineFor("architect") || !writesCode(workOf(*v.item))) return false;
+    for (const auto& dep : v.item->deps)
+        if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
+            const auto values = disputedValues(sub0platform::readFileText(layout.passDir(v.item->id, n) / "verdict.json"), tests->files);
+            const bool hideable = std::ranges::any_of(values, [&](const DisputedValue& d) { return !blindCase(sub0platform::readFileText(layout.acceptedDir(dep) / d.file), d).empty(); });
+            if (!hideable) return false;
+            out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall)));
+            return true;
+        }
+    return false;
+}
+
 void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failedNode)
 {
     const WorkflowRecord& wf = nc.wf;
@@ -990,6 +1021,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                     }
                 }
             }
+            if (refereed(wf, st, rules, v, n, out)) return;
             ctx.splittable = v.item->files.size() > 1 || v.item->complexity >= 2;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::nearPass)) ctx.nearPass = true;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::sameFailures)) ctx.repeatedFailure = true;

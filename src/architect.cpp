@@ -16,6 +16,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/node.hpp"
@@ -293,8 +294,24 @@ int runLlmArchitect(const std::vector<std::string>& args)
         for (const auto& note : card.notes) text += "\n" + note;
         return wrongImports(text, built);
     };
+    std::vector<DisputedValue> disputed;
     std::string system, user;
-    if (mode == "decompose") {
+    if (mode == "referee") {
+        std::vector<std::string> testFiles;
+        fs::path testsFrom;
+        for (const auto& dep : it.deps)
+            if (const WorkItem* tests = plan->find(dep); tests && workOf(*tests) == Work::tests) { testFiles = tests->files; testsFrom = WorkflowLayout{dir}.acceptedDir(dep); break; }
+        std::string cases;
+        for (auto& v : disputedValues(slurp(WorkflowLayout{dir}.passDir(itemId, attempt) / "verdict.json"), testFiles)) {
+            const std::string blind = blindCase(slurp(testsFrom / v.file), v);
+            if (blind.empty()) continue;
+            cases += "\nCase " + std::to_string(disputed.size() + 1) + ":\n" + blind;
+            disputed.push_back(std::move(v));
+        }
+        if (disputed.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' disputes no value\n", attempt, itemId.c_str()); return 1; }
+        system = renderPrompt("architect/referee-system");
+        user = cardText(it) + examplesText(it.card) + cases;
+    } else if (mode == "decompose") {
         system = renderPrompt("architect/decompose-system", {{"kit", plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText + "\nDivide this item.";
     } else if (mode == "rearchitect") {
@@ -360,6 +377,32 @@ int runLlmArchitect(const std::vector<std::string>& args)
         const std::string json = extractJson(reply->content);
         std::string error;
         if (json.empty()) error = "the reply contained no JSON object";
+        else if (mode == "referee") {
+            std::vector<std::string> values;
+            try {
+                json::withObject(json, [&](simdjson::ondemand::object& obj) {
+                    for (auto f : obj)
+                        if (json::keyOf(f) == "values")
+                            for (auto v : f.value().get_array()) values.emplace_back(simdjson::to_json_string(v.value()).value());
+                });
+            } catch (const simdjson::simdjson_error&) { values.clear(); }
+            if (values.size() != disputed.size()) error = "\"values\" must hold one string for each of the " + std::to_string(disputed.size()) + " cases";
+            else {
+                // Set aside only where the blind answer is the code's: an answer that is the test's, or neither, leaves the test as it is.
+                std::vector<std::pair<std::string, std::string>> aside;
+                std::string said;
+                for (std::size_t n = 0; n < disputed.size(); ++n) {
+                    const DisputedValue& v = disputed[n];
+                    const bool wrong = sameValue(values[n], v.actual) && !sameValue(values[n], v.expected);
+                    said += "'" + v.name + "': the test expects " + v.expected + ", the code gives " + v.actual + ", the blind answer is " + values[n] + (wrong ? ": set aside\n" : ": kept\n");
+                    if (wrong) aside.emplace_back(v.file, v.name);
+                }
+                agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, said);
+                if (!writeFile(attemptDir / "referee.json", setAsideJson(aside))) return 1;
+                std::printf("%s", said.c_str());
+                return 0;
+            }
+        }
         else if (mode == "decompose") {
             auto fragment = Plan::fromJson(json);
             if (fragment) {

@@ -350,7 +350,7 @@ bool validProcessName(std::string_view n)
 std::string validateJob(const JobParams& j, const std::string& where)
 {
     if (!validProcessName(j.step)) return where + "job.step '" + j.step + "' must be 1 to 40 characters of a-z, 0-9 and '-'";
-    for (const char* taken : {"agent", "gate", "decompose", "rearchitect", "answer"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of an item's job: pick another name";
+    for (const char* taken : {"agent", "gate", "decompose", "rearchitect", "answer", "referee"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of an item's job: pick another name";
     // the jobs a node's pass adds (docs/architecture/loop-core.md section 5.4)
     for (const char* taken : {"review", "arbitrate", "revise", "regate"}) if (j.step == taken) return where + "job.step '" + j.step + "' is the step of a node's job: pick another name";
     if (j.label.empty() || j.label.size() > 40) return where + "job.label must be 1 to 40 characters";

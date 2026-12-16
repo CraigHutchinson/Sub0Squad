@@ -140,6 +140,7 @@ struct Sim
                     feed("workflowPlanWaits", wfbody::planAmended("w-000001", a.item, next));
                     break;
                 }
+                case WorkflowAction::Kind::setAside: break;   // the daemon's: it edits an accepted test file
                 case WorkflowAction::Kind::amendPlan: {
                     auto merged = Plan::amended(*wfs.find("w-000001")->plan, a.item, fragment);
                     if (merged) feed("workflowPlanAmended", wfbody::planAmended("w-000001", a.item, *merged));

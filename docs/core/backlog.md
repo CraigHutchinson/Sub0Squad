@@ -65,7 +65,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Sixth hosted calculator run (2026-12-16, after the test-import wait): 8 of 14 items accepted, still failed.** 37 calls, 155,406 tokens in, 41,514 out, $0.020.
   No missing wait or stub this time. A parser passing 19 of 20 failed on a test expecting `-(3 + 2)` to be -1. Two runs in a row ended on a wrong expected value
   that `reviseTests` did not remove, since the tester sees its own value again. The first part of the triage step to build: ask for the value blind (the contract
-  and the input, neither the test's answer nor the code's), and set the test aside when that agrees with the code.
+  and the input, neither the test's answer nor the code's), and set the test aside when that agrees with the code. Built (`src/referee.cpp`): asked once per node after a second failing attempt, for at most two failures.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.

@@ -2,6 +2,7 @@
 /// Daemon: executing workflow actions, advancing workflows, submitting, planning and cancelling them.
 
 #include "daemon_impl.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/engine.hpp"
@@ -118,6 +119,19 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             (void)sub0platform::writeFile(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", next.toJson());
             record("workflowPlanWaits", wfbody::planAmended(wfId, a.item, next));
             logf("workflow %s: '%s' now waits for %s, which its tests import", wfId.c_str(), a.item.c_str(), a.note.c_str());
+            break;
+        }
+        case WorkflowAction::Kind::setAside: {
+            const WorkflowRecord* wf = wfStore.find(wfId);
+            if (!wf) break;
+            const WorkflowLayout layout{std::filesystem::path{wf->spec.sandboxDir}};
+            const std::filesystem::path pass = layout.passDir(a.fromItem, a.attempt);
+            for (const auto& [file, name] : setAsideIn(sub0platform::readFileText(pass / "referee.json"))) {
+                const std::filesystem::path test = layout.acceptedDir(a.item) / file;
+                (void)sub0platform::writeFile(test, skipTest(sub0platform::readFileText(test), name));
+                logf("workflow %s: test '%s' of '%s' set aside: a blind check gave the value the code of '%s' gives", wfId.c_str(), name.c_str(), a.item.c_str(), a.fromItem.c_str());
+            }
+            (void)sub0platform::writeFile(pass / "referee-applied", "");
             break;
         }
         case WorkflowAction::Kind::writeDispute: {

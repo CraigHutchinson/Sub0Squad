@@ -1,5 +1,6 @@
 // The plan and its divisions: validation, plan-4 (derived work, cards, gates), tolerant reading, amendment by a division, the completion of a division.
 #include "sub0squad/plan_checks.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "workflow_sim.hpp"
 #include "sub0squad/runner.hpp"
@@ -219,6 +220,23 @@ int main()
         CHECK(!wrongImports("import x from './controller.js'", built).empty());
         CHECK(!wrongImports("import { nope } from './controller.js';", built).empty());
         CHECK(wrongImports("import { createController as make } from './controller.js'; imports evaluate from './evaluator.js'; reads entries from controller.js", built).empty());
+    }
+    { // A tester's slip held back a right parser for eight passes: -(3 + 2) was expected to be -1. A blind check settles the value without seeing either answer.
+        const std::string source = "import { test } from 'node:test';\nimport { parse } from '../src/p.js';\nconst run = (s) => parse(s);\n"
+                                   "test('first', () => {\n  assert.equal(run('1'), 1);\n});\n"
+                                   "test('brackets: -(3 + 2) = -1', () => {\n  // -(5) is -1\n  assert.equal(\n    run('-(3 + 2)'),\n    -1,\n    'gives -1'\n  );\n});\n";
+        const std::string verdict = R"({"tests":20,"failed":1,"findings":[{"class":"near_pass","test":"brackets: -(3 + 2) = -1","file":"tests/p.test.mjs","line":9,"expected":"-1","actual":"-5","hint":"x"}]})";
+        const auto disputed = disputedValues(verdict, {"tests/p.test.mjs"});
+        CHECK(disputed.size() == 1 && disputedValues(verdict, {"tests/other.test.mjs"}).empty());
+        if (!disputed.empty()) {
+            const std::string blind = blindCase(source, disputed[0]);
+            CHECK(blind.contains("run('-(3 + 2)')") && blind.contains("const run") && blind.contains("__VALUE__"));
+            CHECK(!blind.contains("-1") && !blind.contains("first"));
+        }
+        CHECK(sameValue("\"-5\"", "-5") && sameValue("-5.0", "-5") && !sameValue("-1", "-5"));
+        CHECK(skipTest(source, "brackets: -(3 + 2) = -1").contains("test.skip('brackets"));
+        CHECK_EQ(skipTest(source, "absent"), source);
+        CHECK(setAsideIn(setAsideJson({{"tests/p.test.mjs", "n"}})) == (std::vector<std::pair<std::string, std::string>>{{"tests/p.test.mjs", "n"}}));
     }
     { // Tests are written after the plan: the parser's imported the tokenizer, which its item did not wait for, so every pass ran against the stub.
         Plan plan;
