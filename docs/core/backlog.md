@@ -35,6 +35,9 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
   - **HTML tags were missing from replies** from about turn 22, though the requests held them (a fixture became a list of empty strings, and edits replaced
     lines with nothing). The inbox sends the box's text unchanged, so the loss is likely where the reply was copied from (a chat page rendering HTML);
     unconfirmed. Ask for replies inside a code block and accept the fence, and warn on submit when an HTML file's edit holds no tag.
+- **A retry cannot see how it got here (owner, 2026-12-16).** Each request is a fresh context with no earlier turns: a retry holds the failure and the current
+  draft, not what earlier passes changed or how their results moved, so a regression (turn 22 of the hand-answered run) goes unseen. Fresh context stays; add a
+  short pass history (per pass: what was edited, the gate's counts, the best so far) and a way back to the best draft.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.
