@@ -440,8 +440,14 @@ int main(int argc, char** argv)
             R"({"schema":"canvas-event-provider-1","op":"manifest","id":"m1","source":"live"})", stateJson, live);
         CHECK(contains(manifest, "\"ok\":true") && contains(manifest, "\"id\":\"m1\"") && contains(manifest, "\"documents\":[{") &&
               contains(manifest, "\"feeds\":[{") && contains(manifest, "\"extensions\":[{"));
+        // one document, whether or not a run wrote product files: the store's items as the layers of a turn
+        CHECK(contains(manifest, "\"documents\":[{\"id\":\"squad-overview\""));
         const std::string docSeq = jsonField(manifest, "sequence");
         CHECK(!docSeq.empty());
+        const std::string overview = handlePortalRpc(
+            "{\"schema\":\"canvas-event-provider-1\",\"op\":\"document\",\"id\":\"d0\",\"document\":\"squad-overview\",\"sequence\":\"" + docSeq + "\"}",
+            stateJson, live);
+        CHECK(contains(overview, "\"ok\":true") && contains(overview, "\"path\":\"layers/turn-1.json\"") && contains(overview, "layered-doc-1"));
 
         const std::string changes = handlePortalRpc(
             R"({"schema":"canvas-event-provider-1","op":"changes","id":"c1","frontier":"{\"format\":\"frontier-1\",\"writers\":[]}"})",
@@ -454,7 +460,7 @@ int main(int argc, char** argv)
         CHECK(contains(firstPage, "\"ok\":true") && contains(firstPage, "\"id\":\"c2\""));
 
         const std::string docOk = handlePortalRpc(
-            "{\"schema\":\"canvas-event-provider-1\",\"op\":\"document\",\"id\":\"d1\",\"document\":\"w-000001\",\"sequence\":\"" + docSeq + "\"}",
+            R"({"schema":"canvas-event-provider-1","op":"document","id":"d1","document":"w-000001"})",
             stateJson, live);
         CHECK(contains(docOk, "\"ok\":true") && contains(docOk, "\"path\":\"index.html\"") && contains(docOk, "<body>hi</body>"));
 

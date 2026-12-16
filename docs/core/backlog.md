@@ -19,8 +19,8 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 
 - **First hosted calculator run (2026-12-16) failed; rerun not yet made.** `web/app@1`, 8 nodes: one test node accepted, three refused by the intent rule, no
   code node started (27 calls, 103,936 tokens in, 41,082 out, $0.018). The rule is now relaxed ([loop-core.md](../architecture/loop-core.md) 5.7); rerun the same
-  request. Found on the way: the portal opens an empty viewer where `up` promises the work graph (`src/boot.js` calls `openCanvas()` without the squad
-  extension); a hosted run's ledger says "notional, nothing was sent anywhere"; a refused node can report "frontier stub has no reference for this item".
+  request. Found on the way, and fixed: the portal drew no work graph, because the viewer draws extension views only inside a document and the daemon listed none with a
+  turn (it now serves `squad-overview`, the store's items as layers). Still open: the live transcripts take the top half of the portal; a hosted run's ledger says "notional, nothing was sent anywhere"; a refused node can report "frontier stub has no reference for this item".
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.

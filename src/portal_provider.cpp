@@ -120,6 +120,35 @@ void collectProjectFiles(const fs::path& sandbox, std::vector<std::pair<std::str
     seqOut = "s-" + hexDigest64(hash);
 }
 
+/// The id of the one document the viewer is given: the store's items as the layers of a `layered-doc-1` turn. The viewer draws extension views (the work graph,
+/// runs, workers) only inside a document, so this is served whether or not any run has written a product file.
+constexpr std::string_view kOverviewDocument = "squad-overview";
+
+std::string overviewTurn(const sub0canvas::Store& merged)
+{
+    std::map<std::string, std::vector<const sub0canvas::StoredItem*>> layers;
+    for (const auto* item : merged.items()) layers[item->item.layer].push_back(item);
+    json::Writer w;
+    w.beginObject().kv("schema", "layered-doc-1").kv("turn", 1).kv("eventsFrom", 0).key("files").beginObject().endObject().key("blocks").beginArray().endArray();
+    w.key("layers").beginObject();
+    for (const auto& [layer, items] : layers) {
+        w.key(layer).beginArray();
+        for (const auto* it : items) {
+            w.beginObject().kv("id", it->item.key).kv("kind", it->item.kind).kv("title", it->item.title).kv("detail", it->item.detail)
+                .kv("state", sub0canvas::stateName(it->state));
+            if (it->data.starts_with('{')) w.key("data").raw(it->data);
+            w.key("anchors").beginArray().endArray().key("links").beginArray();
+            for (const auto& link : it->links) w.beginObject().kv("kind", link.kind).kv("key", link.key).endObject();
+            w.endArray().endObject();
+        }
+        w.endArray();
+    }
+    w.endObject().endObject();
+    return w.take();
+}
+
+std::string overviewSequence(const std::string& turn) { return "s-" + hexDigest64(fnv1a(14695981039346656037ULL, turn)); }
+
 std::vector<FeedEntry> readWorkflowFeeds(const WorkflowSource& src)
 {
     std::vector<FeedEntry> out;
@@ -771,6 +800,19 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     if (req.op == "resolve") return resolveReply(req, merged, currentAtRaw());
 
     // Handle `document` snapshot requests directly against workflow sandbox/product.
+    if (req.op == "document" && req.document == kOverviewDocument) {
+        const std::string turn = overviewTurn(merged);
+        const std::string seq = overviewSequence(turn);
+        if (!req.sequence.empty() && req.sequence != seq)
+            return rpcError(req, "gone", "sequence", "the requested snapshot sequence is no longer current");
+        json::Writer w;
+        w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "document");
+        writeIdField(w, req);
+        w.kvRaw("at", currentAtRaw()).kv("document", kOverviewDocument).kv("sequence", seq).key("entries").beginArray();
+        w.beginObject().kv("path", "layers/turn-1.json").kv("text", turn).endObject();
+        w.endArray().endObject();
+        return w.take();
+    }
     if (req.op == "document") {
         const auto it = std::find_if(sources.begin(), sources.end(), [&](const WorkflowSource& ws) { return ws.id == req.document; });
         if (it == sources.end()) return rpcError(req, "gone", "document", "unknown workflow document");
@@ -989,13 +1031,9 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     if (req.op == "changes" && !hasNext) out.key("next").null();
 
     if (req.op == "manifest" || (req.op == "changes" && !hasNext)) {
+        // Product files are not listed: they hold no turn, so the viewer can draw nothing of them, and two runs' files share paths. `document` still serves them by id.
         out.key("documents").beginArray();
-        for (const auto& ws : sources) {
-            std::vector<std::pair<std::string, std::string>> files;
-            std::string seq;
-            collectProjectFiles(ws.sandbox, files, seq);
-            if (!files.empty()) out.beginObject().kv("id", ws.id).kv("sequence", seq).endObject();
-        }
+        out.beginObject().kv("id", kOverviewDocument).kv("sequence", overviewSequence(overviewTurn(merged))).endObject();
         out.endArray().key("feeds").beginArray();
         if (!isArchive) {
             for (const auto& fe : allFeeds) {
