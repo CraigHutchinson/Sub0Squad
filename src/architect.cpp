@@ -263,7 +263,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const std::string question = arg(args, "question");
     auto engine = EngineProfile::parse(arg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-architect: %s\n", engine.error().c_str()); return 64; }
-    if (engine->isCli()) { std::fprintf(stderr, "llm-architect: engine '%s' is a command-line worker and cannot complete chat messages; route the architect and arbitrator to a completion engine (--engine-for architect=NAME)\n", engine->name.c_str()); return 64; }
+    if (engine->isCli()) { std::fprintf(stderr, "llm-architect: engine '%s' is a command-line worker: " "route the architect to a completion engine\n", engine->name.c_str()); return 64; }
     auto plan = Plan::fromJson(slurp(dir / "plan.json"));
     const bool ofRoot = mode == "arbitrate" && itemId.empty();   // the root has no item, no kit and no card
     if (!plan || (!ofRoot && !plan->find(itemId))) { std::fprintf(stderr, "llm-architect: cannot load the plan or item\n"); return 1; }
