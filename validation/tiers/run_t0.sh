@@ -145,11 +145,11 @@ for c in $cases; do
       exit 5
     fi
     "$exe" down >/dev/null 2>&1
-    items="$home/state/workflows/w-000001/items/app"
+    items="$home/state/workflows/w-000001/nodes/app"
     row=$(python -I - "$(winpath "$items")" <<'EOF'
 import json, pathlib, sys
 tot = dict(turns=0, tokensOut=0, seconds=0.0, commits=0, staged=0, refused=0, reads=0, aborted=0, thinkingStops=0)
-attempts = sorted(pathlib.Path(sys.argv[1]).glob("attempt-*"))
+attempts = sorted(pathlib.Path(sys.argv[1]).glob("pass-*"))
 for a in attempts:
     try: j = json.loads((a / "agent.json").read_text())
     except Exception: continue

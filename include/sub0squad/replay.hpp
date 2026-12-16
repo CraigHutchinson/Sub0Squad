@@ -12,7 +12,7 @@ namespace sub0squad {
 
 struct ReplayOptions
 {
-    std::filesystem::path sandbox;      ///< the workflow's sandbox (plan.json, items/)
+    std::filesystem::path sandbox;      ///< the workflow's sandbox (plan.json, nodes/)
     std::filesystem::path exe;          ///< the sub0squad binary that runs the worker
     std::string node;
     std::string engineProfile;          ///< the engine profile in command-line form; its seed is replaced per variant

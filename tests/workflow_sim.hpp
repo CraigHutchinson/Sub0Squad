@@ -111,7 +111,7 @@ struct Sim
                 case WorkflowAction::Kind::reviseContract: {   // as the daemon does (without the kit snapshot check): the change the parent's job wrote, applied with `revisedItem`
                     const WorkflowRecord& wf = *wfs.find("w-000001");
                     if (!wf.plan || !wf.plan->find(a.item)) break;
-                    std::ifstream in(std::filesystem::path{wf.spec.sandboxDir} / "items" / a.item / ("attempt-" + std::to_string(a.attempt)) / "contract.json", std::ios::binary);
+                    std::ifstream in(std::filesystem::path{wf.spec.sandboxDir} / "nodes" / a.item / ("pass-" + std::to_string(a.attempt)) / "contract.json", std::ios::binary);
                     const std::string text{std::istreambuf_iterator<char>(in), {}};
                     const auto change = contractChangeFromJson(text);
                     if (!change || change->decision != "revised") break;

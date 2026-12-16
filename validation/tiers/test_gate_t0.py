@@ -63,13 +63,13 @@ class TokenGateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             run = pathlib.Path(directory)
             workflow = run / "state/workflows/w-000001"
-            (workflow / "items/app/accepted").mkdir(parents=True)
+            (workflow / "nodes/app/accepted").mkdir(parents=True)
             (workflow / "report.md").write_text("| app | model | 1 |\n", encoding="utf-8")
             plan = {"items": [{"files": ["src/labels.cpp"]}]}
             result = judge_run(run, plan, run)
             self.assertFalse(result["passed"])
             self.assertEqual(result["lastGate"], ["accepted output missing: src/labels.cpp"])
-            final = workflow / "project/src/labels.cpp"
+            final = workflow / "product/src/labels.cpp"
             final.parent.mkdir(parents=True)
             final.write_text('const char* label() { return "ready"; }\n', encoding="utf-8")
             self.assertTrue(judge_run(run, plan, run)["passed"])

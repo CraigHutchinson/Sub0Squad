@@ -95,7 +95,7 @@ void checkDeliver()
     CHECK_EQ(done.passed, 1);
     CHECK_EQ(done.capture, std::string{"ready 2\n"});
     CHECK(!done.executable.empty() && done.executable.stem() == "app");   // as the kit's build names it
-    CHECK(!done.items.empty() && done.items.front().path.find("project/build/app") == 0);
+    CHECK(!done.items.empty() && done.items.front().path.find("product/build/app") == 0);
     CHECK(!fs::exists(ws.root / ".s0q"));
 
     ws.put("src/main.cpp", "#include <cstdlib>\nint main() { std::abort(); }\n");

@@ -129,10 +129,10 @@ def classify(status, sandbox):
     if wf.get("state") == "succeeded":
         return {"signature": "success", "class": "-", "failedItem": "", "detail": ""}
     item = wf.get("firstCause") or ""
-    base = os.path.join(sandbox, "items", item)
+    base = os.path.join(sandbox, "nodes", item)
     text = ""
     if os.path.isdir(base):
-        attempts = sorted((d for d in os.listdir(base) if d.startswith("attempt-")), key=lambda d: int(d.split("-")[1]), reverse=True)
+        attempts = sorted((d for d in os.listdir(base) if d.startswith("pass-")), key=lambda d: int(d.split("-")[1]), reverse=True)
         for a in attempts:
             text = read(os.path.join(base, a, "gate.txt"))
             if text:
@@ -159,7 +159,7 @@ def classify(status, sandbox):
 def near_pass(sandbox, item):
     """Best test result of any fork attempt of an item: (passed, total) or None."""
     best = None
-    base = os.path.join(sandbox, "items", item)
+    base = os.path.join(sandbox, "nodes", item)
     if not os.path.isdir(base):
         return None
     for a in os.listdir(base):
@@ -178,7 +178,7 @@ def near_pass(sandbox, item):
 def fork_tokens(sandbox):
     """Tokens the fork attempts recorded (the ledger misses most of them: docs/proving/metrics.md)."""
     total = 0
-    items = os.path.join(sandbox, "items")
+    items = os.path.join(sandbox, "nodes")
     if not os.path.isdir(items):
         return 0
     for it in os.listdir(items):

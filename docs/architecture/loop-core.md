@@ -76,7 +76,7 @@ Within the standing rules: one binary (ADR 2); scripted first (ADR 5); `std::for
 | # | Decision | Reason | Alternative dropped |
 |---|---|---|---|
 | B1 | The root node is the workflow (node id `""`, shown as `root`); a plan item's id is its node id; a node's parent is its id up to the last `.`. `plan.json` stays the one flat projection of the tree. | Every tool already reads `plan.json` by item id; `Plan::amended` already writes dotted children with the parent as their coordinator; item-less jobs are already the root's. | One plan file per node: every reader changes, nothing gained. |
-| B2 | Pass N of a node is attempt N; directories stay `items/<id>/attempt-N/`. | Today's attempt is exactly one way through author, gate and decision. | A `pass-N` directory tree: churn across agents, replay and the portal. |
+| B2 | Pass N of a node is attempt N. **Reversed by [decision 18](../core/decisions.md#active-adrs):** the directories are `nodes/<id>/pass-N/` (C2), the word is pass. | Today's attempt is exactly one way through author, gate and decision. | A `pass-N` directory tree: churn across agents, replay and the portal (paid once, with `items/` to `nodes/`). |
 | B3 | Built-in processes are embedded files under `registry/processes/` (as kits and fixtures are); the C++ builders go. | One copy, not code plus an equality test. | Keep `standardProcess()` builders. |
 | B4 | Root steps keep their names and the `stage.NAME` vocabulary; the delegate block has a name (`build`). | Status strings, `waitingOn` texts and goldens stay byte for byte; user predicates keep working. | Rename to `step.NAME`: a format change with no gain. |
 | B5 | The ladder is an ordered list of named **moves** in the process; each move's guard stays C++ and is tested. | The guards read some twenty facts and history; as predicates they would need arithmetic over history and break the closed, total language. | Guards as predicates. |
@@ -114,7 +114,7 @@ The workflow design's table (its section 1) holds, with these corrections:
 | Deficiencies are never shown as clean, as today. | Acceptance has no deficiencies today. The only honesty marks are "NOT a clean pass, unanswered requests" in the success note and the design stage's `design.md` deficiencies. |
 | Every model call is in the ledger. | The ledger has one record per **job** (tokens summed from the job's metrics); per-call records are each tool's `calls.ndjson`. Budgets read the per-job records. |
 | Personas tester, developer, integrator. | `integrator` is only produced by `Plan::amended` (a divided item becomes the coordinator of its parts); `plan.hpp` still calls `reviewer` reserved. 125 references to `persona` in 29 sources and headers besides `workflow.cpp`, `plan.cpp` and `policy.cpp`. |
-| A rewritten card. | `rearchitect` and an `answer` that changes the card write `items/<id>/card-override.json`, read by `llm_agent`, `fork` and later answers: a contract change outside the journal. Step 9 makes it a revision. |
+| A rewritten card. | `rearchitect` and an `answer` that changes the card write `nodes/<id>/card-override.json`, read by `llm_agent`, `fork` and later answers: a contract change outside the journal. Step 9 makes it a revision. |
 | The ladder L0 to L5 runs scripted. | Only L0 is a test ([test_ladder.cpp](../../tests/test_ladder.cpp)): the planner takes the recorded two-item hello-world plan in **one** call (the "3 calls" counts planner, tests and code); L1 is pending data; L2 and L3 are not written; L4 and L5 are not rungs yet. |
 | The depth cap is `Plan::amended`'s. | Two places: `Plan::amended(..., maxDepth = 2)` and `DecisionContext::maxDepth = 2`. |
 
@@ -333,7 +333,7 @@ division and its mends); `default` stays the ladder's fallback role.
 
 ### 5.5 Records a role writes
 
-All four are written atomically into the pass directory `items/<node>/attempt-N/` (the root's into `<sandbox>/root/attempt-1/`), and the
+All four are written atomically into the pass directory `nodes/<node>/pass-N/` (the root's into `<sandbox>/root/pass-1/`), and the
 job's `result.json` carries the summary the engine reads from `exitJson`, as a gate's verdict is read today.
 
 `review-1` (`review.json`), result summary `{"review": {"verdict": "revise", "now": 2, "findings": 5, "independence": "fresh-context"}}`:
@@ -461,7 +461,7 @@ from. Both are filled for a node that has statements and was run after its chang
 node that consumes its tests is judged on them), and are written to `verdict-1` only when there are some; since step 9 the gate always supplies `ownTests`, `statementIds` and `lastPassing` (intent is the only rule), so a verdict file of a node with tests lists its passing tests. `describeRules` renders the rule for the worker's facts.
 
 In the gate ([kit_gate.cpp](../../src/kit_gate.cpp)): there is no `--test-rule` (step 9 removed it, with `acceptance.testRule`); a kit's rule that is no rule is judged as a
-harness-category verdict that says so. When the node is not a tests node but wrote test files that its gate runs, the gate builds the baseline workspace `attempt-N/ws-base/` (removed at the end, and by the sweep
+harness-category verdict that says so. When the node is not a tests node but wrote test files that its gate runs, the gate builds the baseline workspace `pass-N/ws-base/` (removed at the end, and by the sweep
 of a killed gate), runs those tests in it first (`stubRun`, within 30 % of the budget, the build kept in `ws/baseline/` so that a C++ build is configured once) and
 records the report as `baseline` in `observation.json`. The observation-reuse key adds the baseline workspace's bytes, so identical bytes with another baseline (the
 node's own accepted output changed in between) are observed again. `kit replay` judges every attempt it reads under `--rules intent` too; it has no baseline to
@@ -926,7 +926,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `test_plan`). Step 5 starts from `engineRoleOf`: `reviewer`, `arbitrator` are route keys already valid (`engineFor` takes any key).*
 5. **Roles as jobs: reviewer, arbitrator, contract revision, scripts.**
    Files: `sandbox.cpp` (`mock-reviewer`, `mock-arbitrator`; `mock-agent` reads the loop script's `authors` and `concerns`);
-   `architect.cpp` (modes `revise`: writes `attempt-N/contract.json`, a revised `WorkItem`, or `{"decision": "declined", "answer"}`;
+   `architect.cpp` (modes `revise`: writes `pass-N/contract.json`, a revised `WorkItem`, or `{"decision": "declined", "answer"}`;
    `arbitrate`: writes `arbitration.json`; both mock and model); new `reviewer.{hpp,cpp}` (L4) `llm-reviewer --workflow-dir D --item I
    --attempt N --engine E --independence K`: one completion call with the contract, statements, the pass's files (clipped as the card's
    include), the verdict's findings and `scope.json`; the reply is the six questions as one line each per finding; parsed into `review-1`;
@@ -941,8 +941,8 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `answer` to the node and, for a revision, its **changes by revisable path** (the form of the loop script's `revisions`), not a whole `WorkItem`: the daemon applies them with
    `revisedItem`, which raises `rev`, so a contract changes in one way only and a job cannot touch what a revision may not. The tool checks the result as the daemon will (the item
    replaced in the plan, `validate`, the kit snapshot). The job's result is `{"decision", "answer"}`, as `answer` has it, so the engine reads both with one reader. A revise job
-   belongs to the pass of the node that asked (`attempt-N/` of the child; `--request TEXT`, else that pass's `concerns.md`). (2) `arbitrate` is a mode of `mock-architect` and
-   `llm-architect` (the mock delegates to `mock-arbitrator`, the one scripted arbitrator) with `--question Q`; `--item ""` is the root, whose passes live in `<sandbox>/root/attempt-N/`
+   belongs to the pass of the node that asked (`pass-N/` of the child; `--request TEXT`, else that pass's `concerns.md`). (2) `arbitrate` is a mode of `mock-architect` and
+   `llm-architect` (the mock delegates to `mock-arbitrator`, the one scripted arbitrator) with `--question Q`; `--item ""` is the root, whose passes live in `<sandbox>/root/pass-N/`
    (`passDirectory`); its result is `{"arbitration": {"decision", "intent"}}`. (3) A review's result is `{"review": {"verdict", "now", "findings", "independence"}}` (`now`: findings
    proposed `now`, before the guard); a second panel reviewer (`--panel 2`, the script's `panel2`) writes `review-2.json`. A script's review or revision that names a statement,
    a root clause or a field the node lacks is refused by the tool (exit 1). (4) `llm-reviewer` is shown the request, the root clauses, the constraints, the contract and statements,
@@ -975,7 +975,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    structural: the `_loop` variants pass byte for byte because the same code builds the jobs. `loop_engine.cpp` holds only what is new: the step walk, the
    delegate block over the plan in plan order, and the critique and decide stages. (2) **The review and the evidence are read from the pass directory**
    (`review.json`, `scope.json`, `verdict.json`), as the gate files already are; the job's result summary is the fallback for a review
-   whose file is gone. `loop_engine.cpp` is layer 2 and cannot include `sandbox.hpp`, so it builds `items/<node>/attempt-N/` itself. (3) **Acceptance is
+   whose file is gone. `loop_engine.cpp` is layer 2 and cannot include `sandbox.hpp`, so it builds `nodes/<node>/pass-N/` itself. (3) **Acceptance is
    strict only where the process asks for more than a gate** (a reviewer, statements, a reviewer other than the author, or a termination rule), or once a
    contract was revised: a node is then accepted by its latest pass and, where asked, by an `accept` decision at that pass. The six converted processes
    ask for none of it, so they keep today's meaning and write no record the old engine does not. (4) **`decisionFor` stays as it is** (first match); the
@@ -1067,7 +1067,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    `--loop-core`, `SUB0SQUAD_TEST_LOOP_CORE`, the `_loop` test variants, `RulePolicy`, `IDecisionPolicy`, `MovePolicy`, `MoveAllows`, `AscentParams`, `StageKind`, `workWord`, the
    personas, `Plan::schema`, `acceptance.testRule`, `--test-rule`, the tester rules `share-70`, `justified` and `one-fails`, `card-override.json` and `readCardOverride`. `Plan::amended`'s depth
    cap moved to the daemon's amendPlan (`delegate.maxDepth`). `tests/loop_run.hpp` is `tests/daemon_cases.hpp`. `reviseContract` follows a `rearchitect` or `answer` job that wrote
-   `attempt-N/contract.json` (a `ContractChange`). `triage-1`'s `personas` key is `work` (`tests`, `code`). The goldens moved only by the renames of 11.4 (`persona` to `work`,
+   `pass-N/contract.json` (a `ContractChange`). `triage-1`'s `personas` key is `work` (`tests`, `code`). The goldens moved only by the renames of 11.4 (`persona` to `work`,
    `hasTesterDep` to `hasTestDep`, no `--test-rule` argument) plus the new `interface-gap-revises-contract` scenario, whose log shows `reviseContract` after the rearchitect job; no
    old-engine golden moved otherwise. The prompt census moved by plan-4 wording, the kit manifests (`testRule`, so every kit's content hash) and the reviewer's `Passing tests` block.
    Three lines of `triage/needs-plan.md` changed (the personas line and two statements about failing on the stub that no longer hold).

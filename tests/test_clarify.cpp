@@ -118,7 +118,7 @@ int main(int, char** argv)
         const std::string brief1 = slurp(workflows / w1 / "brief.json");
         CHECK(has(brief1, "\"schema\":\"brief-1\",\"task\":\"calculator-py\"") && has(brief1, "\"key\":\"platform\",\"value\":\"python\",\"source\":\"answer\""));
         CHECK(has(slurp(workflows / w1 / "plan.json"), "\"kit\":\"py/app@1\""));
-        CHECK(fs::exists(workflows / w1 / "project" / "calc.py") || fs::exists(workflows / w1 / "project" / "src" / "calc.py") || has(sq.cli({"project", "status", w1, "--json"}).out, "integration passed"));
+        CHECK(fs::exists(workflows / w1 / "product" / "calc.py") || fs::exists(workflows / w1 / "product" / "src" / "calc.py") || has(sq.cli({"project", "status", w1, "--json"}).out, "integration passed"));
         // ... and remembers it
         CHECK_EQ(sq.cli({"project", "answers"}).out, std::string("platform=python\n"));
 

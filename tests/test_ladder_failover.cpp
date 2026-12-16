@@ -271,10 +271,10 @@ int main()
                 CHECK_EQ(acts[0].job.leaseResource, std::string{"engine:eng-a"});
                 const std::string j1 = jobs.nextId();
                 feed("jobSubmitted", journalbody::submitted(j1, acts[0].job), 1002.0);
-                // The class is in the author job's own result (the journal), not read back from attempt-1/failure.json: no such file exists here, and a daemon that
+                // The class is in the author job's own result (the journal), not read back from pass-1/failure.json: no such file exists here, and a daemon that
                 // restarts decides the same (H8).
                 feed("jobFinished", journalbody::finished(j1, 1, JobState::failed, R"({"code":1,"result":{"failureClass":"quota_exhausted"}})", "quota empty"), 1003.0);
-                CHECK(!fs::exists(sb / "items" / "core" / "attempt-1" / "failure.json"));
+                CHECK(!fs::exists(sb / "nodes" / "core" / "pass-1" / "failure.json"));
                 feed("engine.fault", enginebody::fault("eng-a", FailureClass::quotaExhausted, "out of quota"), 1003.0);
 
                 // Step B: advance emits failover decision + attempt 2 on eng-b.

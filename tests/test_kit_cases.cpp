@@ -136,7 +136,7 @@ struct Case
     void write(const std::string& file, const std::string& text) const { CHECK(sub0platform::writeFile(dir / file, text).has_value()); }
     void attempt(const std::string& item, int n, const std::map<std::string, std::string>& files) const
     {
-        for (const auto& [path, text] : files) write("items/" + item + "/attempt-" + std::to_string(n) + "/out/" + path, text);
+        for (const auto& [path, text] : files) write("nodes/" + item + "/pass-" + std::to_string(n) + "/out/" + path, text);
     }
     /// Run the gate; `expected` is what it must say (bucket()'s words).
     void gate(const std::string& item, int n, const std::string& expected, const std::string& what)
@@ -204,7 +204,7 @@ void cases(Sequences& out)
         pair.gate("dev-engine", 6, "same_failures", "the same defect in a changed file");
         pair.attempt("dev-engine", 7, text(bug + platform.comment + " again\n"));
         pair.gate("dev-engine", 7, "stuck_near_pass", "the same file again");
-        pair.write("items/dev-engine/attempt-8/fork.json", "{\"failure\":\"sections-missing\",\"error\":\"sections never accepted: evaluate\"}");
+        pair.write("nodes/dev-engine/pass-8/fork.json", "{\"failure\":\"sections-missing\",\"error\":\"sections never accepted: evaluate\"}");
         // A stub where the section should be, so most tests fail: the verdict stays `unaccepted_section`, never a near pass or the same failures.
         pair.attempt("dev-engine", 8, text(stubs.contains(engine) ? stubs.at(engine) : std::string{"export function evaluate() { return 0; }\n"}));   // the web kit supplies no stub
         pair.gate("dev-engine", 8, "unaccepted_section", "a section never accepted");
@@ -221,7 +221,7 @@ void cases(Sequences& out)
         if (std::string_view{platform.kit} != "web/app@1") {
             // Tests that pass whatever the program prints, over an app that gets 2^3^2 wrong: only the delivery run can refuse it.
             const auto accepted = [&](const std::string& item, const std::map<std::string, std::string>& files) {
-                for (const auto& [path, content] : files) pair.write("items/" + item + "/accepted/" + path, content);
+                for (const auto& [path, content] : files) pair.write("nodes/" + item + "/accepted/" + path, content);
             };
             const bool py = std::string_view{platform.kit} == "py/app@1";
             for (const char* item : {"test-engine", "test-app"})
@@ -283,15 +283,15 @@ void library(const std::string& exe)
     CHECK_EQ(plan->kitOf(*plan->find("dev-stats")), std::string{"web/library@1"});
     CHECK_EQ(plan->kitOf(*plan->find("dev-page")), std::string{"web/app@1"});
     // The library's part was judged in the library's workspace: its package, no page and no server.
-    const fs::path part = dir / "items" / "dev-stats" / "attempt-1" / "ws";
+    const fs::path part = dir / "nodes" / "dev-stats" / "pass-1" / "ws";
     CHECK(slurp(part / "package.json").find("web-library") != std::string::npos);
     CHECK(!fs::exists(part / "serve.mjs") && !fs::exists(part / "tests" / "helpers" / "browser.mjs"));
     // Delivered: the module, as its reference is, beside the page that imports it, and the report says every test passed.
     const KitFixture* fixture = findFixture("text-stats-web");
     CHECK(fixture != nullptr);
-    if (fixture) CHECK_EQ(slurp(dir / "project" / "src" / "stats.js"), fixture->file("src/stats.js", false));
-    CHECK(slurp(dir / "project" / "src" / "page.js").find("from './stats.js'") != std::string::npos);
-    CHECK(fs::exists(dir / "project" / "standalone.html") || fs::exists(dir / "project" / "index.html"));
+    if (fixture) CHECK_EQ(slurp(dir / "product" / "src" / "stats.js"), fixture->file("src/stats.js", false));
+    CHECK(slurp(dir / "product" / "src" / "page.js").find("from './stats.js'") != std::string::npos);
+    CHECK(fs::exists(dir / "product" / "standalone.html") || fs::exists(dir / "product" / "index.html"));
     CHECK(slurp(dir / "report.md").find("8 tests passed over the merged project") != std::string::npos);
     for (const auto& entry : fs::recursive_directory_iterator(dir)) CHECK(entry.path().filename() != "calls.ndjson");   // no model was called
 }

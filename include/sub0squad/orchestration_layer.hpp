@@ -24,7 +24,7 @@ namespace sub0squad {
 [[nodiscard]] std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord& wf, const JobStore& jobs,
                                                                          std::uint64_t lastJournalSeq = 0);
 
-/// The `concerns` layer (Front Door F2 / SQ4): one item per `## CONCERN:` an agent raised in `<sandbox>/items/<id>/attempt-N/concerns.md` (`kind = concern`)
+/// The `concerns` layer (Front Door F2 / SQ4): one item per `## CONCERN:` an agent raised in `<sandbox>/nodes/<id>/pass-N/concerns.md` (`kind = concern`)
 /// and per line of `<sandbox>/design-deficiencies.txt` (`kind = deficiency`). `detail` holds the text (clipped); `data` names the `item`, attempt and
 /// who raised it. Pure over the files; empty when there are none.
 [[nodiscard]] std::vector<sub0canvas::ItemInput> concernItemInputs(const WorkflowRecord& wf);

@@ -16,7 +16,7 @@ How Sub0Squad workers read, edit, and fork code over **[Sub0Canvas](https://gith
 
 1. **`session` (`llm_agent.cpp`):** conversation baseline; carries turn history.
 2. **`canvas` (`canvas_agent.cpp`):** rebuilds prompt each turn from live canvas state (never carries prior files/replies).
-   - **Atomic transactions:** edits (`SYMBOL`, `LINES`, `AFTER`, `FILE` with `UNTIL token` framing) apply on a scratch copy, pass the kit precheck (first 3 refusals free), then commit to `attempt-N/canvas/<%25/%2F-escaped>.rK` + `canvas.json`. Auto-reverts on test regression.
+   - **Atomic transactions:** edits (`SYMBOL`, `LINES`, `AFTER`, `FILE` with `UNTIL token` framing) apply on a scratch copy, pass the kit precheck (first 3 refusals free), then commit to `pass-N/canvas/<%25/%2F-escaped>.rK` + `canvas.json`. Auto-reverts on test regression.
    - **Streaming guards:** `detectRunaway` early abort + `trimOverlap` continuation.
 3. **`fork` (`fork.cpp`):** developer items only (testers use `canvas` under `--executor fork`; governed by the kit's `divideBySections`).
    - **Skeleton → parallel sections:** primer declares `@@ <signature>` → `expandSkeleton` emits stubs → sections run concurrently (`kAnySlot` via `planParallel`, `--sequential-reason`, `--mem-floor-mib`, slot pinning via `SUB0SQUAD_LEASE_INDEX`).

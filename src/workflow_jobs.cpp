@@ -803,7 +803,7 @@ void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAct
             return;
 }
 
-/// A `rearchitect` or `answer` job that changed the card wrote `attempt-N/contract.json`: the daemon applies it (`reviseContract`, which raises the node's revision and
+/// A `rearchitect` or `answer` job that changed the card wrote `pass-N/contract.json`: the daemon applies it (`reviseContract`, which raises the node's revision and
 /// journals it) before the next attempt is built from the plan.
 void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::vector<WorkflowAction>& out)
 {
@@ -963,7 +963,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 ctx.providerHops = failovers;
                 ctx.maxProviderHops = wf.spec.ladder->maxProviderHopsPerAttempt;
                 {
-                    // The class is in the journal: the author's own job result, or the gate's verdict. attempt-N/failure.json is only for people and the status.
+                    // The class is in the journal: the author's own job result, or the gate's verdict. pass-N/failure.json is only for people and the status.
                     const auto said = role == "gate" ? verdictOf(*latest) : std::nullopt;
                     const auto fc = role == "gate" ? (said ? said->cls : std::nullopt) : jobFailureClass(*latest);
                     if (fc.has_value()) {

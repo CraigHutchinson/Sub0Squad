@@ -53,7 +53,7 @@ int main(int, char** argv)
         CHECK(has(slurp(wf / "plan.json"), "\"kit\":\"py/app@1\"") && has(slurp(wf / "brief.json"), "\"source\":\"answer\""));
         // it finished with the mock agent, and the last checklist says where the result is
         CHECK(has(r.out, "Where it stands:") && has(r.out, "[ok] a project") && has(r.out, "w-000001 finished: "));
-        CHECK(fs::exists(wf / "project"));
+        CHECK(fs::exists(wf / "product"));
         // stopped at the recorded `y`: no daemon answers now
         CHECK(has(r.out, "Stop the daemon and the portal now (`sub0squad down`)? [y/N] y"));
         CHECK(sq.cli({"ping"}).exitCode != 0);

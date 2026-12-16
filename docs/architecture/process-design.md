@@ -21,7 +21,7 @@ A step's `when` / `done` conditions use a small pure predicate language evaluate
 
 - **Mends (`registry/mends.json`, schema `mends-1`):** closed action set (`add-section`, `silence-unused`). Built-in mends: `undefined-contract-symbol`, `helper-never-defined`, `unused-entity`, `undefined-declared-member`. `contract.hpp` treats scaffold stubs as the contract. Workflows install custom tables via `project submit --mends FILE` (process files may only *disable* mends).
 - **Diagnostics (`registry/diagnostics.json`, schema `diagnostics-1`):** known compiler-diagnostic hints (currently `iterator-for-const-iterator-ref` for GCC, edit `const-iterators`).
-- **Fork resilience:** keeps best passing state across rounds; thrash detection + one `think` turn (`author.thrashControl`, `author.memberSections` and the `think-if-stuck` move are ON by default with off-switches); `attempt-N/failure.json` records `lastFailure`.
+- **Fork resilience:** keeps best passing state across rounds; thrash detection + one `think` turn (`author.thrashControl`, `author.memberSections` and the `think-if-stuck` move are ON by default with off-switches); `pass-N/failure.json` records `lastFailure`.
 - **Gate & agent exit codes:**
 
 | Exit | Meaning | Engine response |

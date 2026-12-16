@@ -379,7 +379,7 @@ const std::vector<StageTool>& stageTools()
         {"llm-designer", "a model divides the request into modules, one call per module that divides, written to <sandbox>/design.md", false},
         {"mock-planner", "write the blueprint plan of a known task to the path after --out (a machinery-test fixture: a real-model run plans with llm-planner)", false},
         {"llm-planner", "a model plans from the request alone: plan-4 JSON written to <sandbox>/plan.json, refused plans repaired from the validator's messages", false},
-        {"kit:integrate", "the integrator of the plan's kit: merge the accepted items into <sandbox>/project and run the whole suite", true},
+        {"kit:integrate", "the integrator of the plan's kit: merge the accepted items into <sandbox>/product and run the whole suite", true},
         {"qa", "quality findings over a source tree: duplicated code, the same helper declared twice, very long functions", false},
         {"plan-lint", "audit a plan file: width, critical path, rough time, serial tails", false},
         {"plan-questions", "the planning questions: what the request leaves open (platform, executor), written to <sandbox>/questions.json for a stage that accepts a brief", false},

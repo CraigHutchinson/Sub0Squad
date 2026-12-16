@@ -176,7 +176,7 @@ int main(int, char** argv)
         }
         const DecisionLine* accepted = s.find("wm.apps.clock", 2, "accept");
         CHECK(accepted && accepted->json.find("\"registered\":[") != std::string::npos);
-        CHECK(fs::exists(sq.home() / "state" / "workflows" / wf / "project" / "standalone.html"));   // one file that opens from disk
+        CHECK(fs::exists(sq.home() / "state" / "workflows" / wf / "product" / "standalone.html"));   // one file that opens from disk
         CHECK(std::ranges::none_of(jobs, [](const JobLine& j) { return j.tool.starts_with("llm"); }));
         checkLedger(sq, wf, jobs, s);
     }

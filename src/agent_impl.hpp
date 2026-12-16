@@ -37,7 +37,7 @@ struct ProjectFile { std::string text, origin; };
 /// project's files when there is no such file. `found` says which of the two it is.
 [[nodiscard]] std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, bool& found);
 
-/// The guidance note for this attempt (a disputed test, a send-down, the manager's): `items/<id>/dispute.txt`, clipped, consumed once (renamed `dispute-used-N.txt`).
+/// The guidance note for this attempt (a disputed test, a send-down, the manager's): `nodes/<id>/dispute.txt`, clipped, consumed once (renamed `dispute-used-N.txt`).
 [[nodiscard]] std::string takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// What the last review of the node found, as the next pass is told it (`findingsGuidance`): from the nearest earlier pass that has a `review.json`; "" when none does.
 [[nodiscard]] std::string reviewFindingsFor(const std::filesystem::path& dir, const std::string& itemId, int attempt);

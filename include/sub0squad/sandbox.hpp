@@ -35,16 +35,16 @@ namespace sub0squad {
 /// `mend-apply`: a mend the harness applies with no model (mends.hpp, `silence-unused`): attempt N is attempt N-1's output with the one edit made.
 [[nodiscard]] int runMendApply(const std::vector<std::string>& args);
 /// `mock-reviewer --workflow-dir D --item I --attempt N [--panel 1|2] [--independence K]`: the review the loop script has for the node and pass (`reviews`, or `panel2` for
-/// `--panel 2`), else an accept with no findings by `--independence` (default `other-engine`). Written as `attempt-N/review.json` (`review-2.json` for the second panel
+/// `--panel 2`), else an accept with no findings by `--independence` (default `other-engine`). Written as `pass-N/review.json` (`review-2.json` for the second panel
 /// reviewer) with the review's summary as the job's result. A script that names a statement or a trace the node does not have is an error (exit 1).
 [[nodiscard]] int runMockReviewer(const std::vector<std::string>& args);
 /// `mock-arbitrator --workflow-dir D --item I --attempt N --question Q`: the arbitration the loop script has for the node and pass, else `fail` with the reason that nothing
-/// was scripted. `--item ""` (or none) is the root, whose passes live in `<dir>/root/attempt-N/`. Written as `arbitration.json` there, the decision as the job's result.
+/// was scripted. `--item ""` (or none) is the root, whose passes live in `<dir>/root/pass-N/`. Written as `arbitration.json` there, the decision as the job's result.
 [[nodiscard]] int runMockArbitrator(const std::vector<std::string>& args);
 /// `mock-architect --mode decompose|rearchitect|answer|revise|arbitrate ...` and `llm-architect --mode ... --engine ...`: the dedicated jobs of the escalation ladder
-/// and of the roles above a node. decompose writes `attempt-N/fragment.json` (a plan-4 fragment the daemon merges) or declines (exit 3); rearchitect, and an `answer` that includes a change, write `attempt-N/contract.json` (a revision of the card, applied by the daemon as `reviseContract`);
+/// and of the roles above a node. decompose writes `pass-N/fragment.json` (a plan-4 fragment the daemon merges) or declines (exit 3); rearchitect, and an `answer` that includes a change, write `pass-N/contract.json` (a revision of the card, applied by the daemon as `reviseContract`);
 /// `revise` (the parent's answer to a child's contract request; `--item` is the child, `--request TEXT` its request, else the concerns of that pass) writes
-/// `attempt-N/contract.json` (`contract-1`: changes by revisable path, or a decline with its answer) and the decision as the job's result; `arbitrate` (`--question Q`;
+/// `pass-N/contract.json` (`contract-1`: changes by revisable path, or a decline with its answer) and the decision as the job's result; `arbitrate` (`--question Q`;
 /// `--item ""` the root) writes `arbitration.json` (`arbitration-1`) and its decision as the job's result.
 [[nodiscard]] int runMockArchitect(const std::vector<std::string>& args);
 [[nodiscard]] int runLlmArchitect(const std::vector<std::string>& args);
@@ -52,7 +52,7 @@ namespace sub0squad {
 inline constexpr const char* kLoopScriptFile = "loop-script.json";
 /// The workflow's loop script: an empty one when `<dir>/loop-script.json` does not exist, an error naming the file when it does not read.
 [[nodiscard]] std::expected<LoopScript, std::string> readLoopScript(const std::filesystem::path& workflowDir);
-/// The directory of one pass of a node: `<dir>/items/<node>/attempt-<pass>/`; the root's is `<dir>/root/attempt-<pass>/`.
+/// The directory of one pass of a node: `<dir>/nodes/<node>/pass-<pass>/`; the root's is `<dir>/root/pass-<pass>/`.
 [[nodiscard]] std::filesystem::path passDirectory(const std::filesystem::path& workflowDir, std::string_view node, int pass);
 /// The content id of a pass's output tree (`out/`): of every file's path and content id, in path order. What a review's `artefact` and the termination rules compare.
 [[nodiscard]] std::string outputTreeId(const std::filesystem::path& outDir);

@@ -64,7 +64,7 @@ int main(int argc, char** argv)
     // What the README says is there, is there.
     const fs::path wf = home / "state" / "workflows" / "w-000001";
     CHECK(fs::exists(wf / "report.md"));
-    CHECK(fs::exists(wf / "project" / "build" / "app") || fs::exists(wf / "project" / "build" / "app.exe"));
+    CHECK(fs::exists(wf / "product" / "build" / "app") || fs::exists(wf / "product" / "build" / "app.exe"));
     // The built-in processes are `process-2` files at version 2; one the README adds is the user's own, at version 1.
     const std::string processVersion = "2";
     // The second workflow ran the process the README made, kept in its spec (the daemon is down: the journal is read offline).
@@ -79,7 +79,7 @@ int main(int argc, char** argv)
     CHECK(jobs.out.find("\"role\":\"qa\"") != std::string::npos);
     const Result first = run({exe, "project", "status", "w-000001", "--json"});
     CHECK(first.out.find("\"process\":\"standard@" + processVersion + "\"") != std::string::npos);
-    CHECK(readme.find("state/workflows/w-000001/project") != std::string::npos && readme.find("report.md") != std::string::npos);
+    CHECK(readme.find("state/workflows/w-000001/product") != std::string::npos && readme.find("report.md") != std::string::npos);
     // Nothing is left running, whatever happened above.
     (void)run({exe, "down"});
     CHECK(run({exe, "ping"}).exitCode != 0);

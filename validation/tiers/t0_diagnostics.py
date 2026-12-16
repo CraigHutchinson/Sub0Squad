@@ -53,8 +53,8 @@ def attempt_conversation_text(attempt):
     path = attempt / "conversation.md"
     if path.is_file():
         return path.read_text(encoding="utf-8", errors="replace")
-    m = re.fullmatch(r"attempt-(\d+)", attempt.name)
-    if not m or attempt.parent.parent.name != "items":
+    m = re.fullmatch(r"pass-(\d+)", attempt.name)
+    if not m or attempt.parent.parent.name != "nodes":
         return ""
     attempt_no = int(m.group(1))
     item_id = attempt.parent.name

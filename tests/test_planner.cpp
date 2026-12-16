@@ -710,28 +710,28 @@ Split: write
         const fs::path d = makeTempDir("planner-gate");
         put(d / "plan.json", good);
         adoptKits(d);
-        put(d / "items" / "test-wc" / "attempt-1" / "out" / "tests" / "wc.test.cpp", data("planner-wordcount.test.cpp"));
+        put(d / "nodes" / "test-wc" / "pass-1" / "out" / "tests" / "wc.test.cpp", data("planner-wordcount.test.cpp"));
         CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "test-wc", "--attempt", "1"}), 0);
-        const fs::path ws = d / "items" / "test-wc" / "attempt-1" / "ws";
+        const fs::path ws = d / "nodes" / "test-wc" / "pass-1" / "ws";
         CHECK(fs::exists(ws / "include" / "wc" / "wc.hpp") && !fs::exists(ws / "src" / "calc.cpp") && !fs::exists(ws / "include" / "calc"));
         CHECK(fs::exists(ws / "CMakeLists.txt") && fs::exists(ws / "tests" / "helpers" / "check.hpp"));
-        put(d / "items" / "dev-wc" / "attempt-1" / "out" / "src" / "wc.cpp", data("planner-wordcount.impl.cpp"));
+        put(d / "nodes" / "dev-wc" / "pass-1" / "out" / "src" / "wc.cpp", data("planner-wordcount.impl.cpp"));
         CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "1"}), 0);
         // And a wrong implementation is refused with each side's own text and value (no expected/actual).
-        put(d / "items" / "dev-wc" / "attempt-2" / "out" / "src" / "wc.cpp", "#include \"wc/wc.hpp\"\nnamespace wc { std::size_t countWords(const std::string& t) { return t.empty() ? 0 : 1; } }\n");
+        put(d / "nodes" / "dev-wc" / "pass-2" / "out" / "src" / "wc.cpp", "#include \"wc/wc.hpp\"\nnamespace wc { std::size_t countWords(const std::string& t) { return t.empty() ? 0 : 1; } }\n");
         CHECK(kitGateCode({"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "2", "--no-publish", "1"}) != 0);
-        const std::string said = slurp(d / "items" / "dev-wc" / "attempt-2" / "gate.txt");
+        const std::string said = slurp(d / "nodes" / "dev-wc" / "pass-2" / "gate.txt");
         CHECK(said.find("wc::countWords(\"hello world\") is 1 but") != std::string::npos && said.find("expected:") == std::string::npos);
         // suite-ratchet-refuses-silent-removal: with --ratchet the accepted test names are kept, and a later run lacking one fails unless a decision names it.
-        const fs::path dev = d / "items" / "dev-wc";
-        put(dev / "attempt-3" / "out" / "src" / "wc.cpp", data("planner-wordcount.impl.cpp"));
+        const fs::path dev = d / "nodes" / "dev-wc";
+        put(dev / "pass-3" / "out" / "src" / "wc.cpp", data("planner-wordcount.impl.cpp"));
         const std::vector<std::string> again = {"--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "3", "--ratchet", "1"};
         CHECK_EQ(kitGateCode(again), 0);
         const std::string kept = slurp(dev / "suite.txt");
         CHECK(!kept.empty());
         put(dev / "suite.txt", kept + "counts a hyphenated word\n");
         CHECK(kitGateCode(again) != 0);
-        CHECK(slurp(dev / "attempt-3" / "gate.txt").find("test removed without a decision: counts a hyphenated word") != std::string::npos);
+        CHECK(slurp(dev / "pass-3" / "gate.txt").find("test removed without a decision: counts a hyphenated word") != std::string::npos);
         put(dev / "suite-removals.txt", "counts a hyphenated word\n");
         CHECK_EQ(kitGateCode(again), 0);
         CHECK(slurp(dev / "suite.txt") == kept);

@@ -12,7 +12,7 @@ namespace sub0squad {
 
 struct RecallHit
 {
-    std::string path;   ///< relative to the workflow sandbox, e.g. store/call/engine/a2/t1 or items/engine/attempt-2/gate.txt
+    std::string path;   ///< relative to the workflow sandbox, e.g. store/call/engine/a2/t1 or nodes/engine/pass-2/gate.txt
     std::string kind;   ///< conversation | verdict | refusal | gate | reply | prompt | briefing | sizing | report
     int line = 0;       ///< 1-based
     int score = 0;      ///< how many of the query's words the line holds

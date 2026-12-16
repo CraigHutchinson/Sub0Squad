@@ -187,19 +187,19 @@ int main()
         CHECK_EQ(agent(d, "test-engine", 1), 0);
         CHECK_EQ(gate(d, "test-engine", 1), 0);
         {   // The stub must not help a test pass: the reference tests all FAIL against it (a throwing stub let every "must throw" test pass for free: catalogue rows 2 and 33).
-            const std::string g = slurp(d / "items" / "test-engine" / "attempt-1" / "gate.txt");
+            const std::string g = slurp(d / "nodes" / "test-engine" / "pass-1" / "gate.txt");
             int tests = -1, failing = -2;
             CHECK(std::sscanf(g.c_str(), "GATE PASS: test-engine attempt 1 (%d tests, %d failing", &tests, &failing) == 2);
             CHECK(tests >= 10 && failing == tests);
         }
         if (!cpp) {   // a refusal for tests that pass on the stub names them, and the other answer a tester may give
-            const fs::path vacuous = d / "items" / "test-engine" / "attempt-9" / "out" / "tests" / "eval_test.py";
+            const fs::path vacuous = d / "nodes" / "test-engine" / "pass-9" / "out" / "tests" / "eval_test.py";
             std::string file = "import unittest\nfrom calc.engine import evaluate\n\n\nclass Eval(unittest.TestCase):\n";
             for (int i = 1; i <= 12; ++i)
                 file += "    def test_case_" + std::to_string(i) + "(self):\n        " + (i <= 8 ? "self.assertTrue(True)" : "self.assertEqual(evaluate('1+1'), 2)") + "\n\n";
             put(vacuous, file);
             CHECK(gate(d, "test-engine", 9) != 0);
-            const std::string g = slurp(d / "items" / "test-engine" / "attempt-9" / "gate.txt");
+            const std::string g = slurp(d / "nodes" / "test-engine" / "pass-9" / "gate.txt");
             CHECK(g.find("4 of 12 tests fail against") == std::string::npos && g.find("8 of 12 tests do not do what their intent says") != std::string::npos);
             CHECK(g.find("test_case_1:") != std::string::npos && g.find("test_case_8:") != std::string::npos);
             CHECK(g.find("test_case_9:") == std::string::npos);                       // it failed, as it should
@@ -218,40 +218,40 @@ int main()
         CHECK_EQ(gate(d, "test-app", 1), 0);
         CHECK_EQ(agent(d, "dev-engine", 1, {"dev-engine:1"}), 0);
         CHECK(gate(d, "dev-engine", 1) != 0);
-        const std::string g1 = slurp(d / "items" / "dev-engine" / "attempt-1" / "gate.txt");
+        const std::string g1 = slurp(d / "nodes" / "dev-engine" / "pass-1" / "gate.txt");
         CHECK(g1.find("GATE FAIL") != std::string::npos);
         CHECK(g1.find("modulo") != std::string::npos);
         CHECK(g1.find(cpp ? " but " : "expected") != std::string::npos);
         // The same item passes on the next attempt (the correct file).
         CHECK_EQ(agent(d, "dev-engine", 2), 0);
         CHECK_EQ(gate(d, "dev-engine", 2), 0);
-        CHECK(fs::exists(d / "items" / "dev-engine" / "accepted"));
+        CHECK(fs::exists(d / "nodes" / "dev-engine" / "accepted"));
 
         // The app with the defect fails; a file that does not compile or parse is named with its location.
         CHECK_EQ(agent(d, "dev-app", 1, {"dev-app:1"}), 0);
         CHECK(gate(d, "dev-app", 1) != 0);
         const std::string appFile = reference.bugTarget("dev-app");
-        put(d / "items" / "dev-app" / "attempt-2" / "out" / appFile, cpp ? "int main() { return ; }\n" : "def broken(:\n");
+        put(d / "nodes" / "dev-app" / "pass-2" / "out" / appFile, cpp ? "int main() { return ; }\n" : "def broken(:\n");
         CHECK(gate(d, "dev-app", 2) != 0);
-        const std::string g2 = slurp(d / "items" / "dev-app" / "attempt-2" / "gate.txt");
+        const std::string g2 = slurp(d / "nodes" / "dev-app" / "pass-2" / "gate.txt");
         CHECK(g2.find(appFile) != std::string::npos);
         // The verdict names the file and quotes the compiler's own words.
         CHECK(g2.find(cpp ? "does not compile" : "SyntaxError") != std::string::npos);
         // An interface mismatch (the engine does not provide the name the tests import) exits 6 and lists the names the tests need.
         {
             const std::string engineFile = reference.bugTarget("dev-engine");
-            put(d / "items" / "dev-engine" / "attempt-5" / "out" / engineFile, cpp ? "int unrelated() { return 1; }\n" : "def other(expr, degrees=False):\n    return 0\n");
+            put(d / "nodes" / "dev-engine" / "pass-5" / "out" / engineFile, cpp ? "int unrelated() { return 1; }\n" : "def other(expr, degrees=False):\n    return 0\n");
             CHECK_EQ(gate(d, "dev-engine", 5), 6);
-            const std::string g5 = slurp(d / "items" / "dev-engine" / "attempt-5" / "gate.txt");
+            const std::string g5 = slurp(d / "nodes" / "dev-engine" / "pass-5" / "gate.txt");
             CHECK(g5.find("INTERFACE MISMATCH") != std::string::npos);
             if (!cpp) CHECK(g5.find("evaluate") != std::string::npos);
         }
         // A syntax error followed by undeclared-name noise is NOT an interface gap (the first error decides): an ordinary failure, exit 1.
         if (cpp) {
-            put(d / "items" / "dev-engine" / "attempt-6" / "out" / reference.bugTarget("dev-engine"), "double broken() { throw std::runtime_error(\"unterminated); }\nint x = nothing_declared;\n");
+            put(d / "nodes" / "dev-engine" / "pass-6" / "out" / reference.bugTarget("dev-engine"), "double broken() { throw std::runtime_error(\"unterminated); }\nint x = nothing_declared;\n");
             CHECK_EQ(gate(d, "dev-engine", 6), 1);
             // Every failed attempt says why in its own directory (catalogue row 72): the gate job's record, with the first error.
-            const std::string why = slurp(d / "items" / "dev-engine" / "attempt-6" / "failure.json");
+            const std::string why = slurp(d / "nodes" / "dev-engine" / "pass-6" / "failure.json");
             CHECK(why.find("\"schema\":\"attempt-failure-1\",\"role\":\"gate\",\"kind\":\"compile_error\"") != std::string::npos && why.find("does not compile") != std::string::npos);
             // Why run-v11's tester failed five attempts (row 72): it called `app::run("10", "*", "10")`, one string per argument, and the helper took one
             // string only, so every reply was refused by the compile check. The helper now takes both forms: that tester's REAL reply compiles, and each
@@ -260,18 +260,18 @@ int main()
             CHECK(reply.rfind("=== FILE: tests/cli.test.cpp ===\n", 0) == 0 && reply.find("app::run(\"10\", \"*\", \"10\")") != std::string::npos);
             reply = reply.substr(reply.find('\n') + 1);
             reply = reply.substr(0, reply.find("=== END FILE ==="));
-            put(d / "items" / "test-app" / "attempt-7" / "out" / "tests/cli.test.cpp", reply);
+            put(d / "nodes" / "test-app" / "pass-7" / "out" / "tests/cli.test.cpp", reply);
             const int tester = kitGateCode({"--workflow-dir", d.string(), "--item", "test-app", "--attempt", "7", "--no-publish", "1"});
-            const std::string said = slurp(d / "items" / "test-app" / "attempt-7" / "gate.txt");
+            const std::string said = slurp(d / "nodes" / "test-app" / "pass-7" / "gate.txt");
             if (tester != 0) std::fprintf(stderr, "the run-v11 tester reply: gate %d: %.600s\n", tester, said.c_str());
             CHECK(said.find("does not compile") == std::string::npos && said.find("too many arguments") == std::string::npos);
             CHECK_EQ(tester, 0);
         }
         // An edit outside the allowlist is refused.
-        put(d / "items" / "dev-app" / "attempt-3" / "out" / appFile, reference.file(appFile, false));
-        put(d / "items" / "dev-app" / "attempt-3" / "out" / "stray.txt", "x");
+        put(d / "nodes" / "dev-app" / "pass-3" / "out" / appFile, reference.file(appFile, false));
+        put(d / "nodes" / "dev-app" / "pass-3" / "out" / "stray.txt", "x");
         CHECK(gate(d, "dev-app", 3) != 0);
-        CHECK(slurp(d / "items" / "dev-app" / "attempt-3" / "gate.txt").find("outside the item's editable files") != std::string::npos);
+        CHECK(slurp(d / "nodes" / "dev-app" / "pass-3" / "gate.txt").find("outside the item's editable files") != std::string::npos);
 
         // The correct app passes, and the accepted items integrate into a working program with a capture.
         CHECK_EQ(agent(d, "dev-app", 4), 0);
@@ -290,9 +290,9 @@ int main()
         adoptKits(d);
         CHECK_EQ(agent(d, "test-engine", 1), 0);
         CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "test-engine", "--attempt", "1"}), 0);
-        put(d / "items" / "dev-engine" / "attempt-1" / "out" / "src" / "calc.js", "export function calculate(expr) { return 0; }\n");
+        put(d / "nodes" / "dev-engine" / "pass-1" / "out" / "src" / "calc.js", "export function calculate(expr) { return 0; }\n");
         CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1"}), 6);
-        const std::string g = slurp(d / "items" / "dev-engine" / "attempt-1" / "gate.txt");
+        const std::string g = slurp(d / "nodes" / "dev-engine" / "pass-1" / "gate.txt");
         CHECK(g.find("INTERFACE MISMATCH") != std::string::npos);
         CHECK(g.find("evaluate") != std::string::npos);
     }
@@ -308,9 +308,9 @@ int main()
             const fs::path d = makeTempDir("platform-web-page");
             put(d / "plan.json", planJson);
             adoptKits(d);
-            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
-            put(d / "items" / "dev-page" / "accepted" / "index.html", page);
-            put(d / "items" / "dev-page" / "accepted" / "style.css", "body {}\n");
+            put(d / "nodes" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "nodes" / "dev-page" / "accepted" / "index.html", page);
+            put(d / "nodes" / "dev-page" / "accepted" / "style.css", "body {}\n");
             return integrated(d);
         };
         CHECK(Plan::fromJson(planJson).has_value());
@@ -361,13 +361,13 @@ int main()
             const fs::path d = makeTempDir("platform-web-one-file");
             put(d / "plan.json", planJson);
             adoptKits(d);
-            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
-            put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><script type=\"module\">import { a } from './src/a.js'; a();</script>\n");
-            put(d / "items" / "dev-page" / "accepted" / "style.css", "body { color: red }\n");
-            put(d / "items" / "dev-page" / "accepted" / "src" / "a.js", "import { b } from './b.js';\nexport function a() { b(); }\n");
-            put(d / "items" / "dev-page" / "accepted" / "src" / "b.js", "export function b() {}\n");
+            put(d / "nodes" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "nodes" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><script type=\"module\">import { a } from './src/a.js'; a();</script>\n");
+            put(d / "nodes" / "dev-page" / "accepted" / "style.css", "body { color: red }\n");
+            put(d / "nodes" / "dev-page" / "accepted" / "src" / "a.js", "import { b } from './b.js';\nexport function a() { b(); }\n");
+            put(d / "nodes" / "dev-page" / "accepted" / "src" / "b.js", "export function b() {}\n");
             CHECK_EQ(integrated(d), 0);
-            const std::string one = slurp(d / "project" / "standalone.html");
+            const std::string one = slurp(d / "product" / "standalone.html");
             CHECK(one.find("importmap") != std::string::npos && one.find("s0q/src/b.js") != std::string::npos && one.find("color: red") != std::string::npos);
             CHECK(one.find("./src/a.js") == std::string::npos && one.find("href=\"style.css\"") == std::string::npos);
         }
@@ -377,11 +377,11 @@ int main()
             const fs::path d = makeTempDir("platform-web-defer");
             put(d / "plan.json", planJson);
             adoptKits(d);
-            put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
-            put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><script defer src=\"late.js\"></script>\n");
-            put(d / "items" / "dev-page" / "accepted" / "late.js", "document.title = 'late';\n");
+            put(d / "nodes" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+            put(d / "nodes" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><script defer src=\"late.js\"></script>\n");
+            put(d / "nodes" / "dev-page" / "accepted" / "late.js", "document.title = 'late';\n");
             CHECK_EQ(integrated(d), 0);
-            CHECK(slurp(d / "project" / "standalone.html").find("<script defer src=\"data:text/javascript;base64,") != std::string::npos);
+            CHECK(slurp(d / "product" / "standalone.html").find("<script defer src=\"data:text/javascript;base64,") != std::string::npos);
         }
         {   // web.drive, report only (BACKLOG, fidelity): with `--drive 1` the built page is driven in headless Chrome. A canvas that never changes
             // under input is said to be static; one that answers a key is not. It never changes the exit code. Without Chrome it says "not checked".
@@ -389,8 +389,8 @@ int main()
                 const fs::path d = makeTempDir("platform-web-drive");
                 put(d / "plan.json", planJson);
                 adoptKits(d);
-                put(d / "items" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
-                put(d / "items" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><canvas width=50 height=50></canvas><script>const c = document.querySelector('canvas').getContext('2d'); c.fillRect(0, 0, 10, 10); " + script + "</script>\n");
+                put(d / "nodes" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
+                put(d / "nodes" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><canvas width=50 height=50></canvas><script>const c = document.querySelector('canvas').getContext('2d'); c.fillRect(0, 0, 10, 10); " + script + "</script>\n");
                 CHECK_EQ(integrated(d, drive ? std::vector<std::string>{"--drive", "1"} : std::vector<std::string>{}), 0);
                 return slurp(d / "drive.txt");
             };

@@ -97,7 +97,7 @@ def materialize(plan, path, candidate):
     path.mkdir(parents=True)
     save(path / "plan.json", plan)
     shutil.copytree(ROOT / "registry/kits/cpp/app@1", path / "kits/cpp/app@1")   # the workflow's kit snapshot: the gate reads only this
-    output = path / "items/app/attempt-1/out" / SOURCE
+    output = path / "nodes/app/pass-1/out" / SOURCE
     output.parent.mkdir(parents=True)
     output.write_bytes(candidate)
 
@@ -105,7 +105,7 @@ def materialize(plan, path, candidate):
 def gate(exe, folder, log):
     result = run([exe, "kit-gate", "--workflow-dir", folder, "--item", "app", "--attempt", "1", "--no-publish", "1"],
                  folder, log, timeout=210)
-    return result, (folder / "items/app/attempt-1/gate.txt").read_text(encoding="utf-8")
+    return result, (folder / "nodes/app/pass-1/gate.txt").read_text(encoding="utf-8")
 
 
 def preflight(exe, plan, reference, private):
@@ -120,7 +120,7 @@ def preflight(exe, plan, reference, private):
             raise RuntimeError("known-good completion failed the unchanged 16-test gate")
     folder = private / "out-of-scope"
     materialize(plan, folder, reference.encode())
-    attempt = folder / "items/app/attempt-1/out"
+    attempt = folder / "nodes/app/pass-1/out"
     (attempt / "outside.txt").write_text("must be refused", encoding="utf-8")
     result, message = gate(exe, folder, log)
     if not result.returncode or "outside the item's editable files" not in message:
@@ -167,14 +167,14 @@ def private_check(exe, plan, ref, trial, private, seed, prompt, before, manifest
     received = json.loads((workflow / "plan.json").read_text(encoding="utf-8"))
     if received != plan:
         return "REJECT", "effective workflow plan differs from the frozen plan"
-    accepted = workflow / "items/app/accepted"
+    accepted = workflow / "nodes/app/accepted"
     found = sorted(f.relative_to(accepted).as_posix() for f in accepted.rglob("*") if f.is_file())
     if found != [SOURCE]:
         return "REJECT", "accepted output is outside the one-file contract"
     artifact = (accepted / SOURCE).read_bytes()
-    if artifact != (workflow / "project" / SOURCE).read_bytes():
+    if artifact != (workflow / "product" / SOURCE).read_bytes():
         return "REJECT", "accepted and published bytes differ"
-    if artifact != (workflow / "items/app/attempt-1/out" / SOURCE).read_bytes():
+    if artifact != (workflow / "nodes/app/pass-1/out" / SOURCE).read_bytes():
         return "REJECT", "accepted bytes differ from the worker output"
     # Screen verbatim reference leakage in actual worker requests. Only the proposed system
     # addition is screened for semantic leakage by the separately owned prompt review.
@@ -200,7 +200,7 @@ def private_check(exe, plan, ref, trial, private, seed, prompt, before, manifest
     result, msg = gate(exe, folder, log)
     if result.returncode or f"({owner_test_count(plan)} tests," not in msg:
         return "REJECT", "fresh owner gate did not reproduce acceptance"
-    workspace = folder / "items/app/attempt-1/ws"
+    workspace = folder / "nodes/app/pass-1/ws"
     (workspace / "checker.cpp").write_text(DRIVER, encoding="utf-8")
     driver = workspace / ("checker.exe" if os.name == "nt" else "checker")
     require(run(["g++", "-std=c++20", "-D_USE_MATH_DEFINES", "-Iinclude", SOURCE, "checker.cpp", "-o", driver],
@@ -430,7 +430,7 @@ from t0_diagnostics import attempt_conversation_text
 
 def continuation_evidence(trial):
     """Require the first real reply to be truncated and the next request to resume it."""
-    attempt = trial / "home/state/workflows/w-000001/items/app/attempt-1"
+    attempt = trial / "home/state/workflows/w-000001/nodes/app/pass-1"
     trace = attempt_conversation_text(attempt)
     if not trace:
         return None
@@ -451,7 +451,7 @@ def continuation_evidence(trial):
 
 
 def write_review(trial, identity, result):
-    attempt = "home/state/workflows/w-000001/items/app/attempt-1"
+    attempt = "home/state/workflows/w-000001/nodes/app/pass-1"
     public_evidence = [f"{attempt}/{name}" for name in ("conversation.md", "gate.txt", "failures.txt", "agent.json")]
     public_evidence.append("home/state/workflows/w-000001/store")
     save(trial / "review.json", {"trial": identity["trial"], "parent": identity.get("parent"),
@@ -575,7 +575,7 @@ def main():
             reply = f"=== EDIT: {SOURCE} AFTER {n} ===\n{text}\n=== END EDIT ==="
             state = execute(args, plan, replay, target, "", reply)
             wf = replay / "home/state/workflows/w-000001"
-            if state != "succeeded" or (wf / "project" / SOURCE).read_text(encoding="utf-8") != ref:
+            if state != "succeeded" or (wf / "product" / SOURCE).read_text(encoding="utf-8") != ref:
                 raise RuntimeError("production canvas did not publish the exact scripted repair")
             tester, detail = private_check(args.exe, plan, ref, replay, private, checker_seed, "", before, manifest)
             if tester != "PASS":

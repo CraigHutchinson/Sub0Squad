@@ -71,7 +71,7 @@ int main(int, char** argv)
         CHECK(reportText.find("checked by its gate") != std::string::npos && reportText.find(" test(s), ") != std::string::npos);   // GW26 (1): the report says what each acceptance checked
         CHECK(reportText.find("0 of 4 items were built by a model") != std::string::npos);
         // The calculator the squad built works.
-        const auto project = sq.home() / "state" / "workflows" / wf / "project";
+        const auto project = sq.home() / "state" / "workflows" / wf / "product";
         CHECK(std::filesystem::exists(project / "calc" / "engine.py") && std::filesystem::exists(sq.home() / "state" / "workflows" / wf / "report.md"));
         const Result r = sq.cli({"submit", "--cwd", project.string(), "--wall", "20", "--", "python3", "-m", "calc", "2^3^2"});
         CHECK(r.exitCode == 0);
@@ -253,7 +253,7 @@ int main(int, char** argv)
         CHECK(s.find("\"action\":\"retry\"") != std::string::npos && s.find("\"action\":\"escalate\"") != std::string::npos);
         CHECK(s.find("\"workRatio\":") != std::string::npos && field(s, "workRatio") != "0");
         CHECK(s.find("\"harnessBytes\":") != std::string::npos && s.find("\"harnessBytes\":0") == std::string::npos);  // the harness supplied its scaffold: work the agents did not do
-        const auto project = sq.home() / "state" / "workflows" / wf / "project";
+        const auto project = sq.home() / "state" / "workflows" / wf / "product";
         CHECK(std::filesystem::exists(project / "index.html") && std::filesystem::exists(project / "src" / "calc.js") && std::filesystem::exists(project / "serve.mjs"));
         const Result t = sq.cli({"submit", "--cwd", project.string(), "--wall", "60", "--", "node", "--test", "tests/eval.test.mjs", "tests/ui.test.mjs"});   // node 22+ takes files, not a directory
         CHECK(t.exitCode == 0);
@@ -270,13 +270,13 @@ int main(int, char** argv)
         for (const char* action : {"retry", "decompose", "reviseTests", "rearchitect", "escalate"})
             CHECK(s.find(std::string{"\"action\":\""} + action + "\"") != std::string::npos);
         CHECK(s.find("\"action\":\"disputed\"") != std::string::npos);   // the producer's earlier acceptance was voided
-        const auto engine = sq.home() / "state" / "workflows" / wf / "items" / "dev-engine";
+        const auto engine = sq.home() / "state" / "workflows" / wf / "nodes" / "dev-engine";
         bool revised = false;   // the dedicated job rewrote the card: a contract revision beside one of its attempts
         for (const auto& e : std::filesystem::directory_iterator(engine))
             if (e.is_directory() && std::filesystem::exists(e.path() / "contract.json")) revised = true;
         CHECK(revised);
-        const auto tests = sq.home() / "state" / "workflows" / wf / "items" / "test-engine";
-        CHECK(std::filesystem::exists(tests / "attempt-2"));                  // the tester item was re-run after the dispute
+        const auto tests = sq.home() / "state" / "workflows" / wf / "nodes" / "test-engine";
+        CHECK(std::filesystem::exists(tests / "pass-2"));                  // the tester item was re-run after the dispute
         CHECK(std::filesystem::exists(tests / "dispute.txt"));               // what the producer was told (the mock agent does not consume it)
         {   // ... quoting the failing tests of the latest attempt that ran them, never an empty list (the 35B run of 2026-11-17)
             const std::string dispute = slurp(tests / "dispute.txt");

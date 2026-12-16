@@ -26,7 +26,7 @@ public:
 
     /// Whether the item can be judged at all.
     [[nodiscard]] bool canGate() const;
-    /// The item's gate over `attempt-N/out`, publishing nothing: it prints what the gate job would, leaves `gate.txt` (and `failures.txt`, `mend.json`)
+    /// The item's gate over `pass-N/out`, publishing nothing: it prints what the gate job would, leaves `gate.txt` (and `failures.txt`, `mend.json`)
     /// and returns 0 on a pass.
     int gate(int attempt) const;
     /// The cheapest check over the files under `files`, laid over the item's workspace: "" when they pass or there is nothing to check them with.

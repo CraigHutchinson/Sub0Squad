@@ -516,16 +516,16 @@ the embedded bytes equal to the files on disk (as `test_process` does for proces
 `runGate` (identical for the job and for in-process self-checks; only `publish` and `budget` differ):
 
 1. **Load:** `plan.json`, the item, `kitOfItem`, the runner. A failure here is `workspaceCorrupt` (harness category).
-2. **Sweep:** remove `attempt-N/ws/` of this attempt and any `.s0q/` left in this item's earlier attempts (R3).
+2. **Sweep:** remove `pass-N/ws/` of this attempt and any `.s0q/` left in this item's earlier attempts (R3).
 3. **Scope:** allowlist and missing or empty files, as today, as `scopeViolation` / `formatError` findings. Stop if any.
-4. **Workspace:** `buildWorkspace` into `attempt-N/ws/` (kit instruments and stubs, plan scaffold, given tests, accepted outputs of the
+4. **Workspace:** `buildWorkspace` into `pass-N/ws/` (kit instruments and stubs, plan scaffold, given tests, accepted outputs of the
    dependency closure, then the attempt's output). Scratch is `ws/.s0q/`.
 5. **Probe:** `runner.probe(kit)`; any finding → verdict `infra` / `toolMissing`; stop.
 6. **Reuse (F2):** key = hash of (kit `contentHash`, `JudgeRules::id()`, the workspace tree's content ids, test list, runner id). If
-   `items/<id>/observations/<key>.json` exists, read it and skip 7 and 8.
+   `nodes/<id>/observations/<key>.json` exists, read it and skip 7 and 8.
 7. **Precheck:** `runner.precheck` over the attempt's files (partial for a fork still writing sections).
-8. **Run:** `runner.run`; write `attempt-N/observation.json` (the `GateObservation` minus judgement) and the reuse copy.
-9. **Judge:** `judge(observation, kit.judge)`; write `attempt-N/verdict.json`, `attempt-N/gate.txt` (= `forWorker`), and, for a failing
+8. **Run:** `runner.run`; write `pass-N/observation.json` (the `GateObservation` minus judgement) and the reuse copy.
+9. **Judge:** `judge(observation, kit.judge)`; write `pass-N/verdict.json`, `pass-N/gate.txt` (= `forWorker`), and, for a failing
    developer, `failures.txt` (every finding). Mends: for a `compileError` first finding of a developer item, the existing mends table
    is matched against it (`mends.hpp` unchanged; the C++-only "requires" checks read `contract.hpp` as today).
 10. **Publish** (when `publish`): on pass, `accepted/` and `accepted.json` as today (revision and provenance unchanged) plus the kit id
@@ -536,10 +536,10 @@ The job exits 0 on pass, 1 otherwise. **The workflow reads `class` from the job'
 that search `exitJson` for `"code":3`, `5`, `6`, `7`, `8` are replaced by one `verdictOf(job)`; a gate job with no `result.json` is
 `gateLost` (R5); `replay.cpp` reads `verdict.json`.
 
-`runPrecheck`: steps 1, 4 (into `attempt-N/ws-pre/`, candidate files last), 7; returns findings; nothing written but the scratch,
+`runPrecheck`: steps 1, 4 (into `pass-N/ws-pre/`, candidate files last), 7; returns findings; nothing written but the scratch,
 which is removed.
 
-`runIntegrate`: merge every accepted output over the root kit's files into `<workflow>/project/` (one function, today copied three
+`runIntegrate`: merge every accepted output over the root kit's files into `<workflow>/product/` (one function, today copied three
 times), `runner.deliver` with all test files, then one `writeReport(plan, delivery, workflowDir)` for `report.md` and
 `deliverables.json` (provenance, quality scan and "Why this split" as today). `web.drive` stays report-only and is switched by the
 process stage's arguments (`--drive 1`), not by `SUB0SQUAD_WEB_DRIVE`.
@@ -592,12 +592,12 @@ come first; skipped and todo tests did not run and count neither way. A tests no
 
 ### 7.4 Replay and the rule decision
 
-`sub0squad kit replay <workflow-dir>...` walks `items/*/attempt-*` and, per attempt:
+`sub0squad kit replay <workflow-dir>...` walks `nodes/*/pass-*` and, per attempt:
 
 - **Recorded mode (pure, default):** builds the `GateObservation` from what was kept: the `node --test` / test-program output bodies
   in `store/.bodies/` named by the `gate-<item>-a<n>` segments (`test` layer, `gate-cmd` items), the item from `plan.json`, the test
-  files from `attempt-N/ws/tests/`, the previous attempt's `gate.txt` and `out/`. Then `judge` under each rule set given by `--rules`.
-- **Observe mode (`--observe`):** for runs without bodies, re-runs the runner on the kept `attempt-N/ws/` (needs the tools; writes only
+  files from `pass-N/ws/tests/`, the previous attempt's `gate.txt` and `out/`. Then `judge` under each rule set given by `--rules`.
+- **Observe mode (`--observe`):** for runs without bodies, re-runs the runner on the kept `pass-N/ws/` (needs the tools; writes only
   under `<scratch>/replay/`), then judges. Also records wall times (F1).
 - **Output:** one row per attempt: item, role, attempt, old verdict (from `gate.txt` and the job's exit code), new verdict per rule,
   and downstream facts: was a developer later accepted against this exact suite; was the suite revised after a dispute.
@@ -622,7 +622,7 @@ a1, `dev-gta-game` a2, `dev-utility-apps` a1, plus synthetic cases for every row
  "tests": 7, "failed": 1,
  "findings": [{"class": "test_failure", "test": "loads without errors and renders a 3D city scene", "file": "tests/gta-game.test.mjs", "line": 32,
                "message": "Canvas should render non-blank 3D scene", "expected": "0", "actual": "139", "hint": "..."}],
- "observation": "attempt-2/observation.json", "rawId": "…", "durationMs": {"prepare": 120, "precheck": 300, "run": 5200, "judge": 1}}
+ "observation": "pass-2/observation.json", "rawId": "…", "durationMs": {"prepare": 120, "precheck": 300, "run": 5200, "judge": 1}}
 ```
 
 Who is at fault is `FailureCategory` of the class (existing `failureCategory()`): **task** (the worker's: compile, test, interface,
@@ -675,7 +675,7 @@ Developer model attempts took a median 45.8 s, so the gate is about 11 % of an a
 | Reuse a self-check's observation in the gate on identical inputs (section 6 step 6) | `kit_gate` | removes the second run of every accepted attempt |
 | On a stub run (tester), `waitFor` defaults to 1 s instead of 3 s (`S0Q_STUB_RUN=1` set by the runner); replay checks no verdict changes | `browser.mjs`, `runner_node` | tester worst case 31 s → about 12 s |
 | Precheck all files in one `node --check`-style process (`node -e` over the list, reporting each) instead of one process per file | `runner_node` | ~50 ms × files |
-| C++: configure once per item in `items/<id>/build/` and build only the test targets; reuse across attempts | `runner_ctest` | saves the configure (seconds) on every attempt after the first |
+| C++: configure once per item in `nodes/<id>/build/` and build only the test targets; reuse across attempts | `runner_ctest` | saves the configure (seconds) on every attempt after the first |
 | `node --test --test-concurrency=2`, never more (host rule: shared machine) | `runner_node` | parallel test files without starving the engine |
 
 Targets are F1 and F2; step 8 measures them with `kit replay --observe` on run 8's kept workspaces and records the table.
@@ -828,7 +828,7 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
      without a `gate.txt` are counted, not judged.
    - On a tester's run every `waitFor` is capped at 1 s, an explicit `timeout` too: the slow suites asked for 5 s.
    - The precheck stays one process per file: `node --check` costs about 10 ms here, and one process would reword what the mends read.
-   - The kept C++ build is `items/<id>/ws/{tree,build}`: a mirror of the attempt's sources, so CMake is configured once; a removed source
+   - The kept C++ build is `nodes/<id>/ws/{tree,build}`: a mirror of the attempt's sources, so CMake is configured once; a removed source
      discards the build, and a second gate of the item at once builds in its own workspace.
    - The web developer median misses F1 ([tester rule record](../proving/experiments.md#6-tester-rule-and-gate-speed-by-replay-2026-12-15)).
 9. **Flip, delete, extend.** `kitCore` becomes the only path: remove the field and flag; planner writes only `plan-3`; `plan-2`

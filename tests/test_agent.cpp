@@ -56,18 +56,18 @@ int main()
         CHECK(slurp(attemptDir(d, 1) / "calls.ndjson").find("\"schema\":\"call-1\",\"turn\":0") != std::string::npos);   // D3: one call record per engine call   // GW8: a loopback engine sends nothing off this machine
         {   // the report names what left the machine: it reads agent.json of the accepted attempt
             const std::filesystem::path wfDir = d / "report-offmachine";
-            std::filesystem::create_directories(wfDir / "items" / "x" / "attempt-1");
-            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "accepted.json", "{\"item\":\"x\",\"attempt\":1}");
-            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":true}");
+            std::filesystem::create_directories(wfDir / "nodes" / "x" / "pass-1");
+            (void)sub0platform::writeFileAtomic(wfDir / "nodes" / "x" / "accepted.json", "{\"item\":\"x\",\"attempt\":1}");
+            (void)sub0platform::writeFileAtomic(wfDir / "nodes" / "x" / "pass-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":true}");
             Plan pl; pl.task = "t"; pl.kit = "web/app@1";
             WorkItem w; w.id = "x"; w.title = "x"; w.goal = "g"; w.files = {"a.js"};
             pl.items = {w};
             CHECK(sub0squad::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);
-            std::filesystem::remove(wfDir / "items" / "x" / "attempt-1" / "agent.json");
-            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "fork.json", "{\"passed\":true,\"offMachine\":true}");
+            std::filesystem::remove(wfDir / "nodes" / "x" / "pass-1" / "agent.json");
+            (void)sub0platform::writeFileAtomic(wfDir / "nodes" / "x" / "pass-1" / "fork.json", "{\"passed\":true,\"offMachine\":true}");
             CHECK(sub0squad::provenanceMarkdown(pl, wfDir).find("1 item(s) were built by an engine whose prompts leave this machine") != std::string::npos);   // a fork says so in fork.json
-            std::filesystem::remove(wfDir / "items" / "x" / "attempt-1" / "fork.json");
-            (void)sub0platform::writeFileAtomic(wfDir / "items" / "x" / "attempt-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":false}");
+            std::filesystem::remove(wfDir / "nodes" / "x" / "pass-1" / "fork.json");
+            (void)sub0platform::writeFileAtomic(wfDir / "nodes" / "x" / "pass-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":false}");
             CHECK(sub0squad::provenanceMarkdown(pl, wfDir).find("No prompt left this machine.") != std::string::npos);
         }
         const auto rq = engine.requests();
@@ -232,7 +232,7 @@ int main()
             adoptKits(d);
             put(d / "plan.json", slurp(fixture / "plan.json"));
             std::string text = slurp(fixture / "request.txt");
-            CHECK(recordConcerns(d / "items" / "test-games" / "attempt-1", "test-games", 0, takeConcerns(text)));
+            CHECK(recordConcerns(d / "nodes" / "test-games" / "pass-1", "test-games", 0, takeConcerns(text)));
             fs::create_directories(runDir);
             setRunDir(runDir.string());
             fake::Engine engine({{modelReply}});
@@ -241,7 +241,7 @@ int main()
             const auto rq = engine.requests();
             prompt = rq.empty() ? std::string{} : rq[0].all();
             result = slurp(runDir / "result.json");
-            card = slurp(d / "items" / "test-games" / "attempt-2" / "contract.json");   // the card change is a contract revision
+            card = slurp(d / "nodes" / "test-games" / "pass-2" / "contract.json");   // the card change is a contract revision
             return rc;
         };
         std::string prompt, result, card;
@@ -264,9 +264,9 @@ int main()
         const fs::path d = makeTempDir("rewrite-evidence");
         adoptKits(d);
         put(d / "plan.json", slurp(fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"));
-        recordAttemptFailure(d / "items" / "test-games" / "attempt-1", "agent", FailureClass::formatError, "no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop");
-        recordAttemptFailure(d / "items" / "test-games" / "attempt-2", "gate", FailureClass::testFailure, "GATE FAIL: only 6 of 15 tests fail against the stub");
-        put(d / "items" / "test-games" / "attempt-2" / "gate.txt", "GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract\n");
+        recordAttemptFailure(d / "nodes" / "test-games" / "pass-1", "agent", FailureClass::formatError, "no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop");
+        recordAttemptFailure(d / "nodes" / "test-games" / "pass-2", "gate", FailureClass::testFailure, "GATE FAIL: only 6 of 15 tests fail against the stub");
+        put(d / "nodes" / "test-games" / "pass-2" / "gate.txt", "GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract\n");
         fake::Engine engine({{"{\"context\":\"games\",\"contract\":\"createSnake(doc) and createPong(doc).\",\"acceptance\":[\"snake and pong behave as specified\"],\"notes\":[\"Do not test food.\"]}"}});
         CHECK_EQ(runLlmArchitect({"--mode", "rearchitect", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "3", "--engine", engine.profile(), "--timeout", "30"}), 0);
         const auto rq = engine.requests();
@@ -275,7 +275,7 @@ int main()
         CHECK(prompt.find("attempt 2: GATE FAIL: only 6 of 15") != std::string::npos);
         CHECK(prompt.find("pong: movePaddle('left') -> paddle shifted left") != std::string::npos);   // the original worked examples
         CHECK(prompt.find("the harness keeps them") != std::string::npos);
-        const std::string changes = slurp(d / "items" / "test-games" / "attempt-3" / "card-changes.txt");
+        const std::string changes = slurp(d / "nodes" / "test-games" / "pass-3" / "card-changes.txt");
         CHECK(changes.find("tests fail against the stub") != std::string::npos);         // dropped, and said so
         CHECK(changes.find("snake and pong behave as specified") == std::string::npos);   // kept
         CHECK(recallLastConversation(d, "test-games", 200000).find("does not keep") != std::string::npos);

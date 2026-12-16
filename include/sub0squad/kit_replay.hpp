@@ -4,7 +4,7 @@
 /// that already happened. A replay reads the recorded workflow directories and writes nothing in them.
 ///
 /// Recorded mode builds each observation from the test output the run store kept (pure: nothing is started). Observe mode runs today's runner and
-/// instruments over a COPY of the kept `attempt-N/ws/`, in a scratch directory of its own, and times it.
+/// instruments over a COPY of the kept `pass-N/ws/`, in a scratch directory of its own, and times it.
 
 #include "sub0squad/verdict.hpp"
 

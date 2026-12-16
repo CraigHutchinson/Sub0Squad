@@ -77,7 +77,7 @@ The true unifying seam is **one level up**, at the **Worker Execution Contract (
 - **Mode A — `completion` (C++23, Sub0Squad owns the turn loop):** Local HTTP servers (`Basalt`, `llama-server`), future `Sub0LlmEngine`, or optional direct HTTP APIs (via Boost.Beast per ADR #11). Sub0Squad's `CanvasWorker` drives turns, prompt caching, `StreamGuard`, and prechecks in-process.
 - **Mode B — `cli-agent` (External vendor CLI owns the inner loop):** `codex`, `claude`, `gemini`, `copilot`, or `mock-cli-agent`. **C++23 native adapters are preferred where viable** (built into the single `sub0squad` binary per ADR #2, using `Sub0Platform` process-group/job-object teardown per ADR #13, direct `sub0canvas::` pre-folding, and `simdjson` streaming JSONL parsing with zero interpreter startup overhead). An optional language-agnostic subprocess seam (`engine-adapter-1`) remains available for M0 prototyping, rapidly churning vendor CLIs, third-party plugins, and unifying `validation/antigravity_sandbox/` until a vendor adapter stabilizes and is promoted to native C++23.
 
-Both modes produce the **identical** outputs: modified files in `attempt-N/out/`, structured `WorkerOutcome` (including `FailureClass` and honest `UsageTelemetry`), and `run_store` (`control` + `bench` + `activity.touch@1`) records. **Sub0Squad's deterministic `gate` job remains the sole judge of correctness for both modes.**
+Both modes produce the **identical** outputs: modified files in `pass-N/out/`, structured `WorkerOutcome` (including `FailureClass` and honest `UsageTelemetry`), and `run_store` (`control` + `bench` + `activity.touch@1`) records. **Sub0Squad's deterministic `gate` job remains the sole judge of correctness for both modes.**
 
 ```mermaid
 flowchart TD
@@ -227,7 +227,7 @@ A ladder is plain data (stored in `WorkflowSpec` and journaled so every run is r
 1. **Native C++23 CLI Backends (Production Default for Stable Vendors):**
    - Implement `IWorkerBackend` in L4 (`src/cli_backend.cpp` + per-vendor parser modules, e.g. `cli_codex.cpp`, `cli_claude.cpp`, gated by P1–P4).
    - Provide `probe()` (used by `sub0squad doctor`/`preflight` without spending tokens) and `run(WorkerTask)` -> `WorkerOutcome`.
-   - Preserve unmodified stdout/stderr/rollout artifacts in `attempt-N/`, parse vendor JSONL streams via `simdjson` (never exposing `simdjson` in public headers), separate reviewer/guardian usage from worker usage, and map unavailable metrics to `std::nullopt` (`null` in JSON — never `0`).
+   - Preserve unmodified stdout/stderr/rollout artifacts in `pass-N/`, parse vendor JSONL streams via `simdjson` (never exposing `simdjson` in public headers), separate reviewer/guardian usage from worker usage, and map unavailable metrics to `std::nullopt` (`null` in JSON — never `0`).
 2. **Optional External Adapter Protocol (`engine-adapter-1`, Prototyping & Escape Hatch):**
    - For M0 feasibility probes, rapidly churning CLIs, third-party plugins, or unifying `validation/antigravity_sandbox/`, a registered manifest (`adapters/<name>.json`) may point to an external executable implementing `probe` and `run --task <task.json> --out <outcome.json>` over the identical `agent-task-1` / `agent-outcome-1` JSON schemas.
    - **Promotion path (No Legacy):** Once a vendor CLI passes P1–P4 and stabilizes in practice, promote its command builder and JSONL normalizer into a native C++23 L4 backend unit and delete the temporary wrapper.

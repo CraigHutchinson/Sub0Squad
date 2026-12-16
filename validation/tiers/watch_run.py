@@ -55,7 +55,7 @@ def t0_rows(root):
 def saved_t0_trial(root, run_id):
     run = root / run_id
     stop = read_json(run / "cost-stop.json")
-    attempts = sorted((run / "state/workflows/w-000001/items/app").glob("attempt-[0-9]*"),
+    attempts = sorted((run / "state/workflows/w-000001/nodes/app").glob("pass-[0-9]*"),
                       key=lambda attempt: int(attempt.name.split("-")[-1]))
     engine, usage = measure_cost(attempts)
     usage["tokensIn"] = max(usage["tokensIn"], stop.get("tokensIn", 0))
@@ -151,8 +151,8 @@ def t0_snapshot(root, after, limit, details):
         if not RUN_ID.fullmatch(details) or not (root / details).is_dir():
             raise ValueError("use a trial such as fix-op/run-1 inside the selected T0 root")
         run = root / details
-        item = run / "state/workflows/w-000001/items/app"
-        attempts = sorted(item.glob("attempt-[0-9]*"), key=lambda path: int(path.name.split("-")[-1]))
+        item = run / "state/workflows/w-000001/nodes/app"
+        attempts = sorted(item.glob("pass-[0-9]*"), key=lambda path: int(path.name.split("-")[-1]))
         result["details"] = {"run": details, **saved_t0_trial(root, details),
                              "repair_diagnostics": repair_diagnostics(attempts), "jobs": workflow_jobs(run),
                              "stages": {attempt.name: stage_trace(attempt) for attempt in attempts}}

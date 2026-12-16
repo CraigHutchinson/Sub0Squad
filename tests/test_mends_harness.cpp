@@ -35,14 +35,14 @@ int main()
     // harness cannot mend fails the job (the ladder then decides), and nothing but silence-unused is applied without a model.
     {
         const fs::path d = makeTempDir("mend-apply");
-        const fs::path before = d / "items" / "dev" / "attempt-3" / "out";
+        const fs::path before = d / "nodes" / "dev" / "pass-3" / "out";
         fs::create_directories(before / "src");
         { std::ofstream(before / "src" / "calc.cpp", std::ios::binary) << "static double parseNumber()\n{\n    bool hasExp = false;\n    return 0;\n}\n"; std::ofstream(before / "src" / "other.cpp", std::ios::binary) << "int other;\n"; }
-        { std::ofstream(d / "items" / "dev" / "attempt-3" / "fork.json") << "{\"failure\":\"compile\"}\n"; }
+        { std::ofstream(d / "nodes" / "dev" / "pass-3" / "fork.json") << "{\"failure\":\"compile\"}\n"; }
         const std::vector<std::string> base = {"--workflow-dir", d.string(), "--item", "dev", "--attempt", "4", "--file", "src/calc.cpp", "--symbol", "hasExp"};
         const auto with = [&](std::vector<std::string> extra) { auto a = base; a.insert(a.end(), extra.begin(), extra.end()); return a; };
         CHECK_EQ(runMendApply(with({"--action", "silence-unused", "--line", "3", "--column", "10"})), 0);
-        const fs::path now = d / "items" / "dev" / "attempt-4";
+        const fs::path now = d / "nodes" / "dev" / "pass-4";
         CHECK_EQ(slurp(now / "out" / "src" / "calc.cpp"), std::string("static double parseNumber()\n{\n    [[maybe_unused]] bool hasExp = false;\n    return 0;\n}\n"));
         CHECK_EQ(slurp(now / "out" / "src" / "other.cpp"), std::string("int other;\n"));                       // the rest of the attempt is carried over untouched
         CHECK(fs::exists(now / "fork.json") && contains(slurp(now / "mend.txt"), "silence-unused: `hasExp` at src/calc.cpp:3"));

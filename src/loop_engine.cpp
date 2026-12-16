@@ -74,7 +74,7 @@ std::string readText(const fs::path& file)
     return ss.str();
 }
 
-/// The directory of one pass of a node (sandbox.hpp's `passDirectory`, which this layer may not include): `items/<node>/attempt-N/`.
+/// The directory of one pass of a node (sandbox.hpp's `passDirectory`, which this layer may not include): `nodes/<node>/pass-N/`.
 fs::path passDir(const WorkflowRecord& wf, std::string_view node, int pass)
 {
     return WorkflowLayout{fs::path{wf.spec.sandboxDir}}.passDir(node, pass);

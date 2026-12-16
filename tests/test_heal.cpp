@@ -32,23 +32,23 @@ int main(int, char** argv)
         CHECK(status.find("\"signature\":\"undefined-contract-symbol\"") != std::string::npos && status.find("\"symbol\":\"calc::evaluate\"") != std::string::npos);
         CHECK(status.find("\"mends\":[\"undefined-contract-symbol\"],\"healed\":[\"undefined-contract-symbol\"]") != std::string::npos);   // the status says the item was healed, and of what
         CHECK(status.find("frontier-stub") == std::string::npos);
-        const fs::path item = dir / "items" / "dev-engine";
+        const fs::path item = dir / "nodes" / "dev-engine";
         if (field(status, "state") != "succeeded") std::fprintf(stderr, "decisions: %.3000s\njobs: %.6000s\n", between(status, "\"decisions\":", "\"ledger\"").c_str(), sq.cli({"status", "--json"}).out.c_str());
         if (field(status, "state") != "succeeded" && std::getenv("SUB0SQUAD_HEAL_KEEP")) { std::error_code kec; fs::copy(sq.home() / "state", std::getenv("SUB0SQUAD_HEAL_KEEP"), fs::copy_options::recursive, kec); }
         if (field(status, "state") != "succeeded")   // the evidence, before the temporary home is removed
-            for (int n = 1; n <= 4; ++n) std::fprintf(stderr, "--- attempt %d\ngate: %s\nfork: %.600s\nmend: %s\n", n, slurp(item / ("attempt-" + std::to_string(n)) / "gate.txt").substr(0, 900).c_str(),
-                                                      slurp(item / ("attempt-" + std::to_string(n)) / "fork.json").c_str(), slurp(item / ("attempt-" + std::to_string(n)) / "mend.json").c_str());
+            for (int n = 1; n <= 4; ++n) std::fprintf(stderr, "--- attempt %d\ngate: %s\nfork: %.600s\nmend: %s\n", n, slurp(item / ("pass-" + std::to_string(n)) / "gate.txt").substr(0, 900).c_str(),
+                                                      slurp(item / ("pass-" + std::to_string(n)) / "fork.json").c_str(), slurp(item / ("pass-" + std::to_string(n)) / "mend.json").c_str());
         // Attempt 1: the real failure text, and the mend the gate reported for it.
-        const std::string gate1 = slurp(item / "attempt-1" / "gate.txt");
+        const std::string gate1 = slurp(item / "pass-1" / "gate.txt");
         CHECK(gate1.find("GATE FAIL: INTERFACE MISMATCH") != std::string::npos && gate1.find("undefined reference to `calc::ev") != std::string::npos);   // the gate clips long lines: under this long test path the name itself is cut, and the mend still identifies it
-        const std::string mend1 = slurp(item / "attempt-1" / "mend.json");
+        const std::string mend1 = slurp(item / "pass-1" / "mend.json");
         CHECK(mend1.find("\"symbol\":\"calc::evaluate\"") != std::string::npos);                                             // ... as the one contract function that begins so
         CHECK(mend1.find("\"name\":\"undefined-contract-symbol\"") != std::string::npos && mend1.find("\"action\":\"add-section\"") != std::string::npos && mend1.find("\"file\":\"src/calc.cpp\"") != std::string::npos);
-        CHECK(slurp(item / "attempt-1" / "out" / "src" / "calc.cpp").find("double evaluate(") == std::string::npos);           // the merged file really had no entry point
+        CHECK(slurp(item / "pass-1" / "out" / "src" / "calc.cpp").find("double evaluate(") == std::string::npos);           // the merged file really had no entry point
         // Attempt 2 is the mend: it continued attempt 1's file, added ONE section, and held ONE conversation (no skeleton, no other section).
-        const std::string fork2 = slurp(item / "attempt-2" / "fork.json");
+        const std::string fork2 = slurp(item / "pass-2" / "fork.json");
         CHECK(fork2.find("\"passed\":true") != std::string::npos && fork2.find("\"resumedFrom\":1") != std::string::npos && fork2.find("\"contractSections\":1") != std::string::npos && fork2.find("\"skeletonTries\":0") != std::string::npos);
-        CHECK(!fs::exists(item / "attempt-2" / "conversation-evaluate.md"));
+        CHECK(!fs::exists(item / "pass-2" / "conversation-evaluate.md"));
         {
             const auto loaded = sub0squad::loadRunStore(dir / "store");
             sub0canvas::Query cq; cq.layers.insert("control");
@@ -65,16 +65,16 @@ int main(int, char** argv)
         CHECK(convo2.find("This function was MISSING from the file") != std::string::npos);
         CHECK(convo2.find("undefined reference to") != std::string::npos);     // the failure text is the section's brief
         CHECK_EQ(calc.askedCount("evaluate"), 1);
-        const std::string healed = slurp(item / "attempt-2" / "out" / "src" / "calc.cpp");
+        const std::string healed = slurp(item / "pass-2" / "out" / "src" / "calc.cpp");
         CHECK(healed.find("double evaluate(const std::string& expr, bool degrees)") != std::string::npos && healed.find("not implemented") == std::string::npos);
-        CHECK(slurp(item / "attempt-2" / "gate.txt").rfind("GATE PASS", 0) == 0 && !fs::exists(item / "attempt-2" / "mend.json") && !fs::exists(item / "attempt-3"));
+        CHECK(slurp(item / "pass-2" / "gate.txt").rfind("GATE PASS", 0) == 0 && !fs::exists(item / "pass-2" / "mend.json") && !fs::exists(item / "pass-3"));
         CHECK(fs::exists(item / "accepted") && fs::exists(dir / "report.md"));
         // The failed gate JOB carried the mend in its result, which is how it reached the journal (the engine reads no file).
         const std::string jobs = sq.cli({"status", "--json"}).out;
         CHECK(jobs.find("\"result\":{\"mend\":{\"name\":\"undefined-contract-symbol\"") != std::string::npos);
         CHECK(jobs.find("\"testsRan\":false") != std::string::npos);   // ... and said the tests never ran (a link error): the ladder does not dispute them
         // The integrated project runs.
-        CHECK_EQ(sq.cli({"submit", "--cwd", (dir / "project").string(), "--wall", "30", "--", (dir / "project" / "build" / "app").string(), "2^3^2"}).exitCode, 0);
+        CHECK_EQ(sq.cli({"submit", "--cwd", (dir / "product").string(), "--wall", "30", "--", (dir / "product" / "build" / "app").string(), "2^3^2"}).exitCode, 0);
     }
     {   // ---- prevent: the standard process, the same skeleton: the harness declares the contract function, attempt 1 passes, nothing to mend ----
         Squad sq(exe, "prevent");
@@ -85,12 +85,12 @@ int main(int, char** argv)
         CHECK_EQ(field(status, "state"), std::string("succeeded"));
         CHECK_EQ(occurrences(status, "\"action\":\"mend\""), 0);
         CHECK(status.find("\"decisions\":[]") != std::string::npos);
-        const fs::path item = dir / "items" / "dev-engine";
-        const std::string fork1 = slurp(item / "attempt-1" / "fork.json");
+        const fs::path item = dir / "nodes" / "dev-engine";
+        const std::string fork1 = slurp(item / "pass-1" / "fork.json");
         CHECK(fork1.find("\"passed\":true") != std::string::npos && fork1.find("\"contractSections\":1") != std::string::npos);
-        const std::string r1 = slurp(item / "attempt-1" / "canvas" / "src%2Fcalc.cpp.r1");
+        const std::string r1 = slurp(item / "pass-1" / "canvas" / "src%2Fcalc.cpp.r1");
         CHECK(r1.find("double evaluate(const std::string& expr, bool degrees)") != std::string::npos && r1.find("not implemented: evaluate") != std::string::npos);   // revision 1 already has the stub the model did not declare
-        CHECK(!fs::exists(item / "attempt-2"));
+        CHECK(!fs::exists(item / "pass-2"));
         CHECK_EQ(calc.askedCount("evaluate"), 1);
     }
     return finish();

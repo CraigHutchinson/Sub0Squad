@@ -302,6 +302,11 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     std::error_code ec;
     std::filesystem::create_directories(spec->sandboxDir, ec);
     if (ec) return errorReply("cannot create the sandbox " + spec->sandboxDir + ": " + ec.message());
+    {   // an older layout is refused before anything is written into it; a fresh or current one is marked
+        const WorkflowLayout layout{spec->sandboxDir};
+        if (const std::string refused = layout.checkFormat(); !refused.empty()) return errorReply(refused);
+        if (const std::string failed = layout.stampFormat(); !failed.empty()) return errorReply(failed);
+    }
     {   // every installed kit, before there is a plan: gates read these files, never the live catalogue
         const auto kits = KitCatalogue::load(opts.paths.stateDir / "kits");
         if (!kits) return errorReply("cannot load the kits: " + kits.error());

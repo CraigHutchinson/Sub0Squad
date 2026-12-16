@@ -317,19 +317,19 @@ int main(int argc, char** argv)
 
     {   // 2. Query strings, MIME types, and sandbox path confinement.
         CHECK_EQ(urlDecode("a%20b+c%2Fd%zz"), std::string("a b c/d%zz"));
-        CHECK_EQ(queryParam("/site/w-000001/index.html?wf=w-000001&p=items%2Fa%2Fgate.txt", "p"), std::string("items/a/gate.txt"));
+        CHECK_EQ(queryParam("/site/w-000001/index.html?wf=w-000001&p=nodes%2Fa%2Fgate.txt", "p"), std::string("nodes/a/gate.txt"));
         CHECK_EQ(queryParam("/x?wf=w-000001&p=x", "wf"), std::string("w-000001"));
         CHECK_EQ(std::string(mimeOf("a/b.mjs")), std::string("text/javascript; charset=utf-8"));
         CHECK_EQ(std::string(mimeOf("gate.txt")), std::string("text/plain; charset=utf-8"));
 
         const fs::path home = makeTempDir("s0q-portal-paths");
         const fs::path root = home / "state" / "workflows" / "w-000001";
-        put(root / "items" / "a" / "gate.txt", "GATE PASS\n");
+        put(root / "nodes" / "a" / "gate.txt", "GATE PASS\n");
         put(home / "secret.txt", "no");
         std::error_code ec;
         fs::create_symlink(home / "secret.txt", root / "link.txt", ec);
         fs::path out;
-        CHECK(insideSandbox(root, "items/a/gate.txt", out) && out.filename() == "gate.txt");
+        CHECK(insideSandbox(root, "nodes/a/gate.txt", out) && out.filename() == "gate.txt");
         CHECK(!insideSandbox(root, "/etc/passwd", out) && !insideSandbox(root, "../../secret.txt", out) && !insideSandbox(root, "", out));
         if (!ec) CHECK(!insideSandbox(root, "link.txt", out));
         removeTree(home);
@@ -377,7 +377,7 @@ int main(int argc, char** argv)
     {   // 4. canvas-event-provider-1 POST /rpc handler across manifest, changes, document, state, live, and transcript.
         const fs::path sb = makeTempDir("s0q-portal-rpc");
         const fs::path storeDir = sb / "store";
-        put(sb / "project" / "index.html", "<!doctype html><html><body>hi</body></html>\n");
+        put(sb / "product" / "index.html", "<!doctype html><html><body>hi</body></html>\n");
 
         const std::string thinkText = "pondering edge cases";
         const std::string ansText = "function hi() { return 1; }";
@@ -415,7 +415,7 @@ int main(int argc, char** argv)
             touch.verb = "edit";
             touch.outcome = "committed";
             sub0canvas::ActivityTarget tgt;
-            tgt.path = "project/index.html";
+            tgt.path = "product/index.html";
             tgt.revision = "r1";
             touch.targets.push_back(std::move(tgt));
             CHECK(seg.emitActivity(touch).has_value());

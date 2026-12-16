@@ -175,7 +175,7 @@ int main()
     {   // Under the manager's `think` strategy the skeleton call has room to reason: the reasoning counts against max_tokens, and the 35B run of
         // 2026-11-17 spent the text-only 1,500 on it twice (finish `length`, no skeleton). The job reports what it spent (`tokens.in`/`tokens.out`).
         const fs::path d = workflow("fork-think-skeleton");
-        put(d / "items" / kItem / "strategy.json","{\"think\":true,\"engine\":false,\"latest\":\"think\"}\n");
+        put(d / "nodes" / kItem / "strategy.json","{\"think\":true,\"engine\":false,\"latest\":\"think\"}\n");
         fake::Engine engine([&](const fake::Request& rq, int) { return primerOr(rq, [&](const std::string& name) { return fake::Reply{edit(name, fn[name])}; }); });
         CHECK_EQ(runLlmFork(forkArgs(d, engine)), 0);
         const auto rq = engine.requests();
@@ -272,7 +272,7 @@ int main()
             return reply(cfn[name]);
         });
         CHECK_EQ(runLlmFork({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1", "--engine", engine.profile() + ",slots=4", "--max-tokens", "3000", "--timeout", "60", "--repair-turns", "2"}), 0);
-        const fs::path attempt = d / "items" / "dev-engine" / "attempt-1";
+        const fs::path attempt = d / "nodes" / "dev-engine" / "pass-1";
         const auto squeeze = [](const std::string& s) { std::string o; for (const auto& l : lines(s)) if (l.find_first_not_of(" \t") != std::string::npos) o += l + "\n"; return o; };
         const std::string merged = slurp(attempt / "out" / file);
         CHECK_EQ(squeeze(merged), squeeze(cref));                                                                    // the reference, but for blank lines
@@ -374,7 +374,7 @@ int main()
         const auto withCall = [&](const std::string& call) { std::string t = evaluateText; t.insert(t.find("{\n") + 2, "    " + call + "\n"); return t; };
         {   // (1) the put-back
             const fs::path d = newDir("mend-putback");
-            const fs::path a1 = d / "items" / "dev-engine" / "attempt-1";
+            const fs::path a1 = d / "nodes" / "dev-engine" / "pass-1";
             put(a1 / "out" / file, withoutEvaluate);
             std::string older = withoutEvaluate;                                    // an earlier revision of the canvas still had the helper
             older.insert(older.find("class Parser"), "static double spare(double x)\n{\n    return x * 2;\n}\n\n");
@@ -389,16 +389,16 @@ int main()
                 return fake::Reply{"=== EDIT: " + file + " SYMBOL evaluate ===\n" + withCall("(void)spare(1.0);") + "=== END EDIT ===\n"};
             });
             CHECK_EQ(runLlmFork({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "2", "--engine", engine.profile(), "--max-tokens", "3000", "--timeout", "60", "--repair-turns", "1", "--mend-section", "calc::evaluate", "--mend-file", file}), 0);
-            const std::string merged = slurp(d / "items" / "dev-engine" / "attempt-2" / "out" / file);
+            const std::string merged = slurp(d / "nodes" / "dev-engine" / "pass-2" / "out" / file);
             CHECK(merged.find("static double spare(double x);\n") != std::string::npos && merged.find("static double spare(double x)\n{\n    return x * 2;\n}\n") != std::string::npos && merged.find("(void)spare(1.0);") != std::string::npos);
-            const std::string stats = slurp(d / "items" / "dev-engine" / "attempt-2" / "fork.json");
+            const std::string stats = slurp(d / "nodes" / "dev-engine" / "pass-2" / "fork.json");
             CHECK(stats.find("\"passed\":true") != std::string::npos && stats.find("\"mechanicalMends\":0") != std::string::npos);   // it is called now, so nothing removes it again
             CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
             removeTree(d);
         }
         {   // (2) a helper that is declared and used but never defined
             const fs::path d = newDir("mend-helper");
-            const fs::path a1 = d / "items" / "dev-engine" / "attempt-1";
+            const fs::path a1 = d / "nodes" / "dev-engine" / "pass-1";
             std::string text = cref;
             text.insert(text.find(evaluateText), "static double twice(double x);\n\n");
             text.replace(text.find(evaluateText), evaluateText.size(), withCall("(void)twice(1.0);"));
@@ -412,7 +412,7 @@ int main()
                 return fake::Reply{"=== EDIT: " + file + " SYMBOL twice ===\nstatic double twice(double x)\n{\n    return x * 2;\n}\n=== END EDIT ===\n"};
             });
             CHECK_EQ(runLlmFork({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "2", "--engine", engine.profile(), "--max-tokens", "3000", "--timeout", "60", "--repair-turns", "1", "--mend-section", "calc::twice", "--mend-file", file}), 0);
-            const std::string stats = slurp(d / "items" / "dev-engine" / "attempt-2" / "fork.json");
+            const std::string stats = slurp(d / "nodes" / "dev-engine" / "pass-2" / "fork.json");
             CHECK(stats.find("\"passed\":true") != std::string::npos);
             CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
             removeTree(d);

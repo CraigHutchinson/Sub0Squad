@@ -115,9 +115,9 @@ def admission(tier, prior, exe, build, engine, log):
         report = (wf / "report.md").read_text(encoding="utf-8")
         if "| app | model |" not in report:
             raise ValueError("the T1 predecessor does not establish model provenance")
-        if not (wf / "items/app/accepted/src/main.cpp").is_file():
+        if not (wf / "nodes/app/accepted/src/main.cpp").is_file():
             raise ValueError("the T1 predecessor has no accepted CLI artifact")
-        results = sorted((wf / "items/app").glob("attempt-*/gate.txt"))
+        results = sorted((wf / "nodes/app").glob("pass-*/gate.txt"))
         if not any("GATE PASS:" in path.read_text(encoding="utf-8") and "(22 tests," in path.read_text(encoding="utf-8")
                    for path in results):
             raise ValueError("the T1 predecessor has no recorded 22-test pass")
@@ -172,7 +172,7 @@ def execute(args, trial, request):
 
 def integrated_app(workspace):
     names = ["app.exe", "app"] if os.name == "nt" else ["app", "app.exe"]
-    return next((workspace / "project/build" / name for name in names if (workspace / "project/build" / name).is_file()), None)
+    return next((workspace / "product/build" / name for name in names if (workspace / "product/build" / name).is_file()), None)
 
 
 def main():
@@ -246,7 +246,7 @@ def main():
         if status["state"] == "succeeded" and built and all(item.get("builtBy") == "model" for item in built) and actual:
             result["grade"] = grade(actual, args.tier == 5)
             result["artifactSha256"] = digest(actual.read_bytes())
-            wrong, checked = audit_literals(str(workspace / "project"))
+            wrong, checked = audit_literals(str(workspace / "product"))
             result["literalAudit"] = {"checked": checked, "wrong": wrong}
             if any("infrastructure" in case for case in result["grade"]["cases"]):
                 result["detail"] = "external grading was interrupted by infrastructure"

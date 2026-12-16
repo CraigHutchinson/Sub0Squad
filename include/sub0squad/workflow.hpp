@@ -31,7 +31,7 @@ struct WorkflowSpec
     std::string task;                  ///< a known task name (blueprint), or "custom"
     std::string taskText;              ///< the owner's words, as given to `do`
     std::string triage;                ///< the triage-1 record (JSON) kept with the workflow
-    std::string sandboxDir;            ///< absolute directory holding plan.json, items/ and project/
+    std::string sandboxDir;            ///< absolute directory holding plan.json, nodes/ and product/
     std::vector<std::string> inject;   ///< failure injection for the mock agent: "item" or "item:N" (fail the first N local attempts)
     int maxLocalAttempts = 2;
     std::string agent = "mock";                   ///< "mock" (templates) or "llm" (a real engine on the local tier)

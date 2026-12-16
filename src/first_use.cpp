@@ -188,7 +188,7 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
     std::printf("\nnext:\n"
                 "  sub0squad do \"write a calculator in C++\"      start a project (the mock agent: no model needed)\n"
                 "  sub0squad project status                      what is running; `project wait w-000001` blocks until it ends\n"
-                "  results: %s/<workflow>/project and report.md\n"
+                "  results: %s/<workflow>/product and report.md\n"
                 "  sub0squad down                                end every running workflow and job, then stop the daemon and the portal\n", paths.workflowsDir().string().c_str());
     return 0;
 }

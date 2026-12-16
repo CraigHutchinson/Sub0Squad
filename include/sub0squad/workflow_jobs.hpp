@@ -105,7 +105,7 @@ struct ConcernSaid { std::string kind, text; };
 [[nodiscard]] bool concernDisputesTests(const std::string& exitJson, const std::vector<std::string>& testFiles);
 /// The planner's answer (`{"decision":"included"|"declined","answer":".."}` in the result): `"decision: answer"`, or empty.
 [[nodiscard]] std::string answerIn(const std::string& exitJson);
-/// The failure class an author's job reported in its own result (`{"result":{"failureClass":".."}}`, written with `attempt-N/failure.json` by `recordAttemptFailure`);
+/// The failure class an author's job reported in its own result (`{"result":{"failureClass":".."}}`, written with `pass-N/failure.json` by `recordAttemptFailure`);
 /// nullopt when the job reported none (a job that ended without one, such as a kill, has the daemon's `exit` record only, which is no class).
 [[nodiscard]] std::optional<FailureClass> jobFailureClass(const JobRecord& job);
 /// A gate that could not judge: it left no verdict (killed, or lost), or says the harness is at fault. The work is not to blame.

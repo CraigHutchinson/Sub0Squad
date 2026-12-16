@@ -115,7 +115,7 @@ class Smoke(unittest.TestCase):
     def test_adapter_sends_one_card_and_writes_only_allowed_files(self):
         import squad_adapter as adapter
         workflow = self.path.parent/"wf"
-        attempt = workflow/"items/dev-a/attempt-1"
+        attempt = workflow/"nodes/dev-a/pass-1"
         attempt.mkdir(parents=True)
         (workflow/"plan.json").write_text(json.dumps(dict(task="an OS", scaffold=[dict(path="src/a.mjs", content="stub")],
             items=[dict(id="dev-a", files=["src/a.mjs"], card=dict(contract="export a", include=[]))])))

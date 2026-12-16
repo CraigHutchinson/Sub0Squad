@@ -73,8 +73,8 @@ sub0squad project status                      # the workflow and each item
 
 * **Watch it live:** `up` prints the portal's address (http://127.0.0.1:8780/ unless `SUB0SQUAD_PORTAL_PORT` or `--portal-port` says otherwise; `0` lets the system pick a free port, as the tests do, and `up` prints the one it got). It shows the
   work graph; click a node for its conversation, which follows the model's tokens as they are generated.
-* **Where the result is:** `$SUB0SQUAD_HOME/state/workflows/w-000001/project` is the finished project (here `project/build/app '2^3^2'` prints 512),
-  `state/workflows/w-000001/report.md` the report, and `items/<item>/attempt-N/` every attempt with its conversation, files and gate output.
+* **Where the result is:** `$SUB0SQUAD_HOME/state/workflows/w-000001/product` is the finished project (here `product/build/app '2^3^2'` prints 512),
+  `state/workflows/w-000001/report.md` the report, and `nodes/<node>/pass-N/` every attempt with its conversation, files and gate output.
 * **Other starts:** `sub0squad do "write a calculator in Python"`, `sub0squad do "write a scientific calculator as a web page"`, or by name:
   `sub0squad project submit --task calculator-py`. A task with no blueprint stops at "awaiting a plan" and says where the request is.
 * **Kits:** how a kind of deliverable is planned, built and checked is data (`registry/kits/`, or `<state>/kits/` for your own),
@@ -122,7 +122,7 @@ scripts/new-request.sh browser-os-1 docs/requests/browser-os.txt
 ```
 
 The script reads the server's slots and context size, starts the daemon and portal, submits the request and prints how to follow, cancel and stop it. The result
-is under `out/runs/<name>/state/workflows/w-000001/` (`project/` and `report.md`). Check the settings first with `-DryRun` or `--dry-run`. Details and
+is under `out/runs/<name>/state/workflows/w-000001/` (`product/` and `report.md`). Check the settings first with `-DryRun` or `--dry-run`. Details and
 overrides: [docs/dev/dev-setup.md](docs/dev/dev-setup.md), "Local Engine & Running a Request".
 
 By hand, naming the engine yourself (`ctx` and `slots` must be what the server really offers):

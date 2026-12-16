@@ -54,8 +54,8 @@ int main(int argc, char** argv)
 
         sub0squad::JobStore jobs;
         {   // F2/SQ4: a raised concern and a design deficiency reach the `concerns` layer, linked `about` their work item.
-            fs::create_directories(dir / "items" / "b" / "attempt-1");
-            std::ofstream(dir / "items" / "b" / "attempt-1" / "concerns.md", std::ios::binary)
+            fs::create_directories(dir / "nodes" / "b" / "pass-1");
+            std::ofstream(dir / "nodes" / "b" / "pass-1" / "concerns.md", std::ios::binary)
                 << "## CONCERN: spec-gap  (tester, turn 2)\n\nThe parser never says what unary minus binds to.\n\n"
                 << "## CONCERN: no-kind  (agent, turn 3)\n\nSecond one.\n\n";
             std::ofstream(dir / "design-deficiencies.txt", std::ios::binary) << "a: stopped-by-guard design.maxDepth 4\n";
@@ -93,8 +93,8 @@ int main(int argc, char** argv)
         CHECK(hasLink(itemB, "partOf", "w-000001"));
         CHECK(hasLink(itemA, "blocks", "b"));
         {
-            const auto* c0 = loaded.store.state().find("concern:b:attempt-1:0");
-            const auto* c1 = loaded.store.state().find("concern:b:attempt-1:1");
+            const auto* c0 = loaded.store.state().find("concern:b:pass-1:0");
+            const auto* c1 = loaded.store.state().find("concern:b:pass-1:1");
             const auto* d0 = loaded.store.state().find("deficiency:0");
             CHECK(c0 != nullptr && c0->item.layer == "concerns" && c0->item.kind == "concern" && c0->item.title == "b: spec-gap");
             if (c0) CHECK(c0->item.detail == "The parser never says what unary minus binds to." && c0->data.find("\"raisedBy\":\"tester, turn 2\"") != std::string::npos);

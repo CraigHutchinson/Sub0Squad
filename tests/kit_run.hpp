@@ -24,7 +24,7 @@ inline int kitGateCode(const std::vector<std::string>& args)
             if (args[i] == key) return args[i + 1];
         return std::string{};
     };
-    const auto file = std::filesystem::path{value("--workflow-dir")} / "items" / value("--item") / ("attempt-" + value("--attempt")) / "verdict.json";
+    const auto file = std::filesystem::path{value("--workflow-dir")} / "nodes" / value("--item") / ("pass-" + value("--attempt")) / "verdict.json";
     const auto verdict = sub0squad::verdictFromJson(sub0platform::readFileText(file));
     CHECK(verdict.has_value());
     if (!verdict) return 1;

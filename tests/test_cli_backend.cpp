@@ -17,7 +17,7 @@ int main(int argc, char** argv)
     {
         const fs::path dir = fs::temp_directory_path() / "sub0squad-hosted-adapter";
         fs::remove_all(dir);
-        fs::create_directories(dir / "items" / "dev-a" / "attempt-1" / "out");
+        fs::create_directories(dir / "nodes" / "dev-a" / "pass-1" / "out");
         const fs::path wrapper = dir / "fake_provider.py";
         (void)sub0platform::writeFile(wrapper,
             "import sys\n"
@@ -32,7 +32,7 @@ int main(int argc, char** argv)
 #endif
         ExternalAdapterBackend backend("adapter", {python, wrapper.string(), std::string{SUB0SQUAD_SOURCE_DIR} + "/validation/antigravity_sandbox"});
         WorkerTask task;
-        task.artifactsDir = (dir / "items" / "dev-a" / "attempt-1").string();
+        task.artifactsDir = (dir / "nodes" / "dev-a" / "pass-1").string();
         task.workspaceDir = task.artifactsDir + "/out";
         task.promptText = "write a.txt";
         task.allowedWritePaths = {"a.txt"};
@@ -274,7 +274,7 @@ int main(int argc, char** argv)
 
         const fs::path wfDir = fs::temp_directory_path() / ("sub0squad_cli_agent_e2e_" + std::to_string(sub0platform::currentProcess()));
         fs::remove_all(wfDir);
-        fs::create_directories(wfDir / "project");
+        fs::create_directories(wfDir / "product");
         fs::create_directories(wfDir / "store");
 
         {
@@ -294,9 +294,9 @@ int main(int argc, char** argv)
             sp.newSession = true;
             const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
             CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 1);
-            const std::string failJson = sub0platform::readFileText(wfDir / "items" / "core" / "attempt-1" / "failure.json");
+            const std::string failJson = sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-1" / "failure.json");
             CHECK(failJson.find("\"kind\":\"quota_exhausted\"") != std::string::npos);
-            const auto out = WorkerOutcome::fromJson(sub0platform::readFileText(wfDir / "items" / "core" / "attempt-1" / "outcome.json"));
+            const auto out = WorkerOutcome::fromJson(sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-1" / "outcome.json"));
             CHECK(out.has_value() && !out->ok && out->failureClass == FailureClass::quotaExhausted);
         }
 
@@ -317,9 +317,9 @@ int main(int argc, char** argv)
             sp.newSession = true;
             const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
             CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
-            const auto out = WorkerOutcome::fromJson(sub0platform::readFileText(wfDir / "items" / "core" / "attempt-2" / "outcome.json"));
+            const auto out = WorkerOutcome::fromJson(sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-2" / "outcome.json"));
             CHECK(out.has_value() && out->ok && !out->failureClass.has_value());
-            CHECK(!fs::exists(wfDir / "items" / "core" / "attempt-2" / "failure.json"));
+            CHECK(!fs::exists(wfDir / "nodes" / "core" / "pass-2" / "failure.json"));
         }
 
         fs::remove_all(wfDir);

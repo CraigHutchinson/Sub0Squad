@@ -204,7 +204,7 @@ def wait_run(exe, run, engine, policy, timeout=3600):
     warned = False
     while (current := state()) not in TERMINAL_STATES:
         if limits:
-            _, cost = measure_cost((workflow / "items/app").glob("attempt-[0-9]*"))
+            _, cost = measure_cost((workflow / "nodes/app").glob("pass-[0-9]*"))
             hard = limits["hard"]
             if exceeded := overrun(cost, hard):
                 mark = {"engine": engine, "reason": f"live hard token ceiling exceeded ({exceeded})",
@@ -237,8 +237,8 @@ def judge_run(run, plan, ref_dir):
     wf = run / "state/workflows/w-000001"
     try: info["key"] = case_key(json.loads((wf / "plan.json").read_text()))
     except Exception: info["key"] = ""
-    item = wf / "items/app"
-    attempts = sorted(item.glob("attempt-[0-9]*"), key=lambda attempt: int(attempt.name.split("-")[1]))
+    item = wf / "nodes/app"
+    attempts = sorted(item.glob("pass-[0-9]*"), key=lambda attempt: int(attempt.name.split("-")[1]))
     info["attempts"] = len(attempts)
     info["repairDiagnostics"] = repair_diagnostics(attempts)
     engine, cost = measure_cost(attempts)
@@ -261,7 +261,7 @@ def judge_run(run, plan, ref_dir):
         seeds = {f["path"]: f["content"] for f in plan.get("scaffold", [])}
         given = [f["content"] for f in plan.get("given", [])]
         for path in plan["items"][0]["files"]:
-            final = wf / "project" / path
+            final = wf / "product" / path
             if not final.is_file():
                 missing_outputs.append(path)
                 continue
@@ -277,7 +277,7 @@ def judge_run(run, plan, ref_dir):
     info.update(acceptedAttempt=accepted_attempt, attemptLimit=attempt_limit, repairTurns=repair_turns, outsideAttemptBudget=outside_budget)
     info["passed"] = info["workflowPassed"] and not outside_budget
     info["firstAttempt"] = info["passed"] and info["attempts"] == 1
-    info.update(edit_kpis(attempts, f"attempt-{accepted_attempt}"))
+    info.update(edit_kpis(attempts, f"pass-{accepted_attempt}"))
     if outside_budget:
         info["lastGate"] = [f"accepted on worker attempt {accepted_attempt}, above configured limit {attempt_limit}"]
         return info

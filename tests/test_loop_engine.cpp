@@ -17,7 +17,7 @@ struct Sandbox
     ~Sandbox() { removeTree(dir); }
     void write(const std::string& node, int pass, const std::string& file, const std::string& text) const
     {
-        const fs::path d = dir / "items" / node / ("attempt-" + std::to_string(pass));
+        const fs::path d = dir / "nodes" / node / ("pass-" + std::to_string(pass));
         fs::create_directories(d);
         std::ofstream{d / file, std::ios::binary | std::ios::trunc} << text;
     }

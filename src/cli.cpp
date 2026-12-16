@@ -95,6 +95,9 @@ int runCli(int argc, char** argv)
     if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
     const std::string cmd = argv[1];
     const RuntimePaths paths = RuntimePaths::fromEnvironment();
+    for (const char* readsState : {"serve", "submit", "status", "portal", "do", "archive", "project", "request", "replay", "recall", "logs", "wait", "cancel", "resume", "ping", "check", "stop"})
+        if (cmd == readsState)
+            if (const std::string refused = paths.checkFormat(); !refused.empty()) { std::fprintf(stderr, "%s: %s\n", cmd.c_str(), refused.c_str()); return 1; }
     if (cmd == "serve") return cmdServe(paths, argc, argv);
     if (cmd == "submit") return cmdSubmit(paths, argc - 2, argv + 2);
     if (cmd == "status") return cmdStatus(paths, argc, argv);

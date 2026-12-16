@@ -53,12 +53,12 @@ def prompt_for(task):
             parts.append(f"{label.title()}:\n" + "\n".join("- " + line for line in card[label]))
     stubs = {entry["path"]: entry["content"] for entry in plan.get("scaffold", [])}
     for name in dict.fromkeys([*card.get("include", []), *item.get("files", [])]):
-        content = read(workflow/"project"/name) or stubs.get(name)
+        content = read(workflow/"product"/name) or stubs.get(name)
         if content:
             parts.append(f"Current {name}:\n```\n{content}\n```")
     number = int(attempt_dir.name.rsplit("-", 1)[-1])
     if number > 1:
-        before = attempt_dir.parent/f"attempt-{number - 1}"
+        before = attempt_dir.parent/f"pass-{number - 1}"
         for path in sorted(before.glob("*")):
             if path.is_file() and re.search("fail|gate|error|report", path.name):
                 parts.append(f"Your previous attempt failed ({path.name}):\n{read(path, 6000)}")

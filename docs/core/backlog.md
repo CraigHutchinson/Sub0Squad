@@ -23,7 +23,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 **Queue after step 9, in order (owner, 2026-12-15):**
 1. **Opus review of the concept model** below, with `discipline` as the settled name for the domain way of authoring or reviewing a node type (the review
    checks for clashes, it does not reopen the choice). It writes a review document and changes no code.
-2. **Concepts document and the node-types increment.** `docs/architecture/concepts.md`: the top-down tree (installation, project, workflow, node, pass, job)
+2. **Concepts document and the node-types increment.** Decided 2026-12-16 ([decision 18](decisions.md#active-adrs)); [concepts.md](../architecture/concepts.md) is written and the on-disk renames (C0 to C2) are built; next C3 to C6 of the [review](../architecture/concept-review.md#7-the-smallest-foundational-increment-question-6), then increment B, and the rename backlog in concepts.md section 5. The original wording follows. `docs/architecture/concepts.md`: the top-down tree (installation, project, workflow, node, pass, job)
    and three axes: **kit** (what: artefact kinds, node types, instruments, its own processes), **process** (how: stages and moves, domain-free),
    **executor with a discipline** (who). Node types are kit data (`author: <discipline>`, `review: <discipline>`), tests are a node type, review is a
    role in every node's loop and becomes a node with a subject when large; kits ship their own processes and triage picks the kit's default. Use the

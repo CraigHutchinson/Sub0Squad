@@ -57,7 +57,7 @@ fs::path workflow(const fs::path& base, const char* name, const Plan& plan)
 
 void writeAttempt(const fs::path& dir, const std::string& item, int attempt, const KitFixture& fixture, const Plan& plan, bool buggy = false)
 {
-    for (const auto& file : plan.find(item)->files) put(dir / "items" / item / std::format("attempt-{}", attempt) / "out" / file, fixture.file(file, buggy));
+    for (const auto& file : plan.find(item)->files) put(dir / "nodes" / item / std::format("pass-{}", attempt) / "out" / file, fixture.file(file, buggy));
 }
 
 GateOutcome gate(const fs::path& dir, const std::string& item, int attempt, bool publish = true)
@@ -143,63 +143,63 @@ void flow(const fs::path& base, const fs::path& exe)
     writeAttempt(dir, "test-engine", 1, fixture, plan);
     const GateOutcome tester = gate(dir, "test-engine", 1);
     CHECK(tester.verdict.outcome == Outcome::pass);
-    CHECK(has(text(dir / "items/test-engine/accepted.json"), "\"kit\":\"py/app@1\""));
-    CHECK(fs::exists(dir / "items/test-engine/accepted/tests/eval_test.py"));
-    CHECK(has(text(dir / "items/test-engine/attempt-1/gate.txt"), "GATE PASS: test-engine attempt 1"));
+    CHECK(has(text(dir / "nodes/test-engine/accepted.json"), "\"kit\":\"py/app@1\""));
+    CHECK(fs::exists(dir / "nodes/test-engine/accepted/tests/eval_test.py"));
+    CHECK(has(text(dir / "nodes/test-engine/pass-1/gate.txt"), "GATE PASS: test-engine attempt 1"));
     CHECK(has(text(tester.verdictFile), "\"role\":\"tests\"") && has(text(tester.verdictFile), "\"schema\":\"verdict-1\""));
-    CHECK(!fs::exists(dir / "items/test-engine/attempt-1/ws/.s0q"));
+    CHECK(!fs::exists(dir / "nodes/test-engine/pass-1/ws/.s0q"));
 
     // the planted defect fails; the verdict, the failures and the attempt's record say so
     writeAttempt(dir, "dev-engine", 1, fixture, plan, true);
     const GateOutcome bad = gate(dir, "dev-engine", 1);
     CHECK(bad.verdict.outcome == Outcome::fail);
     CHECK(bad.verdict.failed > 0);
-    CHECK(has(text(dir / "items/dev-engine/attempt-1/gate.txt"), "tests failed"));
-    CHECK(has(text(dir / "items/dev-engine/attempt-1/failures.txt"), "FAIL "));
-    CHECK(fs::exists(dir / "items/dev-engine/attempt-1/failure.json"));
-    CHECK(has(text(dir / "items/dev-engine/attempt-1/failure.json"), "\"role\":\"gate\",\"kind\":\"" + std::string{toString(bad.verdict.cls)} + "\""));   // the gate's record names its verdict's class
-    CHECK(!fs::exists(dir / "items/dev-engine/accepted.json"));
+    CHECK(has(text(dir / "nodes/dev-engine/pass-1/gate.txt"), "tests failed"));
+    CHECK(has(text(dir / "nodes/dev-engine/pass-1/failures.txt"), "FAIL "));
+    CHECK(fs::exists(dir / "nodes/dev-engine/pass-1/failure.json"));
+    CHECK(has(text(dir / "nodes/dev-engine/pass-1/failure.json"), "\"role\":\"gate\",\"kind\":\"" + std::string{toString(bad.verdict.cls)} + "\""));   // the gate's record names its verdict's class
+    CHECK(!fs::exists(dir / "nodes/dev-engine/accepted.json"));
 
     // identical bytes: the observation is read back; what was left by a killed gate is swept
-    put(dir / "items/dev-engine/attempt-1/ws/.s0q/left", "x");
-    put(dir / "items/dev-engine/attempt-1/ws-pre/left", "x");
+    put(dir / "nodes/dev-engine/pass-1/ws/.s0q/left", "x");
+    put(dir / "nodes/dev-engine/pass-1/ws-pre/left", "x");
     writeAttempt(dir, "dev-engine", 2, fixture, plan, true);
     const GateOutcome again = gate(dir, "dev-engine", 2);
     CHECK(again.reused);
     CHECK(!bad.reused);
     CHECK_EQ(again.verdict.failed, bad.verdict.failed);
-    CHECK(!fs::exists(dir / "items/dev-engine/attempt-1/ws/.s0q"));
-    CHECK(!fs::exists(dir / "items/dev-engine/attempt-1/ws-pre"));
+    CHECK(!fs::exists(dir / "nodes/dev-engine/pass-1/ws/.s0q"));
+    CHECK(!fs::exists(dir / "nodes/dev-engine/pass-1/ws-pre"));
 
     // other bytes: observed again; the good file passes
     writeAttempt(dir, "dev-engine", 3, fixture, plan);
     const GateOutcome good = gate(dir, "dev-engine", 3);
     CHECK(!good.reused);
     CHECK(good.verdict.outcome == Outcome::pass);
-    CHECK(fs::exists(dir / "items/dev-engine/accepted/calc/engine.py"));
-    CHECK(!fs::exists(dir / "items/dev-engine/attempt-3/failure.json"));
+    CHECK(fs::exists(dir / "nodes/dev-engine/accepted/calc/engine.py"));
+    CHECK(!fs::exists(dir / "nodes/dev-engine/pass-3/failure.json"));
 
     // a test name once accepted must run again
-    put(dir / "items/dev-engine/suite.txt", "a test that was removed\n");
+    put(dir / "nodes/dev-engine/suite.txt", "a test that was removed\n");
     GateRequest ratchet{.workflowDir = dir, .itemId = "dev-engine", .attempt = 3, .ratchet = true};
     CHECK(has(runGate(ratchet).verdict.forWorker, "test removed without a decision: a test that was removed"));
-    fs::remove(dir / "items/dev-engine/suite.txt");
+    fs::remove(dir / "nodes/dev-engine/suite.txt");
 
     // scope: a file outside the item's own, and a missing one; nothing is run
     writeAttempt(dir, "dev-engine", 4, fixture, plan);
-    put(dir / "items/dev-engine/attempt-4/out/calc/other.py", "x = 1\n");
+    put(dir / "nodes/dev-engine/pass-4/out/calc/other.py", "x = 1\n");
     const GateOutcome outside = gate(dir, "dev-engine", 4);
     CHECK(outside.verdict.outcome == Outcome::fail && outside.verdict.cls == FailureClass::scopeViolation);
-    CHECK(!fs::exists(dir / "items/dev-engine/attempt-4/ws"));
-    put(dir / "items/dev-engine/attempt-5/out/calc/engine.py", "");
+    CHECK(!fs::exists(dir / "nodes/dev-engine/pass-4/ws"));
+    put(dir / "nodes/dev-engine/pass-5/out/calc/engine.py", "");
     CHECK(gate(dir, "dev-engine", 5).verdict.cls == FailureClass::formatError);
 
     // a self-check publishes nothing
-    fs::remove_all(dir / "items/dev-engine/accepted");
-    fs::remove(dir / "items/dev-engine/accepted.json");
+    fs::remove_all(dir / "nodes/dev-engine/accepted");
+    fs::remove(dir / "nodes/dev-engine/accepted.json");
     writeAttempt(dir, "dev-engine", 6, fixture, plan);
     CHECK(gate(dir, "dev-engine", 6, false).verdict.outcome == Outcome::pass);
-    CHECK(!fs::exists(dir / "items/dev-engine/accepted.json"));
+    CHECK(!fs::exists(dir / "nodes/dev-engine/accepted.json"));
 
     // the commit check: candidate files, nothing written but the scratch workspace, which goes
     const fs::path candidate = base / "candidate";
@@ -208,15 +208,15 @@ void flow(const fs::path& base, const fs::path& exe)
     check.candidateDir = candidate;
     const std::vector<Diagnostic> findings = runPrecheck(check);
     CHECK(!findings.empty() && findings.front().cls == FailureClass::compileError);
-    CHECK(!fs::exists(dir / "items/dev-engine/attempt-7/ws-pre"));
-    CHECK(!fs::exists(dir / "items/dev-engine/attempt-7/gate.txt"));
+    CHECK(!fs::exists(dir / "nodes/dev-engine/pass-7/ws-pre"));
+    CHECK(!fs::exists(dir / "nodes/dev-engine/pass-7/gate.txt"));
     put(candidate / "calc/engine.py", fixture.file("calc/engine.py", false));
     CHECK(runPrecheck(check).empty());
-    put(dir / "items/dev-engine/attempt-7/out/calc/engine.py", "def evaluate(:\n");
+    put(dir / "nodes/dev-engine/pass-7/out/calc/engine.py", "def evaluate(:\n");
     CHECK(gate(dir, "dev-engine", 7).verdict.cls == FailureClass::compileError);
 
     // the run keeps inside the gate's budget: code that never ends is a failure within it
-    put(dir / "items/dev-engine/attempt-8/out/calc/engine.py", "def evaluate(expr, degrees=False):\n    while True:\n        pass\n");
+    put(dir / "nodes/dev-engine/pass-8/out/calc/engine.py", "def evaluate(expr, degrees=False):\n    while True:\n        pass\n");
     GateRequest slow{.workflowDir = dir, .itemId = "dev-engine", .attempt = 8};
     slow.budget = std::chrono::seconds(6);
     const auto began = std::chrono::steady_clock::now();
@@ -227,7 +227,7 @@ void flow(const fs::path& base, const fs::path& exe)
     slow.attempt = 9;
     slow.budget = std::chrono::milliseconds(0);
     writeAttempt(dir, "dev-engine", 9, fixture, plan);
-    fs::remove_all(dir / "items/dev-engine/observations");
+    fs::remove_all(dir / "nodes/dev-engine/observations");
     CHECK(runGate(slow).verdict.outcome == Outcome::infra);
 
     // the job, as the daemon runs it: result.json carries the verdict; with no python3 the fault is the harness's
@@ -241,7 +241,7 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(has(passed.output, "GATE PASS: dev-engine attempt 10"));
     CHECK(has(text(run / "result.json"), "\"verdict\":{\"outcome\":\"pass\""));
     env.emplace_back("PATH", "");
-    fs::remove_all(dir / "items/dev-engine/observations");
+    fs::remove_all(dir / "nodes/dev-engine/observations");
     const ProcResult missing = runTree(argv, base, Deadline{std::chrono::seconds(90)}, env);
     CHECK_EQ(missing.exitCode, 1);
     CHECK(has(text(run / "result.json"), "\"class\":\"tool_missing\""));
@@ -259,8 +259,8 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
     CHECK(has(text(dir / "report.md"), "## Verification") && has(text(dir / "report.md"), "## How each item was built"));
     CHECK(has(text(dir / "deliverables.json"), "all 4 items accepted"));
-    CHECK(fs::exists(dir / "project/calc/engine.py"));
-    fs::remove_all(dir / "items/dev-app/accepted");
+    CHECK(fs::exists(dir / "product/calc/engine.py"));
+    fs::remove_all(dir / "nodes/dev-app/accepted");
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 1);
 
     // no snapshot: the workspace cannot be what the workflow said
@@ -276,7 +276,7 @@ void capture(const fs::path& base)
     const Plan plan = fixturePlan("calculator-cpp");
     const fs::path dir = workflow(base, "cpp", plan);
     for (const auto& item : plan.items)
-        for (const auto& file : item.files) put(dir / "items" / item.id / "accepted" / file, fixture.file(file, false));
+        for (const auto& file : item.files) put(dir / "nodes" / item.id / "accepted" / file, fixture.file(file, false));
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(280)), 0);
     CHECK(fs::exists(dir / "capture.txt"));
     CHECK(has(text(dir / "deliverables.json"), "screen-capture"));
@@ -294,7 +294,7 @@ void keptBuild(const fs::path& base)
     const std::string file = plan.find("dev-engine")->files.back();
     writeAttempt(dir, "dev-engine", 1, fixture, plan);
     for (const auto& f : plan.find("dev-engine")->files)
-        if (f.ends_with(".cpp")) put(dir / "items/dev-engine/attempt-1/out" / f, "int broken( {\n");
+        if (f.ends_with(".cpp")) put(dir / "nodes/dev-engine/pass-1/out" / f, "int broken( {\n");
     const GateOutcome broken = gate(dir, "dev-engine", 1);
     CHECK(broken.verdict.cls == FailureClass::compileError);
     writeAttempt(dir, "dev-engine", 2, fixture, plan, true);
@@ -304,8 +304,8 @@ void keptBuild(const fs::path& base)
     const GateOutcome good = gate(dir, "dev-engine", 3);
     CHECK(good.verdict.outcome == Outcome::pass);
     if (good.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", good.verdict.forWorker.c_str());
-    CHECK(fs::exists(dir / "items/dev-engine/ws/build/build.ninja"));
-    CHECK(!fs::exists(dir / "items/dev-engine/attempt-3/ws/build"));
+    CHECK(fs::exists(dir / "nodes/dev-engine/ws/build/build.ninja"));
+    CHECK(!fs::exists(dir / "nodes/dev-engine/pass-3/ws/build"));
     for (const auto* v : {&broken.verdict, &defect.verdict}) {
         CHECK(!has(v->forWorker, "dev-engine/ws/tree"));
         for (const auto& f : v->findings) CHECK(!has(f.file, "tree/") && !has(f.message, "dev-engine/ws/tree"));
@@ -350,7 +350,7 @@ void stubRun(const fs::path& base)
     CHECK(plan.has_value());
     if (!plan || !findRunner("node-test")->probe(builtinKit("web/app@1")).empty()) return;   // no node or Chrome: the missing-tool cases cover it
     const fs::path dir = workflow(base, "stub-run", *plan);
-    put(dir / "items/test-ready/attempt-1/out/tests/ready.test.mjs",
+    put(dir / "nodes/test-ready/pass-1/out/tests/ready.test.mjs",
         "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { openPage } from './helpers/browser.mjs';\n"
         "test('says ready', async () => {\n"
         "  const page = await openPage({ html: '<script type=\"module\">import { ready } from \"/src/ready.js\"; ready();</script>' });\n"
@@ -360,7 +360,7 @@ void stubRun(const fs::path& base)
         "  finally { await page.close(); }\n});\n");
     const GateOutcome tester = gate(dir, "test-ready", 1);
     CHECK(tester.verdict.outcome == Outcome::pass);
-    const std::string seen = text(dir / "items/test-ready/attempt-1/observation.json");
+    const std::string seen = text(dir / "nodes/test-ready/pass-1/observation.json");
     CHECK(has(seen, "not true within 1000 ms"));
     // What is measured is the wait itself, from the test's own clock: a browser that is slow to start (a cold runner) does not count toward it. The
     // wait must have ended near the second the gate allows, long before the 20 s the test asked for.
@@ -372,7 +372,7 @@ void stubRun(const fs::path& base)
         CHECK(waited < 10000);
     }
     // The developer's run keeps what the test asked for: what arrives after a second is still waited for.
-    put(dir / "items/dev-ready/attempt-1/out/src/ready.js", "export function ready() { setTimeout(() => { document.title = 'ready'; }, 1500); }\n");
+    put(dir / "nodes/dev-ready/pass-1/out/src/ready.js", "export function ready() { setTimeout(() => { document.title = 'ready'; }, 1500); }\n");
     const GateOutcome developer = gate(dir, "dev-ready", 1);
     CHECK(developer.verdict.outcome == Outcome::pass);
     if (developer.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", developer.verdict.forWorker.c_str());
@@ -465,18 +465,18 @@ void dataOnly(const fs::path& base)
     fs::create_directories(dir);
     CHECK(snapshotKits(*kits, dir).has_value());
     put(dir / "plan.json", plan->toJson());
-    put(dir / "items/test-double/attempt-1/out/tests/double.test.mjs",
+    put(dir / "nodes/test-double/pass-1/out/tests/double.test.mjs",
         "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { double } from '../src/double.js';\n"
         "test('one', () => assert.equal(double(1), 2));\ntest('two', () => assert.equal(double(2), 4));\ntest('zero', () => assert.equal(double(0), 0));\n");
     const GateOutcome tester = gate(dir, "test-double", 1);
     CHECK_EQ(static_cast<int>(tester.verdict.outcome), static_cast<int>(Outcome::pass));
-    put(dir / "items/dev-double/attempt-1/out/src/double.js", "export function double(n) { return n * 2; }\n");
+    put(dir / "nodes/dev-double/pass-1/out/src/double.js", "export function double(n) { return n * 2; }\n");
     const GateOutcome developer = gate(dir, "dev-double", 1);
     CHECK_EQ(static_cast<int>(developer.verdict.outcome), static_cast<int>(Outcome::pass));
     if (developer.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n%s\n", tester.verdict.forWorker.c_str(), developer.verdict.forWorker.c_str());
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(100)), 0);
     CHECK(has(text(dir / "report.md"), "3 tests passed over the merged project."));
-    CHECK(!has(text(dir / "deliverables.json"), "web-page") && !fs::exists(dir / "project" / "index.html"));
+    CHECK(!has(text(dir / "deliverables.json"), "web-page") && !fs::exists(dir / "product" / "index.html"));
 }
 
 
@@ -504,7 +504,7 @@ void fixtureSuites(const fs::path& base)
             CHECK(out.verdict.outcome == Outcome::pass);
             if (out.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s attempt 1 under intent:\n%s", item.id.c_str(), out.verdict.forWorker.c_str());
             CHECK(has(text(out.verdictFile), "\"rules\":\"intent;"));
-            CHECK(!has(text(dir / "items" / item.id / "attempt-1/observation.json"), "\"baseline\""));
+            CHECK(!has(text(dir / "nodes" / item.id / "pass-1/observation.json"), "\"baseline\""));
         }
     }
     const ReplayReport replayed = replayRuns(options);
@@ -529,7 +529,7 @@ void intentGate(const fs::path& base, const fs::path& exe)
     if (!findRunner("unittest")->probe(builtinKit("py/app@1")).empty()) return;
     const fs::path dir = workflow(base, "intent-gate", *plan);
     const auto write = [&](int n, const std::string& code, const std::string& tests) {
-        const fs::path out = dir / "items/double" / std::format("attempt-{}", n) / "out";
+        const fs::path out = dir / "nodes/double" / std::format("pass-{}", n) / "out";
         put(out / "calc/double.py", code);
         put(out / "tests/double_test.py", tests);
     };
@@ -544,14 +544,14 @@ void intentGate(const fs::path& base, const fs::path& exe)
     const std::string guarded = head + "    # intent: guard: the function exists before the change\n    def test_is_callable(self):\n        self.assertTrue(callable(double))\n";
 
     // A test that passes before the change and says nothing of why is `new` and does not test anything new: refused, in the one job that ran both.
-    put(dir / "items/double/attempt-1/ws-base/left", "x");
+    put(dir / "nodes/double/pass-1/ws-base/left", "x");
     write(1, doubled, plain);
     const GateOutcome refused = gateAs(1, true);
     CHECK(refused.verdict.outcome == Outcome::fail && refused.verdict.cls == FailureClass::intentMismatch);
     CHECK(has(refused.verdict.forWorker, "GATE FAIL: 1 of 3 tests do not do what their intent says\n- DoubleTests.test_is_callable: `intent: new` but it passes on the baseline"));
     CHECK(has(text(refused.verdictFile), "\"class\":\"intent_mismatch\"") && has(text(refused.verdictFile), "\"burnsAttempt\":true"));
-    CHECK(has(text(dir / "items/double/attempt-1/observation.json"), "\"baseline\""));
-    CHECK(!fs::exists(dir / "items/double/attempt-1/ws-base") && !fs::exists(dir / "items/double/accepted.json"));
+    CHECK(has(text(dir / "nodes/double/pass-1/observation.json"), "\"baseline\""));
+    CHECK(!fs::exists(dir / "nodes/double/pass-1/ws-base") && !fs::exists(dir / "nodes/double/accepted.json"));
 
     // With its reason it is accepted, the acceptance statement it covers is evidenced, and the verdict says which rule judged.
     write(2, doubled, guarded);
@@ -560,7 +560,7 @@ void intentGate(const fs::path& base, const fs::path& exe)
     if (accepted.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s", accepted.verdict.forWorker.c_str());
     CHECK(has(text(accepted.verdictFile), "\"rules\":\"intent;min=1;"));
     CHECK(has(text(accepted.verdictFile), "\"statements\":[{\"id\":\"a1\",\"tests\":[\"DoubleTests.test_doubles_two\"]}]"));
-    CHECK(!accepted.reused && fs::exists(dir / "items/double/accepted.json"));
+    CHECK(!accepted.reused && fs::exists(dir / "nodes/double/accepted.json"));
 
     // The next pass starts from what was accepted: its baseline holds the accepted code, so the tests that passed are `preserve` (nothing said, and they passed in the last
     // accepted verdict). New code: observed. The same bytes once more, now that the accepted code is the other one: observed again, since the baseline is not the one they
@@ -590,7 +590,7 @@ void intentGate(const fs::path& base, const fs::path& exe)
     const ProcResult job = runTree(argv, base, Deadline{std::chrono::seconds(90)}, env);
     CHECK_EQ(job.exitCode, 0);
     CHECK(has(job.output, "GATE PASS: double attempt 7"));
-    CHECK(has(text(dir / "items/double/attempt-7/verdict.json"), "\"rules\":\"intent;"));
+    CHECK(has(text(dir / "nodes/double/pass-7/verdict.json"), "\"rules\":\"intent;"));
 }
 
 }  // namespace

@@ -113,11 +113,11 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
     CHECK(status.find("\"status\":\"failed\"") == std::string::npos && status.find("frontier-stub") == std::string::npos);   // nothing was rescued by the stub tier
     const fs::path dir = sq.home() / "state" / "workflows" / wf;
     CHECK(fs::exists(dir / "report.md"));
-    for (const char* item : {"test-engine", "test-app", "dev-engine", "dev-app"}) CHECK(fs::exists(dir / "items" / item / "accepted"));
-    const fs::path project = dir / "project";
+    for (const char* item : {"test-engine", "test-app", "dev-engine", "dev-app"}) CHECK(fs::exists(dir / "nodes" / item / "accepted"));
+    const fs::path project = dir / "product";
     CHECK_EQ(sq.cli({"submit", "--cwd", project.string(), "--wall", "30", "--", "python3", "-m", "calc", "2^3^2"}).exitCode, 0);
     // The executor really ran: what each leaves in the attempt directory.
-    const fs::path dev = dir / "items" / "dev-engine" / "attempt-1";
+    const fs::path dev = dir / "nodes" / "dev-engine" / "pass-1";
     if (std::string(executor) == "fork") {
         const std::string stats = slurp(dev / "fork.json");
         CHECK(stats.find("\"passed\":true") != std::string::npos && stats.find("\"failure\":\"\"") != std::string::npos && stats.find("\"lostEdits\":0") != std::string::npos);
@@ -151,8 +151,8 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
             CHECK(sawLocalOffMachine);   // GW8: a loopback engine is recorded as staying on the machine
         }
         CHECK(slurp(dev / "canvas" / "calc%2Fengine.py.r1").find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
-        CHECK(fs::exists(dir / "items" / "test-engine" / "attempt-1" / "canvas.json"));                  // a tester's item runs on the canvas, not as a fork
-        CHECK(!fs::exists(dir / "items" / "test-engine" / "attempt-1" / "fork.json"));
+        CHECK(fs::exists(dir / "nodes" / "test-engine" / "pass-1" / "canvas.json"));                  // a tester's item runs on the canvas, not as a fork
+        CHECK(!fs::exists(dir / "nodes" / "test-engine" / "pass-1" / "fork.json"));
     } else {
         CHECK(fs::exists(dev / "canvas.json") && !fs::exists(dev / "fork.json"));
         CHECK(!fs::exists(dev / "conversation.md"));
@@ -261,7 +261,7 @@ static void runDataOnlyKit(const std::string& exe)
     CHECK_EQ(field(status, "state"), std::string("succeeded"));
     CHECK(slurp(dir / "plan.json").find("\"kit\":\"js/module@1\"") != std::string::npos);
     CHECK(slurp(dir / "report.md").find("3 tests passed over the merged project.") != std::string::npos);
-    CHECK(!fs::exists(dir / "project" / "index.html"));
+    CHECK(!fs::exists(dir / "product" / "index.html"));
 }
 
 int main(int, char** argv)

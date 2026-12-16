@@ -138,6 +138,7 @@ int runCoverageCommand(const std::vector<std::string>& args)
     if (args.size() != 1) { std::fputs("usage: sub0squad run coverage DIR   (report only: the model calls of a saved run that no canvas node reaches)\n", stderr); return 2; }
     std::error_code ec;
     if (!fs::is_directory(args[0], ec)) { std::fprintf(stderr, "run coverage: '%s' is not a directory\n", args[0].c_str()); return 2; }
+    if (const std::string refused = WorkflowLayout::checkTree(args[0]); !refused.empty()) { std::fprintf(stderr, "run coverage: %s\n", refused.c_str()); return 1; }
     const CoverageReport r = coverageOf(args[0]);
     std::fputs(coverageText(r).c_str(), stdout);
     return r.unaccounted.empty() ? 0 : 1;

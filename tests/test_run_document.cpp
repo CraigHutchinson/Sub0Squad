@@ -194,21 +194,21 @@ int main(int argc, char** argv)
         dev.deps = {"test-core"};
         dev.gate = {{"tests/core.test.mjs"}, 1};
         p.items = {t, dev};
-        fs::create_directories(dir / "items" / "test-core" / "accepted" / "tests");
-        fs::create_directories(dir / "items" / "dev-core" / "attempt-1" / "out" / "src");
-        fs::create_directories(dir / "project");
+        fs::create_directories(dir / "nodes" / "test-core" / "accepted" / "tests");
+        fs::create_directories(dir / "nodes" / "dev-core" / "pass-1" / "out" / "src");
+        fs::create_directories(dir / "product");
         std::ofstream(dir / "plan.json") << p.toJson();
-        std::ofstream(dir / "items" / "test-core" / "accepted" / "tests" / "core.test.mjs")
+        std::ofstream(dir / "nodes" / "test-core" / "accepted" / "tests" / "core.test.mjs")
             << "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('passes', () => { assert.equal(1 + 1, 2); });\n";
-        std::ofstream(dir / "items" / "dev-core" / "attempt-1" / "out" / "src" / "page.js") << "// #region app.core\nexport const x = 1;\n// #endregion\n";
-        std::ofstream(dir / "items" / "dev-core" / "attempt-1" / "canvas.json") << R"({"files":{"src/page.js":4}})";
+        std::ofstream(dir / "nodes" / "dev-core" / "pass-1" / "out" / "src" / "page.js") << "// #region app.core\nexport const x = 1;\n// #endregion\n";
+        std::ofstream(dir / "nodes" / "dev-core" / "pass-1" / "canvas.json") << R"({"files":{"src/page.js":4}})";
 
         adoptKits(dir);
         const int rc = sub0squad::runKitGate({"--workflow-dir", dir.string(), "--item", "dev-core", "--attempt", "1"});
         CHECK_EQ(rc, 0);
-        const std::string accJson = e2e::slurp(dir / "items" / "dev-core" / "accepted.json");
+        const std::string accJson = e2e::slurp(dir / "nodes" / "dev-core" / "accepted.json");
         CHECK(contains(accJson, "\"document\":\"shared\"") && contains(accJson, "\"region\":\"app.core\"") && contains(accJson, "\"revision\":4"));
-        CHECK(!fs::exists(dir / "items" / "dev-core" / "accepted" / "src" / "page.js"));
+        CHECK(!fs::exists(dir / "nodes" / "dev-core" / "accepted" / "src" / "page.js"));
         removeTree(dir);
     }
 

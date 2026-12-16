@@ -180,7 +180,7 @@ std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, 
     return out;
 }
 
-/// A rewritten card as the contract revision it is: `attempt-N/contract.json` (`contract-1`) naming the card's context, contract, acceptance and notes. The daemon applies it
+/// A rewritten card as the contract revision it is: `pass-N/contract.json` (`contract-1`) naming the card's context, contract, acceptance and notes. The daemon applies it
 /// with `revisedItem` when the job ends (`reviseContract`), so a card changes in the one way a contract changes and the revision is journalled.
 bool writeCardRevision(const fs::path& dir, const std::string& itemId, int attempt, const WorkCard& card, const std::string& answer)
 {

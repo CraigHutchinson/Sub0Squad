@@ -92,7 +92,7 @@ void checkPrecheckAndDeliver()
     CHECK(done.ok);
     CHECK_EQ(done.passed, 1);
     CHECK(done.runIt.find("python3 -m app") != std::string::npos);
-    CHECK(!done.items.empty() && done.items.front().path == "project/app/__main__.py");
+    CHECK(!done.items.empty() && done.items.front().path == "product/app/__main__.py");
 
     ws.put("app/engine.py", "def add(a, b):\n    return 0\n");
     const Delivery failing = ws.runner->deliver(ws.request({"tests/add_test.py"}));

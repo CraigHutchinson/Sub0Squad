@@ -52,9 +52,9 @@ int main(int, char** argv)
         bool sawFailure = false;
         const std::string status = runWorkflow(sq, calc, "standard", dir, true, [&](const std::string& s) { if (s.find("\"lastFailure\":{\"schema\":\"attempt-failure-1\",\"role\":\"gate\"") != std::string::npos) sawFailure = true; });
         CHECK_EQ(field(status, "state"), std::string("succeeded"));
-        const fs::path item = dir / "items" / "dev-engine";
+        const fs::path item = dir / "nodes" / "dev-engine";
         if (field(status, "state") != "succeeded")
-            for (int n = 1; n <= 4; ++n) std::fprintf(stderr, "--- attempt %d\ngate: %.600s\nfork: %.500s\n", n, slurp(item / ("attempt-" + std::to_string(n)) / "gate.txt").c_str(), slurp(item / ("attempt-" + std::to_string(n)) / "fork.json").c_str());
+            for (int n = 1; n <= 4; ++n) std::fprintf(stderr, "--- attempt %d\ngate: %.600s\nfork: %.500s\n", n, slurp(item / ("pass-" + std::to_string(n)) / "gate.txt").c_str(), slurp(item / ("pass-" + std::to_string(n)) / "fork.json").c_str());
         // The ladder: one retry (attempt 1's near pass), then `think` FIRST for the stuck near pass (attempt 2 ended on attempt 1's files), and nothing
         // else. No `sections` (the item already ran as a fork: row 73), no rearchitect, no reviseTests.
         const std::string decisions = between(status, "\"decisions\":", "\"ledger\"");
@@ -66,19 +66,19 @@ int main(int, char** argv)
         CHECK(decisions.find("stuck near pass: this attempt ended on the same files as the one before it") != std::string::npos);
         CHECK(slurp(item / "strategy.json").find("\"think\":true") != std::string::npos);        // what attempt 3's fork read: reasoning on
         // Attempt 1: a near pass. The round that made it worse was undone; what stands fails ONE test, and the gate job said near pass.
-        const std::string fork1 = slurp(item / "attempt-1" / "fork.json");
+        const std::string fork1 = slurp(item / "pass-1" / "fork.json");
         CHECK(fork1.find("\"exitCode\":3") != std::string::npos && fork1.find("\"nearPass\":true") != std::string::npos && fork1.find("\"testsTotal\":16,\"testsFailed\":1") != std::string::npos);
         CHECK(fork1.find("\"reverted\":1") != std::string::npos && fork1.find("\"failure\":\"tests\"") != std::string::npos);
-        const std::string out1 = slurp(item / "attempt-1" / "out" / "src" / "calc.cpp");
+        const std::string out1 = slurp(item / "pass-1" / "out" / "src" / "calc.cpp");
         CHECK(out1.find("v = v / d;") != std::string::npos && out1.find("return 0.0;\n    }\n\n    double unary") == std::string::npos);
-        CHECK(slurp(item / "attempt-1" / "gate.txt").rfind("GATE FAIL: 1 of 16 tests failed", 0) == 0);
+        CHECK(slurp(item / "pass-1" / "gate.txt").rfind("GATE FAIL: 1 of 16 tests failed", 0) == 0);
         // Undoing the round added a revision by the harness, not a rewind: the worse revision is still in the history, and the log counts every revision kept.
-        const std::string log1 = slurp(item / "attempt-1" / "canvas.json");
+        const std::string log1 = slurp(item / "pass-1" / "canvas.json");
         CHECK(log1.find("\"by\":\"harness\"") != std::string::npos);
         int revisions1 = 0;
         bool worseKept = false;
         constexpr std::string_view kRevision = "src%2Fcalc.cpp.r";   // sub0canvas::revisionFileName("src/calc.cpp", N), without N
-        for (const auto& e : fs::directory_iterator(item / "attempt-1" / "canvas")) {
+        for (const auto& e : fs::directory_iterator(item / "pass-1" / "canvas")) {
             const std::string name = e.path().filename().string();
             if (name.rfind(kRevision, 0) != 0) continue;
             revisions1 = std::max(revisions1, std::stoi(name.substr(kRevision.size())));
@@ -88,20 +88,20 @@ int main(int, char** argv)
         CHECK(log1.find("\"src/calc.cpp\":" + std::to_string(revisions1) + "}") != std::string::npos);
         const std::string jobs = sq.cli({"status", "--json"}).out;
         const auto classed = [&](int attempt, const char* cls) {   // the verdict of an attempt's gate job names the class
-            return slurp(item / ("attempt-" + std::to_string(attempt)) / "verdict.json").find(std::string{"\"class\":\""} + cls + "\"") != std::string::npos;
+            return slurp(item / ("pass-" + std::to_string(attempt)) / "verdict.json").find(std::string{"\"class\":\""} + cls + "\"") != std::string::npos;
         };
         CHECK(occurrences(jobs, "\"code\":1") == 2 && classed(1, "near_pass") && classed(2, "stuck_near_pass"));     // the two failed gate jobs: attempts 1 and 2
         // Every failed attempt says why, in its directory and (while it was the latest) in the status (row 72).
-        const std::string why1 = slurp(item / "attempt-1" / "failure.json");
+        const std::string why1 = slurp(item / "pass-1" / "failure.json");
         CHECK(why1.find("\"role\":\"gate\"") != std::string::npos && why1.find("1 of 16 tests failed") != std::string::npos);
         CHECK(sawFailure);
         // Attempt 2 started from attempt 1's canvas (no skeleton), a round broke the file OUTSIDE every section, the round was undone: the same near pass.
-        const std::string fork2 = slurp(item / "attempt-2" / "fork.json");
+        const std::string fork2 = slurp(item / "pass-2" / "fork.json");
         CHECK(fork2.find("\"resumedFrom\":1") != std::string::npos && fork2.find("\"skeletonTries\":0") != std::string::npos && fork2.find("\"reverted\":1") != std::string::npos);
         CHECK(fork2.find("\"exitCode\":3") != std::string::npos && fork2.find("\"testsTotal\":16,\"testsFailed\":1") != std::string::npos);
-        CHECK_EQ(slurp(item / "attempt-2" / "out" / "src" / "calc.cpp"), out1);                 // never a worse state than the best before it
-        CHECK(!fs::exists(item / "attempt-2" / "conversation-skeleton.md"));
-        CHECK(!fs::exists(item / "attempt-2" / "conversation-term.md"));
+        CHECK_EQ(slurp(item / "pass-2" / "out" / "src" / "calc.cpp"), out1);                 // never a worse state than the best before it
+        CHECK(!fs::exists(item / "pass-2" / "conversation-skeleton.md"));
+        CHECK(!fs::exists(item / "pass-2" / "conversation-term.md"));
         {
             const auto loaded = sub0squad::loadRunStore(dir / "store");
             sub0canvas::Query cq; cq.layers.insert("control");
@@ -118,10 +118,10 @@ int main(int, char** argv)
         const std::string talk = sub0squad::recallLastConversation(dir, "dev-engine", 200000);
         CHECK(talk.find("The failing tests as they are written:") != std::string::npos && talk.find("TEST(modulo) { CHECK_NEAR(ev(\"10%3\"), 1, 1e-9); }") != std::string::npos);
         // Attempt 3 started from the best state again and repaired the one function.
-        const std::string fork3 = slurp(item / "attempt-3" / "fork.json");
+        const std::string fork3 = slurp(item / "pass-3" / "fork.json");
         CHECK(fork3.find("\"passed\":true") != std::string::npos && fork3.find("\"resumedFrom\":2") != std::string::npos && fork3.find("\"skeletonTries\":0") != std::string::npos);
-        CHECK(slurp(item / "attempt-3" / "out" / "src" / "calc.cpp").find("v = std::fmod(v, d);") != std::string::npos);
-        CHECK(!fs::exists(item / "attempt-3" / "failure.json") && !fs::exists(item / "attempt-4"));
+        CHECK(slurp(item / "pass-3" / "out" / "src" / "calc.cpp").find("v = std::fmod(v, d);") != std::string::npos);
+        CHECK(!fs::exists(item / "pass-3" / "failure.json") && !fs::exists(item / "pass-4"));
         CHECK_EQ(calc.asked["src/calc.cpp#term"], 4);
     }
     {   // ---- members, heal: prevention off, the link fails on a member the class declares, and the harness makes the members sections ----
@@ -134,22 +134,22 @@ int main(int, char** argv)
         fs::path dir;
         const std::string status = runWorkflow(sq, calc, "no-prevention", dir);
         CHECK_EQ(field(status, "state"), std::string("succeeded"));
-        const fs::path item = dir / "items" / "dev-engine";
+        const fs::path item = dir / "nodes" / "dev-engine";
         if (field(status, "state") != "succeeded")
-            for (int n = 1; n <= 3; ++n) std::fprintf(stderr, "--- attempt %d\ngate: %.900s\nfork: %.600s\nmend: %s\n", n, slurp(item / ("attempt-" + std::to_string(n)) / "gate.txt").c_str(), slurp(item / ("attempt-" + std::to_string(n)) / "fork.json").c_str(), slurp(item / ("attempt-" + std::to_string(n)) / "mend.json").c_str());
+            for (int n = 1; n <= 3; ++n) std::fprintf(stderr, "--- attempt %d\ngate: %.900s\nfork: %.600s\nmend: %s\n", n, slurp(item / ("pass-" + std::to_string(n)) / "gate.txt").c_str(), slurp(item / ("pass-" + std::to_string(n)) / "fork.json").c_str(), slurp(item / ("pass-" + std::to_string(n)) / "mend.json").c_str());
         CHECK_EQ(occurrences(status, "\"action\":\"mend\""), 1);
         CHECK_EQ(occurrences(status, "\"action\":\"rearchitect\"") + occurrences(status, "\"action\":\"retry\""), 0);
         CHECK(status.find("\"signature\":\"undefined-declared-member\"") != std::string::npos);
         CHECK(status.find("\"healed\":[\"undefined-declared-member\"]") != std::string::npos);
-        const std::string gate1 = slurp(item / "attempt-1" / "gate.txt");
+        const std::string gate1 = slurp(item / "pass-1" / "gate.txt");
         CHECK(gate1.find("GATE FAIL: INTERFACE MISMATCH") != std::string::npos && gate1.find("undefined reference to `calc::") != std::string::npos);   // under this long test path the gate's clipping cuts the name itself; the mend still finds the member
         if (calc.askedCount("evaluate") != 1) { for (const auto& a : calc.sectionsAsked) std::fprintf(stderr, "%s ", a.c_str()); std::fprintf(stderr, "\n"); }
-        const std::string mend1 = slurp(item / "attempt-1" / "mend.json");
+        const std::string mend1 = slurp(item / "pass-1" / "mend.json");
         CHECK(mend1.find("\"name\":\"undefined-declared-member\"") != std::string::npos && mend1.find("\"requires\":\"declared\"") != std::string::npos && mend1.find("\"symbol\":\"calc::Parser::") != std::string::npos);
-        const std::string fork2 = slurp(item / "attempt-2" / "fork.json");
+        const std::string fork2 = slurp(item / "pass-2" / "fork.json");
         CHECK(fork2.find("\"passed\":true") != std::string::npos && fork2.find("\"resumedFrom\":1") != std::string::npos && fork2.find("\"skeletonTries\":0") != std::string::npos);
         CHECK(fork2.find("\"memberSections\":0") == std::string::npos && fork2.find("\"name\":\"Parser::term\"") != std::string::npos && fork2.find("\"symbol\":\"calc::Parser::term\"") != std::string::npos);
-        const std::string healed = slurp(item / "attempt-2" / "out" / "src" / "calc.cpp");
+        const std::string healed = slurp(item / "pass-2" / "out" / "src" / "calc.cpp");
         CHECK(healed.find("double Parser::term()\n{") != std::string::npos && healed.find("not implemented") == std::string::npos);
         CHECK(calc.askedCount("Parser::term") >= 1);
         CHECK_EQ(calc.askedCount("evaluate"), 1);   // written once, in attempt 1: the mend wrote only what was missing
@@ -163,12 +163,12 @@ int main(int, char** argv)
         const std::string status = runWorkflow(sq, calc, "standard", dir);
         CHECK_EQ(field(status, "state"), std::string("succeeded"));
         CHECK(status.find("\"decisions\":[]") != std::string::npos);
-        const fs::path item = dir / "items" / "dev-engine";
-        const std::string fork1 = slurp(item / "attempt-1" / "fork.json");
+        const fs::path item = dir / "nodes" / "dev-engine";
+        const std::string fork1 = slurp(item / "pass-1" / "fork.json");
         CHECK(fork1.find("\"passed\":true") != std::string::npos && fork1.find("\"contractSections\":1") != std::string::npos && fork1.find("\"memberSections\":0") == std::string::npos);
-        const std::string r1 = slurp(item / "attempt-1" / "canvas" / "src%2Fcalc.cpp.r1");
+        const std::string r1 = slurp(item / "pass-1" / "canvas" / "src%2Fcalc.cpp.r1");
         CHECK(r1.find("double Parser::term()\n{\n    throw std::logic_error(\"not implemented: Parser::term\");\n}\n") != std::string::npos);   // revision 1 already defines every declared member as a stub
-        CHECK(!fs::exists(item / "attempt-2"));
+        CHECK(!fs::exists(item / "pass-2"));
     }
     return finish();
 }

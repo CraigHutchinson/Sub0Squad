@@ -529,7 +529,7 @@ int main()
             CHECK_EQ(count(s, "rearchitect"), 1);
             CHECK_EQ(count(s, "retry"), 0);
         }
-        {   // the rewritten card is a CONTRACT REVISION (loop-core.md step 9): the rearchitect job wrote attempt-N/contract.json, the engine asks the daemon to apply it
+        {   // the rewritten card is a CONTRACT REVISION (loop-core.md step 9): the rearchitect job wrote pass-N/contract.json, the engine asks the daemon to apply it
             // (`reviseContract`) before the next attempt, and the node's revision rises. With no contract.json (the scenario above) nothing is revised.
             SCENARIO("interface-gap-revises-contract");
             const auto sandbox = makeTempDir("gap-revises-contract");
@@ -542,8 +542,8 @@ int main()
             ContractChange change;
             change.node = "a"; change.pass = 2; change.decision = "revised"; change.answer = "the interface moved";
             change.changes["card.contract"].values = {"the revised contract"};
-            std::filesystem::create_directories(sandbox / "items" / "a" / "attempt-2");
-            { std::ofstream(sandbox / "items" / "a" / "attempt-2" / "contract.json") << toJson(change); }
+            std::filesystem::create_directories(sandbox / "nodes" / "a" / "pass-2");
+            { std::ofstream(sandbox / "nodes" / "a" / "pass-2" / "contract.json") << toJson(change); }
             drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":6}"} : ok; });
             const WorkflowRecord& wf = *s.wfs.find("w-000001");
             CHECK(wf.state == WorkflowState::succeeded);

@@ -51,8 +51,12 @@ fails; do not add features.
 
 16. The loop core flip ([loop-core.md](../architecture/loop-core.md) step 9; Linux only so far): `process-1` and the `_loop` variants are gone, so the daemon
     end-to-end tests run every workflow under `process-2`; `test_topic`'s grep guards read `src/` and `include/` (LF and CRLF); `reviseContract` after a
-    `rearchitect` or `answer` job reads `attempt-N/contract.json` (LF only, a path with spaces); `kit.json` files say `testRule` (a CRLF checkout must
+    `rearchitect` or `answer` job reads `pass-N/contract.json` (LF only, a path with spaces); `kit.json` files say `testRule` (a CRLF checkout must
     not change a kit's content hash); a user `process-1` file under `state/processes` is refused with its message; `process add --set` paths, `--without STEP`.
+
+17. On-disk renames ([concepts.md](../architecture/concepts.md), C2): `nodes/<id>/pass-N/`, `root/pass-N/` and `product/` with native separators, and the `/` relative
+    forms (`recall`, the deliverables list) as text; the `format` marker (`layout-2`) written with LF, read with CRLF; an old state, `kit replay` or `run coverage`
+    directory refused, under a path with spaces too.
 
 ## Done Means
 

@@ -10,6 +10,12 @@
 
 namespace sub0squad {
 
+/// The on-disk layout this build writes: `nodes/<id>/pass-N/`, `product/`. A state directory and a workflow directory each carry a `format` file saying it; one written
+/// before the marker existed (it holds `items/<id>/attempt-N/` and `project/`) is refused, never converted (docs/core/decisions.md decision 18).
+inline constexpr std::string_view kLayoutFormat = "layout-2";
+/// The name of the marker file in a state directory and in a workflow directory.
+inline constexpr std::string_view kFormatFile = "format";
+
 /// All locations derived from one root. `SUB0SQUAD_HOME` (tests, side-by-side instances) puts everything under one directory;
 /// otherwise state follows `XDG_STATE_HOME` and the control socket `XDG_RUNTIME_DIR`.
 struct RuntimePaths
@@ -34,7 +40,13 @@ struct RuntimePaths
         return jobDir(id) / ("run-" + std::to_string(run));
     }
 
-    /// Create the directories (runtimeDir with mode 0700). Returns an error text, empty on success.
+    [[nodiscard]] std::filesystem::path formatFile() const { return stateDir / std::string{kFormatFile}; }
+    /// Is this state directory one this build can use? Empty when it is fresh or marked `layout-2`; otherwise the refusal text, naming the directory and what to do.
+    /// Never creates anything.
+    [[nodiscard]] std::string checkFormat() const;
+
+    /// Create the directories (runtimeDir with mode 0700) and write the format marker of a fresh state directory. Returns an error text, empty on success;
+    /// a state directory of an older layout is refused here, before anything is created.
     [[nodiscard]] std::string ensureDirectories() const;
 };
 
@@ -61,6 +73,15 @@ struct WorkflowLayout
     [[nodiscard]] std::filesystem::path productDir() const;
     /// The workflow's kit snapshot.
     [[nodiscard]] std::filesystem::path kitsDir() const;
+    /// The format marker of the workflow directory.
+    [[nodiscard]] std::filesystem::path formatFile() const { return dir / std::string{kFormatFile}; }
+    /// Empty when the directory can be read by this build: marked `layout-2`, or holding no node directories at all. Otherwise the refusal text (an older layout is not read).
+    [[nodiscard]] std::string checkFormat() const;
+    /// `checkFormat` over `top` and every workflow directory (one holding a `plan.json`) below it: the first refusal, or empty. For the commands that read saved runs
+    /// from a directory they are given (`kit replay`, `run coverage`).
+    [[nodiscard]] static std::string checkTree(const std::filesystem::path& top);
+    /// Write the marker (creating the directory when needed). Returns an error text, empty on success.
+    [[nodiscard]] std::string stampFormat() const;
 
     /// The name of a pass directory (`pass-3`), and its number back (0 when the name is not one).
     [[nodiscard]] static std::string passDirName(int pass);

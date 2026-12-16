@@ -89,7 +89,7 @@ inline fs::path workflow(const char* tag)
 /// Record a failed earlier attempt of dev-engine holding `text` (its gate is run, so gate.txt is the real failure text).
 inline void failedAttempt(const fs::path& d, int attempt, const std::string& text)
 {
-    put(d / "items" / kItem / ("attempt-" + std::to_string(attempt)) / "out" / kFile, text);
+    put(d / "nodes" / kItem / ("pass-" + std::to_string(attempt)) / "out" / kFile, text);
     CHECK(kitGateCode({"--workflow-dir", d.string(), "--item", kItem, "--attempt", std::to_string(attempt), "--no-publish", "1"}) != 0);
 }
 
@@ -101,7 +101,7 @@ inline std::vector<std::string> agentArgs(const fs::path& d, const fake::Engine&
     a.insert(a.end(), extra.begin(), extra.end());
     return a;
 }
-inline fs::path attemptDir(const fs::path& d, int attempt) { return d / "items" / kItem / ("attempt-" + std::to_string(attempt)); }
+inline fs::path attemptDir(const fs::path& d, int attempt) { return d / "nodes" / kItem / ("pass-" + std::to_string(attempt)); }
 inline std::string fileBlock(const std::string& text) { return std::string{"=== FILE: "} + kFile + " ===\n" + text + "=== END FILE ===\n"; }
 
 }  // namespace bench

@@ -403,6 +403,8 @@ int runKitReplay(const std::vector<std::string>& args)
         std::println("usage: sub0squad kit replay <workflow-dir>... [--rules intent] [--observe] [--json]");
         return 2;
     }
+    for (const fs::path& dir : options.dirs)
+        if (const std::string refused = WorkflowLayout::checkTree(dir); !refused.empty()) { std::println(stderr, "kit replay: {}", refused); return 1; }
     const ReplayReport report = replayRuns(options);
     std::print("{}", asJson ? replayJson(report) : replayText(report));
     return report.rows.empty() ? 1 : 0;

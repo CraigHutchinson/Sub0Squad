@@ -7,6 +7,7 @@
 #include "cmd_process.hpp"
 #include "sub0squad/mends.hpp"
 #include "sub0squad/build_id.hpp"
+#include "sub0squad/paths.hpp"
 #include "json_util.hpp"
 #include "sub0squad/daemon.hpp"
 #include "sub0squad/frame.hpp"
@@ -165,6 +166,7 @@ int cmdReplay(const RuntimePaths& paths, int argc, char** argv)
         });
     } catch (const simdjson::simdjson_error&) {}
     if (ro.sandbox.empty()) { std::fprintf(stderr, "no such workflow: %s\n", argv[2]); return 2; }
+    if (const std::string refused = WorkflowLayout{ro.sandbox}.checkFormat(); !refused.empty()) { std::fprintf(stderr, "replay: %s\n", refused.c_str()); return 1; }
     if (ro.engineProfile.empty()) ro.engineProfile = firstEngine;
     {
         const auto self = sub0platform::selfExecutable();
@@ -216,6 +218,7 @@ int cmdRecall(const RuntimePaths& paths, int argc, char** argv)
         });
     } catch (const simdjson::simdjson_error&) {}
     if (sandbox.empty()) { std::fprintf(stderr, "no such workflow: %s\n", argv[2]); return 1; }
+    if (const std::string refused = WorkflowLayout{sandbox}.checkFormat(); !refused.empty()) { std::fprintf(stderr, "recall: %s\n", refused.c_str()); return 1; }
     const auto hits = recallSearch(sandbox, query, limit, item);
     for (const auto& h : hits) std::printf("%-12s %s:%d  %s\n", h.kind.c_str(), h.path.c_str(), h.line, h.text.c_str());
     if (hits.empty()) std::printf("nothing matched\n");

@@ -28,7 +28,7 @@ static void setRunDir(const std::string& dir)
 
 static bool has(const std::string& text, const std::string& needle) { return text.find(needle) != std::string::npos; }
 
-static fs::path passDir(const fs::path& d, int pass) { return d / "items" / kItem / ("attempt-" + std::to_string(pass)); }
+static fs::path passDir(const fs::path& d, int pass) { return d / "nodes" / kItem / ("pass-" + std::to_string(pass)); }
 
 /// Run a job as the daemon does: with a run directory, whose `result.json` is returned in `result`.
 template <class F> static int asJob(const fs::path& d, std::string& result, F&& job)
@@ -147,7 +147,7 @@ int main()
         CHECK_EQ(runMockArchitect({"--mode", "arbitrate", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--question", "oscillation"}), 0);
         CHECK(has(slurp(passDir(d, 2) / "arbitration.json"), "\"question\":\"oscillation\""));
         CHECK_EQ(runMockArbitrator({"--workflow-dir", d.string(), "--item", "", "--attempt", "1", "--question", "ceiling"}), 0);     // the root's passes
-        CHECK(has(slurp(d / "root" / "attempt-1" / "arbitration.json"), "\"decision\":\"continue\""));
+        CHECK(has(slurp(d / "root" / "pass-1" / "arbitration.json"), "\"decision\":\"continue\""));
         // revise: the scripted revision becomes `contract.json`, which `revisedItem` applies; a pass with none is a decline
         CHECK_EQ(asJob(d, result, [&] { return runMockArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "3"}); }), 0);
         const auto change = contractChangeFromJson(slurp(passDir(d, 3) / "contract.json"));
@@ -291,7 +291,7 @@ int main()
             const auto change = contractChangeFromJson(slurp(passDir(d, 2) / "contract.json"));
             CHECK(change && change->decision == "revised" && change->node == kItem && change->pass == 2 && change->changes.size() == 2);
             CHECK(has(result, "\"decision\":\"revised\"") && has(result, "The download is dropped."));
-            CHECK(!fs::exists(d / "items" / kItem / "card-override.json"));                                  // the one way a contract changes is a revision
+            CHECK(!fs::exists(d / "nodes" / kItem / "card-override.json"));                                  // the one way a contract changes is a revision
             CHECK(coverageOf(d).unaccounted.empty());
         }
         {   // a change to a field no revision may touch is sent back, and a decline is a decision too
@@ -324,7 +324,7 @@ int main()
             CHECK_EQ(runLlmArchitect({"--mode", "arbitrate", "--question", "ceiling", "--workflow-dir", d.string(), "--item", "", "--attempt", "1", "--engine", engine.profile(), "--timeout", "30"}), 0);
             const auto rq = engine.requests();
             CHECK(rq.size() == 2 && has(rq[0].last(), "The whole project") && has(rq[1].last(), "is not one of"));
-            CHECK(has(slurp(d / "root" / "attempt-1" / "arbitration.json"), "\"decision\":\"continue\""));
+            CHECK(has(slurp(d / "root" / "pass-1" / "arbitration.json"), "\"decision\":\"continue\""));
             CHECK_EQ(runLlmArchitect({"--mode", "arbitrate", "--question", "whim", "--workflow-dir", d.string(), "--item", "", "--attempt", "1", "--engine", engine.profile()}), 64);
         }
         removeTree(d);

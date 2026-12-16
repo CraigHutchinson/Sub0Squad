@@ -48,21 +48,21 @@ def run_target(ws, target):
 
 def find_scaffold(wf):
     """The scaffold the run itself used (CMakeLists, helpers): taken from any attempt workspace so the grader never depends on the harness binary."""
-    for root, dirs, files in os.walk(os.path.join(wf, "items")):
+    for root, dirs, files in os.walk(os.path.join(wf, "nodes")):
         if root.endswith(os.sep + "ws") and os.path.exists(os.path.join(root, "CMakeLists.txt")):
             return root
     return None
 
 
 def accepted_or_best(wf, item, rel):
-    acc = os.path.join(wf, "items", item, "accepted", rel)
+    acc = os.path.join(wf, "nodes", item, "accepted", rel)
     if os.path.exists(acc): return acc, "accepted"
     best = None
-    d = os.path.join(wf, "items", item)
+    d = os.path.join(wf, "nodes", item)
     if os.path.isdir(d):
         for a in sorted(os.listdir(d)):
             f = os.path.join(d, a, "out", rel)
-            if a.startswith("attempt-") and os.path.exists(f): best = f
+            if a.startswith("pass-") and os.path.exists(f): best = f
     return best, "last attempt" if best else None
 
 

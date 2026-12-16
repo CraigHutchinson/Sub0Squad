@@ -20,8 +20,8 @@ int main()
     const fs::path root = fs::temp_directory_path() / "sub0squad-coverage-test";
     fs::remove_all(root);
     put(root / "workflows/w-1/planner/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":1}\n");
-    put(root / "workflows/w-1/items/a/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
-    put(root / "workflows/w-1/items/a/attempt-1/conversation.md", "not a call");
+    put(root / "workflows/w-1/nodes/a/pass-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
+    put(root / "workflows/w-1/nodes/a/pass-1/conversation.md", "not a call");
     put(root / "journal/j.ndjson", "{}\n{}\n");
     put(root / "jobs/j-1.json", "{}");
     const auto before = sub0squad::coverageOf(root);
@@ -54,7 +54,7 @@ int main()
     {   // Unified-store-only workflow: calls.ndjson matched one-to-one against store `control` transcript items.
         const fs::path wf = root / "workflows/w-4";
         put(wf / "planner/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":1}\n");
-        put(wf / "items/z/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
+        put(wf / "nodes/z/pass-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
         {
             sub0squad::RunStoreWriter pw(sub0squad::RunStoreWriter::segmentPath(wf / "store", "planner"), "w-4", "planner");
             sub0canvas::ItemInput in;
@@ -86,7 +86,7 @@ int main()
     {   // The live layout alone (L1 proof): call records and store transcripts, no reply file, no `store/events.ndjson`.
         const fs::path wf = root / "workflows/w-5";
         put(wf / "planner/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":1}\n");
-        put(wf / "items/q/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
+        put(wf / "nodes/q/pass-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
         const auto putTranscript = [&](const std::string& segment, const std::string& key) {
             sub0squad::RunStoreWriter w(sub0squad::RunStoreWriter::segmentPath(wf / "store", segment), "w-5", segment);
             sub0canvas::ItemInput in;
@@ -107,12 +107,12 @@ int main()
         CHECK_EQ(stored.reached, 4);
         CHECK(stored.unaccounted.empty());
         // a call record with no transcript is unaccounted, by the record's own line
-        put(wf / "items/r/attempt-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n");
+        put(wf / "nodes/r/pass-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n");
         const auto lost = sub0squad::coverageOf(wf);
         CHECK_EQ(lost.calls, 5);
         CHECK_EQ(lost.reached, 4);
         CHECK_EQ(lost.unaccounted.size(), 1u);
-        CHECK(sub0squad::coverageText(lost).find("items/r/attempt-1/calls.ndjson:1") != std::string::npos);
+        CHECK(sub0squad::coverageText(lost).find("nodes/r/pass-1/calls.ndjson:1") != std::string::npos);
     }
     CHECK_EQ(sub0squad::coverageOf(root / "missing").calls, 0);
     fs::remove_all(root);

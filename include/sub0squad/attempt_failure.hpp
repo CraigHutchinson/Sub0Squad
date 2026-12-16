@@ -10,7 +10,7 @@
 
 namespace sub0squad {
 
-/// WHY an attempt failed (catalogue row 72: a tester failed five attempts and nothing in its directory said why). `attempt-N/failure.json` is written by
+/// WHY an attempt failed (catalogue row 72: a tester failed five attempts and nothing in its directory said why). `pass-N/failure.json` is written by
 /// whoever knows: the agent on a failing exit (`role` "agent") or the gate job (`role` "gate"), each with the failure class that names the cause (`kind` is
 /// `toString(FailureClass)`, so the moves ladder and the engine health read it back with `parseFailureClass`), and, when a job ended without either, the
 /// daemon (`recordAttemptExit`: `kind` "exit", with the exit record's note). `reason` is the evidence in a few lines. The status shows the latest attempt's

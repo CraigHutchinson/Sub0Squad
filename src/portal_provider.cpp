@@ -770,7 +770,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     // Handle `resolve` (F5 / SQ7): cross-layer deep-link lookup.
     if (req.op == "resolve") return resolveReply(req, merged, currentAtRaw());
 
-    // Handle `document` snapshot requests directly against workflow sandbox/project.
+    // Handle `document` snapshot requests directly against workflow sandbox/product.
     if (req.op == "document") {
         const auto it = std::find_if(sources.begin(), sources.end(), [&](const WorkflowSource& ws) { return ws.id == req.document; });
         if (it == sources.end()) return rpcError(req, "gone", "document", "unknown workflow document");

@@ -185,9 +185,9 @@ void rungS0(const std::string& exe)
     CHECK(o.succeeded());
     if (!o.succeeded()) return;
     CHECK(!has(o.status, "\"status\":\"failed\"") && !has(o.status, "frontier-stub"));       // no stub rescued anything
-    CHECK(fs::exists(o.dir / "items" / "test-page" / "accepted") && fs::exists(o.dir / "items" / "dev-page" / "accepted"));
-    CHECK(has(slurp(o.dir / "items" / "dev-page" / "attempt-1" / "gate.txt"), "GATE PASS"));   // the gate passed
-    const fs::path project = o.dir / "project";
+    CHECK(fs::exists(o.dir / "nodes" / "test-page" / "accepted") && fs::exists(o.dir / "nodes" / "dev-page" / "accepted"));
+    CHECK(has(slurp(o.dir / "nodes" / "dev-page" / "pass-1" / "gate.txt"), "GATE PASS"));   // the gate passed
+    const fs::path project = o.dir / "product";
     CHECK(fs::exists(project / "index.html"));
     CHECK_EQ(slurp(project / "index.html"), page);
     CHECK_EQ(pageScriptSyntax(project, "index.html"), std::string{});               // the page parses
@@ -243,12 +243,12 @@ SectionRun runSections(const char* tag, bool withRunTest, const std::function<st
     for (const char* t : {kTests, kRunTests}) {
         if (std::string{t} == kRunTests && !withRunTest) continue;
         const std::string id = std::string{t} == kTests ? "test-page" : "test-run";
-        bench::put(d / "items" / id / "accepted" / t, data(std::string{t} == kTests ? "page.test.mjs" : "page-run.test.mjs"));
-        bench::put(d / "items" / id / "accepted.json", "{\"item\":\"" + id + "\",\"attempt\":1}");
+        bench::put(d / "nodes" / id / "accepted" / t, data(std::string{t} == kTests ? "page.test.mjs" : "page-run.test.mjs"));
+        bench::put(d / "nodes" / id / "accepted.json", "{\"item\":\"" + id + "\",\"attempt\":1}");
     }
     const Expanded stub = expandedPage(fork.outline, "outline.js");
     CHECK_EQ(stub.parseError, std::string{});
-    const fs::path first = d / "items" / "dev-page" / "attempt-1";
+    const fs::path first = d / "nodes" / "dev-page" / "pass-1";
     bench::put(first / "out" / "index.html", stub.text);
     std::string sections;
     for (const char* n : {"render", "increment", "reset"})
@@ -261,7 +261,7 @@ SectionRun runSections(const char* tag, bool withRunTest, const std::function<st
                                               "--repair-turns", "2"});
         run.requests = engine.requests();
     }
-    const fs::path second = d / "items" / "dev-page" / "attempt-2";
+    const fs::path second = d / "nodes" / "dev-page" / "pass-2";
     run.stats = slurp(second / "fork.json");
     run.page = slurp(second / "out" / "index.html");
     run.canvasLog = slurp(second / "canvas.json");
@@ -308,11 +308,11 @@ void rungS1(const std::string& exe)
         PageFork fork(false);
         fake::Engine engine([&](const fake::Request& rq, int) { return fork.answer(rq); });
         const Outcome o = buildThroughDaemon(sq, pagePlan(1), engine, "fork", "S1");
-        const std::string stats = slurp(o.dir / "items" / "dev-page" / "attempt-1" / "fork.json");
+        const std::string stats = slurp(o.dir / "nodes" / "dev-page" / "pass-1" / "fork.json");
         CHECK(!o.succeeded());
         CHECK(has(stats, "\"failure\":\"skeleton\"") && has(stats, "\"skeletonTries\":2") && has(stats, "\"passed\":false"));
         CHECK(has(stats, "no usable skeleton: syntax error in index.html"));
-        CHECK(!fs::exists(o.dir / "items" / "dev-page" / "attempt-1" / "conversation-skeleton.md"));
+        CHECK(!fs::exists(o.dir / "nodes" / "dev-page" / "pass-1" / "conversation-skeleton.md"));
         CHECK(has(sub0squad::recallLastConversation(o.dir, "dev-page", 200000), "function render();"));   // what the library made of the outline
         CHECK(sub0squad::coverageOf(o.dir).unaccounted.empty());
     } else {
@@ -324,10 +324,10 @@ void rungS1(const std::string& exe)
             fake::Engine engine([&](const fake::Request& rq, int) { return fork.answer(rq); });
             const Outcome o = buildThroughDaemon(sq, pagePlan(1), engine, "fork", "S1");
             CHECK(o.succeeded());
-            const std::string stats = slurp(o.dir / "items" / "dev-page" / "attempt-1" / "fork.json");
+            const std::string stats = slurp(o.dir / "nodes" / "dev-page" / "pass-1" / "fork.json");
             CHECK(has(stats, "\"passed\":true") && has(stats, "\"lostEdits\":0") && has(stats, "\"refused\":0"));
-            const std::string composed = slurp(o.dir / "project" / "index.html");
-            CHECK_EQ(pageScriptSyntax(o.dir / "project", "index.html"), std::string{});
+            const std::string composed = slurp(o.dir / "product" / "index.html");
+            CHECK_EQ(pageScriptSyntax(o.dir / "product", "index.html"), std::string{});
             CHECK_EQ(aroundScript(composed), aroundScript(page));
             CHECK(!has(composed, "#include") && !has(composed, "not implemented:"));
         }

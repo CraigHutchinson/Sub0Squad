@@ -39,7 +39,7 @@ struct GateRequest
 struct GateOutcome
 {
     Verdict verdict;
-    std::filesystem::path verdictFile;   ///< `attempt-N/verdict.json`
+    std::filesystem::path verdictFile;   ///< `pass-N/verdict.json`
     std::optional<MendMatch> mend;       ///< the known repair of a failing developer's first error
     bool reused = false;                 ///< the observation of identical bytes was read back: nothing was run
 };
@@ -77,13 +77,13 @@ struct Observed
 [[nodiscard]] GateOutcome runGate(const GateRequest& req);
 
 /// The commit check: the workspace of the item with the candidate files (default: the attempt's `out`) over it, and the runner's precheck. Nothing is
-/// judged or written; the scratch workspace (`attempt-N/ws-pre`) is removed. A gate that cannot be set up gives a finding of the harness category.
+/// judged or written; the scratch workspace (`pass-N/ws-pre`) is removed. A gate that cannot be set up gives a finding of the harness category.
 [[nodiscard]] std::vector<Diagnostic> runPrecheck(const GateRequest& req);
 
 /// runPrecheck as the worker reads it, in the runner's own words (IRunner::checkText): "" when the candidate files pass.
 [[nodiscard]] std::string runPrecheckText(const GateRequest& req);
 
-/// The integrator: every accepted output merged over the root kit's files into `<workflow>/project/`, delivered by the runner, then the report.
+/// The integrator: every accepted output merged over the root kit's files into `<workflow>/product/`, delivered by the runner, then the report.
 /// Prints "INTEGRATION PASS: ..." or "INTEGRATION FAIL: ..." and returns 0 or 1.
 [[nodiscard]] int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::milliseconds budget, bool drive = false);
 

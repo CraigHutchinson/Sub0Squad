@@ -149,7 +149,7 @@ section, infrastructure). The gate job writes `verdict.json` and exits 0 or 1; t
 1. Read the item, its kit and its runner from the pinned spec (not from the environment).
 2. Allowlist and missing-file checks as today, with `Diagnostic`s.
 3. Build the workspace inside the attempt directory: kit scaffold, plan scaffold, accepted dependencies, attempt output. All temporary
-   files, the browser profile included, live under `attempt-N/ws/.s0q/` and are removed when the gate ends.
+   files, the browser profile included, live under `pass-N/ws/.s0q/` and are removed when the gate ends.
 4. `probe`: a missing host tool is class I (retry, then pause, GW13), never an attempt spent.
 5. `precheck`, then `run` on the attempt; for a tester, also `run` on the stubs.
 6. `judge`; write `verdict.json`, `gate.txt` (the worker's text) and the issue rows; publish on acceptance as today.

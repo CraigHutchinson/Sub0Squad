@@ -187,7 +187,7 @@ int main()
             CHECK_EQ(wf.note, std::string("all items accepted; integration passed; review passed"));
             CHECK_EQ(roles(s), std::string("agent gate integrator qa"));
             const JobRecord& qa = s.jobs.jobs().back();
-            CHECK(qa.spec.argv == (std::vector<std::string>{"/bin/sub0squad", "qa", "/sb/project"}) && qa.spec.tool == "qa" && qa.spec.wallSeconds == 120 && qa.spec.item.empty());   // the placeholder is the workflow's sandbox
+            CHECK(qa.spec.argv == (std::vector<std::string>{"/bin/sub0squad", "qa", "/sb/product"}) && qa.spec.tool == "qa" && qa.spec.wallSeconds == 120 && qa.spec.item.empty());   // the placeholder is the workflow's sandbox
             CHECK_EQ(stages(s), std::string("plan=done build=done integrate=done review=done"));
         }
         {   // a stage BEFORE the planner: the planning questions. Its job runs; the daemon asks ONE blocking clarification; nothing else moves while it
