@@ -5,4 +5,4 @@ To test the command-line app a test file includes "helpers/app.hpp" and calls ap
 - app::run("--name \"sample label\"") reads a string that starts with - as a command line of options;
 - app::run("ARG1", "ARG2") gives one argument per string;
 - app::run() gives no arguments.
-The plan's scaffold supplies the project's own headers and a stub of every source file a developer writes (src/main.cpp too when there is an app). A tester's tests must each fail against those stubs, by a failed check rather than a crash, a hang or a build error; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it. A developer's file must pass every test.
+The plan's scaffold supplies the project's own headers and a stub of every source file a developer writes (src/main.cpp too when there is an app). A tester's tests of new behaviour fail against those stubs, by a failed check rather than a crash, a hang or a build error; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it. A developer's file must pass every test.

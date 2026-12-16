@@ -543,9 +543,12 @@ void intentGate(const fs::path& base, const fs::path& exe)
     const std::string plain = head + "    def test_is_callable(self):\n        self.assertTrue(callable(double))\n";
     const std::string guarded = head + "    # intent: guard: the function exists before the change\n    def test_is_callable(self):\n        self.assertTrue(callable(double))\n";
 
-    // A test that passes before the change and says nothing of why is `new` and does not test anything new: refused, in the one job that ran both.
+    // A statement covered only by a test that passes before the change is not shown: refused, in the one job that ran both.
+    std::string hollow = plain;
+    hollow.erase(hollow.find("    # covers: a1\n"), std::string_view{"    # covers: a1\n"}.size());
+    hollow.insert(hollow.find("    def test_is_callable"), "    # covers: a1\n");
     put(dir / "nodes/double/pass-1/ws-base/left", "x");
-    write(1, doubled, plain);
+    write(1, doubled, hollow);
     const GateOutcome refused = gateAs(1, true);
     CHECK(refused.verdict.outcome == Outcome::fail && refused.verdict.cls == FailureClass::intentMismatch);
     CHECK(has(refused.verdict.forWorker, "GATE FAIL: 1 of 3 tests do not do what their intent says\n- DoubleTests.test_is_callable: `intent: new` but it passes on the baseline"));

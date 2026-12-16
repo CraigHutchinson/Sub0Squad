@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <format>
+#include <map>
 #include <sstream>
 
 namespace sub0squad {
@@ -324,7 +325,9 @@ enum class Before { passed, assertion, crashed, absent, neutral };
 
 /// Row 9 for `intent`: each test the node wrote this pass against what it says it is for. A tester's tests are judged on the stub run (they have no code to run
 /// against: the node that consumes them is judged on them after); a node that wrote tests and code is judged on the baseline run too. Empty when every test does what it says.
-[[nodiscard]] std::vector<Diagnostic> intentMismatches(const GateObservation& seen, std::size_t& judged)
+/// A `new` test that passes before the change proves nothing but harms nothing (a stub's neutral value often answers a negative case): it goes to `unproven`. The
+/// suite is refused only when fewer `new` tests fail there than `required` (or than there are), or when a statement they claim to cover has none that does.
+[[nodiscard]] std::vector<Diagnostic> intentMismatches(const GateObservation& seen, std::size_t& judged, std::size_t required, std::vector<std::string>& unproven)
 {
     const bool tester = seen.role == Role::tests;
     const RunReport& run = *seen.run;
@@ -338,6 +341,9 @@ enum class Before { passed, assertion, crashed, absent, neutral };
     const std::string where = tester ? "the stub" : "the baseline";
 
     std::vector<Diagnostic> found;
+    std::vector<std::size_t> vacuous;   // where in `found` the `new` tests are that pass before the change
+    std::size_t proven = 0;
+    std::map<std::string, bool> covered;   // statement id -> whether a test claiming it fails before the change
     for (const TestResult* t : mine) {
         TestIntent intent;
         if (const auto at = intents.find(t->name); at != intents.end()) intent = at->second;
@@ -346,7 +352,13 @@ enum class Before { passed, assertion, crashed, absent, neutral };
             kind = std::ranges::find(seen.lastPassing, t->name) != seen.lastPassing.end() ? IntentKind::preserve : IntentKind::fresh;
         const Before before = tester ? beforeOf(*t) : baselineOf(seen.baseline ? &*seen.baseline : nullptr, *t);
 
+        const bool fresh = kind == IntentKind::fresh && intent.problem.empty();
+        if (fresh)
+            for (const auto& id : intent.covers) covered[id] = covered[id] || before == Before::assertion;
+        if ((fresh || kind == IntentKind::fix) && intent.problem.empty() && before == Before::assertion) ++proven;
+
         std::string what, hint;
+        bool idle = false;
         if (!intent.problem.empty()) {
             what = intent.problem;
             hint = "write the intent as `intent: new`, `preserve`, `fix` or `guard: <reason>`, and `covers: a1, a2` for the statements it checks";
@@ -358,6 +370,7 @@ enum class Before { passed, assertion, crashed, absent, neutral };
             } else if (wantsFailure && before == Before::passed) {
                 what = std::format("`intent: {}` but it passes on {}, so it does not test the new behaviour", toString(kind), where);
                 hint = "a `new` test must fail before the change; if it rightly passes, write `intent: guard: <reason>`";
+                idle = kind == IntentKind::fresh;
             } else if (wantsFailure && before == Before::crashed) {
                 what = std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion", toString(kind), where);
                 hint = "make it fail by what it checks, not by running out of time or crashing";
@@ -374,7 +387,18 @@ enum class Before { passed, assertion, crashed, absent, neutral };
         d.line = t->line;
         d.message = std::move(what);
         d.hint = std::move(hint);
+        if (idle) vacuous.push_back(found.size());
         found.push_back(std::move(d));
+    }
+    const std::size_t claims = proven + vacuous.size();
+    std::string uncovered;
+    for (const auto& [id, fails] : covered)
+        if (!fails) uncovered += (uncovered.empty() ? "" : ", ") + id;
+    if (proven < std::min(required, claims) || !uncovered.empty()) {
+        if (!uncovered.empty() && !vacuous.empty()) found[vacuous.front()].message += std::format(" (no test covering {} fails there)", uncovered);
+    } else {
+        for (const auto at : vacuous) unproven.push_back(found[at].test);
+        for (auto at = vacuous.rbegin(); at != vacuous.rend(); ++at) found.erase(found.begin() + static_cast<std::ptrdiff_t>(*at));
     }
     return found;
 }
@@ -429,7 +453,7 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
     // Row 9: the tests this node wrote, each against its own intent. A node with no test of its own is judged below as a code node (every test must pass).
     if (seen.role == Role::tests || !seen.ownTests.empty()) {
         std::size_t judged = 0;
-        std::vector<Diagnostic> found = intentMismatches(seen, judged);
+        std::vector<Diagnostic> found = intentMismatches(seen, judged, static_cast<std::size_t>(required), v.unproven);
         if (!found.empty()) return refuseIntent(v, std::move(found), judged);
         if (seen.role == Role::tests) return;
     }
@@ -535,8 +559,8 @@ std::string withoutAdvice(const std::string& gateText)
 std::string describeRules(const JudgeRules& rules)
 {
     const std::string count = rules.countSubtests ? "subtests count one each" : "only top-level tests count";
-    const std::string stub = "each says what it is for in a comment above it: `intent: new` (the default: it must FAIL by an assertion against the stubs, so it checks what the "
-                             "stubs cannot give), `intent: preserve` (it passes against the stubs and keeps passing), `intent: fix` (it fails there by an assertion today) or "
+    const std::string stub = "each says what it is for in a comment above it: `intent: new` (the default: it should FAIL by an assertion against the stubs, so it checks what the "
+                             "stubs cannot give; one that passes there is only recorded as unproven, but at least the minimum number of `new` tests, and one for each statement they cover, must fail), `intent: preserve` (it passes against the stubs and keeps passing), `intent: fix` (it fails there by an assertion today) or "
                              "`intent: guard: <reason>` (it rightly passes against the stubs, and says why); `covers: a1, a2` names the acceptance statements it checks";
     return std::format("- Tester gate: the tests must load, number at least the item's minimum ({}), and {}. A file that fails while loading is a load error, "
                        "never a test.\n"
@@ -637,7 +661,8 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
     if (v.forWorker.empty()) {   // nothing refused it
         v.outcome = Outcome::pass;
         v.findings.clear();
-        v.forWorker = std::format("GATE PASS: {} attempt {} ({} tests, {} failing against stubs where expected)\n", seen.item, seen.attempt, v.tests, v.failed);
+        const std::string idle = v.unproven.empty() ? std::string{} : std::format(", {} unproven: they pass before the change", v.unproven.size());
+        v.forWorker = std::format("GATE PASS: {} attempt {} ({} tests, {} failing against stubs where expected{})\n", seen.item, seen.attempt, v.tests, v.failed, idle);
         return v;
     }
 
@@ -682,6 +707,11 @@ std::string toJson(const Verdict& verdict)
         for (const auto& t : verdict.passing) w.str(t);
         w.endArray();
     }
+    if (!verdict.unproven.empty()) {
+        w.key("unproven").beginArray();
+        for (const auto& t : verdict.unproven) w.str(t);
+        w.endArray();
+    }
     w.kv("forWorker", verdict.forWorker).endObject();
     return w.take();
 }
@@ -703,6 +733,7 @@ std::expected<Verdict, std::string> verdictFromJson(std::string_view text)
                 else if (key == "forWorker") v.forWorker = json::toString(f.value());
                 else if (key == "findings") { for (auto entry : f.value().get_array()) v.findings.push_back(json::readDiagnostic(entry.get_object())); }
                 else if (key == "passing") { for (auto entry : f.value().get_array()) v.passing.push_back(json::toString(entry.value())); }
+                else if (key == "unproven") { for (auto entry : f.value().get_array()) v.unproven.push_back(json::toString(entry.value())); }
                 else if (key == "statements") {
                     for (auto entry : f.value().get_array()) {
                         StatementEvidence e;

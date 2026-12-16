@@ -378,12 +378,19 @@ void everyRow()
         EXPECT_CLASS(judged(seenAs(Role::code, nested, 3), top), testFailure);
     }
     {   // 9: a tests node's tests are judged by what each says it is for (the only rule): with no intent a test is `new` and must fail by an assertion on the stub
-        const Verdict refused = judged(seenAs(Role::tests, report(10, 6)));
+        // some pass on the stub, enough fail there: accepted, the idle ones on record
+        const Verdict partly = judged(seenAs(Role::tests, report(10, 6), 3));
+        EXPECT_PASS(partly);
+        CHECK_EQ(partly.unproven.size(), 4u);
+        CHECK_EQ(partly.unproven[0], std::string{"t7"});
+        CHECK_EQ(partly.forWorker, std::string{"GATE PASS: item attempt 1 (10 tests, 6 failing against stubs where expected, 4 unproven: they pass before the change)\n"});
+        // fewer fail there than the node's minimum: refused, naming the ones that prove nothing
+        const Verdict refused = judged(seenAs(Role::tests, report(10, 2), 3));
         EXPECT_CLASS(refused, intentMismatch);
-        CHECK(refused.forWorker.starts_with("GATE FAIL: 4 of 10 tests do not do what their intent says\n- t7: `intent: new` but it passes on the stub"));
+        CHECK(refused.forWorker.starts_with("GATE FAIL: 8 of 10 tests do not do what their intent says\n- t3: `intent: new` but it passes on the stub"));
         CHECK(refused.forWorker.contains("`intent: guard: <reason>`") && refused.forWorker.contains("- t10: "));
-        CHECK_EQ(refused.findings.size(), 4u);
-        CHECK_EQ(refused.findings[0].test, std::string{"t7"});
+        CHECK_EQ(refused.findings.size(), 8u);
+        CHECK_EQ(refused.findings[0].test, std::string{"t3"});
         const Verdict accepted = judged(seenAs(Role::tests, report(10, 10)));
         EXPECT_PASS(accepted);
         CHECK_EQ(accepted.forWorker, std::string{"GATE PASS: item attempt 1 (10 tests, 10 failing against stubs where expected)\n"});
@@ -480,10 +487,10 @@ void recordedRun()
             Recorded r = recorded("test-gta-game-a1", Role::tests, "gta-game.test.mjs");
             r.seen.ownTests = {"tests/gta-game.test.mjs"};
             {
-                // as the model wrote it the intent rule refuses it: that test passes on the stub and says nothing of why
+                // as the model wrote it that test passes on the stub and says nothing of why: it is on record as proving nothing
                 const Verdict plain = judged(r.seen, rules);
-                EXPECT_CLASS(plain, intentMismatch);
-                CHECK(plain.forWorker.starts_with("GATE FAIL: 1 of 7 tests do not do what their intent says\n- destroy() cleans up canvas and resources: `intent: new` but it passes"));
+                EXPECT_PASS(plain);
+                CHECK(plain.unproven.size() == 1 && plain.unproven[0].starts_with("destroy() cleans up canvas and resources"));
                 // with the line the rule asks for it is accepted, with the line the recorded gate gave
                 std::string source = r.seen.testSources.front();
                 const auto at = source.find("  test('destroy() cleans up canvas");
@@ -586,9 +593,11 @@ void oldFixtures()
         run.loadErrors = {found(error, "tests/eval.test.mjs", 2)};
         EXPECT_CLASS(judged(seenAs(Role::code, run, 8)), interfaceGap);
     }
-    // ... a tester's 4 of 12 failing on the stub (exit 1): the eight that pass on it do not do what their (default) intent says.
-    GateObservation vacuous = seenAs(Role::tests, report(12, 4));
+    // ... a tester's 4 of 12 failing on the stub: refused when the node needs more than four that fail, else accepted with the eight on record.
+    GateObservation vacuous = seenAs(Role::tests, report(12, 4), 6);
     EXPECT_CLASS(judged(vacuous), intentMismatch);
+    vacuous.minTests = 4;
+    CHECK_EQ(judged(vacuous).unproven.size(), 8u);
     // ... and an edit outside the allowlist (exit 1).
     GateObservation stray;
     stray.scope = {found("'stray.txt' is outside the item's editable files (src/main.cpp...)", "stray.txt", 0, FailureClass::scopeViolation)};
@@ -701,7 +710,14 @@ void intentRule()
 
     {   // a tests node: against the stub, a test with no intent is `new` and must fail by an assertion
         EXPECT_PASS(judged(intentSeen(Role::tests, suiteOf(tests(10, 10)), {}), rules));
-        const GateObservation vacuous = intentSeen(Role::tests, suiteOf(tests(10, 7)), {});
+        GateObservation vacuous = intentSeen(Role::tests, suiteOf(tests(10, 7)), {});
+        vacuous.minTests = 3;
+        CHECK_EQ(judged(vacuous, rules).unproven.size(), std::size_t{3});
+        // a statement covered only by tests that pass there is not shown, however many others fail
+        GateObservation hollow = vacuous;
+        hollow.testSources = {sourceOf({{"t1", "// covers: a1"}, {"t8", "// covers: a2"}})};
+        refusedWith(judged(hollow, rules), "no test covering a2 fails there");
+        vacuous.minTests = 8;
         const Verdict v = judged(vacuous, rules);
         refusedWith(v, "GATE FAIL: 3 of 10 tests do not do what their intent says\n- t8: `intent: new` but it passes on the stub, so it does not test the new behaviour\n");
         CHECK(v.forWorker.contains("- t10: ") && v.forWorker.contains("\nNext: make each test do what its intent says"));
@@ -752,6 +768,7 @@ void intentRule()
         EXPECT_PASS(judged(seen, rules));
         CHECK_EQ(judge(seen, rules).tests, 4);
         seen.ownTests = {"tests/a.test.mjs", "tests/given.test.mjs"};
+        seen.minTests = 4;
         refusedWith(judged(seen, rules), "- given: `intent: new` but it passes on the stub");
     }
     {   // row 6 and row 8 come first, as for every tester rule
@@ -777,7 +794,12 @@ void intentRule()
         const std::vector<Spec> allPass = {{"t1", true}, {"t2", true}};
         EXPECT_PASS(judged(mixed(allPass, before({{"t1", false}, {"t2", false}}), {}), rules));   // new: fails before, passes after
 
-        refusedWith(judged(mixed(allPass, before({{"t1", false}, {"t2", true}}), {}), rules), "1 of 2 tests do not do what their intent says\n- t2: `intent: new` but it passes on the baseline");
+        const auto needingBoth = [&](GateObservation seen) {   // the node asks for two tests that fail before the change
+            seen.minTests = 2;
+            return seen;
+        };
+        CHECK_EQ(judged(mixed(allPass, before({{"t1", false}, {"t2", true}}), {}), rules).unproven.size(), std::size_t{1});
+        refusedWith(judged(needingBoth(mixed(allPass, before({{"t1", false}, {"t2", true}}), {})), rules), "1 of 2 tests do not do what their intent says\n- t2: `intent: new` but it passes on the baseline");
         refusedWith(judged(mixed(allPass, before({{"t1", false}, {"t2", false, "test timed out after 3000 ms"}}), {}), rules), "- t2: `intent: new` but it fails on the baseline by a crash");
         RunReport dead;   // the test file does not load before the change
         dead.loadErrors = {found("SyntaxError: x", "tests/a.test.mjs", 1, FailureClass::testFailure)};
@@ -810,7 +832,7 @@ void intentRule()
         EXPECT_CLASS(broken, testFailure);
         CHECK(broken.forWorker.starts_with("GATE FAIL: 1 of 2 tests failed\n"));
         // a test that does not do what it says is named before the code that fails, whatever the run after says
-        EXPECT_CLASS(judged(mixed({{"t1", true}, {"t2", false}}, before({{"t1", true}, {"t2", false}}), {}), rules), intentMismatch);
+        EXPECT_CLASS(judged(needingBoth(mixed({{"t1", true}, {"t2", false}}, before({{"t1", true}, {"t2", false}}), {})), rules), intentMismatch);
 
         // the baseline's own infrastructure fault is the harness's, never the worker's
         RunReport broke;

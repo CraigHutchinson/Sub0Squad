@@ -1,18 +1,18 @@
 {
   "kits": {
-    "cpp/app@1": "048c9afbdfec088b31f38ffa820082268fca333a",
-    "kit/designer@1": "df51905319ec2c7fc7e94526da2f83aa1c3ae7b2",
-    "py/app@1": "76afa408a349374d4559897792a68149df451034",
-    "web/app@1": "31c903cbe28c755633990b05d8dca905dc2226ff",
-    "web/library@1": "69c898a16ca1053e2c7d93e16f1d27ce5dca599e"
+    "cpp/app@1": "11ba145dd2b9b9eecfaf694e9a1be77b667671fa",
+    "kit/designer@1": "3d74f4c1b85681bbdc0eac397b0361ddea2cf00f",
+    "py/app@1": "e51da25f4caa480c5fd1983a8a69085dd348a04f",
+    "web/app@1": "a8d22d3a20ec46f56716a332112b0a386aba7986",
+    "web/library@1": "adaa37f640fd53c6edab509ed7cd9d3278ec88f1"
   },
-  "kits_hash": "f2767ccbf9483cdc794389663aeaac853a4d53f0d06caa122581008fb72cedc7",
-  "pinned_at": "de1064cb7407b5e87390e2233a665fe24d09b712",
+  "kits_hash": "848e80c0f76325cddf86e069110e6f562f571e561a643d437da0e961142935cd",
+  "pinned_at": "93e97b9fa246d732f1d30cd4aa614f0de4a17b11",
   "process_hashes": {
     "iterative": "11c245e21aa6a453b3158f310cd552282c6d8576e3e059fe94d62f9c084b84a5",
     "planned": "a859eb97a1314a330838b87fcf91c94644173498cdefae73917411495a5eff5d",
     "standard": "3a087f68826cd4848f0b147d32f46b4914a11453998421f7d41f7a5cbec9f275"
   },
-  "prompt_census_sha256": "fc76035c90f4e08b17c7e08aa22a3db3b56ef68e138eb4465994142e319e31bf",
+  "prompt_census_sha256": "445764e89f16317e93e5acf4f57e0625dfbec7be7e2a84d548c112b66deb3648",
   "schema": "element-identity-1"
 }

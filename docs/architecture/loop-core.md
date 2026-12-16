@@ -440,6 +440,10 @@ closure, the node's own last accepted output if any, then this pass's **test fil
 | `fix` | fails, by an assertion | passes |
 | `guard` | either | passes |
 
+A `new` test that passes on the baseline does not refuse the suite on its own (changed 2026-12-16, after a real run lost three test nodes to negative cases a
+stub already answers). It is listed in the verdict's `unproven`. The suite is refused only when fewer `new` and `fix` tests fail there than the node's minimum (or
+than the node wrote), or when a statement that `new` tests cover has none that fails there. A crash, a timeout or a file that does not load still refuses.
+
 Which tests the rule judges: the tests the node itself wrote in this pass (its `tests` or `mixed` files): a test is the node's own when its file is in
 `GateObservation::ownTests`, the paths of the item's files under `tests/` (`observationOf`; a tester with none named: every test). A `tests` node has no code of
 its own, so only the baseline column applies (it is today's stub run, so no second run is made); its tests' "after" is the gate of the node that consumes them. A

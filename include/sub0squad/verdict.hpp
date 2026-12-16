@@ -89,6 +89,7 @@ struct Verdict
     /// of every test that passed. Both stay out of the file when empty, so a node with no statements has the verdict it always had.
     std::vector<StatementEvidence> statements;
     std::vector<std::string> passing;
+    std::vector<std::string> unproven;   ///< `new` tests that pass before the change: accepted, and on record as proving nothing
 };
 
 [[nodiscard]] Verdict judge(const GateObservation& seen, const JudgeRules& rules);
