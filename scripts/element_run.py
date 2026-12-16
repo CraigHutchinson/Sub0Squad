@@ -40,6 +40,8 @@ ADAPTER = REPO / "validation" / "antigravity_sandbox" / "squad_adapter.py"
 MODEL = "qwen4-35b-a3b"
 PRICE = dict(input=0.06, cached=0.003, output=0.36)   # USD per million tokens: validation/antigravity_sandbox/qwen_smoke.py PRICE, the model card's list price
 PROCESSES = ("standard", "planned", "iterative")       # the processes whose identity is pinned
+PLANNED_FILE = REPO / "registry" / "processes" / "planned@2.json"
+PLAN_ONLY = "plan-only"                                # `planned` cut off after its plan stage, written into the run's own state (`plan_only_process`)
 TERMINAL = {"succeeded", "failed", "cancelled", "canceled", "stopped"}
 INTERFACE_GAP = ("The page tests call engine.evaluate(text) and expect a number back, and expect it to throw on text it cannot read. The contract does not say "
                  "what evaluate returns or whether it throws. Revise the contract so the page and its tests agree.")
@@ -47,7 +49,7 @@ INTERFACE_GAP = ("The page tests call engine.evaluate(text) and expect a number 
 # What each element is. `caps` are the harness's limits (tokens in plus out, USD at the model card's list price, wall seconds, seconds without progress);
 # `submit` how the run is made; `stop_on` when the run has shown what the element measures. The recipe prints the same numbers: test_element_run checks it.
 ELEMENTS = {
-    "E1": dict(title="planner writes a valid plan-4", kind="workflow", submit="do", process="planned", stop_on="plan_present", max_tokens=12000,
+    "E1": dict(title="planner writes a valid plan-4", kind="workflow", submit="do", process=PLAN_ONLY, stop_on="workflow_end", max_tokens=12000,
                caps=dict(tokens=40000, cost=0.012, wall=300, stall=150), bridge=dict(cap=0.02, calls=12)),
     "E2": dict(title="architect revises a contract after an interface gap", kind="tool", tool="architect", item="dev-engine",
                caps=dict(tokens=20000, cost=0.006, wall=240, stall=200), bridge=dict(cap=0.01, calls=4)),
@@ -283,6 +285,26 @@ def intent_counts(home: Path, wf: str = "w-000001") -> dict:
     return counts
 
 
+def plan_only_process(planned: str) -> str:
+    """The `planned` process with its plan stage alone: no delegate and no later stage, so no worker can start once the plan is written. Stopping such a run from
+    outside is too late: the daemon starts the item jobs as the plan arrives, between two polls."""
+    process = json.loads(planned)
+    process.pop("delegate", None)
+    process["root"] = [step for step in process["root"] if step["name"] == "plan"]
+    process["name"] = PLAN_ONLY
+    process["description"] = "The plan stage of 'planned' alone: an element that measures the planner ends when its plan does."
+    return json.dumps(process)
+
+
+def install_process(home: Path, name: str) -> None:
+    """Put a process the harness derives where the run's own daemon and command line look for it."""
+    if name != PLAN_ONLY:
+        return
+    target = home / "state" / "processes" / f"{name}.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(plan_only_process(PLANNED_FILE.read_text()) + "\n")
+
+
 def settled(status: dict, node: str) -> bool:
     return any(i.get("id") == node and i.get("status") in ("accepted", "failed") for i in status.get("items", []))
 
@@ -372,6 +394,11 @@ def bridge_usage(port: int) -> dict:
             return json.loads(r.read())
     except (OSError, ValueError):
         return {}
+
+
+def approved_calls(asked: int | None, element: dict) -> int:
+    """The daemon's limit on hosted worker calls: what was asked for, else the element's bridge `--max-calls`, so the record never claims more than the bridge allows."""
+    return element["bridge"]["calls"] if asked is None else asked
 
 
 def daemon_args(hosted: dict, approve_calls: int) -> list[str]:
@@ -621,7 +648,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--authorised-by", default="", help="who approved the hosted run, as the owner said it in this session")
     ap.add_argument("--session-id", default="", help="the session the approval was given in; it does not carry over")
     ap.add_argument("--bridge-port", type=int, default=8095)
-    ap.add_argument("--approve-calls", type=int, default=40)
+    ap.add_argument("--approve-calls", type=int, default=None, help="default: the element's bridge --max-calls")
     for cap in ("tokens", "cost", "wall", "stall"):
         ap.add_argument(f"--cap-{cap}", type=float, default=None, help=f"override the element's {cap} cap (0 turns it off)")
     ap.add_argument("--poll", type=float, default=2.0)
@@ -656,6 +683,7 @@ def main(argv: list[str]) -> int:
         element = ELEMENTS.get(args.element)
         refuse_unless_ready(args, element or {})
         element = dict(element)
+        args.approve_calls = approved_calls(args.approve_calls, element)
         element["caps"] = {k: (getattr(args, f"cap_{k}") if getattr(args, f"cap_{k}") is not None else v) for k, v in element["caps"].items()}
         binary = binary_identity(exe)
         if not binary["matches_commit"] and not (args.dry_run or args.allow_binary_mismatch):
@@ -695,6 +723,8 @@ def main(argv: list[str]) -> int:
             stop_reason, exit_code = run_tool(squad, element, tool_command(element, hosted, fixture, int(element["caps"]["wall"] or 240)), element["caps"], run_dir, args.poll)
             status = {}
         else:
+            if hosted["engines"]:
+                install_process(squad.home, element["process"])
             start_daemon(squad, hosted, args.approve_calls)
             budget_tokens = element.get("budget_tokens") or int(element["caps"]["tokens"] or 0)
             command = workflow_command(element, hosted, request, budget_tokens, int(element["caps"]["wall"] or 0))

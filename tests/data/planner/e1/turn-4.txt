@@ -1,0 +1,52 @@
+Looking at the issues: (1) the file block format is wrong (`=== FILE:` not `=== path ===`), and (2) the plan is too serial because `dev-page` depends on `dev-arith`. Since the page is a single file with embedded JS, it doesn't need to import from `src/arith.js` at all — it can embed the arithmetic inline, making `dev-page` depend only on `test-page` (no deps). This lets `test-arith` and `test-page` both start immediately, and `dev-arith` and `dev-page` can run in parallel after their testers finish.
+
+=== EDIT: plan.json LINES 7-8 ===
+    "Two deliverables: a reusable arithmetic library module (tested in node) and a single-file static web page with embedded arithmetic logic",
+    "The arithmetic module and the page are fully independent — the page embeds its own arithmetic, so both tester items can start at once and both developer items can run in parallel"
+=== END EDIT ===
+
+=== EDIT: plan.json LINES 89-90 ===
+        "context": "A single static web page (index.html) that acts as a tiny calculator with two number inputs, four operation buttons, and a result line. All arithmetic logic is embedded in the page itself (no external module import).",
+        "contract": "index.html contains: two number inputs with ids 'num1' and 'num2'; four buttons with ids 'btn-plus', 'btn-minus', 'btn-times', 'btn-divide'; a result element with id 'result'. Clicking an operation button computes the result of num1 <op> num2 using embedded arithmetic logic and displays it in #result. When dividing by zero, #result shows 'cannot divide by zero'. The page has embedded CSS for basic styling.",
+=== END EDIT ===
+
+=== EDIT: plan.json LINES 121-122 ===
+        "context": "A single static web page (index.html) that acts as a tiny calculator. All arithmetic logic is embedded in the page (no external module imports). It wires up DOM elements for user interaction.",
+        "contract": "index.html is a complete static page with embedded CSS and a script type=module (inline). It has: two number inputs (#num1, #num2), four buttons (#btn-plus, #btn-minus, #btn-times, #btn-divide), and a result div (#result). Each button click reads both inputs as floats, performs the arithmetic inline, and sets #result.textContent to the numeric result or 'cannot divide by zero' if dividing by zero.",
+=== END EDIT ===
+
+=== EDIT: plan.json LINES 129-131 ===
+        "notes": [
+          "The page is a single file with embedded CSS and inline JS — no external JS module imports"
+        ],
+=== END EDIT ===
+
+=== EDIT: plan.json LINES 147-150 ===
+      "deps": [
+        "test-page"
+      ],
+=== END EDIT ===
+
+=== EDIT: index.html LINES 1-16 ===
+=== FILE: index.html ===
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Calculator</title></head>
+<body>
+<input type="number" id="num1">
+<input type="number" id="num2">
+<button id="btn-plus">+</button>
+<button id="btn-minus">-</button>
+<button id="btn-times">×</button>
+<button id="btn-divide">÷</button>
+<div id="result"></div>
+</body>
+</html>
+=== END FILE ===
+=== END EDIT ===
+
+=== EDIT: src/arith.js ===
+=== FILE: src/arith.js ===
+export function operate(a, op, b) { return 0; }
+=== END FILE ===
+=== END EDIT ===

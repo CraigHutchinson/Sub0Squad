@@ -14,7 +14,7 @@ namespace sub0squad {
 
 double notionalCost(const std::string& tier, double tokensIn, double tokensOut)
 {
-    if (tier != "frontier-stub") return 0.0;
+    if (tier != "frontier-stub" && tier != "hosted") return 0.0;
     return (tokensIn * 3.0 + tokensOut * 15.0) / 1000.0;  // notional units per 1000 tokens
 }
 
@@ -123,7 +123,7 @@ LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::str
         ++t.attempts;
         t.tokensIn += r.tokensIn; t.tokensOut += r.tokensOut; t.costUnits += r.costUnits; t.durationSec += r.durationSec;
         all += r.tokensIn + r.tokensOut;
-        if (r.tier == "frontier-stub") frontier += r.tokensIn + r.tokensOut;
+        if (r.tier == "frontier-stub" || r.tier == "hosted") frontier += r.tokensIn + r.tokensOut;
         if (r.role != "agent" && r.role != "decompose" && r.role != "rearchitect" && r.role != "answer") continue;  // architect jobs are overhead in the work ratio
         s.totalTokens += r.tokensIn + r.tokensOut;
         if (r.role != "agent") continue;

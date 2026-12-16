@@ -55,6 +55,11 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
    - **A hosted reviewer is refused** by `reviewJob` ("a review by a CLI or hosted engine is not built"), so E5 reads one `llm-reviewer` tool job, not a review under `iterative`; a hosted review
      needs per-request accounting of completion calls.
    - **Hosted completion calls are not metered against `--approve-calls`** (the planner's already were not; the architect now shares its engine): the bridge's `--cap` and `--max-calls` are the only limit.
+   - **A planner repair turn re-sends everything** (E1: about 8.3k tokens in on each of four turns, none cached): the system prompt (about 5k tokens) and the whole draft. Measure sending only the
+     lines a finding names, and whether the hosted endpoint caches the prefix.
+   - **E3 and E4 spend on items they do not measure:** the blueprint starts every ready item, and the harness can stop only between polls. A run over the measured item alone would need its own plan.
+   - **Two readers of reply blocks:** the planner takes FILE blocks out itself (`extractFileBlocks`) before Sub0Canvas reads the edits; one reader would remove a source of disagreement.
+   - **Hosted spend in the ledger is notional units,** not the provider's price; the element record's `cost_usd` is the harness's estimate.
 4. **The final consistency and structure pass** below.
 
 **Left over from retiring legacy behaviour (done 2026-12-15; [legacy-audit.md](../architecture/legacy-audit.md) has the status of every item).** Held for the owner, Windows or hosted CI:
@@ -93,7 +98,7 @@ applies it, with the full tier green after:
 - **Built-page gates:** web workspaces now ship a real-browser helper (`tests/helpers/browser.mjs`: installed Chrome over its DevTools protocol, no dependencies), so worker tests can check layout, WebGL/WebGPU, motion, sound and input. Still open: gates that drive the delivered page against the request (close and reopen windows, tie the page to tested modules), comparing screenshots, judging play, Firefox and Safari (WebDriver BiDi), and running the browser inside an OS sandbox.
 - **Dynamic context by default (owner, 2026-11-16):** soft target `squadCtx` vs unified KV (`llama_n_ctx_seq`, `--kv-unified-per-slot N`), compact/split on `finish_reason: "length"`.
 - **Slot model (L2/L3 statement/expression grain):** [../sessions/slot-model.md](../sessions/slot-model.md).
-- **Proving ladder & reasoned workflow decisions:** hello world end-to-end on local model; replace hard `--min-speedup 2.0` bar with reasoned sizing; test plan before tests; app-only C++ coverage: [../sessions/tier-work-resume.md](../sessions/tier-work-resume.md).
+- **Proving ladder & reasoned workflow decisions:** hello world end-to-end on local model; replace the `--min-speedup 2.0` bar with reasoned sizing (it is now waived for small work, `barWaived`; a planner that states why serial is right is still open); test plan before tests; app-only C++ coverage: [../sessions/tier-work-resume.md](../sessions/tier-work-resume.md).
 - **Scientific calculator clean-slate receiving case:** Issue #7 ([../proving/experiments.md](../proving/experiments.md#4-clean-slate-scientific-calculator-receiving-case-issue-7)); single scope clarification through inbox.
 - **Engine integration:** `Sub0LlmEngine` / `Sub0LlmModelRegistry` ([../sessions/engine-registry-integration.md](../sessions/engine-registry-integration.md)) and async/canonical `/slots` capacity discovery (folded into U1).
 - **Multi-engine ladder** — owner-approved hosted launch is built; each live run still needs the owner's request. Open: count planning calls, bind adapter content. M6 needs independent owner confirmation, revocation and provider request limits ([design](../architecture/multi-engine-backbone.md), [brief](../sessions/multi-engine-backbone.md)).

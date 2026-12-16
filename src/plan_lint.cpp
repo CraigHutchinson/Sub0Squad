@@ -157,6 +157,22 @@ PlanLint lintPlan(const Plan& plan, double tps, int slots, double sigma)
     return r;
 }
 
+std::string serialByNature(const Plan& plan, int slots, double bar)
+{
+    constexpr int kDivisible = 3;   // of 1 to 5: from here on an item is large enough that splitting it is a fair thing to ask
+    Plan unordered = plan;
+    for (auto& item : unordered.items) {
+        if (item.complexity >= kDivisible) return {};
+        std::erase_if(item.deps, [&](const std::string& id) { const WorkItem* dep = plan.find(id); return !dep || workOf(*dep) != Work::tests; });
+    }
+    const double best = lintPlan(unordered, 5.0, slots).expectedSpeedup;
+    if (best + 1e-9 >= bar) return {};
+    char why[256];
+    std::snprintf(why, sizeof why, "serial because the work is small: no item is large enough to divide, and with only the test-first dependencies these %zu items "
+                                   "reach %.2fx, under the bar", plan.items.size(), best);
+    return why;
+}
+
 std::string PlanLint::toText() const
 {
     std::string o;

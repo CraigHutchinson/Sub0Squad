@@ -1213,19 +1213,20 @@ The read allowance is spent. Return the plan or requested edits now.
 Request: write a word counting library in C++
 
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- tester item 'test-wc': give at least 3 worked examples in card.examples (one per line, input and exact result, for example "2 + 3 * 4 = 14"); the tests are checked against them
+- item 'dev-page' loads 'src/arith.js' but does not depend on item 'dev-arith': add it to deps
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
 
-=== include/wc/wc.hpp ===
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
+
+=== index.html ===
 <view>
-=== END include/wc/wc.hpp ===
+=== END index.html ===
 === plan.json ===
 <view>
 === END plan.json ===
-=== src/wc.cpp ===
+=== src/arith.js ===
 <view>
-=== END src/wc.cpp ===
+=== END src/arith.js ===
 
 Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
 === EDIT: <path> LINES 345-347 ===
@@ -1249,6 +1250,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 === MESSAGE user ===
@@ -1257,7 +1266,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - tester item 'test-wc': give at least 3 worked examples in card.examples (one per line, input and exact result, for example "2 + 3 * 4 = 14"); the tests are checked against them
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === include/wc/wc.hpp ===
 <view>
@@ -1291,6 +1300,64 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
+Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+=== MESSAGE user ===
+Request: write a word counting library in C++
+
+You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
+- tester item 'test-wc': give at least 3 worked examples in card.examples (one per line, input and exact result, for example "2 + 3 * 4 = 14"); the tests are checked against them
+
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
+
+=== include/wc/wc.hpp ===
+<view>
+=== END include/wc/wc.hpp ===
+=== plan.json ===
+<view>
+=== END plan.json ===
+=== src/wc.cpp ===
+<view>
+=== END src/wc.cpp ===
+
+Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+The header names the lines, in one of these forms:
+- `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
+- `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
+- `=== EDIT: <path> AFTER 120 ===` inserts after line 120
+Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<exact lines to replace>
+=======
+<new lines>
+>>>>>>> REPLACE
+=== END EDIT ===
+A worked example. The draft shows
+<view>
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 The lines you asked to read:
@@ -1303,7 +1370,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - tester item 'test-wc': give at least 3 worked examples in card.examples (one per line, input and exact result, for example "2 + 3 * 4 = 14"); the tests are checked against them
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === include/wc/wc.hpp ===
 <view>
@@ -1337,6 +1404,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 The lines you asked to read:
@@ -1351,7 +1426,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - the design's module wc.count has no item test-wc-count and dev-wc-count: write a tester item and a developer item for it
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === include/wc/wc.hpp ===
 <view>
@@ -1385,6 +1460,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 === MESSAGE user ===
@@ -1393,7 +1476,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === plan.json ===
 <view>
@@ -1421,6 +1504,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 === MESSAGE user ===
@@ -1429,7 +1520,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === plan.json ===
 <view>
@@ -1457,6 +1548,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 The lines you asked to read:
@@ -1469,7 +1568,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === plan.json ===
 <view>
@@ -1497,6 +1596,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 The lines you asked to read:
@@ -1514,7 +1621,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - the plan is refused: plan-2 is retired: write plan-4 (a node's work is derived from its files; a "kit")
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === plan.json ===
 <view>
@@ -1542,6 +1649,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 === MESSAGE user ===
@@ -1550,7 +1665,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - the plan is refused: the plan's kit 'rust/app@1' is not installed
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === include/wc/wc.hpp ===
 <view>
@@ -1584,48 +1699,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
-Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
-
-=== MESSAGE user ===
-Request: write a word counting library in C++
-
-You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- the plan is valid but too serial: its expected speedup on 2 slots is 1.00x and the bar is 1.50x (at most 1 items can be ready at once; no schedule can beat 1.00x). Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card complete
-
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
-
-=== include/wc/wc.hpp ===
-<view>
-=== END include/wc/wc.hpp ===
-=== plan.json ===
-<view>
-=== END plan.json ===
-=== src/wc.cpp ===
-<view>
-=== END src/wc.cpp ===
-
-Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
-=== EDIT: <path> LINES 345-347 ===
-<the new text for those lines; empty to delete them>
-=== END EDIT ===
-The header names the lines, in one of these forms:
-- `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
-- `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
-- `=== EDIT: <path> AFTER 120 ===` inserts after line 120
-Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
-=== EDIT: <path> ===
-<<<<<<< SEARCH
-<exact lines to replace>
-=======
-<new lines>
->>>>>>> REPLACE
-=== END EDIT ===
-A worked example. The draft shows
-<view>
-and line 41 must return the label ready. The whole reply is:
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 === MESSAGE user ===
@@ -1634,7 +1715,7 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - the plan is valid but too serial: its expected speedup on 4 slots is 1.00x and the bar is 3.00x (at most 1 items can be ready at once; no schedule can beat 1.00x). Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card complete
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === include/wc/wc.hpp ===
 <view>
@@ -1668,6 +1749,120 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
+Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+=== MESSAGE user ===
+Request: write a word counting library in C++
+
+You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
+- the plan is valid but too serial: its expected speedup on 4 slots is 1.36x and the bar is 1.50x (at most 2 items can be ready at once; no schedule can beat 1.42x). Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card complete
+
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
+
+=== index.html ===
+<view>
+=== END index.html ===
+=== plan.json ===
+<view>
+=== END plan.json ===
+=== src/arith.js ===
+<view>
+=== END src/arith.js ===
+
+Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+The header names the lines, in one of these forms:
+- `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
+- `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
+- `=== EDIT: <path> AFTER 120 ===` inserts after line 120
+Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<exact lines to replace>
+=======
+<new lines>
+>>>>>>> REPLACE
+=== END EDIT ===
+A worked example. The draft shows
+<view>
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
+Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
+
+=== MESSAGE user ===
+Request: write a word counting library in C++
+
+You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
+- the plan is valid but too serial: its expected speedup on 4 slots is 1.81x and the bar is 2.00x (at most 5 items can be ready at once; no schedule can beat 1.84x). Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card complete
+
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
+
+=== plan.json ===
+<view>
+=== END plan.json ===
+=== src/add.js ===
+<view>
+=== END src/add.js ===
+=== src/div.js ===
+<view>
+=== END src/div.js ===
+=== src/mul.js ===
+<view>
+=== END src/mul.js ===
+=== src/sub.js ===
+<view>
+=== END src/sub.js ===
+
+Reply with EDITS, not the whole files. The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`. To see folded lines, reply with ONLY read requests (no edits yet): `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===`, one per line; you are shown the lines and then reply with your edits. Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+The header names the lines, in one of these forms:
+- `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
+- `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
+- `=== EDIT: <path> AFTER 120 ===` inserts after line 120
+Numbers are those of the draft shown, and several edits may be given: they are applied together. Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<exact lines to replace>
+=======
+<new lines>
+>>>>>>> REPLACE
+=== END EDIT ===
+A worked example. The draft shows
+<view>
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 === MESSAGE user ===
@@ -1677,7 +1872,7 @@ You wrote the plan below (as files; `N| ` is a line number, not part of the file
 - your edits were not applied (nothing changed): the SEARCH text in 'plan.json' does not appear in the file (first line: this text is not in the document)
 - tester item 'test-wc': give at least 3 worked examples in card.examples (one per line, input and exact result, for example "2 + 3 * 4 = 14"); the tests are checked against them
 
-Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.
+Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === include/wc/wc.hpp ===
 <view>
@@ -1711,6 +1906,14 @@ and line 41 must return the label ready. The whole reply is:
 === EDIT: src/labels.cpp LINES 41 ===
     return "ready";
 === END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
 Never copy the file into a SEARCH block. Rewrite the whole file (in the usual === FILE: <path> === form) only when most of it changes.
 
 === MESSAGE user ===

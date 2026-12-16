@@ -97,12 +97,18 @@ std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& r
     std::vector<PlanFile> files;
     rest.clear();
     std::size_t at = 0;
+    const auto header = [&](std::size_t from) {   // only at the start of a line: a reply that NAMES the form in a sentence opens no block
+        auto found = reply.find("=== FILE: ", from);
+        while (found != std::string::npos && found != 0 && reply[found - 1] != '\n') found = reply.find("=== FILE: ", found + 1);
+        return found;
+    };
     for (;;) {
-        const auto open = reply.find("=== FILE: ", at);
+        const auto open = header(at);
         if (open == std::string::npos) { rest += reply.substr(at); break; }
         rest += reply.substr(at, open - at);
+        const auto lineEnd = reply.find('\n', open);
         const auto nameEnd = reply.find(" ===", open + 10);
-        const auto bodyStart = nameEnd == std::string::npos ? std::string::npos : reply.find('\n', nameEnd);
+        const auto bodyStart = nameEnd == std::string::npos || nameEnd > lineEnd ? std::string::npos : lineEnd;
         if (bodyStart == std::string::npos) { rest += reply.substr(open); break; }
         const auto close = reply.find("=== END FILE ===", bodyStart);
         const std::string body = reply.substr(bodyStart + 1, (close == std::string::npos ? reply.size() : close) - bodyStart - 1);
@@ -403,7 +409,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     barMet = bar <= 0;
     const std::string systemPrompt = plannerSystemPrompt(slots, stance, kits, discoveryRequest);
     std::vector<ChatMessage> messages = {{"system", systemPrompt}, {"user", user}};
-    std::string lintText;
+    std::string lintText, barWaived;                          ///< why a plan under the bar was taken anyway (serialByNature)
     std::vector<std::vector<std::string>> problemsByTurn;
     std::vector<std::string> kindByTurn;                       ///< how each turn's reply was taken: "plan" (a first or whole plan), "edit" (edits to the document), "unreadable"
     std::vector<std::pair<int, std::string>> mendsMade;        ///< the mechanical mends, by turn: shown by the portal, and the evidence of what the model did not have to fix
@@ -424,7 +430,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).kv("replyTokens", static_cast<std::int64_t>(b.tokens)).kv("boundBy", b.boundBy).kv("ctx", static_cast<std::int64_t>(engine->contextTokens))
                 .kv("promptEstimate", static_cast<std::int64_t>(b.promptEstimate)).kv("margin", static_cast<std::int64_t>(b.margin)).kv("engineReply", static_cast<std::int64_t>(engine->replyTokens))
                 .kv("runMaxTokens", static_cast<std::int64_t>(maxTokensArg)).kv("reasoning", engine->reasoningBudget).endObject();
-        w.endArray().kv("reads", static_cast<std::int64_t>(freeReads)).kvBool("readAllowanceSpent", readAllowanceSpent).kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("lint", lintText).endObject();
+        w.endArray().kv("reads", static_cast<std::int64_t>(freeReads)).kvBool("readAllowanceSpent", readAllowanceSpent).kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("barWaived", barWaived).kv("lint", lintText).endObject();
         writeFile(dir / "planner.json", w.take() + "\n");
     };
 
@@ -473,7 +479,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (haveDocument) {   // a repair turn: the document and the problems only, answered with edits (small replies)
             std::string fix = "Request: " + request + "\n\nYou wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:\n";
             for (const auto& p : lastProblems) fix += "- " + p + "\n";
-            fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block.\n\n" + documentView(lastProblems) + "\n" + agent::editSyntax() + "\n";
+            fix += "\nFix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.\n\n" + documentView(lastProblems) + "\n" + agent::editSyntax() + "\n";
             if (!proseReads.empty()) fix += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
             messages = {{"system", systemPrompt}, {"user", fix}};
         }
@@ -582,7 +588,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (problems.empty()) {
                     barLint = lintPlan(*plan, 5.0, slots);
                     lastSpeedup = barLint.expectedSpeedup;
-                    if (bar > 0 && barLint.expectedSpeedup + 1e-9 < bar) {
+                    const bool below = bar > 0 && barLint.expectedSpeedup + 1e-9 < bar;
+                    barWaived = below ? serialByNature(*plan, slots, bar) : std::string{};
+                    if (below && barWaived.empty()) {
                         if (barLint.expectedSpeedup > bestSpeedup) { bestSpeedup = barLint.expectedSpeedup; bestPlanJson = plan->toJson(); bestLintText = barLint.toText(); }
                         char num[400];
                         std::snprintf(num, sizeof num, "the plan is valid but too serial: its expected speedup on %d slots is %.2fx and the bar is %.2fx (at most %d items can be ready at once; no schedule can beat %.2fx)", slots, barLint.expectedSpeedup, bar, barLint.maxWidth, barLint.boundSpeedup);
@@ -595,9 +603,10 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (problems.empty()) {
                     problemsByTurn.push_back({});
                     kindByTurn.push_back(edited ? "edit" : "plan");
-                    barMet = true;
+                    barMet = barWaived.empty();
                     const PlanLint& lint = barLint;
                     lintText = lint.toText();
+                    if (!barWaived.empty()) std::fprintf(stderr, "llm-planner: turn %d: the %.2fx bar is waived: %s\n", turn, bar, barWaived.c_str());
                     if (!writeFile(dir / "plan.json", plan->toJson())) { std::fprintf(stderr, "llm-planner: cannot write plan.json\n"); return 1; }
                     agent::recordVerdictInStore(runStore.get(), storeDir, "planner", "", 1, callId,
                                                 "accepted: planned " + std::to_string(plan->items.size()) + " item(s) in " + std::to_string(turn) + " turn(s)");

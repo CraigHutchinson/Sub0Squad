@@ -24,3 +24,6 @@ report where it answered and the list price of the ledger's tokens otherwise, `t
 | `budget_allowed_tokens`, `budget_spent_tokens` | int | The envelope given and the tokens the ledger shows. |
 | `stop_reason` | str | Why the run ended: it ended, it showed the element, or the harness stopped it and which cap. |
 | `authorised_by`, `session_scoped` | str, bool | Who approved the hosted run in the session, and that the permission is session-scoped. |
+
+`2026-12-16-E1-1` is `void`: the harness stopped it over its token cap after the plan had been written. What it showed is under Findings in [the recipe](../qwen-element-tests.md#findings).
+

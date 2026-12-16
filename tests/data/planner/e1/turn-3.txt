@@ -1,0 +1,270 @@
+Looking at the issues: (1) the `src/arith.js` block used the wrong format (`=== file ===` instead of `=== FILE: path ===`), and (2) the plan is too serial — only 2 items can start at once. I need to split the arithmetic into separate per-operation modules so more items can run in parallel.
+
+=== EDIT: plan.json LINES 1-153 ===
+{
+  "schema": "plan-4",
+  "task": "Write a tiny calculator as one static web page (HTML, CSS and plain browser JavaScript): two number inputs, buttons for plus, minus, times and divide, and a result line that says 'cannot divide by zero' when the divisor is zero. Keep the arithmetic in its own JavaScript module with node tests.",
+  "kit": "web/app@1",
+  "project": "calculator",
+  "reasons": [
+    "Split arithmetic into four independent per-operation modules (add, subtract, multiply, divide) so four tester+developer pairs can start in parallel",
+    "The page item depends on all four arithmetic modules and runs last, after their tests and implementations are done"
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-add",
+      "title": "Add module tests",
+      "goal": "Write tests for the add function.",
+      "complexity": 1,
+      "card": {
+        "context": "A plain JavaScript module src/add.js that exports add(a, b). Tested in Node with node:test and node:assert/strict.",
+        "contract": "src/add.js exports function add(a, b). Both a and b are numbers. Returns a + b as a number.",
+        "acceptance": [
+          "Tests import add from ../src/add.js",
+          "One test per worked example"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "add(10, 3) = 13",
+          "add(-5, 5) = 0",
+          "add(2.5, 2.5) = 5"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/add.test.mjs"] },
+      "files": ["tests/add.test.mjs"],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-add",
+      "title": "Add module implementation",
+      "goal": "Implement add so that every test passes.",
+      "complexity": 1,
+      "card": {
+        "context": "A plain JavaScript module src/add.js that exports add(a, b). Tested in Node with node:test and node:assert/strict.",
+        "contract": "src/add.js exports function add(a, b). Both a and b are numbers. Returns a + b as a number.",
+        "acceptance": ["every test in tests/add.test.mjs passes"],
+        "include": ["tests/add.test.mjs"],
+        "notes": [],
+        "examples": [
+          "add(10, 3) = 13",
+          "add(-5, 5) = 0",
+          "add(2.5, 2.5) = 5"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/add.test.mjs"] },
+      "files": ["src/add.js"],
+      "deps": ["test-add"],
+      "rev": 1
+    },
+    {
+      "id": "test-sub",
+      "title": "Subtract module tests",
+      "goal": "Write tests for the subtract function.",
+      "complexity": 1,
+      "card": {
+        "context": "A plain JavaScript module src/sub.js that exports subtract(a, b). Tested in Node with node:test and node:assert/strict.",
+        "contract": "src/sub.js exports function subtract(a, b). Both a and b are numbers. Returns a - b as a number.",
+        "acceptance": [
+          "Tests import subtract from ../src/sub.js",
+          "One test per worked example"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "subtract(10, 3) = 7",
+          "subtract(5, 10) = -5",
+          "subtract(0, 0) = 0"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/sub.test.mjs"] },
+      "files": ["tests/sub.test.mjs"],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-sub",
+      "title": "Subtract module implementation",
+      "goal": "Implement subtract so that every test passes.",
+      "complexity": 1,
+      "card": {
+        "context": "A plain JavaScript module src/sub.js that exports subtract(a, b). Tested in Node with node:test and node:assert/strict.",
+        "contract": "src/sub.js exports function subtract(a, b). Both a and b are numbers. Returns a - b as a number.",
+        "acceptance": ["every test in tests/sub.test.mjs passes"],
+        "include": ["tests/sub.test.mjs"],
+        "notes": [],
+        "examples": [
+          "subtract(10, 3) = 7",
+          "subtract(5, 10) = -5",
+          "subtract(0, 0) = 0"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/sub.test.mjs"] },
+      "files": ["src/sub.js"],
+      "deps": ["test-sub"],
+      "rev": 1
+    },
+    {
+      "id": "test-mul",
+      "title": "Multiply module tests",
+      "goal": "Write tests for the multiply function.",
+      "complexity": 1,
+      "card": {
+        "context": "A plain JavaScript module src/mul.js that exports multiply(a, b). Tested in Node with node:test and node:assert/strict.",
+        "contract": "src/mul.js exports function multiply(a, b). Both a and b are numbers. Returns a * b as a number.",
+        "acceptance": [
+          "Tests import multiply from ../src/mul.js",
+          "One test per worked example"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "multiply(4, 5) = 20",
+          "multiply(-3, 7) = -21",
+          "multiply(0, 100) = 0"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/mul.test.mjs"] },
+      "files": ["tests/mul.test.mjs"],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-mul",
+      "title": "Multiply module implementation",
+      "goal": "Implement multiply so that every test passes.",
+      "complexity": 1,
+      "card": {
+        "context": "A plain JavaScript module src/mul.js that exports multiply(a, b). Tested in Node with node:test and node:assert/strict.",
+        "contract": "src/mul.js exports function multiply(a, b). Both a and b are numbers. Returns a * b as a number.",
+        "acceptance": ["every test in tests/mul.test.mjs passes"],
+        "include": ["tests/mul.test.mjs"],
+        "notes": [],
+        "examples": [
+          "multiply(4, 5) = 20",
+          "multiply(-3, 7) = -21",
+          "multiply(0, 100) = 0"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/mul.test.mjs"] },
+      "files": ["src/mul.js"],
+      "deps": ["test-mul"],
+      "rev": 1
+    },
+    {
+      "id": "test-div",
+      "title": "Divide module tests",
+      "goal": "Write tests for the divide function including divide-by-zero.",
+      "complexity": 1,
+      "card": {
+        "context": "A plain JavaScript module src/div.js that exports divide(a, b). Tested in Node with node:test and node:assert/strict.",
+        "contract": "src/div.js exports function divide(a, b). Both a and b are numbers. Returns a / b as a number. When b is 0, throws an Error with message 'cannot divide by zero'.",
+        "acceptance": [
+          "Tests import divide from ../src/div.js",
+          "One test per worked example"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "divide(15, 3) = 5",
+          "divide(7, 2) = 3.5",
+          "divide(0, 5) = 0",
+          "divide(1, 0) = throws Error with message 'cannot divide by zero'"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/div.test.mjs"] },
+      "files": ["tests/div.test.mjs"],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-div",
+      "title": "Divide module implementation",
+      "goal": "Implement divide so that every test passes.",
+      "complexity": 1,
+      "card": {
+        "context": "A plain JavaScript module src/div.js that exports divide(a, b). Tested in Node with node:test and node:assert/strict.",
+        "contract": "src/div.js exports function divide(a, b). Both a and b are numbers. Returns a / b as a number. When b is 0, throws an Error with message 'cannot divide by zero'.",
+        "acceptance": ["every test in tests/div.test.mjs passes"],
+        "include": ["tests/div.test.mjs"],
+        "notes": [],
+        "examples": [
+          "divide(15, 3) = 5",
+          "divide(7, 2) = 3.5",
+          "divide(0, 5) = 0",
+          "divide(1, 0) = throws Error with message 'cannot divide by zero'"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/div.test.mjs"] },
+      "files": ["src/div.js"],
+      "deps": ["test-div"],
+      "rev": 1
+    },
+    {
+      "id": "test-page",
+      "title": "Calculator page tests",
+      "goal": "Write browser tests for the calculator page UI and behaviour.",
+      "complexity": 2,
+      "card": {
+        "context": "A single static web page (index.html) that acts as a tiny calculator with two number inputs, four operation buttons, and a result line. It imports arithmetic from separate ES modules.",
+        "contract": "index.html contains: two number inputs with ids 'num1' and 'num2'; four buttons with ids 'btn-plus', 'btn-minus', 'btn-times', 'btn-divide'; a result element with id 'result'. Clicking an operation button computes the result of num1 op num2 and displays it in #result. When dividing by zero, #result shows 'cannot divide by zero'. The page imports add from '/src/add.js', subtract from '/src/sub.js', multiply from '/src/mul.js', divide from '/src/div.js'.",
+        "acceptance": [
+          "Tests open the page and interact with real DOM elements",
+          "One test per worked example"
+        ],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "page has inputs #num1 and #num2 and buttons #btn-plus, #btn-minus, #btn-times, #btn-divide and result #result",
+          "setting #num1 to 10, #num2 to 3, clicking #btn-plus makes #result show '13'",
+          "setting #num1 to 1, #num2 to 0, clicking #btn-divide makes #result show 'cannot divide by zero'"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/page.test.mjs"] },
+      "files": ["tests/page.test.mjs"],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-page",
+      "title": "Calculator page implementation",
+      "goal": "Build the single-file calculator page that imports the arithmetic modules and wires up the UI.",
+      "complexity": 2,
+      "card": {
+        "context": "A single static web page (index.html) that acts as a tiny calculator. It imports add from /src/add.js, subtract from /src/sub.js, multiply from /src/mul.js, divide from /src/div.js as ES modules and wires up DOM elements for user interaction.",
+        "contract": "index.html is a complete static page with embedded CSS and a script type=module. It has: two number inputs (#num1, #num2), four buttons (#btn-plus, #btn-minus, #btn-times, #btn-divide), and a result div (#result). Each button click reads both inputs as floats, calls the corresponding imported function (add, subtract, multiply, divide), and sets #result.textContent to the numeric result or 'cannot divide by zero' if the error is caught. The page imports { add } from '/src/add.js', { subtract } from '/src/sub.js', { multiply } from '/src/mul.js', { divide } from '/src/div.js'.",
+        "acceptance": ["every test in tests/page.test.mjs passes"],
+        "include": ["tests/page.test.mjs"],
+        "notes": ["The page is a single file with no external CSS or JS files of its own (only the module imports)"],
+        "examples": [
+          "page has inputs #num1 and #num2 and buttons #btn-plus, #btn-minus, #btn-times, #btn-divide and result #result",
+          "setting #num1 to 10, #num2 to 3, clicking #btn-plus makes #result show '13'",
+          "setting #num1 to 1, #num2 to 0, clicking #btn-divide makes #result show 'cannot divide by zero'"
+        ]
+      },
+      "gate": { "minTests": 3, "tests": ["tests/page.test.mjs"] },
+      "files": ["index.html"],
+      "deps": ["test-page", "dev-add", "dev-sub", "dev-mul", "dev-div"],
+      "rev": 1
+    }
+  ]
+}
+=== END EDIT ===
+
+=== FILE: src/add.js ===
+export function add(a, b) { return 0; }
+=== END FILE ===
+
+=== FILE: src/sub.js ===
+export function subtract(a, b) { return 0; }
+=== END FILE ===
+
+=== FILE: src/mul.js ===
+export function multiply(a, b) { return 0; }
+=== END FILE ===
+
+=== FILE: src/div.js ===
+export function divide(a, b) { return 0; }
+=== END FILE ===

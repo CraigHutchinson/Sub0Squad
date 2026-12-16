@@ -24,6 +24,7 @@ A hosted run names two engines, as the earlier runs did (the harness builds both
 No ladder file is used: a ladder needs a hosted rung approved per engine, and one engine per role is what these tests measure. The daemon's launch lock is armed for the one workflow
 and each engine once (`up --frontier owner_approved_run --approve-workflow w-000001 --approve-engine NAME=PROGRAM_OR_URL ... --approve-data public --approve-calls N`); the run is submitted with
 `--allow-off-machine --data-class public`. Completion calls (planner, architect) are not counted against `--approve-calls`: the bridge's own `--cap` and `--max-calls` are their limit.
+`--approve-calls` defaults to the element's `--max-calls`, so the record never claims a larger allowance than the bridge's.
 
 ## Checks first
 
@@ -71,8 +72,8 @@ real workers (its plan is deterministic, so the planner is not paid again); E2 a
 
 ## E1 Planner writes a valid plan-4
 
-- **Request:** the tiny calculator page above. **Command:** `do "<request>" --agent llm --engine qwen=... --engine plan=... --engine-for planner=plan --allow-off-machine --data-class public --process planned --max-tokens 12000 --repair-turns 2 --budget-tokens 40000 --budget-wall 300`;
-  the harness cancels the workflow as soon as `plan.json` exists.
+- **Request:** the tiny calculator page above. **Command:** `do "<request>" --agent llm --engine qwen=... --engine plan=... --engine-for planner=plan --allow-off-machine --data-class public --process plan-only --max-tokens 12000 --repair-turns 2 --budget-tokens 40000 --budget-wall 300`.
+  `plan-only` is `planned` with its plan stage alone, which the harness writes into the run's state: the workflow ends with the plan and no worker can start.
 - **Success:** `plan.json` has schema `plan-4`, `plan-lint` exits 0 (the planner only hands over a plan that passed `checkPlan`); the planner's turns and refusals are in `planner.json` and the store.
 - **Measures:** tokens in and out and turns to a valid plan, refusals per turn, items and levels in the plan.
 
@@ -129,3 +130,22 @@ and its own terminal ends it (Ctrl+C prints its totals). Stop only what you star
 
 Look at `record.json` first, then the ledger and verdicts. File each real-model failure in [the backlog](../core/backlog.md) with its record id; update the results CSV in the commit. Check the provider's usage
 page against the bridge's report: the harness's cost is an estimate. The permission ends with the session.
+
+## Findings
+
+### E1, first run (`2026-12-16-E1-1`, commit 78568cf)
+
+The plan was written and passed `plan-lint`; the run passed its token cap (51017 against 40000: 38086 in and 12931 out over 5 calls) and is kept as void. It used the planner wording from before
+pull request #29, so a later run is not a like-for-like measure of the fixes below: the planner's prompt changed as well as its reply reading.
+
+| Fault | Cause | Fixed by |
+|---|---|---|
+| Turn 1 refused as too serial | The 2.0x bar applied to a tiny request whose plan cannot reach it | The bar is waived when no item is large (complexity 3) and even without its non-test dependencies the plan stays under it (`barWaived`) |
+| Turns 2 and 3: edits not applied | New FILE blocks after EDIT blocks were refused; a FILE header named inside a sentence opened a block | FILE blocks may follow one another; a header counts only on its own line |
+| Turn 4: edits not applied | Each new file was wrapped in an EDIT as a FILE block of the same path | Read when the EDIT names no lines or all of them; the repair message shows one correct reply |
+| Ledger: `local`, stub, on this machine, no cost | Provenance came from the job's tier and reports, not the engine's profile | An off-machine engine's job is recorded `hosted`, off-machine, with notional cost units |
+| Tester jobs started after the plan | The harness stopped `planned` from outside, after the daemon had gone on | E1 runs `plan-only` |
+| Record allowed 40 calls, bridge 12 | Two separate defaults | One: the element's `--max-calls` |
+
+The recorded replies are fixtures (`tests/data/planner/e1/`). No cap is changed: the overspend was the refusals. The first call took 6503 tokens (4988 in, 1515 out), and under the waiver that plan is taken.
+

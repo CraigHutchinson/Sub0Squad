@@ -94,7 +94,7 @@ backlog list in section 5 names those).
 | Product | a workflow's built output, `<workflow>/product/` | product | project, deliverable (as a directory) |
 | Ledger, journal | the installation's spend record per job run; its durable event log | ledger, journal | (none) |
 | Fixture | a named, embedded known-answer case for scripted proof | fixture | (none) |
-| Tier | an engine tier (`stub`, `local`, `frontier-stub`) | tier | tier for test sets (say test tier) or proving levels |
+| Tier | an engine tier (`stub`, `local`, `frontier-stub`; the ledger records `hosted` for an engine off this machine) | tier | tier for test sets (say test tier) or proving levels |
 | Session | a working sitting; also the proper name of the `session` executor | session | session as a level |
 | Hole | a typed gap in a skeleton (the [slot model](../sessions/slot-model.md)) | hole | slot |
 

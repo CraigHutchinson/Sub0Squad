@@ -365,18 +365,38 @@ LedgerRecord Daemon::Impl::ledgerRecordOf(const JobRecord& job) const
     r.ts = job.finishedAt;
     r.workflow = job.spec.workflow; r.item = job.spec.item; r.role = job.spec.role; r.job = job.id;
     r.tier = job.spec.tier; r.attempt = static_cast<int>(job.spec.attempt); r.run = job.run;
-    r.stub = true;  // no live provider exists in this build
+    r.stub = true;  // unless the engine is a hosted one (below)
     r.outcome = std::string{toString(job.state)};
     r.durationSec = job.startedAt > 0 ? job.finishedAt - job.startedAt : 0.0;
     const Progress pr = readProgress(opts.paths.runDir(job.id, job.run), job.spec.adapter, job.spec.cwd);
     if (auto it = pr.metrics.find("tokens.in"); it != pr.metrics.end()) r.tokensIn = it->second;
     if (auto it = pr.metrics.find("tokens.out"); it != pr.metrics.end()) r.tokensOut = it->second;
-    r.costUnits = notionalCost(r.tier, r.tokensIn, r.tokensOut);
     auto metric = [&](const char* name) { auto it = pr.metrics.find(name); return it == pr.metrics.end() ? 0.0 : it->second; };
     r.tokensSystem = metric("tokens.system"); r.tokensCard = metric("tokens.card"); r.tokensFeedback = metric("tokens.feedback");
     r.tokensWork = metric("tokens.work"); r.harnessBytes = metric("harness.bytes"); r.decodeTps = metric("engine.decode_tps"); r.offMachine = metric("engine.off_machine") > 0;
+    // Provenance comes from the engine's own profile, not from what the job chose to report: the `--engine` a completion job was given, or for a command-line
+    // worker the workflow's profile of the engine whose lease it held. The mock fixture's adapter sends nothing anywhere and stays a stand-in.
+    std::optional<EngineProfile> engine;
     for (std::size_t i = 0; i + 1 < job.spec.argv.size(); ++i)
-        if (job.spec.argv[i] == "--engine") r.engine = job.spec.argv[i + 1].substr(0, job.spec.argv[i + 1].find('='));
+        if (job.spec.argv[i] == "--engine") {
+            r.engine = job.spec.argv[i + 1].substr(0, job.spec.argv[i + 1].find('='));
+            if (auto parsed = EngineProfile::parse(job.spec.argv[i + 1])) engine = std::move(*parsed);
+        }
+    if (const auto* wf = wfStore.find(job.spec.workflow); !engine && wf && job.spec.leaseResource.starts_with("engine:")) {
+        for (const auto& raw : wf->spec.engines)
+            if (auto parsed = EngineProfile::parse(raw); parsed && parsed->name == job.spec.leaseResource.substr(7)) {
+                r.engine = parsed->name;
+                if (job.spec.reservesOffMachineCall) parsed->offMachine = true;   // a ladder rung may require it of a profile that does not say so
+                engine = std::move(*parsed);
+            }
+    }
+    const bool mock = job.spec.tool.starts_with("mock-") || (engine && !opts.mockAdapter.empty() && engine->endpoint == opts.mockAdapter.string());
+    if (engine && engine->leavesMachine() && !mock) {
+        r.tier = "hosted";
+        r.stub = false;
+        r.offMachine = true;
+    }
+    r.costUnits = notionalCost(r.tier, r.tokensIn, r.tokensOut);
     return r;
 }
 

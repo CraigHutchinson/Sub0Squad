@@ -20,6 +20,8 @@
 #include "sub0squad/run_store.hpp"
 
 #include <atomic>
+#include <tuple>
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <sstream>
@@ -530,7 +532,11 @@ Split: write
     }
     {   // The parallelism bar: a valid but serial plan goes back to the planner as a problem; when no turn reaches the bar the best valid plan stands and the record says so.
         const fs::path d = makeTempDir("planner-bar");
-        fake::Engine engine({{good}, {good}});
+        auto large = Plan::fromJson(good);   // one item large enough to divide: a better plan is there to ask for (a small one is taken as it is, below)
+        CHECK(large.has_value());
+        if (large) large->items.back().complexity = 3;
+        const std::string serial = large ? large->toJson() : good;
+        fake::Engine engine({{serial}, {serial}});
         auto args = plannerArgs(d, engine, 2);
         args.push_back("--slots"); args.push_back("4");
         args.push_back("--min-speedup"); args.push_back("3.5");
@@ -548,6 +554,68 @@ Split: write
         CHECK_EQ(runLlmPlanner(args2), 0);
         CHECK_EQ(engine2.requestCount(), static_cast<std::size_t>(1));
         CHECK(slurp(d2 / "planner.json").find("\"barMet\":true") != std::string::npos);
+    }
+    {   // The first hosted planner run (element E1, 2026-12-16), replayed from its recorded replies. A tiny request whose plan cannot reach the bar is taken at once;
+        // the reply shapes that were refused are read; a plan that is serial only by its own dependencies still goes back.
+        const auto e1 = [](const char* name) { return slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "planner" / "e1" / name); };
+        const std::string first = e1("turn-1.txt");
+        CHECK(!first.empty());
+        const auto replay = [&](const char* dir, const std::vector<fake::Reply>& replies, const char* bar) {
+            const fs::path d = makeTempDir(dir);
+            fake::Engine engine(replies);
+            auto args = plannerArgs(d, engine, static_cast<int>(replies.size()));
+            args.insert(args.end(), {"--slots", "4", "--min-speedup", bar});
+            CHECK_EQ(runLlmPlanner(args), 0);
+            CHECK_EQ(engine.requestCount(), replies.size());
+            const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+            CHECK(plan.has_value());
+            return std::tuple{slurp(d / "planner.json"), plan ? *plan : Plan{}, engine.requests()};
+        };
+        {   // the run's own bar: the first plan is the plan, and the record says why the bar was not applied
+            const auto [record, plan, rq] = replay("planner-e1-small", {{first}}, "2.0");
+            CHECK_EQ(plan.items.size(), static_cast<std::size_t>(4));
+            CHECK(record.find("\"barMet\":false") != std::string::npos && record.find("\"barWaived\":\"serial because the work is small") != std::string::npos);
+        }
+        // The later turns need a refusal to repair: a bar the two deliverables could reach without the page's dependency (1.5x).
+        {   // turn 2: FILE blocks after EDIT blocks
+            const auto [record, plan, rq] = replay("planner-e1-files", {{first}, {e1("turn-2.txt")}}, "1.5");
+            CHECK_EQ(plan.items.size(), static_cast<std::size_t>(10));
+            CHECK(record.find("\"kinds\":[\"plan\",\"edit\"]") != std::string::npos && record.find("edits were not applied") == std::string::npos);
+            if (rq.size() == 2)   // the repair message shows one reply with an edit and a new file side by side
+                CHECK(rq[1].last().find("=== END EDIT ===\n\n=== FILE: src/labels.hpp ===") != std::string::npos);
+        }
+        {   // turn 3: the chatter NAMES the FILE form in a sentence, which opened a block that swallowed the reply
+            const auto [record, plan, rq] = replay("planner-e1-prose", {{first}, {e1("turn-3.txt")}}, "1.5");
+            CHECK_EQ(plan.items.size(), static_cast<std::size_t>(10));
+            CHECK(record.find("edits were not applied") == std::string::npos);
+        }
+        {   // turn 4: each new file text wrapped in an EDIT as a FILE block of the same path, over the whole file. The reply is read, so what comes back is a
+            // finding about the edited plan (the page it wrote loads a module it does not depend on), and the run's next reply ends the plan.
+            const auto [record, plan, rq] = replay("planner-e1-wrapped", {{first}, {e1("turn-4.txt")}, {e1("turn-5.txt")}}, "1.5");
+            CHECK(record.find("edits were not applied") == std::string::npos);
+            CHECK_EQ(plan.items.size(), static_cast<std::size_t>(10));
+            if (rq.size() == 3) {
+                CHECK(rq[2].last().find("does not depend on item 'dev-arith'") != std::string::npos);
+                CHECK(rq[2].last().find("edits were not applied") == std::string::npos);
+            }
+        }
+        {   // the other side: the accepted ten-item plan with its four modules chained one after another, which only its own dependencies make serial
+            std::string rest;
+            const auto files = extractFileBlocks(e1("turn-5.txt"), rest);
+            auto chained = Plan::fromJson(extractJsonObject(rest));
+            CHECK(chained.has_value());
+            if (chained) {
+                chained->scaffold = files;
+                const char* before = "";
+                for (auto& item : chained->items)
+                    for (const char* dev : {"dev-add", "dev-sub", "dev-mul", "dev-div"})
+                        if (item.id == dev) { if (*before) item.deps.push_back(before); before = dev; }
+                const std::string serial = chained->toJson();
+                const auto [record, plan, rq] = replay("planner-e1-chained", {{serial}, {serial}}, "2.0");
+                CHECK(record.find("\"barWaived\":\"\"") != std::string::npos && record.find("too serial") != std::string::npos);
+                CHECK(rq.size() == 2 && rq[1].last().find("too serial") != std::string::npos);
+            }
+        }
     }
     {   // An engine that does not say how many slots it has (any server but llama-server: no /slots) keeps the number configured, not 1; and the bar is never
         // one those slots cannot reach (a run was held to 2.00x on "1 slot" and spent every planning turn).

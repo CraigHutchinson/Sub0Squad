@@ -3,6 +3,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/event_channel.hpp"
 #include "sub0squad/item_checks.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_store.hpp"
@@ -695,6 +696,9 @@ int runCliAgent(const std::vector<std::string>& args)
     task.timeoutSec = timeoutSec;
 
     const WorkerOutcome outcome = backend->run(task);
+    // What the provider said it used: the daemon's ledger reads these, as it does a completion job's (none said: the record stays at 0).
+    if (outcome.usage.promptTokens) events::metric("tokens.in", static_cast<double>(*outcome.usage.promptTokens));
+    if (outcome.usage.completionTokens) events::metric("tokens.out", static_cast<double>(*outcome.usage.completionTokens));
     (void)sub0platform::writeFile(fs::path{artifacts} / "outcome.json", outcome.toJson() + "\n");
 
     if (!attemptDir.empty()) {

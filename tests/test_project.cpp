@@ -2,6 +2,8 @@
 // retried, escalated to the stub frontier tier, integrated, and accounted in the ledger. Real compiler runs decide every outcome.
 #include <fstream>
 #include "e2e.hpp"
+#include "fake_engine.hpp"
+#include "sub0platform/file.hpp"
 #include "sub0squad/loop_process.hpp"
 
 using namespace e2e;
@@ -126,6 +128,39 @@ int main(int, char** argv)
         CHECK(compact.find(wf) != std::string::npos && compact.find("--detail") != std::string::npos);
         CHECK(std::count(compact.begin(), compact.end(), '\n') <= 6);
         CHECK(detailed.find("--detail for the items") == std::string::npos);
+    }
+
+    {   // Element E1's ledger: a hosted engine's planner job was recorded as a local stand-in that cost nothing. The engine's profile decides, not the job's tier.
+        const std::string plan = slurp(std::filesystem::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "plans" / "planner-wordcount.json");
+        CHECK(!plan.empty());
+        for (const bool hosted : {true, false}) {
+            Squad sq(exe, hosted ? "projhosted" : "projlocal");
+            fake::Engine engine({{plan}});
+            // A hosted engine runs only in the owner's approved mode, for the named workflow, engine and data class.
+            sq.startDaemon(2, hosted ? std::vector<std::string>{"--frontier", "owner_approved_run", "--approve-workflow", "w-000001", "--approve-engine",
+                                                                "fake=http://127.0.0.1:" + std::to_string(engine.port()) + "/v1", "--approve-data", "public", "--approve-calls", "4"}
+                                     : std::vector<std::string>{});
+            std::vector<std::string> args{"do", "write a word counting library in C++", "--agent", "llm", "--process", "planned", "--engine",
+                                          engine.profile(65536) + (hosted ? ",offmachine=1" : "")};
+            if (hosted) args.insert(args.end(), {"--allow-off-machine", "--data-class", "public"});
+            const Result started = sq.cli(args, true);
+            CHECK_EQ(started.exitCode, 0);
+            if (started.exitCode != 0) std::fprintf(stderr, "%s\n", started.out.c_str());
+            std::string ledger;
+            for (int i = 0; i < 600 && ledger.find("\"role\":\"planner\"") == std::string::npos; ++i) {
+                sleepMs(50);
+                std::error_code ec;
+                for (std::filesystem::recursive_directory_iterator it(sq.home() / "state", ec), end; !ec && it != end; it.increment(ec))
+                    if (it->is_regular_file(ec) && it->path().string().find("ledger") != std::string::npos) ledger += slurp(it->path());
+            }
+            const std::string status = wfStatus(sq, "w-000001");
+            (void)sq.cli({"project", "cancel", "w-000001"});   // the workers have nothing to answer with; only the planner's record is under test
+            CHECK(ledger.find("\"role\":\"planner\"") != std::string::npos);
+            CHECK(ledger.find(hosted ? "\"tier\":\"hosted\"" : "\"tier\":\"local\"") != std::string::npos);
+            CHECK(ledger.find(hosted ? "\"stub\":false" : "\"stub\":true") != std::string::npos);
+            CHECK(ledger.find(hosted ? "\"offMachine\":true" : "\"offMachine\":false") != std::string::npos);
+            CHECK((status.find("\"hosted\":{") != std::string::npos) == hosted);
+        }
     }
 
     { // Cancel mid-flight: every job is cancelled, the workflow is cancelled, nothing is left running.

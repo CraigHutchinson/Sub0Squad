@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """test_element_run: the element-run harness (scripts/element_run.py) proved without a model.
 
-Every run here is a dry run on the mock engine, or a refusal before anything starts. SUB0SQUAD_EXE names the program under test (ctest sets it).
+Every run here is a dry run on the mock engine, a run against a fake engine of its own on loopback, or a refusal before anything starts. SUB0SQUAD_EXE names the program under test (ctest sets it).
 """
 import csv
+import http.server
 import json
 import os
 import stat
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -17,6 +19,7 @@ import element_run as er  # noqa: E402
 
 EXE = Path(os.environ.get("SUB0SQUAD_EXE", er.REPO / "out" / "build" / "dev" / "sub0squad"))
 DOC = er.REPO / "docs" / "proving" / "qwen-element-tests.md"
+PLAN_REPLY = er.REPO / "tests" / "data" / "plans" / "planner-wordcount.json"
 
 
 def run(*argv):
@@ -73,6 +76,18 @@ class Pure(unittest.TestCase):
         self.assertTrue(er.not_comparable_reasons(whole, {}, dict(binary, matches_commit=False), False))
         self.assertTrue(er.not_comparable_reasons(whole, {}, binary, True))   # a dry run never compares
 
+    def test_an_element_that_measures_the_planner_has_nothing_after_the_plan(self):
+        planned = json.loads(er.PLANNED_FILE.read_text())
+        alone = json.loads(er.plan_only_process(er.PLANNED_FILE.read_text()))
+        self.assertEqual(alone["root"], [planned["root"][0]])   # the plan stage is the planned process's own, unchanged
+        self.assertNotIn("delegate", alone)
+        self.assertEqual(er.ELEMENTS["E1"]["process"], alone["name"])
+
+    def test_the_approved_calls_are_the_bridges_unless_asked(self):
+        for element in er.ELEMENTS.values():
+            self.assertEqual(er.approved_calls(None, element), element["bridge"]["calls"])
+        self.assertEqual(er.approved_calls(3, er.ELEMENTS["E1"]), 3)
+
     def test_a_hosted_launch_is_armed_for_one_workflow_and_each_engine_once(self):
         args = type("A", (), dict(dry_run=False, bridge_port=8095, authorised_by="owner", session_id="s1"))()
         hosted = er.engines_for(args)
@@ -128,6 +143,30 @@ class Watching(unittest.TestCase):
         self.assertEqual(reason, "completed: shown: plan_present")
 
 
+class PlanEngine(http.server.BaseHTTPRequestHandler):
+    """A loopback engine that answers every chat request with one recorded plan, as a stream."""
+
+    def do_GET(self):
+        self.send_error(404)
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if not self.path.endswith("/chat/completions"):
+            self.send_error(404)
+            return
+        events = [dict(choices=[dict(delta=dict(content=PLAN_REPLY.read_text()), finish_reason=None)]),
+                  dict(choices=[dict(delta={}, finish_reason="stop")], usage=dict(prompt_tokens=10, completion_tokens=10))]
+        body = ("".join(f"data: {json.dumps(event)}\n\n" for event in events) + "data: [DONE]\n\n").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
 @unittest.skipUnless(EXE.is_file(), "no program to test: set SUB0SQUAD_EXE")
 class Against(unittest.TestCase):
     def setUp(self):
@@ -135,6 +174,23 @@ class Against(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.out = Path(self.tmp.name) / "runs"
         self.csv = Path(self.tmp.name) / "results.csv"
+
+    def test_the_plan_only_run_ends_with_its_plan_and_starts_no_worker(self):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), PlanEngine)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        squad = er.Squad(EXE, Path(self.tmp.name) / "plan-only")
+        er.install_process(squad.home, er.PLAN_ONLY)
+        er.start_daemon(squad, dict(engines=[], approve=[]), 0)
+        self.addCleanup(squad.run, "down", timeout=60)
+        engine = f"plan=http://127.0.0.1:{server.server_port}/v1,model=m,ctx=65536"
+        done = squad.run("do", "write a word counting library in C++", "--agent", "llm", "--engine", engine, "--process", er.PLAN_ONLY, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        reason, status = er.watch(squad, er.ELEMENTS["E1"], dict(tokens=0, cost=0, wall=60, stall=40), 0.2)
+        self.assertEqual(status["state"], "succeeded", reason)
+        self.assertEqual(status["jobs"], 1, reason)          # the planner alone
+        self.assertTrue((er.workflow_dir(squad.home) / "plan.json").is_file())
 
     def go(self, element, *extra):
         return run(element, "--exe", EXE, "--out", self.out, "--results", self.csv, "--poll", "0.3", *extra)

@@ -227,6 +227,15 @@ int runLlmDesigner(const std::vector<std::string>& args)
     std::vector<std::string> deficiencies;
     std::set<std::string> known{root.id};
     int calls = 0;
+    struct Spent   // said once on every way out: the daemon's ledger reads these when the job ends
+    {
+        long in = 0, out = 0;
+        ~Spent()
+        {
+            events::metric("tokens.in", static_cast<double>(in));
+            events::metric("tokens.out", static_cast<double>(out));
+        }
+    } spent;
     while (!toDivide.empty()) {
         const Section parent = std::move(toDivide.front());
         toDivide.pop_front();
@@ -250,6 +259,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             const auto reply = chatCompleteMessages(*engine, msgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
             if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
             if (!reply) { std::fprintf(stderr, "llm-designer: %s: %s\n", parent.id.c_str(), reply.error().c_str()); return 2; }
+            spent.in += reply->promptTokens; spent.out += reply->completionTokens;
             agent::recordTurnInStore(runStore.get(), storeDir,
                                      {docName, "designer", parent.id, "", "designer", 1, calls, *engine, engine->seed,
                                       agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});

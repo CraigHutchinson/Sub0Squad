@@ -16,7 +16,8 @@ namespace sub0squad {
 
 /// `llm-planner --workflow-dir DIR --engine PROFILE --request TEXT [--max-turns N] [--timeout SEC] [--max-tokens N] [--wall SEC] [--slots N] [--prose] [--min-speedup X]
 /// [--stance baseline|specialist] [--kit-discovery]` (slots default to the engine profile's): exit 0 plan written (with `--min-speedup`, the plan that reaches that expected speedup on the
-/// slots, else the best valid one, said so in `planner.json` as `barMet`), 1 no valid plan within the turns, 2 the engine failed, 64 usage.
+/// slots, else the best valid one, said so in `planner.json` as `barMet`; a plan that is serial only because the work is small is taken at once, with the reason in
+/// `barWaived`: `serialByNature`, plan_lint.hpp), 1 no valid plan within the turns, 2 the engine failed, 64 usage.
 [[nodiscard]] int runLlmPlanner(const std::vector<std::string>& args);
 
 /// The system prompt: the planner's role, the plan form and its rules, and what each kit is and does. Exposed so a test can read it.

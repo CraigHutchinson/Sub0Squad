@@ -39,4 +39,10 @@ struct PlanLint
 /// `slots` > 0 also computes the slot-fill scalars; `sigma` is the spread (log-normal) of the unknown item sizes, 0.6 meaning a typical factor of about 1.8 either way.
 [[nodiscard]] PlanLint lintPlan(const Plan& plan, double tokensPerSecond = 5.0, int slots = 0, double sigma = 0.6);
 
+/// Why `plan`, whose expected speedup on `slots` is under `bar`, is serial by the work's own nature, or "" when a better schedule is there to ask for.
+/// It is serial by nature when both hold: no item is large enough to divide (every complexity is under 3), and the same items with only their test-first
+/// dependencies (a dependency on any other item dropped, which no reordering can beat) still fall short of the bar. Refusing such a plan could only be
+/// answered with invented work, which the planner is told never to add.
+[[nodiscard]] std::string serialByNature(const Plan& plan, int slots, double bar);
+
 }  // namespace sub0squad

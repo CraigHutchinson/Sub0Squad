@@ -1,8 +1,8 @@
 #pragma once
 /// @file ledger.hpp
 /// `ledger-1`: an append-only record of every resource use a workflow job made (who, what, tier, tokens, notional cost), so local
-/// versus frontier share is measurable and accountable (DESIGN.md sections 15 (archived: docs/archive.md), 16). Costs are NOTIONAL for the stub tiers;
-/// nothing is ever sent anywhere.
+/// versus frontier share is measurable and accountable (DESIGN.md sections 15 (archived: docs/archive.md), 16). Costs are NOTIONAL units, never money. A job
+/// whose engine profile says its prompts leave this machine is recorded with tier `hosted`, `offMachine` and not `stub`, whatever tier it was scheduled on.
 
 #include <filesystem>
 #include <map>
@@ -16,10 +16,10 @@ struct LedgerRecord
     double ts = 0;
     std::string workflow, item, role, job, tier, outcome;
     int attempt = 0, run = 1;
-    bool stub = false;       ///< true for every tier in this build: no live provider exists
+    bool stub = false;       ///< false only for a `hosted` record: every other tier is a local or stand-in one
     double durationSec = 0;
     double tokensIn = 0, tokensOut = 0;
-    double costUnits = 0;    ///< notional
+    double costUnits = 0;    ///< notional (`notionalCost`): not a provider's price
     std::string engine;      ///< engine profile name for llm attempts, empty otherwise
     double tokensSystem = 0, tokensCard = 0, tokensFeedback = 0;  ///< where the prompt tokens went (SQUAD_UX_AND_HARNESS.md section 5 (archived: docs/archive.md))
     double tokensWork = 0;   ///< completion tokens that were deliverable file content
@@ -28,8 +28,8 @@ struct LedgerRecord
     bool offMachine = false;   ///< the attempt's engine sent its prompts off this machine (GW8)
 };
 
-/// Notional price: local tiers cost nothing in units (their cost is time, recorded separately); frontier-stub tokens are priced
-/// like a hosted model so the share cap and budgets can be exercised.
+/// Notional price: local tiers cost nothing in units (their cost is time, recorded separately); `hosted` and frontier-stub tokens are priced
+/// at one notional rate so the share and budgets can be exercised.
 [[nodiscard]] double notionalCost(const std::string& tier, double tokensIn, double tokensOut);
 
 [[nodiscard]] std::string toJson(const LedgerRecord& r);
@@ -45,7 +45,7 @@ struct LedgerSummary
 {
     std::map<std::string, TierTotals> byTier;
     std::map<std::string, EngineTotals> byEngine;
-    double frontierTokenShare = 0;  ///< frontier-stub tokens over all tokens, 0 when nothing was recorded
+    double frontierTokenShare = 0;  ///< `hosted` and frontier-stub tokens over all tokens, 0 when nothing was recorded
     // Work versus harness and overhead, over agent attempts (an attempt counts as accepted when its gate passed).
     double totalTokens = 0;         ///< prompt and completion tokens of every agent attempt
     double acceptedWorkTokens = 0;  ///< deliverable tokens of accepted attempts
