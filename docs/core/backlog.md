@@ -18,7 +18,21 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
    - **Context vs. visibility trade-off (`isolated` flip-side):** `isolated: true` + `returnFold: false` achieves single-file/multi-file token parity, but hiding sibling blocks, shared imports/types/constants, invariants, callers, or concurrent sibling edits can blind workers in coupled modules. Follow up with configurable visibility modes (`isolated` / `signatures` / `deps` / `neighbors` / `full`), pinned file-level imports/shared declarations, or sibling-change/drift notices, and evaluate both sides on `S3`/`S4` ([../sessions/canvas-multi-action-and-dogfood.md](../sessions/canvas-multi-action-and-dogfood.md)).
 
 - **Prompt composer (design only, awaiting the owner's go-ahead):** fitting prompts to a context window, [prompt-composer.md](../architecture/prompt-composer.md). Build nothing until the owner agrees.
-- **Prompt experiment: the plan-3 `minTests` disagreement.** The planner, architect decompose and triage prompts carry three copies of the plan-4 schema that say `minTests` 5, 3 and 6. Merging them changes bytes, so it is a paired prompt experiment ([experiments.md](../proving/experiments.md)), not part of the move.
+- **Prompt review follow-ups (2026-12-16).** Every prompt and kit text was reviewed and fixed before the Qwen smoke tests ([prompt-review.md](../proving/prompt-review.md)).
+  The baseline before that change is the git commit `c0d0f4f`: a smoke run compares prompts before and after with `sub0squad prompts show` at both commits or
+  `git diff c0d0f4f -- registry/prompts registry/kits tests/data/prompts/census`. Still open:
+  - **Prose still in code** (`tests/data/prompts/p1-allowlist.txt`), not reworded in the review because none of it is cheap and safe to move: the turn closers,
+    nudges and verdict texts of `canvas_agent`, `llm_agent` and `fork`; the architect's user turns (`cardText`, the rearchitect and answer asks); the designer's
+    sort and core clauses; `scopeSyntax` in `review.cpp`, whose `(what this statement asks ...)` placeholders are parentheticals a model may copy; the decider
+    briefing and `findingsGuidance`; daemon guidance and the overseer texts; the kit frames (`describeKit`, `kitPlanningDetail`); the wizard and the CLI worker
+    prompt; and the plan-check sentences (`plan_checks.cpp` still gives "2 + 3 * 4 = 14" as its example of a worked example).
+  - **The planner never writes the plan-level `acceptance` and `constraints`**, so a reviewer's `R1` trace has no source in a planned run: decide whether root
+    clauses come from the planner (a field in the shared plan form) or from the clarify brief.
+  - **`completeDivision` adds a tester with `minTests` 4 and no worked examples**, which `checkPlan` would refuse (at most `max(3, examples)`); the decompose
+    prompt now asks for examples, the harness's completion does not.
+  - **`ownScaffoldBrief` is used by no built-in kit** since the C++ and Python briefs became one text each; retire the field with the next kit format, or keep
+    it for user kits on the owner's word.
+  - **"item" in the planner, architect and triage texts** follows the plan field `items`; rename to "node" with plan-5 (C3).
 
 **Queue after step 9, in order (owner, 2026-12-15):**
 1. **Opus review of the concept model** below, with `discipline` as the settled name for the domain way of authoring or reviewing a node type (the review
@@ -58,10 +72,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 hello-cpp, os-mini-web and the rest) are early pre-planning work: they bake a fixed plan, stub names and wording into the registry, and they do not apply
 to normal project runs. Rethink them for the loop core and the concept model: what a fixture is for (a proving scenario with an oracle, not a project
 template), where it lives (a proving area, not the kit's registry path), how its plan is made (written as plan-5 with node types, or produced by the
-planner and only checked), and which ones still earn their place. First fix, before the Qwen smoke tests: `cpp/app@1` and `py/app@1` briefs name calculator
-files the kits do not ship (`include/calc/calc.hpp`, `calc::evaluate`, `calc/engine.py`), so any other C++ or Python project is told they exist; the
-briefs describe only what the kit ships, the calculator specifics move to the fixtures' own briefs, the kit description baselines move by that wording
-only, and a test refuses a kit brief that names a file the kit does not ship.
+planner and only checked), and which ones still earn their place. The calculator stubs are now described by the default fixtures' own `brief.md`, not by the kit briefs ([prompt review](../proving/prompt-review.md)).
 
 **Final task, after the work above (owner, 2026-12-15): a consistency and structure pass over the docs.** One Opus review, then a Sonnet agent
 applies it, with the full tier green after:
@@ -107,9 +118,6 @@ planner discovery. The 3D work starts with an editable mesh, runtime export and 
 [Kit discovery and visual specialisations](../architecture/kit-discovery.md) and [3D modelling kits and interchange](../architecture/3d-modelling-kits.md).
 
 **In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.
-
-**Calculator text in two kit briefs:** `cpp/app` and `py/app` briefs still describe the calculator stubs, which a plan with no scaffold
-of its own receives from the default fixture; move that text to the fixture so the briefs are generic.
 
 **Bug (2026-12-14, run 8):** with hosted command-line workers, every `llm-architect` job failed at once ("only http:// URLs are supported"), so division and re-architecture never ran; the architect needs the planner's completion profile.
 

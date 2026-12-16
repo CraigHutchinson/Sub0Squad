@@ -106,7 +106,10 @@ The criteria applied to every text:
 |---|---|
 | Every file path a kit text names (brief, facts, plan, own-scaffold, discovery) is shipped by the kit's `files/`, is a placeholder, or is declared in the test as written by the plan; a fixture brief's paths are in the fixture's stubs or the kit's files. | `test_kit` |
 | Every helper API a kit or fixture brief names (`CHECK_NEAR`, `app::run`, `run(`, `openPage`, `page.isBlank`, `createDom`, `lintKit`, ...) is defined in the kit's helper files (or the fixture's stubs). | `test_kit` |
-| Each kit text stays within a token budget (bytes / 4), chosen from the sizes after this review plus a margin. | `test_kit` |
+| Each kit text stays within a token budget (bytes / 4), chosen from the sizes after this review plus a margin: description 80, brief 800, facts 450, plan 200, discovery 160, all of a kit's texts together 1500; a fixture brief 120. | `test_kit` |
+| A worker is told of a default fixture's stubs exactly when it is given them (`workerBrief`: a plan with no scaffold of its own). | `test_kit` |
+| The planner's worked example is a plan `checkPlan` accepts with nothing to mend; the planner and triage forms show `"minTests":3` and no other value, and no `"blocking":true`. | `test_planner` |
+| A reply made of the reviewer prompt's own example lines, and the plain accept with no finding, are accepted by the parser at once. | `test_reviewer` |
 | No kit text names a fixture's domain (`calc`). | `test_kit` |
 | A wording lint over every embedded prompt and kit text: no retired term (`persona`, `process-1`, `share-70`, `testerRule`, `card-override`, `attempt`), no machine path, no e-mail address or repository URL, no fixture domain in a prompt. Private repository names stay the pre-push guard's job: a public test cannot list them. | `test_prompts` |
 
@@ -125,6 +128,9 @@ The criteria applied to every text:
   architect user turns, the designer's sort and core clauses, `scopeSyntax` in `review.cpp` (its placeholders are parenthetical), the
   decider briefing, daemon guidance, the kit frames and the plan-check sentences (one still gives "2 + 3 * 4 = 14" as its example). Moving or
   rewording them is not cheap and safe in this pass: each is recorded in the [backlog](../core/backlog.md).
+- **Tests changed with the texts:** the pins that named the retired `ownScaffoldBrief` of `cpp/app@1` now check `workerBrief` and the one brief
+  (`test_planner`, `test_kit`); the small canvas windows of `test_canvas_agent` gained the room the longer no-scaffold brief takes (`kBriefRoom`,
+  160 tokens), as they did before for the push-back text; the triage heading `## plan-4 syntax` that `test_project` pins was kept.
 - **Found, not fixed** (recorded in the backlog): the planner never writes the plan-level `acceptance` and `constraints`, so a reviewer's
   `R1` trace has no source in a planned run; `completeDivision` gives a tester it adds `minTests` 4 with no worked examples, which
   `checkPlan` would refuse; `ownScaffoldBrief` is now used by no built-in kit.
