@@ -209,6 +209,16 @@ int main()
         CHECK(Plan::fromJson(frag.toJson()).has_value());
         CHECK(completeDivision(frag, *base.find("engine")).empty());                  // nothing left to add
     }
+    { // An architect's card asked for a default import of a module that exports by name; seven passes followed the card. The exports are read from the code.
+        const ModuleExports named = exportsOfModule("// export default nothing\nexport function createController(f) {}\nconst a = 1, b = 2;\nexport { a, b as c };\n");
+        CHECK(!named.isDefault && named.named == (std::set<std::string>{"a", "c", "createController"}));
+        const ModuleMap built = {{"src/controller.js", named}, {"src/evaluator.js", exportsOfModule("export default function evaluate() {}\n")}};
+        CHECK_EQ(importLines(built), std::string{"import { a, c, createController } from './controller.js';\nimport evaluator from './evaluator.js';\n"});
+        CHECK(wrongImports("imports evaluate from './evaluator.js' and createController from './controller.js'", built).contains("createController from './controller.js"));
+        CHECK(!wrongImports("import x from './controller.js'", built).empty());
+        CHECK(!wrongImports("import { nope } from './controller.js';", built).empty());
+        CHECK(wrongImports("import { createController as make } from './controller.js'; imports evaluate from './evaluator.js'; reads entries from controller.js", built).empty());
+    }
     { // The 'ui-js' division of the first real 9B run: a developer part graded by tests/ui-dom.test.mjs, which no item writes. It gets a tester.
         Plan base; base.task = "x"; base.kit = "web/app@1";
         auto gate = [](const char* t) { GateSpec g; g.tests = {t}; g.minTests = 3; return g; };

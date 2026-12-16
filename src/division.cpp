@@ -1,6 +1,8 @@
 #include "sub0squad/division.hpp"
 #include "sub0squad/node.hpp"
 
+#include <regex>
+#include <sstream>
 #include <algorithm>
 #include <set>
 
@@ -75,6 +77,66 @@ std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent
         }
     }
     return added;
+}
+
+ModuleExports exportsOfModule(std::string_view source)
+{
+    std::string code;
+    std::istringstream lines{std::string{source}};
+    for (std::string line; std::getline(lines, line);)
+        if (const auto at = line.find_first_not_of(" \t"); at != std::string::npos && line.compare(at, 2, "//") != 0) code += line + "\n";
+
+    ModuleExports found;
+    static const std::regex byDefault{R"(\bexport\s+default\b)"};
+    static const std::regex declared{R"(\bexport\s+(?:async\s+)?(?:function\s*\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*))"};
+    static const std::regex listed{R"(\bexport\s*\{([^}]*)\})"};
+    static const std::regex entry{R"(([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?)"};
+    found.isDefault = std::regex_search(code, byDefault);
+    for (std::sregex_iterator it{code.begin(), code.end(), declared}, end; it != end; ++it) found.named.insert((*it)[1]);
+    for (std::sregex_iterator it{code.begin(), code.end(), listed}, end; it != end; ++it) {
+        const std::string list = (*it)[1];
+        for (std::sregex_iterator e{list.begin(), list.end(), entry}; e != end; ++e) {
+            const std::string name = (*e)[2].matched ? (*e)[2].str() : (*e)[1].str();
+            if (name == "default") found.isDefault = true;
+            else found.named.insert(name);
+        }
+    }
+    return found;
+}
+
+std::string importLines(const ModuleMap& modules)
+{
+    std::string out;
+    for (const auto& [path, exports] : modules) {
+        const std::string from = " from './" + path.substr(path.rfind('/') + 1) + "';\n";
+        if (exports.isDefault) out += "import " + path.substr(path.rfind('/') + 1, path.rfind('.') - path.rfind('/') - 1) + from;
+        if (exports.named.empty()) continue;
+        std::string names;
+        for (const auto& name : exports.named) names += (names.empty() ? "" : ", ") + name;
+        out += "import { " + names + " }" + from;
+    }
+    return out;
+}
+
+std::string wrongImports(std::string_view text, const ModuleMap& modules)
+{
+    static const std::regex statement{R"((import\s+)?(\{[^}]*\}|[A-Za-z_$][\w$]*)\s+from\s+['"]?([\w./-]+\.m?js))"};
+    static const std::regex name{R"(([A-Za-z_$][\w$]*)(?:\s+as\s+[A-Za-z_$][\w$]*)?)"};
+    const std::string all{text};
+    std::string out;
+    for (std::sregex_iterator it{all.begin(), all.end(), statement}, end; it != end; ++it) {
+        const std::string what = (*it)[2], target = (*it)[3], file = target.substr(target.rfind('/') + 1);
+        for (const auto& [path, exports] : modules) {
+            if (path.substr(path.rfind('/') + 1) != file) continue;
+            bool wrong = false;
+            if (what.starts_with("{")) {
+                const std::string list = what.substr(1, what.size() - 2);
+                for (std::sregex_iterator e{list.begin(), list.end(), name}; e != end; ++e) wrong = wrong || !exports.named.contains((*e)[1]);
+            } else wrong = !exports.isDefault && ((*it)[1].matched || exports.named.contains(what));
+            if (wrong) out += "`" + it->str() + "'` => " + importLines(ModuleMap{{path, exports}});
+        }
+    }
+    return out;
 }
 
 }  // namespace sub0squad

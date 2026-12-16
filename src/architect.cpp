@@ -276,16 +276,32 @@ int runLlmArchitect(const std::vector<std::string>& args)
     if (!ofRoot) kit = kitOfItem(dir, *plan, itemId);   // from the workflow's snapshot
     if (!ofRoot && !kit) { std::fprintf(stderr, "llm-architect: %s\n", kit.error().c_str()); return 1; }
     const std::string tsuffix = ofRoot ? std::string{} : kit->testSuffix;
+    // The accepted modules this item builds on, as they are on disk: the architect sees only cards, and a card's guess at an import is what the worker writes.
+    ModuleMap built;
+    if (!ofRoot)
+        for (const auto& dep : plan->dependencyClosure(itemId)) {
+            const fs::path from = WorkflowLayout{dir}.acceptedDir(dep);
+            std::error_code ec;
+            for (fs::recursive_directory_iterator f{from / "src", ec}, end; !ec && f != end; f.increment(ec))
+                if (const auto ext = f->path().extension(); f->is_regular_file() && (ext == ".js" || ext == ".mjs"))
+                    built[fs::relative(f->path(), from).generic_string()] = exportsOfModule(slurp(f->path()));
+        }
+    const std::string builtText = built.empty() ? std::string{} : "\n" + renderPrompt("architect/accepted-modules", {{"imports", importLines(built)}});
+    const auto wrongIn = [&](const WorkCard& card) {
+        std::string text = card.context + "\n" + card.contract;
+        for (const auto& note : card.notes) text += "\n" + note;
+        return wrongImports(text, built);
+    };
     std::string system, user;
     if (mode == "decompose") {
         system = renderPrompt("architect/decompose-system", {{"kit", plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
-        user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + "\nDivide this item.";
+        user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText + "\nDivide this item.";
     } else if (mode == "rearchitect") {
         system = renderPrompt("architect/rearchitect-system");
         const std::string history = failureHistory(dir, itemId, attempt);
         user = cardText(it) + examplesText(it.card) + (it.card.examples.empty() ? "" : "(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)\n") +
                (history.empty() ? "" : "\nWhy each attempt failed:\n" + history) + (failure.empty() ? "" : "\nThe latest failed check:\n" + failure + "\n") +
-               "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
+               builtText + "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
     } else if (mode == "answer") {
         system = renderPrompt("architect/answer-system");
         const WorkItem& shown = it;   // an earlier answer already revised the contract: the plan holds it
@@ -356,6 +372,8 @@ int runLlmArchitect(const std::vector<std::string>& args)
             // A plan with stubs of its own is held to them after a division too: a new module without one is a file its tests can never load.
             else if (const std::string bad = plan->scaffold.empty() ? std::string{} : checkPlanScaffold(*kit, *merged); !bad.empty())
                 error = renderPrompt("architect/division-no-stub", {{"problems", bad}});
+            else if (const std::string wrong = [&] { std::string all; for (const auto& part : fragment->items) all += wrongIn(part.card); return all; }(); !wrong.empty())
+                error = renderPrompt("architect/wrong-import", {{"problems", wrong}});
             else {
                 agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
                 if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;
@@ -422,6 +440,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
             WorkCard card;
             if (!parseCard(json, card)) error = "the rewritten card is not valid";
             else if (card.estimatedTokens() > 1500) error = "the rewritten card is over the token budget";
+            else if (const std::string wrong = wrongIn(card); !wrong.empty()) error = renderPrompt("architect/wrong-import", {{"problems", wrong}});
             else {
                 // What the new card drops is said, not silently lost: the revision replaces the acceptance lines.
                 std::string dropped;
