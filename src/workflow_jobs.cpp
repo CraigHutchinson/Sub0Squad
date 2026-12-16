@@ -1,3 +1,4 @@
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/workflow_jobs.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -826,7 +827,21 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
     const NodeRules& rules = nc.rules;
     const Plan& plan = *wf.plan;
     const auto& views = nc.views;
-        if (v.maxAttempt == 0) { out.push_back(start(agentJob(wf, st, *v.item, 1, "local", rules.author, rules.wall))); return; }
+        if (v.maxAttempt == 0) {
+            // Its tests are accepted by now: what they import and another item writes is waited for before the first attempt.
+            std::vector<std::string> sources;
+            if (writesCode(workOf(*v.item)))
+                for (const auto& dep : v.item->deps) {
+                    const WorkItem* tests = plan.find(dep);
+                    if (!tests || workOf(*tests) != Work::tests) continue;
+                    for (const auto& file : tests->files)
+                        sources.push_back(sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.acceptedDir(dep) / file));
+                }
+            std::string waits;
+            for (const auto& dep : testImportWaits(plan, v.item->id, sources)) waits += (waits.empty() ? "" : ",") + dep;
+            if (!waits.empty()) { WorkflowAction a; a.kind = WorkflowAction::Kind::addWaits; a.item = v.item->id; a.note = waits; out.push_back(std::move(a)); return; }
+            out.push_back(start(agentJob(wf, st, *v.item, 1, "local", rules.author, rules.wall))); return;
+        }
         const int n = v.maxAttempt;
         const JobRecord* latest = v.latest;
         const DecisionRecord* d = decisionFor(wf, v.item->id, n);

@@ -108,6 +108,18 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), reason.c_str());
             break;
         }
+        case WorkflowAction::Kind::addWaits: {
+            const WorkflowRecord* wf = wfStore.find(wfId);
+            if (!wf || !wf->plan) break;
+            Plan next = *wf->plan;
+            std::istringstream ids{a.note};
+            for (std::string dep; std::getline(ids, dep, ',');)
+                for (auto& item : next.items) if (item.id == a.item) item.deps.push_back(dep);
+            (void)sub0platform::writeFile(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", next.toJson());
+            record("workflowPlanWaits", wfbody::planAmended(wfId, a.item, next));
+            logf("workflow %s: '%s' now waits for %s, which its tests import", wfId.c_str(), a.item.c_str(), a.note.c_str());
+            break;
+        }
         case WorkflowAction::Kind::writeDispute: {
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf) break;

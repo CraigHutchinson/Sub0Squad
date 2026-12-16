@@ -220,6 +220,15 @@ int main()
         CHECK(!wrongImports("import { nope } from './controller.js';", built).empty());
         CHECK(wrongImports("import { createController as make } from './controller.js'; imports evaluate from './evaluator.js'; reads entries from controller.js", built).empty());
     }
+    { // Tests are written after the plan: the parser's imported the tokenizer, which its item did not wait for, so every pass ran against the stub.
+        Plan plan;
+        const auto item = [](const char* id, const char* file, std::vector<std::string> deps = {}) { WorkItem i; i.id = id; i.files = {file}; i.deps = std::move(deps); return i; };
+        plan.items = {item("dev-tokenizer", "src/tokenizer.js"), item("dev-parser", "src/parser.js"), item("dev-view", "src/view.js", {"dev-parser"})};
+        const std::vector<std::string> tests = {"import { parse } from '../src/parser.js';\nimport { tokenize } from \"../src/tokenizer.js\";\nimport x from './helpers/x.mjs';\n",
+                                                "const v = await import('../src/view.js');"};
+        CHECK(testImportWaits(plan, "dev-parser", tests) == std::vector<std::string>{"dev-tokenizer"});   // not itself, and not the view, which waits for it
+        CHECK(testImportWaits(plan, "dev-view", tests) == std::vector<std::string>{"dev-tokenizer"});
+    }
     { // A card that says "using the evaluator" without a dependency on it: every pass ran against the evaluator's stub. The wait is added, never a cycle.
         Plan plan;
         const auto item = [](const char* id, const char* file, const char* contract, std::vector<std::string> deps = {}) {

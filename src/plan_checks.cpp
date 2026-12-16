@@ -92,6 +92,21 @@ std::vector<std::string> waitForNamedModules(Plan& plan)
     return added;
 }
 
+std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id, const std::vector<std::string>& testSources)
+{
+    static const std::regex imported{R"((?:\bfrom\s+|\bimport\s*\(\s*)['"](?:\.{1,2}/)+([\w./-]+\.m?js)['"])"};
+    std::set<std::string> targets, waits;
+    for (const auto& source : testSources)
+        for (std::sregex_iterator it{source.begin(), source.end(), imported}, end; it != end; ++it) targets.insert((*it)[1]);
+    const auto closure = plan.dependencyClosure(id);
+    for (const auto& other : plan.items) {
+        if (other.id == id || !writesCode(workOf(other)) || closure.contains(other.id) || plan.dependencyClosure(other.id).contains(id)) continue;
+        if (std::ranges::any_of(other.files, [&](const std::string& f) { return std::ranges::any_of(targets, [&](const std::string& t) { return f == t || f.ends_with("/" + t); }); }))
+            waits.insert(other.id);
+    }
+    return {waits.begin(), waits.end()};
+}
+
 std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
 {
     std::vector<std::string> mends;

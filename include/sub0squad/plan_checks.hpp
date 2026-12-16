@@ -28,6 +28,10 @@ inline constexpr int kMinWorkedExamples = 3;
 /// its gate runs against the stub and fails whatever the worker writes. Adds the dependency where it makes no cycle, and describes each one added.
 [[nodiscard]] std::vector<std::string> waitForNamedModules(Plan& plan);
 
+/// The items `id` has yet to wait for because its accepted tests import what they write (`from '../src/tokenizer.js'` in `testSources`): a plan is made before
+/// its tests, so only the tests can say. Without the wait they load that item's stub and fail whatever the worker writes. Never one that would make a cycle.
+[[nodiscard]] std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id, const std::vector<std::string>& testSources);
+
 /// Problems with `plan`, empty when it passes. Pure: no files, no engine. `kit` as for mendPlan.
 [[nodiscard]] std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit = nullptr);
 

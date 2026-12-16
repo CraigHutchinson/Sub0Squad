@@ -57,6 +57,11 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
   against the stub (`empty token array`). The wait must also be added from what an accepted test file imports, when it is accepted. (2) The evaluator passed 33
   of 34: the tester expected `(1 + (2 * (3 + 4)))` to be 17, the code gave 15, which is right. One dispute did not remove it. A test that alone blocks a near
   pass needs an independent second derivation of its expected value.
+- **Proposed (owner, 2026-12-16): consult the planner as a triage step when a node keeps failing.** The harness can only mend what it reads mechanically (an import
+  with no wait); every ladder rung sees the failing node alone. Give the planner the graph: each module's state and waits, what it imports and exports, and the
+  failing node's gate output across its passes. It answers with one typed action (add a wait, revise a contract, dispute a named test value after deriving it
+  itself, divide, or leave the worker to repair its code), which the harness validates before applying. Runs 2 to 5 of the hosted calculator each had a fault
+  visible at that level and not from the failing node.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.

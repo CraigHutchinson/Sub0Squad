@@ -132,6 +132,14 @@ struct Sim
                 case WorkflowAction::Kind::raiseRequest: { RequestRecord r = a.request; r.id = "r-" + std::to_string(wfs.find("w-000001")->requests.size() + 1); feed("workflowRequestRaised", wfbody::requestRaised("w-000001", r)); break; }
                 case WorkflowAction::Kind::answerRequest: feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", a.request.id, a.request.answer, "", "planner")); break;
                 case WorkflowAction::Kind::sendDown: feed("workflowDecision", wfbody::decision("w-000001", "d2", 1, "disputed", "local", "{}")); break;  // the daemon picks the part; here always d2
+                case WorkflowAction::Kind::addWaits: {   // as the daemon does
+                    Plan next = *wfs.find("w-000001")->plan;
+                    std::istringstream ids{a.note};
+                    for (std::string dep; std::getline(ids, dep, ',');)
+                        for (auto& item : next.items) if (item.id == a.item) item.deps.push_back(dep);
+                    feed("workflowPlanWaits", wfbody::planAmended("w-000001", a.item, next));
+                    break;
+                }
                 case WorkflowAction::Kind::amendPlan: {
                     auto merged = Plan::amended(*wfs.find("w-000001")->plan, a.item, fragment);
                     if (merged) feed("workflowPlanAmended", wfbody::planAmended("w-000001", a.item, *merged));

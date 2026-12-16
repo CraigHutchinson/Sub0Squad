@@ -347,6 +347,7 @@ void WorkflowStore::apply(const JournalRecord& rec)
     if (rec.type == "workflowPlanned") { if (auto p = Plan::fromJson(planJson)) { w->plan = std::move(*p); if (w->state == WorkflowState::awaitingPlan) w->state = WorkflowState::running; } }
     else if (rec.type == "workflowBriefed") { w->brief = briefJson; if (!task.empty()) w->spec.task = task; w->spec.executor = executor; }
     else if (rec.type == "workflowPlanAmended") { if (auto p = Plan::fromJson(planJson)) { w->plan = std::move(*p); w->amendedItems.push_back(item); } }
+    else if (rec.type == "workflowPlanWaits") { if (auto p = Plan::fromJson(planJson)) w->plan = std::move(*p); }
     else if (rec.type == "workflowContractRevised") {
         if (auto p = Plan::fromJson(planJson)) { w->plan = std::move(*p); w->revisions.push_back({node, static_cast<int>(rev), reason, by, rec.seq}); }
     }
@@ -382,6 +383,7 @@ const char* kindName(WorkflowAction::Kind k)
         case WorkflowAction::Kind::setStrategy: return "setStrategy";
         case WorkflowAction::Kind::settleBrief: return "settleBrief";
         case WorkflowAction::Kind::reviseContract: return "reviseContract";
+        case WorkflowAction::Kind::addWaits: return "addWaits";
     }
     return "?";
 }
@@ -404,6 +406,7 @@ std::string WorkflowAction::toJson() const
         case Kind::writeDispute: w.kv("item", item).kv("from", fromItem).kv("attempt", attempt); break;
         case Kind::sendDown: w.kv("item", item).kv("attempt", attempt); break;
         case Kind::reviseContract: w.kv("item", item).kv("attempt", attempt); break;
+        case Kind::addWaits: w.kv("item", item).kv("waits", note); break;
         case Kind::raiseRequest:
             w.kv("requestKind", request.kind).kv("from", request.from).kv("title", request.title).kv("detail", request.detail).kv("attempt", request.attempt).kvBool("blocking", request.blocking).key("scope").beginArray();
             for (const auto& s : request.scope) w.str(s);
