@@ -12,7 +12,6 @@
   "deliverableStyle": "C++20, standard library only, no warnings",
   "brief": "@file:brief.md",
   "facts": "@file:facts.md",
-  "ownScaffoldBrief": "@file:own-scaffold.md",
   "divideBySections": true,
   "planRules": "cpp-interface",
   "planBrief": "@file:plan.md",

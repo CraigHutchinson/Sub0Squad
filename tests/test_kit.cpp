@@ -5,9 +5,15 @@
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/kit_gate.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/triage.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <set>
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -134,7 +140,8 @@ void checkBuiltins()
     CHECK_EQ(library.instrumentPaths(), (std::vector<std::string>{"package.json", "tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}));
     CHECK_EQ(library.files.size(), std::size_t{3});
     for (const char* shared : {"tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}) CHECK(library.file(shared)->content == web.file(shared)->content);   // one instrument, two kits
-    CHECK(!builtinKit("cpp/app@1").ownScaffoldBrief.empty());
+    // One brief serves a plan with a scaffold and one without (the calculator fixture's own brief names its stubs): it names the kit's helpers.
+    CHECK(builtinKit("cpp/app@1").ownScaffoldBrief.empty() && builtinKit("cpp/app@1").brief.contains("helpers/app.hpp"));
     bool threw = false;
     try { (void)builtinKit("web/none@1"); } catch (const std::exception&) { threw = true; }
     CHECK(threw);
@@ -320,10 +327,204 @@ void checkRetiredPathGone()
     CHECK(files > 50);
 }
 
+/// Every word of `text` that names a file: it ends in a known extension. A leading "./" or "/" is dropped.
+std::vector<std::string> pathsIn(std::string_view text)
+{
+    static constexpr std::array<std::string_view, 11> kExtensions{".cpp", ".hpp", ".h", ".py", ".mjs", ".js", ".json", ".html", ".txt", ".md", ".css"};
+    const auto inPath = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || std::string_view{"/._-<>@*"}.contains(c); };
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < text.size();) {
+        if (!inPath(text[i])) { ++i; continue; }
+        std::size_t j = i;
+        while (j < text.size() && inPath(text[j])) ++j;
+        std::string word{text.substr(i, j - i)};
+        while (!word.empty() && (word.back() == '.' || word.back() == '-')) word.pop_back();
+        while (word.starts_with("./") || word.starts_with("/")) word.erase(0, word.starts_with("./") ? 2 : 1);
+        if (std::ranges::any_of(kExtensions, [&](std::string_view e) { return word.size() > e.size() && word.ends_with(e); })) out.push_back(word);
+        i = j;
+    }
+    return out;
+}
+
+/// `path` is one of `files` (whole, or the end of one after a '/': "helpers/check.hpp" is tests/helpers/check.hpp).
+bool namesOneOf(const std::string& path, const std::vector<std::pair<std::string, std::string>>& files)
+{
+    return std::ranges::any_of(files, [&](const auto& f) { return f.first == path || f.first.ends_with("/" + path); });
+}
+
+/// What a text calls, by kind: MACRO(, ns::name(, name( and page.member (the browser helper's page object).
+struct Calls
+{
+    std::set<std::string> macros, qualified, functions, pageMembers;
+};
+
+Calls callsIn(std::string_view text)
+{
+    static const std::set<std::string, std::less<>> kNotHelpers{"test", "before", "after", "describe", "it", "import", "require"};   // node:test and the language
+    const auto ident = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    Calls c;
+    for (std::size_t p = text.find('('); p != std::string_view::npos; p = text.find('(', p + 1)) {
+        std::size_t b = p;
+        while (b > 0 && ident(text[b - 1])) --b;
+        const std::string name{text.substr(b, p - b)};
+        if (name.empty() || std::isdigit(static_cast<unsigned char>(name[0]))) continue;
+        if (b >= 2 && text.substr(b - 2, 2) == "::") {
+            std::size_t n = b - 2;
+            while (n > 0 && ident(text[n - 1])) --n;
+            if (const std::string ns{text.substr(n, b - 2 - n)}; ns != "std") c.qualified.insert(ns + "::" + name);
+        } else if (b >= 1 && text[b - 1] == '.') {
+            continue;   // a method: page's are taken below, the rest (assert.equal, unittest.main) are the language's
+        } else if (name.size() > 1 && std::ranges::all_of(name, [](char x) { return std::isupper(static_cast<unsigned char>(x)) || x == '_'; })) {
+            c.macros.insert(name);
+        } else if (!kNotHelpers.contains(name)) {
+            c.functions.insert(name);
+        }
+    }
+    for (std::size_t p = text.find("page."); p != std::string_view::npos; p = text.find("page.", p + 1)) {
+        if (p > 0 && ident(text[p - 1])) continue;
+        std::size_t e = p + 5;
+        while (e < text.size() && ident(text[e])) ++e;
+        if (e > p + 5) c.pageMembers.insert(std::string{text.substr(p + 5, e - p - 5)});
+    }
+    return c;
+}
+
+/// Each call of `text` is defined by one of `files` (the kit's helpers, and a fixture's stubs for its brief); names what is not.
+std::vector<std::string> undefinedCalls(std::string_view text, const std::vector<std::pair<std::string, std::string>>& files)
+{
+    const auto anyFile = [&](auto&& pred) { return std::ranges::any_of(files, [&](const auto& f) { return pred(f.first, f.second); }); };
+    const auto native = [](const std::string& path) { return path.ends_with(".hpp") || path.ends_with(".h") || path.ends_with(".cpp"); };
+    std::vector<std::string> missing;
+    const Calls c = callsIn(text);
+    for (const auto& m : c.macros)
+        if (!anyFile([&](const std::string&, const std::string& s) { return s.contains("#define " + m + "("); })) missing.push_back(m);
+    for (const auto& q : c.qualified) {
+        const std::string ns = q.substr(0, q.find("::")), name = q.substr(q.find("::") + 2);
+        if (!anyFile([&](const std::string& p, const std::string& s) { return native(p) && s.contains("namespace " + ns) && s.contains(" " + name + "("); })) missing.push_back(q);
+    }
+    for (const auto& f : c.functions)
+        if (!anyFile([&](const std::string& p, const std::string& s) {
+                return s.contains("function " + f + "(") || s.contains("def " + f + "(") || (native(p) && s.contains(" " + f + "("));
+            }))
+            missing.push_back(f);
+    for (const auto& m : c.pageMembers)
+        if (!anyFile([&](const std::string&, const std::string& s) {
+                const auto at = s.find("const page = {");
+                return s.contains("page." + m + " =") || (at != std::string::npos && s.substr(at, s.find('\n', at) - at).contains(" " + m + ","));
+            }))
+            missing.push_back("page." + m);
+    return missing;
+}
+
+/// The texts of a kit that a model reads, by field, and the most tokens (bytes / 4) each may take: the sizes after the prompt review
+/// (docs/proving/prompt-review.md) plus a margin. A text that outgrows its budget is a reason to divide it, not to raise the number.
+struct KitText
+{
+    const char* field;
+    std::string text;
+    std::size_t budget;
+};
+
+std::vector<KitText> kitTexts(const KitManifest& kit)
+{
+    return {{"description", kit.description, 80}, {"brief", kit.brief, 800}, {"facts", kit.facts, 450}, {"ownScaffoldBrief", kit.ownScaffoldBrief, 800},
+            {"planBrief", kit.planBrief, 200}, {"discoveryBrief", kit.discoveryBrief, 160}};
+}
+
+/// What every built-in kit tells a model is true of the kit (docs/proving/prompt-review.md section 3): every file a text names is shipped by the kit, is
+/// a placeholder, or is declared here as written by the plan or the harness; every helper a text calls is defined by the kit's files; each text keeps to
+/// its token budget; and no text names a fixture's domain. A fixture's brief names only its stubs and the kit's files, and calls only what they define.
+void checkKitTexts()
+{
+    // Files a kit text may name that the kit does not ship: the plan writes them (its program's stub, a Python package's modules, a candidate kit's
+    // files) or the harness does (the integrator's captured screen).
+    const std::map<std::string, std::set<std::string>, std::less<>> writtenByPlanOrHarness{
+        {"cpp/app@1", {"src/main.cpp", "capture.txt"}},
+        {"py/app@1", {"__init__.py", "__main__.py", "capture.txt"}},
+        {"kit/designer@1", {"kit.json", "tool-notes.md", "runner-request.md", "expect.json"}},
+    };
+    const auto placeholder = [](const std::string& p) { return p.contains('<') || p.contains('*') || p.contains("NAME") || p.contains("PACKAGE"); };
+    std::size_t kitsSeen = 0, pathsSeen = 0, callsSeen = 0;
+    for (const KitManifest& kit : builtinKits().all()) {
+        ++kitsSeen;
+        std::vector<std::pair<std::string, std::string>> shipped;
+        for (const KitFile& f : kit.files) shipped.emplace_back(f.path, f.content);
+        const auto declared = writtenByPlanOrHarness.find(kit.id.str());
+        std::size_t total = 0;
+        for (const KitText& t : kitTexts(kit)) {
+            const std::size_t tokens = (t.text.size() + 3) / 4;
+            total += tokens;
+            if (tokens > t.budget) std::fprintf(stderr, "kit %s: %s is %zu tokens, over its budget of %zu\n", kit.id.str().c_str(), t.field, tokens, t.budget);
+            CHECK(tokens <= t.budget);
+            std::string lower = t.text;
+            std::ranges::transform(lower, lower.begin(), [](unsigned char x) { return static_cast<char>(std::tolower(x)); });
+            if (lower.contains("calc")) std::fprintf(stderr, "kit %s: %s names the calculator fixture\n", kit.id.str().c_str(), t.field);
+            CHECK(!lower.contains("calc"));
+            for (const std::string& path : pathsIn(t.text)) {
+                ++pathsSeen;
+                const bool known = placeholder(path) || namesOneOf(path, shipped) || (declared != writtenByPlanOrHarness.end() && declared->second.contains(path));
+                if (!known) std::fprintf(stderr, "kit %s: %s names '%s', which the kit does not ship\n", kit.id.str().c_str(), t.field, path.c_str());
+                CHECK(known);
+            }
+            const Calls calls = callsIn(t.text);
+            callsSeen += calls.macros.size() + calls.qualified.size() + calls.functions.size() + calls.pageMembers.size();
+            for (const std::string& name : undefinedCalls(t.text, shipped)) {
+                std::fprintf(stderr, "kit %s: %s calls '%s', which no helper of the kit defines\n", kit.id.str().c_str(), t.field, name.c_str());
+                CHECK(false);
+            }
+        }
+        if (total > 1500) std::fprintf(stderr, "kit %s: its texts are %zu tokens together, over 1500\n", kit.id.str().c_str(), total);
+        CHECK(total <= 1500);
+    }
+    CHECK(kitsSeen >= 5 && pathsSeen > 20 && callsSeen > 30);   // the scans found what they look for
+
+    std::size_t briefs = 0;
+    for (const KitFixture& fixture : builtinFixtures()) {
+        if (fixture.brief.empty()) continue;
+        ++briefs;
+        CHECK(fixture.isDefault && !fixture.stubs.empty());   // a brief describes the stubs a plan with no scaffold is given
+        const KitManifest* kit = builtinKits().find(fixture.kit);
+        CHECK(kit != nullptr);
+        if (!kit) continue;
+        std::vector<std::pair<std::string, std::string>> there;
+        for (const KitFile& f : kit->files) there.emplace_back(f.path, f.content);
+        for (const auto& [path, content] : fixture.stubs) there.emplace_back(path, content);
+        CHECK((fixture.brief.size() + 3) / 4 <= 120);
+        for (const std::string& path : pathsIn(fixture.brief)) {
+            if (!namesOneOf(path, there)) std::fprintf(stderr, "fixture %s: its brief names '%s', which is not in its stubs or its kit\n", fixture.name.c_str(), path.c_str());
+            CHECK(namesOneOf(path, there));
+        }
+        for (const std::string& name : undefinedCalls(fixture.brief, there)) {
+            std::fprintf(stderr, "fixture %s: its brief calls '%s', which its stubs do not define\n", fixture.name.c_str(), name.c_str());
+            CHECK(false);
+        }
+        // A worker is told of the stubs exactly when it is given them: a plan with no scaffold of its own; a plan with one is told only the kit's brief.
+        Plan bare, own;
+        bare.kit = own.kit = kit->id.str();
+        own.scaffold.push_back({"src/x.cpp", "int x;\n"});
+        CHECK(workerBrief(*kit, bare).contains(fixture.brief) && workerBrief(*kit, bare).starts_with(kit->brief));
+        CHECK(workerBrief(*kit, own) == (kit->ownScaffoldBrief.empty() ? kit->brief : kit->ownScaffoldBrief));
+    }
+    CHECK(briefs >= 2);   // the C++ and Python calculators
+
+    // The checks refuse what they are for: the brief the C++ kit had before the review, and a helper that does not exist.
+    std::vector<std::pair<std::string, std::string>> cppFiles;
+    for (const KitFile& f : builtinKits().find("cpp/app@1")->files) cppFiles.emplace_back(f.path, f.content);
+    const std::string old = "Already in the workspace: CMakeLists.txt, include/calc/calc.hpp (declares double calc::evaluate(const std::string& expr)), "
+                            "tests/helpers/check.hpp (TEST(name){...}, CHECK_NEAR(a,b,tol), CHECK_ALMOST(a,b)).";
+    std::vector<std::string> unknownPaths;
+    for (const std::string& p : pathsIn(old)) if (!namesOneOf(p, cppFiles)) unknownPaths.push_back(p);
+    CHECK(unknownPaths == std::vector<std::string>{"include/calc/calc.hpp"});
+    CHECK((undefinedCalls(old, cppFiles) == std::vector<std::string>{"CHECK_ALMOST", "calc::evaluate"}));
+    CHECK((undefinedCalls("const page = await openPage(); page.isBlank('c'); page.flyAway(); createDom();", {{"b.mjs", "export async function openPage() {\n  const page = { errors, send, on };\n  page.isBlank = 1;\n}\n"}}) ==
+           std::vector<std::string>{"createDom", "page.flyAway"}));
+}
+
 int main()
 {
     registerBuiltinRunners();
     checkRetiredPathGone();
+    checkKitTexts();
     checkEmbedded();
     checkBuiltins();
     checkKitDirs();

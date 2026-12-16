@@ -9,12 +9,12 @@ design-only document: [prompt-composer.md](prompt-composer.md).
 Every word a model reads is authored in C++ string literals spread over about twenty units: `agent_card`, `stance`, `llm_agent`,
 `canvas_agent`, `fork`, `planner`, `architect`, `reviewer`, `review`, `designer`, `triage`, `briefing`, `overseer`, `daemon_governance`,
 `daemon_workflow`, `kit`, `wizard`, `workflow_jobs`, `cli_backend`. The only text read from files today is the kit side files
-(`registry/kits/*/*/{brief,facts,own-scaffold,plan}.md`, `@file:` in `kit.json`).
+(`registry/kits/*/*/{brief,facts,plan,discovery}.md`, `@file:` in `kit.json`).
 
 Consequences, each seen in the index of section 7:
 
 - A prompt change is a C++ diff: reviewers read escaped, concatenated literals, and `git log` on a prompt does not exist.
-- Nineteen fragments are repeated across units (section 7.2). Three copies of the plan-3 schema already disagree (`minTests` 5, 3 and 6).
+- Nineteen fragments are repeated across units (section 7.2). Three copies of the plan-3 schema already disagree (`minTests` 5, 3 and 6; one partial pair since the [prompt review](../proving/prompt-review.md)).
 - `canvas_agent` rewrites its own system prompt per turn with `find`/`replace` on exact substrings of `kCanvasSyntax`
   (`useVisibleRangePrompt`, the `kFoldDescription` and `kReadInstruction` swaps). A wording change makes `find` return `npos`.
 - `registry/mends.json` and `registry/diagnostics.json` are copied byte for byte into `src/mends.cpp` (`kBuiltin`, `kBuiltinDiagnostics`).
@@ -160,7 +160,7 @@ Each builder keeps its signature; its body becomes value gathering plus one `ren
 
 | # | Fragment | Copies | This increment |
 |---|---|---|---|
-| 1 | plan-3 JSON schema | planner, architect decompose, triage (`minTests` 5 / 3 / 6) | three files; merge is an experiment, and the `minTests` disagreement is logged to the backlog |
+| 1 | plan-3 JSON schema | planner, architect decompose, triage (`minTests` 5 / 3 / 6) | three files; merged since into `common/plan-item-form` and `common/plan-item-rules` by the [prompt review](../proving/prompt-review.md) |
 | 2 | testers under `tests/`, id prefixes, card budget sentence | planner, architect, triage | partial where identical |
 | 3 | "Reply with ONE JSON object and nothing else" | architect x4, planner x2 | `common/reply-json-only` |
 | 4 | "You are the <role> of/on a small software squad" | planner, architect x4, reviewer, stance | partial per exact form |
@@ -193,7 +193,7 @@ Byte-exact: `test_planner` goldens (`tests/data/planner/golden/*`, regenerated o
 engines of `test_agent`, `test_canvas_agent`, `test_fork`, `test_planner` and `test_reviewer` received (`prompts_census_*`, `requests--<test>.txt`, scratch paths
 replaced by `<scratch>`, numbered source views by `<view>`; for `test_fork` the system messages only, because its user turns depend on thread timing). The files were recorded from the code of `main` before any prompt moved; the architect, designer and correction-turn prompts, which no fake
 engine reaches, were recorded from the text those builders held in code. A difference is a defect in the change, never a file to regenerate, unless the wording
-changed on purpose (a prompt experiment, [experiments.md](../proving/experiments.md); a rewrite such as loop core step 9).
+changed on purpose (a prompt experiment, [experiments.md](../proving/experiments.md); a rewrite such as loop core step 9 or the [prompt review](../proving/prompt-review.md)).
 A stream guard is asked after every event of the engine's stream, not after every read of the client (`streamChat`): how many events one read holds depends on the host's
 timing, and a loop's count in a re-prompt ("11 times") and the partial reply kept in the history would move with it (the hosted Clang job saw this on 2026-12-15).
 

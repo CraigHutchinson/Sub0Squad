@@ -135,8 +135,8 @@ int main()
             bool sawLong = false;
             for (const auto& s : checkPlan(real)) sawLong = sawLong || s.find("longer than 30 lines") != std::string::npos;
             CHECK(sawLong);
-            // The kit's account of a plan's own scaffold names no project's files (the calculator's brief does).
-            CHECK(builtinKit("cpp/app@1").ownScaffoldBrief.find("calc") == std::string::npos && builtinKit("cpp/app@1").ownScaffoldBrief.find("helpers/app.hpp") != std::string::npos);
+            // The kit's account of a plan's own scaffold names no project's files (the calculator's fixture brief does, test_kit).
+            CHECK(workerBrief(builtinKit("cpp/app@1"), *plan).find("calc") == std::string::npos && workerBrief(builtinKit("cpp/app@1"), *plan).find("helpers/app.hpp") != std::string::npos);
             // A plan may not supply the kit's instruments or a tester's files.
             Plan hijack = *plan;
             hijack.scaffold.push_back({"CMakeLists.txt", "x"});

@@ -48,9 +48,7 @@ std::map<std::string, std::string> ItemChecks::startingFiles() const
 
 std::string ItemChecks::brief() const
 {
-    if (!kit_) return {};
-    // A plan that carries its own interface is told what the platform provides without any project's files named.
-    return !plan_.scaffold.empty() && !kit_->ownScaffoldBrief.empty() ? kit_->ownScaffoldBrief : kit_->brief;
+    return kit_ ? workerBrief(*kit_, plan_) : std::string{};
 }
 
 std::size_t ItemChecks::scaffoldBytes() const { return kit_ ? bytesOf(sub0squad::startingFiles(*kit_, Plan{})) : 0; }

@@ -31,9 +31,12 @@ static std::vector<std::string> canvasArgsCtx(const fs::path& d, const fake::Eng
     for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--engine") a[i + 1] = e.profile(ctx);
     return a;
 }
+// The room the kit and fixture briefs of a plan with no scaffold take beyond their size before the prompt review (docs/proving/prompt-review.md): the py/app
+// brief now states the test-intent rule and the calculator's stubs come from the fixture's own brief. It comes out of the view, character for character.
+static constexpr int kBriefRoom = 160;
 // A window sized so that a test's point is about what is shown and what is folded: 8,192 tokens, and the room the system block's push-back text takes
 // (it comes out of the view, character for character).
-static constexpr int kSmallWindow = 8192 + 300;
+static constexpr int kSmallWindow = 8192 + 300 + kBriefRoom;
 static std::string between(const std::string& s, const std::string& from, const std::string& to)
 {
     const auto a = s.find(from);
@@ -364,7 +367,7 @@ int main()
         const std::string readTerm = std::string{"=== READ: "} + kFile + " SYMBOL term ===\n";
         const auto firstLine = lines(bad)[0];
         fake::Engine engine({{readTerm}, {std::string{"=== EDIT: "} + kFile + " LINES 1 ===\n# a note\n" + firstLine + "\n=== END EDIT ===\n"}, {fixBySymbol}});
-        CHECK_EQ(runLlmAgent(canvasArgsCtx(d, engine, 2, 2, 7168)), 0);
+        CHECK_EQ(runLlmAgent(canvasArgsCtx(d, engine, 2, 2, 7168 + kBriefRoom)), 0);
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), "# a note\n" + ref);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(3));

@@ -614,6 +614,14 @@ std::map<std::string, std::string> startingFiles(const KitManifest& kit, const P
     return files;
 }
 
+std::string workerBrief(const KitManifest& kit, const Plan& plan)
+{
+    if (!plan.scaffold.empty()) return kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief;
+    for (const KitFixture& fixture : builtinFixtures())
+        if (fixture.isDefault && fixture.kit == kit.id && !fixture.brief.empty()) return kit.brief + "\n" + fixture.brief;
+    return kit.brief;
+}
+
 std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
                                                 const Workspace& ws)
 {

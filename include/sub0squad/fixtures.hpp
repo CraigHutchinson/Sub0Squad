@@ -8,6 +8,7 @@
 ///   `plan.json`      the plan of the task `<name>`
 ///   `files/<path>`   the reference deliverables
 ///   `stubs/<path>`   stubs the old harness path lays over its kit's files (the default fixture only)
+///   `brief.md`       what a worker is told of those stubs (the default fixture only; kit briefs name no fixture's files)
 
 #include "sub0squad/kit.hpp"
 #include "sub0squad/registry_files.hpp"
@@ -32,6 +33,7 @@ struct KitFixture
     KitId kit;              ///< the kit its plan is built with
     bool isDefault = false; ///< this kit's mock project: its files are the mock worker's, its stubs the old path's
     std::string plan;       ///< `plan.json`
+    std::string brief;      ///< `brief.md`: the stubs as a worker is told of them, after the kit's brief; empty when there is none
     FileTree files, stubs;
     std::vector<FixtureBug> bugs;
     std::vector<AcceptanceRun> acceptance;   ///< what the integrated project must do when the plan took this fixture's stubs

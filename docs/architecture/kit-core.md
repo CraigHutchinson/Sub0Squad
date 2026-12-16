@@ -433,7 +433,7 @@ byte for byte (step 2), then changed only as sections 9 and 10 say. `brief.md` a
   "testSuffix": ".test.cpp",
   "sourceGlob": "{src,include}/**.{cpp,hpp,h}",
   "deliverableStyle": "C++20, standard library only, no warnings",
-  "brief": "@file:brief.md", "facts": "@file:facts.md", "ownScaffoldBrief": "@file:own-scaffold.md",
+  "brief": "@file:brief.md", "facts": "@file:facts.md",
   "divideBySections": true,
   "planRules": "cpp-interface", "planBrief": "@file:plan.md",
   "requestWords": ["native", "c++", "cpp", "cmake", "command line", "command-line", "terminal"],
@@ -468,7 +468,8 @@ registry/fixtures/<name>/fixture.json    {"schema": "fixture-1", "kit": "<id>", 
                                          "acceptance": [{"args": [...], "contains": "...", "capture": true}]}
 registry/fixtures/<name>/plan.json       the plan
 registry/fixtures/<name>/files/<path>    reference deliverables
-registry/fixtures/<name>/stubs/<path>    laid over the kit's files by the OLD path only
+registry/fixtures/<name>/stubs/<path>    laid over the kit's files when a plan brings no scaffold (the default fixture only)
+registry/fixtures/<name>/brief.md        what a worker is told of those stubs, after the kit's brief (workerBrief)
 ```
 
 They are embedded with the kits and read by the L3 unit `fixtures` (`findFixture(name)`, `defaultFixture(kitId)`,
@@ -845,8 +846,8 @@ smoke`), and a commit. New behaviour is off until step 9. Before each step: no r
    - A verdict names a JavaScript failure by file and line, without the column the harness gate printed.
    - `gate_records` (L2) holds what the gates and agents both record (provenance, deliverables), moved out of `harness_common`.
    - A plan's kit is always checked against the workflow's snapshot, and a plan with no scaffold of its own starts from the default
-     fixture's `stubs/`. The `cpp/app` and `py/app` briefs therefore still describe the calculator stubs
-     ([backlog](../core/backlog.md)). `cpp/app` builds a program named `app`; `py/app` finds the package that has a `__main__.py`.
+     fixture's `stubs/`, and its workers are told of them by that fixture's `brief.md` after the kit's brief (`workerBrief`); the `cpp/app`
+     and `py/app` briefs describe only what the kits ship ([prompt review](../proving/prompt-review.md)). `cpp/app` builds a program named `app`; `py/app` finds the package that has a `__main__.py`.
    - `blueprint NAME` stays: it prints a fixture's plan. `kit list` and `kit show ID` are added.
    - The scripted end to end proof of `web/library@1` is the fixture `text-stats-web`, in `test_kit_cases`: a `web/app@1` root with
      a library node, one injected defect, one retry, delivery checked, no model calls.

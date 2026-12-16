@@ -1,6 +1,10 @@
 // The prompt renderer over a hand-made tree: every tag form, the whitespace rules and every refusal; then the embedded tree itself.
 #include "check.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/registry_files.hpp"
+
+#include <algorithm>
+#include <cctype>
 
 #include <string>
 #include <vector>
@@ -74,6 +78,35 @@ int main()
     }
     {   // the embedded tree: every prompt parses and lists its names
         for (const PromptInfo& info : listPrompts()) CHECK(!info.id.empty());
+    }
+    {   // The wording lint (docs/proving/prompt-review.md section 3) over every text a model reads from the registry: the prompts, and the kits' texts and
+        // manifests (not their helper code). No retired term of docs/architecture/concepts.md, no machine path, no e-mail address or repository URL, and
+        // no fixture's domain in a prompt. Private repository names are the pre-push guard's to find: a public test cannot list them.
+        const auto lower = [](std::string_view s) {
+            std::string out{s};
+            std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return out;
+        };
+        std::size_t texts = 0;
+        for (const EmbeddedFile& f : embeddedRegistryFiles()) {
+            const std::string path{f.path};
+            const bool prompt = path.starts_with("prompts/"), kitText = path.starts_with("kits/") && !path.contains("/files/");
+            if (!prompt && !kitText) continue;
+            ++texts;
+            const std::string text = lower(f.content);
+            std::vector<std::string> found;
+            for (const char* retired : {"persona", "process-1", "share-70", "testerrule", "card-override", "attempt"})
+                if (text.contains(retired)) found.push_back(retired);
+            for (const char* machine : {"/home/", "/mnt/", "/users/", "/tmp/", "c:\\", "github.com", "http://", "https://"})
+                if (text.contains(machine)) found.push_back(machine);
+            for (std::size_t at = text.find('@'); at != std::string::npos; at = text.find('@', at + 1))   // name@host.tld; a kit id's @1 is not one
+                if (at > 0 && std::isalnum(static_cast<unsigned char>(text[at - 1])) && text.find('.', at) < text.find_first_of(" \n\t\"'`)", at) && !std::isdigit(static_cast<unsigned char>(text[at + 1])))
+                    found.push_back("an e-mail address");
+            if (prompt && text.contains("calc")) found.push_back("calc");
+            for (const auto& what : found) std::fprintf(stderr, "registry/%s says '%s'\n", path.c_str(), what.c_str());
+            CHECK(found.empty());
+        }
+        CHECK(texts > 30);
     }
     return finish();
 }

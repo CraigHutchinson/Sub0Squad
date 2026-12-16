@@ -86,7 +86,8 @@ std::expected<KitFixture, std::string> parseFixture(std::string_view name, const
         else if (path.starts_with(kStubsDir)) fixture.stubs.emplace(path.substr(kStubsDir.size()), content);
         else if (path == "plan.json") fixture.plan = content;
         else if (path == "fixture.json") manifest = &content;
-        else return refuse(std::format("'{}' is neither under files/ or stubs/ nor plan.json or fixture.json", path));
+        else if (path == "brief.md") fixture.brief = content.ends_with('\n') ? content.substr(0, content.size() - 1) : content;
+        else return refuse(std::format("'{}' is neither under files/ or stubs/ nor plan.json, fixture.json or brief.md", path));
     }
     if (manifest == nullptr || fixture.plan.empty()) return refuse("there is no fixture.json or no plan.json");
     std::string schema, kit;

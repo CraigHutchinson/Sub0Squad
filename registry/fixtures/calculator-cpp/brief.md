@@ -1,0 +1,1 @@
+The workspace also holds the calculator's scaffold: include/calc/calc.hpp declares double calc::evaluate(const std::string& expr, bool degrees = false), which throws std::runtime_error on any invalid input, and src/calc.cpp and src/main.cpp start as stubs. A test of the engine includes "calc/calc.hpp".

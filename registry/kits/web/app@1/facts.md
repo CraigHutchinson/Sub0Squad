@@ -1,7 +1,7 @@
 - Kit `web/app@1`: plain ES modules, no build step, tests run with `node --test` (node:test and node:assert/strict). Every web capability is available and testable: tests drive a real headless Chrome (CSS layout, 2D, WebGL2, WebGPU, animation and frame rate, Web Audio, storage, pointer and keyboard, screenshots and pixels). Only the internet and third-party libraries are absent.
 - The scaffold every item's workspace starts from: package.json, serve.mjs (a static server), tests/helpers/browser.mjs (the real browser), tests/helpers/dom-stub.mjs (a fast fake DOM for pure logic), a stub index.html, and the plan's own scaffold: a do-nothing stub of every .js module a developer writes, exporting every name the tests import.
-- A workspace holds the scaffold, then the accepted outputs of every dependency, then the attempt's own files.
+- A workspace holds the scaffold, then the accepted outputs of every dependency, then the pass's own files.
 - A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected, and a missing or empty file fails the gate.
 - The integrator runs every test over the merged project, serves it, and fetches what index.html and its modules load; a missing file or a leftover stub fails.
-- Before the first attempt an item with tests is sized (about 350 tokens + 30 per test) and divided when over the budget, which follows the engine's idle slots; a divided parent stays as a coordinator that runs its own tests over its parts and sends a failure down to the part it points at.
-- Each attempt may repair its own output for a couple of turns using the gate's failure excerpt before it is judged.
+- Before its first pass an item with tests is sized (about 350 tokens + 30 per test) and divided when over the budget, which follows the engine's idle slots; a divided parent stays as a coordinator that runs its own tests over its parts and sends a failure down to the part it points at.
+- Each pass may repair its own output for a couple of turns using the gate's failure excerpt before it is judged.

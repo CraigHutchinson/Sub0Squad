@@ -1,0 +1,1 @@
+The workspace also holds the calculator's scaffold: the package calc/ with calc/__init__.py, calc/__main__.py and calc/engine.py, a stub of evaluate(expr, degrees=False) that returns None and never raises. A test of the engine imports `from calc.engine import evaluate`.
