@@ -53,7 +53,7 @@ Field rules:
 - `wants`: name of a kit that provides the missing capability, or `""` if none.
 - Never declare a limitation for something the chosen kit already marks as available and testable.
 
-## Rules the daemon enforces
+## Rules the plan is held to
 
 {{> common/plan-item-rules}}
 - Ids are unique; dependencies exist and are acyclic; files are relative, with no `..`.
