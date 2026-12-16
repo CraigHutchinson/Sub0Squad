@@ -15,6 +15,7 @@
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/kit_process.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/qa.hpp"
 
 #include <algorithm>
@@ -398,6 +399,12 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         seen.precheck = std::move(missing);
         return done();
     }
+    if (seen.role == Role::tests)
+        for (const auto& file : seen.ownTests)
+            if (const std::string why = unpassablePageTest(l->plan, file, slurp(mine / file)); !why.empty()) {
+                seen.precheck = {finding(FailureClass::intentMismatch, why)};
+                return done();
+            }
     // The test-intent rule's baseline (loop-core.md 5.7): a node that wrote tests and code has its own tests run before its change as well. A tester's own run
     // against the stubs is its baseline; a node that wrote no test has none.
     std::vector<std::string> baselineTests;

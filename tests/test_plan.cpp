@@ -242,6 +242,16 @@ int main()
         CHECK_EQ(skipTest(source, "absent"), source);
         CHECK(setAsideIn(setAsideJson({{"tests/p.test.mjs", "n"}})) == (std::vector<std::pair<std::string, std::string>>{{"tests/p.test.mjs", "n"}}));
     }
+    { // A keyboard module's tests drove the page, which was written only after the module: no code of its could pass them.
+        Plan plan;
+        const auto item = [](const char* id, const char* file, std::vector<std::string> deps = {}) { WorkItem i; i.id = id; i.files = {file}; i.deps = std::move(deps); return i; };
+        plan.items = {item("test-keys", "tests/keys.test.mjs"), item("dev-keys", "src/keys.js", {"test-keys"}), item("dev-page", "index.html", {"dev-keys"})};
+        plan.items[1].gate.tests = {"tests/keys.test.mjs"};
+        CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "page = await openPage();").contains("dev-page"));
+        CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "page = await openPage({ html });").empty());
+        plan.items[2].deps.clear();   // the page does not wait for the module: the module can wait for it
+        CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "openPage()").empty());
+    }
     { // Tests are written after the plan: the parser's imported the tokenizer, which its item did not wait for, so every pass ran against the stub.
         Plan plan;
         const auto item = [](const char* id, const char* file, std::vector<std::string> deps = {}) { WorkItem i; i.id = id; i.files = {file}; i.deps = std::move(deps); return i; };

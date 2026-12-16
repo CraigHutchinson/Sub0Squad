@@ -654,7 +654,9 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
                 return v;
             }
 
-    if (!seen.precheck.empty()) refuseCompile(v, seen, seen.precheck, "does not compile");
+    if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::intentMismatch)   // refused before any run: tests that could not pass
+        refuse(v, FailureClass::intentMismatch, seen.precheck, "a test that cannot pass", seen.precheck.front().message + "\n", "change how that test loads the module.");
+    else if (!seen.precheck.empty()) refuseCompile(v, seen, seen.precheck, "does not compile");
     else if (seen.run) judgeRun(v, seen, rules);
     else return fault("the gate observed no test run");
 

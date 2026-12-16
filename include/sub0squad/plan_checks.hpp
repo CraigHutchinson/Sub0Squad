@@ -32,6 +32,10 @@ inline constexpr int kMinWorkedExamples = 3;
 /// its tests, so only the tests can say. Without the wait they load that item's stub and fail whatever the worker writes. Never one that would make a cycle.
 [[nodiscard]] std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id, const std::vector<std::string>& testSources);
 
+/// Why a tester's file can never pass: it opens the project's page (`openPage()`, no page of its own) to grade an item, and the page is written only after that
+/// item is done. "" when it can. Seen on a hosted run: a keyboard module's tests drove the placeholder page until its passes were spent.
+[[nodiscard]] std::string unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source);
+
 /// Problems with `plan`, empty when it passes. Pure: no files, no engine. `kit` as for mendPlan.
 [[nodiscard]] std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit = nullptr);
 

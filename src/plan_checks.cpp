@@ -92,6 +92,21 @@ std::vector<std::string> waitForNamedModules(Plan& plan)
     return added;
 }
 
+std::string unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source)
+{
+    static const std::regex opensThePage{R"(\bopenPage\s*\(\s*\))"};
+    if (!std::regex_search(source.begin(), source.end(), opensThePage)) return {};
+    for (const auto& dev : plan.items) {
+        if (!writesCode(workOf(dev)) || std::ranges::find(dev.gate.tests, testFile) == dev.gate.tests.end()) continue;
+        for (const auto& page : plan.items) {
+            if (page.id == dev.id || !std::ranges::any_of(page.files, [](const std::string& f) { return f.ends_with(".html"); }) || !plan.dependencyClosure(page.id).contains(dev.id)) continue;
+            return testFile + " opens the project's page (openPage()), which '" + page.id + "' writes only after '" + dev.id + "' is done: nothing '" + dev.id +
+                   "' writes can make it pass. Import the module into a page of the test's own (openPage({ html })) or test it with ./helpers/dom-stub.mjs.";
+        }
+    }
+    return {};
+}
+
 std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id, const std::vector<std::string>& testSources)
 {
     static const std::regex imported{R"((?:\bfrom\s+|\bimport\s*\(\s*)['"](?:\.{1,2}/)+([\w./-]+\.m?js)['"])"};
