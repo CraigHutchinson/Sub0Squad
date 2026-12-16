@@ -59,7 +59,8 @@ struct Mine
 /// A node as the jobs say it is. Nothing here is stored: it is derived on every pass.
 struct NodeView
 {
-    const JobRecord* referee = nullptr;   ///< the blind check of this item's disputed values, once asked
+    const JobRecord* referee = nullptr;   ///< the latest blind check of this item's disputed values
+    int referees = 0;
     const WorkItem* item = nullptr;
     std::vector<const JobRecord*> attempts, gates;  ///< attempt-like jobs (agent, decompose, rearchitect, answer) and gate jobs
     bool accepted = false, active = false;

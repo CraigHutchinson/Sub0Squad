@@ -42,6 +42,7 @@ struct DecisionContext
     /// A near pass whose files are byte for byte the previous attempt's (gate exit code 7): the repair changed nothing that stands, so one more plain repair
     /// would end the same way. The ladder goes to the `think` strategy FIRST, once (`thinkTried`), before `reviseTests` and `rearchitect`: tests of which
     /// nearly all pass are probably right, so they are the last thing to dispute.
+    bool mostlyPasses = false;     ///< the latest judged attempt fails at most 15 % of 10 tests or more, whatever its class: working code is repaired, not divided
     bool stuckNearPass = false, thinkTried = false;
     /// The attempt was a fork that left a section UNACCEPTED (gate exit code 8; catalogue row 75): that section is the first cause, and every error about
     /// unused code in the file is its consequence. The ladder retries (the fork resumes its canvas and writes only that section, with the hint of a known

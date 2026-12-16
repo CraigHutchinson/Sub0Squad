@@ -91,6 +91,21 @@ std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const st
     return settleable ? found : std::vector<DisputedValue>{};
 }
 
+bool mostlyPassing(std::string_view verdictJson)
+{
+    std::int64_t tests = 0, failed = 0;
+    try {
+        json::withObject(verdictJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view key = json::keyOf(f);
+                if (key == "tests") tests = f.value().get_int64().value();
+                else if (key == "failed") failed = f.value().get_int64().value();
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return false; }
+    return tests >= 10 && failed >= 1 && failed * 100 <= tests * 15;
+}
+
 std::string blindCase(std::string_view source, const DisputedValue& value)
 {
     const std::vector<std::string> lines = linesOf(source);

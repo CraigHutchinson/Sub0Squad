@@ -118,7 +118,7 @@ bool guardNearPassRetry(const DecisionContext& c, Decision& d)
 
 bool guardSections(const DecisionContext& c, Decision& d)
 {
-    if (!c.codeNode() || !c.divideBySections || c.sectionsTried) return false;
+    if (!c.codeNode() || !c.divideBySections || c.sectionsTried || c.mostlyPasses) return false;
     if (c.forked) {
         d.reasons.push_back("the failed attempt already ran as forked sections: the `sections` rung would repeat it, so it is skipped");
         return false;
@@ -128,7 +128,8 @@ bool guardSections(const DecisionContext& c, Decision& d)
 
 bool guardDivide(const DecisionContext& c, Decision& d)
 {
-    if (!(c.codeNode() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
+    // Parts cut from code that nearly works pass their own tests and do not fit back together.
+    if (!(c.codeNode() && !c.divideBySections && !c.decomposeTried && !c.mostlyPasses && c.splittable && c.depth < c.maxDepth)) return false;
     return take(d, Action::decompose, "local", "first rung: let the model decide how to divide the item into smaller work packages");
 }
 

@@ -76,6 +76,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
             if (!v.latest || j->spec.attempt >= v.latest->spec.attempt) { v.latest = j; v.latestTier = j->spec.tier; }
         } else if (role == "referee") {
             v.referee = j;
+            ++v.referees;
         } else if (role == "gate") {
             v.gates.push_back(j);
             if (j->state == JobState::succeeded && j->spec.attempt > disputedAt) v.accepted = true;  // a dispute voids earlier acceptances
@@ -823,13 +824,14 @@ void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::v
     out.push_back(std::move(a));
 }
 
-/// The blind check of a disputed value (referee.hpp), asked once per item after a second failing attempt and before the ladder spends another: true while it
-/// is being asked, or its result applied. It takes no attempt: the same pass is judged again once a wrong test is set aside.
+/// The blind check of a disputed value (referee.hpp), asked after a second failing attempt and before the ladder spends another, again only when other tests
+/// fail (at most `kMostReferees` times): true while it is being asked, or its result applied. It takes no attempt: the same pass is judged again once a wrong test is set aside.
 bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out)
 {
+    constexpr int kMostReferees = 3;
     const WorkflowLayout layout{std::filesystem::path{wf.spec.sandboxDir}};
-    if (v.referee) {
-        if (static_cast<int>(v.referee->spec.attempt) != n || std::filesystem::exists(layout.passDir(v.item->id, n) / "referee-applied")) return false;
+    if (v.referee && static_cast<int>(v.referee->spec.attempt) == n) {
+        if (std::filesystem::exists(layout.passDir(v.item->id, n) / "referee-applied")) return false;
         if (setAsideIn(sub0platform::readFileText(layout.passDir(v.item->id, n) / "referee.json")).empty()) return false;
         for (const auto& dep : v.item->deps)
             if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
@@ -839,10 +841,14 @@ bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRu
             }
         return false;
     }
-    if (n < 2 || wf.spec.agent != "llm" || !wf.spec.engineFor("architect") || !writesCode(workOf(*v.item))) return false;
+    if (v.referees >= kMostReferees || n < 2 || wf.spec.agent != "llm" || !wf.spec.engineFor("architect") || !writesCode(workOf(*v.item))) return false;
     for (const auto& dep : v.item->deps)
         if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
             const auto values = disputedValues(sub0platform::readFileText(layout.passDir(v.item->id, n) / "verdict.json"), tests->files);
+            if (v.referee) {   // asked before: only a failure it has not been asked about is worth another call
+                const auto asked = disputedValues(sub0platform::readFileText(layout.passDir(v.item->id, static_cast<int>(v.referee->spec.attempt)) / "verdict.json"), tests->files);
+                if (std::ranges::all_of(values, [&](const DisputedValue& d) { return std::ranges::any_of(asked, [&](const DisputedValue& a) { return a.name == d.name; }); })) return false;
+            }
             const bool hideable = std::ranges::any_of(values, [&](const DisputedValue& d) { return !blindCase(sub0platform::readFileText(layout.acceptedDir(dep) / d.file), d).empty(); });
             if (!hideable) return false;
             out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall)));
@@ -1022,6 +1028,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 }
             }
             if (refereed(wf, st, rules, v, n, out)) return;
+            ctx.mostlyPasses = mostlyPassing(sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "verdict.json"));
             ctx.splittable = v.item->files.size() > 1 || v.item->complexity >= 2;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::nearPass)) ctx.nearPass = true;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::sameFailures)) ctx.repeatedFailure = true;

@@ -23,6 +23,9 @@ struct DisputedValue
 /// `testFiles`. Empty when any failure is otherwise: a part that is mostly wrong is not a disputed value.
 [[nodiscard]] std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const std::vector<std::string>& testFiles);
 
+/// A gate's `verdict.json` of 10 tests or more with at most 15 % of them failing: code that is repaired, not divided.
+[[nodiscard]] bool mostlyPassing(std::string_view verdictJson);
+
 /// The test of `value` as a reader who must not see its answer gets it: the file's setup and that one test, its title and comments gone and the expected
 /// value replaced by `__VALUE__`. Empty when the value cannot be hidden.
 [[nodiscard]] std::string blindCase(std::string_view source, const DisputedValue& value);

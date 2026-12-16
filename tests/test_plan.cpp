@@ -233,6 +233,7 @@ int main()
             CHECK(blind.contains("run('-(3 + 2)')") && blind.contains("const run") && blind.contains("__VALUE__"));
             CHECK(!blind.contains("-1") && !blind.contains("first"));
         }
+        CHECK(mostlyPassing(verdict) && !mostlyPassing(R"({"tests":20,"failed":4})") && !mostlyPassing(R"({"tests":8,"failed":1})"));
         CHECK(sameValue("\"-5\"", "-5") && sameValue("-5.0", "-5") && !sameValue("-1", "-5"));
         CHECK(skipTest(source, "brackets: -(3 + 2) = -1").contains("test.skip('brackets"));
         CHECK_EQ(skipTest(source, "absent"), source);
