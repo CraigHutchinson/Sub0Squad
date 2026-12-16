@@ -41,7 +41,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Second hosted calculator run (2026-12-16, after the test rule change): further, still failed.** 7 of 14 items accepted (two of them code), 35 bridge calls,
   117,196 tokens in, 33,679 out, $0.016. Two faults:
   - **A module that only a division introduces gets no stub.** `dev-eval` was divided and its new `src/scan.js` existed nowhere, so the new test node's file
-    could not load on any of its passes, and that failed the run. Write a stub for every new source file of a sub-plan, as the plan's scaffold does at the top.
+    could not load on any of its passes, and that failed the run. Fixed: a division carries its new files' stubs and is held to the plan's scaffold check.
   - **A near pass was thrown away.** `dev-eval` stood at 84 of 88 tests passing, then had its tests sent back and was divided into new modules. Prefer
     repairing the best draft to dividing when so few tests fail.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance

@@ -14,6 +14,7 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/node.hpp"
@@ -352,6 +353,9 @@ int runLlmArchitect(const std::vector<std::string>& args)
             if (!fragment) error = "the proposed division is invalid: " + fragment.error();
             else if (auto merged = Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
             else if (const auto held = validateAgainstSnapshot(*merged, dir); !held) error = held.error();
+            // A plan with stubs of its own is held to them after a division too: a new module without one is a file its tests can never load.
+            else if (const std::string bad = plan->scaffold.empty() ? std::string{} : checkPlanScaffold(*kit, *merged); !bad.empty())
+                error = renderPrompt("architect/division-no-stub", {{"problems", bad}});
             else {
                 agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
                 if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;

@@ -494,6 +494,9 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
         copy.deps = deps;
         out.items.push_back(std::move(copy));
     }
+    // A module the division introduces has no stub yet: take the fragment's. A file that already has one keeps it.
+    for (const auto& stub : fragment.scaffold)
+        if (std::none_of(out.scaffold.begin(), out.scaffold.end(), [&](const PlanFile& have) { return have.path == stub.path; })) out.scaffold.push_back(stub);
     // include lists that named the parent's output stay valid: children deliver the same files
     if (auto ok = out.validate(cardBudgetTokens); !ok) return std::unexpected("the division is not a valid plan: " + ok.error());
     return out;

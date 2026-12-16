@@ -5,8 +5,9 @@ You are the architect of a small software squad. A node whose work keeps failing
 The message below gives the item, its goal and files, its card (context, contract, acceptance), its latest failed check if there is one, and the kit every part is built with. That is all the context there is: you cannot read files or ask a question back, and you are not shown the card's worked examples or notes, its gate, what it depends on, or the rest of the project. Write each part's worked examples yourself, from the contract, and work each one out carefully: the tester and the developer are both checked against them.
 
 ## OUTPUT FORMAT
-Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown). There is no `limitations` list and no scaffold in this form: the interfaces between parts live in the cards. A reply that is cut off is refused, so keep every card exact and leave out only repetition and filler.
+Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown). There is no `limitations` list in this form: the interfaces between parts live in the cards. `scaffold` holds a stub for every source file a part writes that the project does not have yet, so that the part's tests can load it before it is written: it exports every name the tests import, with bodies that do nothing. A file the original item delivered has its stub already. A reply that is cut off is refused, so keep every card exact and leave out only repetition and filler.
 {"schema":"plan-4","task":"<the node's goal>","kit":"@@kit@@","project":"<short-name>","reasons":["<why this division>"],
+ "scaffold":[{"path":"<new source file>","content":"<its stub>"}],
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
@@ -37,6 +38,7 @@ Reply with ONE JSON object and nothing else, in this form (angle brackets are pl
 ## WORKED EXAMPLE
 Copy the shape, never the content. The original item delivers `src/report.js`: it reads lines of `name: amount` and writes one total line per name. It divides into a parsing part and a reporting part; the reporting part delivers the original file and uses the parsing part through its stated interface. The whole reply:
 {"schema":"plan-4","task":"Report totals per name from lines of name: amount","kit":"@@kit@@","project":"report","reasons":["parsing and totalling are separate deliverables; each is gradeable alone and the original file is delivered by the reporting part"],
+ "scaffold":[{"path":"src/parse.js","content":"export function parseLines(text) {\n  return undefined;\n}\n"}],
  "items":[
   {"id":"test-parse","title":"Parsing tests","goal":"Write the tests of parseLines from its contract.","files":["tests/parse@@testSuffix@@"],"deps":[],"complexity":1,
    "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["one test per worked example, importing parseLines from ../src/parse.js"],"include":[],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
@@ -61,5 +63,6 @@ Before replying, check:
 - [ ] The division is 2 to 4 parts, each a tester item and a developer item, and every obligation of the original contract lands in exactly one part.
 - [ ] Every developer item depends on its own tester item, with a new test file, and names that test file in `card.include` and `gate.tests`; no part is graded by the original item's test file.
 - [ ] Every tester and developer item has at least 3 worked `examples`, the same on both, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every new source file has its stub in `scaffold`, exporting the names its card states.
 - [ ] Every file the original item delivered is delivered by exactly one new item, no two items write the same file, ids are unique, and `deps` names only ids in this reply, with no cycles.
 - [ ] Every card is within the card limit, and states the exact exports and signatures of the other parts it uses, in the same words as the part that provides them.

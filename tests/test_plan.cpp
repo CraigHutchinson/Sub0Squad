@@ -179,8 +179,11 @@ int main()
         frag.items = {ft, fe, ff};
         CHECK(!Plan::amended(base, "eng", frag).has_value());                                              // d-e is graded by tests/e.test.mjs, the parent's
         frag.items[1].deps = {"t-f"}; frag.items[1].gate = gate("tests/f.test.mjs");
+        // a new module's stub comes in with the division; a file that has one keeps it
+        base.scaffold = {{"src/e.js", "the plan's"}};
+        frag.scaffold = {{"src/e.js", "the division's"}, {"src/new.js", "export default () => {};"}};
         auto merged = Plan::amended(base, "eng", frag);
-        CHECK(merged.has_value());
+        CHECK(merged && merged->scaffold.size() == 2 && merged->scaffold[0].content == "the plan's" && merged->scaffold[1].path == "src/new.js");
         const WorkItem* coord = merged ? merged->find("eng") : nullptr;
         CHECK(coord && workOf(*coord) == Work::compose && coord->files.empty() && coord->deps.size() == 2);   // the parent stays, waiting for both parts
         const WorkItem* dependent = merged ? merged->find("after") : nullptr;
