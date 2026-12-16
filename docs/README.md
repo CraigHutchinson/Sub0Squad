@@ -59,6 +59,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/experiments.md](proving/experiments.md) | Experimental method, clean-slate invariant, Issue #7 case, campaign tools, queue E1–E10 |
 | [proving/prompt-review.md](proving/prompt-review.md) | Review of every prompt and kit text before the Qwen smoke tests: criteria, findings and fixes, new checks, what stays |
 | [proving/qwen-smoke.md](proving/qwen-smoke.md) | Synthetic Singapore QwenCloud check and local daily request limits |
+| [proving/qwen-element-tests.md](proving/qwen-element-tests.md) | Run recipe and elements E1 to E7 for the hosted Qwen smoke tests: checks, caps, record, harness `scripts/element_run.py`, results CSV |
 | [proving/shootout/README.md](proving/shootout/README.md) | **Sub0Canvas MCP & multi-agent shootout**: per-version overview, results CSV, scenarios, runners, method |
 | [proving/shootout/runners/codex-cli.md](proving/shootout/runners/codex-cli.md) | Codex Terra Low ledger results, MCP failure accounting, and reproduction commands |
 | [proving/shootout/failures.md](proving/shootout/failures.md) | Shootout failure catalogue (`F01`–`F18`) and failure layers; per-scenario history under `proving/shootout/history/` |

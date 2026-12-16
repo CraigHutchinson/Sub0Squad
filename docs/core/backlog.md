@@ -49,14 +49,12 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
    rule on model-written tests (unmeasured with real models); retry after a gate failure and the moves ladder; reviewer critique (real gaps found, budget
    kept); visual inspection (screenshot and reading it); budget and termination records. One record per element in `docs/proving/`, real-model failures
    filed here. Browser OS reruns stay parked.
-   Watch the run's own reports as it goes (tokens in and out per job from the ledger, the gate's pass and fail counts, budget left, stop reasons) and
-   stop a run that runs away from its budget. Record for every run, as files and not from memory: metrics (tokens in, out and cached, wall time, jobs,
-   tool pass, fail and skip counts, retries and moves, budget spent against allowed, stop reason), access (endpoint, model, bridge, who authorised it,
-   session-scoped) and provenance (commit, process id and hash, kit ids and hashes, prompt census hash, exact command line, request and fixture hash, date),
-   with the ledger, verdicts and decisions kept beside the record; reuse the column definitions of `docs/proving/shootout/results/columns.md`. Write a run
-   recipe in `docs/proving/` so later runs use the codified workflow: the commands, the checks first (binary, process and kit versions, engine reachable,
-   budgets set), what makes a run valid, what to record; refuse a run whose binary or process differs from the recipe (as the shootout's CLI identity
-   check does) and mark records without provenance as not comparable.
+   Recipe, harness and element definitions are written ([qwen-element-tests.md](../proving/qwen-element-tests.md), `scripts/element_run.py`, proved on the mock engine by
+   `test_element_run`); what remains is the real runs, E1 to E7 one at a time, each asking the owner again for its session. Findings of the preparation:
+   - **E6 is blocked:** no job keeps a screenshot as evidence and no request form, adapter or bridge path carries an image to a model (see the interaction and image capture item below).
+   - **A hosted reviewer is refused** by `reviewJob` ("a review by a CLI or hosted engine is not built"), so E5 reads one `llm-reviewer` tool job, not a review under `iterative`; a hosted review
+     needs per-request accounting of completion calls.
+   - **Hosted completion calls are not metered against `--approve-calls`** (the planner's already were not; the architect now shares its engine): the bridge's `--cap` and `--max-calls` are the only limit.
 4. **The final consistency and structure pass** below.
 
 **Left over from retiring legacy behaviour (done 2026-12-15; [legacy-audit.md](../architecture/legacy-audit.md) has the status of every item).** Held for the owner, Windows or hosted CI:
@@ -118,8 +116,6 @@ planner discovery. The 3D work starts with an editable mesh, runtime export and 
 [Kit discovery and visual specialisations](../architecture/kit-discovery.md) and [3D modelling kits and interchange](../architecture/3d-modelling-kits.md).
 
 **In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.
-
-**Bug (2026-12-14, run 8):** with hosted command-line workers, every `llm-architect` job failed at once ("only http:// URLs are supported"), so division and re-architecture never ran; the architect needs the planner's completion profile.
 
 **Windows (owner, 2026-12-14):** development here is Linux only; the kit core is set up and verified on a native Windows machine in its own session: [brief](../sessions/windows-verification.md).
 

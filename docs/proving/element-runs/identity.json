@@ -1,0 +1,18 @@
+{
+  "kits": {
+    "cpp/app@1": "048c9afbdfec088b31f38ffa820082268fca333a",
+    "kit/designer@1": "df51905319ec2c7fc7e94526da2f83aa1c3ae7b2",
+    "py/app@1": "76afa408a349374d4559897792a68149df451034",
+    "web/app@1": "31c903cbe28c755633990b05d8dca905dc2226ff",
+    "web/library@1": "69c898a16ca1053e2c7d93e16f1d27ce5dca599e"
+  },
+  "kits_hash": "f2767ccbf9483cdc794389663aeaac853a4d53f0d06caa122581008fb72cedc7",
+  "pinned_at": "22fcba2fa642e4a564fb04cde28f91d386fa1028",
+  "process_hashes": {
+    "iterative": "11c245e21aa6a453b3158f310cd552282c6d8576e3e059fe94d62f9c084b84a5",
+    "planned": "a859eb97a1314a330838b87fcf91c94644173498cdefae73917411495a5eff5d",
+    "standard": "3a087f68826cd4848f0b147d32f46b4914a11453998421f7d41f7a5cbec9f275"
+  },
+  "prompt_census_sha256": "cb2e0c5157cc2477d83d5d7bf1c971008205ef11c950389409ffc478f0f94817",
+  "schema": "element-identity-1"
+}
