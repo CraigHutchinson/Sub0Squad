@@ -234,7 +234,7 @@ int main()
 
     // The prompts only the architect, the designer and the reviewer's correction turn send: no fake engine reaches them, so each is rendered here with marked values.
     // Their files were recorded from the text those builders held in code (git history of src/architect.cpp, designer.cpp, reviewer.cpp).
-    census("architect.decompose-system", "marked", renderPrompt("architect/decompose-system", {{"kit", "@@kit@@"}, {"testSuffix", "@@testSuffix@@"}, {"kitText", "@@kitText@@"}}));
+    census("architect.decompose-system", "marked", renderPrompt("architect/decompose-system", {{"kit", "@@kit@@"}, {"testSuffix", "@@testSuffix@@"}, {"kitText", "@@kitText@@"}, {"cardBudget", "@@cardBudget@@"}}));
     census("architect.rearchitect-system", "constant", renderPrompt("architect/rearchitect-system"));
     census("architect.answer-system", "constant", renderPrompt("architect/answer-system"));
     census("architect.revise-system", "marked", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"@@fields@@"}}}));

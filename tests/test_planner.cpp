@@ -803,5 +803,29 @@ Split: write
         }
         CHECK(repairJson("no object here").empty());
     }
+    {   // The prompt agrees with the validator (docs/proving/prompt-review.md): its worked example is a plan the checks accept as written, with nothing to mend,
+        // and the one minTests its form shows is the floor every gate accepts.
+        const std::string system = plannerSystemPrompt(0, "baseline");
+        const auto from = system.find("The whole reply:\n"), to = system.find("=== END FILE ===\n", from);
+        CHECK(from != std::string::npos && to != std::string::npos);
+        if (from != std::string::npos && to != std::string::npos) {
+            std::string rest;   // the JSON object and the FILE block, its END line included
+            const auto files = extractFileBlocks(system.substr(from + 17, to - from), rest);
+            auto example = Plan::fromJson(extractJsonObject(rest));
+            if (!example) std::fprintf(stderr, "the worked example does not parse: %s\n", example.error().c_str());
+            CHECK(example.has_value() && files.size() == 1);
+            if (example) {
+                example->scaffold = files;
+                CHECK(mendPlan(*example).empty());
+                const auto problems = checkPlan(*example);
+                for (const auto& p : problems) std::fprintf(stderr, "the worked example: %s\n", p.c_str());
+                CHECK(problems.empty());
+            }
+        }
+        for (const std::string& prompt : {system, needsPlanPacket("write a word counter", triage("write a word counter"), "w-000001")}) {
+            CHECK(prompt.find("\"minTests\":3}") != std::string::npos);
+            for (const char* other : {"\"minTests\":5", "\"minTests\":6", "\"minTests\": 6", "\"blocking\":true"}) CHECK(prompt.find(other) == std::string::npos);
+        }
+    }
     return finish();
 }

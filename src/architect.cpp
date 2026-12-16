@@ -276,7 +276,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const std::string tsuffix = ofRoot ? std::string{} : kit->testSuffix;
     std::string system, user;
     if (mode == "decompose") {
-        system = renderPrompt("architect/decompose-system", {{"kit", plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}});
+        system = renderPrompt("architect/decompose-system", {{"kit", plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + "\nDivide this item.";
     } else if (mode == "rearchitect") {
         system = renderPrompt("architect/rearchitect-system");
