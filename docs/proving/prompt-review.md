@@ -134,3 +134,34 @@ The criteria applied to every text:
 - **Found, not fixed** (recorded in the backlog): the planner never writes the plan-level `acceptance` and `constraints`, so a reviewer's
   `R1` trace has no source in a planned run; `completeDivision` gives a tester it adds `minTests` 4 with no worked examples, which
   `checkPlan` would refuse; `ownScaffoldBrief` is now used by no built-in kit.
+
+## 5. Layout and edit checklist (from PR #29 and the per-role sweep, 2026-12-16)
+
+Layout: system prompts use headed sections (ROLE / OUTPUT FORMAT / rules /
+PRE-FLIGHT CHECKLIST); heading style follows the reply syntax the parser reads —
+`##` only where the reply cannot contain `##` (designer child ids are `##`, so caps);
+fragments and partials carry no headings, the including prompt supplies them;
+example commands/output are complete lines, unwrapped where a parser or test extracts
+them verbatim; placeholders that render blocks sit on their own line. No document
+starts with its own filename or path: the renderer passes text verbatim, so the model
+would be sent it, and no parser or census entry expects it.
+
+Before restructuring or elaborating a prompt, first list the questions the document
+should answer for the agent using it — task and success, inputs supplied and how more
+context is gathered (or that none can be), exact output form, limits and checks,
+missing/ambiguous handling, worked examples, failure/retry behaviour — derived from
+the task and the runtime that consumes the reply, not from what the current text
+covers. Then check the new document against that list (answered / partial /
+unanswered, with evidence); gaps needing elaboration, judgement or testing are
+flagged as pre-merge follow-ups on the PR, not silently filled or dropped. Runtime
+context supplied in the user turn counts, but is named as such: a document that only
+works because of unexplained runtime context is partial, not answered.
+
+Before editing any prompt text, inventory: template values and partials (renderer
+refuses supplied-but-unread values), test-asserted substrings and extracted example
+lines, census/golden files embedding it, parser vocabulary and limits, pinned
+standings (closed byte-for-byte; specialist is E1 treatment — rewording it is an
+experiment change, say so). Terminology follows the enforcing check ("card limit",
+not "context-window budget"). After editing: regenerate census/goldens deliberately
+(prompt-sources §8), run the asserting tests, and paired model runs before claiming
+improvement (experiments.md). One role per PR, so census diffs stay attributable.
