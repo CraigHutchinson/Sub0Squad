@@ -31,6 +31,7 @@ struct Reply
     int delayMs = 0;       ///< wait this long before answering at all (streamed or not): a slow engine
     int status = 200;      ///< another status is sent as an error body
     int predictedMs = 0;   ///< > 0: the reply carries `timings.predicted_ms` (the server's own decode time), as llama-server does
+    bool oneWrite = false; ///< every content event leaves in one write, so a client reads them together (a slow or busy host does that to a stream)
 };
 
 /// One request as the agent sent it.
@@ -201,6 +202,13 @@ private:
                 return;
             }
             if (reply.pauseMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(reply.pauseMs));
+        }
+        if (reply.oneWrite) {
+            std::string all;
+            for (std::size_t off = 0; off < reply.content.size(); off += step)
+                all += chunk("data: {\"choices\":[{\"delta\":{\"content\":\"" + jsonEscape(reply.content.substr(off, step)) + "\"},\"finish_reason\":null}]}\n\n");
+            sendAll(fd, all + chunk("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"" + reply.finish + "\"}]," + usage + "}\n\ndata: [DONE]\n\n") + "0\r\n\r\n");
+            return;
         }
         for (std::size_t off = 0; off < reply.content.size(); off += step) {
             const std::string piece = reply.content.substr(off, step);

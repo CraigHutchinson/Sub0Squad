@@ -351,6 +351,13 @@ std::expected<ChatResult, std::string> streamChat(const EngineProfile& e, const 
     double firstTokenMs = -1;
     bool aborted = false;
     std::size_t judged = 0;
+    // Judged after every event of the server's stream, not after every read of this client: how many events one read holds depends on the timing of the
+    // network and the host, and a guard's verdict (and what it says: "the line 11 times") must not.
+    const auto judge = [&] {
+        if (!guard || aborted || r.content.size() + r.reasoning.size() == judged) return;
+        judged = r.content.size() + r.reasoning.size();
+        aborted = guard(r.content);
+    };
     const auto status = httpStream("POST", e.endpoint + "/chat/completions", body, timeoutSec, [&](std::string_view piece) {
         if (wantRaw) raw.raw.append(piece);
         pending.append(piece);
@@ -365,18 +372,19 @@ std::expected<ChatResult, std::string> streamChat(const EngineProfile& e, const 
                 std::string data = line.substr(5);
                 if (!data.empty() && data.front() == ' ') data.erase(0, 1);
                 if (data == "[DONE]") continue;
+                if (aborted) break;   // the reply ends at the event that was judged to be wrong, however much arrived with it
                 const bool had = !r.content.empty() || !r.reasoning.empty();
                 applyStreamEvent(data, r, sink);
                 if (!had && (!r.content.empty() || !r.reasoning.empty()) && firstTokenMs < 0)
                     firstTokenMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+                judge();
             }
+            if (aborted) break;
         }
         if (errorBody.size() < 1048576 && pending.rfind("data:", 0) != 0 && pending.rfind(":", 0) != 0) errorBody.append(piece);
     }, [&] {
         // judged as the reply grows, reasoning included: a guard can stop a reply that only thinks (the guard reads the reasoning through its own sink)
-        if (!guard || r.content.size() + r.reasoning.size() == judged) return false;
-        judged = r.content.size() + r.reasoning.size();
-        aborted = guard(r.content);
+        judge();
         return aborted;
     });
     if (!status) return std::unexpected(status.error());

@@ -12,6 +12,7 @@
 #include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/triage.hpp"
 
+#include <cstdlib>
 #include <format>
 #include <sstream>
 
@@ -353,13 +354,23 @@ void stubRun(const fs::path& base)
         "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { openPage } from './helpers/browser.mjs';\n"
         "test('says ready', async () => {\n"
         "  const page = await openPage({ html: '<script type=\"module\">import { ready } from \"/src/ready.js\"; ready();</script>' });\n"
-        "  try { await page.waitFor(() => document.title === 'ready', { timeout: 20000 }); } finally { await page.close(); }\n});\n");
-    const auto began = std::chrono::steady_clock::now();
+        "  const asked = Date.now();\n"
+        "  try { await page.waitFor(() => document.title === 'ready', { timeout: 20000 }); }\n"
+        "  catch (e) { e.message += ' [waited ' + (Date.now() - asked) + ' ms]'; throw e; }\n"
+        "  finally { await page.close(); }\n});\n");
     const GateOutcome tester = gate(dir, "test-ready", 1);
-    // Under the 20 s the test asked to wait, with room for a browser start on a slow host.
-    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(19));
     CHECK(tester.verdict.outcome == Outcome::pass);
-    CHECK(has(text(dir / "items/test-ready/attempt-1/observation.json"), "not true within 1000 ms"));
+    const std::string seen = text(dir / "items/test-ready/attempt-1/observation.json");
+    CHECK(has(seen, "not true within 1000 ms"));
+    // What is measured is the wait itself, from the test's own clock: a browser that is slow to start (a cold runner) does not count toward it. The
+    // wait must have ended near the second the gate allows, long before the 20 s the test asked for.
+    const std::size_t at = seen.find("[waited ");
+    CHECK(at != std::string::npos);
+    if (at != std::string::npos) {
+        const long waited = std::atol(seen.c_str() + at + 8);
+        CHECK(waited >= 900);
+        CHECK(waited < 10000);
+    }
     // The developer's run keeps what the test asked for: what arrives after a second is still waited for.
     put(dir / "items/dev-ready/attempt-1/out/src/ready.js", "export function ready() { setTimeout(() => { document.title = 'ready'; }, 1500); }\n");
     const GateOutcome developer = gate(dir, "dev-ready", 1);

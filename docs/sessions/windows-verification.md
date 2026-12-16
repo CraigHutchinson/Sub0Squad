@@ -34,7 +34,8 @@ fails; do not add features.
     build kept per item (the lock, the mirror, compiler paths rewritten to the attempt's); `kit replay`, both modes.
 11. `validation/tiers/product_tiers.py` finds the built program as `app.exe`.
 12. Run the Windows job of the full CI workflow and record the result.
-13. Known from hosted CI: the MinGW build fails at `src/run_store.cpp` (`kv` with a `long` is ambiguous).
+13. Known from hosted CI, not fixed: the MinGW build fails at `src/run_store.cpp:196` (`kv("used", entry.used)`: `kv(const char[5], const long&)` is
+    ambiguous among the `int`, `std::int64_t` and `double` overloads, `long` being none of them on Windows).
 14. The [loop core](../architecture/loop-core.md#17-windows), built on Linux only so far (its tests pass here): embedded `process-2` files and loop scripts
     without CRLF, `--loop-script` accepting a CRLF file; `json::Writer::kv` fed `int` or `std::int64_t` only (the item 13 trap: `loop_process`, `plan`,
     `review`, `budget`, status code; only a MinGW build shows one); `fingerprintOf` is FNV-1a, equal everywhere. The baseline workspace `ws-base/` and

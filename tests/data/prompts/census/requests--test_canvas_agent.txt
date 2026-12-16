@@ -913,7 +913,7 @@ Notes:
 - A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
 - Output only calc/engine.py
 
-=== CANVAS: calc/engine.py (revision 1, 155 lines) ===
+=== CANVAS: calc/engine.py (revision 1, 156 lines) ===
 <view>
 (folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )
 === END CANVAS ===
@@ -2763,7 +2763,7 @@ FAIL 9 - EvalTests.test_modulo: AssertionError: 3.3333333333333335 != 1 within 9
 Next: repair only what these failures name; the rest passes.
 
 
-=== CANVAS: calc/engine.py (revision 3, 155 lines) ===
+=== CANVAS: calc/engine.py (revision 3, 156 lines) ===
 <view>
 (folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )
 === END CANVAS ===
@@ -4566,7 +4566,7 @@ FAIL 9 - EvalTests.test_modulo: AssertionError: 3.3333333333333335 != 1 within 9
 Next: repair only what these failures name; the rest passes.
 
 
-=== CANVAS: calc/engine.py (revision 1, 155 lines) ===
+=== CANVAS: calc/engine.py (revision 1, 156 lines) ===
 <view>
 (folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )
 === END CANVAS ===

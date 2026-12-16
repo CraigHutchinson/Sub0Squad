@@ -458,6 +458,19 @@ int main()
         if (rq.size() == 2) CHECK(rq[1].last().find("What is written once is done") != std::string::npos);
         if (rq.size() == 2) CHECK(rq[0].presencePenalty == 0 && rq[1].presencePenalty == 0);   // no repetition penalty: in code, repetition is often right
     }
+    {   // What the worker is told does not depend on how the stream reached this process: the same reply, read in one piece, stops at the same line.
+        const fs::path d = workflow("canvas-repeat-one-read");
+        failedAttempt(d, 1, bad);
+        std::string loop = std::string{"=== EDIT: "} + kFile + " AFTER 3 ===\n";
+        for (int i = 0; i < 400; ++i) loop += "    # the parser handles this case\n";
+        fake::Reply together{loop};
+        together.oneWrite = true;
+        fake::Engine engine({together, {fixByLine}});
+        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 0)), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+        if (rq.size() == 2) CHECK(rq[1].last().find("(the line `# the parser handles this case` 11 times)") != std::string::npos);
+    }
     // A loop is caught after the fact and rolled back (2026-11-18): the reply up to where the loop began, its first copy included, goes back as the
     // assistant's message with the interception after it, and the reply that follows is joined to it. A second loop in a row is not rolled back.
     const auto refLines = lines(ref);
@@ -498,7 +511,9 @@ int main()
     {   // The retry moves on to another block instead of continuing the kept FILE (35B, 2026-11-18): the kept FILE is closed and made whole from the
         // current revision (the functions it had not reached), not thrown away, and the new block applies after it.
         const fs::path d = workflow("canvas-loop-moveon");
-        failedAttempt(d, 1, bad + "# not implemented: the marker makes this draft a stub, so a FILE may replace it\n");
+        // The draft's first line is not the reply's: the reply is a loop to be stopped, not a restatement of the draft (which a rule would stop first, and
+        // only on a stream that is read in small pieces).
+        failedAttempt(d, 1, "# the first draft\n" + bad + "# not implemented: the marker makes this draft a stub, so a FILE may replace it\n");
         const std::string termHead = term.substr(0, term.find('\n') + 1);
         const auto termAt = ref.find(termHead);
         CHECK(termAt != std::string::npos);
@@ -507,7 +522,7 @@ int main()
         fake::Engine engine({{std::string{"=== FILE: "} + kFile + " ===\n" + ref.substr(0, termAt) + termHead + cycle}, {fixBySymbol}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
         const std::string out = slurp(attemptDir(d, 2) / "out" / kFile);
-        CHECK(out.rfind(ref.substr(0, termAt), 0) == 0);                               // the kept part, as written
+        CHECK(out.rfind("# the first draft\n" + ref.substr(0, termAt), 0) == 0);       // the draft's first line, then the kept part as written
         CHECK(out.find(term) != std::string::npos && out.find("step back") == std::string::npos);
         const auto defs = [](const std::string& s) { std::size_t n = 0; for (auto at = s.find("def "); at != std::string::npos; at = s.find("def ", at + 1)) ++n; return n; };
         CHECK_EQ(defs(out), defs(ref));                                                // every function, once: the unreached ones from the draft

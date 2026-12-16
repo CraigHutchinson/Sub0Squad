@@ -194,6 +194,8 @@ engines of `test_agent`, `test_canvas_agent`, `test_fork`, `test_planner` and `t
 replaced by `<scratch>`, numbered source views by `<view>`; for `test_fork` the system messages only, because its user turns depend on thread timing). The files were recorded from the code of `main` before any prompt moved; the architect, designer and correction-turn prompts, which no fake
 engine reaches, were recorded from the text those builders held in code. A difference is a defect in the change, never a file to regenerate, unless the wording
 changed on purpose (a prompt experiment, [experiments.md](../proving/experiments.md); a rewrite such as loop core step 9).
+A stream guard is asked after every event of the engine's stream, not after every read of the client (`streamChat`): how many events one read holds depends on the host's
+timing, and a loop's count in a re-prompt ("11 times") and the partial reply kept in the history would move with it (the hosted Clang job saw this on 2026-12-15).
 
 To record the census again after such a change, build, then run this one command and read `git diff tests/data/prompts/census` before committing it:
 
