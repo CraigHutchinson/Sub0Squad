@@ -72,6 +72,9 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 - **Near misses (2026-12-16, hosted runs 7 to 10).** Dividing or rewriting code that nearly passes hurt each time it happened. The opt-in ladder move
   `repair-near-pass` repairs it whole while passes remain; a test differing from the code by rounding alone is set aside without a model. The default ladder is
   unchanged: decide from measured runs whether `planned` should list the move.
+- **Hosted calculator run 13 passed (2026-12-16, commit 6050e0f):** 6 calls, 11,528 tokens in, 10,920 out, $0.0043, no test set aside. Checked by hand in a
+  browser: the request's features work. Three defects no test caught: `0.1+0.2` shows 0.30000000000000004, the `=` key does not evaluate (Enter does), and a
+  digit after "Error" is appended to it.
 - **Proposed: a `design-develop` process (owner, 2026-12-16).** Design, then develop in iterations; tests are the planner's choice per node. Needs: acceptance
   for a code node that ran no tests (for a web page: it loads in real Chrome without errors), a planner form that is not test-first, and then review on a hosted
   engine to give the critique iteration. Test-first processes stay, so both can run the same request.
