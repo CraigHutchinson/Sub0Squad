@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """You are the model: an inbox of the engine requests of a running workflow, answered by hand.
 
+The portal (port 8780) shows the same inbox in a dock of its page, when this runs on port 8790.
+
 It serves the part of the OpenAI chat API that an engine uses, on this machine only. Each request waits in the inbox at http://127.0.0.1:8790/ until you submit a
 reply there; the reply goes back as the model's answer, so the harness parses, gates and retries it like any other. Start it, then name it as the engine:
 
@@ -118,6 +120,7 @@ details{border:1px solid #8884;border-radius:6px;margin:0 0 8px}
 summary{padding:6px 10px;cursor:pointer;font-weight:600}
 pre{margin:0;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.5 ui-monospace,monospace}
 form{border-top:1px solid #8884;padding:8px 12px}
+@media (max-width:640px){body{grid-template-columns:1fr;grid-template-rows:22% 1fr}nav{border-right:0;border-bottom:1px solid #8884}main{height:auto}}
 textarea{box-sizing:border-box;width:100%;height:30vh;font:12.5px/1.5 ui-monospace,monospace}
 form button{padding:6px 18px;margin-right:8px}
 </style>
@@ -169,6 +172,7 @@ async function refresh() {
   let jobs;
   try { jobs = await api('/api/jobs'); } catch { $('note').textContent = 'The inbox server is not answering.'; return; }
   const waiting = jobs.filter((job) => job.state === 'waiting');
+  if (window.parent !== window) window.parent.postMessage({waiting: waiting.length}, '*');   // only a count: the portal's dock shows it
   document.title = (waiting.length ? '(' + waiting.length + ') ' : '') + 'You are the model';
   const mine = jobs.find((job) => job.id === shown);
   if (mine && mine.state !== shownState) return open(mine.id);
@@ -206,7 +210,7 @@ refresh();
 """
 
 
-def handler(inbox, slots, context):
+def handler(inbox, slots, context, portal=8780):
     class Human(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -216,7 +220,8 @@ def handler(inbox, slots, context):
             self.send_response(status)
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("X-Frame-Options", "DENY")
+            # Framed by the portal alone: any other page over the inbox could steer a click on Submit.
+            self.send_header("Content-Security-Policy", f"frame-ancestors http://127.0.0.1:{portal} http://localhost:{portal}")
             self.end_headers()
             self.wfile.write(data)
 
@@ -301,10 +306,10 @@ def handler(inbox, slots, context):
     return Human
 
 
-def serve(port, slots=4, context=131072, log=None):
+def serve(port, slots=4, context=131072, log=None, portal=8780):
     """A bound server and its inbox; the caller runs `serve_forever`."""
     inbox = Inbox(log)
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler(inbox, slots, context))
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler(inbox, slots, context, portal))
     server.daemon_threads = True
     return server, inbox
 
@@ -314,9 +319,10 @@ def main():
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--slots", type=int, default=4, help="requests that may wait at once")
     parser.add_argument("--context", type=int, default=131072)
+    parser.add_argument("--portal-port", type=int, default=8780, help="the portal that may show the inbox inside its page")
     parser.add_argument("--log", default=str(Path(__file__).resolve().parent.parent / "out" / "human"), help="directory for one JSON file per exchange; empty: none")
     args = parser.parse_args()
-    server, _ = serve(args.port, args.slots, args.context, args.log)
+    server, _ = serve(args.port, args.slots, args.context, args.log, args.portal_port)
     print(f"inbox: http://127.0.0.1:{server.server_port}/\nengine: me=http://127.0.0.1:{server.server_port}/v1,model=human,ctx={args.context},slots={args.slots}", flush=True)
     server.serve_forever()
 

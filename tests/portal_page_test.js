@@ -181,6 +181,17 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
     addEventListener(key, listener) { this.events[key] = listener; },
   }) };
   const actions = [];
+  {   // the inbox dock: a frame on the one address the portal allows, a count only from that address
+    let heard;
+    const fake = (tag) => ({ tag, attrs: {}, children: [], textContent: '', open: false, setAttribute(k, v) { this.attrs[k] = v; }, append(c) { this.children.push(c); }, addEventListener() {} });
+    const panel = controls.mountInbox({ createElement: fake }, { addEventListener: (_type, fn) => { heard = fn; } });
+    const [label, , frame] = panel.children;
+    check(frame.attrs.src === 'http://127.0.0.1:8790/', 'inbox dock frames the inbox');
+    heard({ origin: 'http://evil.example', data: { waiting: 9 } });
+    check(label.textContent === 'Inbox (not connected)', 'inbox dock ignores another origin');
+    heard({ origin: 'http://127.0.0.1:8790', data: { waiting: 2 } });
+    check(label.textContent === 'Inbox (2 waiting)', 'inbox dock shows the waiting count');
+  }
   const dock = controls.mountControls(controlsDoc, {}, (_source, command, request) => {
     actions.push({ command, request });
     return {};

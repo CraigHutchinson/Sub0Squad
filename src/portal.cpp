@@ -16,7 +16,9 @@ namespace {
 
 constexpr const char* kViewerCsp =
     "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
+    "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
+    // The one frame the viewer may hold: the hand-answered inbox on its own port (scripts/human_engine.py, web/squad-boot.js).
+    "frame-src http://127.0.0.1:8790\r\n"
     "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n";
 
 void respond(sub0platform::SocketStream& fd, int code, const std::string& type, std::string_view body, const char* extraHeaders = "")

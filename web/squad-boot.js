@@ -241,7 +241,27 @@
     return { panel, refresh };
   }
 
-  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, mountControls };
+  /** Where `scripts/human_engine.py` serves its inbox; the portal's content policy allows this one frame (`src/portal.cpp`). */
+  const INBOX = 'http://127.0.0.1:8790';
+
+  /** The dock that holds the hand-answered inbox. The frame loads at once, closed or not, so that it can report how many requests wait. */
+  function mountInbox(doc, host) {
+    const label = el(doc, 'summary', { text: 'Inbox (not connected)', style: 'cursor:pointer;padding:6px 12px;font-weight:600' });
+    const frame = el(doc, 'iframe', { src: INBOX + '/', title: 'Requests waiting for your reply', style: 'display:block;width:100%;height:calc(min(720px, 100vh - 16px) - 64px);border:0' });
+    const own = el(doc, 'a', { href: INBOX + '/', target: '_blank', rel: 'noopener', text: 'Open in its own tab', style: 'display:block;padding:2px 12px' });
+    const panel = el(doc, 'details', { id: 'squad-inbox', class: 'squad-inbox' }, [label, own, frame]);
+    const place = 'position:fixed;right:8px;bottom:8px;z-index:30;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:8px;box-shadow:0 4px 16px #0006';
+    const fit = () => panel.setAttribute('style', panel.open ? place + ';width:min(960px,calc(100vw - 16px));height:min(720px,calc(100vh - 16px))' : place);
+    fit();
+    panel.addEventListener('toggle', fit);
+    host.addEventListener('message', (event) => {
+      if (event.origin !== INBOX || !Number.isInteger(event.data?.waiting)) return;
+      label.textContent = 'Inbox (' + event.data.waiting + ' waiting)';
+    });
+    return panel;
+  }
+
+  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, mountControls, mountInbox };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
   const deepLink = parseDeepLink(root.location.search);
@@ -278,6 +298,7 @@
     const confirm = async (summary) => root.confirm(summaryText(summary));
     const controls = mountControls(root.document, source, root.S0Commands.perform, confirm, status);
     root.document.body.append(controls.panel);
+    root.document.body.append(mountInbox(root.document, root));
     controls.refresh().catch(() => {});
     root.setInterval(() => { if (!controls.panel.open || !root.document.hidden) controls.refresh().catch(() => {}); }, 3000);
   }
