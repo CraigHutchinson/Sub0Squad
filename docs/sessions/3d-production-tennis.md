@@ -13,7 +13,7 @@ Prove the same data-driven process from one author making a small editable asset
 3. **Delegation and composition.** First delegate just the grip texture and have the parent assemble the racket. Then split stadium and court geometry, player rig and animation, and player materials. Compose against proxies immediately. Replacement must preserve slot, transforms and socket contracts. A material-only revision preserves mesh and rig digests and an asset update rechecks its consumers. Reject unresolved proxies at delivery.
 4. **Playable tennis.** Assemble one court, net, simple stands, two colour variants of the shared rig, racket and ball. Keyboard controls, an AI opponent, serves, rallies, singles boundaries, point and game scoring, and restart are the acceptance scope. Exercise a serve, rally, point and game reset in Chrome using accepted assets. Preserve a behind-court play camera and fixed review cameras.
 
-The [tennis proving fixtures](../../validation/tennis/README.md) exercise one scripted racket owner, retained-part reuse, an animated hand attachment, and a preplanned grip child. Independent visual judgement and composition across different Kits remain open.
+The [tennis proving fixtures](../../validation/tennis/README.md) exercise one scripted racket owner, retained-part reuse, an animated hand attachment, a preplanned grip child and a playable singles service game in Chrome. The prototype uses a procedural stadium and accepted roster and racket inputs. Independent visual judgement, multiple delegated asset families and composition across different Kits remain open.
 
 ## Shared direction, references and reusable parts
 

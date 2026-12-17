@@ -90,7 +90,8 @@ function skinPrimitives(doc, read, posed) {
                 footBottoms.push(geometry.reduce((bottom, point) => Math.min(bottom, point[1]), Infinity));
             }
             primitives.push({positions: geometry, uv: indices.flatMap(() => [0, 0]),
-                material: doc.materials[primitive.material].pbrMetallicRoughness || {}});
+                material: doc.materials[primitive.material].pbrMetallicRoughness || {},
+                materialName: doc.materials[primitive.material].name});
         }
     }
     check(footBottoms.length > 0 && jointTransforms.size >= 8, "Character lacks a foot contact or sufficient named joints");

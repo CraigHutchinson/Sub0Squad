@@ -33,16 +33,8 @@ class BrowserProof(HTMLParser):
             self.attributes = values
 
 
-def capture_in_chrome(chrome, output, glb, pose="static", attachment_script=""):
-    """Return the real browser measurements and PNG for a supplied GLB."""
-    page = HERE / "preview.html"
-    html = output / "browser-preview.html"
-    source = page.read_text(encoding="utf-8").replace("__GLB_BASE64__", base64.b64encode(glb).decode("ascii"))
-    if pose != "static":
-        source = source.replace("__CHARACTER_POSE__", pose).replace(
-            "/*__SKIN_FUNCTION__*/", (HERE / "skin.js").read_text(encoding="utf-8"))
-    source = source.replace("/*__ATTACHMENT_FUNCTION__*/", attachment_script)
-    html.write_text(source, encoding="utf-8")
+def chrome_dom(chrome, output, html):
+    """Read the completed DOM with an isolated, offline headless Chrome profile."""
     profile = output / ".chrome-profile"
     command = [str(chrome.absolute()), "--headless", "--no-first-run", "--disable-background-networking",
                "--disable-component-update", "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-dev-shm-usage",
@@ -54,8 +46,22 @@ def capture_in_chrome(chrome, output, glb, pose="static", attachment_script=""):
     finally:
         if profile.is_dir():
             shutil.rmtree(profile)
+    return result.stdout.decode("utf-8", errors="replace")
+
+
+def capture_in_chrome(chrome, output, glb, pose="static", attachment_script=""):
+    """Return the real browser measurements and PNG for a supplied GLB."""
+    page = HERE / "preview.html"
+    html = output / "browser-preview.html"
+    source = page.read_text(encoding="utf-8").replace("__GLB_BASE64__", base64.b64encode(glb).decode("ascii"))
+    if pose != "static":
+        source = source.replace("__CHARACTER_POSE__", pose).replace(
+            "/*__SKIN_FUNCTION__*/", (HERE / "skin.js").read_text(encoding="utf-8"))
+    source = source.replace("/*__ATTACHMENT_FUNCTION__*/", attachment_script)
+    html.write_text(source, encoding="utf-8")
+    dom = chrome_dom(chrome, output, html)
     proof = BrowserProof()
-    proof.feed(result.stdout.decode("utf-8", errors="replace"))
+    proof.feed(dom)
     if "data-result" not in proof.attributes:
         raise ValueError(proof.attributes.get("data-error", "Chrome did not finish the GLB preview"))
     facts = json.loads(proof.attributes["data-result"])
