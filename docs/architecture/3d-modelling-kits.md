@@ -4,7 +4,7 @@ Provisional design, researched 2026-12-15. It extends [Kit discovery and visual 
 
 ## Which kits should coexist?
 
-Use headless Blender as the first general-purpose authoring and rendering backend. Let command-line stages rebuild a scene from versioned inputs and keep editable sources. Prefer `bpy` data APIs and Geometry Nodes groups with stable inputs for repeatable operations. Pin a Blender 5.2 LTS patch for the proving fixture. Blender 5.3 is already released, so evaluate it separately where it materially helps. The official Blender Lab MCP demonstrates live inspection, execution and rendering. Its interactive session is useful for human-directed work. Reproducible gates should run through a kit-owned, isolated process. [5.2 LTS](https://www.blender.org/releases/5-2/), [5.3](https://www.blender.org/releases/5-3/), [Blender Lab MCP](https://www.blender.org/development/blender-lab-activity-report-q1-2026/).
+Use headless Blender as the first general-purpose authoring and rendering backend. Let command-line stages rebuild a scene from versioned inputs and keep editable sources. Prefer `bpy` data APIs and Geometry Nodes groups with stable inputs for repeatable operations. The first fixture was verified with the installed Blender 5.3.1 build. Evaluate Blender 5.2 LTS separately before setting a production pin. The official Blender Lab MCP demonstrates live inspection, execution and rendering. Its interactive session is useful for human-directed work. Reproducible gates should run through a kit-owned, isolated process. [5.2 LTS](https://www.blender.org/releases/5-2/), [5.3](https://www.blender.org/releases/5-3/), [Blender Lab MCP](https://www.blender.org/development/blender-lab-activity-report-q1-2026/).
 
 | Candidate kit | Best fit and prior art | Main trade-off |
 |---|---|---|
@@ -34,8 +34,27 @@ Use the catalogue's task and theme facets to show terms such as world terrain, c
 
 ## Implementation order and acceptance
 
-1. **An asset from authoring to target preview.** Use one original procedural prop, a proxy and an approved or procedural texture. Prove scripted native edit, GLB export, replacement in an independent consumer and colour/clay previews. Inject unit, missing-map and pivot faults. Record replayable artifacts and a structured adapter report through the existing gate and run store.
+1. **An asset from authoring to target preview.** The opt-in signal relay fixture below proves the native edit, GLB import, proxy replacement, colour and clay previews, and three fault rejections. The structured report and artefacts are ready for the next slice to publish through the Kit gate and run store.
 2. **Compose a world from independent deliverables.** Assemble adjacent seeded chunks, a voxel cave, instanced props and a detailed asset. Generate fine and coarse outputs with a declared seam and coordinate contract. Verify mixed-LOD boundaries, collision continuity, stable proxy replacement, loading budgets, and a localized revision that leaves unrelated assets and chunks byte-identical or within their declared numeric tolerance.
 3. **Prove organic assets with and without neural tools.** Compare a template-based humanoid and quadruped against an optional image-conditioned creature brief using the same target budgets and pose suite. Reject malformed skinning and obvious deformations. Add generator and rig backends only after checking local availability, licences, elapsed time and peak device memory. Keep fast scripted fixtures independent of model inference.
 
-These are candidate increments for the existing Kit gate and consumer checks. Declare versioned dependencies and report unavailable capabilities through the planner. Downloads, installations and model runs follow the repository's [standing rules](../core/status.md#5-standing-rules). This comparison used upstream papers and documentation. Local runtime, render parity and model quality are open acceptance checks.
+These are candidate increments for the existing Kit gate and consumer checks. Declare versioned dependencies and report unavailable capabilities through the planner. Downloads, installations and model runs follow the repository's [standing rules](../core/status.md#5-standing-rules). This comparison used upstream papers and documentation. Target-renderer parity and model quality remain open.
+
+## Run the signal relay fixture
+
+The original prop is a teal industrial signal relay with an offset amber vane and a side power socket. Blender saves its editable initial source and packs the procedural panel print. A fresh Blender process reopens that source and raises the vane by 24 cm while preserving the pivot, socket and material assignments. The fixture exports both revisions.
+
+Use an existing Blender executable and Python 3.10 or newer with NumPy and Pillow. The fixture is opt-in and takes an empty output directory. The verified local backend was Blender 5.3.1 build `6dba84d904e6`. The asset recipe and procedural map are original MIT-licensed material in this repository.
+
+```bash
+ulimit -u $(( $(ps -u "$USER" -L --no-headers | wc -l) + 400 ))
+timeout --kill-after=5s 300s python3 validation/mesh_asset/run.py --blender /snap/blender/current/blender --output out/mesh-asset-proof
+```
+
+The independent CPU consumer reads indexed triangles, UVs, node transforms, material assignments and the embedded PNG from the actual GLBs. It swaps the reserved proxy for the revised asset under the same slot ID, 90° yaw, translation and 1.25× scale. Checks cover local metre-scale Y-up bounds, the pivot, the socket transform, clearance in the reserved volume, required material slots and the texture. The two revised previews share one camera, coverage mask and accepted GLB digest, with distinct colours on the rendered geometry. Three mutated GLBs exercise rejection of centimetre scale, a missing base-colour map and a shifted pivot.
+
+- `initial.blend` and `revised.blend` hold the editable source. `initial.glb` and `revised.glb` are the two exports.
+- `proxy.png`, `initial-colour.png`, `revised-colour.png` and `revised-clay.png` are the fixed-camera views. The CPU preview samples the imported base-colour map and shades faces with a depth buffer.
+- `adapter-report.json` records the acceptance measurements, slot and content identity, camera, preview digests and rejected inputs. `artefacts.json` records the source and artefact digests, backend build and licence. The retained recipe can regenerate the fixture.
+
+This fixture uses a restricted static GLB profile and a small independent CPU renderer. Its outputs stay in the provided directory. Production work still needs a registered runner and Kit gate, a publishing path into the run store, and an interchange check in the intended runtime before a 3D kit becomes selectable.

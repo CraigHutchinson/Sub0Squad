@@ -1,0 +1,28 @@
+{
+  "schema": "mesh-fixture-1",
+  "assetId": "example/signal-relay",
+  "slotId": "test-yard/relay-07",
+  "basis": "metres, right-handed, Y-up",
+  "pivot": [0, 0, 0],
+  "socket": {
+    "name": "power-out",
+    "position": [0.93, 0.61, -0.15],
+    "xAxis": [0.939372713, 0, -0.342897807]
+  },
+  "initialBounds": [[-0.5, 0, -0.43], [0.91, 1.02, 0.32]],
+  "revisedBounds": [[-0.5, 0, -0.43], [0.91, 1.26, 0.32]],
+  "materials": ["Amber enamel", "Graphite alloy", "Panel print", "Steel fittings"],
+  "mappedMaterial": "Panel print",
+  "placement": {
+    "translation": [3, 1, -2],
+    "yawDegrees": 90,
+    "scale": 1.25,
+    "worldSocket": [2.8125, 1.7625, -3.1625]
+  },
+  "texture": {"dimensions": [64, 64], "seed": 23},
+  "provenance": {
+    "licence": "MIT",
+    "source": "Original procedural fixture within this repository",
+    "externalAssets": []
+  }
+}
