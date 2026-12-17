@@ -69,9 +69,13 @@ def upstream(key, body):
         if attempt:
             time.sleep(2 ** attempt)
         connection = http.client.HTTPSConnection(cloud.HOST, timeout=600)
-        connection.request("POST", "/compatible-mode/v1/chat/completions", body,
-                           {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-        response = connection.getresponse()
+        try:
+            connection.request("POST", "/compatible-mode/v1/chat/completions", body,
+                               {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+            response = connection.getresponse()
+        except OSError:
+            connection.close()
+            raise
         if response.status not in (429, 500, 502, 503, 504) or attempt == 3:
             return connection, response
         connection.close()
@@ -118,7 +122,12 @@ def handler(meter, send, context):
                 return self.reply(402, {"error": "spend cap, call limit or bucket used up"})
             usage, began = None, time.monotonic()
             try:
-                connection, response = send(json.dumps(body).encode())
+                try:
+                    connection, response = send(json.dumps(body).encode())
+                except TimeoutError:
+                    return self.reply(504, {"error": "upstream_timeout"})
+                except OSError:
+                    return self.reply(503, {"error": "upstream_unavailable"})
                 try:
                     if response.status != 200:
                         return self.reply(response.status, {"error": cloud.error_code(response.read(4097))})

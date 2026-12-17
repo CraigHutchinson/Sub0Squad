@@ -112,6 +112,30 @@ class Smoke(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_bridge_returns_typed_response_on_upstream_disconnect(self):
+        import http.client
+        import qwen_bridge as bridge
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        meter = bridge.Meter(self.path, cap=1, max_calls=2, slots=1)
+        upstream = Mock(side_effect=http.client.RemoteDisconnected("internal details"))
+        with ThreadingHTTPServer(("127.0.0.1", 0), bridge.handler(meter, upstream, 4096)) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(urllib.request.Request(url, data=b'{"messages":[]}'), timeout=5)
+                with error.exception as refusal:
+                    self.assertEqual(refusal.code, 503)
+                    self.assertEqual(json.load(refusal), {"error": "upstream_unavailable"})
+                self.assertEqual((meter.calls, meter.busy), (1, 0))
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_adapter_sends_one_card_and_writes_only_allowed_files(self):
         import squad_adapter as adapter
         workflow = self.path.parent/"wf"
@@ -213,6 +237,27 @@ class Smoke(unittest.TestCase):
         self.assertEqual((root / "src/first.mjs").read_text(), "export const answer = 42;\n")
         self.assertEqual((root / "src/second.mjs").read_text(), "export const followUp = true;\n")
         self.assertFalse((root / "src/partial.mjs").exists())
+
+    def test_adapter_classifies_bridge_and_provider_refusals(self):
+        import io
+        import urllib.error
+        import squad_adapter as adapter
+        attempt = self.path.parent / "wf" / "nodes" / "author" / "pass-1"
+        attempt.mkdir(parents=True)
+        task = dict(artifactsDir=str(attempt), workspaceDir=str(attempt / "out"),
+                    promptText="tests/file.test.mjs", allowedWritePaths=["tests/file.test.mjs"])
+        for status, code, expected in ((402, "spend cap", "quota_exhausted"),
+                                       (403, "insufficient_quota", "quota_exhausted"),
+                                       (429, "too_many_requests", "rate_limited"),
+                                       (401, "invalid_key", "auth_required"),
+                                       (503, "upstream_unavailable", "engine_unavailable")):
+            with self.subTest(status=status, code=code):
+                error = urllib.error.HTTPError("http://127.0.0.1", status, "private provider text", {},
+                                               io.BytesIO(json.dumps({"error": code}).encode()))
+                result = adapter.run(task, Mock(side_effect=error))
+                self.assertEqual(result["failureClass"], expected)
+                self.assertIn(f"HTTP {status}", result["errorDetail"])
+                self.assertNotIn("private provider text", result["errorDetail"])
 
     def test_bucket_stops_spend(self):
         usage = dict(prompt_tokens=1_000_000, completion_tokens=1_000_000, prompt_tokens_details=dict(cached_tokens=500_000))
