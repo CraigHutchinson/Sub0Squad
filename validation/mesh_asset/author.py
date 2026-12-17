@@ -23,6 +23,8 @@ def printed_panel(recipe, name):
     image = bpy.data.images.new("Procedural base colour", width, height, alpha=False)
     pixels = []
     grip = recipe.get("pattern") == "grip"
+    palette = recipe.get("palette", {"base": (.085 * .42, .085 * .93, .085),
+                                     "seam": (.036 * .42, .036 * .93, .036)})
     for y in range(height):
         for x in range(width):
             # Screen-printed borders, diagonal ink marks and a smooth teal field.
@@ -30,8 +32,7 @@ def printed_panel(recipe, name):
             if grip:
                 seam = (2 * y + x + recipe["seed"]) % 21
                 grain = ((x * 13 + y * 37) % 17) / 900
-                tone = 0.036 if seam < 3 else 0.085
-                colour = (tone * 0.42 + grain, tone * 0.93 + grain, tone + grain)
+                colour = tuple(channel + grain for channel in palette["seam" if seam < 3 else "base"])
             elif edge < 3 or y in (8, 9, 54, 55):
                 colour = (0.051, 0.19, 0.22)
             elif 13 < y < 24 and (x + 2 * y + recipe["seed"]) % 18 < 6:

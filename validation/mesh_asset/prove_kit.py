@@ -59,10 +59,9 @@ def stage(output, item, title, contract, board):
     })
 
 
-def scripted_owner(binary, output, item, invalid, recipe, brief):
+def scripted_author(binary, output, item, replies, *, brief, path="src/asset.mesh.json", label="scripted-owner"):
     """Use the real single-owner agent conversation with two local scripted replies."""
     conversations = []
-    replies = (invalid, recipe)
 
     class Completion(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -72,7 +71,7 @@ def scripted_owner(binary, output, item, invalid, recipe, brief):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             value = replies[len(conversations)]
             conversations.append(" ".join(message["content"] for message in request["messages"]))
-            snippet = "=== FILE: src/asset.mesh.json ===\n" + json.dumps(value) + "\n=== END FILE ===\n"
+            snippet = f"=== FILE: {path} ===\n" + json.dumps(value) + "\n=== END FILE ===\n"
             frames = [
                 {"choices": [{"delta": {"content": snippet}, "finish_reason": None}]},
                 {"choices": [{"delta": {}, "finish_reason": "stop"}],
@@ -93,14 +92,15 @@ def scripted_owner(binary, output, item, invalid, recipe, brief):
         thread.start()
         try:
             transcript = invoke(binary, "llm-agent", "--workflow-dir", output, "--item", item, "--attempt", 1,
-                                "--engine", f"scripted-owner=http://127.0.0.1:{server.server_port}/v1",
-                                "--repair-turns", 1, "--timeout", 15, "--max-tokens", 3000)
+                                "--engine", f"{label}=http://127.0.0.1:{server.server_port}/v1",
+                                "--repair-turns", len(replies) - 1, "--timeout", 15, "--max-tokens", 3000)
         finally:
             server.shutdown()
             thread.join()
-    assert len(conversations) == 2 and "self-check passed" in transcript
+    assert len(conversations) == len(replies) and "self-check passed" in transcript
     assert brief["sha256"] in conversations[0] and "open string bed" in conversations[0]
-    assert "checked by running the tests and failed" in conversations[1]
+    if len(conversations) > 1:
+        assert "checked by running the tests and failed" in conversations[1]
     invoke(binary, "kit-gate", "--workflow-dir", output, "--item", item, "--attempt", 1)
     verdict = json.loads((output / "nodes" / item / "pass-1" / "verdict.json").read_text(encoding="utf-8"))
     assert verdict["outcome"] == "pass", verdict
@@ -123,7 +123,7 @@ def prove(binary, output, racket=False):
     recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
     invalid = {**recipe, "command": "unexpected field"}
     if racket:
-        scripted_owner(binary, output, item, invalid, recipe, contract["provenance"]["visualBrief"])
+        scripted_author(binary, output, item, (invalid, recipe), brief=contract["provenance"]["visualBrief"])
     else:
         for number, value, status in ((1, invalid, 1), (2, recipe, 0)):
             attempt = output / "nodes" / item / f"pass-{number}"

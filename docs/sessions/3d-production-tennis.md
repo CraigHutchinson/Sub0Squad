@@ -13,29 +13,7 @@ Prove the same data-driven process from one author making a small editable asset
 3. **Delegation and composition.** First delegate just the grip texture and have the parent assemble the racket. Then split stadium and court geometry, player rig and animation, and player materials. Compose against proxies immediately. Replacement must preserve slot, transforms and socket contracts. A material-only revision preserves mesh and rig digests and an asset update rechecks its consumers. Reject unresolved proxies at delivery.
 4. **Playable tennis.** Assemble one court, net, simple stands, two colour variants of the shared rig, racket and ball. Keyboard controls, an AI opponent, serves, rallies, singles boundaries, point and game scoring, and restart are the acceptance scope. Exercise a serve, rally, point and game reset in Chrome using accepted assets. Preserve a behind-court play camera and fixed review cameras.
 
-## Running the single-owner proof
-
-Use an existing build of `sub0squad`, Blender and Chrome. The fixture serves two scripted completion replies on an ephemeral loopback port. The same author receives the failed check and repairs the racket recipe. The gate publishes the editable source, GLB, embedded grip texture, and a Chrome preview. The acceptance card and delivered evidence identify the checked-in mood board by SHA-256.
-
-```sh
-python3 -B validation/mesh_asset/prove_kit.py --racket --exe /path/to/sub0squad --output /path/to/empty-directory
-```
-
-To route modelling work independently, configure `author.modelling` in a `ladder-1` profile. The opt-in Blender Kit declares that discipline. Test-author work retains `test-author`, and an explicitly configured `reviewer` route supplies the candidates for independent review. The routing regression exercises separate named profiles with no provider calls. Visual judgement still requires image transport and a reviewer that can receive the image.
-
-## Proving reuse and animated placement
-
-Run `validation/mesh_asset/prove_part_reuse.py` with the same arguments to publish the scripted racket and replay an exact revision from its existing run store. It checks retained file hashes, the delivered placement and the visual brief pin. It rejects changed brief or placement requirements and tampered evidence. This fixture covers a single workflow store. Production lookup across workflows and parent revision tracking remain open.
-
-Use the racket workflow output and the humanoid output from `validation/mesh_asset/prove_characters.py` to check the browser attachment.
-
-```sh
-python3 -B validation/tennis/prove_attachment.py --chrome /path/to/chrome \
-  --racket /path/to/racket-workflow --player /path/to/characters/humanoid \
-  --output /path/to/empty-directory
-```
-
-Chrome compares the grip transform exported in the GLB with the handoff, then combines it with the sampled joint and a fixed grip roll. It captures rest and animated poses and rejects a bad socket. The first fixture uses a left-handed player. The full assembly still needs team variants, game animation clips and playable browser controls.
+The [tennis proving fixtures](../../validation/tennis/README.md) exercise one scripted racket owner, retained-part reuse, an animated hand attachment, and a preplanned grip child. Independent visual judgement and composition across different Kits remain open.
 
 ## Shared direction, references and reusable parts
 
