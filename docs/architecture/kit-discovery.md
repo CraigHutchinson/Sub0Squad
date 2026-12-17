@@ -7,7 +7,7 @@ Astra 6.3 reviewed the committed Kit core at `25d4bf9` on 2026-12-15. It found f
 - Use one catalogue query for installed kits and the planner's frozen workflow snapshot. Start with the full list in stable kit ID order. Combine exact facet values for task, theme, target and runner with lexical text search. Search positive fields such as descriptions and aliases, and keep limits visible in the detail. Within a match set, deterministic task relevance may order suggestions, with kit ID breaking ties.
 - A compact result names the versioned ID, what it produces, and the facets that explain why it matched. Drill down by exact versioned ID for the plan brief, supported targets, requirements, limitations, compatible children, files and content hash. A JSON form exposes the same results to tools.
 - The opt-in planner starts with task-relevant suggestions and the first page of the full catalogue, including user-installed kits. Read-only catalogue lookups can filter, page through results, and inspect large kit details by line range. A planner needs to inspect the relevant kit's plan brief and limits before choosing it. JSON and prose planning, including handoff to a human, should use the same catalogue facts. Keep the normal plan reply format and the existing parent-kit rule for division.
-- Treat task and theme as discovery metadata. Triage still uses its existing request words. Optional metadata round-trips with the snapshot and leaves canonical bytes unchanged when omitted. Preserve the Kit core's `share-70` rule until the loop-core session performs its final cutover.
+- Treat task and theme as discovery metadata. Triage still uses its existing request words. Optional metadata round-trips with the snapshot and leaves canonical bytes unchanged when omitted.
 - Prove the full-list and search/filter/detail flow against built-ins and a user kit. Check case folding, empty matches, deterministic results, snapshot isolation and the details a scripted planner actually receives. Verify the current triage and gate behavior with the existing tests.
 
 ## Increment 2 — Specialised deliverables with acceptance evidence
@@ -27,4 +27,4 @@ An unmet need stays visible as a plan limitation while the planner covers the pa
 
 ## Integration with loop core
 
-Develop and verify this increment on its own branch. Integrate after the loop-core cutover lands and rerun the planner, CLI, Kit, gate and smoke tests on the combined revision. The current worktree proves discovery against the existing runner and rule interfaces.
+Catalogue discovery landed in [PR #26](https://github.com/CraigHutchinson/Sub0Squad/pull/26). Later 3D proofs use the current loop core and its existing test-intent rule.
