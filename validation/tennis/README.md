@@ -36,3 +36,21 @@ python3 -B validation/tennis/prove_grip_delegation.py --exe /path/to/sub0squad \
 ```
 
 A preplanned grip child owns one texture recipe. The coordinator receives the accepted child through the existing Kit dependency workspace. The gate rejects the missing child and a malformed texture. The delivered recipe, triangle geometry, UVs, material slots and grip transform match the baseline. The embedded grip texture and Chrome preview change. This fixture does not exercise dynamic division or composition across different Kits.
+
+## Playable browser prototype
+
+Use a verified humanoid from `validation/mesh_asset/prove_characters.py` and the accepted racket from the grip delegation. The builder checks the original character and racket digests and uses the pinned board for the court and both team colours. No server or packages are required.
+
+```sh
+python3 -B validation/tennis/build_game.py --player /path/to/characters/humanoid \
+  --racket /path/to/grip-workflow --output /path/to/game/index.html
+```
+
+Open the generated `index.html` in a WebGL2 browser. Move with the arrow keys or WASD. Space serves and swings. Hold left or right while swinging to aim. Enter or Restart resets the game. The first fixture plays one singles service game against the CPU. It uses a single left-handed rig across teams and two samples from the exported swing clip.
+
+```sh
+python3 -B validation/tennis/prove_game.py --chrome /path/to/chrome \
+  --player /path/to/characters/humanoid --racket /path/to/grip-workflow --output /path/to/empty-directory
+```
+
+The browser proof drives the same keyboard handlers as the game and emits the playable page, a court capture and a report. The court and stands are procedural fixtures. Later asset work can substitute separately accepted stadium parts and additional animation clips.
