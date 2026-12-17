@@ -131,6 +131,89 @@ class Smoke(unittest.TestCase):
         self.assertIn("stub", seen[0])
         self.assertEqual(len(seen), 1)
 
+    def test_adapter_reads_only_declared_accepted_dependency_context(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent / "wf"
+        attempt = workflow / "nodes" / "author" / "pass-1"
+        attempt.mkdir(parents=True)
+        dependency = "tests/contract.test.mjs"
+        unrelated = "src/unrelated.mjs"
+        draft = "src/main.mjs"
+        given = "tests/review.test.mjs"
+        kit_input = "tests/frozen.test.mjs"
+        items = [
+            dict(id="author", files=[draft], deps=["intermediate"],
+                 card=dict(include=[dependency, unrelated, given, kit_input])),
+            dict(id="intermediate", files=[], deps=["tester"]),
+            dict(id="tester", files=[dependency]),
+            dict(id="unrelated", files=[unrelated]),
+        ]
+        (workflow / "plan.json").write_text(json.dumps(dict(task="public fixture", kit="web/fixture@1", items=items, given=[dict(path=given, content="pinned review test")], scaffold=[
+            dict(path=dependency, content="neutral test stub"),
+            dict(path=draft, content="starter source"),
+        ])))
+        for owner, name, value in (("tester", dependency, "accepted failing test"),
+                                   ("unrelated", unrelated, "unrelated node contents")):
+            accepted = workflow / "nodes" / owner / "accepted" / name
+            accepted.parent.mkdir(parents=True)
+            accepted.write_text(value)
+        frozen = workflow / "kits" / "web" / "fixture@1" / "files" / kit_input
+        frozen.parent.mkdir(parents=True)
+        frozen.write_text("workflow-pinned kit test")
+        final = workflow / "product" / dependency
+        final.parent.mkdir(parents=True)
+        final.write_text("stale product test")
+        prompt, allowed = adapter.prompt_for(dict(artifactsDir=str(attempt), promptText="title"))
+        self.assertEqual(allowed, [draft])
+        self.assertIn("accepted failing test", prompt)
+        self.assertIn("starter source", prompt)
+        self.assertIn("pinned review test", prompt)
+        self.assertIn("workflow-pinned kit test", prompt)
+        self.assertNotIn("neutral test stub", prompt)
+        self.assertNotIn("stale product test", prompt)
+        self.assertNotIn("unrelated node contents", prompt)
+
+    def test_adapter_keeps_gate_feedback_and_draft_across_card_rewrite(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent / "wf"
+        node = workflow / "nodes" / "author"
+        earlier = node / "pass-1"
+        draft = earlier / "out" / "src" / "main.mjs"
+        draft.parent.mkdir(parents=True)
+        draft.write_text("export const nearWinner = 3;")
+        (earlier / "gate.txt").write_text("a best-of-three ends at two games")
+        (earlier / "out" / "other.txt").write_text("outside the editable scope")
+        rewrite = node / "pass-2"
+        rewrite.mkdir()
+        (rewrite / "contract.json").write_text("{}")
+        (workflow / "plan.json").write_text(json.dumps(dict(task="public fixture", items=[
+            dict(id="author", files=["src/main.mjs"], card=dict(contract="revised card"))
+        ])))
+        prompt, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
+        self.assertIn("revised card", prompt)
+        self.assertIn("a best-of-three ends at two games", prompt)
+        self.assertIn("export const nearWinner = 3;", prompt)
+        self.assertNotIn("outside the editable scope", prompt)
+
+    def test_adapter_rejects_whitespace_only_file(self):
+        import squad_adapter as adapter
+        root = self.path.parent / "out"
+        self.assertEqual(adapter.write_files("=== FILE: src/main.mjs ===\n  \n=== END ===\n",
+                                             ["src/main.mjs"], root), [])
+        self.assertFalse((root / "src/main.mjs").exists())
+
+    def test_adapter_mends_complete_fence_without_reply_footer(self):
+        import squad_adapter as adapter
+        root = self.path.parent / "out"
+        reply = ("=== FILE: src/first.mjs ===\n```js\nexport const answer = 42;\n```\n"
+                 "=== FILE: src/partial.mjs ===\n```js\nexport const partial =\n"
+                 "=== FILE: src/second.mjs ===\nexport const followUp = true;\n=== END FILE ===\n")
+        self.assertEqual(adapter.write_files(reply, ["src/first.mjs", "src/partial.mjs", "src/second.mjs"], root),
+                         ["src/first.mjs", "src/second.mjs"])
+        self.assertEqual((root / "src/first.mjs").read_text(), "export const answer = 42;\n")
+        self.assertEqual((root / "src/second.mjs").read_text(), "export const followUp = true;\n")
+        self.assertFalse((root / "src/partial.mjs").exists())
+
     def test_bucket_stops_spend(self):
         usage = dict(prompt_tokens=1_000_000, completion_tokens=1_000_000, prompt_tokens_details=dict(cached_tokens=500_000))
         self.assertAlmostEqual(smoke.cost(usage), 0.03 + 0.0015 + 0.36)

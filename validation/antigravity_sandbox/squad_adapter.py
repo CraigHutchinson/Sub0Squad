@@ -23,7 +23,9 @@ SYSTEM = (
     "Build the card's full scope with depth and polish on clean, reusable modules. Never substitute something simpler than asked; "
     "if part of the card cannot be done, say which part and why after the files."
 )
-BLOCK = re.compile(r"^=== FILE: (\S+) ===\n(.*?)^=== END ===$", re.S | re.M)
+FILE = re.compile(r"^=== FILE: (\S+) ===\n", re.M)
+FOOTER = re.compile(r"^=== END(?: FILE)? ===$", re.M)
+FENCE = re.compile(r"\A```[\w.+-]*\n(.*?)^```\s*\Z", re.S | re.M)
 
 
 def read(path, limit=LIMIT):
@@ -31,6 +33,40 @@ def read(path, limit=LIMIT):
         return path.read_text(errors="replace")[:limit]
     except OSError:
         return None
+
+
+def accepted_inputs(workflow, items, item):
+    """Mirror the gate's dependency closure and file ownership in the worker prompt."""
+    by_id = {entry["id"]: entry for entry in items}
+    dependencies = set()
+    pending = list(item.get("deps", []))
+    while pending:
+        dependency = pending.pop()
+        if dependency not in dependencies and dependency in by_id:
+            dependencies.add(dependency)
+            pending.extend(by_id[dependency].get("deps", []))
+    return {path: workflow / "nodes" / dependency / "accepted" / path
+            for dependency in sorted(dependencies) for path in by_id[dependency].get("files", [])}
+
+
+def repair_context(attempt_dir, editable):
+    """Keep the latest diagnostic and scoped draft across control-only passes."""
+    number = int(attempt_dir.name.rsplit("-", 1)[-1])
+    diagnostic = None
+    drafts = {}
+    for previous in range(number - 1, 0, -1):
+        attempt = attempt_dir.parent / f"pass-{previous}"
+        if diagnostic is None:
+            for name in ("gate.txt", "failure.json", "failures.txt"):
+                if text := read(attempt / name, 6000):
+                    diagnostic = f"Feedback from pass {previous} ({name}):\n{text}"
+                    break
+        for path in editable:
+            if path not in drafts and (text := read(attempt / "out" / path, 12000)):
+                drafts[path] = f"Draft from pass {previous} ({path}):\n```\n{text}\n```"
+        if diagnostic and len(drafts) == len(editable):
+            break
+    return ([diagnostic] if diagnostic else []) + list(drafts.values())
 
 
 def prompt_for(task):
@@ -51,17 +87,20 @@ def prompt_for(task):
     for label in ("acceptance", "notes", "examples"):
         if card.get(label):
             parts.append(f"{label.title()}:\n" + "\n".join("- " + line for line in card[label]))
-    stubs = {entry["path"]: entry["content"] for entry in plan.get("scaffold", [])}
+    kit = item.get("kit") or plan.get("kit", "")
+    kit_files = workflow / "kits" / kit / "files" if re.fullmatch(r"[a-z0-9-]+/[a-z0-9-]+@[0-9]+", kit) else None
+    starting = {entry["path"]: entry["content"]
+                for group in ("scaffold", "given") for entry in plan.get(group, [])}
+    accepted = accepted_inputs(workflow, plan["items"], item)
     for name in dict.fromkeys([*card.get("include", []), *item.get("files", [])]):
-        content = read(workflow/"product"/name) or stubs.get(name)
+        content = (read(accepted[name]) if name in accepted else None) or starting.get(name)
+        if content is None and kit_files is not None:
+            path = Path(name)
+            if not path.is_absolute() and ".." not in path.parts:
+                content = read(kit_files / path)
         if content:
             parts.append(f"Current {name}:\n```\n{content}\n```")
-    number = int(attempt_dir.name.rsplit("-", 1)[-1])
-    if number > 1:
-        before = attempt_dir.parent/f"pass-{number - 1}"
-        for path in sorted(before.glob("*")):
-            if path.is_file() and re.search("fail|gate|error|report", path.name):
-                parts.append(f"Your previous attempt failed ({path.name}):\n{read(path, 6000)}")
+    parts.extend(repair_context(attempt_dir, item.get("files", [])))
     return "\n\n".join(parts), item.get("files", [])
 
 
@@ -94,13 +133,27 @@ def ask_claude(model, prompt):
 def write_files(reply, allowed, root):
     """Write the reply's allowed files under ``root``. Returns the names written."""
     written = []
-    for name, content in BLOCK.findall(reply.replace("\r\n", "\n")):
-        if name in allowed and name not in written:
-            content = re.sub(r"\A```[\w.+-]*\n(.*?)^```\n?\Z", r"\1", content, flags=re.S | re.M)
-            path = root/name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content)
-            written.append(name)
+    reply = reply.replace("\r\n", "\n")
+    headers = list(FILE.finditer(reply))
+    for index, header in enumerate(headers):
+        name = header[1]
+        if name not in allowed or name in written:
+            continue
+        end = headers[index + 1].start() if index + 1 < len(headers) else len(reply)
+        block = reply[header.end():end]
+        footer = FOOTER.search(block)
+        content = block[:footer.start()] if footer else block
+        fenced = FENCE.fullmatch(content)
+        if fenced:
+            content = fenced[1]
+        elif not footer:
+            continue   # a raw or unclosed reply may have been cut off
+        if not content.strip():
+            continue
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+        written.append(name)
     return written
 
 
