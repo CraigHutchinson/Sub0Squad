@@ -1,5 +1,6 @@
 """Install the opt-in proving kit and drive its real gate and integrator."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -59,8 +60,9 @@ def stage(output, item, title, contract, board):
     })
 
 
-def scripted_author(binary, output, item, replies, *, brief, path="src/asset.mesh.json", label="scripted-owner"):
-    """Use the real single-owner agent conversation with two local scripted replies."""
+@contextmanager
+def scripted_completion(replies):
+    """Run a local completion fixture and retain its prompt text for assertions."""
     conversations = []
 
     class Completion(BaseHTTPRequestHandler):
@@ -69,9 +71,8 @@ def scripted_author(binary, output, item, replies, *, brief, path="src/asset.mes
                 self.send_error(404)
                 return
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            value = replies[len(conversations)]
+            snippet = replies[len(conversations)]
             conversations.append(" ".join(message["content"] for message in request["messages"]))
-            snippet = f"=== FILE: {path} ===\n" + json.dumps(value) + "\n=== END FILE ===\n"
             frames = [
                 {"choices": [{"delta": {"content": snippet}, "finish_reason": None}]},
                 {"choices": [{"delta": {}, "finish_reason": "stop"}],
@@ -91,12 +92,19 @@ def scripted_author(binary, output, item, replies, *, brief, path="src/asset.mes
         thread = Thread(target=server.serve_forever)
         thread.start()
         try:
-            transcript = invoke(binary, "llm-agent", "--workflow-dir", output, "--item", item, "--attempt", 1,
-                                "--engine", f"{label}=http://127.0.0.1:{server.server_port}/v1",
-                                "--repair-turns", len(replies) - 1, "--timeout", 15, "--max-tokens", 3000)
+            yield f"http://127.0.0.1:{server.server_port}/v1", conversations
         finally:
             server.shutdown()
             thread.join()
+
+
+def scripted_author(binary, output, item, replies, *, brief, path="src/asset.mesh.json", label="scripted-owner"):
+    """Use the real agent conversation and gate with scoped, local scripted replies."""
+    snippets = [f"=== FILE: {path} ===\n{json.dumps(value)}\n=== END FILE ===\n" for value in replies]
+    with scripted_completion(snippets) as (endpoint, conversations):
+        transcript = invoke(binary, "llm-agent", "--workflow-dir", output, "--item", item, "--attempt", 1,
+                            "--engine", f"{label}={endpoint}", "--repair-turns", len(replies) - 1,
+                            "--timeout", 15, "--max-tokens", 3000)
     assert len(conversations) == len(replies) and "self-check passed" in transcript
     assert brief["sha256"] in conversations[0] and "open string bed" in conversations[0]
     if len(conversations) > 1:
