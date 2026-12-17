@@ -181,8 +181,9 @@ The kit core is the only path: kits are data over built-in runners, a plan names
 5. **Kit versions side by side:** installable packages, a plan naming the one it was made for; split the web kit's fake DOM and real
    browser into two versions to compare them.
 
-**Visual specialisations:** prove standalone SVG and local image generation. Publish the mesh fixture's adapter verdict and
-artefacts through the Kit gate and run store, then prove interchange in the intended consumer runtime. See
+**3D production and tennis:** stage the mesh and character proofs, configurable role routing and WebGL2 prototype in [the workstream brief](../sessions/3d-production-tennis.md).
+
+**Visual specialisations:** prove standalone SVG and local image generation. Promote the character proof to a Kit gate and verify cross-kit artefact import in the prototype runtime. See
 [Kit discovery and visual specialisations](../architecture/kit-discovery.md) and [3D modelling kits and interchange](../architecture/3d-modelling-kits.md).
 
 **In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.

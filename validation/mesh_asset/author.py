@@ -1,5 +1,6 @@
 """Run through Blender's embedded Python, once for authoring and once for revision."""
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -17,7 +18,7 @@ def material(name, colour, metallic=0.0):
     return mat
 
 
-def printed_panel(recipe):
+def printed_panel(recipe, name):
     width, height = recipe["dimensions"]
     image = bpy.data.images.new("Procedural relay panel", width, height, alpha=False)
     pixels = []
@@ -36,7 +37,7 @@ def printed_panel(recipe):
             pixels.extend((*colour, 1))
     image.pixels.foreach_set(pixels)
     image.pack()
-    mat = material("Panel print", (1, 1, 1))
+    mat = material(name, (1, 1, 1))
     node = mat.node_tree.nodes.new("ShaderNodeTexImage")
     node.image = image
     mat.node_tree.links.new(node.outputs["Color"], mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
@@ -64,11 +65,71 @@ def block(name, low, high, mat, root, inset=0):
     return obj
 
 
-def author(fixture):
+def read_recipe(path):
+    if path.stat().st_size > 262_144:
+        raise ValueError("The mesh recipe exceeds 256 KiB")
+    recipe = json.loads(path.read_text(encoding="utf-8"))
+
+    def fields(value, keys):
+        if not isinstance(value, dict) or set(value) != set(keys.split()):
+            raise ValueError(f"Expected recipe fields {keys}")
+
+    def number(value, lower, upper):
+        if type(value) not in (int, float) or not math.isfinite(value) or not lower <= value <= upper:
+            raise ValueError("Recipe number is outside its allowed range")
+
+    def vector(value, lower, upper):
+        if not isinstance(value, list) or len(value) != 3:
+            raise ValueError("Expected a three-component recipe vector")
+        for component in value:
+            number(component, lower, upper)
+
+    def name(value):
+        if (not isinstance(value, str) or not 1 <= len(value) <= 48 or
+                not all(c.isascii() and (c.isalnum() or c in " .-_") for c in value)):
+            raise ValueError("Invalid recipe object or material name")
+
+    fields(recipe, "schema materials blocks revision")
+    if recipe["schema"] != "mesh-recipe-1":
+        raise ValueError("Unsupported mesh recipe schema")
+    if not isinstance(recipe["materials"], list) or not 1 <= len(recipe["materials"]) <= 32:
+        raise ValueError("Expected one to 32 material definitions")
+    if not isinstance(recipe["blocks"], list) or not 1 <= len(recipe["blocks"]) <= 160:
+        raise ValueError("Expected one to 160 mesh blocks")
+    for material_spec in recipe["materials"]:
+        fields(material_spec, "name colour metallic")
+        name(material_spec["name"])
+        vector(material_spec["colour"], 0, 1)
+        number(material_spec["metallic"], 0, 1)
+    names = set()
+    for part in recipe["blocks"]:
+        fields(part, "name low high material inset")
+        name(part["name"])
+        name(part["material"])
+        if part["name"] in names:
+            raise ValueError("Duplicate mesh block name")
+        names.add(part["name"])
+        vector(part["low"], -100, 100)
+        vector(part["high"], -100, 100)
+        widths = [hi - lo for lo, hi in zip(part["low"], part["high"])]
+        if min(widths) <= 0:
+            raise ValueError("Mesh block needs positive dimensions")
+        number(part["inset"], 0, min(widths[:2]) * 0.49)
+    revision = recipe["revision"]
+    fields(revision, "block above offset")
+    name(revision["block"])
+    if revision["block"] not in names:
+        raise ValueError("The revision names an unknown mesh block")
+    number(revision["above"], -100, 100)
+    vector(revision["offset"], -10, 10)
+    return recipe
+
+
+def author(fixture, recipe):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = "METRIC"
     bpy.context.scene.unit_settings.scale_length = 1
-    root = bpy.data.objects.new("Signal relay pivot", None)
+    root = bpy.data.objects.new("Asset pivot", None)
     root["assetId"] = fixture["assetId"]
     bpy.context.collection.objects.link(root)
     socket = bpy.data.objects.new(fixture["socket"]["name"], None)
@@ -79,28 +140,22 @@ def author(fixture):
     socket.location = (x, -z, y)
     socket.rotation_euler.z = 0.35
 
-    alloy = material("Graphite alloy", (0.055, 0.08, 0.09), 0.25)
-    steel = material("Steel fittings", (0.33, 0.42, 0.43), 0.65)
-    amber = material("Amber enamel", (0.76, 0.23, 0.028))
-    panel = printed_panel(fixture["texture"])
-    block("Mounting shoe", (-0.5, -0.32, 0), (0.5, 0.32, 0.12), alloy, root, 0.035)
-    block("Rear strain relief", (-0.32, 0.21, 0.08), (0.10, 0.43, 0.24), alloy, root, 0.015)
-    block("Relay housing", (-0.38, -0.27, 0.12), (0.38, 0.27, 0.64), panel, root, 0.035)
-    block("Lid", (-0.38, -0.25, 0.64), (0.36, 0.25, 0.71), steel, root, 0.025)
-    block("Power arm", (0.30, 0.02, 0.52), (0.91, 0.23, 0.70), alloy, root, 0.012)
-    block("Power coupling", (0.80, 0.03, 0.53), (0.90, 0.22, 0.69), steel, root)
-    block("Vane foot", (-0.39, -0.02, 0.70), (-0.12, 0.22, 0.78), alloy, root)
-    block("Amber vane", (-0.36, 0.02, 0.77), (-0.16, 0.18, 1.02), amber, root, 0.015)
-    for x in (-0.41, 0.36):
-        block(f"Foot fastener {x}", (x, -0.295, 0.11), (x + 0.047, -0.244, 0.15), steel, root, 0.009)
-    for offset in range(4):
-        y = -0.20 + offset * 0.10
-        block(f"Lid fin {offset + 1}", (-0.09, y, 0.70), (0.29, y + 0.035, 0.76), alloy, root, 0.009)
+    materials = {fixture["mappedMaterial"]: printed_panel(fixture["texture"], fixture["mappedMaterial"])}
+    for definition in recipe["materials"]:
+        name = definition["name"]
+        if name in materials:
+            raise ValueError(f"Duplicate material {name!r}")
+        materials[name] = material(name, definition["colour"], definition["metallic"])
+    if sorted(materials) != fixture["materials"]:
+        raise ValueError("The material names do not match the contract")
+    for part in recipe["blocks"]:
+        block(part["name"], part["low"], part["high"], materials[part["material"]], root, part["inset"])
 
 
-def retained_contract():
-    root = bpy.data.objects["Signal relay pivot"]
-    socket = bpy.data.objects["power-out"]
+
+def retained_contract(fixture):
+    root = bpy.data.objects["Asset pivot"]
+    socket = bpy.data.objects[fixture["socket"]["name"]]
     return {
         "pivot": list(root.location),
         "socket": list(socket.location),
@@ -123,27 +178,33 @@ def main():
     stage, fixture_file, output = sys.argv[sys.argv.index("--") + 1:]
     fixture = json.loads(Path(fixture_file).read_text(encoding="utf-8"))
     output = Path(output)
+    recipe = read_recipe(output / "recipe.json")
     if stage == "author":
-        author(fixture)
+        author(fixture, recipe)
         save_and_export(output, "initial")
     elif stage == "revise":
-        before = retained_contract()
+        before = retained_contract(fixture)
         if not before["texturePacked"]:
             raise RuntimeError("Reopened source is missing its packed procedural texture")
-        vane = bpy.data.objects["Amber vane"]
-        for vertex in vane.data.vertices:
-            if vertex.co.z > 0.95:
-                vertex.co.x -= 0.065
-                vertex.co.z += 0.24
-        vane.data.update()
-        if before != retained_contract():
+        revision = recipe["revision"]
+        part = bpy.data.objects[revision["block"]]
+        moved = False
+        for vertex in part.data.vertices:
+            if vertex.co.z > revision["above"]:
+                for axis, offset in enumerate(revision["offset"]):
+                    vertex.co[axis] += offset
+                moved = True
+        if not moved:
+            raise ValueError("The revision selects no vertices")
+        part.data.update()
+        if before != retained_contract(fixture):
             raise RuntimeError("The revision changed the native pivot, socket or material contract")
         save_and_export(output, "revised")
     else:
         raise ValueError(f"Unknown stage {stage}")
     (output / f"{stage}-native.json").write_text(json.dumps({
         "stage": stage, "blender": bpy.app.version_string,
-        "blenderBuild": bpy.app.build_hash.decode("ascii"), "retained": retained_contract()
+        "blenderBuild": bpy.app.build_hash.decode("ascii"), "retained": retained_contract(fixture)
     }, indent=2) + "\n", encoding="utf-8")
 
 

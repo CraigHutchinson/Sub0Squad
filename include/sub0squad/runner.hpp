@@ -155,6 +155,7 @@ struct Delivery
     std::filesystem::path executable;       ///< the program the build made (ctest); empty when the project has none
     std::vector<Program> programs;          ///< every program run, in order
     std::string capture;                    ///< what the started program printed
+    std::string evidencePath{};             ///< optional product-relative evidence manifest covering the delivery bundle
     std::string driven;                     ///< what was seen when the page was driven
     int passed = 0;                         ///< tests passed
     bool sanitized = false;                 ///< built with AddressSanitizer and UBSan
@@ -176,6 +177,8 @@ public:
     [[nodiscard]] virtual std::string_view id() const = 0;
     /// The host tools this runner itself needs, whatever a kit says.
     [[nodiscard]] virtual std::span<const std::string_view> tools() const = 0;
+    /// Whether a previous observation can serve a fresh workspace with identical source bytes.
+    [[nodiscard]] virtual bool reusesObservations() const { return true; }
     /// The cheapest check of those of `files` the runner can judge (parse a script, compile one unit). `partial`: a file still written in sections
     /// (unused-code warnings off).
     [[nodiscard]] virtual std::vector<CheckFault> check(const RunRequest& req, std::span<const std::string> files, bool partial) const = 0;
@@ -204,11 +207,12 @@ public:
 /// Add a runner; a second one with a registered id is dropped. Start-up only, before threads.
 void registerRunner(std::unique_ptr<IRunner> runner);
 [[nodiscard]] const IRunner* findRunner(std::string_view id);
-/// Register `node-test`, `ctest` and `unittest`. Harmless to call again.
+/// Register the built-in runners. Harmless to call again.
 void registerBuiltinRunners();
 
 [[nodiscard]] std::unique_ptr<IRunner> makeNodeRunner();      ///< runner_node.cpp
 [[nodiscard]] std::unique_ptr<IRunner> makeCtestRunner();     ///< runner_ctest.cpp
 [[nodiscard]] std::unique_ptr<IRunner> makeUnittestRunner();  ///< runner_unittest.cpp
+[[nodiscard]] std::unique_ptr<IRunner> makeMeshRunner();      ///< runner_mesh.cpp
 
 }  // namespace sub0squad

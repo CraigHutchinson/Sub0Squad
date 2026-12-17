@@ -77,7 +77,7 @@ private:
     State* previous_ = nullptr;
 };
 
-/// The program that serves `tool`, one of "node", "chrome", "cmake", "ninja", "cxx", "python3" (a kit's `needs`): found on PATH; "cxx" is `CXX`
+/// The program that serves `tool`, one of "node", "chrome", "cmake", "ninja", "cxx", "python3", "blender" (a kit's `needs`): found on PATH; "cxx" is `CXX`
 /// or g++; "chrome" is `SUB0SQUAD_CHROME` or a standard install path, as tests/helpers/browser.mjs looks. A missing tool is a `toolMissing`
 /// finding, an unknown name a `harnessDefect`. What is found is remembered per process (and looked for again if PATH or the override changes).
 [[nodiscard]] std::expected<std::filesystem::path, Diagnostic> hostTool(std::string_view tool);

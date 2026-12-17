@@ -45,6 +45,7 @@ void registerBuiltinRunners()
         registerRunner(makeNodeRunner());
         registerRunner(makeCtestRunner());
         registerRunner(makeUnittestRunner());
+        registerRunner(makeMeshRunner());
         return true;
     }();
     (void)once;
