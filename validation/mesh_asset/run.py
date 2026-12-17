@@ -95,7 +95,7 @@ def main():
     texture = contract.get("texture", {})
     dimensions = texture.get("dimensions", [])
     if (len(dimensions) != 2 or any(type(n) is not int or not 16 <= n <= 512 for n in dimensions)
-            or type(texture.get("seed")) is not int):
+            or type(texture.get("seed")) is not int or texture.get("pattern", "panel") not in ("panel", "grip")):
         parser.error("Expected a procedural texture up to 512 by 512 with an integer seed")
     # Keep the exact recipe beside the durable sources and derivations.
     shutil.copyfile(args.recipe, output / "recipe.json")

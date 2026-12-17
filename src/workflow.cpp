@@ -194,7 +194,7 @@ std::optional<EngineProfile> WorkflowSpec::engineFor(const std::string& role) co
     return std::nullopt;
 }
 
-std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view role, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec, int reservedCalls) const
+std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view role, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec, int reservedCalls, const std::function<bool(const EngineProfile&)>& eligible) const
 {
     if (engines.empty()) return std::nullopt;
     std::map<std::string, EngineProfile> byName;
@@ -212,7 +212,17 @@ std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view role, 
         const EngineHealthStore emptyHealth;
         const EngineHealthStore& h = health ? *health : emptyHealth;
         for (const auto& rung : *rungs) {
-            const auto picked = h.selectCandidate(rung, auth, engineOffMachine, dataClass, reservedCalls, nowSec);
+            LadderRung filtered = rung;
+            if (eligible) {
+                std::erase_if(filtered.candidates, [&](const auto& name) {
+                    const auto at = byName.find(name);
+                    if (at == byName.end()) return true;
+                    auto effective = at->second;
+                    if (rung.requiresOffMachine) effective.offMachine = true;
+                    return !eligible(effective);
+                });
+            }
+            const auto picked = h.selectCandidate(filtered, auth, engineOffMachine, dataClass, reservedCalls, nowSec);
             if (!picked) continue;
             if (const auto it = byName.find(*picked); it != byName.end()) {
                 auto selected = it->second;
@@ -223,7 +233,7 @@ std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view role, 
         return std::nullopt;
     }
     const auto ep = engineFor(std::string{role});
-    if (!ep) return std::nullopt;
+    if (!ep || (eligible && !eligible(*ep))) return std::nullopt;
     if (!auth.permits(ep->name, ep->leavesMachine(), dataClass, reservedCalls)) return std::nullopt;
     return ep;
 }

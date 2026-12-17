@@ -3,6 +3,7 @@
   "id": "3d/mesh@1",
   "description": "An editable Blender prop from a declarative recipe with checked GLB delivery and a Chrome WebGL2 preview.",
   "runner": "blender-mesh",
+  "authorDiscipline": "modelling",
   "targets": ["browser"],
   "needs": ["blender", "python3", "chrome"],
   "cannot": ["execute authored Blender scripts", "import untrusted Blender scenes", "export skinned or animated GLB"],

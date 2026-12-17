@@ -15,6 +15,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
 
+#include <functional>
 #include <map>
 #include "sub0squad/clarify.hpp"
 
@@ -74,7 +75,9 @@ struct WorkflowSpec
     /// The engine profile for a role (route, else the first engine), or nullopt when none is configured.
     [[nodiscard]] std::optional<EngineProfile> engineFor(const std::string& role) const;
     /// Resolves the best eligible, authorized engine for `role` using `ladder` (if set) and `health`, or falls back to `engineFor`.
-    [[nodiscard]] std::optional<EngineProfile> resolveEngine(std::string_view role, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec = 0.0, int reservedCalls = 0) const;
+    /// The optional predicate sees the engine with the rung’s effective off-machine setting.
+    [[nodiscard]] std::optional<EngineProfile> resolveEngine(std::string_view role, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec = 0.0, int reservedCalls = 0,
+                                                             const std::function<bool(const EngineProfile&)>& eligible = {}) const;
     [[nodiscard]] std::string toJson() const;
     [[nodiscard]] static std::expected<WorkflowSpec, std::string> fromJson(std::string_view text);
 };

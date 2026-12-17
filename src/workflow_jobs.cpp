@@ -116,6 +116,23 @@ const RequestRecord* escalationFor(const WorkflowRecord& wf, const std::string& 
     return nullptr;
 }
 
+/// Prefer the Kit's qualified author route when the owner configured one; test authors use the test role.
+[[nodiscard]] std::string workRoute(const WorkflowRecord& wf, const WorkItem& it)
+{
+    const Work work = workOf(it);
+    if (work == Work::tests || !wf.plan || !writesCode(work)) return std::string{engineRoleOf(work)};
+    const auto qualified = [](const auto& entry) { return entry.first.starts_with("author."); };
+    const bool haveQualified = wf.spec.ladder ? std::ranges::any_of(wf.spec.ladder->roles, qualified)
+                                              : std::ranges::any_of(wf.spec.route, qualified);
+    if (!haveQualified) return std::string{engineRoleOf(work)};
+    const auto kit = kitOfItem(wf.spec.sandboxDir, *wf.plan, it.id);
+    if (!kit || kit->authorDiscipline.empty()) return std::string{engineRoleOf(work)};
+    std::string specialised = "author." + kit->authorDiscipline;
+    if (wf.spec.ladder ? wf.spec.ladder->rungsFor(specialised) != nullptr : wf.spec.route.contains(specialised))
+        return specialised;
+    return std::string{engineRoleOf(work)};
+}
+
 // The manager's strategies, tried in order when an item's ladder is spent, before anything reaches the owner: think (reasoning on, a bigger
 // budget), then a stronger local engine when one is configured. The owner decides intent and permissions, never how to solve a task.
 std::vector<std::string> strategyOrder(const WorkflowRecord& wf, std::string_view role, bool strategies)
@@ -357,7 +374,7 @@ void addScopeArgs(JobSpec& job, const WorkflowRecord& wf)
 std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier, const AuthorParams& author, const WallParams& wall)
 {
     std::optional<EngineProfile> engine;
-    const std::string_view role = engineRoleOf(workOf(it));
+    const std::string role = workRoute(wf, it);
     if (wf.spec.ladder.has_value()) {
         engine = wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
         if (hasStrategy(wf, it.id, "engine")) {
@@ -530,12 +547,36 @@ std::string engineOf(std::string_view actor)
     return std::string{actor.substr(colon + 1)};
 }
 
+namespace {
+
+/// Explicit reviewer settings take precedence over the legacy process fallback ordering.
+[[nodiscard]] bool routedReviewer(const WorkflowSpec& spec)
+{
+    return spec.ladder ? spec.ladder->rungsFor("reviewer") != nullptr : spec.route.contains("reviewer");
+}
+
+[[nodiscard]] std::optional<EngineProfile> configuredReviewer(const WorkflowRecord& wf, const WorkflowSettings& st,
+                                                               std::string_view author, bool otherEngine)
+{
+    return wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls,
+        [&](const EngineProfile& engine) {
+            return !engine.isCli() && !engine.leavesMachine() && (!otherEngine || engine.name != author) &&
+                (!st.engineHealth || st.engineHealth->isEligible(engine.name, st.nowSec));
+        });
+}
+
+} // namespace
+
 std::string independenceFor(const WorkflowRecord& wf, const WorkflowSettings& st, const std::vector<std::string>& fallback, std::string_view authorEngine)
 {
     const bool llm = wf.spec.agent == "llm";
     for (const std::string& how : fallback) {
         if (how == "mechanical") return how;
         if (!llm) return how;   // scripted reviewers: every way a reviewer can be found is available, and the script says which it was
+        if (routedReviewer(wf.spec)) {
+            if (configuredReviewer(wf, st, authorEngine, how == "other-engine")) return how;
+            continue;
+        }
         if (how == "other-engine") {
             for (const auto& raw : wf.spec.engines) {
                 const auto p = EngineProfile::parse(raw);
@@ -553,7 +594,8 @@ std::expected<JobSpec, std::string> reviewJob(const WorkflowRecord& wf, Workflow
     std::optional<EngineProfile> engine;
     if (llm) {
         const OffMachineAuthorization auth = st.offMachine;
-        if (independence == "other-engine") {
+        if (routedReviewer(wf.spec)) engine = configuredReviewer(wf, st, authorEngine, independence == "other-engine");
+        else if (independence == "other-engine") {
             for (const auto& raw : wf.spec.engines) {
                 auto p = EngineProfile::parse(raw);
                 if (p && p->name != authorEngine && auth.permits(p->name, p->leavesMachine(), wf.spec.dataClass, st.reservedCalls)) { engine = std::move(*p); break; }
@@ -1021,7 +1063,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                     if (fc.has_value()) {
                         ctx.failureClass = *fc;
                         if (failureCategory(*fc) == FailureCategory::provider) {
-                            if (const auto nextEng = wf.spec.resolveEngine(engineRoleOf(workOf(*v.item)), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls))
+                            if (const auto nextEng = wf.spec.resolveEngine(workRoute(wf, *v.item), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls))
                                 ctx.nextSiblingEngine = nextEng->name;
                         }
                     }
@@ -1061,7 +1103,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
             Decision dec = chooseMove(ctx, rules.moves);
             const bool restore = dec.action == Action::fail && v.restorable;  // fall back to the accepted version from before the dispute
-            const auto order = strategyOrder(wf, engineRoleOf(workOf(*v.item)), rules.strategies);
+            const auto order = strategyOrder(wf, workRoute(wf, *v.item), rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
             const bool thinkFirst = dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy
             const bool strategy = thinkFirst || (dec.action == Action::fail && !restore && usedStrategies < static_cast<int>(order.size()));  // the manager acts before anyone is asked

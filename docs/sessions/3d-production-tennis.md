@@ -13,6 +13,16 @@ Prove the same data-driven process from one author making a small editable asset
 3. **Delegation and composition.** First delegate just the grip texture and have the parent assemble the racket. Then split stadium and court geometry, player rig and animation, and player materials. Compose against proxies immediately. Replacement must preserve slot, transforms and socket contracts. A material-only revision preserves mesh and rig digests and an asset update rechecks its consumers. Reject unresolved proxies at delivery.
 4. **Playable tennis.** Assemble one court, net, simple stands, two colour variants of the shared rig, racket and ball. Keyboard controls, an AI opponent, serves, rallies, singles boundaries, point and game scoring, and restart are the acceptance scope. Exercise a serve, rally, point and game reset in Chrome using accepted assets. Preserve a behind-court play camera and fixed review cameras.
 
+## Running the single-owner proof
+
+Use an existing build of `sub0squad`, Blender and Chrome. The fixture serves two scripted completion replies on an ephemeral loopback port. The same author receives the failed check and repairs the racket recipe. The gate publishes the editable source, GLB, embedded grip texture, and a Chrome preview. The acceptance card and delivered evidence identify the checked-in mood board by SHA-256.
+
+```sh
+python3 -B validation/mesh_asset/prove_kit.py --racket --exe /path/to/sub0squad --output /path/to/empty-directory
+```
+
+To route modelling work independently, configure `author.modelling` in a `ladder-1` profile. The opt-in Blender Kit declares that discipline. Test-author work retains `test-author`, and an explicitly configured `reviewer` route supplies the candidates for independent review. The routing regression exercises separate named profiles with no provider calls. Visual judgement still requires image transport and a reviewer that can receive the image.
+
 ## Shared direction, references and reusable parts
 
 - **Placement is a delivery output.** The consuming card gets the accepted digest, metres and axis basis, an asset-local origin and facing, bounds, and named sockets with transforms. The assembly owns the world placement. Check a nonidentity placement and a known forward vector in Chrome. When the brief requests articulation, also publish joint names and rest transforms, clip names and durations, and contact markers. Treat IK and advanced constraints as future Kit parts. Baked clips are the first runtime contract.

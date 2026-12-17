@@ -1,0 +1,26 @@
+{
+  "schema": "tennis-mood-board-1",
+  "revision": "hard-court-1",
+  "direction": "Original stylised hard-court tennis in daylight.",
+  "references": [
+    {
+      "id": "court-and-lines",
+      "kind": "original-palette",
+      "colours": {"court": "#3B7C9E", "surround": "#286D65", "lines": "#F5F1E4"},
+      "criterion": "Court lines and the net remain distinct from the court and surround at the play camera."
+    },
+    {
+      "id": "player-matchup",
+      "kind": "original-palette",
+      "colours": {"near-player": "#F07159", "far-player": "#F4C75A", "trim": "#243D48"},
+      "criterion": "Two player silhouettes and their team colours remain distinguishable from behind the baseline."
+    },
+    {
+      "id": "racket-at-a-glance",
+      "kind": "original-art-direction",
+      "colours": {"hoop": "#F07159", "strings": "#E7E4CA", "grip": "#243D48"},
+      "criterion": "A continuous warm hoop, open string bed and dark wrapped grip read at the play camera."
+    }
+  ],
+  "provenance": {"source": "Original workstream brief and fixture palette", "licence": "MIT", "externalAssets": []}
+}
