@@ -80,6 +80,11 @@ def make_character(kind, output):
     main.diffuse_color = (0.07, .44, .65, 1) if kind == "humanoid" else (.46, .21, .09, 1)
     trim = bpy.data.materials.new("Warm contrast")
     trim.diffuse_color = (.72, .41, .15, 1)
+    for material in (main, trim):
+        material.use_nodes = True
+        shader = material.node_tree.nodes.get("Principled BSDF")
+        shader.inputs["Base Color"].default_value = material.diffuse_color
+        shader.inputs["Roughness"].default_value = 0.72
     for index, (joint, centre, radii) in enumerate(body):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, location=centre)
         obj = bpy.context.object

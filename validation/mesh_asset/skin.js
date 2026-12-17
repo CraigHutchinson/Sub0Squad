@@ -94,6 +94,6 @@ function skinPrimitives(doc, read, posed) {
         }
     }
     check(footBottoms.length > 0 && jointTransforms.size >= 8, "Character lacks a foot contact or sufficient named joints");
-    return {primitives, jointTransforms: Object.fromEntries(jointTransforms),
+    return {primitives, jointTransforms: Object.fromEntries(jointTransforms), multiply, matrix, transform,
         clip: {name: clip.name, durationSeconds}, footBottom: Math.min(...footBottoms)};
 }

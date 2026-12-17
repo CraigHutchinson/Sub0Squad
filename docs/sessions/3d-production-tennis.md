@@ -23,6 +23,20 @@ python3 -B validation/mesh_asset/prove_kit.py --racket --exe /path/to/sub0squad 
 
 To route modelling work independently, configure `author.modelling` in a `ladder-1` profile. The opt-in Blender Kit declares that discipline. Test-author work retains `test-author`, and an explicitly configured `reviewer` route supplies the candidates for independent review. The routing regression exercises separate named profiles with no provider calls. Visual judgement still requires image transport and a reviewer that can receive the image.
 
+## Proving reuse and animated placement
+
+Run `validation/mesh_asset/prove_part_reuse.py` with the same arguments to publish the scripted racket and replay an exact revision from its existing run store. It checks retained file hashes, the delivered placement and the visual brief pin. It rejects changed brief or placement requirements and tampered evidence. This fixture covers a single workflow store. Production lookup across workflows and parent revision tracking remain open.
+
+Use the racket workflow output and the humanoid output from `validation/mesh_asset/prove_characters.py` to check the browser attachment.
+
+```sh
+python3 -B validation/tennis/prove_attachment.py --chrome /path/to/chrome \
+  --racket /path/to/racket-workflow --player /path/to/characters/humanoid \
+  --output /path/to/empty-directory
+```
+
+Chrome compares the grip transform exported in the GLB with the handoff, then combines it with the sampled joint and a fixed grip roll. It captures rest and animated poses and rejects a bad socket. The first fixture uses a left-handed player. The full assembly still needs team variants, game animation clips and playable browser controls.
+
 ## Shared direction, references and reusable parts
 
 - **Placement is a delivery output.** The consuming card gets the accepted digest, metres and axis basis, an asset-local origin and facing, bounds, and named sockets with transforms. The assembly owns the world placement. Check a nonidentity placement and a known forward vector in Chrome. When the brief requests articulation, also publish joint names and rest transforms, clip names and durations, and contact markers. Treat IK and advanced constraints as future Kit parts. Baked clips are the first runtime contract.

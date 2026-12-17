@@ -32,7 +32,7 @@ class BrowserProof(HTMLParser):
             self.attributes = values
 
 
-def capture_in_chrome(chrome, output, glb, pose="static"):
+def capture_in_chrome(chrome, output, glb, pose="static", attachment_script=""):
     """Return the real browser measurements and PNG for a supplied GLB."""
     page = HERE / "preview.html"
     html = output / "browser-preview.html"
@@ -40,6 +40,7 @@ def capture_in_chrome(chrome, output, glb, pose="static"):
     if pose != "static":
         source = source.replace("__CHARACTER_POSE__", pose).replace(
             "/*__SKIN_FUNCTION__*/", (HERE / "skin.js").read_text(encoding="utf-8"))
+    source = source.replace("/*__ATTACHMENT_FUNCTION__*/", attachment_script)
     html.write_text(source, encoding="utf-8")
     profile = output / ".chrome-profile"
     command = [str(chrome.absolute()), "--headless", "--no-first-run", "--disable-background-networking",
