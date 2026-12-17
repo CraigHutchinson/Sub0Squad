@@ -57,4 +57,12 @@ The independent CPU consumer reads indexed triangles, UVs, node transforms, mate
 - `proxy.png`, `initial-colour.png`, `revised-colour.png` and `revised-clay.png` are the fixed-camera views. The CPU preview samples the imported base-colour map and shades faces with a depth buffer.
 - `adapter-report.json` records the acceptance measurements, slot and content identity, camera, preview digests and rejected inputs. `artefacts.json` records the source and artefact digests, backend build and licence. The retained recipe can regenerate the fixture.
 
-This fixture uses a restricted static GLB profile and a small independent CPU renderer. Its outputs stay in the provided directory. Production work still needs a registered runner and Kit gate, a publishing path into the run store, and an interchange check in the intended runtime before a 3D kit becomes selectable.
+The fixture uses a restricted static GLB profile and a small independent CPU renderer. The opt-in `blender-mesh` runner also verifies the accepted bytes and textured triangles in Chrome WebGL2. The local Kit proof exercises a rejected recipe, an accepted revision, and integration. It retains the editable source, GLB and reports under their manifest identity in the run store.
+
+```bash
+export SUB0SQUAD_BLENDER=/snap/blender/current/blender
+python3 validation/mesh_asset/prove_kit.py --exe out/build/dev/sub0squad --output out/mesh-kit-proof
+python3 validation/mesh_asset/prove_characters.py --blender "$SUB0SQUAD_BLENDER" --chrome /usr/bin/google-chrome --output out/character-proof
+```
+
+The character proof exports one original humanoid and one quadruped. Chrome evaluates their skin and two animation samples from the GLB, checks ground contact and rejects a corrupted skin-weight buffer. The reports contain the asset origin and facing, named joints, and clip name and duration. The character proof is currently a separate proving command. See the [3D production and tennis workstream](../sessions/3d-production-tennis.md) for the remaining routing, reuse, and runtime composition work.

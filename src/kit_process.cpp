@@ -261,6 +261,7 @@ constexpr std::array kTools = {
     Tool{"ninja", "ninja", {}, "install Ninja"},
     Tool{"cxx", "g++", "CXX", "install a C++ compiler, or set CXX to one"},
     Tool{"python3", "python3", {}, "install Python 3"},
+    Tool{"blender", "blender", "SUB0SQUAD_BLENDER", "point SUB0SQUAD_BLENDER at an existing Blender executable"},
 };
 
 std::string variable(const std::string& name) { return sub0platform::getEnvironment(name).value_or(std::string{}); }

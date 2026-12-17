@@ -391,6 +391,9 @@ def prove(output, fixture):
             slot.content == revised.sha256, "identity", "The proxy swap changed the slot, placement or accepted identity")
     socket = matrix @ revised.socket
     require(close(socket[:3, 3], fixture["placement"]["worldSocket"]), "socket", "Target world socket moved")
+    local_forward = np.array([0, 0, 1])
+    forward = unit(matrix[:3, :3] @ local_forward)
+    require(close(forward, fixture["placement"]["worldForward"]), "orientation", "Target forward axis changed")
     world_bounds = bounds(np.concatenate([place(t.points, matrix) for t in slot.triangles]))
     reserved_bounds = bounds(np.concatenate([place(t.points, matrix) for t in proxy]))
     require(close(world_bounds, reserved_bounds), "clearance", "Imported geometry no longer fits the reserved placement")
@@ -410,6 +413,9 @@ def prove(output, fixture):
                      "placeholder": slot.placeholder,
                      "proxySha256": proxy_hash, "proxy": proxy_spec},
         "basis": fixture["basis"],
+        "orientation": {"localUp": [0, 1, 0], "localForward": local_forward.tolist(),
+                        "worldForward": forward.tolist()},
+        "articulation": {"joints": [], "clips": []},
         "pivot": fixture["pivot"],
         "placement": {"input": fixture["placement"], "matrix": matrix.tolist(),
                       "worldPivot": place(np.array(fixture["pivot"]), matrix).tolist(),

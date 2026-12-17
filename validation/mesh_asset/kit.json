@@ -1,0 +1,19 @@
+{
+  "schema": "kit-1",
+  "id": "3d/mesh@1",
+  "description": "An editable Blender prop from a declarative recipe with checked GLB delivery and a Chrome WebGL2 preview.",
+  "runner": "blender-mesh",
+  "targets": ["browser"],
+  "needs": ["blender", "python3", "chrome"],
+  "cannot": ["execute authored Blender scripts", "import untrusted Blender scenes", "export skinned or animated GLB"],
+  "children": [],
+  "testSuffix": ".mesh-test.json",
+  "sourceGlob": "src/*.mesh.json",
+  "deliverableStyle": "editable Blender source and extension-free static GLB",
+  "brief": "Write src/asset.mesh.json in mesh-recipe-1 form. The recipe declares blocks, materials and one edit. It is data read by the installed Blender instrument.",
+  "facts": "The gate authors and reopens a native Blender file, then checks both GLBs against a supplied mesh contract. The revised asset must fit the original reserved placement.",
+  "planBrief": "Use src/asset.mesh.json as editable source. A given test named tests/NAME.mesh-test.json supplies the exact metre-scale bounds, pivot, socket, place transform, material names and procedural texture contract.",
+  "tasks": ["3D prop", "mesh authoring"],
+  "themes": ["Blender", "GLB", "WebGL2", "procedural texture"],
+  "judge": {"testRule":"intent","defaultMinTests":1}
+}

@@ -1,4 +1,5 @@
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0squad/paths.hpp"
 
 #include "file_util.hpp"
@@ -439,7 +440,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
 
     Seen observed;
     events::progress(1, 4, "check");
-    if (auto before = readSeen(kept)) {
+    if (auto before = l->runner->reusesObservations() ? readSeen(kept) : std::nullopt) {
         observed = std::move(*before);
         out.reused = true;
     } else {
@@ -475,7 +476,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         writeSeen(w, observed);
         const std::string text = w.endObject().take() + "\n";
         writeFile(attemptDir / "observation.json", text);
-        if (!out.reused && keepable(observed)) writeFile(kept, text);
+        if (l->runner->reusesObservations() && !out.reused && keepable(observed)) writeFile(kept, text);
     }
     describeSources(seen, ws.root, item.gate.tests);
     done();
@@ -672,6 +673,55 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
               deliverablesJson(std::format("all {} items accepted; {} tests pass", plan.items.size(), delivery.passed), items));
 }
 
+/// Pin the runner's delivery manifest and retain the corresponding flat binary bundle before publishing its Canvas reference.
+[[nodiscard]] static std::expected<void, std::string> publishDeliveryEvidence(const Delivery& delivery, const fs::path& workflowDir)
+{
+    if (delivery.evidencePath.empty()) return {};
+    const fs::path relative{delivery.evidencePath};
+    if (relative.is_absolute() || relative.parent_path().has_parent_path() ||
+        relative.parent_path().empty() || relative.parent_path() == "." || relative.parent_path() == ".." ||
+        relative.filename().empty() || relative.filename() == "." || relative.filename() == "..")
+        return std::unexpected("delivery evidence must name a manifest in a product subdirectory");
+    const fs::path manifest = WorkflowLayout{workflowDir}.productDir() / relative;
+    const std::string body = slurp(manifest);
+    if (body.empty()) return std::unexpected("delivery evidence manifest is missing or empty");
+    const fs::path store = workflowDir / "store";
+    const std::string bodyId = storeBody(store, body);
+    if (bodyId.empty()) return std::unexpected("could not store the delivery evidence manifest");
+    const fs::path bundlePath = fs::path{"artefacts"} / bodyId;
+    const fs::path bundle = store / bundlePath;
+    std::error_code ec;
+    if (!fs::exists(bundle, ec)) {
+        const fs::path pending = bundle.string() + ".pending";
+        const RemovedAtEnd cleanup{pending};
+        if (!sub0platform::removeTree(pending)) return std::unexpected("could not reset staged delivery evidence");
+        fs::create_directories(pending, ec);
+        if (ec) return std::unexpected("could not stage delivery evidence: " + ec.message());
+        for (fs::directory_iterator it(manifest.parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->symlink_status(ec).type() != fs::file_type::regular)
+                return std::unexpected("delivery evidence includes a non-regular file");
+            fs::copy_file(it->path(), pending / it->path().filename(), ec);
+            if (ec) break;
+        }
+        if (ec) return std::unexpected("could not copy delivery evidence: " + ec.message());
+        fs::rename(pending, bundle, ec);
+        if (ec) return std::unexpected("could not retain delivery evidence: " + ec.message());
+    }
+    if (slurp(bundle / manifest.filename()) != body)
+        return std::unexpected("retained delivery evidence does not match its manifest");
+    const auto segment = RunStoreWriter::segmentPath(store, "delivery-evidence");
+    RunStoreWriter writer(segment, workflowDir.filename().string(), "delivery-evidence");
+    json::Writer metadata;
+    metadata.beginObject().kv("manifestId", bodyId).kv("bundle", bundlePath.generic_string())
+        .kv("manifest", manifest.filename().string()).endObject();
+    sub0canvas::ItemInput item;
+    item.item = {"control", 0, "delivery-evidence", "Accepted delivery evidence", {}, {}, "delivery/evidence/" + bodyId};
+    item.data = metadata.take();
+    if (auto published = writer.putItem("control", "squad-kit", item); !published)
+        return std::unexpected(published.error());
+    return {};
+}
+
 int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::milliseconds budget, bool drive)
 {
     const auto fail = [](const std::string& why) {
@@ -730,6 +780,7 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
         writeFile(workflowDir / "drive.txt", done.driven);
         std::print("{}", done.driven);
     }
+    if (auto saved = publishDeliveryEvidence(done, workflowDir); !saved) return fail(saved.error());
     writeReport(l.plan, l.kit, done, workflowDir);
     events::progress(3, 3, "integrated");
     std::println("INTEGRATION PASS: {} items merged, {} tests passed (project: {})", l.plan.items.size(), done.passed, project.string());

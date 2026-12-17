@@ -42,6 +42,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [tier-work-resume.md](tier-work-resume.md) | Proving ladder (hello world → T0 → T1 → T2) & reasoned sizing | Proving |
 | [canvas-reasoning-workflow.md](canvas-reasoning-workflow.md) | T0 reasoning experiments (`#2`, `#3`, `#4`, `#6`) & async scratch checks | Proving |
 | [engine-registry-integration.md](engine-registry-integration.md) | `Sub0LlmEngine` / `Sub0LlmModelRegistry` provenance & `bench.lock` | Infra |
+| [3d-production-tennis.md](3d-production-tennis.md) | Mesh and character gates, role routing, delegation and a playable WebGL2 tennis proof | After base and organic asset proof |
 | [multi-engine-backbone.md](multi-engine-backbone.md) | Multi-engine ladder proof and owner-only portal controls | M5 owner-gated, M6 open |
 | [portal-access.md](portal-access.md) | Optional read-only Node.js remote summary viewer | After F1–F2 |
 

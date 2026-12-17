@@ -5,6 +5,8 @@
 
 ---
 
+The [3D production and tennis workstream](../sessions/3d-production-tennis.md) proves role criteria and visual evidence on the existing ladder after the base Kit and organic assets are verified.
+
 ## 1. Purpose & Humble Engineering Stance
 
 Sub0Squad's core direction is **"many small minds, one whole solution"** with **local engines as the default** and hosted/frontier models strictly opt-in ([project.md](../core/project.md)). Early prototyping assumed a binary world: one local OpenAI-compatible server (`Basalt` / `llama-server`) and a single notional frontier tier (originally prototyped around Claude, now represented by `OffMachinePolicy::stub`).
