@@ -93,6 +93,7 @@ struct KitManifest
     std::vector<std::string> requestWords;  ///< detection hints for triage
     std::vector<std::string> tasks{};       ///< positive discovery facets, independent of requestWords
     std::vector<std::string> themes{};      ///< positive discovery facets, independent of requestWords
+    std::string authorDiscipline{};         ///< optional author ladder qualifier (for example modelling)
     std::string discoveryBrief{};          ///< specialist guidance for selecting and planning with this kit
     JudgeRules judge;
     std::vector<KitFile> files;             ///< sorted by path

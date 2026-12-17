@@ -10,6 +10,7 @@ const proof = document.querySelector("#proof");
 const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true });
 const characterPose = "__CHARACTER_POSE__";
 /*__SKIN_FUNCTION__*/
+/*__ATTACHMENT_FUNCTION__*/
 const bytes = Uint8Array.from(atob("__GLB_BASE64__"), value => value.charCodeAt(0));
 
 function check(ok, message) {
@@ -48,7 +49,7 @@ function setup() {
     return program;
 }
 
-function decode() {
+function decode(bytes) {
     const view = new DataView(bytes.buffer);
     check(view.getUint32(0, true) === 0x46546c67 && view.getUint32(4, true) === 2 &&
           view.getUint32(8, true) === bytes.length, "Invalid GLB header");
@@ -86,14 +87,10 @@ function attribute(index, width, values) {
     gl.enableVertexAttribArray(index);
 }
 
-async function run() {
-    check(gl, "WebGL2 is unavailable");
-    const {doc, read, image} = decode();
-    const root = doc.nodes[doc.scenes[doc.scene || 0].nodes[0]];
-    check(root.extras?.assetId && root.children?.length, "Missing asset root");
-    const program = setup();
+function staticPrimitives(source, root, transform = point => point) {
+    const {doc, read, image} = source;
+    check(!doc.skins?.length && !doc.animations?.length, "Static GLB profile only");
     const primitives = [];
-    let rig;
     function visit(index, offset) {
         const node = doc.nodes[index];
         const position = offset.map((value, axis) => value + (node.translation?.[axis] || 0));
@@ -106,18 +103,44 @@ async function run() {
                 const uv = primitive.attributes.TEXCOORD_0 === undefined ?
                     p.map(() => [0, 0]) : read(primitive.attributes.TEXCOORD_0, 2);
                 const material = doc.materials[primitive.material].pbrMetallicRoughness || {};
-                primitives.push({positions: indices.map(i => p[i].map((x, axis) => x + position[axis])),
-                    uv: indices.flatMap(i => uv[i]), material});
+                primitives.push({positions: indices.map(i => transform(p[i].map((x, axis) => x + position[axis]))),
+                    uv: indices.flatMap(i => uv[i]), material, image});
             }
         }
         for (const child of node.children || []) visit(child, position);
     }
+    for (const child of root.children) visit(child, [0, 0, 0]);
+    return primitives;
+}
+
+function rootOf(doc) {
+    const scene = doc.scenes[doc.scene || 0];
+    check(scene.nodes.length === 1, "Expected one asset root");
+    const root = doc.nodes[scene.nodes[0]];
+    check(root.extras?.assetId && root.children?.length, "Missing asset root");
+    return root;
+}
+
+async function glbHash(bytes) {
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
+}
+
+async function run() {
+    check(gl, "WebGL2 is unavailable");
+    const source = decode(bytes);
+    const root = rootOf(source.doc);
+    const program = setup();
+    let rig, attachment, primitives;
     if (characterPose === "rest" || characterPose === "posed") {
-        rig = skinPrimitives(doc, read, characterPose === "posed");
-        primitives.push(...rig.primitives);
+        rig = skinPrimitives(source.doc, source.read, characterPose === "posed");
+        primitives = rig.primitives;
+        if (typeof socketAttachment === "function") {
+            attachment = await socketAttachment(rig);
+            primitives.push(...attachment.primitives);
+        }
     } else {
-        check(!doc.skins?.length && !doc.animations?.length, "Static GLB profile only");
-        for (const child of root.children) visit(child, [0, 0, 0]);
+        primitives = staticPrimitives(source, root);
     }
     const projection = ([x, y, z]) => [0.85 * x - 0.55 * z, y - 0.25 * x - 0.4 * z, -0.45 * x - 0.3 * y - 0.65 * z];
     const projected = primitives.flatMap(primitive => primitive.positions.map(projection));
@@ -141,7 +164,7 @@ async function run() {
         gl.uniform1i(gl.getUniformLocation(program, "textured"), Number(Boolean(map)));
         gl.bindTexture(gl.TEXTURE_2D, white);
         if (map) {
-            const bitmap = await createImageBitmap(image(map.index));
+            const bitmap = await createImageBitmap(primitive.image(map.index));
             const texture = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, texture);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
@@ -158,11 +181,12 @@ async function run() {
     for (let i = 0; i < rgba.length; i += 4)
         if (rgba[i] !== rgba[0] || rgba[i+1] !== rgba[1] || rgba[i+2] !== rgba[2]) coverage++;
     check(coverage > 1000 && coverage < canvas.width * canvas.height * 0.75, "Unexpected browser preview coverage");
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), n => n.toString(16).padStart(2, "0")).join("");
+    const hash = await glbHash(bytes);
     proof.dataset.result = JSON.stringify({assetId: root.extras.assetId, glbSha256: hash,
         triangles: projected.length / 3, coveredPixels: coverage, texturedPrimitives: textured,
         ...(rig ? {jointTransforms: rig.jointTransforms, clip: rig.clip,
-            footBottom: rig.footBottom, pose: characterPose} : {})});
+            footBottom: rig.footBottom, pose: characterPose} : {}),
+        ...(attachment ? {attachment: attachment.report} : {})});
     proof.dataset.png = canvas.toDataURL("image/png").split(",")[1];
 }
 run().catch(error => { proof.dataset.error = error.message; });

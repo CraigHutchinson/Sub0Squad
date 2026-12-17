@@ -197,6 +197,7 @@ std::string toJson(const KitManifest& kit)
     writeStrings(w, "requestWords", kit.requestWords);
     if (!kit.tasks.empty()) writeStrings(w, "tasks", kit.tasks);
     if (!kit.themes.empty()) writeStrings(w, "themes", kit.themes);
+    if (!kit.authorDiscipline.empty()) w.kv("authorDiscipline", kit.authorDiscipline);
     if (!kit.discoveryBrief.empty()) w.kv("discoveryBrief", kit.discoveryBrief);
     const JudgeRules& j = kit.judge;
     w.key("judge").beginObject().kv("testRule", j.testRule).kv("defaultMinTests", j.defaultMinTests).kv("nearPassMinTests", j.nearPassMinTests)
@@ -269,6 +270,7 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 else if (key == "requestWords") strings(v, kit.requestWords);
                 else if (key == "tasks") strings(v, kit.tasks);
                 else if (key == "themes") strings(v, kit.themes);
+                else if (key == "authorDiscipline") kit.authorDiscipline = json::toString(v);
                 else if (key == "discoveryBrief") kit.discoveryBrief = longText(v);
                 else if (key == "judge") {
                     std::set<std::string> judged;
@@ -300,6 +302,10 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
     auto parsed = KitId::parse(id);
     if (!parsed) return std::unexpected(std::format("kit.json: {}", parsed.error()));
     kit.id = std::move(*parsed);
+    if (kit.authorDiscipline.size() > 32 || !std::ranges::all_of(kit.authorDiscipline, [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+        }))
+        return std::unexpected("kit authorDiscipline must use lower-case ASCII letters, digits or hyphens");
     if (kit.runner.empty()) return std::unexpected(std::format("kit {}: no runner is named", kit.id.str()));
     if (kit.judge.testRule != kTestRule)
         return std::unexpected(std::format("kit {}: unknown test rule '{}' (intent is the only rule)", kit.id.str(), kit.judge.testRule));

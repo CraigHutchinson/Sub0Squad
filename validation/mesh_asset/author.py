@@ -20,13 +20,20 @@ def material(name, colour, metallic=0.0):
 
 def printed_panel(recipe, name):
     width, height = recipe["dimensions"]
-    image = bpy.data.images.new("Procedural relay panel", width, height, alpha=False)
+    image = bpy.data.images.new("Procedural base colour", width, height, alpha=False)
     pixels = []
+    grip = recipe.get("pattern") == "grip"
+    palette = recipe.get("palette", {"base": (.085 * .42, .085 * .93, .085),
+                                     "seam": (.036 * .42, .036 * .93, .036)})
     for y in range(height):
         for x in range(width):
             # Screen-printed borders, diagonal ink marks and a smooth teal field.
             edge = min(x, y, width - 1 - x, height - 1 - y)
-            if edge < 3 or y in (8, 9, 54, 55):
+            if grip:
+                seam = (2 * y + x + recipe["seed"]) % 21
+                grain = ((x * 13 + y * 37) % 17) / 900
+                colour = tuple(channel + grain for channel in palette["seam" if seam < 3 else "base"])
+            elif edge < 3 or y in (8, 9, 54, 55):
                 colour = (0.051, 0.19, 0.22)
             elif 13 < y < 24 and (x + 2 * y + recipe["seed"]) % 18 < 6:
                 colour = (0.93, 0.81, 0.43)
@@ -44,12 +51,19 @@ def printed_panel(recipe, name):
     return mat
 
 
-def block(name, low, high, mat, root, inset=0):
+def block(name, low, high, mat, root, inset=0, angle_degrees=0):
     x0, y0, z0 = low
     x1, y1, z1 = high
     vertices = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
                 (x0 + inset, y0 + inset, z1), (x1 - inset, y0 + inset, z1),
                 (x1 - inset, y1 - inset, z1), (x0 + inset, y1 - inset, z1)]
+    if angle_degrees:
+        x_mid, z_mid = (x0 + x1) / 2, (z0 + z1) / 2
+        angle = math.radians(angle_degrees)
+        cosine, sine = math.cos(angle), math.sin(angle)
+        vertices = [(x_mid + cosine * (x - x_mid) - sine * (z - z_mid), y,
+                     z_mid + sine * (x - x_mid) + cosine * (z - z_mid))
+                    for x, y, z in vertices]
     faces = [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5),
              (2, 3, 7, 6), (3, 0, 4, 7)]
     mesh = bpy.data.meshes.new(name)
@@ -103,7 +117,8 @@ def read_recipe(path):
         number(material_spec["metallic"], 0, 1)
     names = set()
     for part in recipe["blocks"]:
-        fields(part, "name low high material inset")
+        fields(part, "name low high material inset angleDegrees" if "angleDegrees" in part else
+               "name low high material inset")
         name(part["name"])
         name(part["material"])
         if part["name"] in names:
@@ -115,6 +130,7 @@ def read_recipe(path):
         if min(widths) <= 0:
             raise ValueError("Mesh block needs positive dimensions")
         number(part["inset"], 0, min(widths[:2]) * 0.49)
+        number(part.get("angleDegrees", 0), -180, 180)
     revision = recipe["revision"]
     fields(revision, "block above offset")
     name(revision["block"])
@@ -138,7 +154,8 @@ def author(fixture, recipe):
     socket.parent = root
     x, y, z = fixture["socket"]["position"]
     socket.location = (x, -z, y)
-    socket.rotation_euler.z = 0.35
+    axis_x, _, axis_z = fixture["socket"]["xAxis"]
+    socket.rotation_euler.z = math.atan2(-axis_z, axis_x)
 
     materials = {fixture["mappedMaterial"]: printed_panel(fixture["texture"], fixture["mappedMaterial"])}
     for definition in recipe["materials"]:
@@ -149,7 +166,8 @@ def author(fixture, recipe):
     if sorted(materials) != fixture["materials"]:
         raise ValueError("The material names do not match the contract")
     for part in recipe["blocks"]:
-        block(part["name"], part["low"], part["high"], materials[part["material"]], root, part["inset"])
+        block(part["name"], part["low"], part["high"], materials[part["material"]], root,
+              part["inset"], part.get("angleDegrees", 0))
 
 
 
@@ -162,7 +180,7 @@ def retained_contract(fixture):
         "socketRotation": list(socket.rotation_euler),
         "materials": sorted((obj.name, [mat.name for mat in obj.data.materials])
                             for obj in root.children if obj.type == "MESH"),
-        "texturePacked": bool(bpy.data.images["Procedural relay panel"].packed_file),
+        "texturePacked": bool(bpy.data.images["Procedural base colour"].packed_file),
     }
 
 

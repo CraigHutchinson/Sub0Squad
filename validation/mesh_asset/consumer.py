@@ -240,20 +240,26 @@ def proxy_triangles(extents):
     return [Triangle(points[list(triple)], surface) for a, b, c, d in faces for triple in ((a, b, c), (a, c, d))]
 
 
-CAMERA = {"eye": [7.7, 4.45, 1.3], "target": [3.0, 1.72, -2.18], "frame": [720, 576], "orthoWidth": 3.18}
+def review_camera(proxy, matrix):
+    world = place(np.concatenate([triangle.points for triangle in proxy]), matrix)
+    low, high = world.min(axis=0), world.max(axis=0)
+    target = (low + high) / 2
+    width = float(np.linalg.norm(high - low))
+    eye = target + width * np.array([1.3, 0.7, 1.02])
+    return {"eye": eye.tolist(), "target": target.tolist(), "frame": [720, 576], "orthoWidth": 1.52 * width}
 
 
 def unit(vector):
     return vector / np.linalg.norm(vector)
 
 
-def render(triangles, matrix, mode, target):
-    width, height = CAMERA["frame"]
-    eye = np.array(CAMERA["eye"])
-    forward = unit(np.array(CAMERA["target"]) - eye)
+def render(triangles, matrix, mode, target, camera, label):
+    width, height = camera["frame"]
+    eye = np.array(camera["eye"])
+    forward = unit(np.array(camera["target"]) - eye)
     right = unit(np.cross(forward, [0, 1, 0]))
     up = np.cross(right, forward)
-    scale = width / CAMERA["orthoWidth"]
+    scale = width / camera["orthoWidth"]
     light = unit(np.array([1.2, 1.8, 0.7]))
     camera_axes = np.stack([right * scale, -up * scale, forward])
     shade = np.linspace(34, 18, height, dtype=np.uint8)[:, None]
@@ -263,7 +269,7 @@ def render(triangles, matrix, mode, target):
 
     for triangle in triangles:
         world = place(triangle.points, matrix)
-        projected = (world - CAMERA["target"]) @ camera_axes.T + [width / 2, height / 2, 0]
+        projected = (world - camera["target"]) @ camera_axes.T + [width / 2, height / 2, 0]
         a, b, c = projected
         lower = np.maximum(np.floor(projected[:, :2].min(axis=0)).astype(int), [0, 0])
         upper = np.minimum(np.ceil(projected[:, :2].max(axis=0)).astype(int), [width - 1, height - 1])
@@ -300,7 +306,7 @@ def render(triangles, matrix, mode, target):
     geometry_pixels = digest(pixels[coverage].tobytes())
     image = Image.fromarray(pixels)
     title = ImageDraw.Draw(image)
-    title.text((24, 24), "SIGNAL RELAY  /  TEST YARD", fill=(218, 229, 231))
+    title.text((24, 24), label.upper(), fill=(218, 229, 231))
     title.text((24, height - 32), target.stem.replace("-", " ").upper(), fill=(155, 177, 180))
     image.save(target)
     return {
@@ -366,11 +372,12 @@ def prove(output, fixture):
     require(initial.maps == revised.maps and initial.materials == revised.materials,
             "revision", "The edit changed material slots or embedded texture bytes")
     require(close(initial.socket, revised.socket), "revision", "The edit changed the socket")
-    require(initial.sha256 != revised.sha256 and revised.local_bounds[1, 1] - initial.local_bounds[1, 1] > 0.2,
-            "revision", "The imported revision has no visible rise in the vane")
+    require(initial.sha256 != revised.sha256 and not close(initial.local_bounds, revised.local_bounds),
+            "revision", "The imported revision did not change the reserved bounds")
 
     proxy = proxy_triangles(fixture["revisedBounds"])
     matrix = placement_matrix(fixture["placement"])
+    camera = review_camera(proxy, matrix)
     proxy_spec = {"slotId": fixture["slotId"], "assetId": fixture["assetId"],
                   "bounds": fixture["revisedBounds"], "socket": fixture["socket"], "placeholder": True}
     proxy_hash = digest(json.dumps(proxy_spec, sort_keys=True).encode())
@@ -381,7 +388,7 @@ def prove(output, fixture):
     def preview(label, mode):
         path = output / f"{label}.png"
         previews[path.name] = {"mode": mode, "renderedContentSha256": slot.content,
-                               **render(slot.triangles, slot.placement, mode, path)}
+                               **render(slot.triangles, slot.placement, mode, path, camera, fixture["assetId"])}
 
     preview("proxy", "colour")
     slot.replace(initial)
@@ -428,7 +435,7 @@ def prove(output, fixture):
         "materials": revised.materials,
         "maps": revised.maps,
         "previews": previews,
-        "camera": CAMERA,
+        "camera": camera,
         "faults": fault_checks(revised_bytes, fixture, output),
     }
 

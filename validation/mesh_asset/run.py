@@ -4,6 +4,7 @@ import base64
 from html.parser import HTMLParser
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -32,7 +33,7 @@ class BrowserProof(HTMLParser):
             self.attributes = values
 
 
-def capture_in_chrome(chrome, output, glb, pose="static"):
+def capture_in_chrome(chrome, output, glb, pose="static", attachment_script=""):
     """Return the real browser measurements and PNG for a supplied GLB."""
     page = HERE / "preview.html"
     html = output / "browser-preview.html"
@@ -40,6 +41,7 @@ def capture_in_chrome(chrome, output, glb, pose="static"):
     if pose != "static":
         source = source.replace("__CHARACTER_POSE__", pose).replace(
             "/*__SKIN_FUNCTION__*/", (HERE / "skin.js").read_text(encoding="utf-8"))
+    source = source.replace("/*__ATTACHMENT_FUNCTION__*/", attachment_script)
     html.write_text(source, encoding="utf-8")
     profile = output / ".chrome-profile"
     command = [str(chrome.absolute()), "--headless", "--no-first-run", "--disable-background-networking",
@@ -74,6 +76,37 @@ def preview_in_chrome(chrome, output, report):
     (output / "browser-report.json").write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
 
 
+def grip_fixture(contract, output):
+    """Resolve a delegated paint recipe from the accepted workspace dependency."""
+    texture = contract["texture"]
+    source = texture.get("source")
+    if source is None:
+        return output / "fixture.json"
+    path = Path("src/grip.texture.json")
+    if source != path.as_posix() or texture.get("pattern") != "grip":
+        raise ValueError("Only the reserved grip texture path is supported")
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024:
+        raise ValueError("Missing the accepted grip texture recipe (a regular JSON file up to 1 KiB)")
+    payload = path.read_bytes()
+    recipe = json.loads(payload)
+    if (not isinstance(recipe, dict) or set(recipe) != {"schema", "seed", "base", "seam"}
+            or recipe["schema"] != "grip-texture-1" or type(recipe["seed"]) is not int
+            or not 0 <= recipe["seed"] <= 65535):
+        raise ValueError("Expected grip-texture-1 with a bounded seed and base and seam colours")
+    for field in ("base", "seam"):
+        colour = recipe[field]
+        if (not isinstance(colour, list) or len(colour) != 3
+                or any(type(component) not in (int, float) or not math.isfinite(component)
+                       or not 0 <= component <= 0.98 for component in colour)):
+            raise ValueError(f"Expected three normalised grip colour channels for {field}")
+    (output / path.name).write_bytes(payload)
+    effective = output / "effective-fixture.json"
+    effective.write_text(json.dumps(contract | {"texture": texture | {
+        "seed": recipe["seed"], "palette": {field: recipe[field] for field in ("seam", "base")},
+    }}), encoding="utf-8")
+    return effective
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blender", type=Path, required=True, help="Explicit path to an existing Blender executable")
@@ -95,7 +128,7 @@ def main():
     texture = contract.get("texture", {})
     dimensions = texture.get("dimensions", [])
     if (len(dimensions) != 2 or any(type(n) is not int or not 16 <= n <= 512 for n in dimensions)
-            or type(texture.get("seed")) is not int):
+            or type(texture.get("seed")) is not int or texture.get("pattern", "panel") not in ("panel", "grip")):
         parser.error("Expected a procedural texture up to 512 by 512 with an integer seed")
     # Keep the exact recipe beside the durable sources and derivations.
     shutil.copyfile(args.recipe, output / "recipe.json")
@@ -103,14 +136,19 @@ def main():
     for filename in ("author.py", "consumer.py", "run.py", "preview.html"):
         shutil.copyfile(HERE / filename, output / filename)
 
+    try:
+        author_contract = grip_fixture(contract, output)
+    except ValueError as exc:
+        parser.exit(1, f"Grip texture: {exc}\n")
+
     profile = [str(blender), "--background", "--factory-startup", "--disable-autoexec", "--threads", "1"]
     author = ["--python-exit-code", "1", "--python", str(output / "author.py"), "--"]
     stage = "author"
     try:
-        run_stage(profile + author + ["author", str(output / "fixture.json"), str(output)],
+        run_stage(profile + author + ["author", str(author_contract), str(output)],
                   output / "author.log", 90)
         stage = "revise"
-        run_stage(profile + [str(output / "initial.blend")] + author + ["revise", str(output / "fixture.json"), str(output)],
+        run_stage(profile + [str(output / "initial.blend")] + author + ["revise", str(author_contract), str(output)],
                   output / "revise.log", 90)
         stage = "consumer"
         run_stage([sys.executable, str(output / "consumer.py"), "--output", str(output)],

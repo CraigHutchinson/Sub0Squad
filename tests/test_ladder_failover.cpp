@@ -5,6 +5,7 @@
 #include "sub0squad/engine_ladder.hpp"
 #include "sub0squad/failure_class.hpp"
 #include "sub0squad/runner.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/moves.hpp"
@@ -198,6 +199,50 @@ int main()
         CHECK(named.has_value() && named->engineFor("architect")->name == "other" && named->engineFor("arbitrator")->name == "plan");
         const auto onlyCli = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":[)" + hostedCli + "]}");
         CHECK(onlyCli.has_value() && onlyCli->engineFor("architect") && onlyCli->engineFor("architect")->isCli());
+    }
+
+    // An opt-in asset author and a configured independent reviewer take their own ladder routes.
+    {
+        const fs::path root = makeTempDir("asset-role-routes");
+        KitManifest kit = builtinKit("web/library@1");
+        kit.authorDiscipline = "modelling";
+        CHECK(writeKitDir(kit, kitSnapshotDir(root) / "web" / "library@1").has_value());
+        const auto spec = WorkflowSpec::fromJson(R"({
+            "task":"prop","agent":"llm",
+            "engines":["first=http://127.0.0.1:8001/v1","mesh=http://127.0.0.1:8002/v1",
+                       "check=http://127.0.0.1:8003/v1","review=http://127.0.0.1:8004/v1"],
+            "ladder":{"schema":"ladder-1","roles":{
+                "author":[{"level":0,"candidates":["first"]}],
+                "author.modelling":[{"level":0,"candidates":["mesh"]}],
+                "test-author":[{"level":0,"candidates":["check"]}],
+                "reviewer":[{"level":0,"candidates":["mesh","review"]}]
+            }}
+        })");
+        CHECK(spec.has_value());
+        if (spec) {
+            WorkflowRecord wf;
+            wf.spec = *spec;
+            wf.spec.sandboxDir = root.string();
+            wf.plan = Plan{};
+            wf.plan->kit = kit.id.str();
+            WorkItem author;
+            author.id = "prop";
+            author.files = {"src/prop.js"};
+            WorkItem test;
+            test.id = "checks";
+            test.files = {"tests/prop.test.mjs"};
+            wf.plan->items = {author, test};
+            WorkflowSettings settings;
+            settings.exe = "/bin/sub0squad";
+            const auto a = agentJob(wf, settings, wf.plan->items[0], 1, "local", AuthorParams{}, WallParams{});
+            const auto t = agentJob(wf, settings, wf.plan->items[1], 1, "local", AuthorParams{}, WallParams{});
+            CHECK(a && actorOf(*a) == "author:mesh");
+            CHECK(t && actorOf(*t) == "author:check");
+            const auto review = reviewJob(wf, settings, wf.plan->items[0], 1, "other-engine", "mesh",
+                                          CritiqueParams{}, WallParams{}, 1);
+            CHECK(review && actorOf(*review) == "reviewer:review");
+            CHECK(independenceFor(wf, settings, {"other-engine"}, "mesh") == "other-engine");
+        }
     }
 
     // 7. Full advance() loop: eng-a quota_exhausted -> horizontal failover to eng-b -> eng-b rate_limited -> pause blocker.

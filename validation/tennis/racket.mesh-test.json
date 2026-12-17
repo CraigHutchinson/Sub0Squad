@@ -1,0 +1,86 @@
+{
+  "schema": "mesh-fixture-1",
+  "assetId": "tennis/racket",
+  "slotId": "near-player/dominant-hand",
+  "basis": "metres, right-handed, Y-up",
+  "pivot": [
+    0,
+    0,
+    0
+  ],
+  "socket": {
+    "name": "grip-centre",
+    "position": [
+      0,
+      0.08,
+      0
+    ],
+    "xAxis": [
+      1,
+      0,
+      0
+    ]
+  },
+  "initialBounds": [
+    [
+      -0.137149586,
+      -0.005,
+      -0.018
+    ],
+    [
+      0.137149586,
+      0.654,
+      0.018
+    ]
+  ],
+  "revisedBounds": [
+    [
+      -0.137149586,
+      -0.005,
+      -0.018
+    ],
+    [
+      0.137149586,
+      0.671,
+      0.018
+    ]
+  ],
+  "materials": [
+    "Coral frame",
+    "Grip wrap",
+    "Warm strings"
+  ],
+  "mappedMaterial": "Grip wrap",
+  "placement": {
+    "translation": [
+      0.3,
+      0.91,
+      -0.1
+    ],
+    "yawDegrees": 90,
+    "scale": 1,
+    "worldSocket": [
+      0.3,
+      0.99,
+      -0.1
+    ],
+    "worldForward": [
+      1,
+      0,
+      0
+    ]
+  },
+  "texture": {
+    "dimensions": [
+      64,
+      64
+    ],
+    "seed": 37,
+    "pattern": "grip"
+  },
+  "provenance": {
+    "licence": "MIT",
+    "source": "Original stylised tennis fixture",
+    "externalAssets": []
+  }
+}

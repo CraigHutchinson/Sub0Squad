@@ -34,7 +34,7 @@ Use the catalogue's task and theme facets to show terms such as world terrain, c
 
 ## Implementation order and acceptance
 
-1. **An asset from authoring to target preview.** The opt-in signal relay fixture below proves the native edit, GLB import, proxy replacement, colour and clay previews, and three fault rejections. The structured report and artefacts are ready for the next slice to publish through the Kit gate and run store.
+1. **An asset from authoring to target preview.** The opt-in signal relay fixture below proves the native edit, GLB import, proxy replacement, colour and clay previews, and three fault rejections. The registered gate checks the accepted GLB in Chrome and retains the delivery report and artefacts in the run store.
 2. **Compose a world from independent deliverables.** Assemble adjacent seeded chunks, a voxel cave, instanced props and a detailed asset. Generate fine and coarse outputs with a declared seam and coordinate contract. Verify mixed-LOD boundaries, collision continuity, stable proxy replacement, loading budgets, and a localized revision that leaves unrelated assets and chunks byte-identical or within their declared numeric tolerance.
 3. **Prove organic assets with and without neural tools.** Compare a template-based humanoid and quadruped against an optional image-conditioned creature brief using the same target budgets and pose suite. Reject malformed skinning and obvious deformations. Add generator and rig backends only after checking local availability, licences, elapsed time and peak device memory. Keep fast scripted fixtures independent of model inference.
 
