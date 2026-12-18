@@ -9,6 +9,7 @@ Both request launchers accept a name from this directory or an explicit path. A 
 | `calculator-cpp` | [calculator-cpp.txt](calculator-cpp.txt) | Scientific calculator in C++ with CMake and ctest |
 | `calculator-py` | [calculator-py.txt](calculator-py.txt) | Scientific calculator in Python with unittest |
 | `calculator-web` | [calculator-web.txt](calculator-web.txt) | Scientific calculator as a static web page (HTML, CSS, JS) with node tests |
+| `tennis-3d-championship` | [tennis-3d-championship.txt](tennis-3d-championship.txt) | Playable 3D WebGL2 tennis championship (Human vs AI, AI vs AI, 3-round bracket, scoring, history, restart) |
 
 ## Usage
 
