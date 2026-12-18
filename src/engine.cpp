@@ -324,6 +324,12 @@ void applyStreamEvent(const std::string& json, ChatResult& r, const DeltaSink& s
                         const std::string_view uk = uf.unescaped_key();
                         if (uk == "prompt_tokens") r.promptTokens = uf.value().get_int64();
                         else if (uk == "completion_tokens") r.completionTokens = uf.value().get_int64();
+                        else if (uk == "prompt_tokens_details" && uf.value().type().value() == simdjson::ondemand::json_type::object) {
+                            for (auto df : uf.value().get_object()) {
+                                const std::string_view dk = df.unescaped_key();
+                                if (dk == "cached_tokens") r.cachedTokens = static_cast<long>(df.value().get_int64());
+                            }
+                        }
                     }
                 } else if (k == "timings" && v.type().value() == simdjson::ondemand::json_type::object) {
                     for (auto tf : v.get_object()) {
@@ -506,6 +512,12 @@ std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const s
                         const std::string_view uk = uf.unescaped_key();
                         if (uk == "prompt_tokens") r.promptTokens = uf.value().get_int64();
                         else if (uk == "completion_tokens") r.completionTokens = uf.value().get_int64();
+                        else if (uk == "prompt_tokens_details" && uf.value().type().value() == simdjson::ondemand::json_type::object) {
+                            for (auto df : uf.value().get_object()) {
+                                const std::string_view dk = df.unescaped_key();
+                                if (dk == "cached_tokens") r.cachedTokens = static_cast<long>(df.value().get_int64());
+                            }
+                        }
                     }
                 } else if (k == "timings") {
                     for (auto tf : v.get_object()) {

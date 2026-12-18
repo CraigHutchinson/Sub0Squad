@@ -35,7 +35,7 @@ class Meter:
     """This run's calls and spend, on top of the shared bucket."""
     def __init__(self, ledger, cap, max_calls, slots):
         self.ledger, self.cap, self.max_calls, self.slots = ledger, cap, max_calls, slots
-        self.calls = self.busy = self.tokens_in = self.tokens_out = 0
+        self.calls = self.busy = self.tokens_in = self.tokens_out = self.tokens_cached = 0
         self.spent = 0.0
         self.lock = threading.Lock()
 
@@ -56,11 +56,12 @@ class Meter:
                 self.spent += price
                 self.tokens_in += usage["prompt_tokens"]
                 self.tokens_out += usage["completion_tokens"]
+                self.tokens_cached += (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
                 cloud.bucket(self.ledger, add=price)
 
     def report(self):
         with self.lock:
-            return dict(calls=self.calls, tokens_in=self.tokens_in, tokens_out=self.tokens_out, usd=round(self.spent, 4))
+            return dict(calls=self.calls, tokens_in=self.tokens_in, tokens_out=self.tokens_out, tokens_cached=self.tokens_cached, usd=round(self.spent, 4))
 
 
 def upstream(key, body):

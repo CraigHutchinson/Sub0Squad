@@ -89,7 +89,8 @@ def prompt_for(task):
     except (OSError, ValueError, StopIteration, KeyError):
         return parts[0], [], SYSTEM
     card = item.get("card", {})
-    parts.append("The whole request:\n" + plan.get("task", ""))
+    # Put shared workflow-level static context before node-specific promptText so cross-node worker calls hit prefix caches.
+    parts = ["The whole request:\n" + plan.get("task", ""), task["promptText"]]
     for label in ("context", "contract"):
         if card.get(label):
             parts.append(f"{label.title()}:\n{card[label]}")
@@ -130,8 +131,10 @@ def ask_qwen(model, prompt, system=SYSTEM):
     with urllib.request.urlopen(request, timeout=600) as response:
         answer = json.load(response)
     usage = answer.get("usage", {})
+    cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
     return answer["choices"][0]["message"]["content"], dict(
-        promptTokens=usage.get("prompt_tokens"), completionTokens=usage.get("completion_tokens"))
+        promptTokens=usage.get("prompt_tokens"), completionTokens=usage.get("completion_tokens"),
+        cachedTokens=cached)
 
 
 def ask_claude(model, prompt, system=SYSTEM):

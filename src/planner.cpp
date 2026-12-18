@@ -759,15 +759,15 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 for (const auto& f : bare.scaffold) scList += "- " + f.path + "\n";
                 bare.scaffold.clear();
                 std::string revUser = "# Request\n" + request + "\n";
-                if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
                 if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
+                if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
+                revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
+                if (!scList.empty()) revUser += "\n# Scaffold Files\n" + scList;
                 if (!priorOpen.empty()) {
                     revUser += "\n# Prior Open Findings\n";
                     for (std::size_t fi = 0; fi < priorOpen.size(); ++fi)
                         revUser += "- F" + std::to_string(fi + 1) + " [" + priorOpen[fi].severity + "|" + priorOpen[fi].category + "] " + priorOpen[fi].item + ": " + priorOpen[fi].text + "\n";
                 }
-                revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
-                if (!scList.empty()) revUser += "\n# Scaffold Files\n" + scList;
                 const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
                 const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, maxTokensArg);
                 ++totalCalls;
