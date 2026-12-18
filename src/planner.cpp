@@ -495,7 +495,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const bool isWebApp = kitId == "web/app@1";
         const auto slugOf = [](const std::string& id) {
             std::string s = id;
-            std::ranges::replace(s, '.', '-');
+            for (char& ch : s) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
             return s;
         };
         const auto canonicalSrc = [&](const std::string& slug) -> std::string {

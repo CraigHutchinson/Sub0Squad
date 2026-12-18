@@ -480,7 +480,7 @@ std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignPro
     std::vector<std::string> problems;
     for (const auto& leaf : design.leaves) {
         std::string slug = leaf.id;
-        std::ranges::replace(slug, '.', '-');
+        for (char& ch : slug) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         std::string missing;
         for (const std::string& id : {"test-" + slug, "dev-" + slug})
             if (!plan.find(id)) missing += (missing.empty() ? "" : " and ") + id;
