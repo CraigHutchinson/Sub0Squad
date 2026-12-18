@@ -635,7 +635,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     const bool isJs = f.ends_with(".js") || f.ends_with(".mjs");
                     if (itS == stubs.end()) {
                         if (isJs) { missingStub = "missing FILE block with export declarations for " + f; break; }
-                        stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body><canvas id=\"game-canvas\"></canvas></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
+                        stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
                     } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos) {
                         missingStub = "stub FILE block for " + f + " has no export declarations";
                         break;
