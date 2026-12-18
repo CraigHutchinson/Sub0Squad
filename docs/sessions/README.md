@@ -38,6 +38,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [canvas-multi-action-and-dogfood.md](canvas-multi-action-and-dogfood.md) | `canvas_batch`, Unix-like Canvas primitives (`grep`/`ls`/`patch`), and `S3`/`S4` OSS dogfooding | Next |
 | [unified-workflow.md](unified-workflow.md) | Master design & phase order (U0–U8 + B2–B5), CG1–CG11, open GW items | Master plan |
 | [design-first.md](design-first.md) | `designed` built-in process landed; S1/A1-rest/P1/D3–D6, contradicting suites, rating kit remain | Next |
+| [plan-quality-hardening.md](plan-quality-hardening.md) | Static ESM/symbol scaffold validator, canonical per-module paths, stateful plan review ledger, brief errata & blocking gate | **In progress** |
 | [slot-model.md](slot-model.md) | Canvas-anchor slots for L2/L3 statement/expression grain | After U2/U4 |
 | [tier-work-resume.md](tier-work-resume.md) | Proving ladder (hello world → T0 → T1 → T2) & reasoned sizing | Proving |
 | [canvas-reasoning-workflow.md](canvas-reasoning-workflow.md) | T0 reasoning experiments (`#2`, `#3`, `#4`, `#6`) & async scratch checks | Proving |

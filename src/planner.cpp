@@ -495,9 +495,15 @@ int runLlmPlanner(const std::vector<std::string>& args)
             std::ranges::replace(s, '.', '-');
             return s;
         };
+        const auto canonicalSrc = [&](const std::string& slug) -> std::string {
+            if (kitId.starts_with("py/")) return "src/" + slug + ".py";
+            if (kitId.starts_with("cpp/")) return "src/" + slug + ".cpp";
+            return "src/" + slug + ".mjs";
+        };
         std::string moduleIndex;
         for (const auto& m : design->leaves) {
-            moduleIndex += "- " + m.id + " (`dev-" + slugOf(m.id) + "`)";
+            const std::string slug = slugOf(m.id);
+            moduleIndex += "- " + m.id + " (`dev-" + slug + "`, file: `" + canonicalSrc(slug) + "`)";
             if (!m.provides.empty()) moduleIndex += ": " + m.provides;
             moduleIndex += "\n";
         }
@@ -513,6 +519,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             const std::string testId = "test-" + slug;
             const std::string devId = "dev-" + slug;
             const std::string testFile = "tests/" + slug + testSuffix;
+            const std::string srcFile = canonicalSrc(slug);
             const bool isEntry = isWebApp && (idx + 1 == design->leaves.size());
             std::vector<std::string> reqDeps{testId};
             for (const auto& n : m.needs) {
@@ -533,7 +540,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
             for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
             if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
-            mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nDev deps: " + depsStr + "\n";
+            mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " + srcFile + "\nDev deps: " + depsStr + "\n";
             if (isEntry) mUser += "Entry: include index.html in files and stub it.\n";
             if (!reviewNotes.empty()) {
                 mUser += "\n# Plan Review Findings\n";
@@ -602,6 +609,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 di.id = devId;
                 if (ti.files.empty()) ti.files = {testFile};
                 else ti.files[0] = testFile;
+                if (di.files.empty()) di.files = {srcFile};
+                else if (std::ranges::find(di.files, srcFile) == di.files.end()) di.files.insert(di.files.begin(), srcFile);
                 ti.gate.tests = {testFile};
                 di.gate.tests = {testFile};
                 if (std::ranges::find(di.card.include, testFile) == di.card.include.end()) di.card.include.push_back(testFile);
@@ -666,6 +675,31 @@ int runLlmPlanner(const std::vector<std::string>& args)
         };
 
         Plan finalPlan = assemble();
+        const auto fixStaticScaffolds = [&]() {
+            if (!kitId.starts_with("web/")) return;
+            for (int sp = 0; sp < 2; ++sp) {
+                const auto staticProbs = checkWebScaffoldImports(finalPlan);
+                if (staticProbs.empty()) break;
+                std::map<std::size_t, std::vector<std::string>> fixMap;
+                for (const auto& prob : staticProbs) {
+                    for (std::size_t i = 0; i < design->leaves.size(); ++i) {
+                        const std::string slug = slugOf(design->leaves[i].id);
+                        if (prob.find(canonicalSrc(slug)) != std::string::npos || prob.find("dev-" + slug) != std::string::npos ||
+                            (isWebApp && i + 1 == design->leaves.size() && prob.find("index.html") != std::string::npos))
+                            fixMap[i].push_back("[static-check] " + prob);
+                    }
+                }
+                if (fixMap.empty()) break;
+                std::fprintf(stderr, "llm-planner: pre-review static check found %zu issue(s), fixing %zu module(s)\n", staticProbs.size(), fixMap.size());
+                std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
+                for (auto& [idx, notes] : fixMap) batch.push_back({idx, std::move(notes)});
+                (void)runBatch(batch);
+                finalPlan = assemble();
+            }
+        };
+        fixStaticScaffolds();
+
+        bool unresolvedBlocking = false;
         if (planReviewEnabled) {
             EngineProfile reviewEngine = *engine;
             if (!reviewEngineArg.empty()) {
@@ -673,6 +707,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (!parsedRev) { std::fprintf(stderr, "llm-planner: --review-engine: %s\n", parsedRev.error().c_str()); return 64; }
                 reviewEngine = std::move(*parsedRev);
             }
+            std::string prevFindingSig;
+            std::vector<PlanReviewFinding> priorOpen;
             for (int r = 1; r <= maxPlanReviews; ++r) {
                 Plan bare = finalPlan;
                 std::string scList;
@@ -681,6 +717,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 std::string revUser = "# Request\n" + request + "\n";
                 if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
                 if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
+                if (!priorOpen.empty()) {
+                    revUser += "\n# Prior Open Findings\n";
+                    for (std::size_t fi = 0; fi < priorOpen.size(); ++fi)
+                        revUser += "- F" + std::to_string(fi + 1) + " [" + priorOpen[fi].severity + "|" + priorOpen[fi].category + "] " + priorOpen[fi].item + ": " + priorOpen[fi].text + "\n";
+                }
                 revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
                 if (!scList.empty()) revUser += "\n# Scaffold Files\n" + scList;
                 const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
@@ -726,13 +767,40 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 rw.endArray().endObject();
                 writeFile(dir / "plan-review.json", rw.take() + "\n");
                 std::fprintf(stderr, "llm-planner: per-module plan-review round %d: %s (%zu finding(s))\n", r, rr.verdict.c_str(), rr.findings.size());
+
+                // Apply any brief-errata findings directly to design-brief.md so future rounds don't oscillate against a poisoned brief.
+                std::string errataBlock;
+                for (const auto& f : rr.findings)
+                    if (f.category == "brief-errata") errataBlock += "- " + f.text + "\n";
+                if (!errataBlock.empty()) {
+                    designBriefText += "\n## Errata (Plan Review Round " + std::to_string(r) + ")\n" + errataBlock;
+                    writeFile(dir / "design-brief.md", designBriefText + "\n");
+                }
+
+                priorOpen.clear();
+                std::string curSig;
+                bool hasBlocking = false;
+                for (const auto& f : rr.findings) {
+                    if (f.severity == "blocking") hasBlocking = true;
+                    if (f.severity == "blocking" || f.severity == "major") {
+                        priorOpen.push_back(f);
+                        curSig += f.category + "|" + f.item + "|" + f.severity + "\n";
+                    }
+                }
+                unresolvedBlocking = (rr.verdict == "revise" && hasBlocking);
                 if (rr.verdict != "revise" || r == maxPlanReviews) break;
+                if (!curSig.empty() && curSig == prevFindingSig) {
+                    std::fprintf(stderr, "llm-planner: plan-review stagnated at round %d\n", r);
+                    break;
+                }
+                prevFindingSig = curSig;
+
                 std::map<std::size_t, std::vector<std::string>> notesByMod;
                 for (const auto& f : rr.findings) {
                     if (f.severity != "blocking" && f.severity != "major") continue;
                     for (std::size_t i = 0; i < design->leaves.size(); ++i) {
                         const std::string slug = slugOf(design->leaves[i].id);
-                        if (f.item.find(slug) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos)
+                        if (f.item.find(slug) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos || f.category == "brief-errata")
                             notesByMod[i].push_back("[" + f.category + "] " + f.text);
                     }
                 }
@@ -741,7 +809,13 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 for (auto& [idx, notes] : notesByMod) revBatch.push_back({idx, std::move(notes)});
                 (void)runBatch(revBatch);
                 finalPlan = assemble();
+                fixStaticScaffolds();
             }
+        }
+        if (unresolvedBlocking) {
+            std::fprintf(stderr, "llm-planner: per-module plan held with unresolved blocking findings (see plan-review.json)\n");
+            record(false, totalCalls);
+            return 1;
         }
         auto ok = finalPlan.validate();
         if (ok) ok = runnable(finalPlan);

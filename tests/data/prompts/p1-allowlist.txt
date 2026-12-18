@@ -156,6 +156,8 @@ planner|\n\nAn earlier reply was refused for these reaso
 planner|\n\nYou wrote the plan below (as files; `N| ` is
 planner|llm-planner: %d s of the wall budget left, too l
 planner|llm-planner: catalogue read allowance spent duri
+planner|llm-planner: per-module plan held with unresolve
+planner|llm-planner: pre-review static check found %zu i
 planner|llm-planner: turn %d: answered %zu read request(
 planner|llm-planner: turn %d: the JSON was mended (quote
 planner|llm-planner: turn %d: valid, but %.2fx is below 

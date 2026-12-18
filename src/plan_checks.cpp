@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
+#include <map>
 #include <regex>
 #include <set>
 
@@ -358,7 +360,119 @@ std::string checkWebModules(const Plan& plan)
             }
         }
     }
+    for (const auto& problem : checkWebScaffoldImports(plan)) missing += problem + "\n";
     return missing;
+}
+
+std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
+{
+    std::vector<std::string> problems;
+    std::map<std::string, std::string> scaffoldByPath;
+    for (const auto& f : plan.scaffold) scaffoldByPath[f.path] = f.content;
+    std::map<std::string, std::string> ownerByPath;
+    for (const auto& it : plan.items)
+        if (writesCode(workOf(it)))
+            for (const auto& f : it.files) ownerByPath[f] = it.id;
+
+    const auto exportedNames = [](const std::string& content) {
+        std::set<std::string> names;
+        static const std::regex declRe{R"(\bexport\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*))"};
+        for (std::sregex_iterator it{content.begin(), content.end(), declRe}, end; it != end; ++it) names.insert((*it)[1]);
+        static const std::regex listRe{R"(\bexport\s*\{([^}]+)\})"};
+        for (std::sregex_iterator it{content.begin(), content.end(), listRe}, end; it != end; ++it) {
+            std::string inner = (*it)[1];
+            std::size_t pos = 0;
+            while (pos < inner.size()) {
+                std::size_t comma = inner.find(',', pos);
+                if (comma == std::string::npos) comma = inner.size();
+                std::string tok = inner.substr(pos, comma - pos);
+                const std::size_t asPos = tok.find(" as ");
+                if (asPos != std::string::npos) tok = tok.substr(asPos + 4);
+                const auto b = tok.find_first_not_of(" \t\r\n");
+                if (b != std::string::npos) {
+                    const auto e = tok.find_last_not_of(" \t\r\n");
+                    names.insert(tok.substr(b, e - b + 1));
+                }
+                pos = comma + 1;
+            }
+        }
+        if (content.find("export default") != std::string::npos) names.insert("default");
+        return names;
+    };
+
+    const auto resolveRel = [](const std::string& fromFile, std::string spec) {
+        if (spec.starts_with('/')) spec.erase(0, 1);
+        else spec = (std::filesystem::path(fromFile).parent_path() / spec).lexically_normal().generic_string();
+        while (spec.starts_with("./")) spec.erase(0, 2);
+        return spec;
+    };
+
+    static const std::regex esmImportRe{R"(\bimport\s*(?:(\{[^}]*\})|[^'"]*?\s+from\s+|)['"](\.\.?/[^'"]+)['"])"};
+    static const std::regex esmNamedFromRe{R"(\bimport\s+[^;'"]*?\{([^}]*)\}[^;'"]*?\bfrom\s+['"](\.\.?/[^'"]+)['"])"};
+    static const std::regex dynImportRe{R"(\bimport\s*\(\s*['"](\.\.?/[^'"]+)['"]\s*\))"};
+    static const std::regex htmlScriptRe{R"(<script\b[^>]*\bsrc\s*=\s*['"]([^'"]+)['"][^>]*>)", std::regex::icase};
+
+    for (const auto& f : plan.scaffold) {
+        if (endsWith(f.path, ".js") || endsWith(f.path, ".mjs")) {
+            std::set<std::string> checkedSpecs;
+            const auto checkTarget = [&](const std::string& spec, const std::vector<std::string>& named) {
+                const std::string resolved = resolveRel(f.path, spec);
+                const auto found = scaffoldByPath.find(resolved);
+                if (found == scaffoldByPath.end()) {
+                    if (checkedSpecs.insert("missing:" + resolved).second)
+                        problems.push_back("scaffold '" + f.path + "' imports '" + spec + "' (resolves to '" + resolved + "'), which is not in plan.scaffold");
+                    return;
+                }
+                const auto ownIt = ownerByPath.find(f.path);
+                const auto tgtIt = ownerByPath.find(resolved);
+                if (ownIt != ownerByPath.end() && tgtIt != ownerByPath.end() && ownIt->second != tgtIt->second) {
+                    if (!plan.dependencyClosure(ownIt->second).contains(tgtIt->second) && checkedSpecs.insert("dep:" + tgtIt->second).second)
+                        problems.push_back("item '" + ownIt->second + "' ('" + f.path + "') imports '" + resolved + "' owned by '" + tgtIt->second + "' without depending on it: add '" + tgtIt->second + "' to deps");
+                }
+                if (!named.empty()) {
+                    const auto exports = exportedNames(found->second);
+                    if (!exports.empty()) {
+                        for (const auto& sym : named) {
+                            if (!exports.contains(sym) && checkedSpecs.insert("sym:" + resolved + ":" + sym).second)
+                                problems.push_back("scaffold '" + f.path + "' imports '" + sym + "' from '" + resolved + "', which does not export '" + sym + "'");
+                        }
+                    }
+                }
+            };
+            for (std::sregex_iterator it{f.content.begin(), f.content.end(), esmNamedFromRe}, end; it != end; ++it) {
+                std::vector<std::string> named;
+                std::string inner = (*it)[1];
+                std::size_t pos = 0;
+                while (pos < inner.size()) {
+                    std::size_t comma = inner.find(',', pos);
+                    if (comma == std::string::npos) comma = inner.size();
+                    std::string tok = inner.substr(pos, comma - pos);
+                    const std::size_t asPos = tok.find(" as ");
+                    if (asPos != std::string::npos) tok = tok.substr(0, asPos);
+                    const auto b = tok.find_first_not_of(" \t\r\n");
+                    if (b != std::string::npos) {
+                        const auto e = tok.find_last_not_of(" \t\r\n");
+                        named.push_back(tok.substr(b, e - b + 1));
+                    }
+                    pos = comma + 1;
+                }
+                checkTarget((*it)[2], named);
+            }
+            for (std::sregex_iterator it{f.content.begin(), f.content.end(), esmImportRe}, end; it != end; ++it)
+                checkTarget((*it)[2], {});
+            for (std::sregex_iterator it{f.content.begin(), f.content.end(), dynImportRe}, end; it != end; ++it)
+                checkTarget((*it)[1], {});
+        } else if (endsWith(f.path, ".html")) {
+            for (std::sregex_iterator it{f.content.begin(), f.content.end(), htmlScriptRe}, end; it != end; ++it) {
+                const std::string src = (*it)[1];
+                if (src.starts_with("http://") || src.starts_with("https://") || src.starts_with("data:")) continue;
+                const std::string resolved = resolveRel(f.path, src);
+                if (!scaffoldByPath.contains(resolved))
+                    problems.push_back("scaffold '" + f.path + "' loads script '" + src + "' (resolves to '" + resolved + "'), which is not in plan.scaffold");
+            }
+        }
+    }
+    return problems;
 }
 
 std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design)

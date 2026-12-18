@@ -376,5 +376,32 @@ int main()
             }
         }
     }
+    {   // Static web ESM scaffold import, symbol parity, dep edge, and HTML script validation (plan-quality-hardening.md)
+        Plan p;
+        p.kit = "web/app@1";
+        WorkItem a, b;
+        a.id = "dev-constants"; a.files = {"src/app-constants.mjs"};
+        b.id = "dev-game"; b.files = {"src/app-game.mjs", "index.html"};
+        p.items = {a, b};
+        p.scaffold = {
+            {"src/app-constants.mjs", "export const COURT_WIDTH = 10.97;\nexport function getBounds() { return {}; }\n"},
+            {"src/app-game.mjs", "import { COURT_WIDTH, MISSING_SYM } from './app-constants.mjs';\nimport { x } from './nope.mjs';\n"},
+            {"index.html", "<!doctype html><body><script type=\"module\" src=\"./src/missing.mjs\"></script></body>\n"},
+        };
+        const auto probs = checkWebScaffoldImports(p);
+        const auto hasProb = [&](const std::string& sub) {
+            return std::ranges::any_of(probs, [&](const std::string& s) { return s.find(sub) != std::string::npos; });
+        };
+        CHECK(hasProb("src/nope.mjs"));
+        CHECK(hasProb("MISSING_SYM"));
+        CHECK(hasProb("without depending on it"));
+        CHECK(hasProb("src/missing.mjs"));
+
+        // Fix all four issues -> clean pass
+        p.items[1].deps = {"dev-constants"};
+        p.scaffold[1].content = "import { COURT_WIDTH, getBounds } from './app-constants.mjs';\nexport function start() { return [COURT_WIDTH, getBounds()]; }\n";
+        p.scaffold[2].content = "<!doctype html><body><script type=\"module\" src=\"./src/app-game.mjs\"></script></body>\n";
+        CHECK(checkWebScaffoldImports(p).empty());
+    }
     return finish();
 }

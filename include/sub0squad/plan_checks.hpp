@@ -43,6 +43,10 @@ inline constexpr int kMinWorkedExamples = 3;
 /// writes the page, and a dependency wherever an item loads another's file. One line per problem; "" when there is none.
 [[nodiscard]] std::string checkWebModules(const Plan& plan);
 
+/// Deterministic static checks on web ESM scaffolds: every relative `import` resolves to a scaffold file, every named imported symbol is exported by the target
+/// scaffold, the importing developer item depends on the target's owner, and local HTML `<script type="module" src="...">` paths resolve to scaffold files.
+[[nodiscard]] std::vector<std::string> checkWebScaffoldImports(const Plan& plan);
+
 /// A plan made from a module design (design.hpp) has, for every leaf, the items `test-<leaf>` and `dev-<leaf>`, the leaf's dots written as `-` (a dot in an
 /// item id means a division). One sentence per leaf that lacks one.
 [[nodiscard]] std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design);
