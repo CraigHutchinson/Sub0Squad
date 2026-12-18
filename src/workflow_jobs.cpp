@@ -1111,7 +1111,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             {   // Did any of this item's tests ever fail? Only gates that say so count; one that does not say leaves the ladder as it was.
                 bool reported = false, failedOnce = false;
                 for (const JobRecord* g : v.gates)
-                    if (const auto t = gateTestsIn(g->exitJson)) { reported = true; failedOnce = failedOnce || (t->ran && t->failed > 0); }
+                    if (const auto t = gateTestsIn(g->exitJson)) { reported = true; failedOnce = failedOnce || (t->ran && (t->failed > 0 || gateEnded(*g, FailureClass::testFailure))); }
                 ctx.testsNeverFailed = reported && !failedOnce;
             }
             const WorkItem* tester = nullptr;
@@ -1129,8 +1129,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 };
                 const bool unresolved = currentGate && taskFailure(*currentGate) &&
                     std::ranges::any_of(v.gates, [&](const JobRecord* previous) {
-                        return previous->spec.attempt < n && taskFailure(*previous) &&
-                            (ctx.repeatedFailure || ctx.stuckNearPass || previous->exitJson == currentGate->exitJson);
+                        return previous->spec.attempt < n && taskFailure(*previous);
                     });
                 const auto earlier = chooseMove(ctx, std::span{rules.moves.begin(), adaptive});
                 if (unresolved && earlier.action == Action::fail) {
