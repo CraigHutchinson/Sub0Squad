@@ -100,9 +100,9 @@ std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& r
     std::vector<PlanFile> files;
     rest.clear();
     std::size_t at = 0;
-    const auto header = [&](std::size_t from) {   // only at the start of a line: a reply that NAMES the form in a sentence opens no block
+    const auto header = [&](std::size_t from) {   // at line start, or immediately after a closing JSON brace (`]}=== FILE: ... ===`)
         auto found = reply.find("=== FILE: ", from);
-        while (found != std::string::npos && found != 0 && reply[found - 1] != '\n') found = reply.find("=== FILE: ", found + 1);
+        while (found != std::string::npos && found != 0 && reply[found - 1] != '\n' && reply[found - 1] != '}') found = reply.find("=== FILE: ", found + 1);
         return found;
     };
     for (;;) {
