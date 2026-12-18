@@ -5,6 +5,7 @@
 #include "portal_impl.hpp"
 #include "sub0squad/portal.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -20,6 +21,12 @@ struct WorkflowSource
 
 /// Extracts `{id, sandbox}` entries from portal `stateJson` (`workflows.workflows` and `workSources`).
 [[nodiscard]] std::vector<WorkflowSource> workflowSourcesFromState(std::string_view stateJson);
+
+/// Computes a canonical FNV-1a fingerprint of live workflow/stage/node/job/overview state (ignoring volatile `asOf` wall-clock timestamps).
+[[nodiscard]] std::uint64_t stateSnapshotHash(std::string_view stateJson);
+
+/// Computes a fast stat-based fingerprint across workflow `store/` and `feeds/` directories so store/feed writes wake SSE subscribers immediately.
+[[nodiscard]] std::uint64_t storeStampHash(std::string_view stateJson);
 
 /// `commands` / `prepare` / `run` (Front Door F3) are the controls: a prepared, confirmed command (`run.start`, `run.cancel`, `inbox.answer`) is forwarded to `act`,
 /// the daemon's control socket; with no `act` none is offered.

@@ -12,8 +12,10 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -22,12 +24,15 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace sub0squad::portal {
 
@@ -85,6 +90,13 @@ struct EngineLive
 struct Live
 {
     std::mutex m;
+    std::condition_variable_any cv;
+    std::uint64_t revision = 1;
+    std::uint64_t lastStateHash = 0;
+    std::uint64_t lastStoreHash = 0;
+    std::mutex wakeM;
+    std::condition_variable_any wakeCv;
+    bool wakeState = false;
     Ring cpu, mem, swap, load, gpu, vram, gtt;
     double memTotalMiB = 0, swapTotalMiB = 0, vramTotalMiB = 0, gttTotalMiB = 0;
     bool hasGpu = false;

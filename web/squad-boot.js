@@ -5,21 +5,55 @@
 (function (root) {
   const SCHEMA = 'canvas-event-provider-1';
 
-  /** Projects a `state runs` reply into run controls and read-only routing status. */
+  /** Projects a `state runs` reply into run controls, live progress (stages/nodes/jobs), and read-only routing status. */
   function controlRuns(status) {
     const runs = status?.workflows?.workflows;
     if (!Array.isArray(runs)) return [];
-    return runs.map((run) => ({
-      id: String(run.id ?? ''),
-      state: String(run.state ?? ''),
-      title: String(run.taskText || run.task || ''),
-      active: !['succeeded', 'done', 'failed', 'cancelled', 'canceled', 'completed'].includes(String(run.state ?? '')),
-      requests: (Array.isArray(run.requests) ? run.requests : []).filter((r) => r.status === 'open' || r.status === 'raised' || r.status === 'pending'),
-      engineHealth: Object.entries(run.engineHealth ?? {}),
-      ladderItems: (Array.isArray(run.items) ? run.items : []).filter((item) => item.activeLadderRung),
-      offMachineBudget: run.offMachineBudget,
-      ownerControls: run.ownerControls === true,
-    })).filter((run) => run.id);
+    const allJobs = Array.isArray(status?.jobs?.jobs) ? status.jobs.jobs : [];
+    const isTerminal = (s) => ['succeeded', 'done', 'failed', 'cancelled', 'canceled', 'completed', 'lost'].includes(String(s ?? ''));
+    return runs.map((run) => {
+      const id = String(run.id ?? '');
+      const stages = (Array.isArray(run.stages) ? run.stages : [])
+        .filter((s) => s && (s.state === 'active' || s.state === 'waiting'))
+        .map((s) => ({ name: String(s.name ?? ''), state: String(s.state ?? ''), waitingOn: String(s.waitingOn ?? '') }));
+      const nodes = (Array.isArray(run.nodes) ? run.nodes : [])
+        .filter((n) => n && (n.state === 'running' || n.state === 'waiting' || n.state === 'failed' || n.stale))
+        .map((n) => ({
+          id: String(n.id || 'root'),
+          stage: String(n.stage ?? ''),
+          state: String(n.state ?? ''),
+          pass: Number(n.pass ?? 0),
+          passBudget: Number(n.passBudget ?? 0),
+          waitingOn: String(n.waitingOn ?? ''),
+          stale: n.stale === true,
+        }));
+      const jobs = allJobs
+        .filter((j) => j && String(j.workflow ?? '') === id && !isTerminal(j.state))
+        .map((j) => ({
+          id: String(j.id ?? ''),
+          state: String(j.state ?? ''),
+          role: String(j.role || j.tool || ''),
+          item: String(j.item ?? ''),
+          attempt: Number(j.attempt ?? 0),
+          elapsedSec: Math.round(Number(j.elapsedSec ?? 0)),
+          progress: j.progress ? `${j.progress.done ?? 0}/${j.progress.total ?? 0}${j.progress.phase ? ' ' + j.progress.phase : ''}` : '',
+          lastNote: String(j.lastNote ?? ''),
+        }));
+      return {
+        id,
+        state: String(run.state ?? ''),
+        title: String(run.taskText || run.task || ''),
+        active: !isTerminal(run.state),
+        requests: (Array.isArray(run.requests) ? run.requests : []).filter((r) => r.status === 'open' || r.status === 'raised' || r.status === 'pending'),
+        engineHealth: Object.entries(run.engineHealth ?? {}),
+        ladderItems: (Array.isArray(run.items) ? run.items : []).filter((item) => item.activeLadderRung),
+        offMachineBudget: run.offMachineBudget,
+        ownerControls: run.ownerControls === true,
+        stages,
+        nodes,
+        jobs,
+      };
+    }).filter((run) => run.id);
   }
 
   /** A command source over `POST /rpc` for `S0Commands.perform`: `prepare(command, name, request)` and `run(name, confirmation)`. */
@@ -160,8 +194,28 @@
     return controls;
   }
 
-  /** The controls dock: start form, routing status and controls for active runs, refreshed from `status`. */
-  function mountControls(doc, source, perform, confirm, readStatus) {
+  function appendLiveProgress(doc, container, run) {
+    const lines = [];
+    if (run.stages?.length) {
+      lines.push('Stages: ' + run.stages.map((s) => `${s.name} (${s.state}${s.waitingOn ? ': ' + s.waitingOn : ''})`).join(', '));
+    }
+    if (run.nodes?.length) {
+      lines.push('Nodes: ' + run.nodes.slice(0, 8).map((n) => {
+        const parts = [n.stage || n.state, n.stage && n.state ? n.state : '', n.passBudget > 0 ? `p${n.pass}/${n.passBudget}` : '', n.stale ? 'stale' : '', n.waitingOn ? 'wait:' + n.waitingOn : ''].filter(Boolean);
+        return `${n.id} [${parts.join(' · ')}]`;
+      }).join(' | '));
+    }
+    if (run.jobs?.length) {
+      lines.push('Active jobs: ' + run.jobs.slice(0, 8).map((j) => {
+        const parts = [j.role, j.item, j.attempt > 0 ? `a${j.attempt}` : '', j.state, j.progress, j.elapsedSec > 0 ? `${j.elapsedSec}s` : '', j.lastNote].filter(Boolean);
+        return `${j.id} (${parts.join(' · ')})`;
+      }).join(' | '));
+    }
+    container.replaceChildren(...lines.map((line) => el(doc, 'div', { class: 'squad-progress-line', text: line })));
+  }
+
+  /** The controls dock: start form, routing status and controls for active runs, refreshed from `status` in-place. */
+  function mountControls(doc, source, perform, confirm, readStatus, onMutated) {
     const panel = el(doc, 'details', { id: 'squad-controls', class: 'squad-controls' });
     panel.append(el(doc, 'summary', { text: 'Controls' }));
     const note = el(doc, 'p', { class: 'squad-controls-note', role: 'status' });
@@ -173,6 +227,7 @@
         const answer = await perform(source, command, request, confirm);
         note.textContent = answer === null ? 'Not sent.' : command.startsWith('engine.') ? 'Mock proposal accepted.' : 'Done.';
         await refresh();
+        if (answer !== null && onMutated) onMutated();
       } catch (error) {
         note.textContent = 'Refused: ' + (error?.message ?? String(error));
       }
@@ -205,6 +260,9 @@
     const peersBox = el(doc, 'div', { class: 'squad-peers', 'aria-live': 'polite' });
     body.append(form, peersBox, list);
     let displayedRuns;
+    let displayedPeers = '';
+    let displayedOrder = '';
+    const rowCache = new Map();
 
     async function refresh() {
       const runs = controlRuns(await readStatus()).filter((run) => run.active);
@@ -212,33 +270,170 @@
         try {
           const peerRes = await source.peers({});
           const lines = formatPeers(peerRes.peers);
-          peersBox.textContent = lines.length ? 'Live presence & claims: ' + lines.join(' | ') : '';
+          const peerText = lines.length ? 'Live presence & claims: ' + lines.join(' | ') : '';
+          if (peerText !== displayedPeers) {
+            displayedPeers = peerText;
+            peersBox.textContent = peerText;
+          }
         } catch (_) {}
       }
       const runsJson = JSON.stringify(runs);
       if (runsJson === displayedRuns) return;
       displayedRuns = runsJson;
-      list.replaceChildren();
+
+      const activeIds = new Set(runs.map((r) => r.id));
+      for (const id of rowCache.keys()) if (!activeIds.has(id)) rowCache.delete(id);
+
+      const nextRows = [];
       for (const run of runs) {
-        const row = el(doc, 'div', { class: 'squad-run' }, [
-          el(doc, 'strong', { text: run.id }),
-          el(doc, 'span', { text: ' ' + run.state + (run.title ? ': ' + run.title.slice(0, 80) : '') + ' ' }),
-          el(doc, 'button', { type: 'button', text: 'Cancel', on: { click: () => act('run.cancel', { workflow: run.id }) } }),
-        ]);
-        appendRoutingStatus(doc, row, run);
-        if (run.ownerControls) row.append(mockOwnerControls(doc, run, act));
-        for (const request of run.requests) {
-          const answer = el(doc, 'input', { type: 'text', 'aria-label': 'Answer to ' + request.id, maxlength: '4000' });
-          row.append(el(doc, 'div', { class: 'squad-request' }, [
-            el(doc, 'span', { text: (request.kind ? request.kind + ': ' : '') + (request.title || request.id) + ' ' }),
-            answer,
-            el(doc, 'button', { type: 'button', text: 'Answer', on: { click: () => { if (answer.value.trim()) act('inbox.answer', { workflow: run.id, rid: request.id, answer: answer.value.trim() }); } } }),
-          ]));
+        let entry = rowCache.get(run.id);
+        if (!entry) {
+          const summarySpan = el(doc, 'span', {});
+          const cancelBtn = el(doc, 'button', { type: 'button', text: 'Cancel', on: { click: () => act('run.cancel', { workflow: run.id }) } });
+          const header = el(doc, 'div', { class: 'squad-run-head' }, [el(doc, 'strong', { text: run.id }), summarySpan, cancelBtn]);
+          const progressBox = el(doc, 'div', { class: 'squad-run-progress' });
+          const routingBox = el(doc, 'div', { class: 'squad-run-routing' });
+          const proposalsBox = el(doc, 'div', { class: 'squad-run-proposals' });
+          const requestsBox = el(doc, 'div', { class: 'squad-run-requests' });
+          const row = el(doc, 'div', { class: 'squad-run' }, [header, progressBox, routingBox, proposalsBox, requestsBox]);
+          entry = {
+            row, summarySpan, progressBox, routingBox, proposalsBox, requestsBox,
+            summarySig: '', progressSig: '', routingSig: '', proposalsSig: '', requestsSig: '',
+            requestInputs: new Map(),
+          };
+          rowCache.set(run.id, entry);
         }
-        list.append(row);
+
+        const summaryTextValue = ' ' + run.state + (run.title ? ': ' + run.title.slice(0, 80) : '') + ' ';
+        if (summaryTextValue !== entry.summarySig) {
+          entry.summarySig = summaryTextValue;
+          entry.summarySpan.textContent = summaryTextValue;
+        }
+
+        const progressSig = JSON.stringify({ stages: run.stages, nodes: run.nodes, jobs: run.jobs });
+        if (progressSig !== entry.progressSig) {
+          entry.progressSig = progressSig;
+          appendLiveProgress(doc, entry.progressBox, run);
+        }
+
+        const routingSig = JSON.stringify({ engineHealth: run.engineHealth, ladderItems: run.ladderItems, offMachineBudget: run.offMachineBudget });
+        if (routingSig !== entry.routingSig) {
+          entry.routingSig = routingSig;
+          const nextRouting = el(doc, 'div');
+          appendRoutingStatus(doc, nextRouting, run);
+          entry.routingBox.replaceChildren(...nextRouting.children);
+        }
+
+        const proposalsSig = JSON.stringify({ ownerControls: run.ownerControls, engines: run.engineHealth.map(([id]) => id) });
+        if (proposalsSig !== entry.proposalsSig) {
+          entry.proposalsSig = proposalsSig;
+          if (run.ownerControls) entry.proposalsBox.replaceChildren(mockOwnerControls(doc, run, act));
+          else entry.proposalsBox.replaceChildren();
+        }
+
+        const requestsSig = JSON.stringify(run.requests);
+        if (requestsSig !== entry.requestsSig) {
+          entry.requestsSig = requestsSig;
+          const openRids = new Set(run.requests.map((r) => r.id));
+          for (const rid of entry.requestInputs.keys()) if (!openRids.has(rid)) entry.requestInputs.delete(rid);
+          const reqNodes = [];
+          for (const request of run.requests) {
+            let answer = entry.requestInputs.get(request.id);
+            if (!answer) {
+              answer = el(doc, 'input', { type: 'text', 'aria-label': 'Answer to ' + request.id, maxlength: '4000' });
+              entry.requestInputs.set(request.id, answer);
+            }
+            reqNodes.push(el(doc, 'div', { class: 'squad-request' }, [
+              el(doc, 'span', { text: (request.kind ? request.kind + ': ' : '') + (request.title || request.id) + ' ' }),
+              answer,
+              el(doc, 'button', { type: 'button', text: 'Answer', on: { click: () => { if (answer.value.trim()) act('inbox.answer', { workflow: run.id, rid: request.id, answer: answer.value.trim() }); } } }),
+            ]));
+          }
+          entry.requestsBox.replaceChildren(...reqNodes);
+        }
+
+        nextRows.push(entry.row);
+      }
+      const orderSig = runs.map((r) => r.id).join('\n');
+      if (orderSig !== displayedOrder) {
+        displayedOrder = orderSig;
+        list.replaceChildren(...nextRows);
       }
     }
     return { panel, refresh };
+  }
+
+  /** Drives event-driven portal live refresh: SSE `/events` revision notifications + tab visibility wakeup + idle-safe fallback poll. */
+  function createLiveSync({ EventSourceCtor, doc, host, onRefresh, fallbackMs = 5000 } = {}) {
+    let lastRevision = null;
+    let inFlight = null;
+    let queued = false;
+    let closed = false;
+    let es = null;
+    let timer = null;
+
+    const runRefresh = async (reason) => {
+      if (closed) return;
+      if (inFlight) {
+        queued = true;
+        return inFlight;
+      }
+      inFlight = Promise.resolve().then(() => onRefresh(reason)).catch(() => {}).finally(() => {
+        inFlight = null;
+        if (queued && !closed) {
+          queued = false;
+          runRefresh('queued');
+        }
+      });
+      return inFlight;
+    };
+
+    const onRevisionEvent = (event) => {
+      if (closed) return;
+      let rev = null;
+      try {
+        const parsed = JSON.parse(String(event?.data ?? '{}'));
+        if (parsed && parsed.revision !== undefined) rev = parsed.revision;
+      } catch (_) {}
+      if (rev !== null && rev === lastRevision) return;
+      const initial = lastRevision === null;
+      if (rev !== null) lastRevision = rev;
+      if (!initial) runRefresh('sse');
+    };
+
+    if (typeof EventSourceCtor === 'function') {
+      try {
+        es = new EventSourceCtor('/events');
+        es.addEventListener?.('revision', onRevisionEvent);
+        es.addEventListener?.('message', onRevisionEvent);
+      } catch (_) {
+        es = null;
+      }
+    }
+
+    const onVisibility = () => {
+      if (!closed && !doc?.hidden) runRefresh('visible');
+    };
+    doc?.addEventListener?.('visibilitychange', onVisibility);
+
+    if (fallbackMs > 0 && host?.setInterval) {
+      timer = host.setInterval(() => {
+        if (!closed && !doc?.hidden) runRefresh('poll');
+      }, fallbackMs);
+    }
+
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      es?.close?.();
+      es = null;
+      if (timer !== null && host?.clearInterval) host.clearInterval(timer);
+      timer = null;
+      doc?.removeEventListener?.('visibilitychange', onVisibility);
+    };
+    host?.addEventListener?.('beforeunload', close);
+
+    return { trigger: runRefresh, close, hasEventSource: () => es !== null };
   }
 
   /** Where `scripts/human_engine.py` serves its inbox; the portal's content policy allows this one frame (`src/portal.cpp`). */
@@ -261,12 +456,20 @@
     return panel;
   }
 
-  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, mountControls, mountInbox };
+  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, mountControls, mountInbox, createLiveSync };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
   const deepLink = parseDeepLink(root.location.search);
   const params = new URLSearchParams(root.location.search);
   const sourceMode = deepLink.archive ? 'archive' : 'live';
+  if (!root.location.hash && (deepLink.page || deepLink.layer || deepLink.key)) {
+    const hashParams = new URLSearchParams();
+    if (deepLink.page) hashParams.set('page', deepLink.page);
+    if (deepLink.layer) hashParams.set('centre', deepLink.layer);
+    if (deepLink.key && deepLink.layer) hashParams.set('item', `${deepLink.layer}#${deepLink.key}`);
+    const nextHash = hashParams.toString();
+    if (nextHash) root.history?.replaceState?.(null, '', root.location.pathname + root.location.search + '#' + nextHash);
+  }
 
   function startControls() {
     if (typeof root.document.createElement !== 'function') return;
@@ -296,14 +499,23 @@
       return (await response.json()).status;
     };
     const confirm = async (summary) => root.confirm(summaryText(summary));
-    const controls = mountControls(root.document, source, root.S0Commands.perform, confirm, status);
+    const controls = mountControls(root.document, source, root.S0Commands.perform, confirm, status, () => {
+      root.S0View?.refreshProvider?.();
+    });
     root.document.body.append(controls.panel);
     root.document.body.append(mountInbox(root.document, root));
     controls.refresh().catch(() => {});
-    root.setInterval(() => { if (!controls.panel.open || !root.document.hidden) controls.refresh().catch(() => {}); }, 3000);
+    createLiveSync({
+      EventSourceCtor: root.EventSource,
+      doc: root.document,
+      host: root,
+      fallbackMs: typeof root.EventSource === 'function' ? 5000 : 2500,
+      onRefresh: () => Promise.all([controls.refresh(), root.S0View?.refreshProvider?.()]),
+    });
   }
 
   function mountViewer(extensions) {
+    const hasEventSource = typeof root.EventSource === 'function';
     root.S0View = root.S0CanvasViewer.mount(root.document.body, {
       demo: root.SUB0CANVAS_DEMO,
       route: root.S0CanvasViewer.browserRoute(root),
@@ -315,7 +527,7 @@
         fetch: root.S0Session.fetch,
       }),
       activity: true,
-      providerPollMs: sourceMode === 'archive' ? 0 : undefined,
+      providerPollMs: sourceMode === 'archive' ? 0 : (hasEventSource ? 5000 : undefined),
       extensions,
     });
     try { startControls(); } catch (error) { console.error('Sub0Squad controls unavailable: ' + (error?.message ?? error)); }

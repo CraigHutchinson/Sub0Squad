@@ -154,29 +154,126 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
     const sub0platform::SocketListener* listeners[] = {&*srv, &*siteSrv};
     Live live;
     for (const auto& b : extraEngines) live.bases.insert(b);
-    std::jthread sampler([&live, &state](std::stop_token st) {
+    {
+        std::string initial = state();
+        discover(live, initial);
+        const std::uint64_t sHash = stateSnapshotHash(initial);
+        const std::uint64_t fHash = storeStampHash(initial);
+        std::lock_guard lock(live.m);
+        live.stateJson = std::move(initial);
+        live.lastStateHash = sHash;
+        live.lastStoreHash = fHash;
+    }
+
+    std::jthread stateSampler([&live, &state](std::stop_token st) {
         double prevBusy = 0, prevTotal = 0;
         int tick = 0;
         while (!st.stop_requested()) {
-            const auto next = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-            sampleSystem(live, prevBusy, prevTotal);
-            if (tick++ % 2 == 0) {
-                std::string fresh = state();
-                discover(live, fresh);
+            const auto next = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+            if (tick++ % 2 == 0) sampleSystem(live, prevBusy, prevTotal);
+            std::string fresh = state();
+            discover(live, fresh);
+            const std::uint64_t sHash = stateSnapshotHash(fresh);
+            const std::uint64_t fHash = storeStampHash(fresh);
+            bool changed = false;
+            {
                 std::lock_guard lock(live.m);
                 live.stateJson = std::move(fresh);
+                if (sHash != live.lastStateHash || fHash != live.lastStoreHash) {
+                    live.lastStateHash = sHash;
+                    live.lastStoreHash = fHash;
+                    ++live.revision;
+                    changed = true;
+                }
             }
+            if (changed) live.cv.notify_all();
+            std::unique_lock wlk(live.wakeM);
+            live.wakeCv.wait_until(wlk, st, next, [&] { return live.wakeState; });
+            live.wakeState = false;
+        }
+    });
+
+    std::jthread engineSampler([&live](std::stop_token st) {
+        while (!st.stop_requested()) {
+            const auto next = std::chrono::steady_clock::now() + std::chrono::seconds(1);
             std::set<std::string> bases;
             { std::lock_guard lock(live.m); bases = live.bases; }
             for (const auto& b : bases) {
+                if (st.stop_requested()) break;
                 bool need = false;
                 { std::lock_guard lock(live.m); const auto& m = live.engines[b].model; need = !m.have || nowSec() - m.fetchedAt > 60; }
                 if (need) fetchModel(live, b);
                 sampleEngine(live, b);
             }
-            std::this_thread::sleep_until(next);
+            std::unique_lock wlk(live.wakeM);
+            live.wakeCv.wait_until(wlk, st, next, [] { return false; });
         }
     });
+
+    struct SseWorker
+    {
+        std::shared_ptr<std::atomic<bool>> done;
+        std::jthread thread;
+    };
+    constexpr std::size_t kMaxSseClients = 16;
+    std::vector<SseWorker> sseClients;
+    auto reapSse = [&]() {
+        std::erase_if(sseClients, [](const SseWorker& w) { return w.done->load(std::memory_order_acquire); });
+    };
+    auto startSse = [&](sub0platform::SocketStream client) {
+        reapSse();
+        if (sseClients.size() >= kMaxSseClients) {
+            respond(client, 503, "text/plain", "too many event streams\n");
+            return;
+        }
+        auto done = std::make_shared<std::atomic<bool>>(false);
+        std::jthread worker([&live, done, sock = std::move(client)](std::stop_token st) mutable {
+            struct DoneGuard
+            {
+                std::shared_ptr<std::atomic<bool>> flag;
+                ~DoneGuard() { flag->store(true, std::memory_order_release); }
+            } guard{done};
+
+            std::string head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-store\r\n"
+                               "X-Content-Type-Options: nosniff\r\n";
+            head += kViewerCsp;
+            head += "Connection: close\r\n\r\n";
+            if (!sock.writeAll(head)) return;
+
+            std::uint64_t lastRev = 0;
+            {
+                std::lock_guard lock(live.m);
+                lastRev = live.revision;
+            }
+            auto sendRev = [&](std::uint64_t rev) -> bool {
+                return sock.writeAll("event: revision\ndata: {\"revision\":" + std::to_string(rev) + "}\n\n").has_value();
+            };
+            if (!sendRev(lastRev)) return;
+
+            while (!st.stop_requested()) {
+                char probe[1];
+                const auto rd = sock.readSome(probe, sizeof probe, std::chrono::milliseconds(0));
+                if (!rd || (rd->has_value() && **rd == 0)) break;
+
+                std::uint64_t curRev = lastRev;
+                bool wokeForRev = false;
+                {
+                    std::unique_lock lock(live.m);
+                    wokeForRev = live.cv.wait_until(lock, st, std::chrono::steady_clock::now() + std::chrono::seconds(15),
+                                                    [&] { return live.revision != lastRev; });
+                    curRev = live.revision;
+                }
+                if (st.stop_requested()) break;
+                if (wokeForRev && curRev != lastRev) {
+                    lastRev = curRev;
+                    if (!sendRev(lastRev)) break;
+                } else {
+                    if (!sock.writeAll(": keepalive\n\n")) break;
+                }
+            }
+        });
+        sseClients.push_back({std::move(done), std::move(worker)});
+    };
 
     if (loopbackOnly)
         std::fprintf(stderr, "portal: http://%s:%d/  (Sub0Canvas Front Door, loopback only; Ctrl-C to stop)\n", urlHost(host).c_str(), port);
@@ -234,6 +331,13 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                 const std::string_view body = std::string_view{req}.substr(headEnd + 4);
                 const std::string reply = handlePortalRpc(body, cached, live, 120, nullptr, &act);
                 respond(c, 200, "application/json", reply, kViewerCsp);
+                if (reply.find("\"op\":\"run\"") != std::string::npos && reply.find("\"ok\":true") != std::string::npos) {
+                    {
+                        std::lock_guard wlk(live.wakeM);
+                        live.wakeState = true;
+                    }
+                    live.wakeCv.notify_all();
+                }
             }
         } else if (req.rfind("GET ", 0) != 0) {
             respond(c, 405, "text/plain", "GET and POST /rpc only\n");
@@ -263,6 +367,12 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                 }
             } else if (path == "/healthz") {
                 respond(c, 200, "text/plain", "ok\n");
+            } else if (path == "/events") {
+                if (!isPortalSameOrigin(headerValue(req, "host"), headerValue(req, "origin"), port, host, headerValue(req, "sec-fetch-site"))) {
+                    respond(c, 403, "text/plain", "forbidden\n");
+                } else {
+                    startSse(std::move(c));
+                }
             } else if (portalAsset(path, mime, assetBody)) {
                 respond(c, 200, mime, assetBody, kViewerCsp);
             } else {

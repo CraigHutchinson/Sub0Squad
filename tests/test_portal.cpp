@@ -69,8 +69,13 @@ std::string jsonField(std::string_view json, std::string_view key)
     const auto p = json.find(pat);
     if (p == std::string_view::npos) return {};
     const auto s = p + pat.size();
-    const auto e = json.find('"', s);
-    return e == std::string_view::npos ? std::string{} : std::string{json.substr(s, e - s)};
+    auto e = s;
+    while (e < json.size()) {
+        if (json[e] == '\\' && e + 1 < json.size()) { e += 2; continue; }
+        if (json[e] == '"') break;
+        ++e;
+    }
+    return e >= json.size() ? std::string{} : std::string{json.substr(s, e - s)};
 }
 
 #ifndef _WIN32
@@ -453,6 +458,7 @@ int main(int argc, char** argv)
             R"({"schema":"canvas-event-provider-1","op":"changes","id":"c1","frontier":"{\"format\":\"frontier-1\",\"writers\":[]}"})",
             stateJson, live);
         CHECK(contains(changes, "\"ok\":true") && contains(changes, "\"next\":null") && contains(changes, "\"entries\":["));
+        CHECK(!contains(changes, "\"extensions\":["));
 
         const std::string firstPage = handlePortalRpc(   // the viewer's first page names no cursor yet
             R"({"schema":"canvas-event-provider-1","op":"changes","id":"c2","cursor":null,"frontier":"{\"format\":\"frontier-1\",\"writers\":[]}"})",
@@ -471,7 +477,8 @@ int main(int argc, char** argv)
 
         const std::string runs = handlePortalRpc(
             R"({"schema":"canvas-event-provider-1","op":"state","id":"s1","name":"runs"})", stateJson, live);
-        CHECK(contains(runs, "\"ok\":true") && contains(runs, "\"runs\":[{") && contains(runs, "\"w-000001\"") && contains(runs, "\"telemetry\":"));
+        CHECK(contains(runs, "\"ok\":true") && contains(runs, "\"runs\":[{") && contains(runs, "\"w-000001\"") && contains(runs, "\"telemetry\":") &&
+              contains(runs, "\"revision\":"));
         CHECK(contains(runs, engineHealth) && contains(runs, activeRung));
 
         const std::string activity = handlePortalRpc(
@@ -578,6 +585,54 @@ int main(int argc, char** argv)
         }
 
         removeTree(sb);
+    }
+
+    {   // 4b. Revision stability when idle, live stage/node/job propagation, and multi-workflow writer isolation.
+        const std::string idleA = R"({"workflows":{"asOf":100.5,"workflows":[{"id":"w-000001","state":"succeeded","jobsActive":0,"stages":[{"name":"execute","kind":"loop","state":"done","waitingOn":""}],"nodes":[{"id":"","work":"compose","stage":"decide","state":"accepted","pass":1,"passBudget":1,"rev":1,"stale":false}]}]},"jobs":{"asOf":100.5,"jobs":[{"id":"j-000001","state":"succeeded","workflow":"w-000001","item":"a","role":"agent","attempt":1,"elapsedSec":2.4,"lastEventAgeSec":5.0}]}})";
+        const std::string idleB = R"({"workflows":{"asOf":999.9,"workflows":[{"id":"w-000001","state":"succeeded","jobsActive":0,"stages":[{"name":"execute","kind":"loop","state":"done","waitingOn":""}],"nodes":[{"id":"","work":"compose","stage":"decide","state":"accepted","pass":1,"passBudget":1,"rev":1,"stale":false}]}]},"jobs":{"asOf":999.9,"jobs":[{"id":"j-000001","state":"succeeded","workflow":"w-000001","item":"a","role":"agent","attempt":1,"elapsedSec":2.4,"lastEventAgeSec":904.4}]}})";
+        CHECK_EQ(stateSnapshotHash(idleA), stateSnapshotHash(idleB));
+
+        const std::string progressed = R"({"workflows":{"asOf":105.0,"workflows":[{"id":"w-000001","state":"running","jobsActive":1,"stages":[{"name":"execute","kind":"loop","state":"active","waitingOn":""}],"nodes":[{"id":"","work":"compose","stage":"delegate","state":"running","pass":2,"passBudget":3,"rev":1,"stale":false}]}]},"jobs":{"asOf":105.0,"jobs":[{"id":"j-000001","state":"running","workflow":"w-000001","item":"a","role":"agent","attempt":1,"elapsedSec":3.0,"progress":{"done":2,"total":4,"phase":"author"}}]}})";
+        CHECK(stateSnapshotHash(progressed) != stateSnapshotHash(idleA));
+
+        const fs::path multiRoot = makeTempDir("s0q-portal-multi");
+        const fs::path sb1 = multiRoot / "w-000001";
+        const fs::path sb2 = multiRoot / "w-000002";
+        {
+            RunStoreWriter w1(sb1 / "store" / "orchestration.ndjson", "w-000001", "daemon");
+            sub0canvas::ItemInput r1;
+            r1.item = {"runs", 0, "running", "w-000001: alpha", "state running", {}, "w-000001"};
+            CHECK(w1.putItem("runs", "squad-daemon", r1).has_value());
+
+            RunStoreWriter w2(sb2 / "store" / "orchestration.ndjson", "w-000002", "daemon");
+            sub0canvas::ItemInput r2;
+            r2.item = {"runs", 0, "running", "w-000002: beta", "state running", {}, "w-000002"};
+            CHECK(w2.putItem("runs", "squad-daemon", r2).has_value());
+        }
+        const std::string multiState =
+            std::string{R"({"workflows":{"workflows":[)"} +
+            R"({"id":"w-000001","state":"running","jobsActive":1,"sandbox":")" + sb1.generic_string() +
+            R"(","stages":[{"name":"execute","kind":"loop","state":"active","waitingOn":""}],"nodes":[{"id":"a","work":"code","stage":"delegate","state":"running","pass":1,"passBudget":3,"rev":1,"stale":false}]},)" +
+            R"({"id":"w-000002","state":"running","jobsActive":1,"sandbox":")" + sb2.generic_string() +
+            R"(","stages":[{"name":"plan","kind":"plan","state":"waiting","waitingOn":"plan"}],"nodes":[{"id":"","work":"compose","stage":"plan","state":"waiting","pass":1,"passBudget":1,"rev":1,"stale":false}]}]},)" +
+            R"("jobs":{"jobs":[{"id":"j-000010","state":"running","workflow":"w-000001","item":"a","role":"author","attempt":1,"elapsedSec":4.0,"progress":{"done":1,"total":2,"phase":"edit"}}]}})";
+        const std::uint64_t stampBefore = storeStampHash(multiState);
+        {
+            RunStoreWriter extra(RunStoreWriter::segmentPath(sb2 / "store", "extra"), "w-000002", "extra");
+            sub0canvas::ItemInput ci;
+            ci.item = {"control", 0, "turn", "extra turn", "ok", {}, "call/b/a1/t0"};
+            CHECK(extra.putItem("control", "agent", ci).has_value());
+        }
+        CHECK(storeStampHash(multiState) != stampBefore);
+
+        Live multiLive;
+        const std::string ov = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"document","id":"om1","document":"squad-overview"})",
+            multiState, multiLive);
+        CHECK(contains(ov, "\"ok\":true") && contains(ov, "w-000001") && contains(ov, "w-000002") &&
+              contains(ov, "w-000001/stage/execute") && contains(ov, "w-000002/stage/plan") &&
+              contains(ov, "j-000010") && contains(ov, "delegate") && contains(ov, "pass 1/3"));
+        removeTree(multiRoot);
     }
 
     {   // 5. orchestrationJson absent check & engine probe statuses.
@@ -752,6 +807,75 @@ int main(int argc, char** argv)
                 // A run that does not exist is refused by the daemon and the refusal reaches the viewer.
                 const std::string missing = control("run.cancel", "cancel-2", R"({"workflow":"w-999999"})");
                 CHECK(contains(missing, "\"ok\":false") && contains(missing, "\"code\":\"refused\""));
+
+                // SSE `/events` pushes a revision update without a page reload when a workflow starts/changes.
+                const std::string badSse = httpExchange(p, "GET /events HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://127.0.0.1:" +
+                                                        std::to_string(port + 1) + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(badSse, "403 Forbidden"));
+
+                auto sseStream = sub0platform::connectTcp("127.0.0.1", p);
+                CHECK(sseStream.has_value());
+                if (sseStream) {
+                    const std::string sseReq = "GET /events HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://" + host + "\r\n\r\n";
+                    CHECK(sseStream->writeAll(sseReq).has_value());
+                    std::string sseBuf;
+                    const auto readUntil = [&](std::string_view marker, int maxMs) {
+                        char buf[4096];
+                        const auto dl = std::chrono::steady_clock::now() + std::chrono::milliseconds(maxMs);
+                        while (std::chrono::steady_clock::now() < dl && sseBuf.find(marker) == std::string::npos) {
+                            auto n = sseStream->readSome(buf, sizeof buf, std::chrono::milliseconds(50));
+                            if (!n) break;
+                            if (*n && **n > 0) sseBuf.append(buf, **n);
+                            else if (*n && **n == 0) break;
+                        }
+                        return sseBuf.find(marker) != std::string::npos;
+                    };
+                    CHECK(readUntil("event: revision", 3000));
+                    CHECK(contains(sseBuf, "HTTP/1.1 200 OK") && contains(sseBuf, "text/event-stream"));
+                    const std::size_t firstEnd = sseBuf.find("\n\n");
+                    CHECK(firstEnd != std::string::npos);
+
+                    const std::string manifestBefore = post(R"({"schema":"canvas-event-provider-1","op":"manifest","id":"m-sse","source":"live"})");
+                    const std::string frontierBefore = jsonField(manifestBefore, "frontier");
+                    const std::string seqBefore = jsonField(manifestBefore, "sequence");
+
+                    const std::string started2 = control("run.start", "start-sse", R"({"text":"build a clock","agent":"mock"})");
+                    CHECK(contains(started2, "\"ok\":true") && contains(started2, "\"id\":\"w-000002\""));
+
+                    // Wait for the open SSE socket to push a second `event: revision` automatically.
+                    auto readSecond = [&]() {
+                        char buf[4096];
+                        const auto dl = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+                        while (std::chrono::steady_clock::now() < dl) {
+                            const auto second = sseBuf.find("event: revision", firstEnd + 2);
+                            if (second != std::string::npos && sseBuf.find("\n\n", second) != std::string::npos) return true;
+                            auto n = sseStream->readSome(buf, sizeof buf, std::chrono::milliseconds(50));
+                            if (!n) break;
+                            if (*n && **n > 0) sseBuf.append(buf, **n);
+                            else if (*n && **n == 0) break;
+                        }
+                        return false;
+                    };
+                    CHECK(readSecond());
+
+                    // Subsequent `changes` + `document` on squad-overview reflects w-000002 without reloading manifest.
+                    std::string changesReply, seqAfter, overviewAfter;
+                    const auto dlOverview = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+                    while (std::chrono::steady_clock::now() < dlOverview) {
+                        changesReply = post(
+                            R"({"schema":"canvas-event-provider-1","op":"changes","id":"c-sse","frontier":")" + frontierBefore + R"("})");
+                        seqAfter = jsonField(changesReply, "sequence");
+                        if (!seqAfter.empty() && seqAfter != seqBefore) {
+                            overviewAfter = post(
+                                R"({"schema":"canvas-event-provider-1","op":"document","id":"d-sse","document":"squad-overview","sequence":")" + seqAfter + "\"}");
+                            if (contains(overviewAfter, "w-000002")) break;
+                        }
+                        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                    }
+                    CHECK(contains(changesReply, "\"ok\":true"));
+                    CHECK(!seqAfter.empty() && seqAfter != seqBefore);
+                    CHECK(contains(overviewAfter, "\"ok\":true") && contains(overviewAfter, "w-000002"));
+                }
             }
         }
         sq.stopDaemon();

@@ -124,21 +124,425 @@ void collectProjectFiles(const fs::path& sandbox, std::vector<std::pair<std::str
 /// runs, workers) only inside a document, so this is served whether or not any run has written a product file.
 constexpr std::string_view kOverviewDocument = "squad-overview";
 
-std::string overviewTurn(const sub0canvas::Store& merged)
+bool isTerminalStateStr(std::string_view s)
 {
-    std::map<std::string, std::vector<const sub0canvas::StoredItem*>> layers;
-    for (const auto* item : merged.items()) layers[item->item.layer].push_back(item);
+    return s == "succeeded" || s == "done" || s == "failed" || s == "cancelled" || s == "canceled" || s == "completed" || s == "lost";
+}
+
+struct LiveStageInfo
+{
+    std::string name, kind, state, waitingOn;
+};
+
+struct LiveNodeInfo
+{
+    std::string id, parent, work, stage, state, outcome, waitingOn;
+    std::int64_t pass = 0, passBudget = 0, rev = 0;
+    bool stale = false;
+    std::vector<std::string> deficiencies;
+};
+
+struct LiveRungInfo
+{
+    bool present = false;
+    std::int64_t level = 0;
+    std::string name, engineId;
+};
+
+struct LiveItemInfo
+{
+    std::string id, title, status, tier;
+    std::int64_t attempts = 0;
+    LiveRungInfo rung;
+};
+
+struct LiveWorkflowInfo
+{
+    std::string id, state, task, taskText, process, note, firstCause;
+    std::int64_t jobsActive = 0, openRequests = 0;
+    bool ownerControls = false;
+    std::string engineHealthRaw, offMachineBudgetRaw, requestsRaw;
+    std::vector<LiveStageInfo> stages;
+    std::vector<LiveNodeInfo> nodes;
+    std::vector<LiveItemInfo> items;
+};
+
+struct LiveJobInfo
+{
+    std::string id, state, workflow, item, role, tool, tier, lastNote, phase;
+    std::int64_t attempt = 0, run = 1, done = 0, total = 0, elapsedSec = 0;
+    bool hasProgress = false;
+};
+
+struct LiveStateSummary
+{
+    std::vector<LiveWorkflowInfo> workflows;
+    std::vector<LiveJobInfo> jobs;
+    std::vector<std::string> workRowsSig;
+};
+
+LiveStateSummary parseLiveStateSummary(std::string_view stateJson)
+{
+    LiveStateSummary out;
+    if (stateJson.empty()) return out;
+    try {
+        json::withObject(stateJson, [&](simdjson::ondemand::object& root) {
+            for (auto f : root) {
+                const std::string_view k = json::keyOf(f);
+                auto v = f.value();
+                if (k == "workflows") {
+                    for (auto wfGroup : v.get_object()) {
+                        if (json::keyOf(wfGroup) != "workflows") continue;
+                        for (auto wfVal : wfGroup.value().get_array()) {
+                            LiveWorkflowInfo wf;
+                            for (auto field : wfVal.get_object()) {
+                                const std::string_view fk = json::keyOf(field);
+                                auto fv = field.value();
+                                if (fk == "id") wf.id = json::toString(fv);
+                                else if (fk == "state") wf.state = json::toString(fv);
+                                else if (fk == "task") wf.task = json::toString(fv);
+                                else if (fk == "taskText") wf.taskText = json::toString(fv);
+                                else if (fk == "process") wf.process = json::toString(fv);
+                                else if (fk == "note") wf.note = json::toString(fv);
+                                else if (fk == "firstCause") wf.firstCause = json::toString(fv);
+                                else if (fk == "jobsActive") wf.jobsActive = fv.get_int64();
+                                else if (fk == "ownerControls") wf.ownerControls = fv.get_bool();
+                                else if (fk == "engineHealth") wf.engineHealthRaw = std::string{std::string_view{fv.raw_json()}};
+                                else if (fk == "offMachineBudget") wf.offMachineBudgetRaw = std::string{std::string_view{fv.raw_json()}};
+                                else if (fk == "requests") {
+                                    wf.requestsRaw = std::string{std::string_view{fv.raw_json()}};
+                                    for (auto reqVal : fv.get_array()) {
+                                        for (auto rf : reqVal.get_object()) {
+                                            if (json::keyOf(rf) == "status") {
+                                                const std::string st = json::toString(rf.value());
+                                                if (st == "open" || st == "raised" || st == "pending") ++wf.openRequests;
+                                            }
+                                        }
+                                    }
+                                } else if (fk == "stages") {
+                                    for (auto stVal : fv.get_array()) {
+                                        LiveStageInfo st;
+                                        for (auto sf : stVal.get_object()) {
+                                            const std::string_view sk = json::keyOf(sf);
+                                            if (sk == "name") st.name = json::toString(sf.value());
+                                            else if (sk == "kind") st.kind = json::toString(sf.value());
+                                            else if (sk == "state") st.state = json::toString(sf.value());
+                                            else if (sk == "waitingOn") st.waitingOn = json::toString(sf.value());
+                                        }
+                                        if (!st.name.empty()) wf.stages.push_back(std::move(st));
+                                    }
+                                } else if (fk == "nodes") {
+                                    for (auto ndVal : fv.get_array()) {
+                                        LiveNodeInfo nd;
+                                        for (auto nf : ndVal.get_object()) {
+                                            const std::string_view nk = json::keyOf(nf);
+                                            auto nv = nf.value();
+                                            if (nk == "id") nd.id = json::toString(nv);
+                                            else if (nk == "parent") nd.parent = json::toString(nv);
+                                            else if (nk == "work") nd.work = json::toString(nv);
+                                            else if (nk == "stage") nd.stage = json::toString(nv);
+                                            else if (nk == "state") nd.state = json::toString(nv);
+                                            else if (nk == "outcome") nd.outcome = json::toString(nv);
+                                            else if (nk == "waitingOn") nd.waitingOn = json::toString(nv);
+                                            else if (nk == "pass") nd.pass = nv.get_int64();
+                                            else if (nk == "passBudget") nd.passBudget = nv.get_int64();
+                                            else if (nk == "rev") nd.rev = nv.get_int64();
+                                            else if (nk == "stale") nd.stale = nv.get_bool();
+                                            else if (nk == "deficiencies") {
+                                                for (auto dv : nv.get_array()) nd.deficiencies.push_back(json::toString(dv.value()));
+                                            }
+                                        }
+                                        wf.nodes.push_back(std::move(nd));
+                                    }
+                                } else if (fk == "items") {
+                                    for (auto itVal : fv.get_array()) {
+                                        LiveItemInfo it;
+                                        for (auto itf : itVal.get_object()) {
+                                            const std::string_view ik = json::keyOf(itf);
+                                            auto iv = itf.value();
+                                            if (ik == "id") it.id = json::toString(iv);
+                                            else if (ik == "title") it.title = json::toString(iv);
+                                            else if (ik == "status") it.status = json::toString(iv);
+                                            else if (ik == "tier") it.tier = json::toString(iv);
+                                            else if (ik == "attempts") it.attempts = iv.get_int64();
+                                            else if (ik == "activeLadderRung" && iv.type().value() == simdjson::ondemand::json_type::object) {
+                                                it.rung.present = true;
+                                                for (auto rf : iv.get_object()) {
+                                                    const std::string_view rk = json::keyOf(rf);
+                                                    if (rk == "level") it.rung.level = rf.value().get_int64();
+                                                    else if (rk == "name") it.rung.name = json::toString(rf.value());
+                                                    else if (rk == "engineId") it.rung.engineId = json::toString(rf.value());
+                                                }
+                                            }
+                                        }
+                                        if (!it.id.empty()) wf.items.push_back(std::move(it));
+                                    }
+                                }
+                            }
+                            if (!wf.id.empty()) out.workflows.push_back(std::move(wf));
+                        }
+                    }
+                } else if (k == "jobs") {
+                    for (auto jbGroup : v.get_object()) {
+                        if (json::keyOf(jbGroup) != "jobs") continue;
+                        for (auto jbVal : jbGroup.value().get_array()) {
+                            LiveJobInfo jb;
+                            for (auto jf : jbVal.get_object()) {
+                                const std::string_view jk = json::keyOf(jf);
+                                auto jv = jf.value();
+                                if (jk == "id") jb.id = json::toString(jv);
+                                else if (jk == "state") jb.state = json::toString(jv);
+                                else if (jk == "workflow") jb.workflow = json::toString(jv);
+                                else if (jk == "item") jb.item = json::toString(jv);
+                                else if (jk == "role") jb.role = json::toString(jv);
+                                else if (jk == "tool") jb.tool = json::toString(jv);
+                                else if (jk == "tier") jb.tier = json::toString(jv);
+                                else if (jk == "lastNote") jb.lastNote = json::toString(jv);
+                                else if (jk == "attempt") jb.attempt = jv.get_int64();
+                                else if (jk == "run") jb.run = jv.get_int64();
+                                else if (jk == "elapsedSec") jb.elapsedSec = static_cast<std::int64_t>(jv.get_double());
+                                else if (jk == "progress" && jv.type().value() == simdjson::ondemand::json_type::object) {
+                                    jb.hasProgress = true;
+                                    for (auto pf : jv.get_object()) {
+                                        const std::string_view pk = json::keyOf(pf);
+                                        if (pk == "done") jb.done = pf.value().get_int64();
+                                        else if (pk == "total") jb.total = pf.value().get_int64();
+                                        else if (pk == "phase") jb.phase = json::toString(pf.value());
+                                    }
+                                }
+                            }
+                            if (!jb.id.empty()) out.jobs.push_back(std::move(jb));
+                        }
+                    }
+                } else if (k == "workOverview") {
+                    for (auto wg : v.get_object()) {
+                        if (json::keyOf(wg) != "rows") continue;
+                        for (auto rowVal : wg.value().get_array()) {
+                            json::Writer rw;
+                            rw.beginObject();
+                            for (auto rf : rowVal.get_object()) {
+                                const std::string_view rk = json::keyOf(rf);
+                                if (rk == "asOf") continue;
+                                rw.kvRaw(rk, rf.value().raw_json());
+                            }
+                            rw.endObject();
+                            out.workRowsSig.push_back(rw.take());
+                        }
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}
+    return out;
+}
+
+struct OverviewItem
+{
+    std::string id, kind, title, detail, state, data;
+    std::vector<std::pair<std::string, std::string>> links;
+};
+
+std::string partOfLink(const OverviewItem& item)
+{
+    for (const auto& [kind, key] : item.links)
+        if (kind == "partOf") return key;
+    return {};
+}
+
+std::string activeStageSummary(const LiveWorkflowInfo& wf)
+{
+    for (const auto& st : wf.stages) {
+        if (st.state == "active" || st.state == "waiting") {
+            return st.name + (st.waitingOn.empty() ? std::string{} : " (waiting: " + st.waitingOn + ")");
+        }
+    }
+    return {};
+}
+
+std::string formatLiveNodeDetail(const LiveNodeInfo& nd, const std::string& baseDetail)
+{
+    std::string out = baseDetail;
+    auto add = [&](std::string_view part) {
+        if (part.empty()) return;
+        if (!out.empty()) out += "; ";
+        out += part;
+    };
+    if (!nd.stage.empty() && out.find("stage ") == std::string::npos) add("stage " + nd.stage);
+    if (nd.pass > 0 || nd.passBudget > 0) add("pass " + std::to_string(nd.pass) + "/" + std::to_string(nd.passBudget));
+    if (nd.rev > 0) add("rev " + std::to_string(nd.rev));
+    if (nd.stale) add("stale");
+    if (!nd.waitingOn.empty()) add("waiting " + nd.waitingOn);
+    if (!nd.outcome.empty()) add("outcome " + nd.outcome);
+    if (!nd.deficiencies.empty()) add(std::to_string(nd.deficiencies.size()) + " deficiency(ies)");
+    return out;
+}
+
+std::string overviewTurn(const sub0canvas::Store& merged, std::string_view stateJson)
+{
+    std::map<std::string, std::vector<OverviewItem>> layers;
+    for (const auto* item : merged.items()) {
+        OverviewItem oi;
+        oi.id = item->item.key;
+        oi.kind = item->item.kind;
+        oi.title = item->item.title;
+        oi.detail = item->item.detail;
+        oi.state = std::string{sub0canvas::stateName(item->state)};
+        if (item->data.starts_with('{')) oi.data = item->data;
+        for (const auto& link : item->links) oi.links.emplace_back(link.kind, link.key);
+        layers[item->item.layer].push_back(std::move(oi));
+    }
+
+    const LiveStateSummary live = parseLiveStateSummary(stateJson);
+    auto& runs = layers["runs"];
+    auto& orch = layers["orchestration"];
+    for (const auto& wf : live.workflows) {
+        const std::string stageText = activeStageSummary(wf);
+        const std::string taskDisplay = !wf.task.empty() ? wf.task : wf.taskText.substr(0, 60);
+        const std::size_t itemCount = !wf.items.empty() ? wf.items.size()
+                                    : wf.nodes.size() > 1 ? wf.nodes.size() - 1 : 0;
+
+        auto runIt = std::find_if(runs.begin(), runs.end(), [&](const OverviewItem& oi) { return oi.id == wf.id; });
+        if (!wf.state.empty() || runIt == runs.end()) {
+            OverviewItem* target = nullptr;
+            if (runIt != runs.end()) {
+                target = &*runIt;
+            } else {
+                runs.push_back({});
+                target = &runs.back();
+                target->id = wf.id;
+                target->title = wf.id + (taskDisplay.empty() ? std::string{} : ": " + taskDisplay);
+            }
+            if (!wf.state.empty()) {
+                target->kind = wf.state;
+                target->state = isTerminalStateStr(wf.state) ? "done" : "open";
+                std::string detail = "state " + wf.state;
+                if (!wf.process.empty()) detail += "; process " + wf.process;
+                if (!stageText.empty()) detail += "; stage " + stageText;
+                if (wf.jobsActive > 0) detail += "; " + std::to_string(wf.jobsActive) + " active job(s)";
+                if (wf.openRequests > 0) detail += "; " + std::to_string(wf.openRequests) + " request(s)";
+                const std::string& note = wf.firstCause.empty() ? wf.note : wf.firstCause;
+                if (!note.empty()) detail += "; " + note;
+                target->detail = std::move(detail);
+            } else if (target->kind.empty()) {
+                target->kind = "unknown";
+                target->state = "open";
+            }
+            if (target->data.empty() || !wf.state.empty()) {
+                json::Writer dw;
+                dw.beginObject().kv("workflow", wf.id).kv("state", target->kind).kv("task", taskDisplay)
+                    .kv("process", wf.process).kv("itemCount", static_cast<std::int64_t>(itemCount))
+                    .kv("jobsActive", wf.jobsActive).kv("activeStage", stageText)
+                    .kv("openRequests", wf.openRequests).endObject();
+                target->data = dw.take();
+            }
+        }
+
+        // Enrich orchestration items from live loop-core nodes and ladder rungs.
+        for (const auto& nd : wf.nodes) {
+            const std::string canonicalId = (nd.id.empty() || nd.id == "root") ? "root" : nd.id;
+            auto it = std::find_if(orch.begin(), orch.end(), [&](const OverviewItem& oi) {
+                if (oi.id != canonicalId) return false;
+                const std::string parentWf = partOfLink(oi);
+                return parentWf == wf.id || (parentWf.empty() && live.workflows.size() == 1);
+            });
+            if (it != orch.end()) {
+                if (!nd.stage.empty() && !nd.state.empty()) it->kind = nd.stage + " · " + nd.state;
+                else if (!nd.state.empty()) it->kind = nd.state;
+                it->detail = formatLiveNodeDetail(nd, it->detail);
+                if (!nd.state.empty()) it->state = isTerminalStateStr(nd.state) || nd.state == "accepted" ? "done" : "open";
+            } else {
+                const bool taken = std::any_of(orch.begin(), orch.end(), [&](const OverviewItem& oi) { return oi.id == canonicalId; });
+                OverviewItem added;
+                added.id = (canonicalId == "root" || taken) ? (wf.id + "/" + canonicalId) : canonicalId;
+                added.title = canonicalId == "root" ? (wf.id + " root")
+                            : (canonicalId + (nd.work.empty() ? std::string{} : " (" + nd.work + ")"));
+                added.kind = !nd.stage.empty() && !nd.state.empty() ? (nd.stage + " · " + nd.state)
+                           : (!nd.state.empty() ? nd.state : "pending");
+                added.detail = formatLiveNodeDetail(nd, nd.work.empty() ? std::string{} : "work " + nd.work);
+                added.state = isTerminalStateStr(nd.state) || nd.state == "accepted" ? "done" : "open";
+                added.links.emplace_back("partOf", wf.id);
+                json::Writer dw;
+                dw.beginObject().kv("workflow", wf.id).kv("node", canonicalId).kv("work", nd.work)
+                    .kv("stage", nd.stage).kv("state", nd.state).kv("pass", nd.pass).kv("passBudget", nd.passBudget)
+                    .kv("rev", nd.rev).kvBool("stale", nd.stale).kv("waitingOn", nd.waitingOn).endObject();
+                added.data = dw.take();
+                orch.push_back(std::move(added));
+            }
+        }
+        for (const auto& li : wf.items) {
+            if (!li.rung.present) continue;
+            auto it = std::find_if(orch.begin(), orch.end(), [&](const OverviewItem& oi) {
+                if (oi.id != li.id) return false;
+                const std::string parentWf = partOfLink(oi);
+                return parentWf == wf.id || (parentWf.empty() && live.workflows.size() == 1);
+            });
+            if (it != orch.end()) {
+                it->detail += "; rung L" + std::to_string(li.rung.level) + " " + li.rung.engineId;
+            }
+        }
+
+        // Stages layer: live workflow-level stage progression.
+        for (const auto& st : wf.stages) {
+            OverviewItem si;
+            si.id = wf.id + "/stage/" + st.name;
+            si.kind = st.state.empty() ? "pending" : st.state;
+            si.title = wf.id + ": " + st.name;
+            si.detail = st.waitingOn.empty() ? st.kind : "waiting on " + st.waitingOn;
+            si.state = st.state == "done" ? "done" : "open";
+            si.links.emplace_back("partOf", wf.id);
+            json::Writer dw;
+            dw.beginObject().kv("workflow", wf.id).kv("stage", st.name).kv("kind", st.kind)
+                .kv("state", si.kind).kv("waitingOn", st.waitingOn).endObject();
+            si.data = dw.take();
+            layers["stages"].push_back(std::move(si));
+        }
+    }
+
+    // Jobs layer: live queued, running, and completed jobs.
+    for (const auto& jb : live.jobs) {
+        OverviewItem ji;
+        ji.id = jb.id;
+        ji.kind = jb.state.empty() ? "queued" : jb.state;
+        const std::string who = !jb.role.empty() ? jb.role : jb.tool;
+        ji.title = jb.id + (who.empty() ? std::string{} : ": " + who) + (jb.item.empty() ? std::string{} : " " + jb.item);
+        std::string detail;
+        auto add = [&](std::string_view part) {
+            if (part.empty()) return;
+            if (!detail.empty()) detail += "; ";
+            detail += part;
+        };
+        if (jb.attempt > 0) add("attempt " + std::to_string(jb.attempt));
+        if (!jb.tier.empty()) add("tier " + jb.tier);
+        if (jb.hasProgress) {
+            std::string prog = std::to_string(jb.done) + "/" + std::to_string(jb.total);
+            if (!jb.phase.empty()) prog += " " + jb.phase;
+            add(prog);
+        }
+        if (jb.elapsedSec > 0) add(std::to_string(jb.elapsedSec) + "s");
+        if (!jb.lastNote.empty()) add(jb.lastNote);
+        ji.detail = std::move(detail);
+        ji.state = isTerminalStateStr(jb.state) ? "done" : "open";
+        if (!jb.workflow.empty()) ji.links.emplace_back("partOf", jb.workflow);
+        json::Writer dw;
+        dw.beginObject().kv("workflow", jb.workflow).kv("item", jb.item).kv("role", jb.role)
+            .kv("attempt", jb.attempt).kv("tier", jb.tier).kv("state", ji.kind)
+            .kv("elapsedSec", jb.elapsedSec).endObject();
+        ji.data = dw.take();
+        layers["jobs"].push_back(std::move(ji));
+    }
+
     json::Writer w;
     w.beginObject().kv("schema", "layered-doc-1").kv("turn", 1).kv("eventsFrom", 0).key("files").beginObject().endObject().key("blocks").beginArray().endArray();
     w.key("layers").beginObject();
     for (const auto& [layer, items] : layers) {
+        if (items.empty()) continue;
         w.key(layer).beginArray();
-        for (const auto* it : items) {
-            w.beginObject().kv("id", it->item.key).kv("kind", it->item.kind).kv("title", it->item.title).kv("detail", it->item.detail)
-                .kv("state", sub0canvas::stateName(it->state));
-            if (it->data.starts_with('{')) w.key("data").raw(it->data);
+        for (const auto& it : items) {
+            w.beginObject().kv("id", it.id).kv("kind", it.kind).kv("title", it.title).kv("detail", it.detail)
+                .kv("state", it.state);
+            if (it.data.starts_with('{')) w.key("data").raw(it.data);
             w.key("anchors").beginArray().endArray().key("links").beginArray();
-            for (const auto& link : it->links) w.beginObject().kv("kind", link.kind).kv("key", link.key).endObject();
+            for (const auto& [lkKind, lkKey] : it.links) w.beginObject().kv("kind", lkKind).kv("key", lkKey).endObject();
             w.endArray().endObject();
         }
         w.endArray();
@@ -628,6 +1032,126 @@ std::string resolveReply(const RpcRequest& req, const sub0canvas::Store& merged,
 
 }  // namespace
 
+std::uint64_t stateSnapshotHash(std::string_view stateJson)
+{
+    const LiveStateSummary live = parseLiveStateSummary(stateJson);
+    std::uint64_t h = 14695981039346656037ULL;
+    auto addStr = [&](std::string_view s) {
+        h = fnv1a(h, s);
+        h = fnv1a(h, std::string_view{"\0", 1});
+    };
+    auto addNum = [&](std::int64_t v) {
+        addStr(std::to_string(v));
+    };
+    for (const auto& wf : live.workflows) {
+        addStr(wf.id);
+        addStr(wf.state);
+        addStr(wf.task);
+        addStr(wf.taskText);
+        addStr(wf.process);
+        addStr(wf.note);
+        addStr(wf.firstCause);
+        addNum(wf.jobsActive);
+        addNum(wf.openRequests);
+        addNum(wf.ownerControls ? 1 : 0);
+        addStr(wf.engineHealthRaw);
+        addStr(wf.offMachineBudgetRaw);
+        addStr(wf.requestsRaw);
+        for (const auto& st : wf.stages) {
+            addStr(st.name);
+            addStr(st.kind);
+            addStr(st.state);
+            addStr(st.waitingOn);
+        }
+        for (const auto& nd : wf.nodes) {
+            addStr(nd.id);
+            addStr(nd.parent);
+            addStr(nd.work);
+            addStr(nd.stage);
+            addStr(nd.state);
+            addStr(nd.outcome);
+            addStr(nd.waitingOn);
+            addNum(nd.pass);
+            addNum(nd.passBudget);
+            addNum(nd.rev);
+            addNum(nd.stale ? 1 : 0);
+            for (const auto& d : nd.deficiencies) addStr(d);
+        }
+        for (const auto& it : wf.items) {
+            addStr(it.id);
+            addStr(it.status);
+            addStr(it.tier);
+            addNum(it.attempts);
+            addNum(it.rung.present ? 1 : 0);
+            addNum(it.rung.level);
+            addStr(it.rung.name);
+            addStr(it.rung.engineId);
+        }
+    }
+    for (const auto& jb : live.jobs) {
+        addStr(jb.id);
+        addStr(jb.state);
+        addStr(jb.workflow);
+        addStr(jb.item);
+        addStr(jb.role);
+        addStr(jb.tool);
+        addStr(jb.tier);
+        addStr(jb.lastNote);
+        addNum(jb.attempt);
+        addNum(jb.run);
+        addNum(jb.hasProgress ? 1 : 0);
+        addNum(jb.done);
+        addNum(jb.total);
+        addStr(jb.phase);
+        addNum(isTerminalStateStr(jb.state) ? 0 : jb.elapsedSec);
+    }
+    for (const auto& row : live.workRowsSig) addStr(row);
+    return h;
+}
+
+std::uint64_t storeStampHash(std::string_view stateJson)
+{
+    std::uint64_t h = 14695981039346656037ULL;
+    auto addStr = [&](std::string_view s) {
+        h = fnv1a(h, s);
+        h = fnv1a(h, std::string_view{"\0", 1});
+    };
+    auto statFile = [&](const fs::path& p, std::string_view label) {
+        std::error_code ec;
+        if (!fs::is_regular_file(p, ec)) return;
+        const auto sz = fs::file_size(p, ec);
+        if (ec) return;
+        const auto mt = fs::last_write_time(p, ec);
+        if (ec) return;
+        addStr(label);
+        addStr(std::to_string(sz));
+        addStr(std::to_string(mt.time_since_epoch().count()));
+    };
+    for (const auto& ws : workflowSourcesFromState(stateJson)) {
+        addStr(ws.id);
+        const fs::path storeDir = ws.sandbox / "store";
+        statFile(storeDir / "orchestration.ndjson", "orch");
+        std::error_code ec;
+        const fs::path segDir = storeDir / "segments";
+        if (fs::is_directory(segDir, ec)) {
+            std::vector<fs::path> segs;
+            for (const auto& e : fs::directory_iterator(segDir, ec))
+                if (e.is_regular_file(ec) && e.path().extension() == ".ndjson") segs.push_back(e.path());
+            std::sort(segs.begin(), segs.end());
+            for (const auto& p : segs) statFile(p, p.filename().string());
+        }
+        const fs::path feedsDir = storeDir / "feeds";
+        if (fs::is_directory(feedsDir, ec)) {
+            std::vector<fs::path> files;
+            for (const auto& e : fs::directory_iterator(feedsDir, ec))
+                if (e.is_regular_file(ec)) files.push_back(e.path());
+            std::sort(files.begin(), files.end());
+            for (const auto& p : files) statFile(p, p.filename().string());
+        }
+    }
+    return h;
+}
+
 std::vector<WorkflowSource> workflowSourcesFromState(std::string_view stateJson)
 {
     std::vector<WorkflowSource> out;
@@ -736,7 +1260,11 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         std::error_code ec;
         if (fs::is_directory(storeDir, ec)) {
             auto loaded = loadRunStore(storeDir);
-            allEvents.insert(allEvents.end(), loaded.events.begin(), loaded.events.end());
+            for (auto& ev : loaded.events) {
+                if (ev.writer.ns.empty()) ev.writer.ns = ws.id;
+                else if (!ev.writer.ns.starts_with(ws.id + "/")) ev.writer.ns = ws.id + "/" + ev.writer.ns;
+            }
+            allEvents.insert(allEvents.end(), std::make_move_iterator(loaded.events.begin()), std::make_move_iterator(loaded.events.end()));
         }
         auto feeds = readWorkflowFeeds(ws);
         allFeeds.insert(allFeeds.end(), std::make_move_iterator(feeds.begin()), std::make_move_iterator(feeds.end()));
@@ -801,7 +1329,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
 
     // Handle `document` snapshot requests directly against workflow sandbox/product.
     if (req.op == "document" && req.document == kOverviewDocument) {
-        const std::string turn = overviewTurn(merged);
+        const std::string turn = overviewTurn(merged, stateJson);
         const std::string seq = overviewSequence(turn);
         if (!req.sequence.empty() && req.sequence != seq)
             return rpcError(req, "gone", "sequence", "the requested snapshot sequence is no longer current");
@@ -936,10 +1464,12 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
             rq.layers.insert("runs");
             rq.hiddenTagPrefixes.clear();
             const auto runItems = merged.items(rq);
+            std::uint64_t rev = 0;
+            { std::lock_guard lock(live.m); rev = live.revision; }
             json::Writer w;
             w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "state");
             writeIdField(w, req);
-            w.kvRaw("at", atRaw).kv("name", "runs").key("runs").beginArray();
+            w.kvRaw("at", atRaw).kv("name", "runs").kv("revision", static_cast<std::int64_t>(rev)).key("runs").beginArray();
             for (const auto* ri : runItems) {
                 w.beginObject().kv("id", ri->item.key).kv("state", ri->item.kind).kv("title", ri->item.title)
                     .kv("detail", ri->item.detail);
@@ -1012,7 +1542,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
                         out.kvRaw("frontier", raw);
                     }
                 } else if (k == "next") {
-                    hasNext = true;
+                    hasNext = (raw != "null");
                     out.kvRaw(k, raw);
                 } else {
                     out.kvRaw(k, raw);
@@ -1033,14 +1563,17 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     if (req.op == "manifest" || (req.op == "changes" && !hasNext)) {
         // Product files are not listed: they hold no turn, so the viewer can draw nothing of them, and two runs' files share paths. `document` still serves them by id.
         out.key("documents").beginArray();
-        out.beginObject().kv("id", kOverviewDocument).kv("sequence", overviewSequence(overviewTurn(merged))).endObject();
+        out.beginObject().kv("id", kOverviewDocument).kv("sequence", overviewSequence(overviewTurn(merged, stateJson))).endObject();
         out.endArray().key("feeds").beginArray();
         if (!isArchive) {
             for (const auto& fe : allFeeds) {
                 out.beginObject().kv("kind", "text@1").kv("key", fe.key).kv("label", fe.label).endObject();
             }
         }
-        out.endArray().key("extensions").beginArray().raw(squadExtensionJson()).endArray();
+        out.endArray();
+        if (req.op == "manifest") {
+            out.key("extensions").beginArray().raw(squadExtensionJson()).endArray();
+        }
     }
 
     out.endObject();

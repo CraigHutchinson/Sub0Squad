@@ -120,9 +120,27 @@ int portalPort(const std::vector<std::string>& args)
     return 8780;
 }
 
-std::expected<std::string, std::string> parsePortalHost(const std::vector<std::string>& args)
+std::string configuredPortalHost(const fs::path& stateDir)
 {
-    std::string host = "127.0.0.1";
+    if (stateDir.empty()) return {};
+    std::error_code ec;
+    const fs::path cfg = stateDir / "portal.json";
+    if (!fs::is_regular_file(cfg, ec)) return {};
+    const auto text = sub0platform::readFile(cfg);
+    if (!text) return {};
+    const std::size_t key = text->find("\"host\"");
+    if (key == std::string::npos) return {};
+    const std::size_t colon = text->find(':', key + 6);
+    if (colon == std::string::npos) return {};
+    const std::size_t q1 = text->find('"', colon + 1);
+    const std::size_t q2 = q1 == std::string::npos ? std::string::npos : text->find('"', q1 + 1);
+    return (q1 != std::string::npos && q2 != std::string::npos && q2 > q1 + 1) ? text->substr(q1 + 1, q2 - q1 - 1) : std::string{};
+}
+
+std::expected<std::string, std::string> parsePortalHost(const std::vector<std::string>& args, const fs::path& stateDir = {})
+{
+    std::string host = configuredPortalHost(stateDir);
+    if (host.empty()) host = "127.0.0.1";
     if (const char* env = std::getenv("SUB0SQUAD_PORTAL_HOST"); env && *env) host = env;
     bool sawLan = false, sawHost = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -197,7 +215,7 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
         if (!up) { std::fprintf(stderr, "up: the daemon did not come up; see %s\n", (upDir / "daemon.log").string().c_str()); return 1; }
         std::printf("daemon: started (log: %s)\n", (upDir / "daemon.log").string().c_str());
     }
-    const auto host = parsePortalHost(args);
+    const auto host = parsePortalHost(args, paths.stateDir);
     if (!host) { std::fprintf(stderr, "up: %s\n", host.error().c_str()); return 2; }
     if (flag(args, "no-portal")) std::printf("portal: not started (--no-portal)\n");
     else {

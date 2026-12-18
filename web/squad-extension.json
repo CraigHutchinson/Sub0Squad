@@ -12,9 +12,40 @@
       "columns": [
         { "label": "Run", "field": "title" },
         { "label": "State", "field": "kind" },
+        { "label": "Stage", "field": "data.activeStage" },
+        { "label": "Active jobs", "field": "data.jobsActive" },
         { "label": "Process", "field": "data.process" },
         { "label": "Task", "field": "data.task" },
         { "label": "Items", "field": "data.itemCount" }
+      ]
+    },
+    {
+      "schema": "view-spec-1",
+      "id": "stages",
+      "label": "Stages",
+      "layer": "stages",
+      "renderer": "table@1",
+      "title": "title",
+      "columns": [
+        { "label": "Stage", "field": "title" },
+        { "label": "State", "field": "kind" },
+        { "label": "Kind", "field": "data.kind" },
+        { "label": "Waiting on", "field": "data.waitingOn" }
+      ]
+    },
+    {
+      "schema": "view-spec-1",
+      "id": "jobs",
+      "label": "Jobs",
+      "layer": "jobs",
+      "renderer": "table@1",
+      "title": "title",
+      "columns": [
+        { "label": "Job", "field": "title" },
+        { "label": "State", "field": "kind" },
+        { "label": "Workflow", "field": "data.workflow" },
+        { "label": "Item", "field": "data.item" },
+        { "label": "Detail", "field": "detail" }
       ]
     },
     {
@@ -80,12 +111,12 @@
     {
       "id": "runs",
       "title": "Runs",
-      "views": ["runs", "orchestration"]
+      "views": ["runs", "stages", "orchestration"]
     },
     {
       "id": "workers",
       "title": "Workers",
-      "views": ["workers", "issues", "bench"]
+      "views": ["jobs", "workers", "issues", "bench"]
     },
     {
       "id": "attention",

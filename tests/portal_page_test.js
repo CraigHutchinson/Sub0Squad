@@ -33,9 +33,11 @@ try {
 } catch (err) {
   check(false, 'extension compile threw: ' + (err?.stack ?? err));
 }
-if (compiled) {
+  if (compiled) {
   check(compiled.pages.has('sub0squad/runs'), 'extension defines sub0squad/runs page');
   check(compiled.pages.has('sub0squad/workers'), 'extension defines sub0squad/workers page');
+  check(compiled.pages.get('sub0squad/runs').views.some((v) => v.id === 'stages'), 'runs page includes stages view');
+  check(compiled.pages.get('sub0squad/workers').views.some((v) => v.id === 'jobs'), 'workers page includes jobs view');
   check(compiled.panels.some((p) => p.key === 'sub0squad/orchestration-nav' && p.slot === 'nav'), 'extension defines nav orchestration panel');
   check(compiled.panels.some((p) => p.key === 'sub0squad/runs-inspector' && p.slot === 'inspector'), 'extension defines inspector runs panel');
 }
@@ -275,6 +277,163 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
   const dl = controls.parseDeepLink('?doc=w-000001&page=sub0squad/attention&layer=concerns&key=concern:a:0&archive=1');
   check(dl.doc === 'w-000001' && dl.page === 'sub0squad/attention' && dl.layer === 'concerns' && dl.key === 'concern:a:0' && dl.archive === true, 'parseDeepLink reads all params');
   check(controls.buildDeepLink(dl) === '?doc=w-000001&page=sub0squad%2Fattention&layer=concerns&key=concern%3Aa%3A0&archive=1', 'buildDeepLink round-trips params');
+
+  // 5. Live refresh without reload: in-place control updates preserve input state, SSE triggers provider/control refresh, idle/duplicate revisions are skipped.
+  {
+    let liveStatus = {
+      workflows: { workflows: [{
+        id: 'w-000010', state: 'running', taskText: 'live task',
+        stages: [{ name: 'plan', state: 'done' }, { name: 'execute', state: 'active', waitingOn: '' }],
+        nodes: [{ id: 'n1', stage: 'delegate', state: 'running', pass: 1, passBudget: 3, stale: false }],
+        requests: [{ id: 'r-10', status: 'open', kind: 'question', title: 'Confirm?' }],
+      }] },
+      jobs: { jobs: [
+        { id: 'j-000001', state: 'running', workflow: 'w-000010', item: 'n1', role: 'author', attempt: 1, elapsedSec: 2, progress: { done: 1, total: 3, phase: 'edit' } },
+        { id: 'j-000000', state: 'succeeded', workflow: 'w-000010', item: 'root', role: 'planner', attempt: 1, elapsedSec: 1 },
+      ] },
+    };
+    const projected = controls.controlRuns(liveStatus);
+    check(projected.length === 1 && projected[0].stages.length === 1 && projected[0].stages[0].name === 'execute', 'controlRuns projects active stages');
+    check(projected[0].nodes.length === 1 && projected[0].nodes[0].pass === 1 && projected[0].jobs.length === 1 && projected[0].jobs[0].id === 'j-000001', 'controlRuns projects active nodes and excludes terminal jobs');
+
+    let mutatedCount = 0;
+    const liveDock = controls.mountControls(controlsDoc, {}, () => ({ ok: true }), () => true, async () => liveStatus, () => { ++mutatedCount; });
+    await liveDock.refresh();
+    const firstInput = nodes(liveDock.panel).find((n) => n.tag === 'input' && n.attrs['aria-label'] === 'Answer to r-10');
+    check(Boolean(firstInput), 'open inbox request renders input');
+    firstInput.value = 'draft answer';
+
+    // Advance stage, node pass, and job progress: row + input must stay the same DOM node and keep typed draft.
+    liveStatus = {
+      workflows: { workflows: [{
+        id: 'w-000010', state: 'running', taskText: 'live task',
+        stages: [{ name: 'execute', state: 'active', waitingOn: 'author' }],
+        nodes: [{ id: 'n1', stage: 'decide', state: 'running', pass: 2, passBudget: 3, stale: false }],
+        requests: [{ id: 'r-10', status: 'open', kind: 'question', title: 'Confirm?' }],
+      }] },
+      jobs: { jobs: [
+        { id: 'j-000001', state: 'running', workflow: 'w-000010', item: 'n1', role: 'author', attempt: 1, elapsedSec: 5, progress: { done: 3, total: 3, phase: 'verify' } },
+      ] },
+    };
+    await liveDock.refresh();
+    const secondInput = nodes(liveDock.panel).find((n) => n.tag === 'input' && n.attrs['aria-label'] === 'Answer to r-10');
+    const liveText = nodes(liveDock.panel).map((n) => n.textContent).join('\n');
+    check(secondInput === firstInput && secondInput.value === 'draft answer', 'in-place refresh preserves request input node and draft text');
+    check(liveText.includes('execute (active: author)') && liveText.includes('decide · running · p2/3') && liveText.includes('3/3 verify'), 'in-place refresh updates stage, node, and job progress');
+
+    // Action triggers onMutated callback so viewer refreshes immediately.
+    const cancelBtn = nodes(liveDock.panel).find((n) => n.tag === 'button' && n.textContent === 'Cancel');
+    await cancelBtn.events.click();
+    check(mutatedCount === 1, 'control action notifies viewer to refresh immediately');
+
+    // createLiveSync + createProviderReader: SSE revision push propagates updated overview cut without reloading manifest.
+    let sseInstance = null;
+    class FakeEventSource {
+      constructor(url) {
+        this.url = url;
+        this.listeners = new Map();
+        this.closed = false;
+        sseInstance = this;
+      }
+      addEventListener(type, fn) {
+        if (!this.listeners.has(type)) this.listeners.set(type, []);
+        this.listeners.get(type).push(fn);
+      }
+      emit(type, data) {
+        for (const fn of this.listeners.get(type) ?? []) fn({ data: JSON.stringify(data) });
+      }
+      close() { this.closed = true; }
+    }
+    const docListeners = new Map();
+    const fakeDoc = {
+      hidden: false,
+      addEventListener: (type, fn) => {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push(fn);
+      },
+      removeEventListener: () => {},
+      emit: (type) => { for (const fn of docListeners.get(type) ?? []) fn(); },
+    };
+    const intervals = [];
+    const fakeHost = {
+      setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; },
+      clearInterval: () => {},
+      addEventListener: () => {},
+    };
+
+    let manifestCount = 0;
+    let currentSeq = 's-1';
+    let currentStage = 'plan';
+    const commits = [];
+    const reader = providerLib.createProviderReader({
+      manifest: async () => {
+        ++manifestCount;
+        return { frontier, documents: [{ id: 'squad-overview', sequence: currentSeq }], feeds: [], extensions: [ext] };
+      },
+      changes: async () => ({
+        frontier, entries: [], next: null, documents: [{ id: 'squad-overview', sequence: currentSeq }], feeds: [],
+      }),
+      document: async ({ sequence }) => [{
+        path: 'layers/turn-1.json',
+        text: JSON.stringify({ schema: 'layered-doc-1', turn: 1, eventsFrom: 0, files: {}, blocks: [], layers: { stages: [{ id: 'w-000010/stage/' + currentStage, kind: 'active', title: 'w-000010: ' + currentStage, detail: currentStage, state: 'open', anchors: [], links: [] }] } }),
+      }],
+    }, { commit: (cut) => commits.push(cut) });
+
+    await reader.refresh();
+    check(manifestCount === 1 && commits.length === 1, 'initial provider load reads manifest once');
+
+    const reasons = [];
+    let releaseOverlap = null;
+    const sync = controls.createLiveSync({
+      EventSourceCtor: FakeEventSource,
+      doc: fakeDoc,
+      host: fakeHost,
+      fallbackMs: 5000,
+      onRefresh: async (reason) => {
+        reasons.push(reason);
+        if (reason === 'sse' && currentSeq === 's-2' && !releaseOverlap) {
+          await new Promise((resolve) => { releaseOverlap = resolve; });
+        }
+        await reader.refresh();
+      },
+    });
+    check(sseInstance && sseInstance.url === '/events' && sync.hasEventSource(), 'createLiveSync subscribes to /events SSE');
+
+    // Initial revision does not trigger redundant refresh; duplicate revision is ignored.
+    sseInstance.emit('revision', { revision: 1 });
+    sseInstance.emit('revision', { revision: 1 });
+    await new Promise((r) => setImmediate(r));
+    check(reasons.length === 0, 'initial and duplicate SSE revisions do not spam refreshes');
+
+    // Server progresses to stage 'execute' and pushes revision 2, then revision 3 while rev 2 is in flight.
+    currentSeq = 's-2';
+    currentStage = 'execute';
+    sseInstance.emit('revision', { revision: 2 });
+    await new Promise((r) => setImmediate(r));
+    currentSeq = 's-3';
+    currentStage = 'decide';
+    sseInstance.emit('revision', { revision: 3 });
+    releaseOverlap?.();
+    for (let i = 0; i < 10; ++i) await new Promise((r) => setImmediate(r));
+
+    check(reasons.includes('sse') && reasons.includes('queued'), 'overlapping SSE revisions coalesce and drain trailing update');
+    check(manifestCount === 1 && commits.length >= 2, 'live updates propagate via changes/document without reloading manifest');
+    const latestTurnText = commits.at(-1).entries?.[0]?.text ?? '';
+    check(latestTurnText.includes('w-000010: decide'), 'latest committed overview turn reflects progressed stage');
+
+    // Fallback poll skips when hidden and wakes on visibilitychange.
+    const beforeHidden = reasons.length;
+    fakeDoc.hidden = true;
+    intervals[0].fn();
+    await new Promise((r) => setImmediate(r));
+    check(reasons.length === beforeHidden, 'fallback poll does not fire while tab is hidden');
+    fakeDoc.hidden = false;
+    fakeDoc.emit('visibilitychange');
+    await new Promise((r) => setImmediate(r));
+    check(reasons.at(-1) === 'visible', 'returning to tab triggers immediate visibility refresh');
+    sync.close();
+    check(sseInstance.closed === true, 'close() closes EventSource cleanly');
+  }
 
   if (failed > 0) process.exit(1);
 })();
