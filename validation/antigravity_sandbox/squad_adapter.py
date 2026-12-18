@@ -112,7 +112,8 @@ def prompt_for(task):
     accepted = accepted_inputs(workflow, plan["items"], item)
     given = {entry["path"] for entry in plan.get("given", [])}
     given_tests = [name for name in item.get("gate", {}).get("tests", []) if specialist and name in given]
-    for name in dict.fromkeys([*card.get("include", []), *given_tests, *item.get("files", [])]):
+    dep_sources = [p for p in accepted if not p.startswith("tests/")]
+    for name in dict.fromkeys([*dep_sources, *card.get("include", []), *given_tests, *item.get("files", [])]):
         content = (read(accepted[name]) if name in accepted else None) or starting.get(name)
         if content is None and kit_files is not None:
             path = Path(name)
