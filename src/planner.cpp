@@ -581,7 +581,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 for (std::size_t oi = 0; oi < design->leaves.size(); ++oi) {
                     if (oi == idx) continue;
                     const std::string oSlug = slugOf(design->leaves[oi].id);
-                    siblingPlaceholders += ",{\"id\":\"dev-" + oSlug + "\",\"title\":\"s\",\"goal\":\"s\",\"files\":[\"__sib_" + oSlug + ".js\"],\"deps\":[],\"complexity\":1,\"card\":{\"context\":\"s\",\"contract\":\"s\",\"acceptance\":[\"s\"],\"include\":[],\"notes\":[],\"examples\":[]},\"gate\":{\"tests\":[],\"minTests\":0}}";
+                    siblingPlaceholders += ",{\"id\":\"dev-" + oSlug + "\",\"title\":\"s\",\"goal\":\"s\",\"files\":[\"__sib_" + oSlug + ".js\"],\"deps\":[],\"complexity\":1,\"card\":{\"context\":\"s\",\"contract\":\"s\",\"acceptance\":[\"s\"],\"include\":[],\"notes\":[],\"examples\":[]},\"gate\":{\"tests\":[\"tests/__sib_" + oSlug + testSuffix + "\"],\"minTests\":1}}";
                 }
                 const std::string itemsBody = rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1);
                 const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":[" + itemsBody + siblingPlaceholders + "]}";
