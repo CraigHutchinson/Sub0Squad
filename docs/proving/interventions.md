@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `122`.**
+**Next new row number: `123`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -55,6 +55,8 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 119 | C | The browser test insisted the first seeded human serve had a CPU return. A legal ace or missed return failed the HTML gate, though the keyboard championship was playable. | Sol revised the oracle to play a bounded series of actual human serves and require the opposite player to hit back in the same point. Unchanged page passed all five browser cases. |
 | 120 | H | Concurrent Chrome test files stalled their before hooks, and the latest gate explicitly reported `S0Q-INFRA: Chrome did not start: Chrome exited`. The same guarded championship suite passed 25/25 in 4.3 seconds with one file at a time. | Serialise test files for Node Kits that declare Chrome; keep two-file execution for Node-only Kits. Regress both profiles in `test_runner_node`. The existing lost-gate recovery re-gated and integrated the retained Qwen attempt without another model call. |
 | 121 | C | The integrated page drew both players in red and reported generic spectator identities. The final Qwen revision passed 25/26 checks, with the named championship history assertion failing. | Added assertions for distinct team colours and named opponent history. The harness returned the failed assertion and Qwen repaired it in the second pass. All 26 tests and Kit integration passed. Replay the [championship fixture](../../validation/tennis/README.md#championship-workflow). |
+
+| 122 | H | Repeated gate failure could lead straight to a division or card rewrite, even when the retained draft was close to passing (championship row 116). | Add the opt-in `adaptive-repair` move: a separate read-only reviewer receives repeated task-failure evidence and the coherent best draft; the scheduler validates the proposed existing action against policy, current item, contract revision and gate job. A malformed or ineligible proposal pauses. The first slice protects near passes, handles one review per node, and uses local completion reviewers. Test scripted retry and division choices, invalid proposals and real commands against recorded replies. Scoped repair-part delegation, repeat review across revised evidence, test-owner attribution and full discipline coverage remain in the [development evidence model](../sessions/3d-production/development-evidence.md). |
 
 ## Unbuilt Self-Mending Infrastructure
 

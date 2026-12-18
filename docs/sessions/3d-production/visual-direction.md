@@ -6,7 +6,7 @@ Status: planned. Project owner chose stylised hard court, original stadium, a po
 
 > Produce an original, visually polished 3D tennis championship environment. Begin by creating one distinctive, believable articulated player and an accurately attached racket, with a reusable visual identity. Establish a coherent styling direction before composing the stadium. Use editable sources and validated runtime exports. Choose techniques appropriate to each task, preserve good revisions, ask for evidence and delegate specialist work where useful. Review local and imported previews iteratively. Deliver stable placement, articulation and material contracts to consuming agents. Extend the environment through architecture, materials, lighting, animated activity and gameplay only after the hero asset is ready.
 
-Store the brief and reference board as project data, not general-purpose harness prompts. Planner discovery offers the relevant Kit, capability, artifact and theme facets. Owners can suggest different production methods with reasons and expected evidence.
+The first selectable inputs are the [hero project prompt](../../../validation/tennis/hero-project-prompt.txt) and [hero mood board](../../../validation/tennis/hero-mood-board.json). The existing hard-court board remains pinned by the earlier fixtures. Store the brief and reference board as project data, not general-purpose harness prompts. Planner discovery offers the relevant Kit, capability, artifact and theme facets. Owners can suggest different production methods with reasons and expected evidence.
 
 ## Shared board
 

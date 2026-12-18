@@ -160,6 +160,11 @@ You can push back (this is two-way). If what you were given is wrong or lacking,
 Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It is recorded with your pass and not answered during it: then do all you can do correctly.
 Implement the contract so that the provided tests pass.
 
+=== MESSAGE system ===
+Review repeated failed passes for the named item. Propose exactly one action from those offered. Ground the proposal in the failed checks and the shown draft. Prefer a focused repair for nearly passing work. Keep the item and evidence precise, and do not change any files, tests or contracts. The harness validates the proposal.
+
+Reply with one JSON object and nothing after it:
+{"item":"<subject item>","action":"<offered action>","evidence":"<failure evidence and proposed repair>"}
 === MESSAGE user ===
 # The request
 calculator-py
@@ -562,6 +567,36 @@ Passing tests (the only evidence that a statement is met):
 
 Review the pass.
 === MESSAGE user ===
+Item 'dev-engine' (code): Implement the engine so the provided tests pass
+Files: calc/engine.py
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+Eligible actions: retry
+Failure history:
+attempt 1: GATE FAIL: 1 of 16 tests failed
+attempt 2: GATE FAIL: 3 of 16 tests failed
+
+Gate pass 1:
+GATE FAIL: 1 of 16 tests failed
+first gate evidence
+
+Gate pass 2:
+GATE FAIL: 3 of 16 tests failed
+second gate evidence
+
+Best judged draft pass 1:
+
+calc/engine.py:
+# best-draft-marker
+def evaluate(expr, degrees=False):
+    return 0
+
+=== MESSAGE user ===
 Question: ceiling
 The whole project: calculator-py
 
@@ -945,6 +980,180 @@ exclude: (anything you will not do; leave the line out when there is none)
 ask: (anything you cannot do without an answer; leave the line out when there is none)
 === END SCOPE ===
 Then do the work. The block is checked against the statements and read by a reviewer: do not copy the statements.
+
+=== MESSAGE user ===
+Task: Implement the engine so the provided tests pass
+Files to write: calc/engine.py
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+Provided file tests/eval_test.py:
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+
+Your best earlier draft is below. It failed:
+GATE FAIL: 1 of 16 tests failed
+first gate evidence
+
+=== DRAFT: calc/engine.py (4 lines) ===
+<view>
+=== END DRAFT ===
+Change only what is needed and keep everything else. Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+The header names the lines, in one of these forms:
+- `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
+- `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
+- `=== EDIT: <path> AFTER 120 ===` inserts after line 120
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<exact lines to replace>
+=======
+<new lines>
+>>>>>>> REPLACE
+=== END EDIT ===
+
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
+<view>
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
+
+Adaptive repair review guidance:
+Keep the first draft and repair the failed remainder.
+A reviewer read your last pass and found 1 thing to fix in this one, the most valuable first. Fix these and change nothing else:
+- [gap, contract] Independent review finding: preserve error handling.
 
 === MESSAGE user ===
 The request of the whole project: calculator-py

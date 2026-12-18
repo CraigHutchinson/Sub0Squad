@@ -17,6 +17,7 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/referee.hpp"
+#include "sub0squad/verdict.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/node.hpp"
@@ -231,6 +232,14 @@ int runMockArchitect(const std::vector<std::string>& args)
         std::printf("mock parent %s the request of '%s'\n", change.decision.c_str(), itemId.c_str());
         return 0;
     }
+    if (mode == "repair-review") {
+        const std::string offered = arg(args, "options");
+        const std::string choice = offered.substr(0, offered.find(','));
+        if (choice.empty()) return 1;
+        json::Writer w;
+        w.beginObject().kv("item", itemId).kv("action", choice).kv("evidence", "(mock reviewer) address the remaining failed checks of this item").endObject();
+        return publishResult(w.take()) ? 0 : 1;
+    }
     if (mode == "decompose") {  // deterministic stand-in: it cannot divide (a real division needs tests per part), so the ladder moves on
         std::printf("mock architect declines to divide '%s'\n", itemId.c_str());
         return 3;
@@ -274,6 +283,8 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const WorkItem* found = plan->find(itemId);
     const WorkItem& it = found ? *found : noItem;
     const std::string failure = latestFailure(dir, itemId, attempt);
+    const std::string repairGuidance = (mode == "decompose" || mode == "rearchitect")
+        ? slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "repair-guidance.txt") : std::string{};
     std::expected<KitManifest, std::string> kit = std::unexpected(std::string{"the root has no kit of its own"});
     if (!ofRoot) kit = kitOfItem(dir, *plan, itemId);   // from the workflow's snapshot
     if (!ofRoot && !kit) { std::fprintf(stderr, "llm-architect: %s\n", kit.error().c_str()); return 1; }
@@ -297,7 +308,32 @@ int runLlmArchitect(const std::vector<std::string>& args)
     std::vector<DisputedValue> disputed;
     std::vector<std::pair<std::string, std::string>> roundedOnly;
     std::string system, user;
-    if (mode == "referee") {
+    if (mode == "repair-review") {
+        system = renderPrompt("architect/repair-review-system");
+        user = cardText(it) + examplesText(it.card) + "\nEligible actions: " + arg(args, "options") + "\nFailure history:\n" + failureHistory(dir, itemId, attempt + 1) + builtText;
+        const WorkflowLayout layout{dir};
+        for (int pass = 1; pass <= attempt; ++pass) {
+            const auto base = layout.passDir(itemId, pass);
+            const std::string gate = slurp(base / "gate.txt");
+            if (!gate.empty()) user += "\nGate pass " + std::to_string(pass) + ":\n" + clipped(gate, 2000);
+        }
+        int bestPass = 0, failed = 1 << 30;
+        for (int pass = 1; pass <= attempt; ++pass) {
+            const auto base = layout.passDir(itemId, pass);
+            const int count = gateTestCounts(slurp(base / "gate.txt")).first;
+            const int rank = count >= 0 ? count : 1 << 29;
+            if (rank <= failed && std::ranges::any_of(it.files, [&](const auto& file) { return !slurp(base / "out" / file).empty(); })) {
+                bestPass = pass; failed = rank;
+            }
+        }
+        if (bestPass > 0) {
+            user += "\nBest judged draft pass " + std::to_string(bestPass) + ":\n";
+            for (const auto& file : it.files) {
+                const std::string draft = slurp(layout.passDir(itemId, bestPass) / "out" / file);
+                if (!draft.empty()) user += "\n" + file + ":\n" + clipped(draft, 3000);
+            }
+        }
+    } else if (mode == "referee") {
         std::vector<std::string> testFiles;
         fs::path testsFrom;
         for (const auto& dep : it.deps)
@@ -352,6 +388,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         std::fprintf(stderr, "llm-architect: unknown mode '%s'\n", mode.c_str());
         return 64;
     }
+    if (!repairGuidance.empty()) user += "\nAdaptive repair review guidance:\n" + repairGuidance;
     if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); slot && *slot) events::metric("engine.slot", static_cast<double>(std::atoi(slot)));  // so the portal can show this on the node that raised it
     const fs::path attemptDir = passDirectory(dir, itemId, attempt);
     std::error_code made;
@@ -363,7 +400,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const fs::path storeDir = dir / "store";
     const std::string docName = dir.filename().string();
     std::unique_ptr<RunStoreWriter> runStore;
-    const std::string writerName = "architect-" + itemId + "-a" + std::to_string(attempt);
+    const std::string writerName = "architect-" + itemId + "-a" + std::to_string(attempt) + (mode == "repair-review" ? "-repair-review" : "");
     runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
     std::vector<ChatMessage> convo = {{"system", system}, {"user", user}};
     constexpr int kTurns = 3;
@@ -387,6 +424,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
         const std::string json = extractJson(reply->content);
         std::string error;
         if (json.empty()) error = "the reply contained no JSON object";
+        else if (mode == "repair-review") {
+            if (!publishResult(json)) return 1;
+            agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "repair proposal submitted for harness validation");
+            return 0;
+        }
         else if (mode == "referee") {
             std::vector<std::string> values;
             try {

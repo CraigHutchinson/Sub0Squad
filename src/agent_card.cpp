@@ -343,13 +343,17 @@ std::string takeDispute(const fs::path& dir, const std::string& itemId, int atte
 
 std::string reviewFindingsFor(const fs::path& dir, const std::string& itemId, int attempt)
 {
+    const std::string guidance = slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "repair-guidance.txt");
+    std::string feedback = guidance.empty() ? std::string{} : "Adaptive repair review guidance:\n" + guidance;
     for (int n = attempt - 1; n >= 1; --n) {
         const std::string text = slurp(WorkflowLayout{dir}.passDir(itemId, n) / "review.json");
         if (text.empty()) continue;
         const auto review = reviewFromJson(text);
-        return review ? findingsGuidance(*review) : std::string{};
+        const std::string findings = review ? findingsGuidance(*review) : std::string{};
+        if (!findings.empty()) feedback += (feedback.empty() ? "" : "\n") + findings;
+        break;
     }
-    return {};
+    return feedback;
 }
 
 }  // namespace sub0squad::agent

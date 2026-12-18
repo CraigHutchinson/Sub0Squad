@@ -37,7 +37,8 @@ enum class Move
     rearchitect,        ///< a dedicated job rewrites the card
     escalate,           ///< the frontier stub, once
     repairNearPass,     ///< opt-in: a near pass is repaired while passes remain, listed before the rungs that would divide or rewrite it
-    acceptNearPass      ///< opt-in: a near pass with nothing left to try is accepted, its failing tests set aside and declared
+    acceptNearPass,     ///< opt-in: a near pass with nothing left to try is accepted, its failing tests set aside and declared
+    adaptiveRepair      ///< opt-in: ask for a scoped diagnosis on repeated unresolved failed gates
 };
 
 /// The move called `name` (`pause-harness`, `failover-provider`, `budget-spent`, `think-if-stuck`, `resume-section`, `tests-disputed`, `tests-repeat`,

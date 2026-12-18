@@ -59,6 +59,7 @@ struct Mine
 /// A node as the jobs say it is. Nothing here is stored: it is derived on every pass.
 struct NodeView
 {
+    const JobRecord* repairReview = nullptr; ///< the one adaptive repair review, if asked
     const JobRecord* referee = nullptr;   ///< the latest blind check of this item's disputed values
     int referees = 0;
     const WorkItem* item = nullptr;

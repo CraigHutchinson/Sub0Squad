@@ -74,6 +74,8 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
             if (role == "rearchitect") v.rearchitectTried = true;
             if (role == "answer") { ++v.answerJobs; if (j->state == JobState::succeeded) ++v.answersGiven; }
             if (!v.latest || j->spec.attempt >= v.latest->spec.attempt) { v.latest = j; v.latestTier = j->spec.tier; }
+        } else if (role == "repair-review") {
+            v.repairReview = j;
         } else if (role == "referee") {
             v.referee = j;
             ++v.referees;
@@ -532,7 +534,7 @@ std::string actorOf(const JobSpec& spec)
     const auto named = [&](const char* kind) { return std::string{kind} + ":" + (engine.empty() ? spec.tool : engine); };
     if (spec.tool == "mend-apply") return "harness:mend";
     if (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer" || role == "revise" || role == "referee") return named("author");
-    if (role == "review") return named("reviewer");
+    if (role == "review" || role == "repair-review") return named("reviewer");
     if (role == "arbitrate") return named("arbitrator");
     if (spec.tool == "llm-planner" || spec.tool == "mock-planner") return named("planner");
     if (spec.tool == "llm-designer" || spec.tool == "mock-designer") return named("designer");
@@ -1102,6 +1104,79 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTestDep = true; break; } }
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
             Decision dec = chooseMove(ctx, rules.moves);
+            std::string repairGuidance;
+            const auto adaptive = std::ranges::find(rules.moves, Move::adaptiveRepair);
+            if (adaptive != rules.moves.end() && !disputed && !v.restorable && role == "agent" && ctx.failedRole == "gate" && ctx.codeNode() && ctx.totalAttempts < ctx.maxTotalAttempts) {
+                const JobRecord* currentGate = nullptr;
+                for (const JobRecord* g : v.gates) if (g->spec.attempt == n) currentGate = g;
+                const auto taskFailure = [](const JobRecord& gate) {
+                    const auto verdict = verdictOf(gate);
+                    return gate.state == JobState::failed && verdict && verdict->outcome == "fail" && verdict->cls && failureCategory(*verdict->cls) == FailureCategory::task;
+                };
+                const bool unresolved = currentGate && taskFailure(*currentGate) &&
+                    std::ranges::any_of(v.gates, [&](const JobRecord* previous) {
+                        return previous->spec.attempt < n && taskFailure(*previous) &&
+                            (ctx.repeatedFailure || ctx.stuckNearPass || previous->exitJson == currentGate->exitJson);
+                    });
+                const auto earlier = chooseMove(ctx, std::span{rules.moves.begin(), adaptive});
+                if (unresolved && earlier.action == Action::fail) {
+                    std::vector<std::pair<std::string, Decision>> options;
+                    for (const auto& [move, name] : {std::pair{Move::retry, "retry"}, {Move::nearPassRetry, "retry"}, {Move::repairNearPass, "retry"}, {Move::sections, "sections"}, {Move::divide, "decompose"}, {Move::rearchitect, "rearchitect"}}) {
+                        if (std::ranges::find(rules.moves, move) == rules.moves.end()) continue;
+                        if ((ctx.nearPass || ctx.mostlyPasses) && move != Move::retry && move != Move::nearPassRetry && move != Move::repairNearPass) continue;
+                        const Decision candidate = chooseMove(ctx, std::span{&move, 1});
+                        if (candidate.action != Action::fail && !std::ranges::any_of(options, [&](const auto& option) { return option.first == name; })) options.emplace_back(name, candidate);
+                    }
+                    const bool llm = wf.spec.agent == "llm";
+                    const auto reviewer = llm ? wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, [](const EngineProfile& e) { return !e.isCli() && !e.leavesMachine(); }) : std::nullopt;
+                    const bool reviewAvailable = !llm || (reviewer && !reviewer->isCli() && !reviewer->leavesMachine());
+                    if (!v.repairReview && !options.empty() && reviewAvailable) {
+                        JobSpec job = baseJob(wf, st, "repair-review", llm ? "llm-architect" : "mock-architect", "local", llm ? rules.wall.reviewLlm : rules.wall.reviewOther);
+                        job.item = v.item->id; job.attempt = n;
+                        job.argv = {st.exe, job.tool, "--mode", "repair-review", "--workflow-dir", wf.spec.sandboxDir, "--item", job.item, "--attempt", std::to_string(n)};
+                        if (reviewer) {
+                            job.leaseResource = wf.spec.ladder ? "engine:" + reviewer->name : reviewer->endpoint; job.leaseCap = std::max(1, reviewer->maxConcurrent);
+                            job.argv.insert(job.argv.end(), {"--engine", reviewer->toArg(), "--timeout", "1700"});
+                        }
+                        std::string offered;
+                        for (const auto& [name, candidate] : options) { (void)candidate; offered += (offered.empty() ? "" : ",") + name; }
+                        job.argv.insert(job.argv.end(), {"--options", offered, "--contract-rev", std::to_string(v.item->rev), "--gate-job", currentGate->id});
+                        out.push_back(start(std::move(job)));
+                        return;
+                    }
+                    if (!v.repairReview && !options.empty() && !reviewAvailable) {
+                        dec.action = Action::pause;
+                        dec.reasons.push_back("adaptive repair review has no healthy authorized local completion reviewer; owner guidance is required");
+                    } else if (v.repairReview && v.repairReview->spec.attempt == n && v.repairReview->state == JobState::succeeded &&
+                        argAfter(v.repairReview->spec, "--contract-rev") == std::to_string(v.item->rev) && argAfter(v.repairReview->spec, "--gate-job") == currentGate->id) {
+                        std::string proposed, evidence, subject;
+                        try {
+                            json::withObject(v.repairReview->exitJson, [&](simdjson::ondemand::object& obj) {
+                                for (auto f : obj) if (json::keyOf(f) == "result") {
+                                    for (auto p : f.value().get_object()) {
+                                        const auto key = json::keyOf(p);
+                                        if (key == "action") proposed = json::toString(p.value());
+                                        else if (key == "evidence") evidence = json::toString(p.value());
+                                        else if (key == "item") subject = json::toString(p.value());
+                                    }
+                                }
+                            });
+                        } catch (const simdjson::simdjson_error&) { proposed.clear(); }
+                        const auto accepted = std::ranges::find_if(options, [&](const auto& option) { return option.first == proposed; });
+                        if (subject == v.item->id && !evidence.empty() && evidence.size() <= 4000 && accepted != options.end()) {
+                            dec = accepted->second;
+                            dec.reasons.push_back("adaptive repair review selected " + proposed + ": " + evidence);
+                            repairGuidance = evidence;
+                        } else {
+                            dec.action = Action::pause;
+                            dec.reasons.push_back("adaptive repair review proposed an ineligible or unscoped action; owner guidance is required");
+                        }
+                    } else if (v.repairReview && v.repairReview->spec.attempt == n) {
+                        dec.action = Action::pause;
+                        dec.reasons.push_back("adaptive repair review yielded no decision; owner guidance is required");
+                    }
+                }
+            }
             const bool restore = dec.action == Action::fail && v.restorable;  // fall back to the accepted version from before the dispute
             const auto order = strategyOrder(wf, workRoute(wf, *v.item), rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
@@ -1128,6 +1203,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (strategy && !thinkFirst) dec.reasons.push_back("the ladder is spent: the manager applies strategy '" + strategyName + "' (" + std::to_string(usedStrategies + 1) + " of " + std::to_string(order.size()) + ") and tries again");
             if (defer) dec.reasons.push_back("the ladder is exhausted: deferred to the owner (a blocking request), who can guide another attempt or stop");
             rec.decisionJson = toJson(ctx, dec);
+            rec.note = repairGuidance;
             out.push_back(std::move(rec));
             switch (dec.action) {
                 case Action::think:

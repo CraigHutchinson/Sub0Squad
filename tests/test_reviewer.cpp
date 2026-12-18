@@ -56,6 +56,48 @@ int main()
     sub0squad::registerBuiltinRunners();
     const std::string ref = reference(), bad = defective();
 
+    {   // Adaptive repair uses the best judged draft and the two failed gates; the retry receives the approved guidance.
+        const fs::path d = workflow("adaptive-repair-packet");
+        const std::string earlier = "# best-draft-marker\ndef evaluate(expr, degrees=False):\n    return 0\n";
+        const std::string later = "# worse-draft-marker\ndef evaluate(expr, degrees=False):\n    raise ValueError(expr)\n";
+        put(passDir(d, 1) / "out" / kFile, earlier);
+        put(passDir(d, 1) / "gate.txt", "GATE FAIL: 1 of 16 tests failed\nfirst gate evidence\n");
+        put(passDir(d, 2) / "out" / kFile, later);
+        put(passDir(d, 2) / "gate.txt", "GATE FAIL: 3 of 16 tests failed\nsecond gate evidence\n");
+        std::string result;
+        CHECK_EQ(asJob(d, result, [&] { return runMockArchitect(mock(d, 2, {"--mode", "repair-review", "--options", "retry"})); }), 0);
+        CHECK(has(result, "\"item\":\"dev-engine\"") && has(result, "\"action\":\"retry\"") && has(result, "\"evidence\""));
+        const std::string guidance = "Keep the first draft and repair the failed remainder.";
+        const std::string proposal = "{\"item\":\"dev-engine\",\"action\":\"retry\",\"evidence\":\"" + guidance + "\"}";
+        {
+            fake::Engine engine({{proposal}});
+            CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect(mock(d, 2, {"--mode", "repair-review", "--options", "retry", "--engine", engine.profile(), "--timeout", "30"})); }), 0);
+            CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
+            const auto requests = engine.requests();
+            const std::string prompt = requests.empty() ? std::string{} : requests[0].all();
+            CHECK(has(prompt, "Eligible actions: retry") && has(prompt, "first gate evidence") && has(prompt, "second gate evidence"));
+            CHECK(has(prompt, "Best judged draft pass 1") && has(prompt, "best-draft-marker") && !has(prompt, "worse-draft-marker"));
+            CHECK(has(result, proposal));
+        }
+        CHECK_EQ(slurp(passDir(d, 1) / "out" / kFile), earlier);
+        CHECK_EQ(slurp(passDir(d, 2) / "out" / kFile), later);
+        put(passDir(d, 2) / "repair-guidance.txt", guidance);   // the validated decision's guidance, as the daemon writes it
+        Review prior;
+        prior.node = kItem; prior.pass = 1; prior.reviewer = "reviewer:fake"; prior.verdict = "revise";
+        Finding finding;
+        finding.id = "f1"; finding.trace = "contract"; finding.text = "Independent review finding: preserve error handling.";
+        prior.findings.push_back(finding);
+        put(passDir(d, 1) / "review.json", toJson(prior));
+        {
+            fake::Engine author({{fileBlock(ref)}});
+            CHECK_EQ(asJob(d, result, [&] { return runLlmAgent(agentArgs(d, author, 3, 1)); }), 0);
+            const auto requests = author.requests();
+            const std::string prompt = requests.empty() ? std::string{} : requests[0].all();
+            CHECK(has(prompt, guidance) && has(prompt, finding.text) && has(prompt, "best-draft-marker") && !has(prompt, "worse-draft-marker"));
+            CHECK_EQ(slurp(passDir(d, 3) / "out" / kFile), ref);
+        }
+        removeTree(d);
+    }
     {   // The loop script: absent is empty, a malformed one is an error that names the file.
         const fs::path d = workflow("script-read");
         const auto none = readLoopScript(d);
