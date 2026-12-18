@@ -181,7 +181,7 @@ The kit core is the only path: kits are data over built-in runners, a plan names
 5. **Kit versions side by side:** installable packages, a plan naming the one it was made for; split the web kit's fake DOM and real
    browser into two versions to compare them.
 
-**3D production and tennis:** stage the mesh and character proofs, configurable role routing and WebGL2 prototype in [the workstream brief](../sessions/3d-production-tennis.md).
+**3D production and tennis:** stage the mesh and character proofs, configurable role routing and WebGL2 prototype in [the workstream brief](../sessions/3d-production-tennis.md). Next, follow the [adaptive production roadmap](../sessions/3d-production/production-roadmap.md), starting with review-led repair and then the hero character and racket.
 
 **Visual specialisations:** prove standalone SVG and local image generation. Promote the character proof to a Kit gate and verify cross-kit artefact import in the prototype runtime. See
 [Kit discovery and visual specialisations](../architecture/kit-discovery.md) and [3D modelling kits and interchange](../architecture/3d-modelling-kits.md).

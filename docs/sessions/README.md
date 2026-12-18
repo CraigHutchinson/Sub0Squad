@@ -42,6 +42,13 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [tier-work-resume.md](tier-work-resume.md) | Proving ladder (hello world → T0 → T1 → T2) & reasoned sizing | Proving |
 | [canvas-reasoning-workflow.md](canvas-reasoning-workflow.md) | T0 reasoning experiments (`#2`, `#3`, `#4`, `#6`) & async scratch checks | Proving |
 | [engine-registry-integration.md](engine-registry-integration.md) | `Sub0LlmEngine` / `Sub0LlmModelRegistry` provenance & `bench.lock` | Infra |
+| [3d-production/production-roadmap.md](3d-production/production-roadmap.md) | Adaptive repair, agent agency, hero character and racket, living 3D environment | Next 3D production increments |
+| [Adaptive repair](3d-production/adaptive-repair.md) | Review repeated failures and coordinate scoped repairs | 3D production A |
+| [Agent agency](3d-production/agent-agency.md) | Configurable actions, responsibilities and capabilities | 3D production B |
+| [Visual direction](3d-production/visual-direction.md) | Mood board and text, mechanical and multimodal review | 3D production C |
+| [Hero asset production](3d-production/asset-production.md) | Polished player, rig, racket and reusable parts | 3D production D |
+| [Living environments](3d-production/living-environments.md) | Composition, animation and playable championship | 3D production E |
+| [Production validation](3d-production/production-validation.md) | Fixtures, evidence and learning across increments | All 3D production increments |
 | [3d-production-tennis.md](3d-production-tennis.md) | Mesh and character gates, role routing, delegation and a playable WebGL2 tennis proof | After base and organic asset proof |
 | [multi-engine-backbone.md](multi-engine-backbone.md) | Multi-engine ladder proof and owner-only portal controls | M5 owner-gated, M6 open |
 | [portal-access.md](portal-access.md) | Optional read-only Node.js remote summary viewer | After F1–F2 |
