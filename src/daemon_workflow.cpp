@@ -197,33 +197,31 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             std::stringstream ss;
             ss << in.rdbuf();
             const std::string failure = ss.str();
-            const WorkItem* coordinatorItem = wf->plan->find(a.item);
             const WorkItem* pick = nullptr;
             int bestScore = -1000000;
             std::string lowFail = failure;
             for (char& ch : lowFail) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-            for (const auto& d : coordinatorItem ? coordinatorItem->deps : std::vector<std::string>{}) {
-                for (const auto& it : wf->plan->items) {   // the part and every part below it (a part may itself have been divided)
-                    if (!writesCode(workOf(it)) || (it.id != d && it.id.rfind(d + ".", 0) != 0)) continue;
-                    int score = 0;
-                    for (const auto& f : it.files) {
-                        if (failure.find(f) != std::string::npos) score += 10;
-                        const auto slash = f.rfind('/');
-                        if (failure.find(slash == std::string::npos ? f : f.substr(slash + 1)) != std::string::npos) score += 5;
-                    }
-                    // Match meaningful stem tokens from the leaf id (e.g. "collision" in "dev-collisions") against the failure text.
-                    const auto dot = it.id.rfind('.');
-                    std::string tail = dot == std::string::npos ? it.id : it.id.substr(dot + 1);
-                    if (tail.starts_with("dev-")) tail = tail.substr(4);
-                    if (tail.size() >= 4) {
-                        const std::string stem = tail.ends_with('s') ? tail.substr(0, tail.size() - 1) : tail;
-                        if (lowFail.find(stem) != std::string::npos) score += 4;
-                    }
-                    int priorDisputes = 0;
-                    for (const auto& dd : wf->decisions) if (dd.item == it.id && dd.action == "disputed") ++priorDisputes;
-                    score = score * 10 + it.complexity - priorDisputes * 25;
-                    if (score > bestScore) { bestScore = score; pick = &it; }
+            const std::string prefix = a.item + ".";
+            for (const auto& it : wf->plan->items) {   // every code-writing descendant of this coordinator (even chained parts like A.state -> A.physics -> A.physics.collisions)
+                if (!writesCode(workOf(it)) || !it.id.starts_with(prefix)) continue;
+                int score = 0;
+                for (const auto& f : it.files) {
+                    if (failure.find(f) != std::string::npos) score += 10;
+                    const auto slash = f.rfind('/');
+                    if (failure.find(slash == std::string::npos ? f : f.substr(slash + 1)) != std::string::npos) score += 5;
                 }
+                // Match meaningful stem tokens from the leaf id (e.g. "collision" in "dev-collisions") against the failure text.
+                const auto dot = it.id.rfind('.');
+                std::string tail = dot == std::string::npos ? it.id : it.id.substr(dot + 1);
+                if (tail.starts_with("dev-")) tail = tail.substr(4);
+                if (tail.size() >= 4) {
+                    const std::string stem = tail.ends_with('s') ? tail.substr(0, tail.size() - 1) : tail;
+                    if (lowFail.find(stem) != std::string::npos) score += 4;
+                }
+                int priorDisputes = 0;
+                for (const auto& dd : wf->decisions) if (dd.item == it.id && dd.action == "disputed") ++priorDisputes;
+                score = score * 10 + it.complexity - priorDisputes * 25;
+                if (score > bestScore) { bestScore = score; pick = &it; }
             }
             if (!pick) break;
             int childAttempt = 1;
