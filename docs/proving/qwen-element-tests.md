@@ -30,7 +30,7 @@ and each engine once (`up --frontier owner_approved_run --approve-workflow w-000
 
 The harness does 2 to 6 itself and refuses to start if one fails (exit 2, nothing written). Do 1 and 7 by hand.
 
-1. **Build of the current commit.** Tree clean and committed; `cmake -S . -B out/build/dev` (the version is fixed at configure), one build at `-j2`, never while a model run needs the host.
+1. **Build of the current commit.** Tree clean and committed; `cmake -S . -B out/build/dev` (the version is fixed at configure), one build at a time using all available cores (`-j$(nproc)`), never while a local model run needs the host.
    `out/build/dev/sub0squad --version` shows `g<short hash of HEAD>` and no `-dirty`. A dry run may use another binary and is then marked not comparable.
 2. **Identity pinned in [element-runs/identity.json](element-runs/identity.json):** the hash of `process show` for `standard`, `planned` and `iterative`, the content hash of every kit
    (`kit show ID`), and one hash over the prompt census (`tests/data/prompts/census`). A difference refuses the run. After reviewing a change to a prompt, kit or process:

@@ -115,6 +115,15 @@ Known warts, kept honestly: the `stage.NAME.*` predicate reads root *steps* by n
 | Kit | artefact kinds, instruments, judge numbers, node types, disciplines (later) | the processes it nominates (by `name@version`) |
 | Process | stages, moves, budgets, stop rules | work kinds and roles only; never a node type, kit or discipline |
 
+### Role boundaries: Designer, Planner, Reviewer, Architect
+
+| Role | Stage & scope | Owns | Does not own |
+|---|---|---|---|
+| **Designer** (`llm-designer`) | Root `shape`, before planning (`designed@2`) | Top-down architectural decomposition in `design.md`: cohesive module boundaries, shared core, `Provides`/`Needs` DAG, user-visible `Observable`s, `Check`s, and `Split` (`write` vs `divide`). | Kits, file paths, scaffold stubs, worked examples, gates, or runtime recovery. |
+| **Planner** (`llm-planner`) | Root `shape` (`planned@2`, `designed@2`, `iterative@2`) | Authoring the executable `plan-4` and neutral scaffolds: choosing Kit(s), concrete file paths and dependencies, self-contained node cards (`context`, `contract`, `acceptance`, `examples`, `gate`), and harness `limitations`. | Independently judging its own plan's semantic soundness, or steering runtime recovery once execution starts. |
+| **Reviewer** (`llm-reviewer`) | `critique` stage (read-only, fresh context) | Independent judgement against the request, contract, and harness evidence — without seeing the author's transcript. Emits `VERDICT`, `STATEMENT` coverage, and traced `FINDING`s. Covers both **node review** (passing code/assets) and **plan review** (auditing `plan-4` before delegation; open planning-quality slice). | Editing files, rewriting contracts, or choosing runtime recovery moves. |
+| **Architect** (`llm-architect`) | Runtime `decide` stage during `delegate`/`integrate` | In-flight structural evolution and dispute resolution once work is underway: `repair-review` (triage on repeated gate failures preserving near-passing drafts), `decompose`, `revise`, `answer`, `arbitrate`, `referee`, and `rearchitect`. | Initial upfront architecture (`Designer`), initial plan creation (`Planner`), or routine passing-gate quality review (`Reviewer`). |
+
 ## 5. Owner decisions of 2026-12-16 and the rename backlog
 
 The five corrections of the review are accepted (decision 18, item 1). Renaming is not a priority: a rename is done in the files a commit

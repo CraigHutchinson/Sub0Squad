@@ -43,13 +43,13 @@ decision (issue #19, D7).
   cmake -S . -B out/build/dev -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
   # or GCC:
   # cmake -S . -B out/build/dev-gcc -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
-  nice cmake --build out/build/dev -j2
+  nice cmake --build out/build/dev -j$(nproc)
   ctest --test-dir out/build/dev --output-on-failure -L smoke
   ```
 - **Native Windows (MinGW-w64 UCRT PowerShell):**
   ```powershell
   cmake -S . -B out/build/mingw -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Release
-  cmake --build out/build/mingw -j2
+  cmake --build out/build/mingw -j$(nproc)
   ctest --test-dir out/build/mingw --timeout 900 --output-on-failure -L smoke
   ```
   MinGW lacks ASan/UBSan runtimes; the `ctest` runner probes and skips them.

@@ -30,7 +30,7 @@ Mends (`undefined-contract-symbol`, `undefined-declared-member`, `unused-entity`
 
 ## 3. Build, Test, and Run Quick-Ref
 
-Canonical commands live in [../dev/dev-setup.md](../dev/dev-setup.md) ("Building (Linux, Windows, WSL)" and "Test Tiers & CI") and are not restated here: source `scripts/dev-env.sh`, build all of `out/build/dev` at `-j2`, read the result, then run the smoke tier (`ctest --test-dir out/build/dev -L smoke -j1`) for a routine change.
+Canonical commands live in [../dev/dev-setup.md](../dev/dev-setup.md) ("Building (Linux, Windows, WSL)" and "Test Tiers & CI") and are not restated here: source `scripts/dev-env.sh`, build all of `out/build/dev` using all available cores (`-j$(nproc)`), read the result, then run the smoke tier (`ctest --test-dir out/build/dev -L smoke -j1`) for a routine change.
 
 ## 4. Open Owner Decisions
 
@@ -80,7 +80,7 @@ This list is complete and binding. Everything needed to work here stays in this 
 
 ## 6. Host Safety
 
-- One build at a time at `-j2`; never build while a real model run needs the host (35B needs ~23 GB of 30 GB).
+- One build at a time using all available cores (`-j$(nproc)` — this is the only runner on the host; updated owner, 2026-12-18); never build while a real local model run needs the host (35B needs ~23 GB of 30 GB).
 - Run process-spawning tests/commands under `ulimit -u $(( $(ps -u $USER -L --no-headers | wc -l) + 400 ))` and a timeout. Never re-execute `/proc/self/exe` (row 32: fork bomb); pass and verify binary paths.
 - Delegated agents never start, stop, or restart an engine, daemon, portal, or service that is **not their own test's**, and never run real-model runs (the main session's one exception is starting the local engine per §5).
 - Never edit source files while the compiler is reading them (`SIGBUS`).
