@@ -159,6 +159,7 @@ planner|llm-planner: catalogue read allowance spent duri
 planner|llm-planner: turn %d: answered %zu read request(
 planner|llm-planner: turn %d: the JSON was mended (quote
 planner|llm-planner: turn %d: valid, but %.2fx is below 
+planner|planned %zu item(s) per-module for '%s' on kit %
 planner|planned with the BAR NOT MET: best expected spee
 planner|the plan is refused: 'given' is for the owner's 
 planner|the plan is valid but too serial: its expected s

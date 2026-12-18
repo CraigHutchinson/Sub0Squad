@@ -471,6 +471,249 @@ int runLlmPlanner(const std::vector<std::string>& args)
         writeFile(dir / "planner.json", w.take() + "\n");
     };
 
+    const bool perModule = std::find(args.begin(), args.end(), "--per-module") != args.end();
+    if (perModule && design && !design->leaves.empty()) {
+        std::string kitId = arg(args, "kit");
+        if (kitId.empty()) {
+            std::string low = request;
+            for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if ((low.find("browser") != std::string::npos || low.find("webgl") != std::string::npos || low.find("html") != std::string::npos || low.find("web ") != std::string::npos) && kits.find("web/app@1"))
+                kitId = "web/app@1";
+            else if (low.find("python") != std::string::npos && kits.find("py/app@1")) kitId = "py/app@1";
+            else if (low.find("c++") != std::string::npos && kits.find("cpp/app@1")) kitId = "cpp/app@1";
+            else if (kits.find("web/app@1")) kitId = "web/app@1";
+            else if (!kits.all().empty()) kitId = kits.all().front().id.str();
+        }
+        const KitManifest* kitPtr = kits.find(kitId);
+        const std::string testSuffix = kitPtr && !kitPtr->testSuffix.empty() ? kitPtr->testSuffix : ".test.mjs";
+        const bool isWebApp = kitId == "web/app@1";
+        const auto slugOf = [](const std::string& id) {
+            std::string s = id;
+            std::ranges::replace(s, '.', '-');
+            return s;
+        };
+        std::string moduleIndex;
+        for (const auto& m : design->leaves) {
+            moduleIndex += "- " + m.id + " (`dev-" + slugOf(m.id) + "`)";
+            if (!m.provides.empty()) moduleIndex += ": " + m.provides;
+            moduleIndex += "\n";
+        }
+        const std::string modSysPrompt = renderPrompt("planner/module-card-system");
+        struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
+        std::vector<ModuleCards> authored(design->leaves.size());
+        int totalCalls = 0;
+
+        const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes) -> bool {
+            const DesignModule& m = design->leaves[idx];
+            const std::string slug = slugOf(m.id);
+            const std::string testId = "test-" + slug;
+            const std::string devId = "dev-" + slug;
+            const std::string testFile = "tests/" + slug + testSuffix;
+            const bool isEntry = isWebApp && (idx + 1 == design->leaves.size());
+            std::vector<std::string> reqDeps{testId};
+            for (const auto& n : m.needs) {
+                for (const auto& other : design->leaves) {
+                    if (other.id == n || (other.id.size() > n.size() && other.id.starts_with(n + "."))) {
+                        const std::string depDev = "dev-" + slugOf(other.id);
+                        if (depDev != devId && std::ranges::find(reqDeps, depDev) == reqDeps.end()) reqDeps.push_back(depDev);
+                    }
+                }
+            }
+            std::string depsStr;
+            for (std::size_t i = 0; i < reqDeps.size(); ++i) depsStr += (i ? ", " : "") + reqDeps[i];
+            std::string mUser = "# Request\n" + request + "\n";
+            if (!designBriefText.empty()) mUser += "\n# Design Brief\n" + designBriefText + "\n";
+            mUser += "\n# All Modules\n" + moduleIndex;
+            mUser += "\n# Target Module: " + m.id + "\n";
+            if (!m.prose.empty()) mUser += m.prose + "\n";
+            if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
+            for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
+            if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
+            mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nDev deps: " + depsStr + "\n";
+            if (isEntry) mUser += "Entry: include index.html in files and stub it.\n";
+            if (!reviewNotes.empty()) {
+                mUser += "\n# Plan Review Findings\n";
+                for (const auto& note : reviewNotes) mUser += "- " + note + "\n";
+            }
+            std::string err;
+            for (int attempt = 1; attempt <= 3; ++attempt) {
+                std::string curUser = mUser;
+                if (!err.empty()) curUser += "\nFix error: " + err + "\n";
+                const std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", curUser}};
+                const ReplyBudget b = replyBudget(*engine, msgs, maxTokensArg);
+                ++totalCalls;
+                const std::string cid = "call/planner/mod-" + slug + "/a" + std::to_string(attempt);
+                std::unique_ptr<LiveFeedWriter> feed;
+                if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "planner " + m.id, "control/" + cid, b.tokens);
+                const auto reply = chatCompleteMessages(*engine, msgs, b.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+                if (feed) feed->finish(docName, "control", cid, reply ? reply->promptTokens + reply->completionTokens : 0);
+                if (!reply) { err = reply.error(); continue; }
+                promptTokens += reply->promptTokens;
+                completionTokens += reply->completionTokens;
+                agent::recordTurnInStore(runStore.get(), storeDir,
+                                         {docName, "planner", m.id, "", "planner", attempt, totalCalls, *engine, engine->seed,
+                                          agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
+                std::string withoutBlocks;
+                auto stubs = extractFileBlocks(reply->content, withoutBlocks);
+                std::string rawJson = extractJsonObject(withoutBlocks);
+                if (rawJson.empty()) { err = "missing JSON object"; continue; }
+                const std::size_t itemsPos = rawJson.find("\"items\"");
+                if (itemsPos == std::string::npos) { err = "missing items array"; continue; }
+                const std::size_t arrOpen = rawJson.find('[', itemsPos);
+                const std::size_t arrClose = rawJson.rfind(']');
+                if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) { err = "malformed items array"; continue; }
+                const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":" + rawJson.substr(arrOpen, arrClose - arrOpen + 1) + "}";
+                auto parsed = Plan::fromJson(wrapped);
+                if (!parsed) {
+                    if (const std::string fixed = repairJson(wrapped); !fixed.empty()) parsed = Plan::fromJson(fixed);
+                }
+                if (!parsed || parsed->items.size() != 2) {
+                    err = parsed ? "expected 2 items" : parsed.error();
+                    continue;
+                }
+                WorkItem& ti = parsed->items[0];
+                WorkItem& di = parsed->items[1];
+                if (workOf(ti) != Work::tests && workOf(di) == Work::tests) std::swap(ti, di);
+                ti.id = testId;
+                di.id = devId;
+                if (ti.files.empty()) ti.files = {testFile};
+                else ti.files[0] = testFile;
+                ti.gate.tests = {testFile};
+                di.gate.tests = {testFile};
+                if (std::ranges::find(di.card.include, testFile) == di.card.include.end()) di.card.include.push_back(testFile);
+                for (const auto& d : reqDeps)
+                    if (std::ranges::find(di.deps, d) == di.deps.end()) di.deps.push_back(d);
+                if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");
+                if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) { err = "need >= 3 examples on both items"; continue; }
+                if (ti.card.contract.empty() || di.card.contract.empty()) { err = "empty contract"; continue; }
+                for (const auto& f : di.files) {
+                    if (std::ranges::none_of(stubs, [&](const PlanFile& s) { return s.path == f; })) {
+                        stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body><canvas id=\"game-canvas\"></canvas></body>\n" : "// stub\n"});
+                    }
+                }
+                authored[idx] = {std::move(ti), std::move(di), std::move(stubs)};
+                return true;
+            }
+            std::fprintf(stderr, "llm-planner: per-module '%s' failed: %s\n", m.id.c_str(), err.c_str());
+            return false;
+        };
+
+        for (std::size_t i = 0; i < design->leaves.size(); ++i) {
+            events::progress(static_cast<int>(i), static_cast<int>(design->leaves.size()), "planning " + design->leaves[i].id);
+            if (!authorOne(i, {})) { record(false, totalCalls); return 1; }
+        }
+
+        const auto assemble = [&]() -> Plan {
+            Plan p;
+            p.task = request;
+            p.kit = kitId;
+            p.project = "app";
+            p.reasons = {"Per-module plan from design.md"};
+            std::set<std::string> seenStubs;
+            for (const auto& mc : authored) {
+                p.items.push_back(mc.testItem);
+                p.items.push_back(mc.devItem);
+                for (const auto& s : mc.stubs)
+                    if (seenStubs.insert(s.path).second) p.scaffold.push_back(s);
+            }
+            for (const auto& m : mendPlan(p, rootKit(p))) mendsMade.push_back({totalCalls, m});
+            return p;
+        };
+
+        Plan finalPlan = assemble();
+        if (planReviewEnabled) {
+            EngineProfile reviewEngine = *engine;
+            if (!reviewEngineArg.empty()) {
+                auto parsedRev = EngineProfile::parse(reviewEngineArg);
+                if (!parsedRev) { std::fprintf(stderr, "llm-planner: --review-engine: %s\n", parsedRev.error().c_str()); return 64; }
+                reviewEngine = std::move(*parsedRev);
+            }
+            for (int r = 1; r <= maxPlanReviews; ++r) {
+                Plan bare = finalPlan;
+                std::string scList;
+                for (const auto& f : bare.scaffold) scList += "- " + f.path + "\n";
+                bare.scaffold.clear();
+                std::string revUser = "# Request\n" + request + "\n";
+                if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
+                if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
+                revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
+                if (!scList.empty()) revUser += "\n# Scaffold Files\n" + scList;
+                const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
+                const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, maxTokensArg);
+                ++totalCalls;
+                const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
+                std::unique_ptr<LiveFeedWriter> feed;
+                if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "plan-reviewer r" + std::to_string(r), "control/" + cid, rb.tokens);
+                const auto revReply = chatCompleteMessages(reviewEngine, revMsgs, rb.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+                if (feed) feed->finish(docName, "control", cid, revReply ? revReply->promptTokens + revReply->completionTokens : 0);
+                if (!revReply) break;
+                promptTokens += revReply->promptTokens;
+                completionTokens += revReply->completionTokens;
+                agent::recordTurnInStore(runStore.get(), storeDir,
+                                         {docName, "plan-reviewer", "", "", "reviewer", r, totalCalls, reviewEngine, reviewEngine.seed,
+                                          agent::formatMessagesForStore(revMsgs), *revReply, revReply->finishReason, ""});
+                PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = "accept", .raw = revReply->content, .findings = {}};
+                std::istringstream rin(revReply->content);
+                for (std::string line; std::getline(rin, line);) {
+                    const auto b = line.find_first_not_of(" \t`*-");
+                    if (b == std::string::npos) continue;
+                    line.erase(0, b);
+                    if (line.starts_with("VERDICT:")) {
+                        std::string v = line.substr(8);
+                        const auto vb = v.find_first_not_of(" \t");
+                        if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.", vb) - vb);
+                        if (v == "accept" || v == "revise") rr.verdict = v;
+                    } else if (line.starts_with("FINDING")) {
+                        const auto p = splitReviewBars(line, 5);
+                        if (p.size() >= 5 && !p[4].empty()) rr.findings.push_back({p[1], p[2], p[3], p[4]});
+                    }
+                }
+                planReviewRounds.push_back(rr);
+                json::Writer rw;
+                rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
+                for (const auto& rd : planReviewRounds) {
+                    rw.beginObject().kv("round", static_cast<std::int64_t>(rd.round)).kv("turn", static_cast<std::int64_t>(rd.turn))
+                        .kv("verdict", rd.verdict).key("findings").beginArray();
+                    for (const auto& f : rd.findings)
+                        rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
+                    rw.endArray().endObject();
+                }
+                rw.endArray().endObject();
+                writeFile(dir / "plan-review.json", rw.take() + "\n");
+                std::fprintf(stderr, "llm-planner: per-module plan-review round %d: %s (%zu finding(s))\n", r, rr.verdict.c_str(), rr.findings.size());
+                if (rr.verdict != "revise" || r == maxPlanReviews) break;
+                std::map<std::size_t, std::vector<std::string>> notesByMod;
+                for (const auto& f : rr.findings) {
+                    if (f.severity != "blocking" && f.severity != "major") continue;
+                    for (std::size_t i = 0; i < design->leaves.size(); ++i) {
+                        const std::string slug = slugOf(design->leaves[i].id);
+                        if (f.item.find(slug) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos)
+                            notesByMod[i].push_back("[" + f.category + "] " + f.text);
+                    }
+                }
+                if (notesByMod.empty()) break;
+                for (const auto& [idx, notes] : notesByMod) (void)authorOne(idx, notes);
+                finalPlan = assemble();
+            }
+        }
+        auto ok = finalPlan.validate();
+        if (ok) ok = runnable(finalPlan);
+        if (!ok) { std::fprintf(stderr, "llm-planner: per-module plan refused: %s\n", ok.error().c_str()); record(false, totalCalls); return 1; }
+        const PlanLint lint = lintPlan(finalPlan, 5.0, slots);
+        lastSpeedup = lint.expectedSpeedup;
+        barMet = true;
+        lintText = lint.toText();
+        if (!writeFile(dir / "plan.json", finalPlan.toJson())) { std::fprintf(stderr, "llm-planner: cannot write plan.json\n"); return 1; }
+        agent::recordVerdictInStore(runStore.get(), storeDir, "planner", "", 1, totalCalls,
+                                    "accepted: planned " + std::to_string(finalPlan.items.size()) + " item(s) per-module in " + std::to_string(totalCalls) + " call(s)");
+        events::metric("plan.items", static_cast<double>(finalPlan.items.size()));
+        events::metric("plan.turns", static_cast<double>(totalCalls));
+        record(true, totalCalls);
+        std::printf("%s", lintText.c_str());
+        std::printf("planned %zu item(s) per-module for '%s' on kit %s in %d call(s)\n", finalPlan.items.size(), request.c_str(), finalPlan.kit.c_str(), totalCalls);
+        return 0;
+    }
+
     // The plan as a DOCUMENT (docs/core/backlog.md): once a first reply exists, a repair is a few edits to it, not a second plan. The document is
     // `plan.json` laid out one field per line (so a line number names a place) plus one file per scaffold file. The model is shown the numbered document and the
     // problems, and answers with EDIT transactions; nothing it got right is rewritten, and no history is carried (the conversation is rebuilt from the document).

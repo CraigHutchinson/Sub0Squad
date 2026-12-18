@@ -19,7 +19,8 @@ int main(int, char** argv)
         CHECK(waitState(sq, wf, "succeeded"));
         const Status s = statusOf(sq, wf);
         const auto jobs = jobsOf(sq, wf);
-        CHECK_EQ(s.nodes.size(), static_cast<std::size_t>(5));   // the root and the four nodes of the plan
+        CHECK_EQ(s.nodes.size(), static_cast<std::size_t>(7));   // root, root.plan, root.integrate, and the four nodes of the plan
+        CHECK(s.node("root.plan") && s.node("root.integrate"));
         for (const auto& n : s.nodes) { CHECK_EQ(n.state, std::string{"accepted"}); CHECK(!n.stale); CHECK_EQ(n.stage, std::string{"done"}); CHECK_EQ(n.rev, 1); }
         const NodeLine* dev = s.node("dev-engine");
         CHECK(dev && dev->pass == 2 && dev->passBudget == 3);

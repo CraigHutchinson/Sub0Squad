@@ -1248,6 +1248,35 @@ std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& s
             }
         fill(s, 1);
         r.push_back(std::move(s));
+        // Root phase steps (clarify, design, plan, integrate, qa) appear as normal child nodes under root so planning and
+        // multi-phase root work are visible in the same node tree as worker items.
+        for (const StepView& sv : derived.steps) {
+            if (!sv.step.job || !sv.step.name) continue;
+            NodeStatus ps;
+            ps.id = "root." + *sv.step.name;
+            ps.parent = "root";
+            ps.work = *sv.step.name;
+            ps.stage = sv.done || sv.failed ? "done" : std::string{toString(sv.step.job->stage)};
+            ps.state = sv.done ? "accepted" : sv.failed ? "failed" : sv.entered ? "running" : "pending";
+            if (sv.done) ps.outcome = "accepted";
+            else if (sv.failed) ps.outcome = "failed";
+            if (!sv.done && !sv.failed) ps.waitingOn = sv.waitingOn;
+            ps.passBudget = sv.step.job->job.retries + 1;
+            const std::string& stepRole = sv.step.job->job.step;
+            for (const JobRecord* j : mine.all) {
+                if (j->spec.item.empty() && j->spec.role == stepRole) {
+                    ++ps.pass;
+                    if (j->finishedAt > j->startedAt) ps.wallSeconds += (j->finishedAt - j->startedAt);
+                }
+            }
+            for (const LedgerRecord& rec : settings.ledger) {
+                if (rec.workflow == wf.id && rec.item.empty() && rec.role == stepRole) {
+                    ps.tokens += rec.tokensIn + rec.tokensOut;
+                    ps.costUnits += rec.costUnits;
+                }
+            }
+            r.push_back(std::move(ps));
+        }
     }
     for (const LoopNode& n : nodes) {
         const NodeView& v = n.view;
