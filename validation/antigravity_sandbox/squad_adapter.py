@@ -134,6 +134,8 @@ def prompt_for(task):
                 content = read(kit_files / path)
         if content:
             parts.append(f"Current {name}:\n```\n{content}\n```")
+    if dispute := read(attempt_dir.parent / "dispute.txt", 6000):
+        parts.append(f"Dispute / review guidance for this pass:\n{dispute}")
     parts.extend(repair_context(attempt_dir, item.get("files", []), specialist))
     return "\n\n".join(parts), item.get("files", []), SPECIALIST_SYSTEM if specialist else SYSTEM
 

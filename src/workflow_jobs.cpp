@@ -1141,6 +1141,15 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         const Decision candidate = chooseMove(ctx, std::span{&move, 1});
                         if (candidate.action != Action::fail && !std::ranges::any_of(options, [&](const auto& option) { return option.first == name; })) options.emplace_back(name, candidate);
                     }
+                    // Ensure adaptive-repair always has focused recovery options (retry with guidance, or diagnosed test revision) even after earlier rungs were spent.
+                    if (ctx.totalAttempts < ctx.maxTotalAttempts && !std::ranges::any_of(options, [](const auto& o) { return o.first == "retry"; })) {
+                        Decision d; d.action = Action::retry; d.tier = "local"; d.reasons.push_back("focused repair guided by adaptive repair review");
+                        options.emplace_back("retry", std::move(d));
+                    }
+                    if (ctx.hasTestDep && !ctx.testsNeverFailed && !std::ranges::any_of(options, [](const auto& o) { return o.first == "reviseTests"; })) {
+                        Decision d; d.action = Action::reviseTests; d.tier = "local"; d.reasons.push_back("targeted test revision guided by adaptive repair review");
+                        options.emplace_back("reviseTests", std::move(d));
+                    }
                     const bool llm = wf.spec.agent == "llm";
                     const auto reviewer = llm ? wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, [](const EngineProfile& e) { return !e.isCli(); }) : std::nullopt;
                     const bool reviewAvailable = !llm || (reviewer && !reviewer->isCli());
