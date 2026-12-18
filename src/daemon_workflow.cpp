@@ -25,6 +25,12 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             break;
         }
         case WorkflowAction::Kind::recordDecision:
+            if (!a.note.empty()) {
+                if (const auto* wf = wfStore.find(wfId)) {
+                    const WorkflowLayout layout{std::filesystem::path{wf->spec.sandboxDir}};
+                    (void)sub0platform::writeFile(layout.passDir(a.item, a.attempt) / "repair-guidance.txt", a.note);
+                }
+            }
             record("workflowDecision", wfbody::decision(wfId, a.item, a.attempt, a.decisionAction, a.decisionTier, a.decisionJson));
             logf("workflow %s: decision for '%s' attempt %d: %s %s", wfId.c_str(), a.item.c_str(), a.attempt, a.decisionAction.c_str(), a.decisionTier.c_str());
             break;

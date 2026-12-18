@@ -2,6 +2,7 @@ agent_card| are named as follows (the file itself is not sh
 agent_card|\nWorked examples (facts the contract commits to
 architect|(The worked examples stay on the card whatever y
 architect|(mock planner) do what the card says and test on
+architect|(mock reviewer) address the remaining failed che
 architect|The new card does not keep these acceptance line
 architect|\"answer\" is missing: tell the tester what was 
 architect|\nKeep every acceptance line the work still has 

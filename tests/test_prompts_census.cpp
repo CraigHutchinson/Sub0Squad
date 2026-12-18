@@ -237,6 +237,7 @@ int main()
     census("architect.decompose-system", "marked", renderPrompt("architect/decompose-system", {{"kit", "@@kit@@"}, {"testSuffix", "@@testSuffix@@"}, {"kitText", "@@kitText@@"}, {"cardBudget", "@@cardBudget@@"}}));
     census("architect.rearchitect-system", "constant", renderPrompt("architect/rearchitect-system"));
     census("architect.answer-system", "constant", renderPrompt("architect/answer-system"));
+    census("architect.repair-review-system", "constant", renderPrompt("architect/repair-review-system"));
     census("architect.revise-system", "marked", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"@@fields@@"}}}));
     census("architect.revise-system", "two-fields", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"card.contract", "card.acceptance"}}}));
     census("architect.arbitrate-system", "constant", renderPrompt("architect/arbitrate-system"));

@@ -1,0 +1,58 @@
+{
+  "schema": "tennis-mood-board-1",
+  "revision": "hero-hard-court-1",
+  "direction": "Original stylised, athletic tennis character and racket in daylight. Clear, expressive shapes and believable sportswear with understated detail.",
+  "references": [
+    {
+      "id": "court-and-lines",
+      "kind": "original-palette",
+      "colours": {
+        "court": "#3B7C9E",
+        "surround": "#286D65",
+        "lines": "#F5F1E4"
+      },
+      "criterion": "The player and racket contrast with the blue court in gameplay and neutral studio views."
+    },
+    {
+      "id": "hero-identity",
+      "kind": "original-art-direction",
+      "colours": {
+        "primary": "#F07159",
+        "trim": "#243D48",
+        "footwear": "#F5F1E4",
+        "alternate-team": "#F4C75A"
+      },
+      "criterion": "A distinctive original athlete has clear posture, expression and a coordinated outfit. Retain readable body, clothing and shoe silhouettes in front, side and behind-baseline views."
+    },
+    {
+      "id": "athletic-construction",
+      "kind": "original-art-direction",
+      "criterion": "Believable shoulders, knees, hands, feet and head; clothing follows motion without obvious intersections, broken joints or excessive surface noise. Use controlled fabric detail and a coherent shape language."
+    },
+    {
+      "id": "racket-at-a-glance",
+      "kind": "original-art-direction",
+      "colours": {
+        "hoop": "#F07159",
+        "strings": "#E7E4CA",
+        "grip": "#243D48"
+      },
+      "criterion": "Continuous rounded hoop, legible open string bed, shaped throat and wrapped grip. Player hand and grip remain aligned in rest and swing views."
+    },
+    {
+      "id": "surface-and-light",
+      "kind": "original-art-direction",
+      "criterion": "Skin, fabric, shoe soles, strings and racket materials are distinguishable under neutral daylight, without distracting gloss, unintentional seams or texture stretching."
+    },
+    {
+      "id": "movement",
+      "kind": "original-art-direction",
+      "criterion": "Ready, swing and locomotion samples have believable weight shift, racket control and grounded feet. Character remains recognisable and readable through the swing."
+    }
+  ],
+  "provenance": {
+    "source": "Original workstream brief and existing hard-court palette",
+    "licence": "MIT",
+    "externalAssets": []
+  }
+}

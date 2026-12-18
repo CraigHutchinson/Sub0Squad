@@ -424,6 +424,92 @@ int main()
             CHECK_EQ(count(s, "reviseTests") + count(s, "disputed") + count(s, "rearchitect") + count(s, "decompose"), 0);
             for (const auto& d : wf.decisions) if (d.action == "strategy") { CHECK_EQ(d.tier, std::string("think")); CHECK_EQ(d.attempt, 2); CHECK(d.json.find("\"stuckNearPass\":true") != std::string::npos && d.json.find("stuck near pass") != std::string::npos); }
         }
+        {   // Adaptive repair is opt-in, runs after two distinct failed gates, and keeps a near-pass node whole.
+            SCENARIO("adaptive-repair-review");
+            LoopProcess process = builtinProcess("standard");
+            process.decide.moves.insert(process.decide.moves.begin() + 3, Move::adaptiveRepair);
+            for (const std::string_view proposal : {"valid", "foreign", "malformed", "divide"}) {
+                const bool owned = proposal == "valid";
+                Sim s = startSim(3, OffMachinePolicy::off, false, process);
+                auto p = onePlan();
+                p.items.front().complexity = 3;
+                s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+                int reviews = 0;
+                const auto outcome = [&](const JobRecord& j) {
+                    if (j.spec.role == "repair-review") {
+                        CHECK_EQ(j.spec.attempt, 2);
+                        ++reviews;
+                        if (proposal == "malformed") return Outcome{JobState::succeeded, "{\"result\":{}}"};
+                        return Outcome{JobState::succeeded, std::string{"{\"result\":{\"item\":\""} + (proposal == "foreign" ? "other" : "a") + "\",\"action\":\"" + (proposal == "divide" ? "decompose" : "retry") + "\",\"evidence\":\"repair one failed test\"}}"};
+                    }
+                    return j.spec.role == "gate" && j.spec.attempt <= 2 ? Outcome{JobState::failed, "{\"code\":3}"} : ok;
+                };
+                for (int round = 0; round < 20 && s.wfs.find("w-000001")->state == WorkflowState::running; ++round) {
+                    const auto actions = s.step();
+                    if (actions.empty()) break;
+                    for (const auto& action : actions)
+                        if (action.kind == WorkflowAction::Kind::recordDecision && action.attempt == 2 && owned)
+                            CHECK_EQ(action.note, std::string{"repair one failed test"});
+                    for (const auto& id : s.run(actions)) {
+                        const auto [state, result] = outcome(*s.job(id));
+                        s.finishJob(id, state, result);
+                    }
+                }
+                CHECK_EQ(reviews, 1);
+                CHECK_EQ(count(s, "decompose") + count(s, "rearchitect") + count(s, "reviseTests"), 0);
+                CHECK_EQ(count(s, "retry"), owned ? 2 : 1);
+                CHECK(s.wfs.find("w-000001")->state == (owned ? WorkflowState::succeeded : WorkflowState::running));
+                CHECK_EQ(count(s, "pause"), owned ? 0 : 1);
+            }
+        }
+        {   // An explicitly routed off-machine reviewer cannot consume a repair review under local-only policy.
+            SCENARIO("adaptive-repair-no-reviewer");
+            LoopProcess process = builtinProcess("standard");
+            process.decide.moves.insert(process.decide.moves.begin() + 3, Move::adaptiveRepair);
+            Sim s;
+            s.settings.offMachine.policy = OffMachinePolicy::off;
+            WorkflowSpec spec;
+            spec.task = "t"; spec.sandboxDir = "/sb"; spec.maxLocalAttempts = 3; spec.process = process; spec.agent = "llm";
+            spec.engines = {"e=http://127.0.0.1:9/v1", "r=http://127.0.0.1:9/v1,offmachine=1"};
+            spec.route["reviewer"] = "r";
+            s.submit(spec);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+            for (int round = 0; round < 12; ++round) {
+                const auto actions = s.step();
+                if (actions.empty()) break;
+                for (const auto& id : s.run(actions)) {
+                    const auto& job = *s.job(id);
+                    CHECK(job.spec.role != "repair-review");
+                    if (job.spec.role == "gate") s.finishJob(id, JobState::failed, "{\"code\":3}");
+                    else s.finishJob(id, JobState::succeeded);
+                }
+            }
+            CHECK_EQ(count(s, "retry"), 1);
+            CHECK_EQ(count(s, "pause"), 1);
+            CHECK(s.wfs.find("w-000001")->state == WorkflowState::running);
+        }
+        {   // A repeated broad failure can select a configured eligible structural action for this subject.
+            SCENARIO("adaptive-repair-division");
+            LoopProcess process = builtinProcess("standard");
+            process.decide.moves.insert(process.decide.moves.begin() + 3, Move::adaptiveRepair);
+            Sim s = startSim(3, OffMachinePolicy::off, false, process);
+            auto p = onePlan();
+            p.items.front().complexity = 3;
+            s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+            bool requested = false;
+            for (int round = 0; round < 12 && !requested; ++round) {
+                for (const auto& id : s.run(s.step())) {
+                    const auto& job = *s.job(id);
+                    if (job.spec.role == "decompose") { requested = true; CHECK_EQ(job.spec.attempt, 3); continue; }
+                    if (job.spec.role == "repair-review") s.finishJob(id, JobState::succeeded, "{\"result\":{\"item\":\"a\",\"action\":\"decompose\",\"evidence\":\"split the independently failing parts\"}}");
+                    else if (job.spec.role == "gate") s.finishJob(id, JobState::failed, "{\"code\":1}");
+                    else s.finishJob(id, JobState::succeeded);
+                }
+            }
+            CHECK(requested);
+            CHECK_EQ(count(s, "retry"), 1);
+            CHECK_EQ(count(s, "decompose"), 1);
+        }
         {   // gate exit 8 (a fork attempt left a section unaccepted: the first cause, row 75): a retry, then `think` when the next attempt ends the
             // same way, then the item passes; no mend, no whole-file rung
             SCENARIO("unaccepted-section-is-first-cause");
