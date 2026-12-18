@@ -27,13 +27,13 @@ struct NarrowKey
 int reviewerRank(std::string_view v) { return v == "none" ? 0 : v == "independent" ? 1 : -1; }
 int panelRank(std::string_view v) { const int n = wholeNumber(v); return n == 1 || n == 2 ? n : -1; }
 int scopeRank(std::string_view v) { return v == "off" ? 0 : v == "echo" ? 1 : v == "reviewed" ? 2 : -1; }
-int depthRank(std::string_view v) { const int n = wholeNumber(v); return n >= 1 && n <= 8 ? n : -1; }
+int depthRank(std::string_view v) { const int n = wholeNumber(v); return n >= 1 && n <= 64 ? n : -1; }
 
 constexpr NarrowKey kNarrowKeys[] = {
     {"critique.reviewer", "critique", reviewerRank, "none or independent"},
     {"critique.panel", "critique", panelRank, "1 or 2"},
     {"critique.scope", "critique", scopeRank, "off, echo or reviewed"},
-    {"delegate.maxDepth", "delegate", depthRank, "a whole number from 1 to 8"},
+    {"delegate.maxDepth", "delegate", depthRank, "a whole number from 1 to 64"},
 };
 
 const NarrowKey* narrowKey(std::string_view key)

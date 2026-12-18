@@ -16,6 +16,7 @@
 #include "sub0squad/stance.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -23,8 +24,10 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <set>
 #include <sstream>
+#include <thread>
 
 namespace sub0squad {
 
@@ -258,7 +261,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const fs::path dir = arg(args, "workflow-dir");
     const std::string request = arg(args, "request");
-    const int maxTurns = std::atoi(arg(args, "max-turns", "4").c_str());
+    const int maxTurns = std::atoi(arg(args, "max-turns", "32").c_str());   // generous runaway failsafe; stagnation stops stuck loops early
     const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());   // one engine call; a small model on a CPU writes a plan at a few tokens a second
     const int maxTokensArg = std::atoi(arg(args, "max-tokens", "0").c_str());
     const int wallSec = std::atoi(arg(args, "wall", "7000").c_str());
@@ -387,7 +390,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (!proseReads.empty()) user += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
     }
     const bool planReviewEnabled = std::find(args.begin(), args.end(), "--plan-review") != args.end();
-    const int maxPlanReviews = std::max(1, std::atoi(arg(args, "max-plan-reviews", "2").c_str()));
+    const int maxPlanReviews = std::max(1, std::atoi(arg(args, "max-plan-reviews", "6").c_str()));   // runaway failsafe; stops early on accept or repeated findings
     const std::string reviewEngineArg = arg(args, "review-engine");
     const auto splitReviewBars = [](const std::string& line, std::size_t most) {
         std::vector<std::string> parts;
@@ -501,6 +504,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const std::string modSysPrompt = renderPrompt("planner/module-card-system");
         struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
         std::vector<ModuleCards> authored(design->leaves.size());
+        std::mutex sharedMu;
         int totalCalls = 0;
 
         const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes) -> bool {
@@ -535,40 +539,52 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 mUser += "\n# Plan Review Findings\n";
                 for (const auto& note : reviewNotes) mUser += "- " + note + "\n";
             }
-            std::string err;
-            for (int attempt = 1; attempt <= 3; ++attempt) {
+            std::string err, prevErr;
+            int sameErrCount = 0;
+            for (int attempt = 1; attempt <= 6; ++attempt) {
                 std::string curUser = mUser;
                 if (!err.empty()) curUser += "\nFix error: " + err + "\n";
                 const std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", curUser}};
                 const ReplyBudget b = replyBudget(*engine, msgs, maxTokensArg);
-                ++totalCalls;
+                int callNum = 0;
+                { std::scoped_lock lk(sharedMu); callNum = ++totalCalls; }
                 const std::string cid = "call/planner/mod-" + slug + "/a" + std::to_string(attempt);
                 std::unique_ptr<LiveFeedWriter> feed;
-                if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "planner " + m.id, "control/" + cid, b.tokens);
+                { std::scoped_lock lk(sharedMu); if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "planner " + m.id, "control/" + cid, b.tokens); }
                 const auto reply = chatCompleteMessages(*engine, msgs, b.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-                if (feed) feed->finish(docName, "control", cid, reply ? reply->promptTokens + reply->completionTokens : 0);
-                if (!reply) { err = reply.error(); continue; }
-                promptTokens += reply->promptTokens;
-                completionTokens += reply->completionTokens;
-                agent::recordTurnInStore(runStore.get(), storeDir,
-                                         {docName, "planner", m.id, "", "planner", attempt, totalCalls, *engine, engine->seed,
-                                          agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
+                {
+                    std::scoped_lock lk(sharedMu);
+                    if (feed) feed->finish(docName, "control", cid, reply ? reply->promptTokens + reply->completionTokens : 0);
+                    if (reply) {
+                        promptTokens += reply->promptTokens;
+                        completionTokens += reply->completionTokens;
+                        agent::recordTurnInStore(runStore.get(), storeDir,
+                                                 {docName, "planner", m.id, "", "planner", attempt, callNum, *engine, engine->seed,
+                                                  agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
+                    }
+                }
+                const auto failAttempt = [&](const std::string& reason) {
+                    if (reason == prevErr) ++sameErrCount; else { prevErr = reason; sameErrCount = 1; }
+                    err = reason;
+                };
+                if (!reply) { failAttempt(reply.error()); if (sameErrCount >= 2) break; continue; }
                 std::string withoutBlocks;
                 auto stubs = extractFileBlocks(reply->content, withoutBlocks);
                 std::string rawJson = extractJsonObject(withoutBlocks);
-                if (rawJson.empty()) { err = "missing JSON object"; continue; }
+                if (rawJson.empty()) { failAttempt("missing JSON object"); if (sameErrCount >= 2) break; continue; }
                 const std::size_t itemsPos = rawJson.find("\"items\"");
-                if (itemsPos == std::string::npos) { err = "missing items array"; continue; }
+                if (itemsPos == std::string::npos) { failAttempt("missing items array"); if (sameErrCount >= 2) break; continue; }
                 const std::size_t arrOpen = rawJson.find('[', itemsPos);
                 const std::size_t arrClose = rawJson.rfind(']');
-                if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) { err = "malformed items array"; continue; }
+                if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) { failAttempt("malformed items array"); if (sameErrCount >= 2) break; continue; }
                 const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":" + rawJson.substr(arrOpen, arrClose - arrOpen + 1) + "}";
                 auto parsed = Plan::fromJson(wrapped);
                 if (!parsed) {
                     if (const std::string fixed = repairJson(wrapped); !fixed.empty()) parsed = Plan::fromJson(fixed);
                 }
                 if (!parsed || parsed->items.size() != 2) {
-                    err = parsed ? "expected 2 items" : parsed.error();
+                    failAttempt(parsed ? "expected 2 items" : parsed.error());
+                    if (sameErrCount >= 2) break;
                     continue;
                 }
                 WorkItem& ti = parsed->items[0];
@@ -584,24 +600,45 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 for (const auto& d : reqDeps)
                     if (std::ranges::find(di.deps, d) == di.deps.end()) di.deps.push_back(d);
                 if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");
-                if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) { err = "need >= 3 examples on both items"; continue; }
-                if (ti.card.contract.empty() || di.card.contract.empty()) { err = "empty contract"; continue; }
+                if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) { failAttempt("need >= 3 examples on both items"); if (sameErrCount >= 2) break; continue; }
+                if (ti.card.contract.empty() || di.card.contract.empty()) { failAttempt("empty contract"); if (sameErrCount >= 2) break; continue; }
                 for (const auto& f : di.files) {
                     if (std::ranges::none_of(stubs, [&](const PlanFile& s) { return s.path == f; })) {
                         stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body><canvas id=\"game-canvas\"></canvas></body>\n" : "// stub\n"});
                     }
                 }
-                authored[idx] = {std::move(ti), std::move(di), std::move(stubs)};
+                { std::scoped_lock lk(sharedMu); authored[idx] = {std::move(ti), std::move(di), std::move(stubs)}; }
                 return true;
             }
             std::fprintf(stderr, "llm-planner: per-module '%s' failed: %s\n", m.id.c_str(), err.c_str());
             return false;
         };
 
-        for (std::size_t i = 0; i < design->leaves.size(); ++i) {
-            events::progress(static_cast<int>(i), static_cast<int>(design->leaves.size()), "planning " + design->leaves[i].id);
-            if (!authorOne(i, {})) { record(false, totalCalls); return 1; }
-        }
+        const auto runBatch = [&](const std::vector<std::pair<std::size_t, std::vector<std::string>>>& batch) -> bool {
+            const std::size_t workers = std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, slots)), batch.size()));
+            std::atomic<std::size_t> next{0};
+            std::atomic<bool> ok{true};
+            std::vector<std::thread> pool;
+            pool.reserve(workers);
+            for (std::size_t w = 0; w < workers; ++w) {
+                pool.emplace_back([&] {
+                    while (ok.load(std::memory_order_relaxed)) {
+                        const std::size_t pos = next.fetch_add(1, std::memory_order_relaxed);
+                        if (pos >= batch.size()) break;
+                        const auto& [idx, notes] = batch[pos];
+                        { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->leaves[idx].id); }
+                        if (!authorOne(idx, notes)) ok.store(false, std::memory_order_relaxed);
+                    }
+                });
+            }
+            for (auto& t : pool) t.join();
+            return ok.load();
+        };
+
+        std::vector<std::pair<std::size_t, std::vector<std::string>>> initialBatch;
+        initialBatch.reserve(design->leaves.size());
+        for (std::size_t i = 0; i < design->leaves.size(); ++i) initialBatch.push_back({i, {}});
+        if (!runBatch(initialBatch)) { record(false, totalCalls); return 1; }
 
         const auto assemble = [&]() -> Plan {
             Plan p;
@@ -692,7 +729,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     }
                 }
                 if (notesByMod.empty()) break;
-                for (const auto& [idx, notes] : notesByMod) (void)authorOne(idx, notes);
+                std::vector<std::pair<std::size_t, std::vector<std::string>>> revBatch;
+                for (auto& [idx, notes] : notesByMod) revBatch.push_back({idx, std::move(notes)});
+                (void)runBatch(revBatch);
                 finalPlan = assemble();
             }
         }

@@ -361,9 +361,9 @@ std::string validateJob(const JobParams& j, const std::string& where)
         for (const auto& t : tools) known += (known.empty() ? "" : ", ") + std::string{t.name};
         return where + "job.tool '" + j.tool + "' is not a registered stage tool (" + known + ")";
     }
-    if (j.args.size() > 16) return where + "job.args has more than 16 arguments";
+    if (j.args.size() > 64) return where + "job.args has more than 64 arguments";
     for (const auto& a : j.args) {
-        if (a.size() > 200) return where + "job.args: an argument is longer than 200 characters";
+        if (a.size() > 1024) return where + "job.args: an argument is longer than 1024 characters";
         if (const std::string bad = badPlaceholder(a); !bad.empty()) return where + "job.args: " + bad;
     }
     if (j.tier != "stub" && j.tier != "local") return where + "job.tier '" + j.tier + "' must be stub or local";
@@ -403,7 +403,7 @@ std::string LoopProcess::validate() const
     if (!validProcessName(name)) return "process name '" + name + "' must be 1 to 40 characters of a-z, 0-9 and '-', not starting with '-'";
     if (version < 1 || version > 1000) return "process version must be 1..1000";
     if (root.empty() && !delegate) return "a process needs at least one root step or a delegate block";
-    if (root.size() > 12) return "a process has at most 12 root steps";
+    if (root.size() > 64) return "a process has at most 64 root steps";
     Vocabulary vocabulary;
     vocabulary.nodeFacts = true;
     for (const auto& s : root) vocabulary.steps.push_back(s.job.step);
@@ -414,7 +414,7 @@ std::string LoopProcess::validate() const
         const std::string where = "delegate: ";
         if (!validProcessName(d.name) || reservedName(d.name)) return where + "name '" + d.name + "' must be 1 to 40 characters of a-z, 0-9 and '-', and not a key of the file";
         if (std::any_of(root.begin(), root.end(), [&](const RootStep& s) { return s.name == d.name; })) return where + "the name '" + d.name + "' is also the name of a root step";
-        if (const std::string bad = range(d.maxDepth, 1, 8, where + "maxDepth"); !bad.empty()) return bad;
+        if (const std::string bad = range(d.maxDepth, 1, 64, where + "maxDepth"); !bad.empty()) return bad;
         if (const std::string bad = predicateProblem(d.when, vocabulary, where, "when"); !bad.empty()) return bad;
         if (const std::string bad = predicateProblem(d.done, vocabulary, where, "done"); !bad.empty()) return bad;
         vocabulary.stages.push_back(d.name);
@@ -473,8 +473,8 @@ std::string LoopProcess::validate() const
     }
     if (const std::string bad = subsetOf(decide.strategies, {"think", "engine"}, "decide.strategies"); !bad.empty()) return bad;
     // budget
-    for (const std::string& bad : {range(budget.leafPasses, 1, 20, "budget.passes.leaf"), range(budget.branchPasses, 1, 11, "budget.passes.branch"), range(budget.rootPasses, 1, 1, "budget.passes.root"),
-                                   range(budget.ceiling, 0, 20, "budget.passes.ceiling"), range(budget.tokens, 0, 1000000000000LL, "budget.tokens"),
+    for (const std::string& bad : {range(budget.leafPasses, 1, 100, "budget.passes.leaf"), range(budget.branchPasses, 1, 100, "budget.passes.branch"), range(budget.rootPasses, 1, 20, "budget.passes.root"),
+                                   range(budget.ceiling, 0, 100, "budget.passes.ceiling"), range(budget.tokens, 0, 1000000000000LL, "budget.tokens"),
                                    range(budget.wallSeconds, 0, 31536000, "budget.wallSeconds"), range(budget.reservePercent, 0, 50, "budget.reservePercent"),
                                    range(budget.estimateFactor, 0, 20, "budget.estimateFactor")})
         if (!bad.empty()) return bad;

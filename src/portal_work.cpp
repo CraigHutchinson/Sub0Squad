@@ -19,8 +19,8 @@ using simdjson::dom::parser;
 
 constexpr std::size_t maxJsonBytes = 2 * 1024 * 1024;
 constexpr std::size_t maxHomes = 16;
-constexpr std::size_t maxRows = 300;
-constexpr std::size_t maxNodes = 80;   // nodes of a loop-core workflow shown in its row
+constexpr std::size_t maxRows = 1000;
+constexpr std::size_t maxNodes = 1000;   // generous runaway failsafe for loop-core workflow nodes shown in a row
 
 [[nodiscard]] std::string readBounded(const fs::path& path, std::size_t limit = maxJsonBytes)
 {

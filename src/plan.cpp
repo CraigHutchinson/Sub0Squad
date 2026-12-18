@@ -321,7 +321,7 @@ namespace {
 std::expected<void, std::string> validateContracts(const Plan& plan)
 {
     const auto listProblem = [](const std::string& where, const std::vector<std::string>& list) -> std::string {
-        if (list.size() > 16) return where + " has more than 16 entries";
+        if (list.size() > 128) return where + " has more than 128 entries";
         for (const auto& c : list) if (c.empty() || c.size() > 400) return where + ": each entry must be 1 to 400 bytes";
         return {};
     };
@@ -332,8 +332,8 @@ std::expected<void, std::string> validateContracts(const Plan& plan)
         if (it.rev < 1 || it.rev > 1000) return std::unexpected(who + ": rev must be 1 to 1000");
         if (auto p = listProblem(who + ": constraints", it.constraints); !p.empty()) return std::unexpected(p);
         if (auto p = listProblem(who + ": card acceptance", it.card.acceptance); !p.empty()) return std::unexpected(p);
-        if (it.budget.passes < 0 || it.budget.passes > 20 || it.budget.tokens < 0 || it.budget.costUnits < 0 || it.budget.wallSeconds < 0)
-            return std::unexpected(who + ": budget passes must be 0 to 20 and no limit may be negative");
+        if (it.budget.passes < 0 || it.budget.passes > 100 || it.budget.tokens < 0 || it.budget.costUnits < 0 || it.budget.wallSeconds < 0)
+            return std::unexpected(who + ": budget passes must be 0 to 100 and no limit may be negative");
         for (const auto& [key, value] : it.narrow)
             if (auto p = narrowKeyProblem(key, value); !p.empty()) return std::unexpected(who + ": narrow " + p);
         if (!it.id.empty() && (it.id.find("..") != std::string::npos || it.id.front() == '.' || it.id.back() == '.')) return std::unexpected(who + ": an id may not have an empty part between dots");
@@ -359,7 +359,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
             // the kit owns the build files and the test helpers: a plan supplies the PROJECT's interface and stubs, never the instruments that judge it
             if (f.path == "CMakeLists.txt" || f.path.rfind("tests/helpers/", 0) == 0 || f.path.rfind("tests/", 0) == 0)
                 return std::unexpected("scaffold: '" + f.path + "' belongs to the kit or to a tester, not to the plan's scaffold (a plan supplies headers and stubs under include/ and src/)");
-            if (f.content.empty() || f.content.size() > 16384) return std::unexpected("scaffold: '" + f.path + "' must be 1 to 16384 bytes");
+            if (f.content.empty() || f.content.size() > 262144) return std::unexpected("scaffold: '" + f.path + "' must be 1 to 262144 bytes");
             if (!seen.insert(f.path).second) return std::unexpected("scaffold: '" + f.path + "' is listed twice");
         }
     }
@@ -400,7 +400,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
             if (!validPath(f.path)) return std::unexpected("given: bad path '" + f.path + "'");
             if (f.path.rfind("tests/", 0) != 0 || f.path.rfind("tests/helpers/", 0) == 0)
                 return std::unexpected("given: '" + f.path + "' is not a test file (given files are acceptance tests under tests/, outside tests/helpers/)");
-            if (f.content.empty() || f.content.size() > 16384) return std::unexpected("given: '" + f.path + "' must be 1 to 16384 bytes");
+            if (f.content.empty() || f.content.size() > 262144) return std::unexpected("given: '" + f.path + "' must be 1 to 262144 bytes");
             if (!seen.insert(f.path).second) return std::unexpected("given: '" + f.path + "' is listed twice");
             if (const auto owner = fileOwner.find(f.path); owner != fileOwner.end())
                 return std::unexpected("given: '" + f.path + "' is the plan author's test, but item '" + owner->second.front()->id + "' would edit it");

@@ -149,7 +149,7 @@ static void narrowing()
     CHECK_EQ(narrowKeyProblem("critique.scope", "echo"), std::string(""));
     CHECK(!narrowKeyProblem("critique.scope", "always").empty());
     CHECK_EQ(narrowKeyProblem("delegate.maxDepth", "8"), std::string(""));
-    CHECK(!narrowKeyProblem("delegate.maxDepth", "9").empty());
+    CHECK(!narrowKeyProblem("delegate.maxDepth", "65").empty());
     CHECK(!narrowKeyProblem("delegate.maxDepth", "0").empty());
     CHECK(!narrowKeyProblem("delegate.maxDepth", "two").empty());
     CHECK(has(narrowKeyProblem("budget.passes.leaf", "2"), "budget.passes.leaf"));   // names the key

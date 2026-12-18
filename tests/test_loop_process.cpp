@@ -220,8 +220,8 @@ static void formatRules()
         CHECK(contains(p.validate(), "job.tier 'frontier' must be stub or local"));
         p = standard();
         p.root.clear();
-        p.root.resize(13);
-        CHECK(contains(p.validate(), "at most 12 root steps"));
+        p.root.resize(65);
+        CHECK(contains(p.validate(), "at most 64 root steps"));
         p = standard();
         p.root[0].when = "stage.integrate.done";                               // a step reads only the steps before it: no cycles
         CHECK(contains(p.validate(), "step 'plan': when \"stage.integrate.done\": column 7: 'integrate' is not an earlier stage"));
@@ -246,8 +246,8 @@ static void formatRules()
         p.root[0].done = "node.nothing";
         CHECK(contains(p.validate(), "'node' has '.root', '.delegates', '.held', '.pass', '.depth' and '.complexity'"));
         p = standard();
-        p.delegate->maxDepth = 9;
-        CHECK(contains(p.validate(), "delegate: maxDepth must be 1..8, not 9"));
+        p.delegate->maxDepth = 65;
+        CHECK(contains(p.validate(), "delegate: maxDepth must be 1..64, not 65"));
         p.delegate.reset();                                                      // a process of jobs only (it still needs its steps to read no delegate)
         CHECK(contains(p.validate(), "'build' is not an earlier stage"));
         p.root.pop_back();
@@ -295,11 +295,11 @@ static void formatRules()
             if (!contains(problem, why)) std::fprintf(stderr, "expected '%s', got '%s'\n", why, problem.c_str());
             CHECK(contains(problem, why));
         };
-        bad([](LoopProcess& p) { p.budget.leafPasses = 0; }, "budget.passes.leaf must be 1..20, not 0");
-        bad([](LoopProcess& p) { p.budget.leafPasses = 21; }, "budget.passes.leaf must be 1..20, not 21");
-        bad([](LoopProcess& p) { p.budget.branchPasses = 12; }, "budget.passes.branch must be 1..11, not 12");
-        bad([](LoopProcess& p) { p.budget.rootPasses = 2; }, "budget.passes.root must be 1..1, not 2");
-        bad([](LoopProcess& p) { p.budget.ceiling = 21; }, "budget.passes.ceiling must be 0..20, not 21");
+        bad([](LoopProcess& p) { p.budget.leafPasses = 0; }, "budget.passes.leaf must be 1..100, not 0");
+        bad([](LoopProcess& p) { p.budget.leafPasses = 101; }, "budget.passes.leaf must be 1..100, not 101");
+        bad([](LoopProcess& p) { p.budget.branchPasses = 101; }, "budget.passes.branch must be 1..100, not 101");
+        bad([](LoopProcess& p) { p.budget.rootPasses = 21; }, "budget.passes.root must be 1..20, not 21");
+        bad([](LoopProcess& p) { p.budget.ceiling = 101; }, "budget.passes.ceiling must be 0..100, not 101");
         bad([](LoopProcess& p) { p.budget.ceiling = 10; }, "budget.passes.ceiling must be 0 (none) or more than budget.passes.leaf, not 10");
         bad([](LoopProcess& p) { p.budget.tokens = -1; }, "budget.tokens must be 0..");
         bad([](LoopProcess& p) { p.budget.costUnits = -0.5; }, "budget.costUnits must be");
@@ -363,7 +363,7 @@ static void editing()
     CHECK(contains(p.set("stop.diminishing", "maybe").error(), "must be true or false, not 'maybe'"));
     CHECK(contains(p.set("budget.passes.leaf", "many").error(), "must be a number, not 'many'"));
     CHECK(contains(p.set("budget.passes.leaf", "2.5").error(), "must be a whole number, not '2.5'"));
-    CHECK(contains(p.set("budget.passes.leaf", "99").error(), "must be 1..20"));
+    CHECK(contains(p.set("budget.passes.leaf", "101").error(), "must be 1..100"));
     CHECK(contains(p.set("decide.moves", "retry,teleport").error(), "'teleport' is not a move"));
     CHECK(contains(p.set("decide.moves", "").error(), "decide.moves must start with"));
     CHECK(contains(p.set("integrate.when", "stage.review.done").error(), "'review' is not an earlier stage"));

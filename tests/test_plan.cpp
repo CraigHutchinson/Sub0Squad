@@ -346,7 +346,7 @@ int main()
         const auto badNarrow = Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"narrow\":{\"budget.passes.leaf\":\"2\"}")));
         CHECK(!badNarrow && badNarrow.error().find("budget.passes.leaf") != std::string::npos);
         CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"narrow\":{\"critique.panel\":\"3\"}"))));
-        CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"passes\":21}"))));
+        CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"passes\":101}"))));
         const auto orphan = Plan::fromJson(text(node("a.b", "[\"src/a.js\"]")));
         CHECK(!orphan && orphan.error().find("its parent 'a' (the id up to the last dot) is not in the plan") != std::string::npos);
         CHECK(!Plan::fromJson(text(node("a..b", "[\"src/a.js\"]"))));
