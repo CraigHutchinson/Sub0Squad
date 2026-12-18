@@ -402,6 +402,14 @@ int main()
         p.scaffold[1].content = "import { COURT_WIDTH, getBounds } from './app-constants.mjs';\nexport function start() { return [COURT_WIDTH, getBounds()]; }\n";
         p.scaffold[2].content = "<!doctype html><body><script type=\"module\" src=\"./src/app-game.mjs\"></script></body>\n";
         CHECK(checkWebScaffoldImports(p).empty());
+
+        // Bloated >45-line stub must be refused so intent:new tests fail against stubs
+        std::string bloated = "export function big() {\n";
+        for (int i = 0; i < 50; ++i) bloated += "  const x" + std::to_string(i) + " = " + std::to_string(i) + ";\n";
+        bloated += "  return 0;\n}\n";
+        p.scaffold[0].content = bloated;
+        const auto bloatProbs = checkWebScaffoldImports(p);
+        CHECK(std::ranges::any_of(bloatProbs, [](const std::string& s) { return s.find("thin-stub limit") != std::string::npos; }));
     }
     return finish();
 }

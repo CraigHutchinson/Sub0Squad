@@ -18,6 +18,8 @@
 #include "sub0squad/replay.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/journal.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0squad/status.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/workflow.hpp"
@@ -616,6 +618,149 @@ int watchProject(const RuntimePaths& paths, int argc, char** argv)
     }
 }
 
+int bundleProject(const RuntimePaths& paths, int argc, char** argv)
+{
+    std::string target, scope = "plan", outFile;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view a{argv[i]};
+        if (a == "--scope" && i + 1 < argc) scope = argv[++i];
+        else if (a == "--out" && i + 1 < argc) outFile = argv[++i];
+        else if (!a.starts_with("--") && target.empty()) target = std::string{a};
+        else { std::fprintf(stderr, "project bundle: unknown option '%s'\n", argv[i]); return 2; }
+    }
+    if (target.empty()) { std::fprintf(stderr, "usage: sub0squad project bundle WF [--scope plan|node:ID|product|all] [--out FILE]\n"); return 2; }
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path wfDir = paths.workflowsDir() / target;
+    if (!fs::is_directory(wfDir, ec)) {
+        if (fs::is_directory(target, ec)) wfDir = fs::path(target);
+        else { std::fprintf(stderr, "project bundle: workflow '%s' not found\n", target.c_str()); return 2; }
+    }
+    const WorkflowLayout layout{wfDir};
+    const bool wantPlan = (scope == "plan" || scope == "all");
+    const bool wantProduct = (scope == "product" || scope == "all");
+    const bool wantNode = scope.starts_with("node:");
+    const std::string nodeId = wantNode ? scope.substr(5) : "";
+    if (!wantPlan && !wantProduct && !wantNode) {
+        std::fprintf(stderr, "project bundle: invalid --scope '%s' (expected plan, node:<id>, product, or all)\n", scope.c_str());
+        return 2;
+    }
+
+    std::ostringstream out;
+    out << "# Workflow Bundle: " << target << " (scope=" << scope << ")\n\n";
+    out << "Directory: `" << wfDir.string() << "`\n\n";
+
+    const auto appendFile = [&](const std::string& heading, const fs::path& p, const std::string& fence) {
+        if (!fs::is_regular_file(p, ec)) return;
+        const std::string text = slurpFile(p.string());
+        if (text.empty()) return;
+        out << "## " << heading << "\n\n";
+        if (!fence.empty()) out << "```" << fence << "\n" << text << (text.back() == '\n' ? "" : "\n") << "```\n\n";
+        else out << text << (text.back() == '\n' ? "\n" : "\n\n");
+    };
+
+    const fs::path storeDir = wfDir / "store";
+    const bool hasStore = fs::is_directory(storeDir, ec);
+    std::optional<LoadedRunStore> loaded;
+    if (hasStore) loaded = loadRunStore(storeDir);
+
+    if (wantPlan) {
+        appendFile("Design Brief (`design-brief.md`)", wfDir / "design-brief.md", "");
+        appendFile("Design (`design.md`)", wfDir / "design.md", "");
+        appendFile("Plan Review (`plan-review.json`)", wfDir / "plan-review.json", "json");
+        if (loaded) {
+            sub0canvas::Query pq;
+            pq.layers.insert("planning");
+            const auto planItems = loaded->store.items(pq);
+            if (!planItems.empty()) {
+                out << "## Canvas `planning` Layer (" << planItems.size() << " item(s))\n\n";
+                for (const auto* it : planItems) {
+                    out << "- `" << it->item.key << "` (" << it->item.kind << "): " << it->item.title << "\n";
+                }
+                out << "\n";
+            }
+            sub0canvas::Query iq;
+            iq.layers.insert("issues");
+            const auto issueItems = loaded->store.items(iq);
+            if (!issueItems.empty()) {
+                out << "## Canvas `issues` Layer (" << issueItems.size() << " item(s))\n\n";
+                for (const auto* it : issueItems) {
+                    out << "- [" << sub0canvas::stateName(it->state) << "] `" << it->item.key << "`: " << it->item.title;
+                    if (!it->item.detail.empty()) out << " — " << it->item.detail;
+                    out << "\n";
+                }
+                out << "\n";
+            }
+        }
+        appendFile("Plan (`plan.json`)", wfDir / "plan.json", "json");
+    }
+
+    if (wantNode) {
+        const std::string planText = slurpFile((wfDir / "plan.json").string());
+        if (auto p = Plan::fromJson(planText)) {
+            for (const auto& item : p->items) {
+                if (item.id != nodeId) continue;
+                out << "## Node `" << item.id << "`\n\n";
+                out << "- Title: " << item.title << "\n";
+                out << "- Goal: " << item.goal << "\n";
+                if (!item.card.contract.empty()) out << "\n### Contract\n\n" << item.card.contract << "\n\n";
+                if (!item.card.acceptance.empty()) {
+                    out << "### Acceptance\n\n";
+                    for (const auto& a : item.card.acceptance) out << "- " << a << "\n";
+                    out << "\n";
+                }
+                break;
+            }
+        }
+        const fs::path accDir = wfDir / "accepted" / nodeId;
+        if (fs::is_directory(accDir, ec)) {
+            std::vector<fs::path> files;
+            for (const auto& e : fs::recursive_directory_iterator(accDir, ec))
+                if (e.is_regular_file(ec)) files.push_back(e.path());
+            std::sort(files.begin(), files.end());
+            for (const auto& f : files) appendFile("Accepted `" + fs::relative(f, accDir, ec).generic_string() + "`", f, "");
+        }
+        if (loaded) {
+            sub0canvas::Query iq;
+            iq.layers.insert("issues");
+            for (const auto* it : loaded->store.items(iq)) {
+                if (it->item.key.find(nodeId) != std::string::npos) {
+                    out << "- issue [" << sub0canvas::stateName(it->state) << "] `" << it->item.key << "`: " << it->item.detail << "\n";
+                }
+            }
+            out << "\n";
+        }
+    }
+
+    if (wantProduct) {
+        const fs::path prodDir = layout.productDir();
+        if (fs::is_directory(prodDir, ec)) {
+            std::vector<fs::path> files;
+            for (const auto& e : fs::recursive_directory_iterator(prodDir, ec))
+                if (e.is_regular_file(ec)) files.push_back(e.path());
+            std::sort(files.begin(), files.end());
+            out << "## Product Files (" << files.size() << ")\n\n";
+            for (const auto& f : files) {
+                const std::string rel = fs::relative(f, prodDir, ec).generic_string();
+                appendFile("`" + rel + "`", f, "");
+            }
+        }
+        appendFile("Integration Report (`report.md`)", wfDir / "report.md", "");
+    }
+
+    const std::string result = out.str();
+    if (!outFile.empty()) {
+        std::ofstream ofs(outFile, std::ios::binary | std::ios::trunc);
+        if (!ofs) { std::fprintf(stderr, "project bundle: cannot write '%s'\n", outFile.c_str()); return 1; }
+        ofs.write(result.data(), static_cast<std::streamsize>(result.size()));
+        std::printf("wrote bundle (%zu bytes) to %s\n", result.size(), outFile.c_str());
+    } else {
+        std::fwrite(result.data(), 1, result.size(), stdout);
+    }
+    return 0;
+}
+
 }  // namespace
 
 int cmdProject(const RuntimePaths& paths, int argc, char** argv)
@@ -664,6 +809,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
         return simpleCommand(paths, "workflowCancel", argv[1], true);
     }
+    if (sub == "bundle") return bundleProject(paths, argc, argv);
     if (sub == "plan") {
         std::string id, file;
         for (int i = 1; i < argc; ++i) { if (std::string_view{argv[i]} == "--file" && i + 1 < argc) file = argv[++i]; else id = argv[i]; }

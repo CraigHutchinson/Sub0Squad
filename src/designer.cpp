@@ -270,6 +270,13 @@ int runLlmDesigner(const std::vector<std::string>& args)
                                   agent::formatMessagesForStore(frameMsgs), *reply, reply->finishReason, ""});
         brief = reply->content;
         files::writeFile(dir / "design-brief.md", brief + "\n");
+        if (runStore) {
+            const std::string bodyId = storeBody(storeDir, brief + "\n");
+            sub0canvas::ItemInput in;
+            in.item = {"planning", 0, "design-brief", "Design brief (rev 1)", "design-brief.md", {}, "planning/design-brief@r1"};
+            in.data = std::format("{{\"kind\":\"design-brief\",\"revision\":1,\"path\":\"design-brief.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", bodyId, brief.size());
+            (void)runStore->putItem("planning", "designer", in);
+        }
     }
     while (!toDivide.empty()) {
         const Section parent = std::move(toDivide.front());
@@ -360,6 +367,14 @@ int runLlmDesigner(const std::vector<std::string>& args)
     if (!projected) { std::fprintf(stderr, "llm-designer: the design does not project: %s\n", projected.error().c_str()); return 1; }
     for (const auto& d : projected->deficiencies) deficiencies.push_back(d);
     if (!files::writeFile(dir / "design.md", design)) { std::fprintf(stderr, "llm-designer: cannot write the design\n"); return 1; }
+    if (runStore) {
+        const std::string bodyId = storeBody(storeDir, design);
+        sub0canvas::ItemInput in;
+        in.item = {"planning", 0, "design", std::format("Module design ({} leaves)", projected->leaves.size()), "design.md", {}, "planning/design@r1"};
+        in.data = std::format("{{\"kind\":\"design\",\"revision\":1,\"path\":\"design.md\",\"leaves\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", projected->leaves.size(), bodyId, design.size());
+        (void)runStore->putItem("planning", "designer", in);
+        if (!brief.empty()) (void)runStore->link("planning/design@r1", "derived-from", "planning/design-brief@r1", "designer");
+    }
     std::string notes;
     for (const auto& d : deficiencies) notes += d + "\n";
     if (!notes.empty()) files::writeFile(dir / "design-deficiencies.txt", notes);

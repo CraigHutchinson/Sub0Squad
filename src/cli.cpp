@@ -62,6 +62,7 @@ const char* const kUsage =
     "         [--agent mock|llm] [--engine NAME=http://127.0.0.1:PORT/v1[,model=..][,ctx=N][,slots=N] | --engine PROFILE (a line in <state>/engines/PROFILE.profile)]... [--engine-for ROLE=NAME]... [--allow-off-machine (an engine whose prompts leave this machine is refused without it)] [--max-tokens N] [--treatment baseline|index|planfirst] [--stance baseline|specialist] [--executor session|canvas|fork] [--process NAME] [--mends FILE (a mends-1 table of this workflow's own, merged over the built-in one: `process mends`)] [--repair-turns N] [--size-budget TOKENS] [--ladder FILE] [--data-class private|synthetic|public] [--ask]\n"
     "         [--loop-script FILE (a loop-script-1 for the scripted agents)] [--budget-tokens N] [--budget-cost C] [--budget-wall SECONDS] (the root's envelope; 0: the process's own)]\n"
     "  project plan ID --file plan.json     supply the plan a workflow is awaiting (the deferred architect's answer)\n"
+    "  project bundle WF [--scope plan|node:ID|product|all] [--out FILE]   export an offline review bundle from the workflow and Canvas store\n"
     "  --process clarified                  a planning stage first: what the request leaves open (platform, executor) is asked ONCE in the inbox\n"
     "                                       (`request list`, then `request answer ID r-1 --answer go` or `--answer platform=python`); --defaults asks nothing\n"
     "  project answers [--forget]           the remembered answers to the planning questions\n"

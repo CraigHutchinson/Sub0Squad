@@ -392,7 +392,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
     const bool planReviewEnabled = std::find(args.begin(), args.end(), "--plan-review") != args.end();
     const std::string planReviewStrictness = arg(args, "plan-review-strictness", "standard");   // standard | strict
     const bool planReviewStrict = (planReviewStrictness == "strict");
-    const bool planPolishEnabled = std::find(args.begin(), args.end(), "--plan-polish") != args.end();
+    const bool planPolishFlag = std::find(args.begin(), args.end(), "--plan-polish") != args.end();
+    const int planPolishRounds = std::max(0, std::atoi(arg(args, "plan-polish-rounds", planPolishFlag ? "2" : "0").c_str()));
+    const bool planPolishEnabled = planPolishRounds > 0;
     const int maxPlanReviews = std::max(1, std::atoi(arg(args, "max-plan-reviews", "6").c_str()));   // runaway failsafe; stops early on accept or repeated findings
     const std::string reviewEngineArg = arg(args, "review-engine");
     const auto splitReviewBars = [](const std::string& line, std::size_t most) {
@@ -485,6 +487,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
             for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
             if ((low.find("browser") != std::string::npos || low.find("webgl") != std::string::npos || low.find("html") != std::string::npos || low.find("web ") != std::string::npos) && kits.find("web/app@1"))
                 kitId = "web/app@1";
+            else if ((low.find("3d prop") != std::string::npos || low.find("mesh asset") != std::string::npos || low.find("mesh modelling") != std::string::npos || low.find("mesh modeling") != std::string::npos || low.find("blender") != std::string::npos || low.find("glb") != std::string::npos) && kits.find("3d/mesh@1"))
+                kitId = "3d/mesh@1";
             else if (low.find("python") != std::string::npos && kits.find("py/app@1")) kitId = "py/app@1";
             else if (low.find("c++") != std::string::npos && kits.find("cpp/app@1")) kitId = "cpp/app@1";
             else if (kits.find("web/app@1")) kitId = "web/app@1";
@@ -499,9 +503,10 @@ int runLlmPlanner(const std::vector<std::string>& args)
             return s;
         };
         const auto canonicalSrc = [&](const std::string& slug) -> std::string {
+            if (kitId == "3d/mesh@1") return "src/asset.mesh.json";
             if (kitId.starts_with("py/")) return "src/" + slug + ".py";
             if (kitId.starts_with("cpp/")) return "src/" + slug + ".cpp";
-            return "src/" + slug + ".mjs";
+            return "src/" + slug + ".js";
         };
         std::string moduleIndex;
         for (const auto& m : design->leaves) {
@@ -544,6 +549,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
             if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
             mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " + srcFile + "\nDev deps: " + depsStr + "\n";
+            if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
             if (isEntry) mUser += "Entry: include index.html in files and stub it.\n";
             if (!reviewNotes.empty()) {
                 mUser += "\n# Plan Review Findings\n";
@@ -612,6 +618,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 di.id = devId;
                 if (ti.files.empty()) ti.files = {testFile};
                 else ti.files[0] = testFile;
+                if (std::ranges::find(ti.card.include, srcFile) == ti.card.include.end()) ti.card.include.push_back(srcFile);
                 if (di.files.empty()) di.files = {srcFile};
                 else if (std::ranges::find(di.files, srcFile) == di.files.end()) di.files.insert(di.files.begin(), srcFile);
                 ti.gate.tests = {testFile};
@@ -624,7 +631,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (ti.card.contract.empty() || di.card.contract.empty()) { failAttempt("empty contract"); if (sameErrCount >= 2) break; continue; }
                 for (const auto& f : di.files) {
                     if (std::ranges::none_of(stubs, [&](const PlanFile& s) { return s.path == f; })) {
-                        stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body><canvas id=\"game-canvas\"></canvas></body>\n" : "// stub\n"});
+                        stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body><canvas id=\"game-canvas\"></canvas></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
                     }
                 }
                 { std::scoped_lock lk(sharedMu); authored[idx] = {std::move(ti), std::move(di), std::move(stubs)}; }
@@ -702,6 +709,32 @@ int runLlmPlanner(const std::vector<std::string>& args)
         };
         fixStaticScaffolds();
 
+        const auto publishPlanning = [&](const std::string& kind, int rev, const std::string& path, const std::string& text, const std::string& actor, const std::string& prevKey = {}, const std::string& derivedFrom = {}) -> std::string {
+            const std::string key = "planning/" + kind + "@r" + std::to_string(rev);
+            if (!runStore) return key;
+            const std::string bodyId = storeBody(storeDir, text);
+            json::Writer mw;
+            mw.beginObject().kv("kind", kind).kv("revision", static_cast<std::int64_t>(rev)).kv("path", path).kv("bodyId", bodyId).kv("bytes", static_cast<std::int64_t>(text.size())).endObject();
+            sub0canvas::ItemInput in;
+            in.item = {"planning", 0, kind, kind + " (rev " + std::to_string(rev) + ")", path, {}, key};
+            in.data = mw.take();
+            (void)runStore->putItem("planning", actor, in);
+            if (!prevKey.empty()) (void)runStore->link(key, "revises", prevKey, actor);
+            if (!derivedFrom.empty()) (void)runStore->link(key, "derived-from", derivedFrom, actor);
+            return key;
+        };
+        const auto issueKeyOf = [](const PlanReviewFinding& f) {
+            std::string norm = f.category + "/" + f.item;
+            for (char& ch : norm) if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != '/' && ch != '-') ch = '-';
+            const std::size_t h = std::hash<std::string>{}(f.category + "|" + f.item + "|" + f.text.substr(0, 80));
+            return "plan-issue/" + norm.substr(0, 48) + "/" + std::to_string(h % 1000000);
+        };
+        int planRevNum = 1;
+        int briefRevNum = 1;
+        std::string curPlanKey = publishPlanning("plan", planRevNum, "plan.json", finalPlan.toJson(), "planner", {}, "planning/design@r1");
+        std::string curBriefKey = "planning/design-brief@r1";
+        std::set<std::string> openIssueKeys;
+
         bool unresolvedBlocking = false;
         if (planReviewEnabled) {
             EngineProfile reviewEngine = *engine;
@@ -768,7 +801,31 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     rw.endArray().endObject();
                 }
                 rw.endArray().endObject();
-                writeFile(dir / "plan-review.json", rw.take() + "\n");
+                const std::string reviewJsonText = rw.take() + "\n";
+                writeFile(dir / "plan-review.json", reviewJsonText);
+                (void)publishPlanning("plan-review", r, "plan-review.json", reviewJsonText, "plan-reviewer", r > 1 ? "planning/plan-review@r" + std::to_string(r - 1) : std::string{}, curPlanKey);
+
+                // Sync Canvas `issues` layer: emit new/continuing defects as `open`, resolve previously open issues no longer reported.
+                std::set<std::string> roundIssueKeys;
+                if (runStore) {
+                    for (const auto& f : rr.findings) {
+                        const std::string ik = issueKeyOf(f);
+                        roundIssueKeys.insert(ik);
+                        json::Writer iw;
+                        iw.beginObject().kv("severity", f.severity).kv("category", f.category).kv("item", f.item).kv("round", static_cast<std::int64_t>(r)).kv("text", f.text).endObject();
+                        sub0canvas::ItemInput in;
+                        in.item = {"issues", 0, "plan-defect", "[" + f.severity + "|" + f.category + "] " + f.item, f.text, {}, ik};
+                        in.data = iw.take();
+                        (void)runStore->putItem("issues", "plan-reviewer", in);
+                        (void)runStore->link(ik, "affects", f.item, "plan-reviewer");
+                        (void)runStore->link(ik, "found-in", curPlanKey, "plan-reviewer");
+                    }
+                    for (const auto& prevIk : openIssueKeys) {
+                        if (!roundIssueKeys.contains(prevIk))
+                            (void)runStore->setState(prevIk, sub0canvas::ItemState::verified, "plan-reviewer", "verified resolved in round " + std::to_string(r));
+                    }
+                    openIssueKeys = roundIssueKeys;
+                }
                 std::fprintf(stderr, "llm-planner: per-module plan-review round %d: %s (%zu finding(s))\n", r, rr.verdict.c_str(), rr.findings.size());
 
                 // Apply any brief-errata findings directly to design-brief.md so future rounds don't oscillate against a poisoned brief.
@@ -778,6 +835,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (!errataBlock.empty()) {
                     designBriefText += "\n## Errata (Plan Review Round " + std::to_string(r) + ")\n" + errataBlock;
                     writeFile(dir / "design-brief.md", designBriefText + "\n");
+                    const std::string prevBrief = curBriefKey;
+                    curBriefKey = publishPlanning("design-brief", ++briefRevNum, "design-brief.md", designBriefText + "\n", "plan-reviewer", prevBrief);
                 }
 
                 priorOpen.clear();
@@ -813,22 +872,26 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 (void)runBatch(revBatch);
                 finalPlan = assemble();
                 fixStaticScaffolds();
+                const std::string prevPlan = curPlanKey;
+                curPlanKey = publishPlanning("plan", ++planRevNum, "plan.json", finalPlan.toJson(), "planner", prevPlan);
             }
             if (!unresolvedBlocking && planPolishEnabled) {
-                Plan bare = finalPlan;
-                bare.scaffold.clear();
-                std::string polUser = "# Request\n" + request + "\n";
-                if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
-                polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
-                const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system")}, {"user", polUser}};
-                const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, maxTokensArg);
-                ++totalCalls;
-                const std::string cid = "call/plan-polish/r1";
-                std::unique_ptr<LiveFeedWriter> feed;
-                if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "plan-polish", "control/" + cid, pb.tokens);
-                const auto polReply = chatCompleteMessages(reviewEngine, polMsgs, pb.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-                if (feed) feed->finish(docName, "control", cid, polReply ? polReply->promptTokens + polReply->completionTokens : 0);
-                if (polReply) {
+                std::string prevPolSig;
+                for (int pr = 1; pr <= planPolishRounds; ++pr) {
+                    Plan bare = finalPlan;
+                    bare.scaffold.clear();
+                    std::string polUser = "# Request\n" + request + "\n";
+                    if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
+                    polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
+                    const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system")}, {"user", polUser}};
+                    const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, maxTokensArg);
+                    ++totalCalls;
+                    const std::string cid = "call/plan-polish/r" + std::to_string(pr);
+                    std::unique_ptr<LiveFeedWriter> feed;
+                    if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "plan-polish r" + std::to_string(pr), "control/" + cid, pb.tokens);
+                    const auto polReply = chatCompleteMessages(reviewEngine, polMsgs, pb.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+                    if (feed) feed->finish(docName, "control", cid, polReply ? polReply->promptTokens + polReply->completionTokens : 0);
+                    if (!polReply) break;
                     promptTokens += polReply->promptTokens;
                     completionTokens += polReply->completionTokens;
                     PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = "accept", .raw = polReply->content, .findings = {}};
@@ -858,21 +921,27 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         rw.endArray().endObject();
                     }
                     rw.endArray().endObject();
-                    writeFile(dir / "plan-review.json", rw.take() + "\n");
-                    if (prr.verdict == "revise" && !prr.findings.empty()) {
-                        std::map<std::size_t, std::vector<std::string>> polMap;
-                        for (const auto& f : prr.findings)
-                            for (std::size_t i = 0; i < design->leaves.size(); ++i)
-                                if (f.item.find(slugOf(design->leaves[i].id)) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos)
-                                    polMap[i].push_back("[polish:" + f.category + "] " + f.text);
-                        if (!polMap.empty()) {
-                            std::vector<std::pair<std::size_t, std::vector<std::string>>> pBatch;
-                            for (auto& [idx, notes] : polMap) pBatch.push_back({idx, std::move(notes)});
-                            (void)runBatch(pBatch);
-                            finalPlan = assemble();
-                            fixStaticScaffolds();
-                        }
+                    const std::string reviewJsonText = rw.take() + "\n";
+                    writeFile(dir / "plan-review.json", reviewJsonText);
+                    (void)publishPlanning("plan-review", prr.round, "plan-review.json", reviewJsonText, "plan-polish", "planning/plan-review@r" + std::to_string(prr.round - 1), curPlanKey);
+                    if (prr.verdict != "revise" || prr.findings.empty()) break;
+                    std::string polSig;
+                    std::map<std::size_t, std::vector<std::string>> polMap;
+                    for (const auto& f : prr.findings) {
+                        polSig += f.category + "|" + f.item + "\n";
+                        for (std::size_t i = 0; i < design->leaves.size(); ++i)
+                            if (f.item.find(slugOf(design->leaves[i].id)) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos)
+                                polMap[i].push_back("[polish:" + f.category + "] " + f.text);
                     }
+                    if (polMap.empty() || polSig == prevPolSig) break;
+                    prevPolSig = polSig;
+                    std::vector<std::pair<std::size_t, std::vector<std::string>>> pBatch;
+                    for (auto& [idx, notes] : polMap) pBatch.push_back({idx, std::move(notes)});
+                    (void)runBatch(pBatch);
+                    finalPlan = assemble();
+                    fixStaticScaffolds();
+                    const std::string prevPlan = curPlanKey;
+                    curPlanKey = publishPlanning("plan", ++planRevNum, "plan.json", finalPlan.toJson(), "planner", prevPlan);
                 }
             }
         }

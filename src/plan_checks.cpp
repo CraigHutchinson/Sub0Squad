@@ -414,6 +414,9 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
 
     for (const auto& f : plan.scaffold) {
         if (endsWith(f.path, ".js") || endsWith(f.path, ".mjs")) {
+            const auto lineCount = std::count(f.content.begin(), f.content.end(), '\n') + 1;
+            if (lineCount > 45)
+                problems.push_back("scaffold '" + f.path + "' is " + std::to_string(lineCount) + " lines (over 45-line thin-stub limit): keep stubs thin (exported declarations and minimal neutral returns only) so intent:new tests fail against the stub");
             std::set<std::string> checkedSpecs;
             const auto checkTarget = [&](const std::string& spec, const std::vector<std::string>& named) {
                 const std::string resolved = resolveRel(f.path, spec);

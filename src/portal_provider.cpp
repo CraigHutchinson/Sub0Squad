@@ -93,31 +93,43 @@ void collectProjectFiles(const fs::path& sandbox, std::vector<std::pair<std::str
 {
     filesOut.clear();
     seqOut.clear();
-    const fs::path projRoot = WorkflowLayout{sandbox}.productDir();
     std::error_code ec;
-    if (!fs::is_directory(projRoot, ec)) return;
-
-    std::vector<std::string> rels;
-    for (const auto& entry : fs::recursive_directory_iterator(projRoot, fs::directory_options::skip_permission_denied, ec)) {
-        if (!entry.is_regular_file(ec)) continue;
-        const fs::path rel = fs::relative(entry.path(), projRoot, ec);
-        if (ec || rel.empty()) continue;
-        fs::path verified;
-        if (insideSandbox(projRoot, rel.generic_string(), verified)) rels.push_back(rel.generic_string());
-    }
-    std::sort(rels.begin(), rels.end());
-
     std::uint64_t hash = 14695981039346656037ULL;
-    for (const auto& rel : rels) {
-        fs::path verified;
-        if (!insideSandbox(projRoot, rel, verified)) continue;
-        std::string body = slurp(verified);
+    const auto addEntry = [&](const std::string& rel, std::string body) {
         hash = fnv1a(hash, rel);
         hash = fnv1a(hash, body);
         filesOut.emplace_back(rel, std::move(body));
-        if (filesOut.size() >= 128) break;
+    };
+
+    // Include workflow planning artefacts so they are viewable in the portal even before product/ exists.
+    static constexpr std::string_view kPlanningFiles[] = {"design-brief.md", "design.md", "plan.json", "plan-review.json"};
+    for (const std::string_view name : kPlanningFiles) {
+        fs::path verified;
+        if (insideSandbox(sandbox, std::string{name}, verified) && fs::is_regular_file(verified, ec)) {
+            addEntry("planning/" + std::string{name}, slurp(verified));
+        }
     }
-    seqOut = "s-" + hexDigest64(hash);
+
+    const fs::path projRoot = WorkflowLayout{sandbox}.productDir();
+    if (fs::is_directory(projRoot, ec)) {
+        std::vector<std::string> rels;
+        for (const auto& entry : fs::recursive_directory_iterator(projRoot, fs::directory_options::skip_permission_denied, ec)) {
+            if (!entry.is_regular_file(ec)) continue;
+            const fs::path rel = fs::relative(entry.path(), projRoot, ec);
+            if (ec || rel.empty()) continue;
+            fs::path verified;
+            if (insideSandbox(projRoot, rel.generic_string(), verified)) rels.push_back(rel.generic_string());
+        }
+        std::sort(rels.begin(), rels.end());
+
+        for (const auto& rel : rels) {
+            fs::path verified;
+            if (!insideSandbox(projRoot, rel, verified)) continue;
+            addEntry(rel, slurp(verified));
+            if (filesOut.size() >= 128) break;
+        }
+    }
+    if (!filesOut.empty()) seqOut = "s-" + hexDigest64(hash);
 }
 
 /// The id of the one document the viewer is given: the store's items as the layers of a `layered-doc-1` turn. The viewer draws extension views (the work graph,
