@@ -110,6 +110,19 @@ def prompt_for(task):
     starting = {entry["path"]: entry["content"]
                 for group in ("scaffold", "given") for entry in plan.get(group, [])}
     accepted = accepted_inputs(workflow, plan["items"], item)
+    # Also surface any already-accepted non-test source file explicitly named in the card's contract/context (e.g. sibling or parent dep after a split).
+    card_blob = (card.get("contract", "") or "") + "\n" + (card.get("context", "") or "")
+    for entry in plan["items"]:
+        if entry["id"] == item_id:
+            continue
+        for rel in entry.get("files", []):
+            if rel in accepted or rel.startswith("tests/"):
+                continue
+            base = Path(rel).name
+            if rel in card_blob or base in card_blob:
+                cand = workflow / "nodes" / entry["id"] / "accepted" / rel
+                if cand.is_file():
+                    accepted[rel] = cand
     given = {entry["path"] for entry in plan.get("given", [])}
     given_tests = [name for name in item.get("gate", {}).get("tests", []) if specialist and name in given]
     dep_sources = [p for p in accepted if not p.startswith("tests/")]
