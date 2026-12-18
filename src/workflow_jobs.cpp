@@ -1295,7 +1295,10 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         else if (d->action == "request") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "answer", rules.wall)));
         else if (d->action == "decompose") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "decompose", rules.wall)));
         else if (d->action == "rearchitect") out.push_back(start(architectJob(wf, st, *v.item, n + 1, "rearchitect", rules.wall)));
-        else out.push_back(start(agentJob(wf, st, *v.item, n + 1, d->tier.empty() ? "local" : d->tier, rules.author, rules.wall)));  // retry, escalate, reviseTests, disputed
+        else {
+            const std::string jobTier = (d->tier == "local" || d->tier == "stub" || d->tier == "hosted" || d->tier == "frontier-stub") ? d->tier : std::string{"local"};
+            out.push_back(start(agentJob(wf, st, *v.item, n + 1, jobTier, rules.author, rules.wall)));  // retry, escalate, reviseTests, disputed
+        }
 }
 
 bool closeFailed(const WorkflowRecord& wf, const std::string& failedItem, bool anyActive, std::vector<WorkflowAction>& out)
