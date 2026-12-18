@@ -165,9 +165,10 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const std::string floatHint = (quoted.find("Float32Array") != std::string::npos || quoted.find("element[") != std::string::npos)
                 ? "Hint: Float32Array stores 32-bit floats (~7 decimal digits); compare matrix/vector elements with epsilon tolerance (e.g. Math.abs(actual - expected) < 1e-5), never strict Float64 equality.\n"
                 : "";
+            const std::string diag = a.note.empty() ? std::string{} : "Reviewer diagnosis:\n" + a.note + "\n";
             (void)sub0platform::writeFile(disputePath,
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
-                                          quoted + deepHint + floatHint + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
+                                          quoted + deepHint + floatHint + diag + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
             break;
         }
         case WorkflowAction::Kind::raiseRequest: raiseRequest(wfId, a.request); break;

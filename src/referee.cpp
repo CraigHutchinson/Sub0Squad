@@ -85,7 +85,18 @@ std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const st
             }
         });
     } catch (const simdjson::simdjson_error&) { return {}; }
-    if (failed < 1 || static_cast<std::size_t>(failed) > kMostDisputed || tests < kFewestTests || found.size() != static_cast<std::size_t>(failed)) return {};
+    static const std::regex msgPair{R"(expected\s+([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*,\s*got\s+([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?))"};
+    for (auto& v : found) {
+        if ((v.expected == "true" && v.actual == "false") || (v.expected == "false" && v.actual == "true")) {
+            std::smatch m;
+            if (std::regex_search(v.message, m, msgPair)) {
+                v.expected = m[1].str();
+                v.actual = m[2].str();
+            }
+        }
+    }
+    const bool allRounding = !found.empty() && std::ranges::all_of(found, onlyRounding);
+    if (failed < 1 || static_cast<std::size_t>(failed) > kMostDisputed || (!allRounding && tests < kFewestTests) || found.size() != static_cast<std::size_t>(failed)) return {};
     // One failure with no value to compare (an exception where an answer was due) does not keep the other from being asked about.
     std::erase_if(found, [&](const DisputedValue& v) {
         return v.name.empty() || v.expected.empty() || v.actual.empty() || std::ranges::find(testFiles, v.file) == testFiles.end();

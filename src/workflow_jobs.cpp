@@ -1135,15 +1135,15 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 const auto earlier = chooseMove(ctx, std::span{rules.moves.begin(), adaptive});
                 if (unresolved && earlier.action == Action::fail) {
                     std::vector<std::pair<std::string, Decision>> options;
-                    for (const auto& [move, name] : {std::pair{Move::retry, "retry"}, {Move::nearPassRetry, "retry"}, {Move::repairNearPass, "retry"}, {Move::sections, "sections"}, {Move::divide, "decompose"}, {Move::rearchitect, "rearchitect"}}) {
+                    for (const auto& [move, name] : {std::pair{Move::retry, "retry"}, {Move::nearPassRetry, "retry"}, {Move::repairNearPass, "retry"}, {Move::reviseTests, "reviseTests"}, {Move::sections, "sections"}, {Move::divide, "decompose"}, {Move::rearchitect, "rearchitect"}}) {
                         if (std::ranges::find(rules.moves, move) == rules.moves.end()) continue;
-                        if ((ctx.nearPass || ctx.mostlyPasses) && move != Move::retry && move != Move::nearPassRetry && move != Move::repairNearPass) continue;
+                        if ((ctx.nearPass || ctx.mostlyPasses) && move != Move::retry && move != Move::nearPassRetry && move != Move::repairNearPass && move != Move::reviseTests) continue;
                         const Decision candidate = chooseMove(ctx, std::span{&move, 1});
                         if (candidate.action != Action::fail && !std::ranges::any_of(options, [&](const auto& option) { return option.first == name; })) options.emplace_back(name, candidate);
                     }
                     const bool llm = wf.spec.agent == "llm";
-                    const auto reviewer = llm ? wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, [](const EngineProfile& e) { return !e.isCli() && !e.leavesMachine(); }) : std::nullopt;
-                    const bool reviewAvailable = !llm || (reviewer && !reviewer->isCli() && !reviewer->leavesMachine());
+                    const auto reviewer = llm ? wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, [](const EngineProfile& e) { return !e.isCli(); }) : std::nullopt;
+                    const bool reviewAvailable = !llm || (reviewer && !reviewer->isCli());
                     if (!v.repairReview && !options.empty() && reviewAvailable) {
                         JobSpec job = baseJob(wf, st, "repair-review", llm ? "llm-architect" : "mock-architect", "local", llm ? rules.wall.reviewLlm : rules.wall.reviewOther);
                         job.item = v.item->id; job.attempt = n;
@@ -1265,7 +1265,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 case Action::reviseTests: {
                     const NodeView* tv = nullptr;
                     for (const auto& x : views) if (tester && x.item->id == tester->id) tv = &x;
-                    WorkflowAction w1; w1.kind = WorkflowAction::Kind::writeDispute; w1.item = tester->id; w1.fromItem = v.item->id; w1.attempt = n; out.push_back(std::move(w1));
+                    WorkflowAction w1; w1.kind = WorkflowAction::Kind::writeDispute; w1.item = tester->id; w1.fromItem = v.item->id; w1.attempt = n; w1.note = repairGuidance; out.push_back(std::move(w1));
                     WorkflowAction w2;
                     w2.kind = WorkflowAction::Kind::recordDecision; w2.item = tester->id; w2.attempt = tv ? tv->maxAttempt : 1; w2.decisionAction = "disputed";
                     w2.decisionJson = "{\"action\":\"disputed\",\"reasons\":[\"the tests of '" + tester->id + "' are disputed by a failing attempt of '" + v.item->id + "'\"],\"inputs\":{\"item\":\"" + tester->id + "\",\"attempt\":" + std::to_string(w2.attempt) + "}}";
