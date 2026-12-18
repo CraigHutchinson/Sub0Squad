@@ -40,7 +40,7 @@ static void builtins()
     // Seven, in registry order, valid, distinct, and each round-trips through its own JSON.
     std::vector<std::string> names;
     for (const LoopProcess& p : builtinProcesses()) names.push_back(p.name);
-    CHECK_EQ(names, (std::vector<std::string>{"standard", "sections", "reviewed", "planned", "clarified", "designed", "iterative", "adaptive"}));
+    CHECK_EQ(names, (std::vector<std::string>{"standard", "sections", "reviewed", "planned", "clarified", "designed", "iterative", "adaptive", "full-polish"}));
     for (const LoopProcess& p : builtinProcesses()) {
         CHECK_EQ(p.validate(), std::string(""));
         CHECK_EQ(p.version, 2);
@@ -421,13 +421,13 @@ static void registry()
     CHECK(!none.has_value() && contains(none.error(), "no process named 'ghost'") && contains(none.error(), "standard, sections, reviewed, planned, clarified, designed, iterative"));
     CHECK(!findProcess("../etc/passwd", dir).has_value());   // a name is never a path
     const auto names = processNames(dir);
-    CHECK(names.size() == 12 && names[0] == "standard" && names[6] == "iterative" && names[7] == "adaptive");   // built-ins first, then the user's, sorted
-    if (names.size() == 12) CHECK(names[8] == "broken" && names[9] == "liar" && names[10] == "mine" && names[11] == "old");
+    CHECK(names.size() == 13 && names[0] == "standard" && names[6] == "iterative" && names[7] == "adaptive" && names[8] == "full-polish");   // built-ins first, then the user's, sorted
+    if (names.size() == 13) CHECK(names[9] == "broken" && names[10] == "liar" && names[11] == "mine" && names[12] == "old");
     removeTree(dir);
     // The files are embedded, and nothing else is under processes/.
     int embedded = 0;
     for (const EmbeddedFile& f : embeddedRegistryFiles()) if (std::string_view{f.path}.starts_with("processes/")) { ++embedded; CHECK(std::string_view{f.path}.ends_with("@2.json")); }
-    CHECK_EQ(embedded, 8);
+    CHECK_EQ(embedded, 9);
 }
 
 static void moves()

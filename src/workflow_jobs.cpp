@@ -618,7 +618,7 @@ std::expected<JobSpec, std::string> reviewJob(const WorkflowRecord& wf, Workflow
             }
         } else if (const auto author = wf.spec.resolveEngine(engineRoleOf(workOf(it)), st.engineHealth, auth, st.nowSec, st.reservedCalls)) engine = author;
         if (!engine) return std::unexpected("no healthy authorized engine for a " + independence + " review of item " + it.id);
-        if (engine->isCli() || engine->leavesMachine()) return std::unexpected("a review by a CLI or hosted engine is not built: item " + it.id);
+        if (engine->isCli()) return std::unexpected("a review by a CLI engine is not built: item " + it.id);
     }
     JobSpec s = baseJob(wf, st, "review", llm ? "llm-reviewer" : "mock-reviewer", "local", llm ? wall.reviewLlm : wall.reviewOther);
     s.item = it.id;

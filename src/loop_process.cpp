@@ -644,7 +644,7 @@ const std::vector<LoopProcess>& builtinProcesses()
 {
     static const std::vector<LoopProcess> all = [] {
         std::vector<LoopProcess> v;
-        for (const char* name : {"standard", "sections", "reviewed", "planned", "clarified", "designed", "iterative", "adaptive"}) {
+        for (const char* name : {"standard", "sections", "reviewed", "planned", "clarified", "designed", "iterative", "adaptive", "full-polish"}) {
             const std::string path = std::string{"processes/"} + name + "@2.json";
             const auto files = embeddedRegistryFiles();
             const auto file = std::find_if(files.begin(), files.end(), [&](const EmbeddedFile& f) { return f.path == path; });
