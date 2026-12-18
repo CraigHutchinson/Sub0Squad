@@ -629,11 +629,19 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");
                 if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) { failAttempt("need >= 3 examples on both items"); if (sameErrCount >= 2) break; continue; }
                 if (ti.card.contract.empty() || di.card.contract.empty()) { failAttempt("empty contract"); if (sameErrCount >= 2) break; continue; }
+                std::string missingStub;
                 for (const auto& f : di.files) {
-                    if (std::ranges::none_of(stubs, [&](const PlanFile& s) { return s.path == f; })) {
+                    const auto itS = std::ranges::find_if(stubs, [&](const PlanFile& s) { return s.path == f; });
+                    const bool isJs = f.ends_with(".js") || f.ends_with(".mjs");
+                    if (itS == stubs.end()) {
+                        if (isJs) { missingStub = "missing FILE block with export declarations for " + f; break; }
                         stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body><canvas id=\"game-canvas\"></canvas></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
+                    } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos) {
+                        missingStub = "stub FILE block for " + f + " has no export declarations";
+                        break;
                     }
                 }
+                if (!missingStub.empty()) { failAttempt(missingStub); if (sameErrCount >= 2) break; continue; }
                 { std::scoped_lock lk(sharedMu); authored[idx] = {std::move(ti), std::move(di), std::move(stubs)}; }
                 return true;
             }

@@ -410,6 +410,11 @@ int main()
         p.scaffold[0].content = bloated;
         const auto bloatProbs = checkWebScaffoldImports(p);
         CHECK(std::ranges::any_of(bloatProbs, [](const std::string& s) { return s.find("thin-stub limit") != std::string::npos; }));
+
+        // Export-less stub ('// stub') must be refused so tests don't hit SyntaxError on import
+        p.scaffold[0].content = "// stub\n";
+        const auto emptyProbs = checkWebScaffoldImports(p);
+        CHECK(std::ranges::any_of(emptyProbs, [](const std::string& s) { return s.find("no export declarations") != std::string::npos; }));
     }
     return finish();
 }
