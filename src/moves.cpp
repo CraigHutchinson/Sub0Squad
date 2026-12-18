@@ -129,6 +129,10 @@ bool guardSections(const DecisionContext& c, Decision& d)
 bool guardDivide(const DecisionContext& c, Decision& d)
 {
     if (!(c.codeNode() && !c.divideBySections && !c.decomposeTried && c.splittable && c.depth < c.maxDepth)) return false;
+    if (c.repeatedFailure) {
+        d.reasons.push_back("the exact same test(s) failed with identical messages across attempts: dividing the module cannot fix a repeated failure (the coordinator still runs the original tests), so `divide` is skipped");
+        return false;
+    }
     return take(d, Action::decompose, "local", "first rung: let the model decide how to divide the item into smaller work packages");
 }
 

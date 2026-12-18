@@ -45,6 +45,11 @@ int main()
         CHECK(decide(c).action == Action::decompose);
         c.localAttempts = 2; c.nearPass = false;   // not a near pass: the ladder starts at decompose
         CHECK(decide(c).action == Action::decompose);
+        // Repeated identical failure (exit 5): routes to reviseTests first, and if already revised, skips decompose (dividing cannot fix a disputed test) and moves to rearchitect.
+        c.repeatedFailure = true; c.hasTestDep = true; c.reviseTried = false;
+        CHECK(decide(c).action == Action::reviseTests);
+        c.reviseTried = true;
+        CHECK(decide(c).action == Action::rearchitect);
     }
     { // Row 44: only a developer's item is ever divided. A tester that fails goes retry, then the card is rewritten, then escalation or fail.
         DecisionContext c; c.work = "tests"; c.localAttempts = 2; c.maxLocalAttempts = 2; c.totalAttempts = 2; c.splittable = true; c.frontier = OffMachinePolicy::off;

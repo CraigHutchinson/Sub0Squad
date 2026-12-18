@@ -159,9 +159,12 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                                                         : "From attempt " + std::to_string(from) + ":\n" + failures;
             const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(a.item) / "dispute.txt";
             archiveExistingFile(disputePath, "dispute-prev-");
+            const std::string deepHint = (quoted.find("not to be strictly deep-equal") != std::string::npos || quoted.find("not to be deep-equal") != std::string::npos)
+                ? "Hint: assert.notDeepEqual/notDeepStrictEqual compares values, not references; use assert.notStrictEqual(a, b) to test distinct object/array instances.\n"
+                : "";
             (void)sub0platform::writeFile(disputePath,
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
-                                          quoted + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
+                                          quoted + deepHint + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
             break;
         }
         case WorkflowAction::Kind::raiseRequest: raiseRequest(wfId, a.request); break;

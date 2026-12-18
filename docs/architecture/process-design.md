@@ -29,7 +29,7 @@ A step's `when` / `done` conditions use a small pure predicate language evaluate
 | `1` | Normal gate failure | Repair / ladder |
 | `3` | Near pass | Keep best state, targeted repair |
 | `4` | Agent oversize (agent exit) | Escalate / split |
-| `5` | Tests suspect (files changed, identical failures) | Route to test dispute |
+| `5` | Tests suspect (files changed, identical failures) | Route to `reviseTests` first; if the identical failure persists after test revision, skip `divide` (the coordinator still runs the original tests) and move to `rearchitect` / escalation |
 | `6` | Interface gap | Escalate / contract check |
 | `7` | Stuck near pass (unchanged files) | `think` turn first |
 | `8` | Unaccepted fork section | Section retry / mend |
