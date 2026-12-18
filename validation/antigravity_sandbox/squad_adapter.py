@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 
 BRIDGE = "http://127.0.0.1:8095/v1/chat/completions"
@@ -167,6 +168,18 @@ def provider(model):
     return found[0]
 
 
+def http_failure(error):
+    """Map the bridge's sanitised status to the harness's provider outcomes."""
+    with error:
+        try:
+            code = json.loads(error.read(4096)).get("error")
+        except (ValueError, AttributeError):
+            code = None
+    if error.code == 402 or code in ("insufficient_quota", "quota_exhausted"):
+        return "quota_exhausted"
+    return {429: "rate_limited", 401: "auth_required", 403: "auth_required", 504: "engine_timeout"}.get(error.code, "engine_unavailable")
+
+
 def run(task, ask=None):
     model = task.get("model") or "qwen4-35b-a3b"
     outcome = dict(schema="agent-outcome-1", status="failed", identity=dict(vendor=model.split("-")[0], model=model))
@@ -184,6 +197,8 @@ def run(task, ask=None):
         else:
             outcome.update(failureClass="protocol_error",
                            errorDetail="reply lacked: " + ", ".join(sorted(set(allowed) - set(written))))
+    except urllib.error.HTTPError as error:
+        outcome.update(failureClass=http_failure(error), errorDetail=f"Qwen bridge HTTP {error.code}")
     except Exception as error:
         outcome.update(failureClass="engine_unavailable", errorDetail=f"{type(error).__name__}: {error}"[:300])
     return outcome
