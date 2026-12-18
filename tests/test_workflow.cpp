@@ -891,5 +891,62 @@ int main()
         else CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::finish && acts[0].finalState == WorkflowState::failed);
     }
     checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "actions", "engine");
+    {   // Stage/node checkpointing: --stop-after pauses cleanly, workflowResumed continues, --start-from skips earlier stages, and node retry preserves accepted siblings
+        WorkflowSpec spec;
+        spec.task = "calculator-web";
+        spec.sandboxDir = "/tmp/wf-checkpoint";
+        spec.stopAfter = "plan";
+        Sim s;
+        s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        auto acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::finish && acts[0].finalState == WorkflowState::paused);
+        s.feed("workflowFinished", wfbody::finished("w-000001", WorkflowState::paused, acts[0].note));
+        CHECK(s.wfs.find("w-000001")->state == WorkflowState::paused);
+        // Resume with no stopAfter -> proceeds to build
+        s.feed("workflowResumed", wfbody::resumed("w-000001", "", "", {}));
+        CHECK(s.wfs.find("w-000001")->state == WorkflowState::running);
+        acts = s.step();
+        CHECK(!acts.empty() && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "agent");
+
+        // --start-from integrate skips plan and build stages directly to kit:integrate
+        WorkflowSpec sfSpec;
+        sfSpec.task = "calculator-web";
+        sfSpec.sandboxDir = "/tmp/wf-startfrom";
+        sfSpec.startFrom = "integrate";
+        Sim s2;
+        s2.feed("workflowSubmitted", wfbody::submitted("w-000001", sfSpec));
+        s2.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        auto acts2 = s2.step();
+        CHECK(!acts2.empty() && acts2[0].kind == WorkflowAction::Kind::startJob && acts2[0].job.tool == "kit-integrate");
+
+        // Targeted node retry watermark ignores old jobs for retried node only
+        Sim s3 = startSim(1, OffMachinePolicy::off);
+        s3.feed("workflowPlanned", wfbody::planned("w-000001", makePlan()));
+        for (int step = 0; step < 30 && s3.wfs.find("w-000001")->state == WorkflowState::running; ++step) {
+            auto stepActs = s3.step();
+            if (stepActs.empty()) break;
+            for (const auto& a : stepActs) {
+                if (a.kind == WorkflowAction::Kind::finish) s3.feed("workflowFinished", wfbody::finished("w-000001", a.finalState, a.note));
+            }
+            auto ids = s3.run(stepActs);
+            for (const auto& jid : ids) {
+                const JobRecord* jr = s3.jobs.find(jid);
+                const bool failGate = jr && jr->spec.role == "gate" && jr->spec.item == "b";
+                s3.finishJob(jid, failGate ? JobState::failed : JobState::succeeded, failGate ? "{\"code\":1}" : "");
+            }
+        }
+        CHECK(s3.wfs.find("w-000001")->state == WorkflowState::failed);
+        const std::string lastJobId = s3.jobs.jobs().back().id;
+        s3.feed("workflowResumed", wfbody::resumed("w-000001", "", lastJobId, {"b"}));
+        CHECK(s3.wfs.find("w-000001")->state == WorkflowState::running);
+        const auto afterRetry = itemStatuses(*s3.wfs.find("w-000001"), s3.jobs);
+        bool aAccepted = false, bPending = false;
+        for (const auto& is : afterRetry) {
+            if (is.id == "a" && is.status == "accepted") aAccepted = true;
+            if (is.id == "b" && is.status == "pending") bPending = true;
+        }
+        CHECK(aAccepted && bPending);
+    }
     return finish();
 }

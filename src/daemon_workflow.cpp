@@ -408,7 +408,20 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     logf("workflow %s submitted: task '%s', sandbox %s", id.c_str(), spec->task.c_str(), spec->sandboxDir.c_str());
     const JobParams* planStep = spec->jobStep("plan");
     const bool plannedByModel = planStep && planStep->tool == "llm-planner";
-    if (!plannedByModel && !isKnownTask(spec->task) && spec->producesPlan()) {  // the process plans, and no blueprint exists: the architect role is deferred as a file handoff
+    bool preloadedPlan = false;
+    if (!spec->startFrom.empty()) {
+        const std::filesystem::path existingPlan = std::filesystem::path{spec->sandboxDir} / "plan.json";
+        if (std::filesystem::is_regular_file(existingPlan, ec)) {
+            if (auto plan = Plan::fromJson(sub0platform::readFileText(existingPlan))) {
+                if (validateAgainstSnapshot(*plan, spec->sandboxDir)) {
+                    record("workflowPlanned", wfbody::planned(id, *plan));
+                    preloadedPlan = true;
+                    logf("workflow %s preloaded existing plan.json for --start-from %s", id.c_str(), spec->startFrom.c_str());
+                }
+            }
+        }
+    }
+    if (!preloadedPlan && !plannedByModel && !isKnownTask(spec->task) && spec->producesPlan()) {  // the process plans, and no blueprint exists: the architect role is deferred as a file handoff
         // The request is sorted, and the handoff written, over the kits of the workflow's snapshot.
         const auto snapshot = KitCatalogue::readSnapshot(kitSnapshotDir(spec->sandboxDir));
         if (!snapshot) return errorReply("cannot read the kit snapshot: " + snapshot.error());
@@ -446,9 +459,9 @@ std::string Daemon::Impl::doWorkflowCancel(const std::string& id)
 {
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
-    if (wf->state != WorkflowState::running && wf->state != WorkflowState::awaitingPlan) return errorReply("workflow " + id + " is already " + toString(wf->state));
-    if (wf->state == WorkflowState::awaitingPlan) {
-        record("workflowFinished", wfbody::finished(id, WorkflowState::cancelled, "cancelled while awaiting a plan"));
+    if (wf->state != WorkflowState::running && wf->state != WorkflowState::awaitingPlan && wf->state != WorkflowState::paused) return errorReply("workflow " + id + " is already " + toString(wf->state));
+    if (wf->state == WorkflowState::awaitingPlan || wf->state == WorkflowState::paused) {
+        record("workflowFinished", wfbody::finished(id, WorkflowState::cancelled, wf->state == WorkflowState::paused ? "cancelled while paused" : "cancelled while awaiting a plan"));
         json::Writer w;
         w.beginObject().kvBool("ok", true).kv("id", id).endObject();
         return w.take();
@@ -457,6 +470,95 @@ std::string Daemon::Impl::doWorkflowCancel(const std::string& id)
     advanceWorkflows();
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("id", id).endObject();
+    return w.take();
+}
+
+std::string Daemon::Impl::doWorkflowPause(const std::string& id)
+{
+    const WorkflowRecord* wf = wfStore.find(id);
+    if (!wf) return errorReply("no such workflow: " + id);
+    if (wf->state != WorkflowState::running) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not running");
+    record("workflowFinished", wfbody::finished(id, WorkflowState::paused, "paused by request (resume with `sub0squad project resume " + id + "`)"));
+    json::Writer w;
+    w.beginObject().kvBool("ok", true).kv("id", id).endObject();
+    return w.take();
+}
+
+std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::string& specJson)
+{
+    const WorkflowRecord* wf = wfStore.find(id);
+    if (!wf) return errorReply("no such workflow: " + id);
+    if (wf->state != WorkflowState::paused) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not paused (use `project retry` for failed workflows)");
+    std::string stopAfter;
+    if (!specJson.empty()) {
+        try {
+            json::withObject(specJson, [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) if (json::keyOf(f) == "stopAfter") stopAfter = json::toString(f.value());
+            });
+        } catch (const simdjson::simdjson_error&) {}
+    }
+    record("workflowResumed", wfbody::resumed(id, stopAfter, "", {}));
+    advanceWorkflows();
+    json::Writer w;
+    w.beginObject().kvBool("ok", true).kv("id", id).kv("stopAfter", stopAfter).endObject();
+    return w.take();
+}
+
+std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::string& specJson)
+{
+    const WorkflowRecord* wf = wfStore.find(id);
+    if (!wf) return errorReply("no such workflow: " + id);
+    if (wf->state == WorkflowState::running) return errorReply("workflow " + id + " is still running (pause or wait first)");
+    std::vector<std::string> requested;
+    bool downstream = true;
+    std::string stopAfter;
+    if (!specJson.empty()) {
+        try {
+            json::withObject(specJson, [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) {
+                    const std::string_view k = json::keyOf(f);
+                    if (k == "nodes") { for (auto x : f.value().get_array()) requested.push_back(json::toString(x.value())); }
+                    else if (k == "downstream") downstream = f.value().get_bool();
+                    else if (k == "stopAfter") stopAfter = json::toString(f.value());
+                }
+            });
+        } catch (const simdjson::simdjson_error&) {}
+    }
+    std::set<std::string> resetSet;
+    if (!requested.empty()) {
+        for (const auto& n : requested) {
+            if (wf->plan && !wf->plan->find(n)) return errorReply("unknown node '" + n + "' in workflow " + id);
+            resetSet.insert(n);
+        }
+    } else {
+        for (const auto& is : itemStatuses(*wf, store)) if (is.status == "failed") resetSet.insert(is.id);
+    }
+    if (resetSet.empty()) return errorReply("no failed nodes to retry in workflow " + id + " (pass explicit node IDs to retry specific nodes)");
+    if (downstream && wf->plan) {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (const auto& it : wf->plan->items) {
+                if (resetSet.contains(it.id)) continue;
+                for (const auto& d : it.deps) {
+                    if (resetSet.contains(d)) { resetSet.insert(it.id); changed = true; break; }
+                }
+            }
+        }
+    }
+    std::error_code ec;
+    const WorkflowLayout layout{wf->spec.sandboxDir};
+    for (const auto& n : resetSet) {
+        std::filesystem::remove(layout.nodeDir(n) / "accepted.json", ec);
+    }
+    const std::string afterJobId = store.jobs().empty() ? std::string{} : store.jobs().back().id;
+    const std::vector<std::string> resetVec(resetSet.begin(), resetSet.end());
+    record("workflowResumed", wfbody::resumed(id, stopAfter, afterJobId, resetVec));
+    advanceWorkflows();
+    json::Writer w;
+    w.beginObject().kvBool("ok", true).kv("id", id).key("retried").beginArray();
+    for (const auto& n : resetVec) w.str(n);
+    w.endArray().endObject();
     return w.take();
 }
 

@@ -339,6 +339,8 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             if (v.empty() || *end != '\0' || n < 0) { std::fprintf(stderr, "%s takes a number of 0 or more (0: the process's own)\n", a.c_str()); return 2; }
             (a == "--budget-tokens" ? spec.rootBudget.tokens : a == "--budget-cost" ? spec.rootBudget.costUnits : spec.rootBudget.wallSeconds) = n;
         }
+        else if (a == "--stop-after") spec.stopAfter = val();
+        else if (a == "--start-from") spec.startFrom = val();
         else if (a == "--process") {
             auto p = findProcess(val(), RuntimePaths::fromEnvironment().stateDir / "processes");
             if (!p) { std::fprintf(stderr, "--process: %s\n", p.error().c_str()); return 2; }
@@ -809,6 +811,55 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
         return simpleCommand(paths, "workflowCancel", argv[1], true);
     }
+    if (sub == "pause") {
+        if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
+        return simpleCommand(paths, "workflowPause", argv[1], true);
+    }
+    if (sub == "resume") {
+        if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
+        const std::string id = argv[1];
+        std::string stopAfter;
+        for (int i = 2; i < argc; ++i) {
+            if (std::string_view{argv[i]} == "--stop-after" && i + 1 < argc) stopAfter = argv[++i];
+            else { std::fprintf(stderr, "project resume: unknown option '%s'\n", argv[i]); return 2; }
+        }
+        auto client = ControlClient::connect(paths);
+        if (!client) { std::fprintf(stderr, "%s\n", client.error().message.c_str()); return 3; }
+        json::Writer sw;
+        sw.beginObject().kv("stopAfter", stopAfter).endObject();
+        auto reply = client->request("workflowResume", "\"id\":\"" + id + "\",\"spec\":" + sw.take());
+        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        const Reply r = parseReply(*reply);
+        if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
+        std::printf("workflow %s resumed%s\n", id.c_str(), stopAfter.empty() ? "" : (" (stop-after: " + stopAfter + ")").c_str());
+        return 0;
+    }
+    if (sub == "retry") {
+        if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
+        const std::string id = argv[1];
+        std::vector<std::string> nodes;
+        bool downstream = true;
+        std::string stopAfter;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view a{argv[i]};
+            if (a == "--no-downstream") downstream = false;
+            else if (a == "--stop-after" && i + 1 < argc) stopAfter = argv[++i];
+            else if (!a.starts_with("--")) nodes.push_back(std::string{a});
+            else { std::fprintf(stderr, "project retry: unknown option '%s'\n", argv[i]); return 2; }
+        }
+        auto client = ControlClient::connect(paths);
+        if (!client) { std::fprintf(stderr, "%s\n", client.error().message.c_str()); return 3; }
+        json::Writer sw;
+        sw.beginObject().kvBool("downstream", downstream).kv("stopAfter", stopAfter).key("nodes").beginArray();
+        for (const auto& n : nodes) sw.str(n);
+        sw.endArray().endObject();
+        auto reply = client->request("workflowRetry", "\"id\":\"" + id + "\",\"spec\":" + sw.take());
+        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        const Reply r = parseReply(*reply);
+        if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
+        std::printf("%s\n", reply->c_str());
+        return 0;
+    }
     if (sub == "bundle") return bundleProject(paths, argc, argv);
     if (sub == "plan") {
         std::string id, file;
@@ -837,7 +888,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
             bool offline = false;
             const std::string text = workflowStatusAnyway(paths, id, offline);
             std::string state;
-            if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text, false); return state == "succeeded" ? 0 : 1; }
+            if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text, false); return (state == "succeeded" || state == "paused") ? 0 : 1; }
             if (!text.empty() && text.find("\"id\":\"" + id + "\"") == std::string::npos) {   // GW7a: never wait the whole timeout for a workflow nobody has
                 std::string known;
                 bool allOffline = false;

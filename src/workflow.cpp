@@ -22,7 +22,7 @@ namespace sub0squad {
 
 const char* toString(WorkflowState s)
 {
-    switch (s) { case WorkflowState::running: return "running"; case WorkflowState::awaitingPlan: return "awaiting-plan"; case WorkflowState::succeeded: return "succeeded"; case WorkflowState::failed: return "failed"; case WorkflowState::cancelled: return "cancelled"; }
+    switch (s) { case WorkflowState::running: return "running"; case WorkflowState::awaitingPlan: return "awaiting-plan"; case WorkflowState::paused: return "paused"; case WorkflowState::succeeded: return "succeeded"; case WorkflowState::failed: return "failed"; case WorkflowState::cancelled: return "cancelled"; }
     return "?";
 }
 
@@ -44,6 +44,8 @@ std::string WorkflowSpec::toJson() const
     if (ladder) w.kvRaw("ladder", ladder->toJson());
     if (!loopScript.empty()) w.kvRaw("loopScript", loopScript);   // written only when set
     if (rootBudget != Envelope{}) w.key("rootBudget").beginObject().kv("tokens", static_cast<std::int64_t>(rootBudget.tokens)).kv("costUnits", rootBudget.costUnits).kv("wallSeconds", static_cast<std::int64_t>(rootBudget.wallSeconds)).endObject();
+    if (!stopAfter.empty()) w.kv("stopAfter", stopAfter);
+    if (!startFrom.empty()) w.kv("startFrom", startFrom);
     if (!kits.empty()) {
         w.key("kits").beginArray();
         for (const auto& [id, hash] : kits) w.beginObject().kv("id", id).kv("contentHash", hash).endObject();
@@ -109,6 +111,8 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                     }
                 }
                 else if (k == "dataClass") s.dataClass = json::toString(v);
+                else if (k == "stopAfter") s.stopAfter = json::toString(v);
+                else if (k == "startFrom") s.startFrom = json::toString(v);
                 else if (k == "ladder") {
                     std::string_view r = v.raw_json();
                     auto l = LadderSpec::fromJson(r);
@@ -282,6 +286,14 @@ std::string requestAnswered(const std::string& id, const std::string& rid, const
 }
 std::string cancelRequested(const std::string& id) { json::Writer w; w.beginObject().kv("id", id).endObject(); return w.take(); }
 std::string finished(const std::string& id, WorkflowState state, const std::string& note) { json::Writer w; w.beginObject().kv("id", id).kv("state", toString(state)).kv("note", note).endObject(); return w.take(); }
+std::string resumed(const std::string& id, const std::string& stopAfter, const std::string& afterJobId, const std::vector<std::string>& retryNodes)
+{
+    json::Writer w;
+    w.beginObject().kv("id", id).kv("stopAfter", stopAfter).kv("afterJobId", afterJobId).key("retryNodes").beginArray();
+    for (const auto& n : retryNodes) w.str(n);
+    w.endArray().endObject();
+    return w.take();
+}
 }  // namespace wfbody
 
 const WorkflowRecord* WorkflowStore::find(std::string_view id) const
@@ -304,7 +316,8 @@ void WorkflowStore::apply(const JournalRecord& rec)
     if (rec.type.rfind("workflow", 0) != 0) return;
     std::string id, state, note, item, action, tier, specJson, planJson, decisionJson, task, executor, briefJson;
     RequestRecord rq;
-    std::string answer, resolution, by, triage, analysis, node, reason;
+    std::string answer, resolution, by, triage, analysis, node, reason, stopAfter, afterJobId;
+    std::vector<std::string> retryNodes;
     std::int64_t attempt = 0, rev = 1;
     try {
         json::withObject(rec.body, [&](simdjson::ondemand::object& obj) {
@@ -340,6 +353,9 @@ void WorkflowStore::apply(const JournalRecord& rec)
                 else if (k == "node") node = json::toString(v);
                 else if (k == "rev") rev = v.get_int64();
                 else if (k == "reason") reason = json::toString(v);
+                else if (k == "stopAfter") stopAfter = json::toString(v);
+                else if (k == "afterJobId") afterJobId = json::toString(v);
+                else if (k == "retryNodes") { for (auto x : v.get_array()) retryNodes.push_back(json::toString(x.value())); }
             }
         });
     } catch (const simdjson::simdjson_error&) { return; }
@@ -372,8 +388,25 @@ void WorkflowStore::apply(const JournalRecord& rec)
     else if (rec.type == "workflowRequestAnalysed") { for (auto& r : w->requests) if (r.id == rq.id) { r.triage = triage; r.analysis = analysis; } }
     else if (rec.type == "workflowCancelRequested") w->cancelRequested = true;
     else if (rec.type == "workflowFinished") {
-        w->state = state == "succeeded" ? WorkflowState::succeeded : state == "cancelled" ? WorkflowState::cancelled : WorkflowState::failed;
+        w->state = state == "succeeded" ? WorkflowState::succeeded : state == "cancelled" ? WorkflowState::cancelled : state == "paused" ? WorkflowState::paused : WorkflowState::failed;
         w->note = note; w->finishedAt = rec.ts;
+    }
+    else if (rec.type == "workflowResumed") {
+        w->state = WorkflowState::running;
+        w->note.clear();
+        w->finishedAt = 0;
+        w->cancelRequested = false;
+        w->spec.stopAfter = stopAfter;
+        if (!retryNodes.empty()) {
+            const std::set<std::string> resetSet(retryNodes.begin(), retryNodes.end());
+            std::erase_if(w->decisions, [&](const DecisionRecord& d) { return resetSet.contains(d.item); });
+            for (auto it = w->rejectedAmends.begin(); it != w->rejectedAmends.end(); ) {
+                const auto hash = it->find('#');
+                if (hash != std::string::npos && resetSet.contains(it->substr(0, hash))) it = w->rejectedAmends.erase(it);
+                else ++it;
+            }
+            for (const auto& n : retryNodes) w->nodeResetAfterJob[n] = afterJobId;
+        }
     }
 }
 

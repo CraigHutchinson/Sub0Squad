@@ -257,6 +257,9 @@ struct Daemon::Impl
     std::string doRequestRaise(const std::string& wfId, const std::string& specJson);
     std::string doRequestAnswer(const std::string& wfId, const std::string& specJson);
     std::string doWorkflowCancel(const std::string& id);
+    std::string doWorkflowPause(const std::string& id);
+    std::string doWorkflowResume(const std::string& id, const std::string& specJson);
+    std::string doWorkflowRetry(const std::string& id, const std::string& specJson);
     void notifyWaiters(const std::string& id);
     // ---- requests --------------------------------------------------------------------------------------------------
     void send(Client& c, const std::string& payload);

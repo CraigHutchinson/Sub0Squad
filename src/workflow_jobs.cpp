@@ -34,10 +34,24 @@ NodeRules rulesOf(const LoopProcess& process)
     return r;
 }
 
+static unsigned long long jobNumericId(std::string_view id)
+{
+    unsigned long long n = 0;
+    if (id.starts_with("j-")) {
+        for (std::size_t i = 2; i < id.size() && std::isdigit(static_cast<unsigned char>(id[i])); ++i) n = n * 10 + static_cast<unsigned long long>(id[i] - '0');
+    }
+    return n;
+}
+
 Mine jobsOf(const WorkflowRecord& wf, const JobStore& store)
 {
     Mine m;
-    for (const auto& j : store.jobs()) if (j.spec.workflow == wf.id) { m.all.push_back(&j); m.byItem[j.spec.item].push_back(&j); }
+    for (const auto& j : store.jobs()) {
+        if (j.spec.workflow != wf.id) continue;
+        if (const auto it = wf.nodeResetAfterJob.find(j.spec.item); it != wf.nodeResetAfterJob.end() && !it->second.empty() && jobNumericId(j.id) <= jobNumericId(it->second)) continue;
+        m.all.push_back(&j);
+        m.byItem[j.spec.item].push_back(&j);
+    }
     return m;
 }
 

@@ -47,7 +47,7 @@ std::vector<Step> stepsOf(const LoopProcess& p)
 struct StepView
 {
     Step step;
-    bool entered = false, done = false, failed = false;
+    bool entered = false, done = false, failed = false, skipped = false;
     std::string waitingOn;   ///< the first atom that keeps it from being entered, or from being done
 };
 
@@ -223,16 +223,32 @@ Derived derive(const WorkflowRecord& wf, const Mine& mine, const std::vector<Loo
         f.succeeded = j->state == JobState::succeeded;
         f.failed = terminalJob(j) && !f.succeeded;
     }
-    for (const Step& step : stepsOf(process)) {
+    const auto steps = stepsOf(process);
+    bool skipping = false;
+    if (!wf.spec.startFrom.empty()) {
+        for (const Step& step : steps) {
+            const std::string stg = step.job ? std::string{toString(step.job->stage)} : std::string{"delegate"};
+            if (*step.name == wf.spec.startFrom || stg == wf.spec.startFrom) { skipping = true; break; }
+        }
+    }
+    for (const Step& step : steps) {
+        const std::string stg = step.job ? std::string{toString(step.job->stage)} : std::string{"delegate"};
+        if (skipping && (*step.name == wf.spec.startFrom || stg == wf.spec.startFrom)) skipping = false;
         StepView sv;
         sv.step = step;
-        const auto entry = Predicate::parse(*step.when, vocabulary), exit = Predicate::parse(*step.done, vocabulary);   // checked when the process was loaded
-        sv.entered = entry && entry->eval(snap);
-        sv.done = sv.entered && exit && exit->eval(snap);
-        if (!sv.entered) sv.waitingOn = entry ? entry->firstFalse(snap) : entry.error();
-        else if (!sv.done) sv.waitingOn = exit ? exit->firstFalse(snap) : exit.error();
-        if (step.job) { const auto it = snap.jobs.find(step.job->job.step); sv.failed = !sv.done && it != snap.jobs.end() && it->second.failed && it->second.tries >= 1 + step.job->job.retries; }
-        else sv.failed = sv.entered && snap.failed > 0;
+        if (skipping) {
+            sv.entered = true;
+            sv.done = true;
+            sv.skipped = true;
+        } else {
+            const auto entry = Predicate::parse(*step.when, vocabulary), exit = Predicate::parse(*step.done, vocabulary);   // checked when the process was loaded
+            sv.entered = entry && entry->eval(snap);
+            sv.done = sv.entered && exit && exit->eval(snap);
+            if (!sv.entered) sv.waitingOn = entry ? entry->firstFalse(snap) : entry.error();
+            else if (!sv.done) sv.waitingOn = exit ? exit->firstFalse(snap) : exit.error();
+            if (step.job) { const auto it = snap.jobs.find(step.job->job.step); sv.failed = !sv.done && it != snap.jobs.end() && it->second.failed && it->second.tries >= 1 + step.job->job.retries; }
+            else sv.failed = sv.entered && snap.failed > 0;
+        }
         snap.stages[*step.name] = {sv.done, sv.entered && !sv.done, sv.failed};
         vocabulary.stages.push_back(*step.name);
         d.steps.push_back(std::move(sv));
@@ -1157,13 +1173,29 @@ static std::vector<WorkflowAction> advancePass(const WorkflowRecord& wf, const J
     const NodeRules rules = rulesOf(process);
     const std::vector<LoopNode> nodes = nodesOf(wf, mine, asks);
     const Derived derived = derive(wf, mine, nodes, strict);
+    // `--stop-after <stage|node>`: pause cleanly once the requested stage is done or the requested node is accepted.
+    if (!wf.spec.stopAfter.empty()) {
+        bool hit = false;
+        for (const StepView& sv : derived.steps) {
+            const std::string stg = sv.step.job ? std::string{toString(sv.step.job->stage)} : std::string{"delegate"};
+            if (sv.done && (*sv.step.name == wf.spec.stopAfter || stg == wf.spec.stopAfter)) { hit = true; break; }
+        }
+        if (!hit) {
+            for (const LoopNode& n : nodes)
+                if (n.view.item->id == wf.spec.stopAfter && n.view.accepted) { hit = true; break; }
+        }
+        if (hit) {
+            if (!anyActive) out.push_back(finish(WorkflowState::paused, "stopped after '" + wf.spec.stopAfter + "' (resume with `sub0squad project resume " + wf.id + "`)"));
+            return out;
+        }
+    }
     const PassCtx ctx{wf, mine, st, process, rules, settings, out};
     bool allDone = true;
     for (const StepView& sv : derived.steps) {
         allDone = allDone && sv.done;
         if (!sv.entered) continue;
         if (sv.step.job) { if (!sv.done && advanceJobStep(wf, mine, st, *sv.step.name, sv.step.job->job, derived.snapshot, out)) return out; }
-        else if (wf.plan && delegate(ctx, nodes, anyActive)) return out;
+        else if (!sv.skipped && wf.plan && delegate(ctx, nodes, anyActive)) return out;
     }
     if (allDone) {
         std::string note = successNote(process, asks), unanswered;

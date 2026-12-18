@@ -22,7 +22,7 @@ sub0squad down                                 # cancel active workflows/jobs + 
 | Task | Commands | Zoom-in section in `cli-reference.md` |
 |---|---|---|
 | Health & daemon | `doctor`, `preflight`, `up`, `down`, `serve`, `ping`, `check`, `stop`, `portal`, `archive`, `wizard` | `Lifecycle and Daemon` |
-| Workflows & inbox | `do`, `project submit\|status\|plan\|bundle\|wait\|watch\|cancel\|answers`, `request list\|raise\|answer`, `process list\|show\|tools\|check\|mends\|add` | `Workflows and Inbox` |
+| Workflows & inbox | `do`, `project submit\|status\|plan\|pause\|resume\|retry\|bundle\|wait\|watch\|cancel\|answers`, `request list\|raise\|answer`, `process list\|show\|tools\|check\|mends\|add` | `Workflows and Inbox` |
 | Raw process jobs | `submit`, `status`, `logs`, `wait`, `cancel`, `resume` | `Process Jobs` |
 | Analysis & proving | `replay`, `qa`, `recall`, `plan-lint`, `blueprint`, `kit list\|show\|replay`, `prompts list\|show`, `guard`, `fetch-model`, `block list\|run`, `scenario list\|selftest\|run\|compare`, `run coverage`, `optimize-job` | `Analysis and Proving` |
 | Role jobs (internal, run by the engine) | `mock-reviewer`, `llm-reviewer`, `mock-arbitrator`, `mock-architect\|llm-architect --mode revise\|arbitrate` | `Internal Worker Commands` |

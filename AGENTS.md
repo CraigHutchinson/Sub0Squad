@@ -14,3 +14,4 @@ Everything needed to work here is in this repository. Keep context lean: read on
    - Build all targets, read the result, then test (`STALE BUILD` / `LINK WILL FAIL` means binaries on disk are stale).
    - Port 8092's model server is shared: query it, never stop/restart/retune it. Stop only processes you started and verify no orphaned jobs remain after `down`.
    - Never commit while a push is running.
+   - **Iterate E2E by stage/node before full sweeps:** use `--stop-after <stage|node>`, `--start-from <stage>`, `project pause|resume|retry`, and `replay <wf> <node>` to isolate wrinkles without re-running already-accepted nodes; run a full fresh E2E sweep once blockers are cleared.

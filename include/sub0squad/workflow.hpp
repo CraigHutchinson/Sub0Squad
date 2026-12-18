@@ -63,6 +63,8 @@ struct WorkflowSpec
     std::vector<std::pair<std::string, std::string>> kits{};  ///< `{id, contentHash}` of the kits snapshotted into the sandbox at submit
     std::string loopScript;                       ///< `loop-script-1` JSON (review.hpp) for the scripted agents, "" for none: written to `<sandbox>/loop-script.json` by the daemon
     Envelope rootBudget;                          ///< `do --budget-tokens N --budget-cost C --budget-wall S` (0 = the process's own)
+    std::string stopAfter;                        ///< `--stop-after <stage|node>`: pause cleanly once this stage is done or this node is accepted
+    std::string startFrom;                        ///< `--start-from <stage>`: skip earlier stages (reusing existing sandbox artefacts) and start at this stage
 
     [[nodiscard]] std::string processName() const { return process.name; }
     [[nodiscard]] int processVersion() const { return process.version; }
@@ -85,7 +87,7 @@ struct WorkflowSpec
 /// "" or why `key` is not a role of a route or a ladder: the old worker words are retired, and the message names the key that replaces each (`node.hpp`'s `engineRoleOf`).
 [[nodiscard]] std::string retiredRoleProblem(std::string_view key);
 
-enum class WorkflowState { running, awaitingPlan, succeeded, failed, cancelled };
+enum class WorkflowState { running, awaitingPlan, paused, succeeded, failed, cancelled };
 [[nodiscard]] const char* toString(WorkflowState s);
 
 struct DecisionRecord { std::string item; int attempt = 0; std::string action; std::string tier; std::string json; };
@@ -116,6 +118,7 @@ struct WorkflowRecord
     std::vector<ContractRevision> revisions;   ///< `workflowContractRevised` records in journal order (loop core): what a node consumed is read from them (`stalenessOf`)
     std::set<std::string> rejectedAmends;   ///< "item#attempt": a decomposition the daemon refused (invalid plan), which counts as a failed attempt
     std::vector<std::string> amendedItems;  ///< items that were replaced by a division, in order (history)
+    std::map<std::string, std::string> nodeResetAfterJob;   ///< per-node `project retry` watermark: ignore jobs with id <= watermark
     bool cancelRequested = false;
     WorkflowState state = WorkflowState::running;
     std::string note;
@@ -138,6 +141,7 @@ namespace wfbody {
 [[nodiscard]] std::string requestAnswered(const std::string& id, const std::string& rid, const std::string& answer, const std::string& resolution, const std::string& by);
 [[nodiscard]] std::string cancelRequested(const std::string& id);
 [[nodiscard]] std::string finished(const std::string& id, WorkflowState state, const std::string& note);
+[[nodiscard]] std::string resumed(const std::string& id, const std::string& stopAfter, const std::string& afterJobId, const std::vector<std::string>& retryNodes);
 [[nodiscard]] std::string awaitingPlan(const std::string& id, const std::string& packetPath);
 }  // namespace wfbody
 
