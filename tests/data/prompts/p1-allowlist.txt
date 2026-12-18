@@ -104,8 +104,11 @@ designer|\nName the shared core first: a section `## app.c
 designer| restates its parent: its Provides and Observabl
 designer|, which is no module: name an id written here, o
 designer|: directive-cited: its reason not to divide only
+designer|\nAlready owned by other modules in this design 
 designer|\nCheck: every clause of the request is met in t
 designer|\nDecided for the whole deliverable; never a rea
+designer|\nDesign brief (every obligation, flow, shared c
+designer|\n\nProduce the Obligations, End-to-End Flows, S
 designer|` needs one kind: delivery, stack, target or lic
 designer|` quotes no clause of the request: quote the req
 designer|there is no `## app.core` section with a Provide
@@ -141,6 +144,7 @@ planner|. Raise it by splitting the work into more INDEP
 planner|: read exceeds the remaining room. Use a narrowe
 planner|No kit with that exact ID. Read kit-catalogue to
 planner|Use task=, theme=, target=, runner=, query= or p
+planner|\nDesign brief (obligations, end-to-end flows, s
 planner|\nFix exactly these problems with the SMALLEST e
 planner|\nThe catalogue read allowance is spent. Return 
 planner|\nThe module design is settled. Write a tester i

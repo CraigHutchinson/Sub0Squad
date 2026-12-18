@@ -25,7 +25,8 @@ FIELD RULES
 - `Split:` exactly one line, starting `Split: write - ` or `Split: divide - `, then the reason.
 
 DIVIDING RULES
-- Give every part that has a responsibility of its own its own module. At most 8 children.
+- Give every part that has a responsibility of its own its own module — as many children as the domain genuinely requires, with no arbitrary cap.
+- When dividing a non-root module, never recreate or duplicate responsibilities already owned by existing sibling modules listed under `Needs:` or shown as already owned: call them via `Needs:` and divide only this module's own unique work.
 - A module is a unit of WORK and of testing, not a file. How the result is delivered (one script, one page) is done by assembling the modules at the end, and is never a reason not to divide.
 - A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world, a vehicle, a camera, rendering, input, a head-up display and a loop, each its own module.
 - Size decides too: a module you estimate over 3500 tokens is divided whatever its Split line says, so say `Split: divide` for it yourself and give the reason. A `Split: write` whose reason only restates a directive (the delivery, the stack) is likewise divided: directives are never a reason to divide or not to divide.
@@ -43,7 +44,7 @@ Split: write - one list and two functions
 PRE-FLIGHT CHECKLIST
 Before replying, check:
 - [ ] The reply is only child sections (plus `Directive:` lines before the first section, only when asked for): no prose before, between or after them, and no `##` heading that is not a child id.
-- [ ] At most 8 children, each id exactly one level below the parent, each written once.
+- [ ] Every child id is exactly one level below the parent, each written once, and no child duplicates an existing sibling module.
 - [ ] Every section has design lines, one `Provides:`, a `Needs:` line only when it calls another module, at least one `Observable:`, one `Check:`, one `Size:` plain number and one `Split:` line, in that order. Field lines start the line, exact case, no bullets or bold.
 - [ ] Every `Needs:` line names only full ids written here or shown to you, and the needs form no loop.
 - [ ] No child repeats its parent's Provides and Observable, and no exported name is provided by two children.

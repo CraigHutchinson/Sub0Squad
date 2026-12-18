@@ -40,13 +40,26 @@ struct Section
     int size = 0;
 };
 
-/// What is wrong with the children as a set: a heading a level too deep, a need nothing answers, a loop of needs. Empty: nothing.
-std::string slipsIn(const std::string& reply, const std::string& parent, const std::vector<Section>& children, const std::set<std::string>& known)
+std::string leafNameOf(const std::string& id)
 {
-    for (std::size_t at = 0; (at = reply.find("## " + parent + ".", at)) != std::string::npos; ++at) {
+    const auto dot = id.rfind('.');
+    return dot == std::string::npos ? id : id.substr(dot + 1);
+}
+
+/// What is wrong with the children as a set: a heading a level too deep, a sibling duplicate, a need nothing answers, a loop of needs. Empty: nothing.
+std::string slipsIn(const std::string& reply, const Section& parent, const std::vector<Section>& children, const std::set<std::string>& known)
+{
+    for (std::size_t at = 0; (at = reply.find("## " + parent.id + ".", at)) != std::string::npos; ++at) {
         const std::string id = reply.substr(at + 3, reply.find_first_of(" \r\n", at + 3) - at - 3);
-        if (id.find('.', parent.size() + 1) != std::string::npos)
-            return id + " is not a child of " + parent + ": every id is exactly one level below it (" + parent + ".<name>, no further dots)";
+        if (id.find('.', parent.id.size() + 1) != std::string::npos)
+            return id + " is not a child of " + parent.id + ": every id is exactly one level below it (" + parent.id + ".<name>, no further dots)";
+    }
+    for (const auto& c : children) {
+        const std::string shortName = leafNameOf(c.id);
+        for (const auto& need : parent.needs) {
+            if (leafNameOf(need) == shortName)
+                return c.id + " duplicates existing module '" + need + "' that " + parent.id + " already needs: call " + need + " via Needs instead of recreating it as a child";
+        }
     }
     std::map<std::string, const Section*> siblings;
     for (const auto& c : children) siblings[c.id] = &c;
@@ -213,7 +226,8 @@ int runLlmDesigner(const std::vector<std::string>& args)
     const bool sortClauses = std::ranges::find(args, "--directives") != args.end();
     std::vector<std::string> directives;
     const bool coreFirst = std::ranges::find(args, "--core") != args.end();
-    const int maxCalls = std::atoi(arg(args, "max-calls", "24").c_str());
+    const bool frameFirst = std::ranges::find(args, "--frame") != args.end();
+    const int maxCalls = std::atoi(arg(args, "max-calls", "0").c_str());   // 0 = unlimited (no hardcoded scope cap)
     const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
     const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
     const fs::path storeDir = dir / "store";
@@ -236,14 +250,42 @@ int runLlmDesigner(const std::vector<std::string>& args)
             events::metric("tokens.out", static_cast<double>(out));
         }
     } spent;
+    std::string brief;
+    if (frameFirst) {
+        events::progress(0, maxCalls > 0 ? maxCalls : 1, "framing design brief");
+        ++calls;
+        const std::vector<ChatMessage> frameMsgs{
+            {"system", renderPrompt("designer/frame-system")},
+            {"user", "Request:\n" + request + "\n\nProduce the Obligations, End-to-End Flows, Shared Conventions and Contracts, and Premortem Risks."}
+        };
+        const std::string callKey = "call/designer/a1/t" + std::to_string(calls);
+        std::unique_ptr<LiveFeedWriter> feed;
+        if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "designer frame", "control/" + callKey, maxTokens);
+        const auto reply = chatCompleteMessages(*engine, frameMsgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+        if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+        if (!reply) { std::fprintf(stderr, "llm-designer: frame: %s\n", reply.error().c_str()); return 2; }
+        spent.in += reply->promptTokens; spent.out += reply->completionTokens;
+        agent::recordTurnInStore(runStore.get(), storeDir,
+                                 {docName, "designer", "app", "", "designer", 1, calls, *engine, engine->seed,
+                                  agent::formatMessagesForStore(frameMsgs), *reply, reply->finishReason, ""});
+        brief = reply->content;
+        files::writeFile(dir / "design-brief.md", brief + "\n");
+    }
     while (!toDivide.empty()) {
         const Section parent = std::move(toDivide.front());
         toDivide.pop_front();
         std::string problem;
         std::vector<Section> children;
-        for (int attempt = 0; attempt < 2 && children.empty() && calls < maxCalls; ++attempt) {
-            events::progress(calls, maxCalls, "designing " + parent.id);
-            std::string user = "Request: " + request + "\n\nDivide this module into its children:\n" + parent.text;
+        for (int attempt = 0; attempt < 2 && children.empty() && (maxCalls <= 0 || calls < maxCalls); ++attempt) {
+            events::progress(calls, maxCalls > 0 ? maxCalls : calls + static_cast<int>(toDivide.size()) + 1, "designing " + parent.id);
+            std::string user = "Request: " + request + "\n";
+            if (!brief.empty() && parent.id == "app") user += "\nDesign brief (every obligation, flow, shared convention and risk must be covered by the modules):\n" + brief + "\n";
+            user += "\nDivide this module into its children:\n" + parent.text;
+            if (parent.id != "app" && known.size() > 1) {
+                user += "\nAlready owned by other modules in this design (call them via Needs; NEVER recreate or duplicate them as children of " + parent.id + "):\n";
+                for (const auto& k : known)
+                    if (k != "app" && k != parent.id) user += "- " + k + "\n";
+            }
             if (sortClauses && parent.id == "app") user += kSortClauses;
             if (coreFirst && parent.id == "app") user += kCore;
             if (!directives.empty()) {
@@ -270,7 +312,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
                 if (!parent.provides.empty() && c.provides == parent.provides && c.observable == parent.observable)
                     problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
             if (problem.empty() && coreFirst) problem = coreSlips(parent.id, children);
-            if (problem.empty()) problem = slipsIn(reply->content, parent.id, children, known);
+            if (problem.empty()) problem = slipsIn(reply->content, parent, children, known);
             std::vector<std::string> said;
             if (problem.empty() && sortClauses && parent.id == "app") {
                 said = directivesIn(reply->content);
@@ -295,7 +337,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             }
         }
         if (children.empty()) {
-            if (calls >= maxCalls && parent.id != "app") {
+            if (maxCalls > 0 && calls >= maxCalls && parent.id != "app") {
                 deficiencies.push_back(std::format("{}: stopped-by-guard design.maxCalls {}", parent.id, maxCalls));
                 continue;
             }
@@ -310,7 +352,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             if (cited) deficiencies.push_back(c.id + ": directive-cited: its reason not to divide only restated a directive");
             const bool divides = cited || c.split.starts_with("divide") || c.size > limits.divideAt;
             if (!divides) continue;
-            if (std::ranges::count(c.id, '.') >= limits.maxDepth) deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", c.id, limits.maxDepth));
+            if (limits.maxDepth > 0 && std::ranges::count(c.id, '.') >= limits.maxDepth) deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", c.id, limits.maxDepth));
             else toDivide.push_back(c);
         }
     }

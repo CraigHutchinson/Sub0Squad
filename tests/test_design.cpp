@@ -139,9 +139,23 @@ int main()
         CHECK(!commitRegionLines(dir, "dev-a", "app.b", 1, 1, "x", 130).has_value());
         CHECK(!regionText(dir, "app.nothing").has_value());
     }
-    {   // a module at the depth lever stays a leaf, and says so
-        const std::string text = module("a") + module("a.b") + module("a.b.c") + module("a.b.c.d") + module("a.b.c.d.e") + module("a.b.c.d.e.f");
-        const auto p = projectDesign(text);
+    {   // default design has no hard depth or child-count caps; explicit non-zero levers still record deficiencies when pinned
+        const std::string deepText = module("a") + module("a.b") + module("a.b.c") + module("a.b.c.d") + module("a.b.c.d.e") + module("a.b.c.d.e.f");
+        const auto unlimited = projectDesign(deepText);
+        CHECK(unlimited.has_value());
+        if (unlimited) {
+            CHECK_EQ(unlimited->leaves.size(), static_cast<std::size_t>(1));
+            CHECK_EQ(unlimited->leaves.front().id, std::string{"a.b.c.d.e.f"});
+            CHECK(unlimited->deficiencies.empty());
+        }
+        std::string wideText = module("a");
+        for (int i = 0; i < 10; ++i) wideText += module("a.m" + std::to_string(i));
+        const auto wide = projectDesign(wideText);
+        CHECK(wide && wide->leaves.size() == 10 && wide->deficiencies.empty());
+
+        DesignLimits pinnedDepth;
+        pinnedDepth.maxDepth = 4;
+        const auto p = projectDesign(deepText, pinnedDepth);
         CHECK(p.has_value());
         if (p) {
             CHECK_EQ(p->leaves.size(), static_cast<std::size_t>(1));

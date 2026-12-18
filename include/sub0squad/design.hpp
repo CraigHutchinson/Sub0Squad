@@ -17,12 +17,12 @@ struct DesignModule
     int size = 0;                          // estimated tokens of its implementation; 0: not stated
 };
 
-/// The levers. Crossing one never refuses the design: the module stays a leaf, or the leaf stays as it is, and a deficiency says which lever.
+/// The levers. `0` means unlimited (no hardcoded scope cap). Crossing a non-zero lever never refuses the design: the module stays a leaf, or the leaf stays as it is, and a deficiency says which lever.
 struct DesignLimits
 {
-    int maxDepth = 4;            // the root is depth 0; a module at this depth is not divided
-    int maxChildren = 8;
-    int divideAt = 3500;         // a leaf estimated larger than this should have been divided
+    int maxDepth = 0;            // 0 = unlimited; non-zero stops division at that depth (root is 0)
+    int maxChildren = 0;         // 0 = unlimited; non-zero caps direct children of a module
+    int divideAt = 3500;         // token-capacity lever: a leaf estimated larger than this should divide further
     bool sharedCanvas = false;   // design.sharedCanvas: target one shared document with region claims
 };
 

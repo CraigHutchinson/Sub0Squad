@@ -150,10 +150,10 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
         const auto found = children.find(m.id);
         if (found == children.end()) continue;
         const auto depth = std::ranges::count(m.id, '.');
-        if (depth >= limits.maxDepth) {
+        if (limits.maxDepth > 0 && depth >= limits.maxDepth) {
             out.deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", m.id, limits.maxDepth));
             stopped.insert(m.id);
-        } else if (std::ssize(found->second) > limits.maxChildren) {
+        } else if (limits.maxChildren > 0 && std::ssize(found->second) > limits.maxChildren) {
             out.deficiencies.push_back(std::format("{}: stopped-by-guard design.maxChildren {}", m.id, limits.maxChildren));
             stopped.insert(m.id);
         }

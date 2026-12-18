@@ -386,15 +386,52 @@ int runLlmPlanner(const std::vector<std::string>& args)
         user += "\nThe planning lead has decided the split, the contracts and the examples, in prose, below. Turn them into the plan form: keep every decision, example and name, and invent nothing.\n\n--- the lead's plan ---\n" + prose + "\n--- end ---\n";
         if (!proseReads.empty()) user += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
     }
+    const bool planReviewEnabled = std::find(args.begin(), args.end(), "--plan-review") != args.end();
+    const int maxPlanReviews = std::max(1, std::atoi(arg(args, "max-plan-reviews", "2").c_str()));
+    const std::string reviewEngineArg = arg(args, "review-engine");
+    const auto splitReviewBars = [](const std::string& line, std::size_t most) {
+        std::vector<std::string> parts;
+        std::size_t from = 0;
+        while (parts.size() + 1 < most) {
+            const auto bar = line.find('|', from);
+            if (bar == std::string::npos) break;
+            parts.push_back(line.substr(from, bar - from));
+            from = bar + 1;
+        }
+        parts.push_back(line.substr(from));
+        for (auto& p : parts) {
+            const auto b = p.find_first_not_of(" \t");
+            if (b == std::string::npos) { p.clear(); continue; }
+            p.erase(0, b);
+            while (!p.empty() && (p.back() == ' ' || p.back() == '\t' || p.back() == '\r')) p.pop_back();
+        }
+        return parts;
+    };
+    struct PlanReviewFinding { std::string category, item, severity, text; };
+    struct PlanReviewRound { int round = 0, turn = 0; std::string verdict, raw; std::vector<PlanReviewFinding> findings; };
+    std::vector<PlanReviewRound> planReviewRounds;
+    int planReviewsDone = 0;
+    std::string designBriefText;
+    if (fs::exists(dir / "design-brief.md")) designBriefText = slurp(dir / "design-brief.md");
+    std::string designDocText;
+    if (fs::exists(dir / "design.md")) designDocText = slurp(dir / "design.md");
     // A module design (--design, written by an earlier stage): the planner is told its leaves and the plan is held to them.
     std::optional<DesignProjection> design;
     if (std::find(args.begin(), args.end(), "--design") != args.end()) {
-        auto projected = projectDesign(slurp(dir / "design.md"));
+        auto projected = projectDesign(designDocText);
         if (!projected) { std::fprintf(stderr, "llm-planner: design.md: %s\n", projected.error().c_str()); return 1; }
         design = std::move(*projected);
+        if (!designBriefText.empty()) {
+            user += "\nDesign brief (obligations, end-to-end flows, shared conventions and premortem risks — every contract and example must honour these):\n" + designBriefText + "\n";
+        }
         user += "\nThe module design is settled. Write a tester item and a developer item for EVERY module below, in this order, with ids test-<id> and dev-<id> where <id> is the module's name with each dot written as '-':\n";
         for (const auto& m : design->leaves) {
             user += "- " + m.id + (m.provides.empty() ? std::string{} : ": provides " + m.provides) + "\n";
+            if (!m.needs.empty()) {
+                user += "    needs: ";
+                for (std::size_t i = 0; i < m.needs.size(); ++i) user += (i ? ", " : "") + m.needs[i];
+                user += "\n";
+            }
             for (const auto& o : m.observable) user += "    observable: " + o + "\n";
         }
     }
@@ -598,6 +635,75 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         why += ". Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card complete";
                         problems.push_back(why);
                         std::fprintf(stderr, "llm-planner: turn %d: valid, but %.2fx is below the %.2fx bar\n", turn, barLint.expectedSpeedup, bar);
+                    }
+                }
+                if (problems.empty() && planReviewEnabled && planReviewsDone < maxPlanReviews) {
+                    EngineProfile reviewEngine = *engine;
+                    if (!reviewEngineArg.empty()) {
+                        auto parsedRev = EngineProfile::parse(reviewEngineArg);
+                        if (!parsedRev) { std::fprintf(stderr, "llm-planner: --review-engine: %s\n", parsedRev.error().c_str()); return 64; }
+                        reviewEngine = std::move(*parsedRev);
+                    }
+                    ++planReviewsDone;
+                    Plan bareForReview = *plan;
+                    std::string scaffoldList;
+                    for (const auto& f : bareForReview.scaffold) scaffoldList += "- " + f.path + "\n";
+                    bareForReview.scaffold.clear();
+                    std::string revUser = "# Request\n" + request + "\n";
+                    if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
+                    if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
+                    revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bareForReview.toJson()) + "\n";
+                    if (!scaffoldList.empty()) revUser += "\n# Scaffold Files\n" + scaffoldList;
+                    revUser += "\nAudit this plan before workers start.";
+                    const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
+                    const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, maxTokensArg);
+                    const std::string revCallId = "call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn);
+                    std::unique_ptr<LiveFeedWriter> revFeed;
+                    if (runStore) revFeed = std::make_unique<LiveFeedWriter>(storeDir, revCallId, "plan-reviewer r" + std::to_string(planReviewsDone), "control/" + revCallId, revBudget.tokens);
+                    const auto revReply = chatCompleteMessages(reviewEngine, revMsgs, revBudget.tokens, timeoutSec, revFeed ? revFeed->deltaSink() : DeltaSink{});
+                    if (revFeed) revFeed->finish(docName, "control", revCallId, revReply ? revReply->promptTokens + revReply->completionTokens : 0);
+                    if (!revReply) {
+                        std::fprintf(stderr, "llm-planner: plan-review round %d failed: %s\n", planReviewsDone, revReply.error().c_str());
+                    } else {
+                        promptTokens += revReply->promptTokens;
+                        completionTokens += revReply->completionTokens;
+                        agent::recordTurnInStore(runStore.get(), storeDir,
+                                                 {docName, "plan-reviewer", "", "", "reviewer", planReviewsDone, turn, reviewEngine, reviewEngine.seed,
+                                                  agent::formatMessagesForStore(revMsgs), *revReply, revReply->finishReason, ""});
+                        PlanReviewRound rr{.round = planReviewsDone, .turn = turn, .verdict = "accept", .raw = revReply->content, .findings = {}};
+                        std::istringstream rin(revReply->content);
+                        for (std::string line; std::getline(rin, line);) {
+                            const auto b = line.find_first_not_of(" \t`*-");
+                            if (b == std::string::npos) continue;
+                            line.erase(0, b);
+                            if (line.starts_with("VERDICT:")) {
+                                std::string v = line.substr(8);
+                                const auto vb = v.find_first_not_of(" \t");
+                                if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.", vb) - vb);
+                                if (v == "accept" || v == "revise") rr.verdict = v;
+                            } else if (line.starts_with("FINDING")) {
+                                const auto p = splitReviewBars(line, 5);
+                                if (p.size() >= 5 && !p[4].empty()) rr.findings.push_back({p[1], p[2], p[3], p[4]});
+                            }
+                        }
+                        if (rr.verdict == "revise") {
+                            for (const auto& f : rr.findings)
+                                if (f.severity == "blocking" || f.severity == "major" || rr.findings.size() <= 3)
+                                    problems.push_back("[plan-review:" + f.category + "] " + f.item + ": " + f.text);
+                        }
+                        planReviewRounds.push_back(rr);
+                        json::Writer rw;
+                        rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
+                        for (const auto& r : planReviewRounds) {
+                            rw.beginObject().kv("round", static_cast<std::int64_t>(r.round)).kv("turn", static_cast<std::int64_t>(r.turn))
+                                .kv("verdict", r.verdict).key("findings").beginArray();
+                            for (const auto& f : r.findings)
+                                rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
+                            rw.endArray().endObject();
+                        }
+                        rw.endArray().endObject();
+                        writeFile(dir / "plan-review.json", rw.take() + "\n");
+                        std::fprintf(stderr, "llm-planner: plan-review round %d: %s (%zu finding(s))\n", planReviewsDone, rr.verdict.c_str(), rr.findings.size());
                     }
                 }
                 if (problems.empty()) {
