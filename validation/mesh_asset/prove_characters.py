@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import struct
+import mesh_tools  # Locate the registered mesh instruments.
 
 from consumer import decode_glb, digest, encode_glb
 from run import capture_in_chrome, run_stage

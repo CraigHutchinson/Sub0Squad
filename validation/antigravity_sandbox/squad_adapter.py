@@ -24,6 +24,9 @@ SYSTEM = (
     "Build the card's full scope with depth and polish on clean, reusable modules. Never substitute something simpler than asked; "
     "if part of the card cannot be done, say which part and why after the files."
 )
+SPECIALIST_SYSTEM = SYSTEM.replace(
+    "ES modules, no external dependencies, no placeholders or elided code. Tests use node:test and node:assert/strict.",
+    "Follow the pinned kit's source format and dependency rules. No placeholders or elided content.")
 FILE = re.compile(r"^=== FILE: (\S+) ===\n", re.M)
 FOOTER = re.compile(r"^=== END(?: FILE)? ===$", re.M)
 FENCE = re.compile(r"\A```[\w.+-]*\n(.*?)^```\s*\Z", re.S | re.M)
@@ -50,10 +53,11 @@ def accepted_inputs(workflow, items, item):
             for dependency in sorted(dependencies) for path in by_id[dependency].get("files", [])}
 
 
-def repair_context(attempt_dir, editable):
+def repair_context(attempt_dir, editable, specialist=False):
     """Keep the latest diagnostic and scoped draft across control-only passes."""
     number = int(attempt_dir.name.rsplit("-", 1)[-1])
     diagnostic = None
+    gate_diagnostic = None
     drafts = {}
     for previous in range(number - 1, 0, -1):
         attempt = attempt_dir.parent / f"pass-{previous}"
@@ -62,12 +66,16 @@ def repair_context(attempt_dir, editable):
                 if text := read(attempt / name, 6000):
                     diagnostic = f"Feedback from pass {previous} ({name}):\n{text}"
                     break
+        if specialist and gate_diagnostic is None:
+            if text := read(attempt / "gate.txt", 6000):
+                gate_diagnostic = f"Gate feedback from pass {previous}:\n{text}"
         for path in editable:
             if path not in drafts and (text := read(attempt / "out" / path, 12000)):
                 drafts[path] = f"Draft from pass {previous} ({path}):\n```\n{text}\n```"
-        if diagnostic and len(drafts) == len(editable):
+        if diagnostic and len(drafts) == len(editable) and (not specialist or gate_diagnostic):
             break
-    return ([diagnostic] if diagnostic else []) + list(drafts.values())
+    feedback = gate_diagnostic or diagnostic
+    return ([feedback] if feedback else []) + list(drafts.values())
 
 
 def prompt_for(task):
@@ -79,7 +87,7 @@ def prompt_for(task):
         plan = json.loads((workflow/"plan.json").read_text())
         item = next(i for i in plan["items"] if i["id"] == item_id)
     except (OSError, ValueError, StopIteration, KeyError):
-        return parts[0], []
+        return parts[0], [], SYSTEM
     card = item.get("card", {})
     parts.append("The whole request:\n" + plan.get("task", ""))
     for label in ("context", "contract"):
@@ -90,10 +98,20 @@ def prompt_for(task):
             parts.append(f"{label.title()}:\n" + "\n".join("- " + line for line in card[label]))
     kit = item.get("kit") or plan.get("kit", "")
     kit_files = workflow / "kits" / kit / "files" if re.fullmatch(r"[a-z0-9-]+/[a-z0-9-]+@[0-9]+", kit) else None
+    specialist = False
+    if kit_files is not None:
+        manifest = read(kit_files.parent / "kit.json")
+        if manifest:
+            spec = json.loads(manifest)
+            specialist = bool(spec.get("authorDiscipline"))
+            if specialist:
+                parts.append(f"Pinned kit {kit}:\n" + "\n".join(spec.get(key, "") for key in ("brief", "facts")))
     starting = {entry["path"]: entry["content"]
                 for group in ("scaffold", "given") for entry in plan.get(group, [])}
     accepted = accepted_inputs(workflow, plan["items"], item)
-    for name in dict.fromkeys([*card.get("include", []), *item.get("files", [])]):
+    given = {entry["path"] for entry in plan.get("given", [])}
+    given_tests = [name for name in item.get("gate", {}).get("tests", []) if specialist and name in given]
+    for name in dict.fromkeys([*card.get("include", []), *given_tests, *item.get("files", [])]):
         content = (read(accepted[name]) if name in accepted else None) or starting.get(name)
         if content is None and kit_files is not None:
             path = Path(name)
@@ -101,13 +119,13 @@ def prompt_for(task):
                 content = read(kit_files / path)
         if content:
             parts.append(f"Current {name}:\n```\n{content}\n```")
-    parts.extend(repair_context(attempt_dir, item.get("files", [])))
-    return "\n\n".join(parts), item.get("files", [])
+    parts.extend(repair_context(attempt_dir, item.get("files", []), specialist))
+    return "\n\n".join(parts), item.get("files", []), SPECIALIST_SYSTEM if specialist else SYSTEM
 
 
-def ask_qwen(model, prompt):
+def ask_qwen(model, prompt, system=SYSTEM):
     body = dict(model=model, max_tokens=24000, temperature=0.2,
-                messages=[dict(role="system", content=SYSTEM), dict(role="user", content=prompt)])
+                messages=[dict(role="system", content=system), dict(role="user", content=prompt)])
     request = urllib.request.Request(BRIDGE, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=600) as response:
         answer = json.load(response)
@@ -116,11 +134,11 @@ def ask_qwen(model, prompt):
         promptTokens=usage.get("prompt_tokens"), completionTokens=usage.get("completion_tokens"))
 
 
-def ask_claude(model, prompt):
+def ask_claude(model, prompt, system=SYSTEM):
     with tempfile.TemporaryDirectory(prefix="s0q-claude-") as empty:
         ran = subprocess.run(["claude", "-p", "--model", model, "--tools", "", "--strict-mcp-config",
                               "--setting-sources", "", "--no-session-persistence", "--output-format", "json",
-                              "--system-prompt", SYSTEM], input=prompt, cwd=empty, capture_output=True, text=True, timeout=600)
+                              "--system-prompt", system], input=prompt, cwd=empty, capture_output=True, text=True, timeout=600)
     answer = json.loads(ran.stdout)
     if ran.returncode or answer.get("is_error"):
         raise RuntimeError("claude failed: " + str(answer.get("result", ran.returncode))[:300])
@@ -184,11 +202,17 @@ def run(task, ask=None):
     model = task.get("model") or "qwen4-35b-a3b"
     outcome = dict(schema="agent-outcome-1", status="failed", identity=dict(vendor=model.split("-")[0], model=model))
     try:
-        prompt, allowed = prompt_for(task)
+        prompt, allowed, system = prompt_for(task)
         allowed = allowed or task.get("allowedWritePaths") or re.findall(r"^\S+\.\w+$", task["promptText"], re.M)
         if not allowed:
             return dict(outcome, failureClass="protocol_error", errorDetail="the task names no file to write")
-        reply, outcome["usage"] = (ask or provider(model))(model, prompt + "\n\nWrite these files: " + ", ".join(allowed))
+        prompt += "\n\nWrite these files: " + ", ".join(allowed)
+        if ask:
+            reply, outcome["usage"] = ask(model, prompt)
+        elif system == SPECIALIST_SYSTEM:
+            reply, outcome["usage"] = provider(model)(model, prompt, system)
+        else:
+            reply, outcome["usage"] = provider(model)(model, prompt)
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
         written = write_files(reply, allowed, Path(task["workspaceDir"]))
         outcome["nativeArtifacts"] = written

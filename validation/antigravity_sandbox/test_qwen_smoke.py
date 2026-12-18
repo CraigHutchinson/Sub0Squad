@@ -187,7 +187,8 @@ class Smoke(unittest.TestCase):
         final = workflow / "product" / dependency
         final.parent.mkdir(parents=True)
         final.write_text("stale product test")
-        prompt, allowed = adapter.prompt_for(dict(artifactsDir=str(attempt), promptText="title"))
+        prompt, allowed, system = adapter.prompt_for(dict(artifactsDir=str(attempt), promptText="title"))
+        self.assertEqual(system, adapter.SYSTEM)
         self.assertEqual(allowed, [draft])
         self.assertIn("accepted failing test", prompt)
         self.assertIn("starter source", prompt)
@@ -196,6 +197,26 @@ class Smoke(unittest.TestCase):
         self.assertNotIn("neutral test stub", prompt)
         self.assertNotIn("stale product test", prompt)
         self.assertNotIn("unrelated node contents", prompt)
+
+    def test_adapter_reads_pinned_specialist_format_and_given_gate(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent / "mesh-workflow"
+        attempt = workflow / "nodes" / "author" / "pass-1"
+        attempt.mkdir(parents=True)
+        manifest = workflow / "kits" / "3d" / "mesh@1" / "kit.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"authorDiscipline": "modelling", "brief": "Declarative mesh recipe format", "facts": "GLB validation"}))
+        (workflow / "plan.json").write_text(json.dumps({"task": "mesh", "kit": "3d/mesh@1", "given": [
+            {"path": "tests/stack.mesh-test.json", "content": "pinned bounds"},
+            {"path": "tests/unrelated.mesh-test.json", "content": "unrelated contract"}], "items": [
+            {"id": "author", "files": ["src/asset.mesh.json"], "gate": {"tests": ["tests/stack.mesh-test.json"]}}]}))
+        prompt, allowed, system = adapter.prompt_for({"artifactsDir": str(attempt), "promptText": "title"})
+        self.assertEqual(allowed, ["src/asset.mesh.json"])
+        self.assertIn("Declarative mesh recipe format", prompt)
+        self.assertIn("GLB validation", prompt)
+        self.assertIn("pinned bounds", prompt)
+        self.assertNotIn("unrelated contract", prompt)
+        self.assertEqual(system, adapter.SPECIALIST_SYSTEM)
 
     def test_adapter_keeps_gate_feedback_and_draft_across_card_rewrite(self):
         import squad_adapter as adapter
@@ -213,11 +234,27 @@ class Smoke(unittest.TestCase):
         (workflow / "plan.json").write_text(json.dumps(dict(task="public fixture", items=[
             dict(id="author", files=["src/main.mjs"], card=dict(contract="revised card"))
         ])))
-        prompt, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
+        prompt, _, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
         self.assertIn("revised card", prompt)
         self.assertIn("a best-of-three ends at two games", prompt)
         self.assertIn("export const nearWinner = 3;", prompt)
         self.assertNotIn("outside the editable scope", prompt)
+
+    def test_specialist_repair_keeps_gate_feedback_after_manager_failure(self):
+        import squad_adapter as adapter
+        node = self.path.parent / "nodes" / "author"
+        first = node / "pass-1"
+        draft = first / "out" / "src" / "asset.mesh.json"
+        draft.parent.mkdir(parents=True)
+        draft.write_text("previous mesh draft")
+        (first / "gate.txt").write_text("remove the generated material from the recipe")
+        second = node / "pass-2"
+        second.mkdir()
+        (second / "failure.json").write_text("manager job failed")
+        feedback = "\n".join(adapter.repair_context(node / "pass-3", ["src/asset.mesh.json"], specialist=True))
+        self.assertIn("remove the generated material", feedback)
+        self.assertIn("previous mesh draft", feedback)
+        self.assertNotIn("manager job failed", feedback)
 
     def test_adapter_rejects_whitespace_only_file(self):
         import squad_adapter as adapter

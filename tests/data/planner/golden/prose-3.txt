@@ -9,6 +9,7 @@ RULES:
 
 PROJECT KIND:
 Choose the matching kind from this list (or use the one the request names):
+- 3d/mesh@1: An editable Blender prop from a declarative recipe with checked GLB delivery and a Chrome WebGL2 preview.
 - cpp/app@1: A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.
 - kit/designer@1: A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs a kit and never runs the tool the kit is for.
 - py/app@1: A Python 3 program run as a module, standard library only, tested with unittest, one run per test file.

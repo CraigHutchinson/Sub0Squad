@@ -37,7 +37,6 @@ LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.*)$")
 STRCMP_CMD_RE = re.compile(r'std::strcmp\s*\(\s*argv\[1\]\s*,\s*"([^"]+)"\s*\)\s*==\s*0')
 RUN_COVERAGE_RE = re.compile(r'std::strcmp\s*\(\s*argv\[2\]\s*,\s*"coverage"\s*\)\s*==\s*0')
-SESSION_BRIEF_MAX_BYTES = 6500
 # Pre-consolidation flat citations (docs/<UPPERCASE>.md) are stale in this repo:
 # live docs live in docs/<folder>/<kebab-case>.md (rename map in docs/archive.md).
 # A citation is still legitimate when the file exists here (docs/README.md),
@@ -164,14 +163,6 @@ def _check_doc_hygiene() -> list[str]:
             if md_path.name not in index_blob:
                 issues.append(f"Unindexed markdown doc (link from docs/, sessions/, or requests/ README): {rel}")
 
-    sessions_dir = DOCS_ROOT / "sessions"
-    if sessions_dir.is_dir():
-        for brief in sorted(sessions_dir.glob("*.md")):
-            if brief.name in ("README.md", "unified-workflow.md"):
-                continue
-            size = brief.stat().st_size
-            if size > SESSION_BRIEF_MAX_BYTES:
-                issues.append(f"Session brief exceeds {SESSION_BRIEF_MAX_BYTES} B cap ({size} B): {brief.relative_to(REPO_ROOT)}")
     return issues
 
 
@@ -242,7 +233,7 @@ def main() -> int:
 
     print(
         f"CLI DOCS OK: {len(commands)} subcommands verified in docs/tooling/cli-reference.md, "
-        "0 broken links/anchors, all docs indexed & sized, 0 stale doc citations."
+        "0 broken links/anchors, all docs indexed, 0 stale doc citations."
     )
     return 0
 

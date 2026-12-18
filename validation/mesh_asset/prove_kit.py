@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from threading import Thread
+from mesh_tools import KIT
 
 
 HERE = Path(__file__).resolve().parent
@@ -28,11 +29,7 @@ def invoke(binary, *args, expect=0):
 
 def stage(output, item, title, contract, board):
     kit = output / "kits" / "3d" / "mesh@1"
-    instruments = kit / "files" / "tests" / "helpers" / "mesh"
-    instruments.mkdir(parents=True)
-    shutil.copyfile(HERE / "kit.json", kit / "kit.json")
-    for name in ("author.py", "consumer.py", "run.py", "preview.html"):
-        shutil.copyfile(HERE / name, instruments / name)
+    shutil.copytree(KIT, kit)
     test_path = f"tests/{item}.mesh-test.json"
     scaffold = []
     acceptance = ["Meet the given mesh contract."]

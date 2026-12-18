@@ -169,6 +169,42 @@ def surfaces(doc, binary, fixture):
     return result, maps
 
 
+def check_parts(parts, fixture, revision):
+    """Check an optional owner-supplied part contract against decoded GLB geometry."""
+    expected = fixture.get("parts")
+    if expected is None:
+        return
+    require(set(parts) == set(expected), "parts", f"Expected mesh parts {sorted(expected)}, decoded {sorted(parts)}")
+    for name, spec in expected.items():
+        triangles = parts[name]
+        points = np.concatenate([triangle.points for triangle in triangles])
+        lo, hi = np.array(spec[f"{revision}Bounds"])
+        require(close(bounds(points), [lo, hi]), "parts", f"{name}: expected bounds {[lo.tolist(), hi.tolist()]}, decoded {bounds(points).tolist()}")
+        require({triangle.surface.name for triangle in triangles} == {spec["material"]},
+                "parts", f"{name}: expected material {spec['material']}")
+        if spec["shape"] == "box":
+            # An exact cuboid has eight corners and two triangles on each face.
+            corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+            require(len(triangles) == 12 and all(any(close(point, corner) for corner in corners) for point in points)
+                    and all(any(close(corner, point) for point in points) for corner in corners),
+                    "parts", f"{name}: expected eight box corners and twelve triangles")
+            for axis in range(3):
+                for level in (lo[axis], hi[axis]):
+                    face = [t for t in triangles if close(t.points[:, axis], level)]
+                    require(len(face) == 2, "parts", f"{name}: incomplete box face")
+        elif spec["shape"] == "capsule":
+            center = (lo + hi) / 2
+            radius = (hi[0] - lo[0]) / 2
+            half = (hi[1] - lo[1]) / 2 - radius
+            local = points - center
+            local[:, 1] -= np.clip(local[:, 1], -half, half)
+            require(radius > 0 and half >= 0 and close(hi[2] - lo[2], 2 * radius)
+                    and len(triangles) > 12 and close(np.linalg.norm(local, axis=1), radius),
+                    "parts", f"{name}: expected a Y-up capsule of the specified radius and height")
+        else:
+            raise Refusal("parts", f"{name}: unknown contract shape {spec['shape']}")
+
+
 def load_prop(data, fixture, revision):
     doc, binary = decode_glb(data)
     require(doc["asset"]["version"] == "2.0" and not doc.get("extensionsUsed") and
@@ -186,6 +222,7 @@ def load_prop(data, fixture, revision):
 
     materials, maps = surfaces(doc, binary, fixture)
     triangles = []
+    parts = {}
     sockets = []
     seen = set()
 
@@ -197,6 +234,7 @@ def load_prop(data, fixture, revision):
         if node.get("extras", {}).get("socketId") == fixture["socket"]["name"]:
             sockets.append(matrix)
         if "mesh" in node:
+            start = len(triangles)
             for primitive in doc["meshes"][node["mesh"]]["primitives"]:
                 require(primitive.get("mode", 4) == 4 and "indices" in primitive, "profile", "Expected indexed triangles")
                 attr = primitive["attributes"]
@@ -209,11 +247,16 @@ def load_prop(data, fixture, revision):
                 require(surface.texture is None or uv is not None, "map", "Mapped primitive is missing UVs")
                 for triple in indices.reshape(-1, 3):
                     triangles.append(Triangle(points[triple], surface, None if uv is None else uv[triple]))
+            if "parts" in fixture:
+                name = node.get("name")
+                require(name and name not in parts, "parts", "Mesh part names must be unique")
+                parts[name] = triangles[start:]
         for child in node.get("children", []):
             visit(child, matrix)
 
     visit(root, np.eye(4))
     require(bool(triangles), "geometry", "The imported asset contains no triangles")
+    check_parts(parts, fixture, revision)
     local_bounds = bounds(np.concatenate([t.points for t in triangles]))
     expected = fixture[f"{revision}Bounds"]
     require(close(local_bounds, expected), "bounds", f"Expected {expected}, decoded {local_bounds.tolist()}")

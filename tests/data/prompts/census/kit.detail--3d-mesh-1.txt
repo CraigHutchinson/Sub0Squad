@@ -1,0 +1,15 @@
+- 3d/mesh@1 (browser; blender-mesh): An editable Blender prop from a declarative recipe with checked GLB delivery and a Chrome WebGL2 preview.
+  Tasks: 3D prop, mesh authoring
+  Themes: Blender, GLB, WebGL2, procedural texture, box, capsule
+- "3d/mesh@1" (test files end in ".mesh-test.json"; runs in: browser): Write src/asset.mesh.json as mesh-recipe-1 JSON: schema, materials [{name,colour:[r,g,b],metallic}], blocks [{name,low:[x,y,z],high:[x,y,z],material,inset, optional angleDegrees}], revision {block,above,offset:[dx,dy,dz]}, optional capsules [{name,center:[x,y,z],radius,height,material}]. Recipe geometry uses Blender metre-scale Z-up (GLB [x,y,z] = Blender [x,z,-y]); the given test uses metre-scale Y-up. A box uses inset=0 and no angle. Capsule height includes both hemispheres and must be at least twice its radius. Omit the given mappedMaterial from materials: the kit defines it itself. Reference its name on the appropriate geometry. Define the other contract materials. The revision moves vertices strictly above its Blender Z threshold; to move only a box's top face, set above halfway between the block's low Z and high Z, never equal to high Z. Part names must match any given parts contract. A scoped grip author writes src/grip.texture.json in grip-texture-1 form when requested.
+  It cannot: execute authored Blender scripts; import untrusted Blender scenes; export skinned or animated GLB.
+  Its plan must supply: Use src/asset.mesh.json as editable source. A given test named tests/NAME.mesh-test.json supplies the exact metre-scale bounds, pivot, socket, place transform, material names and procedural texture contract.
+  Needs: blender, python3, chrome
+runner: blender-mesh
+content: 6398c91a864e94bbade234926f643325512ed594
+files:
+  instrument tests/helpers/mesh/author.py
+  instrument tests/helpers/mesh/consumer.py
+  instrument tests/helpers/mesh/preview.html
+  instrument tests/helpers/mesh/run.py
+  instrument tests/helpers/mesh/skin.js

@@ -9,6 +9,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Durable jobs: journal, store, spec, shim, supervisor, resume, host guards, memory shedding | `test_journal`, `test_job_store`, `test_job_spec`, `test_shim`, `test_idle`, `test_host_guard`, `test_e2e` |
 | Workflow engine: the loop core (`process-2`, nodes, moves, contracts, budgets, the test-intent rule), predicates, action goldens | `test_workflow`, `test_workflow_stages`, `test_workflow_mends`, `test_loop_process`, `test_loop_engine`, `test_loop_cases`, `test_nodes`, `test_predicate`, `test_policy` |
 | Kits as data, chosen per plan node: one gate, judge and integrator over three runners (web app, web library, C++ and Python applications), fixtures, replay | `test_kit`, `test_judge`, `test_kit_gate`, `test_kit_cases`, `test_kit_process`, `test_runner_node`, `test_runner_ctest`, `test_runner_unittest`, `test_platforms`, `test_project`, `test_plan` |
+| Built-in static 3D mesh kit: box and capsule geometry, editable Blender source, checked GLB revision and independent browser preview | [Mesh kit and primitive-stack proofs](../architecture/3d-modelling-kits.md#implementation-order-and-acceptance) |
 | README mock path end to end | `test_readme` |
 | Fresh-build guard (fails on stale/unlinked Ninja builds) | `build_current` |
 | Executors `session`, `canvas`, `fork` (recorded replies + real daemon) | `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors` |
@@ -75,7 +76,7 @@ This list is complete and binding. Everything needed to work here stays in this 
 - **Clean up as you go** *(owner, 2026-11-17)*: after verifying work really is merged or superseded, delete its local & remote branches, worktrees, stale `out/` run dirs, and integrated one-off notes. ("Never throw work away" protects unique, unmerged work only.)
 - **CI discipline:** verify locally, check only the smoke CI run after routine pushes; reserve `ci-full` for releases, milestones, or batched platform-only checks.
 - **Git is the record of work done** *(owner, 2026-12-02)*: status pages, backlog, and briefs hold only what is current and open—delete entries when work lands.
-- **Follow-up briefs:** write separate-session work as a brief in [../sessions/README.md](../sessions/README.md), link from [backlog.md](backlog.md), close with `## Outcome`, move open points to backlog, then delete the brief.
+- **Follow-up briefs:** write separate-session work as a brief in [../sessions/README.md](../sessions/README.md), link from [backlog.md](backlog.md), close with `## Outcome`, move open points to backlog, then delete the brief. Briefs may contain the detail required for implementation, with sections and links for navigation.
 - **Shared engine (port 8092)** *(owner, 2026-12-02)*: shared across sessions. Main session may start it when needed after checking none is running; never stop, restart, or retune a running server, and never start a second on port 8092. Use it for small sandbox tests; long validation runs wait until the backlog is nearly done; coordinate T0 runs with the session running them.
 
 ## 6. Host Safety

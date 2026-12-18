@@ -48,7 +48,7 @@ Use an existing Blender executable and Python 3.10 or newer with NumPy and Pillo
 
 ```bash
 ulimit -u $(( $(ps -u "$USER" -L --no-headers | wc -l) + 400 ))
-timeout --kill-after=5s 300s python3 validation/mesh_asset/run.py --blender /snap/blender/current/blender --output out/mesh-asset-proof
+timeout --kill-after=5s 300s python3 registry/kits/3d/mesh@1/files/tests/helpers/mesh/run.py --blender /snap/blender/current/blender --recipe validation/mesh_asset/recipe.json --contract validation/mesh_asset/fixture.json --output out/mesh-asset-proof
 ```
 
 The independent CPU consumer reads indexed triangles, UVs, node transforms, material assignments and the embedded PNG from the actual GLBs. It swaps the reserved proxy for the revised asset under the same slot ID, 90° yaw, translation and 1.25× scale. Checks cover local metre-scale Y-up bounds, the pivot, the socket transform, clearance in the reserved volume, required material slots and the texture. The two revised previews share one camera, coverage mask and accepted GLB digest, with distinct colours on the rendered geometry. Three mutated GLBs exercise rejection of centimetre scale, a missing base-colour map and a shifted pivot.
@@ -57,12 +57,26 @@ The independent CPU consumer reads indexed triangles, UVs, node transforms, mate
 - `proxy.png`, `initial-colour.png`, `revised-colour.png` and `revised-clay.png` are the fixed-camera views. The CPU preview samples the imported base-colour map and shades faces with a depth buffer.
 - `adapter-report.json` records the acceptance measurements, slot and content identity, camera, preview digests and rejected inputs. `artefacts.json` records the source and artefact digests, backend build and licence. The retained recipe can regenerate the fixture.
 
-The fixture uses a restricted static GLB profile and a small independent CPU renderer. The opt-in `blender-mesh` runner also verifies the accepted bytes and textured triangles in Chrome WebGL2. The local Kit proof exercises a rejected recipe, an accepted revision, and integration. It retains the editable source, GLB and reports under their manifest identity in the run store.
+The built-in `3d/mesh@1` kit uses the `blender-mesh` runner, a restricted static GLB profile and a small independent CPU renderer. It verifies the accepted bytes and textured triangles in Chrome WebGL2. It is visible through `kit list` and `kit show 3d/mesh@1` on all hosts. Blender, Chrome, Python, NumPy and Pillow must be available to execute a mesh gate. The recipe accepts metre-scale Blender Z-up boxes and capsules, while the given test describes GLB Y-up coordinates. The local Kit proof exercises a rejected recipe, an accepted revision, and integration. It retains the editable source, GLB and reports under their manifest identity in the run store.
 
 ```bash
 export SUB0SQUAD_BLENDER=/snap/blender/current/blender
 python3 validation/mesh_asset/prove_kit.py --exe out/build/dev/sub0squad --output out/mesh-kit-proof
+python3 validation/mesh_asset/prove_stack.py --exe out/build/dev/sub0squad --output out/mesh-stack-proof
 python3 validation/mesh_asset/prove_characters.py --blender "$SUB0SQUAD_BLENDER" --chrome /usr/bin/google-chrome --output out/character-proof
 ```
 
+An owner-approved live run on 2026-12-18 used the built-in kit and the existing Qwen4-35B-A3B bridge. The supplied one-item plan exercised the scheduler, worker, mesh gate and integrator. After correcting the specialist recipe guidance and diagnostic retention, the rerun accepted all three boxes in one hosted call (1,343 input and 341 output tokens, 11.2 seconds including daemon setup and teardown). Blender 5.3.1 reopened the native source. The independent consumer and Chrome agreed on 36 triangles and the accepted GLB SHA-256 `1c48b1c40b5af6cf5d961afd84f37656f72feb55edbe554db335eaffb581743d`. The scripted stack additionally proved one capsule and rejected malformed dimensions and a box gap. Live capsule authoring, bare-request model planning and cross-kit composition remain open.
+
+To repeat the live proof with an existing owner-approved bridge, add `--live-qwen http://127.0.0.1:8095/v1` to the stack proof command and select a fresh output directory. The run retains its own daemon state, workflow, artefacts and status ledger.
+
 The character proof exports one original humanoid and one quadruped. Chrome evaluates their skin and two animation samples from the GLB, checks ground contact and rejects a corrupted skin-weight buffer. The reports contain the asset origin and facing, named joints, and clip name and duration. The character proof is currently a separate proving command. See the [3D production and tennis workstream](../sessions/3d-production-tennis.md) for the remaining routing, reuse, and runtime composition work.
+
+### Image-diffusion texturing follow-up
+
+Prove a texture specialist independently of modelling, starting with one visible prop surface and a tiling material before attempting a complete character.
+
+1. Define a pinned reference brief, UV layout and material-slot contract. Establish the procedural baseline and compare locally available image-diffusion backends using recorded prompts, seeds, model identity, licences and source maps.
+2. Prove texture authoring and map preparation. Evaluate reference and style adherence, UV distortion, visible seams, tile continuity, resolution and colour-space correctness. Treat base colour, normal and roughness as separate material channels with explicitly recorded derivation.
+3. Prove native and runtime fidelity. Render the accepted maps in Blender and the GLB consumer under fixed views and lighting, including a close-up and an in-scene view. Reject missing maps, incorrect channel assignment and corrupted bytes.
+4. Prove scoped texture revision and specialist integration. Replace a single material, verify identical geometry and attachment transforms, and preserve previous revisions with provenance. Promote the specialist to the catalogue after deterministic scripted tests and an agent-owned E2E prove the handoff and review loop.

@@ -94,7 +94,10 @@ void checkBuiltins()
     const KitCatalogue& kits = builtinKits();
     std::vector<std::string> ids;
     for (const KitManifest& kit : kits.all()) ids.push_back(kit.id.str());
-    CHECK_EQ(ids, (std::vector<std::string>{"cpp/app@1", "kit/designer@1", "py/app@1", "web/app@1", "web/library@1"}));
+    CHECK_EQ(ids, (std::vector<std::string>{"3d/mesh@1", "cpp/app@1", "kit/designer@1", "py/app@1", "web/app@1", "web/library@1"}));
+    const auto mesh = kits.query({.task = "mesh authoring", .theme = "capsule", .runner = "blender-mesh"});
+    CHECK_EQ(mesh.size(), std::size_t{1});
+    if (mesh.size() == 1) CHECK_EQ(mesh.front()->id.str(), std::string{"3d/mesh@1"});
     const auto matches = kits.query({.task = "VISUALIZATION", .theme = "SVG", .target = "browser", .runner = "node-test",
                                      .text = "Inline SVG"});
     CHECK_EQ(matches.size(), std::size_t{1});
@@ -439,6 +442,7 @@ void checkKitTexts()
     // Files a kit text may name that the kit does not ship: the plan writes them (its program's stub, a Python package's modules, a candidate kit's
     // files) or the harness does (the integrator's captured screen).
     const std::map<std::string, std::set<std::string>, std::less<>> writtenByPlanOrHarness{
+        {"3d/mesh@1", {"src/asset.mesh.json", "src/grip.texture.json"}},
         {"cpp/app@1", {"src/main.cpp", "capture.txt"}},
         {"py/app@1", {"__init__.py", "__main__.py", "capture.txt"}},
         {"kit/designer@1", {"kit.json", "tool-notes.md", "runner-request.md", "expect.json"}},

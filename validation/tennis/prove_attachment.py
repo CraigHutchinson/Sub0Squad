@@ -9,6 +9,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "mesh_asset"))
 
+import mesh_tools  # Locate the registered mesh instruments.
 from consumer import digest
 from part_reuse import reuse_part
 from run import capture_in_chrome

@@ -117,8 +117,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blender", type=Path, required=True, help="Explicit path to an existing Blender executable")
     parser.add_argument("--chrome", type=Path, help="Verify the accepted GLB in Chrome WebGL2")
-    parser.add_argument("--recipe", type=Path, default=HERE / "recipe.json")
-    parser.add_argument("--contract", type=Path, default=HERE / "fixture.json")
+    parser.add_argument("--recipe", type=Path, required=True)
+    parser.add_argument("--contract", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="A new or empty output directory")
     args = parser.parse_args()
     blender = args.blender.absolute()
@@ -161,7 +161,8 @@ def main():
                   output / "consumer.log", 90)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         details = (output / f"{stage}.log").read_text(encoding="utf-8", errors="replace")
-        errors = [line.strip() for line in details.splitlines() if "Error:" in line]
+        errors = [line.strip() for line in details.splitlines()
+                  if ("Error:" in line or "Refusal:" in line) and not line.startswith("Error: script failed")]
         reason = errors[-1] if errors else f"{stage}: {type(exc).__name__}"
         parser.exit(1, f"{reason}\n")
 

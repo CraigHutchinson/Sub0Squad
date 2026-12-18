@@ -1,3 +1,6 @@
+- 3d/mesh@1 (browser; blender-mesh): An editable Blender prop from a declarative recipe with checked GLB delivery and a Chrome WebGL2 preview.
+  Tasks: 3D prop, mesh authoring
+  Themes: Blender, GLB, WebGL2, procedural texture, box, capsule
 - cpp/app@1 (native; ctest): A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.
   Tasks: command-line program, native application
   Themes: c++, cmake

@@ -149,7 +149,7 @@ applies it, with the full tier green after:
   they do not replace reading);
 - naming consistency: one word per concept across docs, code, CLI, registry files and tests (kit, part, node, work kind, role, process,
   stage, move), no retired term left (persona, process-1, `share-70`, `testerRule`; step 9 removed them from the code), en-GB throughout;
-- consolidate and simplify: one home per fact, merge overlapping docs, remove history that no longer helps a reader, keep briefs under their size cap;
+- consolidate and simplify: one home per fact, merge overlapping docs, remove history that no longer helps a reader, and organise detailed briefs into navigable sections;
 - structural documents for new and extended features: each built feature (kit core, loop core, prompts as files, kit designer, iterative workflow)
   has its design doc, a reference entry (CLI card and reference), a place in the components map and a line in the docs index; list each gap found
   and fill it.
@@ -183,7 +183,7 @@ The kit core is the only path: kits are data over built-in runners, a plan names
 
 **3D production and tennis:** stage the mesh and character proofs, configurable role routing and WebGL2 prototype in [the workstream brief](../sessions/3d-production-tennis.md). Next, follow the [adaptive production roadmap](../sessions/3d-production/production-roadmap.md), starting with review-led repair and then the hero character and racket.
 
-**Visual specialisations:** prove standalone SVG and local image generation. Promote the character proof to a Kit gate and verify cross-kit artefact import in the prototype runtime. See
+**Visual specialisations:** prove standalone SVG and local image generation. Promote the character proof to a Kit gate and verify cross-kit artefact import in the prototype runtime. Prove image-diffusion texturing for a pinned UV/material contract, measure texture fidelity against a procedural baseline, validate PBR maps and native/GLB previews, then prove scoped material revision and agent-owned texture delivery. See
 [Kit discovery and visual specialisations](../architecture/kit-discovery.md) and [3D modelling kits and interchange](../architecture/3d-modelling-kits.md).
 
 **In house first** (owner): external kits and parts need an explicit flag and user-defined trust, and are otherwise never searched, fetched or loaded ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). This comes before any external source is built.

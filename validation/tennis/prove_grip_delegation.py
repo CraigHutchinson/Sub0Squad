@@ -8,6 +8,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "mesh_asset"))
 
+import mesh_tools  # Locate the registered mesh instruments.
 from consumer import load_prop
 from prove_kit import invoke, scripted_author, stage, write_json
 

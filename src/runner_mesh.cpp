@@ -69,7 +69,7 @@ constexpr auto kManifest = "artefacts.json";
                 if (!line.empty()) detail = line.substr(0, 400);
             json::Writer message;
             message.str(detail);
-            test.proc.output += "  ---\n  message: " + message.take() + "\n  ...\n";
+            test.proc.output += "  ---\n  error: " + message.take() + "\n  ...\n";
         }
         test.proc.output += "1..1\n";
     }

@@ -11,6 +11,7 @@ MESH = HERE.parent / "mesh_asset"
 GAME = HERE / "game"
 sys.path.insert(0, str(MESH))
 
+from mesh_tools import INSTRUMENTS
 from consumer import digest
 from part_reuse import reuse_part
 
@@ -61,11 +62,11 @@ def pack(chrome_verification, player, racket, output):
     inputs = {"playerSha256": player_hash, "playerGlb": base64.b64encode(player_bytes).decode("ascii"),
               "court": references["court-and-lines"]["colours"], "teams": references["player-matchup"]["colours"]}
     parser = MeshProfile()
-    parser.feed((MESH / "preview.html").read_text(encoding="utf-8"))
+    parser.feed((INSTRUMENTS / "preview.html").read_text(encoding="utf-8"))
     if not parser.source.strip():
         raise ValueError("The browser preview has no shared mesh profile")
     html = (GAME / "template.html").read_text(encoding="utf-8")
-    scripts = {"PROFILE": parser.source, "SKIN": (MESH / "skin.js").read_text(encoding="utf-8"),
+    scripts = {"PROFILE": parser.source, "SKIN": (INSTRUMENTS / "skin.js").read_text(encoding="utf-8"),
                "ATTACHMENT": attachment_js, "ASSET_DATA": json.dumps(inputs),
                "GAME": (GAME / "game.js").read_text(encoding="utf-8"),
                "RENDER": (GAME / "render.js").read_text(encoding="utf-8"),

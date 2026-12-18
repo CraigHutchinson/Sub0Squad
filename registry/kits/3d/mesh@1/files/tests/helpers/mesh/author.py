@@ -79,6 +79,45 @@ def block(name, low, high, mat, root, inset=0, angle_degrees=0):
     return obj
 
 
+def capsule(name, center, radius, height, mat, root):
+    """Create a closed Z-up capsule with a cylindrical middle and hemispherical ends."""
+    segments, steps = 24, 6
+    half = height / 2 - radius
+    rings = [(radius * math.cos(a), half + radius * math.sin(a))
+             for a in (i * math.pi / (2 * steps) for i in range(steps))]
+    rings = [(r, -z) for r, z in reversed(rings)] + (rings if half else rings[1:])
+    x, y, z = center
+    vertices = [(x, y, z - height / 2)]
+    for r, level in rings:
+        vertices.extend((x + r * math.cos(t), y + r * math.sin(t), z + level)
+                        for t in (i * 2 * math.pi / segments for i in range(segments)))
+    vertices.append((x, y, z + height / 2))
+    faces = []
+    for i in range(segments):
+        nxt = (i + 1) % segments
+        faces.append((0, 1 + nxt, 1 + i))
+        for ring in range(len(rings) - 1):
+            low = 1 + ring * segments
+            high = low + segments
+            faces.append((low + i, low + nxt, high + nxt, high + i))
+        top = 1 + (len(rings) - 1) * segments
+        faces.append((top + i, top + nxt, len(vertices) - 1))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(mat)
+    uv = mesh.uv_layers.new(name="Capsule UV")
+    for face in mesh.polygons:
+        face.use_smooth = True
+        for loop in face.loop_indices:
+            vx, vy, vz = vertices[mesh.loops[loop].vertex_index]
+            u = math.atan2(vy - y, vx - x) / (2 * math.pi) % 1
+            uv.data[loop].uv = (u, (vz - z) / height + 0.5)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = root
+    return obj
+
+
 def read_recipe(path):
     if path.stat().st_size > 262_144:
         raise ValueError("The mesh recipe exceeds 256 KiB")
@@ -103,7 +142,8 @@ def read_recipe(path):
                 not all(c.isascii() and (c.isalnum() or c in " .-_") for c in value)):
             raise ValueError("Invalid recipe object or material name")
 
-    fields(recipe, "schema materials blocks revision")
+    fields(recipe, "schema materials blocks revision capsules" if "capsules" in recipe else
+           "schema materials blocks revision")
     if recipe["schema"] != "mesh-recipe-1":
         raise ValueError("Unsupported mesh recipe schema")
     if not isinstance(recipe["materials"], list) or not 1 <= len(recipe["materials"]) <= 32:
@@ -131,10 +171,24 @@ def read_recipe(path):
             raise ValueError("Mesh block needs positive dimensions")
         number(part["inset"], 0, min(widths[:2]) * 0.49)
         number(part.get("angleDegrees", 0), -180, 180)
+    capsules = recipe.get("capsules", [])
+    if not isinstance(capsules, list) or len(capsules) + len(recipe["blocks"]) > 160:
+        raise ValueError("Expected at most 160 total mesh parts")
+    block_names = names.copy()
+    for part in capsules:
+        fields(part, "name center radius height material")
+        name(part["name"])
+        name(part["material"])
+        if part["name"] in names:
+            raise ValueError("Duplicate mesh part name")
+        names.add(part["name"])
+        vector(part["center"], -100, 100)
+        number(part["radius"], 0.0001, 100)
+        number(part["height"], 2 * part["radius"], 200)
     revision = recipe["revision"]
     fields(revision, "block above offset")
     name(revision["block"])
-    if revision["block"] not in names:
+    if revision["block"] not in block_names:
         raise ValueError("The revision names an unknown mesh block")
     number(revision["above"], -100, 100)
     vector(revision["offset"], -10, 10)
@@ -161,6 +215,8 @@ def author(fixture, recipe):
     for definition in recipe["materials"]:
         name = definition["name"]
         if name in materials:
+            if name == fixture["mappedMaterial"]:
+                raise ValueError(f"Remove {name!r} from recipe materials; the kit produces this mapped material automatically. Keep the name on its geometry.")
             raise ValueError(f"Duplicate material {name!r}")
         materials[name] = material(name, definition["colour"], definition["metallic"])
     if sorted(materials) != fixture["materials"]:
@@ -168,6 +224,9 @@ def author(fixture, recipe):
     for part in recipe["blocks"]:
         block(part["name"], part["low"], part["high"], materials[part["material"]], root,
               part["inset"], part.get("angleDegrees", 0))
+    for part in recipe.get("capsules", []):
+        capsule(part["name"], part["center"], part["radius"], part["height"],
+                materials[part["material"]], root)
 
 
 
@@ -213,7 +272,7 @@ def main():
                     vertex.co[axis] += offset
                 moved = True
         if not moved:
-            raise ValueError("The revision selects no vertices")
+            raise ValueError(f"The revision selects no vertices on {part.name!r}; above must be strictly below its maximum Blender Z ({max(v.co.z for v in part.data.vertices):g})")
         part.data.update()
         if before != retained_contract(fixture):
             raise RuntimeError("The revision changed the native pivot, socket or material contract")
