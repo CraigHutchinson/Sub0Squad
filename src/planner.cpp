@@ -577,12 +577,20 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 const std::size_t arrOpen = rawJson.find('[', itemsPos);
                 const std::size_t arrClose = rawJson.rfind(']');
                 if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) { failAttempt("malformed items array"); if (sameErrCount >= 2) break; continue; }
-                const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":" + rawJson.substr(arrOpen, arrClose - arrOpen + 1) + "}";
+                std::string siblingPlaceholders;
+                for (std::size_t oi = 0; oi < design->leaves.size(); ++oi) {
+                    if (oi == idx) continue;
+                    const std::string oSlug = slugOf(design->leaves[oi].id);
+                    siblingPlaceholders += ",{\"id\":\"dev-" + oSlug + "\",\"title\":\"s\",\"goal\":\"s\",\"files\":[\"__sib_" + oSlug + ".js\"],\"deps\":[],\"complexity\":1,\"card\":{\"context\":\"s\",\"contract\":\"s\",\"acceptance\":[\"s\"],\"include\":[],\"notes\":[],\"examples\":[]},\"gate\":{\"tests\":[],\"minTests\":0}}";
+                }
+                const std::string itemsBody = rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1);
+                const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":[" + itemsBody + siblingPlaceholders + "]}";
                 auto parsed = Plan::fromJson(wrapped);
                 if (!parsed) {
                     if (const std::string fixed = repairJson(wrapped); !fixed.empty()) parsed = Plan::fromJson(fixed);
                 }
-                if (!parsed || parsed->items.size() != 2) {
+                const std::size_t expectedTotal = 2 + (design->leaves.size() - 1);
+                if (!parsed || parsed->items.size() != expectedTotal) {
                     failAttempt(parsed ? "expected 2 items" : parsed.error());
                     if (sameErrCount >= 2) break;
                     continue;
