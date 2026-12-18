@@ -589,6 +589,33 @@ int main(int argc, char** argv)
         CHECK_EQ(engineProbeStatus(false, 0), std::string("unreachable"));
     }
 
+    {   // 5b. Bind-host classification and same-origin checks for loopback vs LAN bindings.
+        CHECK(isLoopbackBindHost("127.0.0.1") && isLoopbackBindHost("localhost") && isLoopbackBindHost("::1") && isLoopbackBindHost("[::1]"));
+        CHECK(!isLoopbackBindHost("0.0.0.0") && !isLoopbackBindHost("::") && !isLoopbackBindHost("192.168.1.50"));
+
+        // Loopback binding rejects non-loopback Host headers and cross-origin requests.
+        CHECK(isPortalSameOrigin("127.0.0.1:8780", "", 8780, "127.0.0.1"));
+        CHECK(isPortalSameOrigin("127.0.0.1:8780", "http://127.0.0.1:8780", 8780, "127.0.0.1"));
+        CHECK(isPortalSameOrigin("localhost:8780", "http://localhost:8780", 8780, "127.0.0.1"));
+        CHECK(!isPortalSameOrigin("192.168.1.50:8780", "http://192.168.1.50:8780", 8780, "127.0.0.1"));
+        CHECK(!isPortalSameOrigin("127.0.0.1:8780", "http://127.0.0.1:8781", 8780, "127.0.0.1"));
+        CHECK(!isPortalSameOrigin("127.0.0.1:8780", "http://evil.example", 8780, "127.0.0.1"));
+        CHECK(!isPortalSameOrigin("127.0.0.1:8780", "", 8780, "127.0.0.1", "cross-site"));
+
+        // LAN binding allows matching Host and http://<Host> Origin, while still blocking site-port/cross-origin/malformed Host.
+        CHECK(isPortalSameOrigin("192.168.1.50:8780", "", 8780, "0.0.0.0"));
+        CHECK(isPortalSameOrigin("192.168.1.50:8780", "http://192.168.1.50:8780", 8780, "0.0.0.0"));
+        CHECK(isPortalSameOrigin("MyBox.LAN:8780", "http://mybox.lan:8780", 8780, "0.0.0.0"));
+        CHECK(isPortalSameOrigin("[fd00::1]:8780", "http://[fd00::1]:8780", 8780, "::"));
+        CHECK(!isPortalSameOrigin("192.168.1.50:8780", "http://192.168.1.50:8781", 8780, "0.0.0.0"));
+        CHECK(!isPortalSameOrigin("192.168.1.50:8780", "http://evil.example", 8780, "0.0.0.0"));
+        CHECK(!isPortalSameOrigin("192.168.1.50:8780", "null", 8780, "0.0.0.0"));
+        CHECK(!isPortalSameOrigin("192.168.1.50:8780", "https://192.168.1.50:8780", 8780, "0.0.0.0"));
+        CHECK(!isPortalSameOrigin("192.168.1.50:9999", "http://192.168.1.50:9999", 8780, "0.0.0.0"));
+        CHECK(!isPortalSameOrigin("192.168.1.50:8780/bad", "", 8780, "0.0.0.0"));
+        CHECK(!isPortalSameOrigin("192.168.1.50:8780", "http://192.168.1.50:8780", 8780, "0.0.0.0", "cross-site"));
+    }
+
     if (argc >= 2) {  // 6. Live loopback HTTP server check (port 0, assets, POST /rpc, cross-origin 403, legacy /api/* 404).
         const fs::path home = makeTempDir("s0q-portal-http");
         const fs::path portFile = home / "portal.port";
@@ -734,5 +761,85 @@ int main(int argc, char** argv)
     if (argc >= 2) checkMockOwnerControls(fs::absolute(argv[0]).string(), fs::absolute(argv[1]).string());
     if (argc >= 2) checkOwnerApprovedRun(fs::absolute(argv[1]).string());
 #endif
+
+    if (argc >= 2) {  // 8. Live LAN portal (`--lan` / `0.0.0.0`), site CSP `'self'`, CLI validation, and `up --portal-lan` / `down`.
+        e2e::Squad sq(argv[1], "sub0squad-portal-lan");
+        CHECK_EQ(sq.cli({"portal", "--lan", "--host", "192.0.2.1"}).exitCode, 2);
+        CHECK_EQ(sq.cli({"portal", "--host", ""}).exitCode, 2);
+        CHECK_EQ(sq.cli({"portal", "--port", "65535"}).exitCode, 2);
+        CHECK_EQ(sq.cli({"up", "--portal-lan", "--portal-host", "192.0.2.1"}).exitCode, 2);
+
+        const fs::path portFile = sq.home() / "lan.port";
+        auto child = sub0platform::spawn({
+            .argv = {argv[1], "portal", "--lan", "--port", "0", "--port-file", portFile.string()},
+            .stdoutTo = sub0platform::ToFile{sq.home() / "portal-lan.out", true},
+            .stderrTo = sub0platform::WithStdout{},
+        });
+        CHECK(child.has_value());
+        if (child) {
+            struct Guard
+            {
+                std::remove_reference_t<decltype(*child)>& proc;
+                ~Guard()
+                {
+                    if (proc.id() > 0) {
+                        (void)sub0platform::terminateProcess(proc.id());
+                        (void)proc.wait();
+                    }
+                }
+            } guard{*child};
+            int port = 0;
+            for (int i = 0; i < 200 && port == 0; ++i) {
+                std::ifstream in(portFile);
+                if (!(in >> port)) port = 0;
+                if (port == 0) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            CHECK(port > 0);
+            if (port > 0) {
+                const auto p = static_cast<std::uint16_t>(port);
+                const std::string lanHost = "192.0.2.55:" + std::to_string(port);
+                const std::string health = httpExchange(p, "GET /healthz HTTP/1.1\r\nHost: " + lanHost + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(health, "200 OK") && contains(health, "ok\n"));
+
+                const std::string rpcBody = R"({"schema":"canvas-event-provider-1","op":"manifest","id":"lan1","source":"live"})";
+                const std::string rpcOk = httpExchange(
+                    p, "POST /rpc HTTP/1.1\r\nHost: " + lanHost + "\r\nOrigin: http://" + lanHost +
+                           "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(rpcBody.size()) +
+                           "\r\nConnection: close\r\n\r\n" + rpcBody);
+                CHECK(contains(rpcOk, "200 OK") && contains(rpcOk, "\"ok\":true") && contains(rpcOk, "\"id\":\"lan1\""));
+
+                const std::string siteOriginDenied = httpExchange(
+                    p, "POST /rpc HTTP/1.1\r\nHost: " + lanHost + "\r\nOrigin: http://192.0.2.55:" + std::to_string(port + 1) +
+                           "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(rpcBody.size()) +
+                           "\r\nConnection: close\r\n\r\n" + rpcBody);
+                CHECK(contains(siteOriginDenied, "403 Forbidden"));
+
+                const std::string evilOriginDenied = httpExchange(
+                    p, "POST /rpc HTTP/1.1\r\nHost: " + lanHost + "\r\nOrigin: http://evil.example\r\nContent-Type: application/json\r\nContent-Length: " +
+                           std::to_string(rpcBody.size()) + "\r\nConnection: close\r\n\r\n" + rpcBody);
+                CHECK(contains(evilOriginDenied, "403 Forbidden"));
+            }
+        }
+
+        // `sub0squad up --portal-lan` starts a LAN-bound portal and `down` stops both daemon and portal cleanly.
+        const auto up = sq.cli({"up", "--frontier", "off", "--portal-lan", "--portal-port", "0"}, true);
+        CHECK_EQ(up.exitCode, 0);
+        CHECK(contains(up.out, "bound to 0.0.0.0"));
+        int upPort = 0;
+        {
+            std::ifstream in(sq.home() / "state" / "up" / "portal.port");
+            if (!(in >> upPort)) upPort = 0;
+        }
+        CHECK(upPort > 0);
+        if (upPort > 0) {
+            const std::string health = httpExchange(static_cast<std::uint16_t>(upPort),
+                "GET /healthz HTTP/1.1\r\nHost: 192.0.2.55:" + std::to_string(upPort) + "\r\nConnection: close\r\n\r\n");
+            CHECK(contains(health, "200 OK") && contains(health, "ok\n"));
+        }
+        const auto down = sq.cli({"down"}, true);
+        CHECK_EQ(down.exitCode, 0);
+        CHECK(contains(down.out, "portal: stopped"));
+    }
+
     return finish();
 }

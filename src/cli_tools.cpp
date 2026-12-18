@@ -75,13 +75,56 @@ int cmdPlanLint(const RuntimePaths& /*paths*/, int argc, char** argv)
 int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
 {
     int port = 8780;
+    std::string bindHost = "127.0.0.1";
+    if (const char* envHost = std::getenv("SUB0SQUAD_PORTAL_HOST"); envHost && *envHost) bindHost = envHost;
+    bool sawLan = false, sawHost = false;
     std::filesystem::path portFile, workRegistry;
     std::vector<std::string> engines;
-    for (int i = 2; i + 1 < argc; ++i) {
-        if (std::string_view{argv[i]} == "--port") port = std::atoi(argv[i + 1]);
-        else if (std::string_view{argv[i]} == "--port-file") portFile = argv[i + 1];
-        else if (std::string_view{argv[i]} == "--engine-url") engines.push_back(argv[i + 1]);
-        else if (std::string_view{argv[i]} == "--work-registry") workRegistry = std::filesystem::absolute(argv[i + 1]);
+    for (int i = 2; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        auto needValue = [&](const char* name) -> const char* {
+            if (i + 1 >= argc || std::string_view{argv[i + 1]}.empty()) {
+                std::fprintf(stderr, "portal: %s requires a non-empty value\n", name);
+                return nullptr;
+            }
+            return argv[++i];
+        };
+        if (arg == "--lan") {
+            if (sawHost && bindHost != "0.0.0.0") { std::fprintf(stderr, "portal: pass either --lan or --host, not both\n"); return 2; }
+            sawLan = true;
+            bindHost = "0.0.0.0";
+        } else if (arg == "--host" || arg == "--bind") {
+            const char* v = needValue(arg == "--host" ? "--host" : "--bind");
+            if (!v) return 2;
+            if (sawLan && std::string_view{v} != "0.0.0.0") { std::fprintf(stderr, "portal: pass either --lan or --host, not both\n"); return 2; }
+            sawHost = true;
+            bindHost = v;
+        } else if (arg == "--port") {
+            const char* v = needValue("--port");
+            if (!v) return 2;
+            char* end = nullptr;
+            const long p = std::strtol(v, &end, 10);
+            if (!end || *end != '\0' || p < 0 || p >= 65535) {
+                std::fprintf(stderr, "portal: invalid --port '%s' (must be 0 or 1..65534)\n", v);
+                return 2;
+            }
+            port = static_cast<int>(p);
+        } else if (arg == "--port-file") {
+            const char* v = needValue("--port-file");
+            if (!v) return 2;
+            portFile = v;
+        } else if (arg == "--engine-url") {
+            const char* v = needValue("--engine-url");
+            if (!v) return 2;
+            engines.push_back(v);
+        } else if (arg == "--work-registry") {
+            const char* v = needValue("--work-registry");
+            if (!v) return 2;
+            workRegistry = std::filesystem::absolute(v);
+        } else {
+            std::fprintf(stderr, "portal: unknown option '%.*s'\n", static_cast<int>(arg.size()), arg.data());
+            return 2;
+        }
     }
     const auto readStatus = [](const RuntimePaths& source) {
         bool offline = false;
@@ -117,7 +160,7 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
         if (!client) return "{\"ok\":false,\"error\":\"the daemon is not running\"}";
         auto reply = client->request(command, "\"id\":\"" + workflow + "\",\"spec\":" + spec);
         return reply ? *reply : "{\"ok\":false,\"error\":\"" + reply.error() + "\"}";
-    }, portFile, workRegistry);
+    }, portFile, workRegistry, bindHost);
 }
 
 /// sub0squad replay WF NODE [--seeds 1,2,3] [--think] [--decompose] [--engine PROFILE] [--max-tokens N] [--repair-turns N]

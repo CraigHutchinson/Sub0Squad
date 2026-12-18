@@ -12,7 +12,7 @@ namespace sub0squad {
 
 /// The path of this program from `argv[0]` (made absolute, or found on PATH); empty when it cannot be found. Never /proc/self/exe.
 [[nodiscard]] std::string resolveProgram(const char* argv0);
-/// `up [--max-jobs N] [--frontier off|stub] [--portal-port N] [--no-portal]`: start the daemon and the portal if they are not running; print what to do next.
+/// `up [--max-jobs N] [--frontier off|stub] [--portal-port N] [--portal-host ADDR | --portal-lan] [--no-portal]`: start the daemon and the portal if they are not running; print what to do next.
 [[nodiscard]] int runUp(const std::vector<std::string>& args, const std::string& exe);
 /// `down`: stop the daemon and the portal that `up` started.
 [[nodiscard]] int runDown(const std::vector<std::string>& args);

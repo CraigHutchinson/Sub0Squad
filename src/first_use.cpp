@@ -99,8 +99,8 @@ std::vector<std::string> otherLiveDaemons()
     return out;
 }
 
-/// Whether something accepts connections on 127.0.0.1:port.
-bool portInUse(int port) { return sub0platform::loopbackPortInUse(static_cast<std::uint16_t>(port)); }
+/// Whether something accepts connections on `host`:`port`.
+bool portInUse(const std::string& host, int port) { return sub0platform::tcpPortInUse(host, static_cast<std::uint16_t>(port)); }
 
 /// Start `argv` detached (its own session, output appended to `log`); returns its process id, or the reason it could not start.
 std::expected<sub0platform::ProcessId, std::string> startDetached(std::vector<std::string> argv, const fs::path& log)
@@ -118,6 +118,39 @@ int portalPort(const std::vector<std::string>& args)
     if (const std::string p = option(args, "portal-port"); !p.empty()) return std::atoi(p.c_str());
     if (const char* env = std::getenv("SUB0SQUAD_PORTAL_PORT"); env && *env) return std::atoi(env);
     return 8780;
+}
+
+std::expected<std::string, std::string> parsePortalHost(const std::vector<std::string>& args)
+{
+    std::string host = "127.0.0.1";
+    if (const char* env = std::getenv("SUB0SQUAD_PORTAL_HOST"); env && *env) host = env;
+    bool sawLan = false, sawHost = false;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        if (args[i] == "--portal-lan") {
+            if (sawHost && host != "0.0.0.0") return std::unexpected("pass either --portal-lan or --portal-host, not both");
+            sawLan = true;
+            host = "0.0.0.0";
+        } else if (args[i] == "--portal-host" || args[i] == "--portal-bind") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) return std::unexpected(args[i] + " requires a non-empty address");
+            if (sawLan && args[i + 1] != "0.0.0.0") return std::unexpected("pass either --portal-lan or --portal-host, not both");
+            sawHost = true;
+            host = args[++i];
+        }
+    }
+    return host;
+}
+
+bool isLoopbackHost(std::string_view host)
+{
+    std::string lower{host};
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower == "127.0.0.1" || lower == "localhost" || lower == "::1" || lower == "[::1]";
+}
+
+std::string urlHost(std::string_view host)
+{
+    if (host.find(':') != std::string_view::npos && !host.starts_with('[')) return "[" + std::string{host} + "]";
+    return std::string{host};
 }
 
 }  // namespace
@@ -164,15 +197,20 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
         if (!up) { std::fprintf(stderr, "up: the daemon did not come up; see %s\n", (upDir / "daemon.log").string().c_str()); return 1; }
         std::printf("daemon: started (log: %s)\n", (upDir / "daemon.log").string().c_str());
     }
+    const auto host = parsePortalHost(args);
+    if (!host) { std::fprintf(stderr, "up: %s\n", host.error().c_str()); return 2; }
     if (flag(args, "no-portal")) std::printf("portal: not started (--no-portal)\n");
     else {
         const int port = portalPort(args);   // 0: the system picks a free pair, so parallel instances never collide
-        if (port != 0 && portInUse(port)) std::printf("portal: port %d is already in use; open http://127.0.0.1:%d/ (or pick another with --portal-port N)\n", port, port);
+        const std::string& bindHost = *host;
+        const std::string displayHost = (bindHost == "0.0.0.0" || bindHost == "::" || bindHost == "[::]") ? std::string{"127.0.0.1"} : urlHost(bindHost);
+        if (port != 0 && portInUse(bindHost, port))
+            std::printf("portal: port %d is already in use; open http://%s:%d/ (or pick another with --portal-port N)\n", port, displayHost.c_str(), port);
         else {
             // The portal writes its port once it holds it: the URL printed is the one it serves, whether asked for or picked by the system.
             const fs::path portFile = upDir / "portal.port";
             fs::remove(portFile, ec);
-            const auto pid = startDetached({exe, "portal", "--port", std::to_string(port), "--port-file", portFile.string()}, upDir / "portal.log");
+            const auto pid = startDetached({exe, "portal", "--port", std::to_string(port), "--host", bindHost, "--port-file", portFile.string()}, upDir / "portal.log");
             if (!pid) { std::fprintf(stderr, "up: %s\n", pid.error().c_str()); return 1; }
             (void)sub0platform::writeFile(upDir / "portal.pid", std::to_string(*pid) + "\n");
             int serving = 0;
@@ -182,7 +220,12 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
                 if (!(in >> serving)) serving = 0;
             }
             if (serving == 0) { std::fprintf(stderr, "up: the portal did not start; see %s\n", (upDir / "portal.log").string().c_str()); return 1; }
-            std::printf("portal: http://127.0.0.1:%d/  (the work graph; click a node to watch its transcript live)\n", serving);
+            if (isLoopbackHost(bindHost))
+                std::printf("portal: http://%s:%d/  (the work graph; click a node to watch its transcript live)\n", displayHost.c_str(), serving);
+            else if (bindHost == "0.0.0.0" || bindHost == "::" || bindHost == "[::]")
+                std::printf("portal: http://127.0.0.1:%d/  (bound to %s; LAN-accessible at http://<this-host>:%d/)\n", serving, bindHost.c_str(), serving);
+            else
+                std::printf("portal: http://%s:%d/  (bound to %s; click a node to watch its transcript live)\n", displayHost.c_str(), serving, bindHost.c_str());
         }
     }
     std::printf("\nnext:\n"
@@ -326,8 +369,10 @@ std::vector<DoctorCheck> doctorChecks(const std::vector<std::string>& args, cons
     if (usable == 0) fix("harness", "no kit has its tools: install a C++ compiler with cmake and ninja, or python3, or node with Chrome or Chromium");
 
     const int port = portalPort(args);
+    const std::string pHost = parsePortalHost(args).value_or("127.0.0.1");
     if (port == 0) ok("ports", "portal port 0: the system picks a free one when the portal starts");
-    else if (portInUse(port)) note("ports", "port " + std::to_string(port) + " is in use (a portal is probably running: http://127.0.0.1:" + std::to_string(port) + "/)");
+    else if (portInUse(pHost, port)) note("ports", "port " + std::to_string(port) + " is in use (a portal is probably running: http://" +
+                                              ((pHost == "0.0.0.0" || pHost == "::" || pHost == "[::]") ? std::string{"127.0.0.1"} : urlHost(pHost)) + ":" + std::to_string(port) + "/)");
     else ok("ports", "portal port " + std::to_string(port) + " is free");
 
     for (const auto& engine : engineArgs(args)) {

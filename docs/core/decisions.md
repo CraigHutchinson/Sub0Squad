@@ -10,7 +10,7 @@ Active technical decisions that constrain the codebase. Historical prototypes an
 4. **Multiple engines side by side:** OpenAI-compatible servers (`Basalt`, `llama-server`) and native `Sub0Llm` plug in with declared concurrency caps; future engines (e.g., Strata) plug in via manifest.
 5. **Mock-first control loop:** every orchestration/workflow path is proven with scripted stand-ins before real engines attach.
 6. **Frontier safety invariant:** frontier tiers are `off`/`stub` for all development. Only the owner may enable live frontier via the portal Status/Settings UI—CLI, agents, and MCP cannot flip it.
-7. **Observable & offline-readable:** loopback portal, append-only usage ledger, versioned KPI/metrics APIs (`asOf`/`source`); `doctor`, `status`, `project status`, `logs`, and `portal --offline` work without a running daemon.
+7. **Observable & offline-readable:** loopback portal by default (opt-in LAN bind via `--lan` / `--host`), append-only usage ledger, versioned KPI/metrics APIs (`asOf`/`source`); `doctor`, `status`, `project status`, `logs`, and `portal --offline` work without a running daemon.
 8. **Registered tool manifests & `Sub0Log`:** agents submit only registered tool manifests, never raw shell commands. Daemon diagnostics use `Sub0Log`.
 9. **Dependencies via CPM:** pinned for releases, default branch (`main`) during dev, locally overridable via `CPM_<NAME>_SOURCE` ([../dev/dev-setup.md](../dev/dev-setup.md)).
 10. **JSON is `simdjson` 5.x:** on-demand forward reads and `builder::string_builder` writes (no `nlohmann/json`). Keep `simdjson` types out of public headers.

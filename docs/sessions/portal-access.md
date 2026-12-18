@@ -1,6 +1,8 @@
 # Follow-up Session: Remote Portal Access (Node.js Summary Viewer)
 
-Status: open (deferred until [canvas-front-door.md](canvas-front-door.md) F1–F2 establishes the command-free HTTP provider seam). Backlog: [../core/backlog.md](../core/backlog.md).
+Status: open for external/internet access beyond the LAN (Tailscale Serve / ngrok OAuth), deferred until [canvas-front-door.md](canvas-front-door.md) F1–F2's command-free HTTP provider projection is reviewed. Backlog: [../core/backlog.md](../core/backlog.md).
+
+**LAN access (owner-approved, 2026-12-18):** direct LAN binding of the native Sub0Canvas portal is implemented behind a firewalled LAN using `sub0squad portal --lan` (or `--host <addr>` / `--bind <addr>`) and `sub0squad up --portal-lan` (or `--portal-host <addr>` / `SUB0SQUAD_PORTAL_HOST`). Loopback (`127.0.0.1`) remains the default. When bound to a non-loopback address, `POST /rpc` enforces matching `Host` and `http://<Host>` `Origin` headers (rejecting cross-origin requests and the isolated `/site/` port with `403`), and generated `/site/` pages use `default-src 'self'`.
 
 ## Goal
 

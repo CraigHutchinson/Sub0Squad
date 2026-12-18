@@ -47,39 +47,101 @@ std::string headerValue(const std::string& req, const std::string& name)  // cas
     return end == std::string::npos ? req.substr(s) : req.substr(s, end - s);
 }
 
-bool sameLoopbackOrigin(const std::string& req, int port)
+std::string toLowerAscii(std::string_view s)
 {
-    const std::string origin = headerValue(req, "origin");
-    const std::string host = headerValue(req, "host");
-    const std::string self1 = "127.0.0.1:" + std::to_string(port);
-    const std::string self2 = "localhost:" + std::to_string(port);
-    return (origin.empty() || origin == "http://" + self1 || origin == "http://" + self2) && (host == self1 || host == self2);
+    std::string out{s};
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+std::string urlHost(std::string_view host)
+{
+    if (host.find(':') != std::string_view::npos && !host.starts_with('[')) return "[" + std::string{host} + "]";
+    return std::string{host};
+}
+
+bool validHostHeader(std::string_view host, int port)
+{
+    if (host.empty() || port <= 0 || port > 65535) return false;
+    for (unsigned char c : host)
+        if (c <= 0x20 || c >= 0x7f || c == '/' || c == '\\' || c == '@' || c == '?' || c == '#') return false;
+    const std::string portText = std::to_string(port);
+    if (host.front() == '[') {
+        const auto close = host.find(']');
+        if (close == std::string_view::npos || close <= 1) return false;
+        const std::string_view inside = host.substr(1, close - 1);
+        if (inside.find(':') == std::string_view::npos || inside.find('[') != std::string_view::npos) return false;
+        const std::string_view after = host.substr(close + 1);
+        if (after.empty()) return port == 80;
+        return after.starts_with(':') && after.substr(1) == portText;
+    }
+    const auto colon = host.find(':');
+    if (colon == std::string_view::npos) return port == 80;
+    if (colon == 0 || host.find(':', colon + 1) != std::string_view::npos) return false;
+    return host.substr(colon + 1) == portText;
 }
 
 }  // namespace
 
-int servePortal(int port, const std::function<std::string()>& state, const std::vector<std::string>& extraEngines,
-                const PortalAct& act, const std::filesystem::path& portFile, const std::filesystem::path& /*workRegistry*/)
+namespace portal {
+
+bool isLoopbackBindHost(std::string_view host)
 {
-    // Loopback only: the viewer is never reachable from another machine. Generated sites are served from a second loopback port (port + 1),
+    const std::string lower = toLowerAscii(host);
+    return lower == "127.0.0.1" || lower == "localhost" || lower == "::1" || lower == "[::1]";
+}
+
+bool isPortalSameOrigin(std::string_view hostHeader, std::string_view originHeader, int port, std::string_view bindHost,
+                        std::string_view secFetchSite)
+{
+    const std::string fetchSite = toLowerAscii(secFetchSite);
+    if (fetchSite == "cross-site") return false;
+    const std::string host = toLowerAscii(hostHeader);
+    const std::string origin = toLowerAscii(originHeader);
+    if (!validHostHeader(host, port)) return false;
+    if (isLoopbackBindHost(bindHost)) {
+        const std::string p = std::to_string(port);
+        const bool hostOk = host == "127.0.0.1:" + p || host == "localhost:" + p || host == "[::1]:" + p ||
+                            (port == 80 && (host == "127.0.0.1" || host == "localhost" || host == "[::1]"));
+        if (!hostOk) return false;
+        return origin.empty() || origin == "http://127.0.0.1:" + p || origin == "http://localhost:" + p ||
+               origin == "http://[::1]:" + p ||
+               (port == 80 && (origin == "http://127.0.0.1" || origin == "http://localhost" || origin == "http://[::1]"));
+    }
+    return origin.empty() || origin == "http://" + host;
+}
+
+}  // namespace portal
+
+int servePortal(int port, const std::function<std::string()>& state, const std::vector<std::string>& extraEngines,
+                const PortalAct& act, const std::filesystem::path& portFile, const std::filesystem::path& /*workRegistry*/,
+                const std::string& bindHost)
+{
+    if (port < 0 || port >= 65535) {
+        std::fprintf(stderr, "portal: invalid port %d (must be 0 or 1..65534; port + 1 serves generated sites)\n", port);
+        return 1;
+    }
+    const std::string host = bindHost.empty() ? std::string{"127.0.0.1"} : bindHost;
+    const bool loopbackOnly = isLoopbackBindHost(host);
+    // Generated sites are served from a second port (port + 1) on the same interface,
     // a distinct origin with strict CSP and no access to the viewer's /rpc route.
     std::optional<sub0platform::SocketListener> srv, siteSrv;
     if (port == 0) {
         for (int attempt = 0; attempt < 32 && !siteSrv; ++attempt) {
-            auto first = sub0platform::listenLoopback(0);
+            auto first = sub0platform::listenTcp(host, 0);
             if (!first) { std::fprintf(stderr, "portal: %s\n", first.error().message.c_str()); return 1; }
             if (first->port() == 65535) continue;
-            if (auto next = sub0platform::listenLoopback(static_cast<std::uint16_t>(first->port() + 1))) {
+            if (auto next = sub0platform::listenTcp(host, static_cast<std::uint16_t>(first->port() + 1))) {
                 srv = std::move(*first);
                 siteSrv = std::move(*next);
             }
         }
-        if (!siteSrv) { std::fprintf(stderr, "portal: no two adjacent free loopback ports after 32 tries\n"); return 1; }
+        if (!siteSrv) { std::fprintf(stderr, "portal: no two adjacent free ports on %s after 32 tries\n", host.c_str()); return 1; }
         port = srv->port();
     } else {
-        auto main = sub0platform::listenLoopback(static_cast<std::uint16_t>(port));
+        auto main = sub0platform::listenTcp(host, static_cast<std::uint16_t>(port));
         if (!main) { std::fprintf(stderr, "portal: %s\n", main.error().message.c_str()); return 1; }
-        auto site = sub0platform::listenLoopback(static_cast<std::uint16_t>(port + 1));
+        auto site = sub0platform::listenTcp(host, static_cast<std::uint16_t>(port + 1));
         if (!site) { std::fprintf(stderr, "portal: site port: %s\n", site.error().message.c_str()); return 1; }
         srv = std::move(*main);
         siteSrv = std::move(*site);
@@ -116,7 +178,12 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
         }
     });
 
-    std::fprintf(stderr, "portal: http://127.0.0.1:%d/  (Sub0Canvas Front Door, loopback only; Ctrl-C to stop)\n", port);
+    if (loopbackOnly)
+        std::fprintf(stderr, "portal: http://%s:%d/  (Sub0Canvas Front Door, loopback only; Ctrl-C to stop)\n", urlHost(host).c_str(), port);
+    else if (host == "0.0.0.0" || host == "::" || host == "[::]")
+        std::fprintf(stderr, "portal: http://127.0.0.1:%d/  (Sub0Canvas Front Door, bound to %s, LAN-accessible; Ctrl-C to stop)\n", port, host.c_str());
+    else
+        std::fprintf(stderr, "portal: http://%s:%d/  (Sub0Canvas Front Door, LAN-accessible; Ctrl-C to stop)\n", urlHost(host).c_str(), port);
     for (;;) {
         const auto ready = sub0platform::waitForConnection(listeners);
         if (!ready) continue;
@@ -155,8 +222,10 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
             }
             if (onSite || path != "/rpc") {
                 respond(c, 404, "text/plain", "not found\n");
-            } else if (!sameLoopbackOrigin(req, port)) {
-                respond(c, 403, "application/json", "{\"ok\":false,\"error\":{\"code\":\"forbidden\",\"field\":\"origin\",\"message\":\"loopback same-origin only\"}}");
+            } else if (!isPortalSameOrigin(headerValue(req, "host"), headerValue(req, "origin"), port, host, headerValue(req, "sec-fetch-site"))) {
+                respond(c, 403, "application/json",
+                        loopbackOnly ? "{\"ok\":false,\"error\":{\"code\":\"forbidden\",\"field\":\"origin\",\"message\":\"loopback same-origin only\"}}"
+                                     : "{\"ok\":false,\"error\":{\"code\":\"forbidden\",\"field\":\"origin\",\"message\":\"same-origin only\"}}");
             } else if (headEnd == std::string::npos) {
                 respond(c, 400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"bad-request\",\"field\":\"\",\"message\":\"incomplete request\"}}");
             } else {
@@ -189,8 +258,7 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                 if (root.empty() || !insideSandbox(WorkflowLayout{fs::path(root)}.productDir(), rel, full) || !fs::is_regular_file(full)) {
                     respond(c, 404, "text/plain", "not found\n");
                 } else {
-                    const std::string csp = "Content-Security-Policy: default-src http://127.0.0.1:" + std::to_string(port + 1) +
-                                            " 'unsafe-inline'; connect-src 'none'\r\n";
+                    const std::string csp = "Content-Security-Policy: default-src 'self' 'unsafe-inline'; connect-src 'none'\r\n";
                     respond(c, 200, mimeOf(full.string()), slurp(full), csp.c_str());
                 }
             } else if (path == "/healthz") {

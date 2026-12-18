@@ -8,7 +8,7 @@ Compact command card for a CLI agent (16k-context friendly). Every command below
 ```sh
 export SUB0SQUAD_HOME="$PWD/out/home"          # isolate state/ and run/
 sub0squad preflight [--engine NAME=URL]        # doctor + build match + idle slot check
-sub0squad up [--frontier off] [--portal-port 0]# start detached daemon + portal
+sub0squad up [--frontier off] [--portal-port 0] [--portal-lan]# start detached daemon + portal
 sub0squad do "task..." --agent llm --engine "$ENGINE" --executor fork --process planned
 sub0squad do "task..." --process iterative [--loop-script F] [--budget-tokens N] [--budget-cost C] [--budget-wall S]  # the loop core is the one engine
 sub0squad project watch w-000001 --json        # event-driven follow (returns cursor)

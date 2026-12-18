@@ -26,6 +26,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 
 namespace sub0squad::portal {
@@ -114,5 +115,12 @@ void discover(Live& L, const std::string& text);
 [[nodiscard]] const char* mimeOf(const std::string& path);
 [[nodiscard]] bool jobFilePath(const fs::path& sandbox, const std::string& rel, fs::path& out);
 [[nodiscard]] std::string filesJson(const fs::path& root);
+
+// ---- portal.cpp: bind-host classification and same-origin request guard ----
+/// True when `host` names a loopback address (`127.0.0.1`, `localhost`, `::1`, `[::1]`).
+[[nodiscard]] bool isLoopbackBindHost(std::string_view host);
+/// True when `Host`, `Origin`, and `Sec-Fetch-Site` form a valid same-origin request for `port` under `bindHost`.
+[[nodiscard]] bool isPortalSameOrigin(std::string_view hostHeader, std::string_view originHeader, int port, std::string_view bindHost,
+                                      std::string_view secFetchSite = {});
 
 }  // namespace sub0squad::portal
