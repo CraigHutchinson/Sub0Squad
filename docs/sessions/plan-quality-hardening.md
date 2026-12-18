@@ -25,6 +25,13 @@ Runs mechanically (zero LLM calls) after plan assembly and before every LLM Plan
 - **Paired cross-module re-authoring:** When a `blocking`/`major` finding names multiple items or an `interface` mismatch, re-author all implicated modules together with their current sibling contracts shown.
 - **Stagnation early-stop & blocking gate:** Stop early when the exact same blocking/major finding signatures repeat across consecutive rounds (stagnation); never silently accept `plan.json` if unresolved `blocking` findings remain — fail with a clear diagnostic pointing to `plan-review.json`.
 
+### 4. Configurable Planning Quality Levers & Thin Stubs (Arm 5 Follow-up)
+- **Severity discipline (`plan-review-system.md`):** Any cross-card contradiction (sign, axis, unit, scale, function arity, or worked-example formula mismatch) and any singleton state that blocks required concurrent instances is always `blocking`, never `minor`.
+- **Strictness lever (`--plan-review-strictness standard|strict`):** `standard` (default) revises `blocking` + `major` findings; `strict` also tracks and revises concrete `minor` findings so caught defects cannot be silently dropped across rounds.
+- **Finish-quality / embellishment pass (`--plan-polish`, `plan-polish-system.md`):** Optional single review-and-refine pass that runs *only* after functional review returns `VERDICT: accept` with zero blocking/major defects, adding high-value finish quality, UX clarity, and edge-case polish without breaking contracts.
+- **Thin neutral scaffolds (`module-card-system.md`):** Keep scaffold stubs thin (exported signatures + neutral returns only) so pre-review bugs never leak into stubs and tests never pass prematurely against stubs.
+- **Codified workflow bundler (`sub0squad project bundle <wf> [--scope plan|node:<id>|product|all] [--out FILE]`):** Offline-readable CLI tool exporting any workflow slice into one deterministic reviewable Markdown packet.
+
 ## Done Means
 
 1. Deterministic unit tests in `tests/test_plan.cpp` prove broken relative ESM paths, missing exported symbols, missing `dev-*` dep edges, and broken HTML `<script type="module" src="...">` are caught mechanically.

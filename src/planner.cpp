@@ -390,6 +390,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (!proseReads.empty()) user += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
     }
     const bool planReviewEnabled = std::find(args.begin(), args.end(), "--plan-review") != args.end();
+    const std::string planReviewStrictness = arg(args, "plan-review-strictness", "standard");   // standard | strict
+    const bool planReviewStrict = (planReviewStrictness == "strict");
+    const bool planPolishEnabled = std::find(args.begin(), args.end(), "--plan-polish") != args.end();
     const int maxPlanReviews = std::max(1, std::atoi(arg(args, "max-plan-reviews", "6").c_str()));   // runaway failsafe; stops early on accept or repeated findings
     const std::string reviewEngineArg = arg(args, "review-engine");
     const auto splitReviewBars = [](const std::string& line, std::size_t most) {
@@ -782,7 +785,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 bool hasBlocking = false;
                 for (const auto& f : rr.findings) {
                     if (f.severity == "blocking") hasBlocking = true;
-                    if (f.severity == "blocking" || f.severity == "major") {
+                    if (f.severity == "blocking" || f.severity == "major" || planReviewStrict) {
                         priorOpen.push_back(f);
                         curSig += f.category + "|" + f.item + "|" + f.severity + "\n";
                     }
@@ -797,7 +800,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
 
                 std::map<std::size_t, std::vector<std::string>> notesByMod;
                 for (const auto& f : rr.findings) {
-                    if (f.severity != "blocking" && f.severity != "major") continue;
+                    if (f.severity != "blocking" && f.severity != "major" && !planReviewStrict) continue;
                     for (std::size_t i = 0; i < design->leaves.size(); ++i) {
                         const std::string slug = slugOf(design->leaves[i].id);
                         if (f.item.find(slug) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos || f.category == "brief-errata")
@@ -810,6 +813,67 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 (void)runBatch(revBatch);
                 finalPlan = assemble();
                 fixStaticScaffolds();
+            }
+            if (!unresolvedBlocking && planPolishEnabled) {
+                Plan bare = finalPlan;
+                bare.scaffold.clear();
+                std::string polUser = "# Request\n" + request + "\n";
+                if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
+                polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
+                const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system")}, {"user", polUser}};
+                const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, maxTokensArg);
+                ++totalCalls;
+                const std::string cid = "call/plan-polish/r1";
+                std::unique_ptr<LiveFeedWriter> feed;
+                if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "plan-polish", "control/" + cid, pb.tokens);
+                const auto polReply = chatCompleteMessages(reviewEngine, polMsgs, pb.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+                if (feed) feed->finish(docName, "control", cid, polReply ? polReply->promptTokens + polReply->completionTokens : 0);
+                if (polReply) {
+                    promptTokens += polReply->promptTokens;
+                    completionTokens += polReply->completionTokens;
+                    PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = "accept", .raw = polReply->content, .findings = {}};
+                    std::istringstream pin(polReply->content);
+                    for (std::string line; std::getline(pin, line);) {
+                        const auto b = line.find_first_not_of(" \t`*-");
+                        if (b == std::string::npos) continue;
+                        line.erase(0, b);
+                        if (line.starts_with("VERDICT:")) {
+                            std::string v = line.substr(8);
+                            const auto vb = v.find_first_not_of(" \t");
+                            if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.", vb) - vb);
+                            if (v == "accept" || v == "revise") prr.verdict = v;
+                        } else if (line.starts_with("FINDING")) {
+                            const auto p = splitReviewBars(line, 5);
+                            if (p.size() >= 5 && !p[4].empty()) prr.findings.push_back({p[1], p[2], p[3], p[4]});
+                        }
+                    }
+                    planReviewRounds.push_back(prr);
+                    json::Writer rw;
+                    rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
+                    for (const auto& rd : planReviewRounds) {
+                        rw.beginObject().kv("round", static_cast<std::int64_t>(rd.round)).kv("turn", static_cast<std::int64_t>(rd.turn))
+                            .kv("verdict", rd.verdict).key("findings").beginArray();
+                        for (const auto& f : rd.findings)
+                            rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
+                        rw.endArray().endObject();
+                    }
+                    rw.endArray().endObject();
+                    writeFile(dir / "plan-review.json", rw.take() + "\n");
+                    if (prr.verdict == "revise" && !prr.findings.empty()) {
+                        std::map<std::size_t, std::vector<std::string>> polMap;
+                        for (const auto& f : prr.findings)
+                            for (std::size_t i = 0; i < design->leaves.size(); ++i)
+                                if (f.item.find(slugOf(design->leaves[i].id)) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos)
+                                    polMap[i].push_back("[polish:" + f.category + "] " + f.text);
+                        if (!polMap.empty()) {
+                            std::vector<std::pair<std::size_t, std::vector<std::string>>> pBatch;
+                            for (auto& [idx, notes] : polMap) pBatch.push_back({idx, std::move(notes)});
+                            (void)runBatch(pBatch);
+                            finalPlan = assemble();
+                            fixStaticScaffolds();
+                        }
+                    }
+                }
             }
         }
         if (unresolvedBlocking) {

@@ -19,4 +19,5 @@ Reply with **ONLY** these two sections in order, with no markdown fences and no 
 - Every worked example MUST use the exact function/method names, argument shapes, and return fields stated in `card.contract`.
 - Every `dev-<slug>` MUST include its test file path in both `gate.tests` and `card.include`, and list `test-<slug>` first in `deps`, followed by the `dev-*` ids of every module it imports or calls.
 - In `card.acceptance`, list concrete observable checks (not only "tests pass") and always reference the exact test filename from `gate.tests`.
+- Keep scaffold stubs **thin and neutral** (exported declarations + minimal neutral return values that never throw, typically under 30 lines): never write full implementation logic inside a stub.
 - Keep contracts consistent with the shared conventions in the Design Brief and the `Provides` signatures of sibling modules.
