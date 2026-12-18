@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tennis Championship</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#0b1a2e;color:#fff;font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+
+#app{display:flex;flex-direction:column;height:100vh;max-width:960px;margin:0 auto;position:relative}
+
+header{text-align:center;padding:10px 12px 6px;background:#0f2440;border-bottom:2px solid #1e4a7a}
+header h1{font-size:1.3rem;letter-spacing:2px;color:#5baaff;text-transform:uppercase}
+
+#status{padding:4px 12px;font-size:.95rem;color:#8cc4ff;text-align:center;min-height:1.6em;background:#0d1f38}
+
+#controls-panel{padding:8px 16px;font-size:.85rem;line-height:1.6;color:#cde;background:#132d4f;border-bottom:1px solid #1e4a7a}
+
+#scoreboard{padding:6px 16px;font-size:1rem;font-weight:600;text-align:center;min-height:1.8em;background:#112a48;border-bottom:1px solid #1e4a7a;letter-spacing:.5px}
+
+#court-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:8px;min-height:0;background:#0e2240;position:relative}
+#game{display:block;width:100%;height:100%;max-width:800px;max-height:600px;border-radius:4px;background:#1a5276}
+
+/* Menu overlay with tennis court motif */
+#menu-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10;background:#0e2240}
+#menu-overlay .court-motif{position:absolute;inset:0;pointer-events:none;opacity:.12}
+#menu-overlay .court-motif svg{width:100%;height:100%}
+.menu-content{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px}
+.menu-content h2{font-size:1.6rem;color:#ffd700;letter-spacing:3px;text-transform:uppercase;margin-bottom:4px}
+.menu-content p.format-info{font-size:.9rem;color:#8cc4ff;text-align:center;max-width:340px;line-height:1.5;margin-bottom:8px}
+.menu-btn{padding:12px 32px;font-size:1rem;font-weight:700;border:none;border-radius:8px;cursor:pointer;transition:background .15s,transform .1s;min-width:220px;text-align:center}
+.menu-btn:active{transform:scale(.97)}
+.menu-btn:focus-visible{outline:2px solid #ffd700;outline-offset:3px}
+#play-championship{background:#2e86de;color:#fff;min-height:48px;font-size:1.1rem}
+#play-championship:hover{background:#3a9bff}
+#watch-ai{background:#27ae60;color:#fff;min-height:44px}
+#watch-ai:hover{background:#2ecc71}
+#controls{background:#8e44ad;color:#fff;min-height:44px}
+#controls:hover{background:#9b59b6}
+
+footer{display:flex;gap:8px;justify-content:center;padding:8px 12px;background:#0f2440;border-top:2px solid #1e4a7a;flex-wrap:wrap}
+.action-btn{padding:8px 18px;font-size:.9rem;font-weight:600;border:none;border-radius:6px;cursor:pointer;transition:background .15s,transform .1s}
+.action-btn:active{transform:scale(.97)}
+.action-btn:focus-visible{outline:2px solid #5baaff;outline-offset:2px}
+#pause{background:#e67e22;color:#fff}
+#pause:hover{background:#f39c12}
+#restart{background:#c0392b;color:#fff}
+#restart:hover{background:#e74c3c}
+#menu{background:#7f8c8d;color:#fff}
+#menu:hover{background:#95a5a6}
+
+@media(max-width:600px){
+  header h1{font-size:1rem}
+  .menu-btn{padding:10px 20px;font-size:.9rem;min-width:180px}
+  #play-championship{font-size:1rem;min-height:44px}
+  .action-btn{padding:6px 12px;font-size:.8rem}
+  footer{gap:4px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>Tennis Championship</h1></header>
+  <div id="status" role="status" aria-live="polite"></div>
+  <p id="controls-panel" hidden>Move: Arrow Keys | Serve/Swing: Space | Pause: P | Restart: R | Menu: Esc. Each match is best of three games. First to two games wins.</p>
+  <div id="scoreboard" role="region" aria-label="Scoreboard" aria-live="polite"></div>
+  <div id="court-wrap">
+    <canvas id="game" width="800" height="600" aria-label="Tennis court"></canvas>
+    <div id="menu-overlay">
+      <div class="court-motif">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <rect x="10" y="10" width="180" height="280" fill="none" stroke="#5baaff" stroke-width="2"/>
+          <line x1="10" y1="150" x2="190" y2="150" stroke="#5baaff" stroke-width="1.5"/>
+          <line x1="100" y1="10" x2="100" y2="290" stroke="#5baaff" stroke-width="1"/>
+          <rect x="30" y="30" width="140" height="240" fill="none" stroke="#5baaff" stroke-width="1"/>
+          <line x1="30" y1="80" x2="170" y2="80" stroke="#5baaff" stroke-width=".8"/>
+          <line x1="30" y1="220" x2="170" y2="220" stroke="#5baaff" stroke-width=".8"/>
+          <line x1="50" y1="30" x2="50" y2="270" stroke="#5baaff" stroke-width=".6"/>
+          <line x1="150" y1="30" x2="150" y2="270" stroke="#5baaff" stroke-width=".6"/>
+        </svg>
+      </div>
+      <div class="menu-content">
+        <h2>Select Mode</h2>
+        <p class="format-info">Three-round bracket — Quarterfinal, Semifinal, Final. Each match is best of three games. First to two games wins the match.</p>
+        <button id="play-championship" class="menu-btn" type="button">Play Championship</button>
+        <button id="watch-ai" class="menu-btn" type="button">AI vs AI</button>
+        <button id="controls" class="menu-btn" type="button" aria-expanded="false" aria-controls="controls-panel">Controls</button>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <button id="pause" class="action-btn" type="button">Pause</button>
+    <button id="restart" class="action-btn" type="button">Restart</button>
+    <button id="menu" class="action-btn" type="button">Menu</button>
+  </footer>
+</div>
+<script type="module">
+import { init } from './src/game.js';
+const cvs = document.getElementById('game');
+function resizeCanvas() {
+  const wrap = document.getElementById('court-wrap');
+  if (!wrap) return;
+  const rect = wrap.getBoundingClientRect();
+  const w = Math.min(Math.floor(rect.width), 800);
+  const h = Math.min(Math.floor(rect.height), 600);
+  if (w > 0 && h > 0) {
+    cvs.width = w;
+    cvs.height = h;
+  }
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+init(cvs);
+
+// Lightweight state sync: reflect snapshot().screen in HTML attributes and toggle visibility
+const overlay = document.getElementById('menu-overlay');
+const footerBtns = [document.getElementById('pause'), document.getElementById('restart'), document.getElementById('menu')];
+
+function syncUI() {
+  const snap = window.tennis?.snapshot();
+  if (!snap) return;
+  const screen = snap.screen || 'menu';
+  document.body.setAttribute('data-screen', screen);
+
+  // Show/hide menu overlay
+  if (overlay) {
+    overlay.hidden = screen !== 'menu';
+    overlay.style.display = screen === 'menu' ? '' : 'none';
+  }
+
+  // Show/hide footer action buttons only during play/result
+  const showActions = screen === 'play' || screen === 'result';
+  for (const btn of footerBtns) {
+    if (btn) btn.style.display = showActions ? '' : 'none';
+  }
+
+  // Update pause button text
+  const pauseBtn = document.getElementById('pause');
+  if (pauseBtn) {
+    pauseBtn.textContent = snap.paused ? 'Resume' : 'Pause';
+  }
+}
+
+// Observe status changes via MutationObserver on #status
+const statusEl = document.getElementById('status');
+if (statusEl) {
+  const observer = new MutationObserver(() => syncUI());
+  observer.observe(statusEl, { childList: true, characterData: true, subtree: true });
+}
+
+// Also sync after any click on menu/action buttons (they trigger game state changes)
+document.addEventListener('click', () => requestAnimationFrame(syncUI));
+
+// Initial sync
+requestAnimationFrame(syncUI);
+</script>
+</body>
+</html>

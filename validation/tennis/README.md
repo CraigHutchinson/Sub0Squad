@@ -63,3 +63,15 @@ python3 -B validation/tennis/prove_review_brief.py --exe /path/to/sub0squad \
 ```
 
 The proof gives two board revisions and identical racket bytes to fresh scripted reviews through the production reviewer command. It checks that each review prompt receives its own pin and visual criterion. The scripted reviews request image evidence. Image transport and visual judgement remain open.
+
+## Championship workflow
+
+The live `do` trial used Qwen4-35B cloud authors, with Sol review and repair of the mechanical plan, engine, controller and acceptance tests. The accepted browser game uses 2D Canvas, three sequential opponents, best-of-three games, keyboard play against AI, spectator AI versus AI, pause, restart and round history. The earlier WebGL2 proof retains its separate editable asset pipeline.
+
+Replay the accepted source through the production browser Kit gate and standalone integration without provider calls.
+
+```sh
+python3 -B validation/tennis/prove_championship.py --exe /path/to/sub0squad --output /path/to/empty-directory
+```
+
+The 26-test suite covers physics, scoring, rendering, keyboard play through a championship and spectator play through all three rounds. The replay checks accepted source digests and produces `product/standalone.html`. Both modes were also exercised directly from the live integrated standalone file. The [intervention catalogue](../../docs/proving/interventions.md) records plan contradictions, test-oracle repairs, typed provider failures, retained draft and gate feedback, and the browser test scheduling fix. Automated semantic plan and acceptance-test review, revision of held plans, and review-led decisions about division remain work for the harness.
