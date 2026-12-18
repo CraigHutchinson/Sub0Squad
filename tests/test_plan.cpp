@@ -403,13 +403,18 @@ int main()
         p.scaffold[2].content = "<!doctype html><body><script type=\"module\" src=\"./src/app-game.mjs\"></script></body>\n";
         CHECK(checkWebScaffoldImports(p).empty());
 
-        // Bloated >45-line stub must be refused so intent:new tests fail against stubs
-        std::string bloated = "export function big() {\n";
-        for (int i = 0; i < 50; ++i) bloated += "  const x" + std::to_string(i) + " = " + std::to_string(i) + ";\n";
-        bloated += "  return 0;\n}\n";
-        p.scaffold[0].content = bloated;
-        const auto bloatProbs = checkWebScaffoldImports(p);
-        CHECK(std::ranges::any_of(bloatProbs, [](const std::string& s) { return s.find("thin-stub limit") != std::string::npos; }));
+        // Large non-functional stub with many exports (>60 lines) MUST be allowed (no arbitrary line cap)
+        std::string largeFacade;
+        for (int i = 0; i < 65; ++i) largeFacade += "export const SYM_" + std::to_string(i) + " = undefined;\n";
+        largeFacade += "export const COURT_WIDTH = undefined;\nexport function getBounds() { return {}; }\n";
+        p.scaffold[0].content = largeFacade;
+        CHECK(checkWebScaffoldImports(p).empty());
+
+        // Structural implementation logic inside a stub (even short or single-line minified) MUST be refused
+        p.scaffold[0].content = "export const COURT_WIDTH = undefined;\nexport function getBounds() { const m = new Map(); for (let i = 0; i < 3; ++i) m.set(i, i); return m; }\n";
+        const auto implProbs = checkWebScaffoldImports(p);
+        CHECK(std::ranges::any_of(implProbs, [](const std::string& s) { return s.find("implementation logic") != std::string::npos; }));
+        CHECK(std::ranges::any_of(implProbs, [](const std::string& s) { return s.find("statements") != std::string::npos; }));
 
         // Export-less stub ('// stub') must be refused so tests don't hit SyntaxError on import
         p.scaffold[0].content = "// stub\n";

@@ -416,9 +416,37 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
         if (endsWith(f.path, ".js") || endsWith(f.path, ".mjs")) {
             if (f.content.find("export ") == std::string::npos && f.content.find("export{") == std::string::npos)
                 problems.push_back("scaffold '" + f.path + "' has no export declarations: export every contract symbol as a thin neutral stub");
-            const auto lineCount = std::count(f.content.begin(), f.content.end(), '\n') + 1;
-            if (lineCount > 45)
-                problems.push_back("scaffold '" + f.path + "' is " + std::to_string(lineCount) + " lines (over 45-line thin-stub limit): keep stubs thin (exported declarations and minimal neutral returns only) so intent:new tests fail against the stub");
+            // Structural non-functionality guard (no arbitrary total line cap — scales to any number of exports):
+            // refuse imperative control flow, stateful collections, or DOM/RAF runtime wiring inside stubs so intent:new tests fail before implementation.
+            static constexpr std::string_view kImplMarkers[] = {
+                "for (", "for(", "while (", "while(", "switch (", "switch(",
+                "new Map(", "new Set(", "addEventListener(", "requestAnimationFrame("
+            };
+            for (const std::string_view marker : kImplMarkers) {
+                if (f.content.find(marker) != std::string::npos) {
+                    problems.push_back("scaffold '" + f.path + "' contains implementation logic ('" + std::string{marker} + "'): keep stubs non-functional (exported declarations with neutral returns only) so intent:new tests fail against the stub");
+                    break;
+                }
+            }
+            // Also catch multi-statement logic crammed into a single exported function body (even if minified onto one line).
+            std::size_t fnPos = 0;
+            while ((fnPos = f.content.find("export function ", fnPos)) != std::string::npos) {
+                const std::size_t open = f.content.find('{', fnPos);
+                if (open == std::string::npos) break;
+                int depth = 1;
+                std::size_t i = open + 1;
+                int semis = 0;
+                for (; i < f.content.size() && depth > 0; ++i) {
+                    if (f.content[i] == '{') ++depth;
+                    else if (f.content[i] == '}') --depth;
+                    else if (f.content[i] == ';') ++semis;
+                }
+                if (semis > 2) {
+                    problems.push_back("scaffold '" + f.path + "' has an exported function with " + std::to_string(semis) + " statements: keep stub function bodies trivial (single neutral return) so intent:new tests fail against the stub");
+                    break;
+                }
+                fnPos = i;
+            }
             std::set<std::string> checkedSpecs;
             const auto checkTarget = [&](const std::string& spec, const std::vector<std::string>& named) {
                 const std::string resolved = resolveRel(f.path, spec);
