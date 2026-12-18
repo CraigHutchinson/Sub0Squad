@@ -199,7 +199,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const std::string failure = ss.str();
             const WorkItem* coordinatorItem = wf->plan->find(a.item);
             const WorkItem* pick = nullptr;
-            int bestScore = -1;
+            int bestScore = -1000000;
+            std::string lowFail = failure;
+            for (char& ch : lowFail) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
             for (const auto& d : coordinatorItem ? coordinatorItem->deps : std::vector<std::string>{}) {
                 for (const auto& it : wf->plan->items) {   // the part and every part below it (a part may itself have been divided)
                     if (!writesCode(workOf(it)) || (it.id != d && it.id.rfind(d + ".", 0) != 0)) continue;
@@ -209,7 +211,17 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                         const auto slash = f.rfind('/');
                         if (failure.find(slash == std::string::npos ? f : f.substr(slash + 1)) != std::string::npos) score += 5;
                     }
-                    score = score * 10 + it.complexity;
+                    // Match meaningful stem tokens from the leaf id (e.g. "collision" in "dev-collisions") against the failure text.
+                    const auto dot = it.id.rfind('.');
+                    std::string tail = dot == std::string::npos ? it.id : it.id.substr(dot + 1);
+                    if (tail.starts_with("dev-")) tail = tail.substr(4);
+                    if (tail.size() >= 4) {
+                        const std::string stem = tail.ends_with('s') ? tail.substr(0, tail.size() - 1) : tail;
+                        if (lowFail.find(stem) != std::string::npos) score += 4;
+                    }
+                    int priorDisputes = 0;
+                    for (const auto& dd : wf->decisions) if (dd.item == it.id && dd.action == "disputed") ++priorDisputes;
+                    score = score * 10 + it.complexity - priorDisputes * 25;
                     if (score > bestScore) { bestScore = score; pick = &it; }
                 }
             }
@@ -553,7 +565,21 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     std::error_code ec;
     const WorkflowLayout layout{wf->spec.sandboxDir};
     for (const auto& n : resetSet) {
-        std::filesystem::remove(layout.nodeDir(n) / "accepted.json", ec);
+        const auto nd = layout.nodeDir(n);
+        std::filesystem::remove(nd / "accepted.json", ec);
+        std::filesystem::remove(nd / "dispute.txt", ec);
+        if (std::filesystem::is_directory(nd, ec)) {
+            int archIdx = 1;
+            while (std::filesystem::exists(nd / ("prior-retry-" + std::to_string(archIdx)), ec)) ++archIdx;
+            const auto archDir = nd / ("prior-retry-" + std::to_string(archIdx));
+            for (const auto& entry : std::filesystem::directory_iterator(nd, ec)) {
+                const std::string name = entry.path().filename().string();
+                if (name.starts_with("pass-") || name.starts_with("dispute-")) {
+                    std::filesystem::create_directories(archDir, ec);
+                    std::filesystem::rename(entry.path(), archDir / name, ec);
+                }
+            }
+        }
     }
     const std::string afterJobId = store.jobs().empty() ? std::string{} : store.jobs().back().id;
     const std::vector<std::string> resetVec(resetSet.begin(), resetSet.end());
