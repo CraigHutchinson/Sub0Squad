@@ -380,8 +380,11 @@ private:
     /// The test files by name: node 22 and later no longer take a directory.
     [[nodiscard]] static Program testRun(const RunRequest& req, std::span<const std::pair<std::string, std::string>> env)
     {
-        // Two files at a time: the host is shared (node's default is one per core).
-        std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap", "--test-concurrency=2"};
+        // Each browser test process can start its own Chrome and GPU processes.
+        // Run them serially to keep browser startup within the shared host's resources.
+        const bool usesChrome = req.kit && std::ranges::find(req.kit->needs, "chrome") != req.kit->needs.end();
+        std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap",
+                                         usesChrome ? "--test-concurrency=1" : "--test-concurrency=2"};
         if (limitsEachTest(req)) argv.push_back(std::format("--test-timeout={}", req.perTest.count()));
         argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;

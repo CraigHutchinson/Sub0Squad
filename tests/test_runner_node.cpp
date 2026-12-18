@@ -2,6 +2,9 @@
 // own limit and by the run's), the network guard, the syntax check of scripts and pages, delivery, and the browser helper's one shared browser.
 #include "runner_workspace.hpp"
 
+#include <format>
+#include <utility>
+
 using namespace sub0squad;
 using namespace std::chrono_literals;
 namespace fs = std::filesystem;
@@ -41,6 +44,22 @@ void checkPassAndFail()
         CHECK(t->line > 0);
     }
     CHECK(judged(ws, bad).cls == FailureClass::testFailure);
+}
+
+/// Browser test files may start separate Chrome processes, so their file scheduler must be serial.
+void checkFileConcurrency()
+{
+    for (const auto& [kit, expected] : {std::pair{"web/app@1", 1}, std::pair{"web/library@1", 2}}) {
+        const KitWorkspace ws(kit, "node-file-concurrency");
+        const std::string test = std::string{kImports} +
+            std::format("test('test runner profile', () => assert.ok(process.execArgv.includes('--test-concurrency={}')));\n", expected);
+        ws.put("tests/one.test.mjs", test);
+        ws.put("tests/two.test.mjs", test);
+        const RunReport result = ws.runner->run(ws.request({"tests/one.test.mjs", "tests/two.test.mjs"}));
+        CHECK(result.complete && !result.timedOut);
+        CHECK_EQ(result.leafCount(), 2);
+        CHECK_EQ(result.leafFailed(), 0);
+    }
 }
 
 void checkLoadError()
@@ -215,6 +234,7 @@ void checkDeliver()
 int main()
 {
     checkPassAndFail();
+    checkFileConcurrency();
     checkLoadError();
     checkHangs();
     checkNetworkGuard();
