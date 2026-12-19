@@ -303,6 +303,11 @@ int runLlmValidator(const std::vector<std::string>& args)
     std::vector<std::string> sysTestsCreated;
 
     const auto refreshDrive = [&]() {
+        // Remove stale per-journey screenshots so visual review only inspects screenshots from this drive run.
+        for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string fn = it->path().filename().string();
+            if (fn.starts_with("drive-") && fn.ends_with(".png")) fs::remove(it->path(), ec);
+        }
         RunRequest dReq;
         dReq.kit = &kit;
         dReq.ws.root = project;
