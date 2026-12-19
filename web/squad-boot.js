@@ -468,41 +468,47 @@ table.view-table[aria-label="Runs"] tbody tr:hover,
 table.view-table[aria-label="Stages"] tbody tr:hover,
 table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #252930); }
 .squad-inspector-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.48); }
-.squad-inspector-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 94vw); z-index: 41; background: #1c1f23; color: #e6e7e9; border-left: 1px solid #2c3036; box-shadow: -8px 0 32px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; overflow: hidden; font: 13.5px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-.squad-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px; background: #15171a; border-bottom: 1px solid #2c3036; }
-.squad-inspector-title { margin: 0; font-size: 16px; font-weight: 700; color: #f1f3f5; }
-.squad-inspector-sub { margin: 2px 0 0; font-size: 12px; color: #9096a0; font-family: var(--mono, monospace); }
-.squad-inspector-close { background: #252930; color: #e6e7e9; border: 1px solid #2c3036; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 15px; line-height: 1.2; }
-.squad-inspector-close:hover { background: #2f343d; border-color: #7c95ff; }
-.squad-inspector-tabs { display: flex; gap: 6px; padding: 8px 16px; background: #15171a; border-bottom: 1px solid #2c3036; }
-.squad-inspector-tab { background: transparent; color: #9096a0; border: 1px solid transparent; border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 13px; font-weight: 600; }
-.squad-inspector-tab:hover { color: #e6e7e9; background: #252930; }
-.squad-inspector-tab[aria-selected="true"] { background: #252930; color: #f1f3f5; border-color: #7c95ff; }
-.squad-inspector-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px 28px; }
+.squad-inspector-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 94vw); z-index: 41; background: var(--panel, #1c1f23); color: var(--ink, #e6e7e9); border-left: 1px solid var(--line, #2c3036); box-shadow: -8px 0 32px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; overflow: hidden; font: 13.5px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.squad-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px; background: var(--bg, #15171a); border-bottom: 1px solid var(--line, #2c3036); }
+.squad-inspector-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink, #f1f3f5); }
+.squad-inspector-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted, #9096a0); font-family: var(--mono, monospace); }
+.squad-inspector-close { background: var(--hover, #252930); color: var(--ink, #e6e7e9); border: 1px solid var(--line, #2c3036); border-radius: 6px; padding: 6px 12px; min-height: 36px; min-width: 36px; cursor: pointer; font-size: 15px; line-height: 1.2; }
+.squad-inspector-close:hover { background: var(--panel, #2f343d); border-color: var(--accent, #7c95ff); }
+.squad-inspector-tabs { display: flex; gap: 6px; padding: 8px 16px; background: var(--bg, #15171a); border-bottom: 1px solid var(--line, #2c3036); overflow-x: auto; }
+.squad-inspector-tab { background: transparent; color: var(--muted, #9096a0); border: 1px solid transparent; border-radius: 6px; padding: 6px 12px; min-height: 36px; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.squad-inspector-tab:hover { color: var(--ink, #e6e7e9); background: var(--hover, #252930); }
+.squad-inspector-tab[aria-selected="true"] { background: var(--hover, #252930); color: var(--ink, #f1f3f5); border-color: var(--accent, #7c95ff); }
+.squad-inspector-body { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px 28px; }
 .squad-inspector-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.squad-inspector-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid #2c3036; background: #252930; color: #e6e7e9; font-family: var(--mono, monospace); }
-.squad-inspector-badge.tone-ok { color: #51cf66; border-color: rgba(81, 207, 102, 0.4); background: rgba(81, 207, 102, 0.1); }
-.squad-inspector-badge.tone-bad { color: #ff6b6b; border-color: rgba(255, 107, 107, 0.4); background: rgba(255, 107, 107, 0.1); }
-.squad-inspector-badge.tone-warn { color: #ff922b; border-color: rgba(255, 146, 43, 0.4); background: rgba(255, 146, 43, 0.1); }
-.squad-inspector-badge.tone-kit { color: #7c95ff; border-color: rgba(124, 149, 255, 0.4); background: rgba(124, 149, 255, 0.12); }
+.squad-inspector-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line, #2c3036); background: var(--hover, #252930); color: var(--ink, #e6e7e9); font-family: var(--mono, monospace); }
+.squad-inspector-badge.tone-ok { color: var(--ok, #51cf66); border-color: color-mix(in srgb, var(--ok, #51cf66) 45%, transparent); background: color-mix(in srgb, var(--ok, #51cf66) 12%, transparent); }
+.squad-inspector-badge.tone-bad { color: var(--bad, #ff6b6b); border-color: color-mix(in srgb, var(--bad, #ff6b6b) 45%, transparent); background: color-mix(in srgb, var(--bad, #ff6b6b) 12%, transparent); }
+.squad-inspector-badge.tone-warn { color: var(--warn, #ff922b); border-color: color-mix(in srgb, var(--warn, #ff922b) 45%, transparent); background: color-mix(in srgb, var(--warn, #ff922b) 12%, transparent); }
+.squad-inspector-badge.tone-kit { color: var(--accent, #7c95ff); border-color: color-mix(in srgb, var(--accent, #7c95ff) 45%, transparent); background: color-mix(in srgb, var(--accent, #7c95ff) 12%, transparent); }
 .squad-inspector-section { margin: 0 0 16px; }
-.squad-inspector-section h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #9096a0; }
+.squad-inspector-section h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #9096a0); }
 .squad-inspector-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.squad-inspector-chip { padding: 2px 8px; border-radius: 5px; background: #15171a; border: 1px solid #2c3036; font-family: var(--mono, monospace); font-size: 12px; color: #d0d4dc; }
-.squad-inspector-pre { margin: 0; padding: 10px 12px; border-radius: 6px; background: #15171a; border: 1px solid #2c3036; color: #e6e7e9; font-family: var(--mono, monospace); font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; }
+.squad-inspector-chip { padding: 2px 8px; border-radius: 5px; background: var(--bg, #15171a); border: 1px solid var(--line, #2c3036); font-family: var(--mono, monospace); font-size: 12px; color: var(--ink, #d0d4dc); }
+.squad-inspector-pre { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--code-bg, #15171a); border: 1px solid var(--line, #2c3036); color: var(--ink, #e6e7e9); font-family: var(--mono, monospace); font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; }
 .squad-inspector-list { margin: 0; padding-left: 18px; }
 .squad-inspector-list li { margin: 3px 0; }
-.squad-inspector-pass { margin-bottom: 8px; border: 1px solid #2c3036; border-radius: 6px; background: #181a1e; }
-.squad-inspector-pass > summary { padding: 8px 12px; cursor: pointer; font-weight: 600; font-size: 13px; color: #e6e7e9; }
+.squad-inspector-pass { margin-bottom: 8px; border: 1px solid var(--line, #2c3036); border-radius: 6px; background: var(--code-bg, #181a1e); }
+.squad-inspector-pass > summary { padding: 8px 12px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--ink, #e6e7e9); }
 .squad-inspector-pass-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
-.squad-inspector-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px; margin-bottom: 14px; border-radius: 8px; background: #3b5bdb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; border: 1px solid #7c95ff; }
-.squad-inspector-cta:hover { background: #4c6ef5; }
+.squad-inspector-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px; margin-bottom: 14px; min-height: 44px; border-radius: 8px; background: var(--accent, #3b5bdb); color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; border: 1px solid var(--accent, #7c95ff); }
+.squad-inspector-cta:hover { filter: brightness(1.08); }
 .squad-inspector-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.squad-inspector-shot { margin: 0; padding: 8px; border-radius: 6px; background: #15171a; border: 1px solid #2c3036; }
-.squad-inspector-shot img { display: block; width: 100%; height: auto; border-radius: 4px; border: 1px solid #2c3036; background: #0f1114; }
-.squad-inspector-shot figcaption { margin-top: 6px; font-size: 12px; color: #9096a0; font-family: var(--mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.squad-inspector-empty { color: #9096a0; font-style: italic; margin: 0; }
-.squad-inspector-error { color: #ff6b6b; background: rgba(255, 107, 107, 0.1); border: 1px solid rgba(255, 107, 107, 0.35); border-radius: 6px; padding: 10px 12px; }
+.squad-inspector-shot { margin: 0; padding: 8px; border-radius: 6px; background: var(--bg, #15171a); border: 1px solid var(--line, #2c3036); }
+.squad-inspector-shot img { display: block; width: 100%; height: auto; border-radius: 4px; border: 1px solid var(--line, #2c3036); background: var(--code-bg, #0f1114); }
+.squad-inspector-shot figcaption { margin-top: 6px; font-size: 12px; color: var(--muted, #9096a0); font-family: var(--mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.squad-inspector-empty { color: var(--muted, #9096a0); font-style: italic; margin: 0; }
+.squad-inspector-error { color: var(--bad, #ff6b6b); background: color-mix(in srgb, var(--bad, #ff6b6b) 10%, transparent); border: 1px solid color-mix(in srgb, var(--bad, #ff6b6b) 35%, transparent); border-radius: 6px; padding: 10px 12px; }
+@media (max-width: 640px) {
+  .squad-inspector-drawer { width: 100vw; border-left: 0; }
+  .squad-inspector-gallery { grid-template-columns: 1fr; }
+  .squad-inspector-close, .squad-inspector-tab { min-height: 44px; }
+  table.view-table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
 `;
 
   function statusTone(status) {

@@ -101,8 +101,9 @@ struct ParsedPatch
         std::string path = text.substr(nameStart, headerEnd - nameStart);
         while (!path.empty() && (path.front() == ' ' || path.front() == '\t')) path.erase(0, 1);
         while (!path.empty() && (path.back() == ' ' || path.back() == '\t' || path.back() == '\r')) path.pop_back();
-        const std::size_t nextBlock = text.find("\n=== ", headerEnd + 4);
-        const std::size_t blockEnd = (nextBlock == std::string::npos) ? text.size() : nextBlock;
+        const std::size_t nextEdit = text.find("\n=== EDIT: ", headerEnd + 4);
+        const std::size_t nextFile = text.find("\n=== FILE: ", headerEnd + 4);
+        const std::size_t blockEnd = std::min(nextEdit, nextFile);
         std::size_t cur = headerEnd + 4;
         ParsedPatch patch{path, {}};
         while (cur < blockEnd) {
@@ -947,6 +948,14 @@ int runLlmValidator(const std::vector<std::string>& args)
         vr.item = {"planning", 0, "validation-report", "Post-build integration, drive & visual validation report", "validation-report.md", {}, "planning/validation-report"};
         vr.data = reportMd.str();
         (void)runStore->putItem("planning", "validator", vr);
+        // Publish assembled/repaired product source files onto the Canvas `code` layer so the Portal and bundle reflect live source state.
+        for (const auto& [rel, body] : readProductSources(project, kit.testSuffix)) {
+            const auto lines = static_cast<std::size_t>(std::count(body.begin(), body.end(), '\n')) + (body.empty() ? 0 : 1);
+            sub0canvas::ItemInput ci;
+            ci.item = {"code", 0, rel, std::format("{} ({} lines, {} bytes)", rel, lines, body.size()), "product/" + rel, {}, "code/" + rel};
+            ci.data = agent::draftView(rel, body, "", 1600);
+            (void)runStore->putItem("code", "validator", ci);
+        }
     }
 
     if (!done.ok || unresolvedCount > 0) {
