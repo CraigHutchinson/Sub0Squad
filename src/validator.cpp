@@ -23,6 +23,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -107,6 +108,24 @@ struct ParsedFile
         }
     }
     return out;
+}
+
+/// Prioritize files mentioned in diagnostics/drive output plus entry/orchestration/UI/rendering modules so the most relevant sources always fit within budget.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> prioritizedSources(const std::map<std::string, std::string>& sources, const std::string& hint)
+{
+    auto score = [&](const std::string& path) {
+        int s = 0;
+        const std::string base = fs::path(path).filename().string();
+        if (!hint.empty() && (hint.find(path) != std::string::npos || hint.find(base) != std::string::npos)) s += 100;
+        if (path == "index.html" || base.find("orchestrator") != std::string::npos || base.find("main") != std::string::npos) s += 50;
+        if (base.find("renderer") != std::string::npos || base.find("menu") != std::string::npos || base.find("hud") != std::string::npos ||
+            base.find("core") != std::string::npos || base.find("state") != std::string::npos)
+            s += 25;
+        return s;
+    };
+    std::vector<std::pair<std::string, std::string>> ordered(sources.begin(), sources.end());
+    std::stable_sort(ordered.begin(), ordered.end(), [&](const auto& a, const auto& b) { return score(a.first) > score(b.first); });
+    return ordered;
 }
 
 [[nodiscard]] std::string formatFailureSummary(const RunReport& report)
@@ -249,28 +268,30 @@ int runLlmValidator(const std::vector<std::string>& args)
         const auto sources = readProductSources(project, kit.testSuffix);
         const auto allTestsNow = listTests(project, kit.testSuffix);
 
-        std::ostringstream auditUser;
-        auditUser << "# Request\n" << request << "\n\n";
-        auditUser << "# Kit\n" << kit.id.str() << " (testSuffix: " << kit.testSuffix << ")\n" << kit.brief << "\n\n";
-        if (!vision.empty()) auditUser << "# Feature Vision\n" << vision.substr(0, std::min<std::size_t>(vision.size(), 6000)) << "\n\n";
-        if (!brief.empty()) auditUser << "# Design Brief\n" << brief.substr(0, std::min<std::size_t>(brief.size(), 6000)) << "\n\n";
-        if (!driveText.empty()) auditUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
-        auditUser << "# Existing Test Files\n";
-        for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
-        auditUser << "\n# Assembled Product Sources\n";
-        std::size_t budget = 180000;
-        for (const auto& [path, body] : sources) {
-            if (body.size() <= budget) {
-                auditUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
-                budget -= body.size();
-            } else {
-                auditUser << "=== FILE (omitted, too large): " << path << " (" << body.size() << " bytes) ===\n\n";
-            }
-        }
-        auditUser << "# Validation Round " << round << "\n";
-
+        const auto orderedSources = prioritizedSources(sources, driveText);
         std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
+        constexpr std::size_t kAuditBudgets[3] = {120000, 80000, 50000};
         for (int netTry = 0; netTry < 3; ++netTry) {
+            if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
+            std::ostringstream auditUser;
+            auditUser << "# Request\n" << request << "\n\n";
+            auditUser << "# Kit\n" << kit.id.str() << " (testSuffix: " << kit.testSuffix << ")\n" << kit.brief << "\n\n";
+            if (!vision.empty()) auditUser << "# Feature Vision\n" << vision.substr(0, std::min<std::size_t>(vision.size(), 6000)) << "\n\n";
+            if (!brief.empty()) auditUser << "# Design Brief\n" << brief.substr(0, std::min<std::size_t>(brief.size(), 6000)) << "\n\n";
+            if (!driveText.empty()) auditUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
+            auditUser << "# Existing Test Files\n";
+            for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
+            auditUser << "\n# Assembled Product Sources\n";
+            std::size_t budget = kAuditBudgets[netTry];
+            for (const auto& [path, body] : orderedSources) {
+                if (body.size() <= budget) {
+                    auditUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
+                    budget -= body.size();
+                } else {
+                    auditUser << "=== FILE (omitted, over budget): " << path << " (" << body.size() << " bytes) ===\n\n";
+                }
+            }
+            auditUser << "# Validation Round " << round << "\n";
             ++calls;
             const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", auditUser.str()}};
             const std::string auditKey = std::format("call/validator/audit/r{}", round);
@@ -352,28 +373,30 @@ int runLlmValidator(const std::vector<std::string>& args)
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
-            std::ostringstream repUser;
-            repUser << "# Request\n" << request << "\n\n";
-            if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
-            repUser << "# Failing Tests\n" << lastSummary << "\n";
-            if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
-            repUser << "# Newly Authored Validation Test Files\n";
-            for (const auto& t : roundNewTests) {
-                repUser << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
-            }
-            repUser << "# Product Source Files\n";
-            std::size_t rBudget = 180000;
-            for (const auto& [path, body] : curSources) {
-                if (body.size() <= rBudget) {
-                    repUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
-                    rBudget -= body.size();
-                } else {
-                    repUser << "=== FILE (omitted, too large): " << path << " (" << body.size() << " bytes) ===\n\n";
-                }
-            }
-
+            const auto orderedCur = prioritizedSources(curSources, driveText + "\n" + lastSummary);
             std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
+            constexpr std::size_t kRepairBudgets[3] = {120000, 80000, 50000};
             for (int netTry = 0; netTry < 3; ++netTry) {
+                if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
+                std::ostringstream repUser;
+                repUser << "# Request\n" << request << "\n\n";
+                if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
+                repUser << "# Failing Tests\n" << lastSummary << "\n";
+                if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
+                repUser << "# Newly Authored Validation Test Files\n";
+                for (const auto& t : roundNewTests) {
+                    repUser << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
+                }
+                repUser << "# Product Source Files\n";
+                std::size_t rBudget = kRepairBudgets[netTry];
+                for (const auto& [path, body] : orderedCur) {
+                    if (body.size() <= rBudget) {
+                        repUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
+                        rBudget -= body.size();
+                    } else {
+                        repUser << "=== FILE (omitted, over budget): " << path << " (" << body.size() << " bytes) ===\n\n";
+                    }
+                }
                 ++calls;
                 const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", repUser.str()}};
                 const std::string repKey = std::format("call/validator/repair/r{}-a{}", round, attempt);
