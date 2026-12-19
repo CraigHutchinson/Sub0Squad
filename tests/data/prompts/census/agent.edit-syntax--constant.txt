@@ -24,17 +24,14 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
-<exact lines to replace>
+<a few lines copied exactly from the file, without the line numbers>
 =======
-<new lines>
+<what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===
-
-Or a whole function, replaced or added by name:
+=== END EDIT ===Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===
-Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows

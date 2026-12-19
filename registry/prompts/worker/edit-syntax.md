@@ -22,19 +22,9 @@ The header names the lines, in one of these forms:
 Numbers are those of the draft shown, and several edits may be given: they are applied together.
 
 Or a search block, which must match the current text exactly once:
-=== EDIT: <path> ===
-<<<<<<< SEARCH
-<exact lines to replace>
-=======
-<new lines>
->>>>>>> REPLACE
-=== END EDIT ===
-
+{{> worker/canvas/search-replace-syntax}}
 Or a whole function, replaced or added by name:
-=== EDIT: <path> SYMBOL <function name> ===
-<the whole function, from its signature to its last line>
-=== END EDIT ===
-Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+{{> worker/canvas/symbol-syntax}}Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows

@@ -29,7 +29,7 @@ SPECIALIST_SYSTEM = SYSTEM.replace(
     "Follow the pinned kit's source format and dependency rules. No placeholders or elided content.")
 FILE = re.compile(r"^=== (FILE|EDIT): (\S+) ===\n", re.M)
 FOOTER = re.compile(r"^=== END(?: (?:FILE|EDIT))? ===$", re.M)
-HUNK = re.compile(r"^<<<\n(.*?)\n===\n(.*?)\n>>>$", re.M | re.S)
+HUNK = re.compile(r"^<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE$", re.M | re.S)
 FENCE = re.compile(r"\A```[\w.+-]*\n(.*?)^```\s*\Z", re.S | re.M)
 
 
@@ -89,10 +89,14 @@ def repair_context(attempt_dir, editable, specialist=False):
     feedback = gate_diagnostic or diagnostic
     out = ([feedback] if feedback else []) + list(drafts.values())
     if drafts:
+        syntax_file = Path(__file__).resolve().parents[2] / "registry/prompts/worker/canvas/search-replace-syntax.md"
+        edit_syntax = read(syntax_file, 2000) or (
+            "=== EDIT: <path> ===\n<<<<<<< SEARCH\n<exact existing lines>\n=======\n<replacement lines>\n>>>>>>> REPLACE\n=== END EDIT ===\n"
+        )
         out.append(
             "For targeted repairs to your draft above, you may reply with:\n"
-            "=== EDIT: path ===\n<<<\nexact existing lines\n===\nreplacement lines\n>>>\n=== END ===\n"
-            "(one or more <<< === >>> hunks per file) instead of rewriting the whole file, or use === FILE: path === as usual."
+            + edit_syntax.rstrip() + "\n"
+            "(one or more SEARCH/REPLACE hunks per file) instead of rewriting the whole file, or use === FILE: path === as usual."
         )
     return out
 

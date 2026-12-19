@@ -91,9 +91,9 @@ struct ParsedPatch
     std::vector<ParsedPatch> out;
     std::size_t pos = 0;
     const std::string startMark = "=== EDIT: ";
-    const std::string findMark = "<<< FIND";
-    const std::string repMark = "=== REPLACE";
-    const std::string endMark = ">>> END EDIT";
+    const std::string searchMark = "<<<<<<< SEARCH";
+    const std::string sepMark = "\n=======";
+    const std::string endMark = "\n>>>>>>> REPLACE";
     while ((pos = text.find(startMark, pos)) != std::string::npos) {
         const std::size_t nameStart = pos + startMark.size();
         const std::size_t headerEnd = text.find(" ===", nameStart);
@@ -103,26 +103,27 @@ struct ParsedPatch
         while (!path.empty() && (path.back() == ' ' || path.back() == '\t' || path.back() == '\r')) path.pop_back();
         const std::size_t nextEdit = text.find("\n=== EDIT: ", headerEnd + 4);
         const std::size_t nextFile = text.find("\n=== FILE: ", headerEnd + 4);
-        const std::size_t blockEnd = std::min(nextEdit, nextFile);
+        const std::size_t endEdit = text.find("\n=== END EDIT ===", headerEnd + 4);
+        const std::size_t blockEnd = std::min({nextEdit, nextFile, endEdit});
         std::size_t cur = headerEnd + 4;
         ParsedPatch patch{path, {}};
         while (cur < blockEnd) {
-            const std::size_t fPos = text.find(findMark, cur);
+            const std::size_t fPos = text.find(searchMark, cur);
             if (fPos == std::string::npos || fPos >= blockEnd) break;
-            std::size_t fBody = fPos + findMark.size();
+            std::size_t fBody = fPos + searchMark.size();
             if (fBody < blockEnd && text[fBody] == '\r') ++fBody;
             if (fBody < blockEnd && text[fBody] == '\n') ++fBody;
-            const std::size_t rPos = text.find("\n" + repMark, fBody);
+            const std::size_t rPos = text.find(sepMark, fBody);
             if (rPos == std::string::npos || rPos >= blockEnd) break;
             const std::string findStr = text.substr(fBody, rPos - fBody);
-            std::size_t rBody = rPos + 1 + repMark.size();
+            std::size_t rBody = rPos + sepMark.size();
             if (rBody < blockEnd && text[rBody] == '\r') ++rBody;
             if (rBody < blockEnd && text[rBody] == '\n') ++rBody;
-            const std::size_t ePos = text.find("\n" + endMark, rBody);
+            const std::size_t ePos = text.find(endMark, rBody);
             if (ePos == std::string::npos || ePos >= blockEnd) break;
             const std::string repStr = text.substr(rBody, ePos - rBody);
             if (!findStr.empty()) patch.hunks.emplace_back(findStr, repStr);
-            cur = ePos + 1 + endMark.size();
+            cur = ePos + endMark.size();
         }
         if (safeRelPath(patch.path) && !patch.hunks.empty()) out.push_back(std::move(patch));
         pos = cur > pos ? cur : headerEnd + 4;
@@ -880,7 +881,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                 }
             }
             const int curFailed = fullRep.leafFailed() + static_cast<int>(fullRep.loadErrors.size() + fullRep.buildErrors.size() + curDriveDefects.size()) + curVis.severityScore;
-            if (fullRep.complete && curFailed < bestFailed) {
+            if (fullRep.leafCount() > 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && curFailed < bestFailed) {
                 bestFailed = curFailed;
                 bestSources = readProductSources(project, kit.testSuffix);
             }
