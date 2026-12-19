@@ -557,6 +557,11 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
                 for (const auto& d : it.deps) {
                     if (resetSet.contains(d)) { resetSet.insert(it.id); changed = true; break; }
                 }
+                if (!resetSet.contains(it.id)) {
+                    for (const auto& r : resetSet) {
+                        if (it.id.size() > r.size() && it.id.starts_with(r + ".")) { resetSet.insert(it.id); changed = true; break; }
+                    }
+                }
             }
         }
     }
