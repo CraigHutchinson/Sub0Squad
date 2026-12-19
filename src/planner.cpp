@@ -538,6 +538,18 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     }
                 }
             }
+            // The web app entry item (owns index.html and wires the whole runtime) must build after all non-dependent sibling modules.
+            if (isEntry) {
+                for (const auto& other : design->leaves) {
+                    if (other.id == m.id) continue;
+                    const bool needsMe = std::ranges::any_of(other.needs, [&](const std::string& n) {
+                        return m.id == n || (m.id.size() > n.size() && m.id.starts_with(n + "."));
+                    });
+                    if (needsMe) continue;
+                    const std::string depDev = "dev-" + slugOf(other.id);
+                    if (std::ranges::find(reqDeps, depDev) == reqDeps.end()) reqDeps.push_back(depDev);
+                }
+            }
             std::string depsStr;
             for (std::size_t i = 0; i < reqDeps.size(); ++i) depsStr += (i ? ", " : "") + reqDeps[i];
             std::string mUser = "# Request\n" + request + "\n";
