@@ -206,6 +206,7 @@ struct VisualReviewOutcome
 {
     bool ran = false;
     bool passed = true;
+    int severityScore = 0;   // blocking = 3, major = 1 so visual progress (blocking -> major -> pass) ratchets forward
     std::string findings;
     std::string raw;
 };
@@ -374,11 +375,13 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (line.find("fail") != std::string::npos) verdictFail = true;
             } else if (line.starts_with("VISUAL_FINDING")) {
                 fOut << "- " << line << "\n";
-                if (line.find("blocking") != std::string::npos || line.find("major") != std::string::npos) hasMajorOrBlocking = true;
+                if (line.find("blocking") != std::string::npos) { hasMajorOrBlocking = true; out.severityScore += 3; }
+                else if (line.find("major") != std::string::npos) { hasMajorOrBlocking = true; out.severityScore += 1; }
             }
         }
         out.findings = fOut.str();
         out.passed = !(verdictFail || hasMajorOrBlocking);
+        if (!out.passed && out.severityScore == 0) out.severityScore = 1;
         if (runStore && !out.passed) {
             const std::string vik = "issues/visual-" + tag;
             sub0canvas::ItemInput iss;
@@ -448,12 +451,8 @@ int runLlmValidator(const std::vector<std::string>& args)
             (void)runStore->putItem("planning", "validator", in);
         }
 
-        if (round > 1 && auditReply->content.find("CONVERGED") == 0) {
-            reportMd << "## Round " << round << "\n- Status: **CONVERGED** (no further integration/system blind spots).\n\n";
-            break;
-        }
-
-        const auto blocks = extractFileBlocks(auditReply->content);
+        bool convergedAudit = (round > 1 && auditReply->content.find("CONVERGED") == 0);
+        const auto blocks = convergedAudit ? std::vector<ParsedFile>{} : extractFileBlocks(auditReply->content);
         std::vector<std::string> roundNewTests;
         bool updatedProjectChecks = false;
         for (const auto& b : blocks) {
@@ -480,16 +479,20 @@ int runLlmValidator(const std::vector<std::string>& args)
 
         if (updatedProjectChecks) (void)refreshDrive();
 
-        if (roundNewTests.empty() && !updatedProjectChecks) {
-            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored.\n\n";
-            continue;
-        }
-
         const RunReport rep = runSuite(listTests(project, kit.testSuffix));
         const bool testsPassedInitial = rep.complete && rep.leafFailed() == 0 && rep.loadErrors.empty() && rep.buildErrors.empty() && rep.leafCount() > 0;
         const auto initDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
         VisualReviewOutcome visInit = runVisualReview(std::format("r{}-init", round));
         const bool passedInitial = testsPassedInitial && initDriveDefects.empty() && visInit.passed;
+
+        if (convergedAudit && passedInitial) {
+            reportMd << "## Round " << round << "\n- Status: **CONVERGED** (tests, scriptable UI checks, and visual review all PASS).\n\n";
+            break;
+        }
+        if (roundNewTests.empty() && !updatedProjectChecks && passedInitial) {
+            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored (all checks PASS).\n\n";
+            continue;
+        }
         reportMd << "## Round " << round << "\n";
         if (updatedProjectChecks) reportMd << "- Updated `project-checks.json` (scriptable UI journeys & visual rubric)\n";
         if (!roundNewTests.empty()) {
@@ -533,7 +536,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         // Keep a clean pre-round snapshot and a best-progress ratchet so L1-safe partial fixes are preserved across rounds.
         const auto preRoundSources = readProductSources(project, kit.testSuffix);
         auto bestSources = preRoundSources;
-        const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size() + initDriveDefects.size()) + (visInit.passed ? 0 : 1);
+        const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size() + initDriveDefects.size()) + visInit.severityScore;
         int bestFailed = initialFailed;
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
@@ -645,7 +648,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                     lastSummary += "\nVisual review findings:\n" + curVis.findings;
                 }
             }
-            const int curFailed = fullRep.leafFailed() + static_cast<int>(fullRep.loadErrors.size() + fullRep.buildErrors.size() + curDriveDefects.size()) + (curVis.passed ? 0 : 1);
+            const int curFailed = fullRep.leafFailed() + static_cast<int>(fullRep.loadErrors.size() + fullRep.buildErrors.size() + curDriveDefects.size()) + curVis.severityScore;
             if (fullRep.complete && curFailed < bestFailed) {
                 bestFailed = curFailed;
                 bestSources = readProductSources(project, kit.testSuffix);
