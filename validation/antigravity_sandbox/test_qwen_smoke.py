@@ -86,7 +86,6 @@ class Smoke(unittest.TestCase):
     def test_bridge_translates_streams_and_stops_at_its_cap(self):
         import qwen_bridge as bridge
         import io, threading, urllib.error, urllib.request
-        from http.server import ThreadingHTTPServer
         self.assertEqual(bridge.translate({"messages": [], "cache_prompt": True, "min_p": 0.1, "top_k": 0, "id_slot": 2,
                                            "stream": True, "chat_template_kwargs": {"enable_thinking": False}}),
                          {"messages": [], "stream": True, "model": smoke.MODEL, "enable_thinking": False,
@@ -98,7 +97,7 @@ class Smoke(unittest.TestCase):
             response.status = 200
             return Mock(), response
         meter = bridge.Meter(self.path, cap=smoke.cost(usage), max_calls=9, slots=2)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), bridge.handler(meter, send, 4096))
+        server = bridge.BridgeServer(("127.0.0.1", 0), bridge.handler(meter, send, 4096), meter.slots)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
@@ -118,10 +117,9 @@ class Smoke(unittest.TestCase):
         import threading
         import urllib.error
         import urllib.request
-        from http.server import ThreadingHTTPServer
         meter = bridge.Meter(self.path, cap=1, max_calls=2, slots=1)
         upstream = Mock(side_effect=http.client.RemoteDisconnected("internal details"))
-        with ThreadingHTTPServer(("127.0.0.1", 0), bridge.handler(meter, upstream, 4096)) as server:
+        with bridge.BridgeServer(("127.0.0.1", 0), bridge.handler(meter, upstream, 4096), meter.slots) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -132,6 +130,59 @@ class Smoke(unittest.TestCase):
                     self.assertEqual(refusal.code, 503)
                     self.assertEqual(json.load(refusal), {"error": "upstream_unavailable"})
                 self.assertEqual((meter.calls, meter.busy), (1, 0))
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_bridge_reuses_threads_and_keeps_status_available_at_slot_limit(self):
+        import io
+        import threading
+        import urllib.error
+        import urllib.request
+        import qwen_bridge as bridge
+
+        entered, release = threading.Event(), threading.Event()
+        meter = bridge.Meter(self.path, cap=1, max_calls=10, slots=1)
+
+        def upstream(body):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            response = io.BytesIO(b'{"choices": []}')
+            response.status = 200
+            return Mock(), response
+
+        with bridge.BridgeServer(("127.0.0.1", 0), bridge.handler(meter, upstream, 4096), meter.slots) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+
+            def post():
+                request = urllib.request.Request(base + "/v1/chat/completions", data=b'{"messages":[]}')
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    return json.load(response)
+
+            try:
+                with ThreadPoolExecutor(max_workers=1) as client:
+                    pending = client.submit(post)
+                    try:
+                        self.assertTrue(entered.wait(5))
+                        # The old server tried to spawn another thread for every probe.
+                        with patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+                            with urllib.request.urlopen(base + "/slots", timeout=5) as response:
+                                self.assertEqual(json.load(response), [{"id": 0, "is_processing": True}])
+                            with self.assertRaises(urllib.error.HTTPError) as refusal:
+                                post()
+                            with refusal.exception as error:
+                                self.assertEqual(error.code, 429)
+                            with urllib.request.urlopen(base + "/usage", timeout=5) as response:
+                                self.assertEqual(json.load(response)["calls"], 1)
+                            release.set()
+                            self.assertEqual(pending.result(timeout=5), {"choices": []})
+                            self.assertEqual(post(), {"choices": []})
+                    finally:
+                        release.set()
+                self.assertEqual((meter.calls, meter.busy), (2, 0))
             finally:
                 server.shutdown()
                 thread.join()
