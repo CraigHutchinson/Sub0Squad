@@ -256,32 +256,38 @@ int runLlmValidator(const std::vector<std::string>& args)
         auditUser << "# Existing Test Files\n";
         for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
         auditUser << "\n# Assembled Product Sources\n";
-        std::size_t budget = 48000;
+        std::size_t budget = 180000;
         for (const auto& [path, body] : sources) {
-            if (budget == 0) break;
-            const std::size_t take = std::min(body.size(), budget);
-            auditUser << "=== FILE: " << path << " ===\n" << body.substr(0, take);
-            if (take < body.size()) auditUser << "\n... (truncated)\n";
-            auditUser << "\n=== END FILE ===\n\n";
-            budget -= take;
+            if (body.size() <= budget) {
+                auditUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
+                budget -= body.size();
+            } else {
+                auditUser << "=== FILE (omitted, too large): " << path << " (" << body.size() << " bytes) ===\n\n";
+            }
         }
         auditUser << "# Validation Round " << round << "\n";
 
-        ++calls;
-        const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", auditUser.str()}};
-        const std::string auditKey = std::format("call/validator/audit/r{}", round);
-        auto feed = std::make_unique<LiveFeedWriter>(storeDir, auditKey, std::format("validator audit r{}", round), "control/" + auditKey, maxTokens);
-        const auto auditReply = chatCompleteMessages(*engine, auditMsgs, maxTokens, timeoutSec, feed->deltaSink());
-        feed->finish(docName, "control", auditKey, auditReply ? auditReply->promptTokens + auditReply->completionTokens : 0);
+        std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
+        for (int netTry = 0; netTry < 3; ++netTry) {
+            ++calls;
+            const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", auditUser.str()}};
+            const std::string auditKey = std::format("call/validator/audit/r{}", round);
+            auto feed = std::make_unique<LiveFeedWriter>(storeDir, auditKey, std::format("validator audit r{}", round), "control/" + auditKey, maxTokens);
+            auditReply = chatCompleteMessages(*engine, auditMsgs, maxTokens, timeoutSec, feed->deltaSink());
+            feed->finish(docName, "control", auditKey, auditReply ? auditReply->promptTokens + auditReply->completionTokens : 0);
+            if (auditReply) {
+                spent.in += auditReply->promptTokens;
+                spent.out += auditReply->completionTokens;
+                agent::recordTurnInStore(runStore.get(), storeDir,
+                                         {docName, "validator", std::format("audit-r{}", round), "", "validator", 1, calls, *engine, engine->seed,
+                                          agent::formatMessagesForStore(auditMsgs), *auditReply, auditReply->finishReason, ""});
+                break;
+            }
+        }
         if (!auditReply) {
             std::fprintf(stderr, "llm-validate: audit round %d: %s\n", round, auditReply.error().c_str());
             return 2;
         }
-        spent.in += auditReply->promptTokens;
-        spent.out += auditReply->completionTokens;
-        agent::recordTurnInStore(runStore.get(), storeDir,
-                                 {docName, "validator", std::format("audit-r{}", round), "", "validator", 1, calls, *engine, engine->seed,
-                                  agent::formatMessagesForStore(auditMsgs), *auditReply, auditReply->finishReason, ""});
 
         if (runStore) {
             const std::string bodyId = storeBody(storeDir, auditReply->content + "\n");
@@ -339,11 +345,14 @@ int runLlmValidator(const std::vector<std::string>& args)
 
         bool fixed = false;
         std::string extraNote;
+        // Keep a clean pre-round snapshot of all product source files so an unresolved round never corrupts product/.
+        const auto preRoundSources = readProductSources(project, kit.testSuffix);
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
             std::ostringstream repUser;
             repUser << "# Request\n" << request << "\n\n";
+            if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
             repUser << "# Failing Tests\n" << lastSummary << "\n";
             if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
             repUser << "# Newly Authored Validation Test Files\n";
@@ -351,31 +360,38 @@ int runLlmValidator(const std::vector<std::string>& args)
                 repUser << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
             }
             repUser << "# Product Source Files\n";
-            std::size_t rBudget = 48000;
+            std::size_t rBudget = 180000;
             for (const auto& [path, body] : curSources) {
-                if (rBudget == 0) break;
-                const std::size_t take = std::min(body.size(), rBudget);
-                repUser << "=== FILE: " << path << " ===\n" << body.substr(0, take);
-                if (take < body.size()) repUser << "\n... (truncated)\n";
-                repUser << "\n=== END FILE ===\n\n";
-                rBudget -= take;
+                if (body.size() <= rBudget) {
+                    repUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
+                    rBudget -= body.size();
+                } else {
+                    repUser << "=== FILE (omitted, too large): " << path << " (" << body.size() << " bytes) ===\n\n";
+                }
             }
 
-            ++calls;
-            const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", repUser.str()}};
-            const std::string repKey = std::format("call/validator/repair/r{}-a{}", round, attempt);
-            auto rFeed = std::make_unique<LiveFeedWriter>(storeDir, repKey, std::format("validator repair r{} a{}", round, attempt), "control/" + repKey, maxTokens);
-            const auto repReply = chatCompleteMessages(*engine, repMsgs, maxTokens, timeoutSec, rFeed->deltaSink());
-            rFeed->finish(docName, "control", repKey, repReply ? repReply->promptTokens + repReply->completionTokens : 0);
+            std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
+            for (int netTry = 0; netTry < 3; ++netTry) {
+                ++calls;
+                const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", repUser.str()}};
+                const std::string repKey = std::format("call/validator/repair/r{}-a{}", round, attempt);
+                auto rFeed = std::make_unique<LiveFeedWriter>(storeDir, repKey, std::format("validator repair r{} a{}", round, attempt), "control/" + repKey, maxTokens);
+                repReply = chatCompleteMessages(*engine, repMsgs, maxTokens, timeoutSec, rFeed->deltaSink());
+                rFeed->finish(docName, "control", repKey, repReply ? repReply->promptTokens + repReply->completionTokens : 0);
+                if (repReply) {
+                    spent.in += repReply->promptTokens;
+                    spent.out += repReply->completionTokens;
+                    agent::recordTurnInStore(runStore.get(), storeDir,
+                                             {docName, "validator", std::format("repair-r{}-a{}", round, attempt), "", "validator", attempt, calls, *engine, engine->seed,
+                                              agent::formatMessagesForStore(repMsgs), *repReply, repReply->finishReason, ""});
+                    break;
+                }
+            }
             if (!repReply) {
                 std::fprintf(stderr, "llm-validate: repair r%d a%d: %s\n", round, attempt, repReply.error().c_str());
+                for (const auto& [path, body] : preRoundSources) files::writeFile(project / path, body);
                 return 2;
             }
-            spent.in += repReply->promptTokens;
-            spent.out += repReply->completionTokens;
-            agent::recordTurnInStore(runStore.get(), storeDir,
-                                     {docName, "validator", std::format("repair-r{}-a{}", round, attempt), "", "validator", attempt, calls, *engine, engine->seed,
-                                      agent::formatMessagesForStore(repMsgs), *repReply, repReply->finishReason, ""});
 
             const auto edits = extractFileBlocks(repReply->content);
             if (edits.empty()) {
