@@ -21,6 +21,17 @@ constexpr const char* kViewerCsp =
     "frame-src http://127.0.0.1:8790\r\n"
     "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n";
 
+constexpr const char* kArtifactDataCsp =
+    "Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'; "
+    "connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
+    "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n";
+
+constexpr const char* kArtifactHtmlCsp =
+    "Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'self'; "
+    "style-src 'unsafe-inline' 'self'; img-src 'self' data: blob:; font-src 'self' data:; "
+    "connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
+    "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n";
+
 void respond(sub0platform::SocketStream& fd, int code, const std::string& type, std::string_view body, const char* extraHeaders = "")
 {
     const char* text = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : "Method Not Allowed";
@@ -79,6 +90,37 @@ bool validHostHeader(std::string_view host, int port)
     if (colon == std::string_view::npos) return port == 80;
     if (colon == 0 || host.find(':', colon + 1) != std::string_view::npos) return false;
     return host.substr(colon + 1) == portText;
+}
+
+bool isValidArtifactWorkflowId(std::string_view wf)
+{
+    if (wf.empty() || wf.size() > 64) return false;
+    return std::ranges::all_of(wf, [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-';
+    });
+}
+
+bool isValidArtifactFilename(std::string_view name)
+{
+    if (name.empty() || name.size() > 128) return false;
+    if (name.find("..") != std::string_view::npos) return false;
+    for (unsigned char c : name) {
+        if (c <= 0x20 || c >= 0x7f || c == '/' || c == '\\') return false;
+    }
+    return true;
+}
+
+const char* artifactContentType(std::string_view filename)
+{
+    const auto dot = filename.rfind('.');
+    if (dot == std::string_view::npos) return nullptr;
+    const std::string ext = toLowerAscii(filename.substr(dot));
+    if (ext == ".png") return "image/png";
+    if (ext == ".txt") return "text/plain; charset=utf-8";
+    if (ext == ".md") return "text/markdown; charset=utf-8";
+    if (ext == ".json") return "application/json";
+    if (ext == ".html") return "text/html; charset=utf-8";
+    return nullptr;
 }
 
 }  // namespace
@@ -372,6 +414,49 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                     respond(c, 403, "text/plain", "forbidden\n");
                 } else {
                     startSse(std::move(c));
+                }
+            } else if (path.starts_with("/artifacts/")) {
+                const std::string rawRest = path.substr(11);
+                const auto slash = rawRest.find('/');
+                if (slash == std::string::npos || rawRest.find('/', slash + 1) != std::string::npos) {
+                    respond(c, 404, "text/plain", "not found\n");
+                } else {
+                    const std::string wf = urlDecode(rawRest.substr(0, slash));
+                    const std::string filename = urlDecode(rawRest.substr(slash + 1));
+                    const char* contentType = artifactContentType(filename);
+                    if (!isValidArtifactWorkflowId(wf) || !isValidArtifactFilename(filename) || !contentType) {
+                        respond(c, 400, "text/plain", "invalid artifact path\n");
+                    } else {
+                        std::string cached;
+                        { std::lock_guard lock(live.m); cached = live.stateJson; }
+                        fs::path wfDir;
+                        const std::string root = sandboxOf(cached, wf);
+                        if (!root.empty()) {
+                            wfDir = fs::path{root};
+                        } else {
+                            fs::path candidate;
+                            if (insideSandbox(RuntimePaths::fromEnvironment().workflowsDir(), wf, candidate)) {
+                                wfDir = std::move(candidate);
+                            }
+                        }
+                        fs::path full;
+                        std::error_code ec;
+                        bool found = false;
+                        if (!wfDir.empty()) {
+                            const WorkflowLayout layout{wfDir};
+                            if (insideSandbox(layout.productDir(), filename, full) && fs::is_regular_file(full, ec)) {
+                                found = true;
+                            } else if (insideSandbox(wfDir, filename, full) && fs::is_regular_file(full, ec)) {
+                                found = true;
+                            }
+                        }
+                        if (!found) {
+                            respond(c, 404, "text/plain", "not found\n");
+                        } else {
+                            const bool isHtml = std::string_view{contentType}.starts_with("text/html");
+                            respond(c, 200, contentType, slurp(full), isHtml ? kArtifactHtmlCsp : kArtifactDataCsp);
+                        }
+                    }
                 }
             } else if (portalAsset(path, mime, assetBody)) {
                 respond(c, 200, mime, assetBody, kViewerCsp);

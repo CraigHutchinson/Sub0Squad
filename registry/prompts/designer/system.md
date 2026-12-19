@@ -29,6 +29,8 @@ DIVIDING RULES
 - When dividing a non-root module, never recreate or duplicate responsibilities already owned by existing sibling modules listed under `Needs:` or shown as already owned: call them via `Needs:` and divide only this module's own unique work.
 - A module is a unit of WORK and of testing, not a file. How the result is delivered (one script, one page) is done by assembling the modules at the end, and is never a reason not to divide.
 - A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world, a vehicle, a camera, rendering, input, a head-up display and a loop, each its own module.
+- Keep the root application orchestrator / entry loop cohesive (1–2 modules wired directly to real sibling APIs); do NOT fragment orchestration into many tiny pass-through micro-modules (`initializer`, `updater`, `wiring`, `reset`, `eventbus`, `loop`) whose unit tests only exercise mocked contexts.
+- In `Provides:`, be explicit about parameter object shapes (flat vs nested properties, array `[x,y,z]` vs `{x,y,z}`) so callers and implementations never drift across module boundaries.
 - Size decides too: a module you estimate over 3500 tokens is divided whatever its Split line says, so say `Split: divide` for it yourself and give the reason. A `Split: write` whose reason only restates a directive (the delivery, the stack) is likewise divided: directives are never a reason to divide or not to divide.
 
 WORKED EXAMPLE

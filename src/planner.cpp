@@ -14,6 +14,7 @@
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/stance.hpp"
+#include "sub0squad/triage.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -483,20 +484,33 @@ int runLlmPlanner(const std::vector<std::string>& args)
     if (perModule && design && !design->leaves.empty()) {
         std::string kitId = arg(args, "kit");
         if (kitId.empty()) {
-            std::string low = request;
-            for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-            if ((low.find("browser") != std::string::npos || low.find("webgl") != std::string::npos || low.find("html") != std::string::npos || low.find("web ") != std::string::npos) && kits.find("web/app@1"))
-                kitId = "web/app@1";
-            else if ((low.find("3d prop") != std::string::npos || low.find("mesh asset") != std::string::npos || low.find("mesh modelling") != std::string::npos || low.find("mesh modeling") != std::string::npos || low.find("blender") != std::string::npos || low.find("glb") != std::string::npos) && kits.find("3d/mesh@1"))
-                kitId = "3d/mesh@1";
-            else if (low.find("python") != std::string::npos && kits.find("py/app@1")) kitId = "py/app@1";
-            else if (low.find("c++") != std::string::npos && kits.find("cpp/app@1")) kitId = "cpp/app@1";
-            else if (kits.find("web/app@1")) kitId = "web/app@1";
-            else if (!kits.all().empty()) kitId = kits.all().front().id.str();
+            // Prefer the Designer's reasoned kit choice from design-brief.md (`Kit: <id>`).
+            const std::string briefForKit = files::slurp(dir / "design-brief.md");
+            std::istringstream bin(briefForKit);
+            for (std::string line; std::getline(bin, line);) {
+                const auto b = line.find_first_not_of(" \t`*-");
+                if (b == std::string::npos) continue;
+                line.erase(0, b);
+                if (line.starts_with("Kit:") || line.starts_with("kit:")) {
+                    std::string cand = line.substr(4);
+                    const auto cb = cand.find_first_not_of(" \t`");
+                    if (cb != std::string::npos) {
+                        const auto ce = cand.find_first_of(" \t\r\n`,;()", cb);
+                        cand = cand.substr(cb, ce == std::string::npos ? std::string::npos : ce - cb);
+                        if (kits.find(cand)) { kitId = cand; break; }
+                    }
+                }
+            }
+            if (kitId.empty()) {
+                const TriageResult tr = triage(request, kits);
+                if (tr.projectType != "unknown" && kits.find(tr.projectType)) kitId = tr.projectType;
+                else if (kits.find("web/app@1")) kitId = "web/app@1";
+                else if (!kits.all().empty()) kitId = kits.all().front().id.str();
+            }
         }
         const KitManifest* kitPtr = kits.find(kitId);
         const std::string testSuffix = kitPtr && !kitPtr->testSuffix.empty() ? kitPtr->testSuffix : ".test.mjs";
-        const bool isWebApp = kitId == "web/app@1";
+        const bool isWebApp = kitPtr && kitPtr->planRules == "web-modules";
         const auto slugOf = [](const std::string& id) {
             std::string s = id;
             for (char& ch : s) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));

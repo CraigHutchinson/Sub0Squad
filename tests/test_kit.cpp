@@ -94,7 +94,10 @@ void checkBuiltins()
     const KitCatalogue& kits = builtinKits();
     std::vector<std::string> ids;
     for (const KitManifest& kit : kits.all()) ids.push_back(kit.id.str());
-    CHECK_EQ(ids, (std::vector<std::string>{"3d/mesh@1", "cpp/app@1", "kit/designer@1", "py/app@1", "web/app@1", "web/library@1"}));
+    CHECK_EQ(ids, (std::vector<std::string>{"3d/mesh@1", "cpp/app@1", "kit/designer@1", "py/app@1", "web/3d@1", "web/app@1", "web/library@1"}));
+    const auto web3d = kits.query({.task = "3D game", .theme = "ThreeJS", .runner = "node-test"});
+    CHECK_EQ(web3d.size(), std::size_t{1});
+    if (web3d.size() == 1) CHECK_EQ(web3d.front()->id.str(), std::string{"web/3d@1"});
     const auto mesh = kits.query({.task = "mesh authoring", .theme = "capsule", .runner = "blender-mesh"});
     CHECK_EQ(mesh.size(), std::size_t{1});
     if (mesh.size() == 1) CHECK_EQ(mesh.front()->id.str(), std::string{"3d/mesh@1"});
@@ -107,11 +110,12 @@ void checkBuiltins()
     CHECK(kits.query({.text = "third-party packages"}).empty());
     CHECK(kits.query({.text = "node-test xyzzy"}).empty());
     const auto tied = kits.query({.text = "node-test"});
-    CHECK_EQ(tied.size(), std::size_t{3});
-    if (tied.size() == 3) {
+    CHECK_EQ(tied.size(), std::size_t{4});
+    if (tied.size() == 4) {
         CHECK_EQ(tied[0]->id.str(), std::string{"kit/designer@1"});
-        CHECK_EQ(tied[1]->id.str(), std::string{"web/app@1"});
-        CHECK_EQ(tied[2]->id.str(), std::string{"web/library@1"});
+        CHECK_EQ(tied[1]->id.str(), std::string{"web/3d@1"});
+        CHECK_EQ(tied[2]->id.str(), std::string{"web/app@1"});
+        CHECK_EQ(tied[3]->id.str(), std::string{"web/library@1"});
     }
     const auto designers = kits.query({.task = "kit authoring", .runner = "node-test"});   // the kit that designs kits, found by what it produces
     CHECK_EQ(designers.size(), std::size_t{1});

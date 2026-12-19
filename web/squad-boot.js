@@ -77,6 +77,8 @@
       presence: (where) => call({ op: 'presence', ...where }),
       peers: (filter = {}) => call({ op: 'peers', ...filter }),
       resolve: (key, layer = '') => call(layer ? { op: 'resolve', key, layer } : { op: 'resolve', key }),
+      nodeDetail: (workflow, node) => call({ op: 'squad.nodeDetail', workflow, node }),
+      artifacts: (workflow) => call({ op: 'squad.artifacts', workflow }),
     };
   }
 
@@ -456,7 +458,340 @@
     return panel;
   }
 
-  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, mountControls, mountInbox, createLiveSync };
+  const INSPECTOR_CSS = `
+.graph-node[data-graph-node] { cursor: pointer; transition: border-color 120ms ease, box-shadow 120ms ease; }
+.graph-node[data-graph-node]:hover { border-color: var(--accent, #7c95ff); box-shadow: 0 0 0 1px var(--accent, #7c95ff); }
+table.view-table[aria-label="Runs"] tbody tr,
+table.view-table[aria-label="Stages"] tbody tr,
+table.view-table[aria-label="Jobs"] tbody tr { cursor: pointer; }
+table.view-table[aria-label="Runs"] tbody tr:hover,
+table.view-table[aria-label="Stages"] tbody tr:hover,
+table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #252930); }
+.squad-inspector-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.48); }
+.squad-inspector-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 94vw); z-index: 41; background: #1c1f23; color: #e6e7e9; border-left: 1px solid #2c3036; box-shadow: -8px 0 32px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; overflow: hidden; font: 13.5px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.squad-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px; background: #15171a; border-bottom: 1px solid #2c3036; }
+.squad-inspector-title { margin: 0; font-size: 16px; font-weight: 700; color: #f1f3f5; }
+.squad-inspector-sub { margin: 2px 0 0; font-size: 12px; color: #9096a0; font-family: var(--mono, monospace); }
+.squad-inspector-close { background: #252930; color: #e6e7e9; border: 1px solid #2c3036; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 15px; line-height: 1.2; }
+.squad-inspector-close:hover { background: #2f343d; border-color: #7c95ff; }
+.squad-inspector-tabs { display: flex; gap: 6px; padding: 8px 16px; background: #15171a; border-bottom: 1px solid #2c3036; }
+.squad-inspector-tab { background: transparent; color: #9096a0; border: 1px solid transparent; border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.squad-inspector-tab:hover { color: #e6e7e9; background: #252930; }
+.squad-inspector-tab[aria-selected="true"] { background: #252930; color: #f1f3f5; border-color: #7c95ff; }
+.squad-inspector-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px 28px; }
+.squad-inspector-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.squad-inspector-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid #2c3036; background: #252930; color: #e6e7e9; font-family: var(--mono, monospace); }
+.squad-inspector-badge.tone-ok { color: #51cf66; border-color: rgba(81, 207, 102, 0.4); background: rgba(81, 207, 102, 0.1); }
+.squad-inspector-badge.tone-bad { color: #ff6b6b; border-color: rgba(255, 107, 107, 0.4); background: rgba(255, 107, 107, 0.1); }
+.squad-inspector-badge.tone-warn { color: #ff922b; border-color: rgba(255, 146, 43, 0.4); background: rgba(255, 146, 43, 0.1); }
+.squad-inspector-badge.tone-kit { color: #7c95ff; border-color: rgba(124, 149, 255, 0.4); background: rgba(124, 149, 255, 0.12); }
+.squad-inspector-section { margin: 0 0 16px; }
+.squad-inspector-section h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #9096a0; }
+.squad-inspector-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.squad-inspector-chip { padding: 2px 8px; border-radius: 5px; background: #15171a; border: 1px solid #2c3036; font-family: var(--mono, monospace); font-size: 12px; color: #d0d4dc; }
+.squad-inspector-pre { margin: 0; padding: 10px 12px; border-radius: 6px; background: #15171a; border: 1px solid #2c3036; color: #e6e7e9; font-family: var(--mono, monospace); font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; }
+.squad-inspector-list { margin: 0; padding-left: 18px; }
+.squad-inspector-list li { margin: 3px 0; }
+.squad-inspector-pass { margin-bottom: 8px; border: 1px solid #2c3036; border-radius: 6px; background: #181a1e; }
+.squad-inspector-pass > summary { padding: 8px 12px; cursor: pointer; font-weight: 600; font-size: 13px; color: #e6e7e9; }
+.squad-inspector-pass-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.squad-inspector-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px; margin-bottom: 14px; border-radius: 8px; background: #3b5bdb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; border: 1px solid #7c95ff; }
+.squad-inspector-cta:hover { background: #4c6ef5; }
+.squad-inspector-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.squad-inspector-shot { margin: 0; padding: 8px; border-radius: 6px; background: #15171a; border: 1px solid #2c3036; }
+.squad-inspector-shot img { display: block; width: 100%; height: auto; border-radius: 4px; border: 1px solid #2c3036; background: #0f1114; }
+.squad-inspector-shot figcaption { margin-top: 6px; font-size: 12px; color: #9096a0; font-family: var(--mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.squad-inspector-empty { color: #9096a0; font-style: italic; margin: 0; }
+.squad-inspector-error { color: #ff6b6b; background: rgba(255, 107, 107, 0.1); border: 1px solid rgba(255, 107, 107, 0.35); border-radius: 6px; padding: 10px 12px; }
+`;
+
+  function statusTone(status) {
+    const s = String(status || '').toLowerCase();
+    if (s.includes('accept') || s.includes('succeed') || s === 'done' || s === 'pass' || s === 'completed') return 'tone-ok';
+    if (s.includes('fail') || s.includes('error') || s.includes('cancel') || s.includes('lost')) return 'tone-bad';
+    if (s.includes('run') || s.includes('wait') || s.includes('active')) return 'tone-warn';
+    return '';
+  }
+
+  /** Extracts `{ workflow, node, defaultTab }` from a clicked Work Graph node card or Runs/Stages/Jobs table row. */
+  function extractInspectorTarget(targetEl, knownWorkflows = []) {
+    if (!targetEl || typeof targetEl.closest !== 'function') return null;
+    if (targetEl.closest('#squad-inspector-drawer, #squad-inspector-backdrop')) return null;
+
+    const graphNode = targetEl.closest('.graph-node[data-graph-node]');
+    if (graphNode) {
+      const rawId = String(graphNode.getAttribute('data-graph-node') || '').trim();
+      if (!rawId) return null;
+      let workflow = '';
+      let node = rawId;
+      if (rawId.includes('/')) {
+        const idx = rawId.indexOf('/');
+        workflow = rawId.slice(0, idx);
+        node = rawId.slice(idx + 1) || 'root';
+      } else {
+        const parent = String(graphNode.getAttribute('data-parent') || '').trim();
+        if (parent && parent !== '-1' && /^w-[0-9a-zA-Z_-]+$/.test(parent)) {
+          workflow = parent;
+        }
+        if (!workflow && Array.isArray(knownWorkflows) && knownWorkflows.length) {
+          const match = knownWorkflows.find((wf) =>
+            (Array.isArray(wf.nodes) && wf.nodes.some((n) => (n.id || 'root') === node)) ||
+            (Array.isArray(wf.items) && wf.items.some((it) => it.id === node)));
+          workflow = match?.id || knownWorkflows[0]?.id || '';
+        }
+      }
+      return { workflow, node, defaultTab: 'node' };
+    }
+
+    const row = targetEl.closest('table.view-table tbody tr');
+    if (row) {
+      if (targetEl.closest('a, button, input, select, textarea')) return null;
+      const table = row.closest('table.view-table');
+      const label = String(table?.getAttribute('aria-label') || '').trim().toLowerCase();
+      const cells = Array.from(row.querySelectorAll('td')).map((td) => String(td.textContent || '').trim());
+      if (label === 'runs') {
+        const wf = (cells[0] || '').split(':')[0].trim();
+        if (wf && wf !== '—') return { workflow: wf, node: 'root', defaultTab: 'visual' };
+      } else if (label === 'stages') {
+        const wf = (cells[0] || '').split(':')[0].trim();
+        if (wf && wf !== '—') return { workflow: wf, node: 'root', defaultTab: 'node' };
+      } else if (label === 'jobs') {
+        const wf = cells[2] && cells[2] !== '—' ? cells[2] : '';
+        const item = cells[3] && cells[3] !== '—' ? cells[3] : 'root';
+        if (wf) return { workflow: wf, node: item, defaultTab: 'node' };
+      }
+    }
+    return null;
+  }
+
+  /** Mounts the slide-out Node & Artifact Inspector Drawer and delegated click handler on Work Graph / Runs / Stages / Jobs. */
+  function mountInspector(doc, host, source, getKnownWorkflows = () => []) {
+    if (doc.head && !doc.getElementById?.('squad-inspector-styles')) {
+      doc.head.append(el(doc, 'style', { id: 'squad-inspector-styles', text: INSPECTOR_CSS }));
+    }
+
+    const backdrop = el(doc, 'div', { id: 'squad-inspector-backdrop', class: 'squad-inspector-backdrop', hidden: '' });
+    const titleEl = el(doc, 'h3', { class: 'squad-inspector-title', text: 'Inspector' });
+    const subEl = el(doc, 'p', { class: 'squad-inspector-sub', text: '' });
+    const closeBtn = el(doc, 'button', { type: 'button', class: 'squad-inspector-close', 'aria-label': 'Close inspector', text: '×' });
+    const head = el(doc, 'div', { class: 'squad-inspector-head' }, [el(doc, 'div', {}, [titleEl, subEl]), closeBtn]);
+
+    const nodeTabBtn = el(doc, 'button', { type: 'button', role: 'tab', class: 'squad-inspector-tab', 'aria-selected': 'true', text: 'Node' });
+    const visualTabBtn = el(doc, 'button', { type: 'button', role: 'tab', class: 'squad-inspector-tab', 'aria-selected': 'false', text: 'Visual & Validation' });
+    const tabs = el(doc, 'div', { class: 'squad-inspector-tabs', role: 'tablist' }, [nodeTabBtn, visualTabBtn]);
+    const body = el(doc, 'div', { class: 'squad-inspector-body' });
+    const drawer = el(doc, 'aside', { id: 'squad-inspector-drawer', class: 'squad-inspector-drawer', role: 'dialog', 'aria-label': 'Node and Artifact Inspector', hidden: '' }, [head, tabs, body]);
+
+    let activeTab = 'node';
+    let loadSeq = 0;
+    let currentState = { workflow: '', node: '', detail: null, detailError: '', artifacts: null, artifactsError: '', loading: false };
+
+    const close = () => {
+      backdrop.setAttribute('hidden', '');
+      drawer.setAttribute('hidden', '');
+    };
+
+    const setTab = (tab) => {
+      activeTab = tab;
+      nodeTabBtn.setAttribute('aria-selected', tab === 'node' ? 'true' : 'false');
+      visualTabBtn.setAttribute('aria-selected', tab === 'visual' ? 'true' : 'false');
+      render();
+    };
+
+    const section = (heading, ...content) => el(doc, 'div', { class: 'squad-inspector-section' }, [el(doc, 'h4', { text: heading }), ...content]);
+
+    function renderNodeTab() {
+      if (currentState.loading && !currentState.detail) {
+        return [el(doc, 'p', { class: 'squad-inspector-empty', text: 'Loading node details…' })];
+      }
+      if (currentState.detailError && !currentState.detail) {
+        return [el(doc, 'div', { class: 'squad-inspector-error', text: currentState.detailError })];
+      }
+      const d = currentState.detail || {};
+      const out = [];
+
+      const badges = el(doc, 'div', { class: 'squad-inspector-badges' }, [
+        el(doc, 'span', { class: 'squad-inspector-badge tone-kit', text: 'kit: ' + (d.kit || 'none') }),
+        el(doc, 'span', { class: ('squad-inspector-badge ' + statusTone(d.status)).trim(), text: d.status || 'unknown' }),
+      ]);
+      out.push(badges);
+
+      const deps = Array.isArray(d.deps) ? d.deps : [];
+      out.push(section('Dependencies', deps.length
+        ? el(doc, 'div', { class: 'squad-inspector-chips' }, deps.map((dep) => el(doc, 'span', { class: 'squad-inspector-chip', text: dep })))
+        : el(doc, 'p', { class: 'squad-inspector-empty', text: 'No dependencies.' })));
+
+      const files = Array.isArray(d.files) ? d.files : [];
+      out.push(section('Owned Files', files.length
+        ? el(doc, 'div', { class: 'squad-inspector-chips' }, files.map((f) => el(doc, 'span', { class: 'squad-inspector-chip', text: f })))
+        : el(doc, 'p', { class: 'squad-inspector-empty', text: 'No owned files listed.' })));
+
+      const card = d.card || {};
+      if (card.goal) out.push(section('Goal', el(doc, 'p', { text: card.goal })));
+      if (card.context) out.push(section('Context', el(doc, 'p', { text: card.context })));
+      if (card.contract) out.push(section('Contract', el(doc, 'pre', { class: 'squad-inspector-pre', text: card.contract })));
+      const acc = Array.isArray(card.acceptance) ? card.acceptance : [];
+      if (acc.length) {
+        out.push(section('Acceptance', el(doc, 'ul', { class: 'squad-inspector-list' }, acc.map((item) => el(doc, 'li', { text: item })))));
+      }
+
+      const passes = Array.isArray(d.passes) ? d.passes : [];
+      const passNodes = passes.map((p, idx) => {
+        const isLast = idx === passes.length - 1;
+        const attrs = { class: 'squad-inspector-pass' };
+        if (isLast) attrs.open = '';
+        const verdictStatus = p.verdict?.status || p.verdict?.verdict || (p.failure ? 'failed' : '');
+        const summaryLabel = `Pass ${p.attempt ?? (idx + 1)}${verdictStatus ? ' · ' + verdictStatus : ''}`;
+        const passBody = [];
+        if (p.failure) {
+          passBody.push(el(doc, 'div', {}, [
+            el(doc, 'h4', { text: 'Failure' }),
+            el(doc, 'pre', { class: 'squad-inspector-pre', text: typeof p.failure === 'string' ? p.failure : JSON.stringify(p.failure, null, 2) }),
+          ]));
+        }
+        if (p.verdict) {
+          passBody.push(el(doc, 'div', {}, [
+            el(doc, 'h4', { text: 'Verdict' }),
+            el(doc, 'pre', { class: 'squad-inspector-pre', text: typeof p.verdict === 'string' ? p.verdict : JSON.stringify(p.verdict, null, 2) }),
+          ]));
+        }
+        if (p.gate) {
+          passBody.push(el(doc, 'div', {}, [
+            el(doc, 'h4', { text: 'Gate Output' }),
+            el(doc, 'pre', { class: 'squad-inspector-pre', text: p.gate }),
+          ]));
+        }
+        if (!passBody.length) {
+          passBody.push(el(doc, 'p', { class: 'squad-inspector-empty', text: 'No gate logs or verdicts recorded for this pass.' }));
+        }
+        return el(doc, 'details', attrs, [
+          el(doc, 'summary', { text: summaryLabel }),
+          el(doc, 'div', { class: 'squad-inspector-pass-body' }, passBody),
+        ]);
+      });
+      out.push(section('Passes & Gate Logs', passNodes.length
+        ? el(doc, 'div', {}, passNodes)
+        : el(doc, 'p', { class: 'squad-inspector-empty', text: 'No passes recorded yet.' })));
+      return out;
+    }
+
+    function renderVisualTab() {
+      if (currentState.loading && !currentState.artifacts) {
+        return [el(doc, 'p', { class: 'squad-inspector-empty', text: 'Loading visual & validation artifacts…' })];
+      }
+      if (currentState.artifactsError && !currentState.artifacts) {
+        return [el(doc, 'div', { class: 'squad-inspector-error', text: currentState.artifactsError })];
+      }
+      const a = currentState.artifacts || {};
+      const wf = encodeURIComponent(a.workflow || currentState.workflow || '');
+      const out = [];
+
+      if (a.hasStandalone && wf) {
+        out.push(el(doc, 'a', {
+          class: 'squad-inspector-cta',
+          href: `/artifacts/${wf}/standalone.html`,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          text: 'Open Playable App (standalone.html)',
+        }));
+      } else {
+        out.push(section('Playable App', el(doc, 'p', { class: 'squad-inspector-empty', text: 'standalone.html is not available yet for this workflow.' })));
+      }
+
+      const shots = Array.isArray(a.screenshots) ? a.screenshots : [];
+      if (shots.length && wf) {
+        const cards = shots.map((fn) => {
+          const url = `/artifacts/${wf}/${encodeURIComponent(fn)}`;
+          return el(doc, 'figure', { class: 'squad-inspector-shot' }, [
+            el(doc, 'a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, [
+              el(doc, 'img', { src: url, alt: fn, loading: 'lazy' }),
+            ]),
+            el(doc, 'figcaption', { text: fn }),
+          ]);
+        });
+        out.push(section('Screenshots', el(doc, 'div', { class: 'squad-inspector-gallery' }, cards)));
+      } else {
+        out.push(section('Screenshots', el(doc, 'p', { class: 'squad-inspector-empty', text: 'No drive.png screenshots found.' })));
+      }
+
+      out.push(section('Browser Drive Status (drive.txt)', a.driveText
+        ? el(doc, 'pre', { class: 'squad-inspector-pre', text: a.driveText })
+        : el(doc, 'p', { class: 'squad-inspector-empty', text: 'No drive.txt recorded.' })));
+
+      out.push(section('Validation Report (validation-report.md)', a.validationReport
+        ? el(doc, 'pre', { class: 'squad-inspector-pre', text: a.validationReport })
+        : el(doc, 'p', { class: 'squad-inspector-empty', text: 'No validation-report.md recorded.' })));
+
+      if (a.projectChecks) {
+        out.push(section('Project Checks (project-checks.json)', el(doc, 'details', { class: 'squad-inspector-pass' }, [
+          el(doc, 'summary', { text: 'View project-checks.json' }),
+          el(doc, 'div', { class: 'squad-inspector-pass-body' }, [
+            el(doc, 'pre', { class: 'squad-inspector-pre', text: JSON.stringify(a.projectChecks, null, 2) }),
+          ]),
+        ])));
+      }
+      return out;
+    }
+
+    function render() {
+      const nodes = activeTab === 'visual' ? renderVisualTab() : renderNodeTab();
+      body.replaceChildren(...nodes);
+    }
+
+    async function open(workflow, node, defaultTab = 'node') {
+      const seq = ++loadSeq;
+      currentState = { workflow, node, detail: null, detailError: '', artifacts: null, artifactsError: '', loading: true };
+      titleEl.textContent = node && node !== 'root' ? node : (workflow || 'Workflow');
+      subEl.textContent = [workflow, node].filter(Boolean).join(' · ');
+      backdrop.removeAttribute('hidden');
+      drawer.removeAttribute('hidden');
+      setTab(defaultTab);
+
+      const detailPromise = source.nodeDetail
+        ? source.nodeDetail(workflow, node).then((res) => ({ ok: true, res }), (err) => ({ ok: false, err }))
+        : Promise.resolve({ ok: false, err: new Error('nodeDetail unavailable') });
+      const resolvedWfPromise = detailPromise.then((d) => {
+        const wfId = workflow || d.res?.workflow || '';
+        if (!wfId || !source.artifacts) return { ok: false, err: new Error('No workflow selected') };
+        return source.artifacts(wfId).then((res) => ({ ok: true, res }), (err) => ({ ok: false, err }));
+      });
+
+      const [detailOutcome, artifactsOutcome] = await Promise.all([detailPromise, resolvedWfPromise]);
+      if (seq !== loadSeq) return;
+      currentState.loading = false;
+      if (detailOutcome.ok) {
+        currentState.detail = detailOutcome.res;
+        if (!currentState.workflow && detailOutcome.res?.workflow) {
+          currentState.workflow = detailOutcome.res.workflow;
+          subEl.textContent = [currentState.workflow, node].filter(Boolean).join(' · ');
+        }
+        if (detailOutcome.res?.title) titleEl.textContent = detailOutcome.res.title;
+      } else {
+        currentState.detailError = detailOutcome.err?.message ?? String(detailOutcome.err);
+      }
+      if (artifactsOutcome.ok) currentState.artifacts = artifactsOutcome.res;
+      else currentState.artifactsError = artifactsOutcome.err?.message ?? String(artifactsOutcome.err);
+      render();
+    }
+
+    backdrop.addEventListener('click', close);
+    closeBtn.addEventListener('click', close);
+    nodeTabBtn.addEventListener('click', () => setTab('node'));
+    visualTabBtn.addEventListener('click', () => setTab('visual'));
+    host?.addEventListener?.('keydown', (ev) => {
+      if (ev.key === 'Escape' && !drawer.hasAttribute('hidden')) close();
+    });
+    doc.addEventListener?.('click', (ev) => {
+      const target = extractInspectorTarget(ev.target, getKnownWorkflows());
+      if (!target) return;
+      open(target.workflow, target.node, target.defaultTab).catch(() => {});
+    });
+
+    doc.body?.append?.(backdrop, drawer);
+    return { backdrop, drawer, open, close, setTab };
+  }
+
+  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, mountControls, mountInbox, createLiveSync, extractInspectorTarget, mountInspector };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
   const deepLink = parseDeepLink(root.location.search);
@@ -474,10 +809,23 @@
   function startControls() {
     if (typeof root.document.createElement !== 'function') return;
     const source = rpcCommandSource(root.S0Session.fetch, { source: sourceMode });
+    let latestWorkflows = [];
+    const fetchStatus = async () => {
+      const response = await root.S0Session.fetch('/rpc', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ schema: SCHEMA, op: 'state', name: 'runs', id: 'controls', source: sourceMode }),
+      });
+      const st = (await response.json()).status;
+      if (Array.isArray(st?.workflows?.workflows)) latestWorkflows = st.workflows.workflows;
+      return st;
+    };
+    mountInspector(root.document, root, source, () => latestWorkflows);
     if (deepLink.key && source.resolve) {
       source.resolve(deepLink.key, deepLink.layer).catch(() => {});
     }
     if (sourceMode === 'archive') {
+      fetchStatus().catch(() => {});
       const badge = el(root.document, 'p', { id: 'squad-archive-banner', role: 'status', text: 'Archive mode (read-only)' });
       root.document.body.append(badge);
       return;   // an archive is read only: no controls, no local presence
@@ -490,16 +838,8 @@
     };
     publishPresence();
     root.setInterval(() => { if (!root.document.hidden) publishPresence(); }, 15000);
-    const status = async () => {
-      const response = await root.S0Session.fetch('/rpc', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ schema: SCHEMA, op: 'state', name: 'runs', id: 'controls', source: sourceMode }),
-      });
-      return (await response.json()).status;
-    };
     const confirm = async (summary) => root.confirm(summaryText(summary));
-    const controls = mountControls(root.document, source, root.S0Commands.perform, confirm, status, () => {
+    const controls = mountControls(root.document, source, root.S0Commands.perform, confirm, fetchStatus, () => {
       root.S0View?.refreshProvider?.();
     });
     root.document.body.append(controls.panel);

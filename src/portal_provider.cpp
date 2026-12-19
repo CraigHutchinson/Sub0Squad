@@ -44,7 +44,7 @@ struct RpcRequest
     std::string document, sequence, frontier, cursor, layerVersion;
     std::string name, selectorRaw, key;
     std::string command, requestId, confirmation, requestRaw;
-    std::string session, actor, path, text, layer;
+    std::string session, actor, path, text, layer, workflow, node;
     std::int64_t from = 0, to = 0, ttl = sub0canvas::PresenceTable::kMaxTtl;
     std::optional<std::int64_t> nowOverride;
     std::optional<std::size_t> limit;
@@ -1042,6 +1042,276 @@ std::string resolveReply(const RpcRequest& req, const sub0canvas::Store& merged,
     return w.take();
 }
 
+bool isSafeNodeId(std::string_view s)
+{
+    if (s.empty() || s.size() > 128) return false;
+    if (s.find("..") != std::string_view::npos) return false;
+    return std::ranges::all_of(s, [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.';
+    });
+}
+
+bool isValidJson(std::string_view text)
+{
+    if (text.empty()) return false;
+    try {
+        simdjson::dom::parser parser;
+        simdjson::padded_string padded{text};
+        simdjson::dom::element el;
+        return parser.parse(padded).get(el) == simdjson::SUCCESS;
+    } catch (const simdjson::simdjson_error&) {
+        return false;
+    }
+}
+
+std::string excerptUtf8(const std::string& full, std::size_t maxBytes)
+{
+    if (full.size() <= maxBytes) return full;
+    std::size_t end = maxBytes;
+    while (end > 0 && (static_cast<unsigned char>(full[end]) & 0xC0u) == 0x80u) --end;
+    return full.substr(0, end) + "\n... (truncated)";
+}
+
+std::string readSandboxFile(const fs::path& root, const std::string& rel)
+{
+    std::error_code ec;
+    fs::path verified;
+    if (!insideSandbox(root, rel, verified) || !fs::is_regular_file(verified, ec)) return {};
+    return slurp(verified);
+}
+
+struct PlanNodeMeta
+{
+    std::string title, kit, goal, context, contract;
+    std::vector<std::string> files, deps, acceptance;
+    bool found = false;
+};
+
+PlanNodeMeta readPlanNodeMeta(const fs::path& sandbox, std::string_view nodeId)
+{
+    PlanNodeMeta meta;
+    const std::string planText = readSandboxFile(sandbox, "plan.json");
+    if (planText.empty()) return meta;
+    std::string rootKit, rootTask, rootProject;
+    std::vector<std::string> rootAcceptance;
+    try {
+        json::withObject(planText, [&](simdjson::ondemand::object& root) {
+            for (auto f : root) {
+                const std::string_view k = json::keyOf(f);
+                auto v = f.value();
+                if (v.type().value() == simdjson::ondemand::json_type::null) continue;
+                if (k == "kit") rootKit = json::toString(v);
+                else if (k == "task") rootTask = json::toString(v);
+                else if (k == "project") rootProject = json::toString(v);
+                else if (k == "acceptance") {
+                    for (auto el : v.get_array()) rootAcceptance.push_back(json::toString(el.value()));
+                } else if (k == "items") {
+                    for (auto itemVal : v.get_array()) {
+                        std::string id, title, goal, itemKit, ctx, contract, cardGoal;
+                        std::vector<std::string> files, deps, acc;
+                        for (auto itf : itemVal.get_object()) {
+                            const std::string_view ik = json::keyOf(itf);
+                            auto iv = itf.value();
+                            if (iv.type().value() == simdjson::ondemand::json_type::null) continue;
+                            if (ik == "id") id = json::toString(iv);
+                            else if (ik == "title") title = json::toString(iv);
+                            else if (ik == "goal") goal = json::toString(iv);
+                            else if (ik == "kit") itemKit = json::toString(iv);
+                            else if (ik == "files") {
+                                for (auto el : iv.get_array()) files.push_back(json::toString(el.value()));
+                            } else if (ik == "deps") {
+                                for (auto el : iv.get_array()) deps.push_back(json::toString(el.value()));
+                            } else if (ik == "card" && iv.type().value() == simdjson::ondemand::json_type::object) {
+                                for (auto cf : iv.get_object()) {
+                                    const std::string_view ck = json::keyOf(cf);
+                                    auto cv = cf.value();
+                                    if (cv.type().value() == simdjson::ondemand::json_type::null) continue;
+                                    if (ck == "goal") cardGoal = json::toString(cv);
+                                    else if (ck == "context") ctx = json::toString(cv);
+                                    else if (ck == "contract") contract = json::toString(cv);
+                                    else if (ck == "acceptance") {
+                                        for (auto el : cv.get_array()) acc.push_back(json::toString(el.value()));
+                                    }
+                                }
+                            }
+                        }
+                        if (id == nodeId) {
+                            meta.found = true;
+                            meta.title = std::move(title);
+                            meta.kit = std::move(itemKit);
+                            meta.goal = goal.empty() ? std::move(cardGoal) : std::move(goal);
+                            meta.context = std::move(ctx);
+                            meta.contract = std::move(contract);
+                            meta.files = std::move(files);
+                            meta.deps = std::move(deps);
+                            meta.acceptance = std::move(acc);
+                        }
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}
+    if (nodeId == "root" && !meta.found) {
+        meta.found = true;
+        meta.title = rootProject.empty() ? "root" : rootProject;
+        meta.goal = rootTask;
+        meta.acceptance = std::move(rootAcceptance);
+    }
+    if (meta.kit.empty()) meta.kit = rootKit;
+    return meta;
+}
+
+std::string resolveNodeStatus(const WorkflowSource& ws, std::string_view nodeId, std::string_view stateJson, const sub0canvas::Store& merged)
+{
+    const LiveStateSummary live = parseLiveStateSummary(stateJson);
+    for (const auto& wf : live.workflows) {
+        if (wf.id != ws.id) continue;
+        for (const auto& nd : wf.nodes) {
+            const std::string canonical = (nd.id.empty() || nd.id == "root") ? "root" : nd.id;
+            if (canonical == nodeId && !nd.state.empty()) return nd.state;
+        }
+        for (const auto& it : wf.items) {
+            if (it.id == nodeId && !it.status.empty()) return it.status;
+        }
+    }
+    if (const auto* item = merged.state().find(ws.id + "/" + std::string{nodeId})) {
+        return !item->item.kind.empty() ? item->item.kind : std::string{sub0canvas::stateName(item->state)};
+    }
+    if (const auto* item = merged.state().find(std::string{nodeId})) {
+        return !item->item.kind.empty() ? item->item.kind : std::string{sub0canvas::stateName(item->state)};
+    }
+    std::error_code ec;
+    const std::string_view nodeArg = (nodeId == "root") ? std::string_view{} : nodeId;
+    if (fs::is_directory(WorkflowLayout{ws.sandbox}.acceptedDir(nodeArg), ec)) return "accepted";
+    return "pending";
+}
+
+const WorkflowSource* findWorkflowForRequest(const RpcRequest& req, const std::vector<WorkflowSource>& sources)
+{
+    if (!req.workflow.empty()) {
+        const auto it = std::find_if(sources.begin(), sources.end(), [&](const WorkflowSource& ws) { return ws.id == req.workflow; });
+        return it == sources.end() ? nullptr : &*it;
+    }
+    if (!req.node.empty()) {
+        const std::string_view nodeArg = (req.node == "root") ? std::string_view{} : std::string_view{req.node};
+        std::error_code ec;
+        for (const auto& ws : sources) {
+            if (readPlanNodeMeta(ws.sandbox, req.node).found || fs::is_directory(WorkflowLayout{ws.sandbox}.nodeDir(nodeArg), ec)) {
+                return &ws;
+            }
+        }
+        if (sources.size() == 1) return &sources.front();
+    }
+    return nullptr;
+}
+
+std::string nodeDetailReply(const RpcRequest& req, const std::vector<WorkflowSource>& sources, std::string_view stateJson,
+                            const sub0canvas::Store& merged, std::string_view atRaw)
+{
+    if (req.node.empty()) return rpcError(req, "bad-request", "node", "squad.nodeDetail requires a node id");
+    if (!isSafeNodeId(req.node)) return rpcError(req, "bad-request", "node", "invalid node id");
+    const WorkflowSource* ws = findWorkflowForRequest(req, sources);
+    if (!ws) {
+        if (req.workflow.empty()) return rpcError(req, "bad-request", "workflow", "squad.nodeDetail requires a workflow id");
+        return rpcError(req, "not-found", "workflow", "unknown workflow");
+    }
+
+    const PlanNodeMeta meta = readPlanNodeMeta(ws->sandbox, req.node);
+    const std::string status = resolveNodeStatus(*ws, req.node, stateJson, merged);
+
+    const WorkflowLayout layout{ws->sandbox};
+    const std::string_view nodeArg = (req.node == "root") ? std::string_view{} : std::string_view{req.node};
+    const fs::path nDir = layout.nodeDir(nodeArg);
+    std::vector<std::pair<int, fs::path>> passDirs;
+    std::error_code ec;
+    if (fs::is_directory(nDir, ec)) {
+        for (const auto& entry : fs::directory_iterator(nDir, fs::directory_options::skip_permission_denied, ec)) {
+            if (!entry.is_directory(ec)) continue;
+            const int attempt = WorkflowLayout::passOfDirName(entry.path().filename().string());
+            if (attempt > 0) passDirs.emplace_back(attempt, entry.path());
+        }
+        std::sort(passDirs.begin(), passDirs.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    }
+
+    json::Writer w;
+    w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "squad.nodeDetail");
+    writeIdField(w, req);
+    w.kvRaw("at", atRaw).kv("workflow", ws->id).kv("node", req.node).kv("title", meta.title)
+        .kv("kit", meta.kit).kv("status", status);
+    w.key("files").beginArray();
+    for (const auto& f : meta.files) w.str(f);
+    w.endArray().key("deps").beginArray();
+    for (const auto& d : meta.deps) w.str(d);
+    w.endArray().key("card").beginObject()
+        .kv("goal", meta.goal).kv("context", meta.context).kv("contract", meta.contract)
+        .key("acceptance").beginArray();
+    for (const auto& a : meta.acceptance) w.str(a);
+    w.endArray().endObject().key("passes").beginArray();
+    for (const auto& [attempt, pDir] : passDirs) {
+        const std::string gateText = excerptUtf8(readSandboxFile(pDir, "gate.txt"), 4096);
+        const std::string failureText = readSandboxFile(pDir, "failure.json");
+        const std::string verdictText = readSandboxFile(pDir, "verdict.json");
+        w.beginObject().kv("attempt", attempt).kv("gate", gateText);
+        if (isValidJson(failureText)) w.kvRaw("failure", failureText);
+        else w.key("failure").null();
+        if (isValidJson(verdictText)) w.kvRaw("verdict", verdictText);
+        else w.key("verdict").null();
+        w.endObject();
+    }
+    w.endArray().endObject();
+    return w.take();
+}
+
+std::string artifactsReply(const RpcRequest& req, const std::vector<WorkflowSource>& sources, std::string_view atRaw)
+{
+    if (req.workflow.empty()) return rpcError(req, "bad-request", "workflow", "squad.artifacts requires a workflow id");
+    const auto it = std::find_if(sources.begin(), sources.end(), [&](const WorkflowSource& ws) { return ws.id == req.workflow; });
+    if (it == sources.end()) return rpcError(req, "not-found", "workflow", "unknown workflow");
+
+    const WorkflowLayout layout{it->sandbox};
+    const fs::path prodDir = layout.productDir();
+
+    std::string driveText = readSandboxFile(it->sandbox, "drive.txt");
+    if (driveText.empty()) driveText = readSandboxFile(prodDir, "drive.txt");
+    driveText = excerptUtf8(driveText, 16384);
+
+    const std::string validationReport = excerptUtf8(readSandboxFile(it->sandbox, "validation-report.md"), 8192);
+
+    std::string projectChecks = readSandboxFile(prodDir, "project-checks.json");
+    if (projectChecks.empty()) projectChecks = readSandboxFile(it->sandbox, "project-checks.json");
+
+    std::vector<std::string> screenshots;
+    std::error_code ec;
+    if (fs::is_directory(prodDir, ec)) {
+        for (const auto& entry : fs::directory_iterator(prodDir, fs::directory_options::skip_permission_denied, ec)) {
+            if (!entry.is_regular_file(ec)) continue;
+            const std::string name = entry.path().filename().string();
+            if (name == "drive.png" || (name.starts_with("drive-") && name.ends_with(".png"))) {
+                screenshots.push_back(name);
+            }
+        }
+        std::sort(screenshots.begin(), screenshots.end(), [](const std::string& a, const std::string& b) {
+            if (a == "drive.png") return b != "drive.png";
+            if (b == "drive.png") return false;
+            return a < b;
+        });
+    }
+
+    fs::path standalonePath;
+    const bool hasStandalone = insideSandbox(prodDir, "standalone.html", standalonePath) && fs::is_regular_file(standalonePath, ec);
+
+    json::Writer w;
+    w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "squad.artifacts");
+    writeIdField(w, req);
+    w.kvRaw("at", atRaw).kv("workflow", it->id).kv("driveText", driveText).kv("validationReport", validationReport);
+    if (isValidJson(projectChecks)) w.kvRaw("projectChecks", projectChecks);
+    else w.key("projectChecks").null();
+    w.key("screenshots").beginArray();
+    for (const auto& shot : screenshots) w.str(shot);
+    w.endArray().kvBool("hasStandalone", hasStandalone).endObject();
+    return w.take();
+}
+
 }  // namespace
 
 std::uint64_t stateSnapshotHash(std::string_view stateJson)
@@ -1223,6 +1493,8 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
                 else if (k == "path") req.path = json::toString(v);
                 else if (k == "text") req.text = json::toString(v);
                 else if (k == "layer") req.layer = json::toString(v);
+                else if (k == "workflow" || k == "workflowId") req.workflow = json::toString(v);
+                else if (k == "node" || k == "nodeId") req.node = json::toString(v);
                 else if (k == "from") req.from = v.get_int64();
                 else if (k == "to") req.to = v.get_int64();
                 else if (k == "ttl") req.ttl = v.get_int64();
@@ -1247,9 +1519,10 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     }
     if (req.op != "manifest" && req.op != "changes" && req.op != "document" && req.op != "state" && req.op != "live" &&
         req.op != "transcript" && req.op != "commands" && req.op != "prepare" && req.op != "run" && req.op != "scope" &&
-        req.op != "presence" && req.op != "peers" && req.op != "resolve") {
+        req.op != "presence" && req.op != "peers" && req.op != "resolve" && req.op != "squad.nodeDetail" &&
+        req.op != "squad.artifacts") {
         return rpcError(req, "unknown-op", "op",
-                        "unsupported operation; expected manifest, changes, document, state, live, transcript, commands, prepare, run, scope, presence, peers, or resolve");
+                        "unsupported operation; expected manifest, changes, document, state, live, transcript, commands, prepare, run, scope, presence, peers, resolve, squad.nodeDetail, or squad.artifacts");
     }
     const bool isArchive = (req.source == "archive");
     const bool offered = !isArchive && act && *act;
@@ -1338,6 +1611,10 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
 
     // Handle `resolve` (F5 / SQ7): cross-layer deep-link lookup.
     if (req.op == "resolve") return resolveReply(req, merged, currentAtRaw());
+
+    // Handle read-only Work Graph inspector RPCs (`squad.nodeDetail`, `squad.artifacts`).
+    if (req.op == "squad.nodeDetail") return nodeDetailReply(req, sources, stateJson, merged, currentAtRaw());
+    if (req.op == "squad.artifacts") return artifactsReply(req, sources, currentAtRaw());
 
     // Handle `document` snapshot requests directly against workflow sandbox/product.
     if (req.op == "document" && req.document == kOverviewDocument) {

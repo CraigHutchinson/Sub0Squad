@@ -1,0 +1,4 @@
+- Runner: `node --test` (ES modules) + real headless Chrome via `tests/helpers/browser.mjs`.
+- Vendored libraries in workspace: `vendor/three.module.min.js` (ThreeJS r170 ES module) and `vendor/GLTFLoader.js`.
+- Single-file HTML assembly automatically bundles all imported ES modules (including `vendor/three.module.min.js`) into a base64 importmap so the deliverable opens offline from disk with zero network access.
+- Every authored source module must be reachable from `index.html`'s live import graph; unreachable modules fail strict integration checks.

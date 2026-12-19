@@ -1,6 +1,7 @@
 #include "sub0squad/designer.hpp"
 
 #include "sub0squad/design.hpp"
+#include "sub0squad/kit.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
@@ -326,8 +327,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
         events::progress(0, maxCalls > 0 ? maxCalls : 1, "framing design brief");
         ++calls;
         std::string frameUser = "Request:\n" + request + "\n";
+        frameUser += "\n# Available Kits\n" + kitPlanningIndex(builtinKits(), request) + "\n";
         if (!vision.empty()) frameUser += "\n# Feature Vision\n" + vision + "\n";
-        frameUser += "\nProduce the design brief.";
+        frameUser += "\nProduce the design brief (including ## Kit Selection).";
         const std::vector<ChatMessage> frameMsgs{
             {"system", renderPrompt("designer/frame-system")},
             {"user", frameUser}

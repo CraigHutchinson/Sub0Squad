@@ -10,6 +10,9 @@
 - py/app@1 (python; unittest): A Python 3 program run as a module, standard library only, tested with unittest, one run per test file.
   Tasks: python program, automation script
   Themes: python
+- web/3d@1 (browser, 3d; node-test): An interactive 3D browser application with vendored offline ThreeJS (r170) and GLTFLoader, tested with node --test in a real headless Chrome.
+  Tasks: 3D web application, 3D game, 3D simulation, 3D visualization
+  Themes: ThreeJS, WebGL2, PBR lighting, shadows, 3D camera, GLTF/GLB, HTML, CSS
 - web/app@1 (browser; node-test): A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome.
   Tasks: web application, visualization
   Themes: inline SVG, SVG, interactive diagram, HTML, CSS

@@ -13,6 +13,7 @@ Choose the matching kind from this list (or use the one the request names):
 - cpp/app@1: A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.
 - kit/designer@1: A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs a kit and never runs the tool the kit is for.
 - py/app@1: A Python 3 program run as a module, standard library only, tested with unittest, one run per test file.
+- web/3d@1: An interactive 3D browser application with vendored offline ThreeJS (r170) and GLTFLoader, tested with node --test in a real headless Chrome.
 - web/app@1: A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome.
 - web/library@1: A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node.
 

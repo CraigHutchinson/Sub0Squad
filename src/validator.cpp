@@ -100,7 +100,7 @@ struct ParsedFile
     for (fs::recursive_directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file(ec)) continue;
         const std::string rel = fs::relative(it->path(), project, ec).generic_string();
-        if (rel.starts_with(".s0q/") || rel.starts_with("node_modules/") || rel == "standalone.html" || rel == "drive.png") continue;
+        if (rel.starts_with(".s0q/") || rel.starts_with("node_modules/") || rel.starts_with("vendor/") || rel == "standalone.html" || rel == "drive.png") continue;
         if (rel.starts_with("tests/helpers/") || (!testSuffix.empty() && rel.ends_with(testSuffix))) continue;
         const std::string ext = it->path().extension().string();
         if (ext == ".js" || ext == ".mjs" || ext == ".html" || ext == ".css" || ext == ".py" || ext == ".cpp" || ext == ".hpp" || ext == ".h" || ext == ".c") {
@@ -185,6 +185,10 @@ struct ParsedFile
         defects.push_back("visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons");
     if (driven.find("WARNING: canvas blank/monochrome") != std::string::npos)
         defects.push_back("visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)");
+    if (const auto pos = driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos) {
+        const auto eol = driven.find('\n', pos);
+        defects.push_back(driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos));
+    }
     {
         std::istringstream din(driven);
         for (std::string line; std::getline(din, line);) {

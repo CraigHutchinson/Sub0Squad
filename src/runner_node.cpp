@@ -251,11 +251,41 @@ console.log('assembled ' + Object.keys(map).length + ' module(s)');
 // Drives the built page in headless Chrome and says what was seen. Report only: it never fails the delivery.
 // When `project-checks.json` (project-checks-1) exists in the product or parent workflow directory, executes its
 // scriptable UI interaction journeys, assertions, and named screenshots; otherwise runs the generic interaction probe.
-constexpr const char* kDrive = R"JS(import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+constexpr const char* kDrive = R"JS(import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findChrome, openPage } from './tests/helpers/browser.mjs';
 const notChecked = (why) => { console.log('drive: not checked: ' + why); process.exit(0); };
+// Static live-import reachability check from index.html: detects dead/orphaned src/*.js modules never wired into the app.
+const findDeadModules = () => {
+  if (!existsSync('index.html') || !existsSync('src')) return [];
+  const allSrc = [];
+  const walk = (d) => {
+    for (const ent of readdirSync(d)) {
+      const p = posix.join(d, ent);
+      const st = statSync(p);
+      if (st.isDirectory()) walk(p);
+      else if (/\.(m?js)$/.test(ent)) allSrc.push(p);
+    }
+  };
+  walk('src');
+  const reached = new Set();
+  const q = ['index.html'];
+  while (q.length) {
+    const cur = q.shift();
+    if (reached.has(cur) || !existsSync(cur)) continue;
+    reached.add(cur);
+    const code = readFileSync(cur, 'utf8');
+    const re = /(?:\bfrom\s*|\bimport\s*\(?\s*|src\s*=\s*)(['"])(\.{0,2}\/[^'"\n?]+)\1/g;
+    for (const m of code.matchAll(re)) {
+      const raw = m[2];
+      const norm = posix.normalize(raw.startsWith('/') ? raw.slice(1) : posix.join(posix.dirname(cur), raw));
+      if (existsSync(norm) && !reached.has(norm)) q.push(norm);
+    }
+  }
+  return allSrc.filter((f) => !reached.has(f)).sort();
+};
+const deadModules = findDeadModules();
 if (!existsSync('standalone.html')) notChecked('there is no one-file page');
 if (!findChrome()) notChecked('no Chrome was found (SUB0SQUAD_CHROME names one)');
 setTimeout(() => notChecked('it did not finish in 55 s'), 55000).unref();
@@ -297,9 +327,21 @@ if (checkPath) {
 }
 const journeyLines = [];
 let buttonsClicked = 0;
+const toViewportPt = async (x, y) => {
+  const vp = await page.eval(() => ({ w: window.innerWidth || 1280, h: window.innerHeight || 800 }));
+  const px = (x >= 0 && x <= 1) ? Math.round(x * vp.w) : Math.round(x);
+  const py = (y >= 0 && y <= 1) ? Math.round(y * vp.h) : Math.round(y);
+  return { x: px, y: py };
+};
 if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.journeys.length > 0) {
-  for (const j of projectChecks.journeys.slice(0, 8)) {
+  const jList = projectChecks.journeys.slice(0, 8);
+  for (let jIdx = 0; jIdx < jList.length; jIdx++) {
+    const j = jList[jIdx];
     const jid = String(j.id || 'journey').replace(/[^a-zA-Z0-9_-]/g, '-');
+    if (jIdx > 0 && j.freshPage !== false) {
+      await page.reload();
+      await new Promise((r) => setTimeout(r, 700));
+    }
     const errsBefore = page.errors.length;
     for (const step of (j.steps || []).slice(0, 25)) {
       const act = step.action || '';
@@ -318,6 +360,18 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
           }
           return false;
         }, step.text);
+        await new Promise((r) => setTimeout(r, 150));
+      } else if (act === 'clickAt' && typeof step.x === 'number' && typeof step.y === 'number') {
+        buttonsClicked++;
+        await page.click(await toViewportPt(step.x, step.y));
+        await new Promise((r) => setTimeout(r, 150));
+      } else if (act === 'move' && typeof step.x === 'number' && typeof step.y === 'number') {
+        await page.move(await toViewportPt(step.x, step.y));
+        await new Promise((r) => setTimeout(r, 80));
+      } else if (act === 'drag' && Array.isArray(step.from) && Array.isArray(step.to)) {
+        const a = await toViewportPt(Number(step.from[0]), Number(step.from[1]));
+        const b = await toViewportPt(Number(step.to[0]), Number(step.to[1]));
+        await page.drag(a, b, { steps: Math.min(20, Number(step.steps) || 8) });
         await new Promise((r) => setTimeout(r, 150));
       } else if (act === 'press' && step.key) {
         await page.keyDown(step.key);
@@ -438,6 +492,7 @@ before.forEach((b, i) => {
   lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed') + resNote + obsNote + monoNote);
 });
 for (const jl of journeyLines) lines.push(jl);
+if (deadModules.length) lines.push('WARNING: unreachable/dead modules: ' + deadModules.join(', '));
 for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
 console.log(lines.join('\n'));
 await page.close();

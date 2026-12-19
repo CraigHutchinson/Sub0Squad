@@ -792,6 +792,10 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
                 driveDefects.push_back("visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons");
             if (done.driven.find("WARNING: canvas blank/monochrome") != std::string::npos)
                 driveDefects.push_back("visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)");
+            if (const auto pos = done.driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos) {
+                const auto eol = done.driven.find('\n', pos);
+                driveDefects.push_back(done.driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos));
+            }
             {
                 std::istringstream din(done.driven);
                 for (std::string line; std::getline(din, line);) {

@@ -635,6 +635,69 @@ int main(int argc, char** argv)
         removeTree(multiRoot);
     }
 
+    {   // 4c. Work Graph inspector RPCs: squad.nodeDetail and squad.artifacts.
+        const fs::path sb = makeTempDir("s0q-portal-inspector");
+        const WorkflowLayout layout{sb};
+        put(sb / "plan.json",
+            R"JSON({"schema":"plan-4","task":"build retro game","kit":"web/app@1","project":"retro","items":[{"id":"engine","title":"Game engine","goal":"Implement physics loop","kit":"web/library@1","files":["src/engine.js"],"deps":["types"],"card":{"context":"Core update loop","contract":"export function step(dt)","acceptance":["runs at 60fps","no NaN positions"]}}]})JSON");
+        put(layout.passDir("engine", 1) / "gate.txt", "GATE FAIL\nmissing step export\n");
+        put(layout.passDir("engine", 1) / "failure.json", R"({"schema":"attempt-failure-1","kind":"gate","reason":"missing step export"})");
+        put(layout.passDir("engine", 1) / "verdict.json", R"({"status":"fail","passed":0,"failed":1})");
+        put(layout.passDir("engine", 2) / "gate.txt", "GATE PASS\n2/2 tests passed\n");
+        put(layout.passDir("engine", 2) / "verdict.json", R"({"status":"pass","passed":2,"failed":0})");
+        put(sb / "drive.txt", "PASS 3/3 journeys\n");
+        put(sb / "validation-report.md", "# Validation Report\nAll visual checks passed.\n");
+        put(layout.productDir() / "project-checks.json", R"({"checks":[{"id":"boot","pass":true}]})");
+        put(layout.productDir() / "drive.png", "\x89PNG\r\n\x1a\n");
+        put(layout.productDir() / "drive-gameplay.png", "\x89PNG\r\n\x1a\n");
+        put(layout.productDir() / "standalone.html", "<!doctype html><html><body>playable</body></html>\n");
+
+        const std::string stateJson =
+            std::string{R"({"workflows":{"workflows":[{"id":"w-000001","state":"succeeded","sandbox":")"} +
+            sb.generic_string() +
+            R"(","nodes":[{"id":"engine","work":"code","stage":"decide","state":"accepted","pass":2,"passBudget":3}]}]},"jobs":{"jobs":[]}})";
+        Live live;
+
+        const std::string detail = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"squad.nodeDetail","id":"nd1","workflow":"w-000001","node":"engine"})",
+            stateJson, live);
+        CHECK(contains(detail, "\"ok\":true") && contains(detail, "\"op\":\"squad.nodeDetail\"") &&
+              contains(detail, "\"workflow\":\"w-000001\"") && contains(detail, "\"node\":\"engine\"") &&
+              contains(detail, "\"kit\":\"web/library@1\"") && contains(detail, "\"status\":\"accepted\"") &&
+              contains(detail, "\"src/engine.js\"") && contains(detail, "\"types\"") &&
+              contains(detail, "\"goal\":\"Implement physics loop\"") && contains(detail, "\"context\":\"Core update loop\"") &&
+              contains(detail, "\"contract\":\"export function step(dt)\"") && contains(detail, "\"runs at 60fps\"") &&
+              contains(detail, "\"attempt\":1") && contains(detail, "missing step export") &&
+              contains(detail, "\"attempt\":2") && contains(detail, "GATE PASS"));
+
+        const std::string detailAlt = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"squad.nodeDetail","id":"nd2","workflowId":"w-000001","nodeId":"root"})",
+            stateJson, live);
+        CHECK(contains(detailAlt, "\"ok\":true") && contains(detailAlt, "\"kit\":\"web/app@1\"") &&
+              contains(detailAlt, "\"goal\":\"build retro game\""));
+
+        CHECK(contains(handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"squad.nodeDetail","id":"nd3","workflow":"w-000001","node":"../etc"})",
+            stateJson, live), "\"code\":\"bad-request\""));
+        CHECK(contains(handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"squad.nodeDetail","id":"nd4","workflow":"w-missing","node":"engine"})",
+            stateJson, live), "\"code\":\"not-found\""));
+
+        const std::string arts = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"squad.artifacts","id":"ar1","workflow":"w-000001"})",
+            stateJson, live);
+        CHECK(contains(arts, "\"ok\":true") && contains(arts, "\"op\":\"squad.artifacts\"") &&
+              contains(arts, "PASS 3/3 journeys") && contains(arts, "All visual checks passed.") &&
+              contains(arts, "\"projectChecks\":{\"checks\":[{\"id\":\"boot\",\"pass\":true}]}") &&
+              contains(arts, "\"screenshots\":[\"drive.png\",\"drive-gameplay.png\"]") &&
+              contains(arts, "\"hasStandalone\":true"));
+
+        CHECK(contains(handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"squad.artifacts","id":"ar2"})",
+            stateJson, live), "\"code\":\"bad-request\""));
+        removeTree(sb);
+    }
+
     {   // 5. orchestrationJson absent check & engine probe statuses.
         const std::filesystem::path none = std::filesystem::temp_directory_path() / "sub0squad-portal-orch-none.ndjson";
         std::filesystem::remove(none);
@@ -738,6 +801,33 @@ int main(int argc, char** argv)
                         "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(rpcBody.size()) +
                         "\r\nConnection: close\r\n\r\n" + rpcBody);
                 CHECK(contains(sitePortRpc, "404 Not Found"));
+
+                // Safe read-only GET /artifacts/<workflowId>/<filename> route.
+                const fs::path artWf = home / "state" / "workflows" / "w-art1";
+                const WorkflowLayout artLayout{artWf};
+                put(artWf / "drive.txt", "DRIVE OK\n");
+                put(artWf / "validation-report.md", "# Report\n");
+                put(artLayout.productDir() / "drive.png", "\x89PNG\r\n\x1a\n");
+                put(artLayout.productDir() / "project-checks.json", "{\"ok\":true}");
+                put(artLayout.productDir() / "standalone.html", "<!doctype html><html><body>hi</body></html>");
+                put(home / "state" / "workflows" / "secret.txt", "nope");
+
+                const std::string artPng = httpExchange(p, "GET /artifacts/w-art1/drive.png HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artPng, "200 OK") && contains(artPng, "Content-Type: image/png"));
+                const std::string artTxt = httpExchange(p, "GET /artifacts/w-art1/drive.txt HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artTxt, "200 OK") && contains(artTxt, "Content-Type: text/plain") && contains(artTxt, "DRIVE OK"));
+                const std::string artMd = httpExchange(p, "GET /artifacts/w-art1/validation-report.md HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artMd, "200 OK") && contains(artMd, "Content-Type: text/markdown"));
+                const std::string artJson = httpExchange(p, "GET /artifacts/w-art1/project-checks.json HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artJson, "200 OK") && contains(artJson, "Content-Type: application/json") && contains(artJson, "{\"ok\":true}"));
+                const std::string artHtml = httpExchange(p, "GET /artifacts/w-art1/standalone.html HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artHtml, "200 OK") && contains(artHtml, "Content-Type: text/html") && contains(artHtml, "sandbox allow-scripts"));
+                const std::string artTrav = httpExchange(p, "GET /artifacts/w-art1/..%2Fsecret.txt HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artTrav, "400 Bad Request"));
+                const std::string artBadExt = httpExchange(p, "GET /artifacts/w-art1/app.js HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artBadExt, "400 Bad Request"));
+                const std::string artMissing = httpExchange(p, "GET /artifacts/w-art1/nope.png HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artMissing, "404 Not Found"));
             }
         }
         removeTree(home);
