@@ -1,5 +1,6 @@
 #include "sub0squad/validator.hpp"
 
+#include "sub0squad/canvas.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/kit.hpp"
@@ -79,6 +80,108 @@ struct ParsedFile
     return out;
 }
 
+struct ParsedPatch
+{
+    std::string path;
+    std::vector<std::pair<std::string, std::string>> hunks;
+};
+
+[[nodiscard]] std::vector<ParsedPatch> extractEditBlocks(const std::string& text)
+{
+    std::vector<ParsedPatch> out;
+    std::size_t pos = 0;
+    const std::string startMark = "=== EDIT: ";
+    const std::string findMark = "<<< FIND";
+    const std::string repMark = "=== REPLACE";
+    const std::string endMark = ">>> END EDIT";
+    while ((pos = text.find(startMark, pos)) != std::string::npos) {
+        const std::size_t nameStart = pos + startMark.size();
+        const std::size_t headerEnd = text.find(" ===", nameStart);
+        if (headerEnd == std::string::npos) break;
+        std::string path = text.substr(nameStart, headerEnd - nameStart);
+        while (!path.empty() && (path.front() == ' ' || path.front() == '\t')) path.erase(0, 1);
+        while (!path.empty() && (path.back() == ' ' || path.back() == '\t' || path.back() == '\r')) path.pop_back();
+        const std::size_t nextBlock = text.find("\n=== ", headerEnd + 4);
+        const std::size_t blockEnd = (nextBlock == std::string::npos) ? text.size() : nextBlock;
+        std::size_t cur = headerEnd + 4;
+        ParsedPatch patch{path, {}};
+        while (cur < blockEnd) {
+            const std::size_t fPos = text.find(findMark, cur);
+            if (fPos == std::string::npos || fPos >= blockEnd) break;
+            std::size_t fBody = fPos + findMark.size();
+            if (fBody < blockEnd && text[fBody] == '\r') ++fBody;
+            if (fBody < blockEnd && text[fBody] == '\n') ++fBody;
+            const std::size_t rPos = text.find("\n" + repMark, fBody);
+            if (rPos == std::string::npos || rPos >= blockEnd) break;
+            const std::string findStr = text.substr(fBody, rPos - fBody);
+            std::size_t rBody = rPos + 1 + repMark.size();
+            if (rBody < blockEnd && text[rBody] == '\r') ++rBody;
+            if (rBody < blockEnd && text[rBody] == '\n') ++rBody;
+            const std::size_t ePos = text.find("\n" + endMark, rBody);
+            if (ePos == std::string::npos || ePos >= blockEnd) break;
+            const std::string repStr = text.substr(rBody, ePos - rBody);
+            if (!findStr.empty()) patch.hunks.emplace_back(findStr, repStr);
+            cur = ePos + 1 + endMark.size();
+        }
+        if (safeRelPath(patch.path) && !patch.hunks.empty()) out.push_back(std::move(patch));
+        pos = cur > pos ? cur : headerEnd + 4;
+    }
+    return out;
+}
+
+[[nodiscard]] bool applyPatchHunks(std::string& content, const std::vector<std::pair<std::string, std::string>>& hunks, std::string& errOut)
+{
+    for (std::size_t i = 0; i < hunks.size(); ++i) {
+        const auto& [findStr, repStr] = hunks[i];
+        const std::size_t idx = content.find(findStr);
+        if (idx != std::string::npos) {
+            content.replace(idx, findStr.size(), repStr);
+            continue;
+        }
+        // Fallback: line-by-line trimmed match for minor trailing-space differences.
+        auto splitLines = [](const std::string& s) {
+            std::vector<std::string> ls;
+            std::istringstream is(s);
+            for (std::string l; std::getline(is, l);) {
+                if (!l.empty() && l.back() == '\r') l.pop_back();
+                ls.push_back(std::move(l));
+            }
+            return ls;
+        };
+        auto rtrim = [](std::string_view s) {
+            while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+            return s;
+        };
+        const auto cLines = splitLines(content);
+        const auto fLines = splitLines(findStr);
+        bool matched = false;
+        if (!fLines.empty() && cLines.size() >= fLines.size()) {
+            for (std::size_t start = 0; start + fLines.size() <= cLines.size(); ++start) {
+                bool ok = true;
+                for (std::size_t j = 0; j < fLines.size(); ++j) {
+                    if (rtrim(cLines[start + j]) != rtrim(fLines[j])) { ok = false; break; }
+                }
+                if (ok) {
+                    std::ostringstream rebuilt;
+                    for (std::size_t k = 0; k < start; ++k) rebuilt << cLines[k] << "\n";
+                    rebuilt << repStr;
+                    if (!repStr.empty() && repStr.back() != '\n') rebuilt << "\n";
+                    for (std::size_t k = start + fLines.size(); k < cLines.size(); ++k) rebuilt << cLines[k] << "\n";
+                    content = rebuilt.str();
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (!matched) {
+            errOut = std::format("hunk {} did not match target file (first line: '{}')", i + 1,
+                                 findStr.substr(0, std::min<std::size_t>(findStr.find('\n'), 80)));
+            return false;
+        }
+    }
+    return true;
+}
+
 [[nodiscard]] std::vector<std::string> listTests(const fs::path& project, const std::string& suffix)
 {
     std::vector<std::string> out;
@@ -129,22 +232,26 @@ struct ParsedFile
     return ordered;
 }
 
-/// Extract compact exported symbol/function signatures for files omitted due to prompt budget so audit/repair agents still know every module's exact API.
-[[nodiscard]] std::string extractExportSignatures(const std::string& body)
+/// Fold a source file using Sub0Canvas's tree-sitter skeleton/draftView so untouched modules stay compact and focused modules zoom in on error sites.
+[[nodiscard]] std::string canvasFoldFile(const std::string& path, const std::string& body, const std::string& focus, std::size_t budget)
 {
-    std::ostringstream os;
-    std::istringstream in(body);
-    int count = 0;
-    for (std::string line; std::getline(in, line);) {
-        const auto b = line.find_first_not_of(" \t");
-        if (b == std::string::npos) continue;
-        const std::string_view sv(line.data() + b, line.size() - b);
-        if (sv.starts_with("export ") || sv.starts_with("def ") || sv.starts_with("class ")) {
-            os << sv.substr(0, std::min<std::size_t>(sv.size(), 140)) << "\n";
-            if (++count >= 40) break;
-        }
-    }
-    return os.str();
+    if (body.size() <= budget) return body;
+    return agent::draftView(path, body, focus, budget);
+}
+
+[[nodiscard]] bool isZoomedSource(const std::string& path, const std::string& body, const std::string& focus)
+{
+    if (body.size() <= 4000) return true;
+    const std::string base = fs::path(path).filename().string();
+    if (!focus.empty() && (focus.find(path) != std::string::npos || focus.find(base) != std::string::npos)) return true;
+    return path == "index.html" || base == "app-game.js" || base == "app-renderer.js" ||
+           base.find("orchestrator") != std::string::npos || base == "main.js" || base == "app.js";
+}
+
+/// Extract compact exported symbol/function signatures via Sub0Canvas folding for files omitted due to prompt budget.
+[[nodiscard]] std::string extractExportSignatures(const std::string& body, const std::string& path = "module.js")
+{
+    return agent::draftView(path, body, "", 1600);
 }
 
 [[nodiscard]] std::string formatFailureSummary(const RunReport& report)
@@ -580,36 +687,42 @@ int runLlmValidator(const std::vector<std::string>& args)
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
-            const auto orderedCur = prioritizedSources(curSources, driveText + "\n" + lastSummary);
+            const std::string focus = driveText + "\n" + lastSummary + "\n" + extraNote;
             const auto curImgs = collectDriveImages(project);
             std::vector<std::string> repImageUris;
             if (!curImgs.empty()) repImageUris.push_back(curImgs.front().second);   // attach primary drive.png so repair engineer sees current visual state
             std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
-            constexpr std::size_t kRepairBudgets[3] = {120000, 80000, 50000};
+            constexpr std::size_t kRepairBudgets[3] = {90000, 60000, 36000};
             for (int netTry = 0; netTry < 3; ++netTry) {
                 if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
                 std::ostringstream repUser;
+                // Cache-friendly layout: stable prefix FIRST (Request + deterministic alphabetical Sub0Canvas folded project view + test files),
+                // volatile diagnostics LAST (project checks, drive report, failing tests, visual findings, attempt note) so KV cache hits across retries.
                 repUser << "# Request\n" << request << "\n\n";
-                if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
-                const std::string pcText = files::slurp(project / "project-checks.json");
-                if (!pcText.empty()) repUser << "# Project Checks (project-checks.json)\n" << pcText << "\n\n";
-                repUser << "# Failing Tests, Drive & Visual Findings\n" << lastSummary << "\n";
-                if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
+                repUser << "# Product Source Files (Sub0Canvas Folded View)\n";
+                std::size_t rBudget = kRepairBudgets[netTry];
+                for (const auto& [path, body] : curSources) {
+                    const bool zoomed = isZoomedSource(path, body, focus);
+                    const std::size_t fileBudget = zoomed ? std::min<std::size_t>(rBudget, 24000) : std::min<std::size_t>(rBudget, 1600);
+                    if (fileBudget >= 600) {
+                        const std::string view = canvasFoldFile(path, body, zoomed ? focus : std::string{}, fileBudget);
+                        repUser << "=== FILE: " << path << (view.size() < body.size() ? " (Sub0Canvas folded)" : "") << " ===\n"
+                                << view << (view.empty() || view.back() == '\n' ? "" : "\n") << "=== END FILE ===\n\n";
+                        rBudget = (view.size() < rBudget) ? (rBudget - view.size()) : 0;
+                    } else {
+                        repUser << "=== FILE EXPORTS (folded, " << body.size() << " bytes): " << path << " ===\n"
+                                << extractExportSignatures(body, path) << "\n=== END EXPORTS ===\n\n";
+                    }
+                }
                 repUser << "# Newly Authored Validation Test Files\n";
                 for (const auto& t : roundNewTests) {
                     repUser << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
                 }
-                repUser << "# Product Source Files\n";
-                std::size_t rBudget = kRepairBudgets[netTry];
-                for (const auto& [path, body] : orderedCur) {
-                    if (body.size() <= rBudget) {
-                        repUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
-                        rBudget -= body.size();
-                    } else {
-                        repUser << "=== FILE EXPORTS (body omitted, " << body.size() << " bytes): " << path << " ===\n"
-                                << extractExportSignatures(body) << "=== END EXPORTS ===\n\n";
-                    }
-                }
+                const std::string pcText = files::slurp(project / "project-checks.json");
+                if (!pcText.empty()) repUser << "# Project Checks (project-checks.json)\n" << pcText << "\n\n";
+                if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
+                repUser << "# Failing Tests, Drive & Visual Findings\n" << lastSummary << "\n";
+                if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
                 ++calls;
                 // Drop attached screenshot on final retry in case a text-only model rejects image_url.
                 const std::vector<std::string> tryImgs = (netTry < 2) ? repImageUris : std::vector<std::string>{};
@@ -633,29 +746,56 @@ int runLlmValidator(const std::vector<std::string>& args)
                 return 2;
             }
 
+            const auto patches = extractEditBlocks(repReply->content);
             const auto edits = extractFileBlocks(repReply->content);
-            if (edits.empty()) {
-                extraNote = "Reply contained no === FILE: ... === blocks.";
+            if (patches.empty() && edits.empty()) {
+                extraNote = "Reply contained no === EDIT: ... === or === FILE: ... === blocks.";
                 continue;
             }
 
-            // Snapshot modified files so we can roll back cleanly on L1 regression.
+            // Snapshot modified files so we can roll back cleanly on L1 regression or patch mismatch.
             std::map<std::string, std::optional<std::string>> snapshot;
             bool touchedL1 = false;
             std::vector<ParsedFile> acceptedEdits;
+            std::string patchErrors;
+            for (const auto& p : patches) {
+                if (l1Tests.contains(p.path)) { touchedL1 = true; continue; }
+                const fs::path target = project / p.path;
+                if (!fs::exists(target, ec)) {
+                    patchErrors += "- " + p.path + ": target file does not exist for === EDIT ===\n";
+                    continue;
+                }
+                std::string updated = files::slurp(target);
+                std::string pErr;
+                if (!applyPatchHunks(updated, p.hunks, pErr)) {
+                    patchErrors += "- " + p.path + ": " + pErr + "\n";
+                    continue;
+                }
+                acceptedEdits.push_back({p.path, std::move(updated)});
+            }
             for (const auto& e : edits) {
                 if (l1Tests.contains(e.path)) { touchedL1 = true; continue; }
                 acceptedEdits.push_back(e);
             }
             if (acceptedEdits.empty()) {
-                extraNote = touchedL1 ? "Refused: edits only modified protected L1 unit tests." : "No valid file edits provided.";
+                if (!patchErrors.empty()) extraNote = "Patch failed to apply:\n" + patchErrors;
+                else extraNote = touchedL1 ? "Refused: edits only modified protected L1 unit tests." : "No valid file edits provided.";
                 continue;
             }
             for (const auto& e : acceptedEdits) {
                 const fs::path target = project / e.path;
-                snapshot[e.path] = fs::exists(target, ec) ? std::optional<std::string>{files::slurp(target)} : std::nullopt;
+                if (!snapshot.contains(e.path))
+                    snapshot[e.path] = fs::exists(target, ec) ? std::optional<std::string>{files::slurp(target)} : std::nullopt;
                 files::writeFile(target, e.content);
-                if (e.path == "project-checks.json") files::writeFile(dir / "project-checks.json", e.content);
+                if (e.path == "project-checks.json") {
+                    files::writeFile(dir / "project-checks.json", e.content);
+                    if (runStore) {
+                        sub0canvas::ItemInput in;
+                        in.item = {"planning", 0, "project-checks", "Scriptable UI journey checks", "project-checks.json", {}, "planning/project-checks"};
+                        in.data = e.content;
+                        (void)runStore->putItem("planning", "validator", in);
+                    }
+                }
             }
 
             // Ratchet: verify L1 unit tests still pass 100% first.
@@ -752,6 +892,12 @@ int runLlmValidator(const std::vector<std::string>& args)
     }
 
     files::writeFile(dir / "validation-report.md", reportMd.str());
+    if (runStore) {
+        sub0canvas::ItemInput vr;
+        vr.item = {"planning", 0, "validation-report", "Post-build integration, drive & visual validation report", "validation-report.md", {}, "planning/validation-report"};
+        vr.data = reportMd.str();
+        (void)runStore->putItem("planning", "validator", vr);
+    }
 
     if (!done.ok || unresolvedCount > 0) {
         std::fprintf(stderr, "VALIDATION FAIL: %d unresolved integration/system issue(s) (see validation-report.md)\n", unresolvedCount + (done.ok ? 0 : 1));
