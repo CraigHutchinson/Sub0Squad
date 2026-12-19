@@ -245,7 +245,10 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     const b = await page.box(at);
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
-  const mouse = (type, p, button = 'none', clickCount = 0) => send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button, buttons: button === 'left' ? 1 : button === 'right' ? 2 : 0, clickCount });
+  const mouse = (type, p, button = 'none', clickCount = 0) => {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) throw new Error('mouse ' + type + ': invalid coordinates ' + JSON.stringify(p));
+    return send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button, buttons: button === 'left' ? 1 : button === 'right' ? 2 : 0, clickCount });
+  };
   /** Real pointer input at an element's centre (or {x,y}): whatever is on top receives it. */
   page.move = async (at) => mouse('mouseMoved', await point(at));
   page.click = async (at, { button = 'left', count = 1 } = {}) => {

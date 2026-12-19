@@ -119,7 +119,8 @@ struct ParsedFile
         if (!hint.empty() && (hint.find(path) != std::string::npos || hint.find(base) != std::string::npos)) s += 100;
         if (path == "index.html" || base.find("orchestrator") != std::string::npos || base.find("main") != std::string::npos) s += 50;
         if (base.find("renderer") != std::string::npos || base.find("menu") != std::string::npos || base.find("hud") != std::string::npos ||
-            base.find("core") != std::string::npos || base.find("state") != std::string::npos)
+            base.find("core") != std::string::npos || base.find("state") != std::string::npos || base.find("camera") != std::string::npos ||
+            base.find("scene") != std::string::npos || base.find("shader") != std::string::npos)
             s += 25;
         return s;
     };
