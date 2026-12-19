@@ -173,6 +173,8 @@ def prompt_for(task):
                 content = read(kit_files / path)
         if content:
             parts.append(f"Current {name}:\n```\n{content}\n```")
+    if item_id.startswith("test-") and dep_sources:
+        parts.append("Note: dependency modules shown above reflect their real exports for contract accuracy, but during your stub-run gate modules outside your own deps may still be stubs (`undefined`); never dereference imported constants at top-level module load — read them inside test() bodies.")
     if dispute := read(attempt_dir.parent / "dispute.txt", 6000):
         parts.append(f"Dispute / review guidance for this pass:\n{dispute}")
     parts.extend(repair_parts)
