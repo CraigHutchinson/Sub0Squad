@@ -189,11 +189,21 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
 
   const errors = [], logs = [], dialogs = [];
   const page = { errors, logs, dialogs, origin, send, on, dialogAnswer: { accept: true, promptText: '' } };
-  on('Runtime.exceptionThrown', (p) => errors.push((p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).split('\n')[0]));
+  const stackLoc = (st) => {
+    const frames = st?.callFrames ?? [];
+    const app = frames.find((f) => f.url && !f.url.includes('/vendor/')) ?? frames[0];
+    if (!app?.url) return '';
+    return ` (@ ${app.url.replace(/^https?:\/\/[^/]+/, '')}:${(app.lineNumber ?? 0) + 1}${app.functionName ? ' in ' + app.functionName : ''})`;
+  };
+  on('Runtime.exceptionThrown', (p) => {
+    const msg = (p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).split('\n')[0];
+    const loc = stackLoc(p.exceptionDetails.stackTrace) || (p.exceptionDetails.url ? ` (@ ${p.exceptionDetails.url.replace(/^https?:\/\/[^/]+/, '')}:${(p.exceptionDetails.lineNumber ?? 0) + 1})` : '');
+    errors.push(msg + loc);
+  });
   on('Runtime.consoleAPICalled', (p) => {
     const text = p.args.map((a) => a.value ?? a.description ?? '').join(' ');
     logs.push(text);
-    if (p.type === 'error') errors.push(text);
+    if (p.type === 'error') errors.push(text + stackLoc(p.stackTrace));
   });
   on('Page.javascriptDialogOpening', (p) => { dialogs.push(p.message); send('Page.handleJavaScriptDialog', page.dialogAnswer).catch(() => {}); });
   let loads = [];

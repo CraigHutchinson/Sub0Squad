@@ -311,7 +311,7 @@ const inspectCanvases = () => page.eval(() => [...document.querySelectorAll('can
   let obscuredBy = '';
   if (shown) {
     const topEl = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-    if (topEl && topEl !== c) {
+    if (topEl && topEl !== c && topEl.tagName !== 'CANVAS') {
       const style = window.getComputedStyle(topEl);
       if (style.pointerEvents !== 'none') obscuredBy = topEl.tagName.toLowerCase() + (topEl.id ? '#' + topEl.id : '');
     }
