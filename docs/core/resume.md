@@ -6,7 +6,10 @@ Current state and immediate priorities. **Done work is in `git log`.** Direction
 
 Ordered pointers; each brief owns its detail, and [backlog.md](backlog.md) owns the full queue.
 
-0. **Loop core (increment A of the [iterative workflow](../architecture/iterative-workflow.md)): built, steps 1 to 9.** `process-2` and the node loop
+0. **Extensible 3D harness, Sub0Canvas validator & `lylat-wars-3d` proving (2026-12-19, `main` @ `fc12aadb`):**
+   - Landed: offline `web/3d@1` kit (vendored ThreeJS r170 + `GLTFLoader`), Designer-driven kit selection (`Kit:` in `design-brief.md`), dead-module reachability gate (`--drive-strict 1`), isolated per-journey reloads & `clickAt`/`move`/`drag` actions, Multimodal Visual Reviewer, clickable Portal Work Graph + Node/Artifact Inspector Drawer (light/dark CSS tokens + mobile `<= 640px`), `browser.mjs` stack-frame error pinning + Playwright aliases, Sub0Canvas folded/zoomed (`=== READ:`) + canonical `=== EDIT ===` validator (5.5×–7.6× cheaper, ~80% KV cache hit), single-source Canvas syntax partials (`registry/prompts/worker/canvas/*.md`), and Canvas `code` layer publishing.
+   - Active proving run: `out/lylat-wars-3d/run-1` (`w-000001`, request [../requests/lylat-wars-3d.txt](../requests/lylat-wars-3d.txt)) — 44/44 build items accepted, 0 dead modules, 602/610 tests passing; next session: verify `llm-validate` completion on `fc12aadb` (fixed best-progress ratchet), inspect `drive*.png` & `standalone.html`, land the 2× validator speed-up (run only L2/L3 after L1 passes instead of re-running all L1 twice per attempt), and continue the Sub0Canvas backbone & Portal mobile shell items in [backlog.md](backlog.md).
+1. **Loop core (increment A of the [iterative workflow](../architecture/iterative-workflow.md)): built, steps 1 to 9.** `process-2` and the node loop
    are the only engine; the old engine, personas and tester rules are deleted ([loop-core.md](../architecture/loop-core.md), [decision 17](decisions.md#active-adrs)).
    Next: the Windows run ([windows-verification.md](../sessions/windows-verification.md)), then increments B and C ([backlog](backlog.md)).
 1. **Kits:** the [kit core](../architecture/kit-core.md) is the only path (built and proven on Linux). Next: the [Windows verification](../sessions/windows-verification.md), then planning with kits ([backlog](backlog.md#kits-owner-2026-12-14)).
