@@ -368,8 +368,11 @@ int runLlmValidator(const std::vector<std::string>& args)
 
         bool fixed = false;
         std::string extraNote;
-        // Keep a clean pre-round snapshot of all product source files so an unresolved round never corrupts product/.
+        // Keep a clean pre-round snapshot and a best-progress ratchet so L1-safe partial fixes are preserved across rounds.
         const auto preRoundSources = readProductSources(project, kit.testSuffix);
+        auto bestSources = preRoundSources;
+        const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size());
+        int bestFailed = initialFailed;
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
@@ -457,8 +460,14 @@ int runLlmValidator(const std::vector<std::string>& args)
             const RunReport fullRep = runSuite(listTests(project, kit.testSuffix));
             lastSummary = formatFailureSummary(fullRep);
             extraNote.clear();
+            const int curFailed = fullRep.leafFailed() + static_cast<int>(fullRep.loadErrors.size() + fullRep.buildErrors.size());
+            if (fullRep.complete && curFailed < bestFailed) {
+                bestFailed = curFailed;
+                bestSources = readProductSources(project, kit.testSuffix);
+            }
             if (fullRep.complete && fullRep.leafFailed() == 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && fullRep.leafCount() > 0) {
                 fixed = true;
+                unresolvedCount = 0;   // full suite (all prior + current rounds) is now 100% green
                 reportMd << "- Repaired on attempt " << attempt << " (" << fullRep.leafCount() << " total tests passing, 0 failed).\n\n";
                 if (runStore) {
                     (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator",
@@ -468,11 +477,12 @@ int runLlmValidator(const std::vector<std::string>& args)
         }
 
         if (!fixed) {
-            for (const auto& [path, body] : preRoundSources) files::writeFile(project / path, body);
+            for (const auto& [path, body] : bestSources) files::writeFile(project / path, body);
             ++unresolvedCount;
-            reportMd << "- **UNRESOLVED** after " << repairAttempts << " repair attempt(s):\n```\n" << lastSummary << "```\n\n";
-        } else {
-            // Refresh drive.txt after a repaired round so subsequent rounds audit fresh Chrome evidence.
+            reportMd << "- **UNRESOLVED** after " << repairAttempts << " repair attempt(s) (best: " << bestFailed << " failed, down from " << initialFailed << "):\n```\n" << lastSummary << "```\n\n";
+        }
+        if (fixed || bestFailed < initialFailed) {
+            // Refresh drive.txt whenever this round improved product/ so subsequent rounds audit fresh Chrome evidence.
             RunRequest midDeliv;
             midDeliv.kit = &kit;
             midDeliv.ws.root = project;
