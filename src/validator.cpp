@@ -272,8 +272,10 @@ int runLlmValidator(const std::vector<std::string>& args)
         }
     } spent;
 
-    // Record L1 unit tests before validation begins: these are strictly protected from modification.
-    const std::vector<std::string> l1List = listTests(project, kit.testSuffix);
+    // Record L1 unit tests before validation begins: these are strictly protected from modification (exclude any prior sys-* validation tests).
+    std::vector<std::string> l1List;
+    for (const auto& t : listTests(project, kit.testSuffix))
+        if (t.find("sys-") == std::string::npos) l1List.push_back(t);
     const std::set<std::string> l1Tests(l1List.begin(), l1List.end());
 
     const auto runSuite = [&](const std::vector<std::string>& tests) -> RunReport {
@@ -398,83 +400,97 @@ int runLlmValidator(const std::vector<std::string>& args)
         const auto sources = readProductSources(project, kit.testSuffix);
         const auto allTestsNow = listTests(project, kit.testSuffix);
 
-        const auto orderedSources = prioritizedSources(sources, driveText);
-        std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
-        constexpr std::size_t kAuditBudgets[3] = {120000, 80000, 50000};
-        for (int netTry = 0; netTry < 3; ++netTry) {
-            if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
-            std::ostringstream auditUser;
-            auditUser << "# Request\n" << request << "\n\n";
-            auditUser << "# Kit\n" << kit.id.str() << " (testSuffix: " << kit.testSuffix << ")\n" << kit.brief << "\n\n";
-            if (!vision.empty()) auditUser << "# Feature Vision\n" << vision.substr(0, std::min<std::size_t>(vision.size(), 6000)) << "\n\n";
-            if (!brief.empty()) auditUser << "# Design Brief\n" << brief.substr(0, std::min<std::size_t>(brief.size(), 6000)) << "\n\n";
-            if (!driveText.empty()) auditUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
-            auditUser << "# Existing Test Files\n";
-            for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
-            auditUser << "\n# Assembled Product Sources\n";
-            std::size_t budget = kAuditBudgets[netTry];
-            for (const auto& [path, body] : orderedSources) {
-                if (body.size() <= budget) {
-                    auditUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
-                    budget -= body.size();
-                } else {
-                    auditUser << "=== FILE (omitted, over budget): " << path << " (" << body.size() << " bytes) ===\n\n";
-                }
-            }
-            auditUser << "# Validation Round " << round << "\n";
-            ++calls;
-            const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", auditUser.str()}};
-            const std::string auditKey = std::format("call/validator/audit/r{}", round);
-            auto feed = std::make_unique<LiveFeedWriter>(storeDir, auditKey, std::format("validator audit r{}", round), "control/" + auditKey, maxTokens);
-            auditReply = chatCompleteMessages(*engine, auditMsgs, maxTokens, timeoutSec, feed->deltaSink());
-            feed->finish(docName, "control", auditKey, auditReply ? auditReply->promptTokens + auditReply->completionTokens : 0);
-            if (auditReply) {
-                spent.in += auditReply->promptTokens;
-                spent.out += auditReply->completionTokens;
-                agent::recordTurnInStore(runStore.get(), storeDir,
-                                         {docName, "validator", std::format("audit-r{}", round), "", "validator", 1, calls, *engine, engine->seed,
-                                          agent::formatMessagesForStore(auditMsgs), *auditReply, auditReply->finishReason, ""});
-                break;
-            }
-        }
-        if (!auditReply) {
-            std::fprintf(stderr, "llm-validate: audit round %d: %s\n", round, auditReply.error().c_str());
-            return 2;
+        // If project-checks.json and sys-* tests already exist and existing drive/visual checks already have defects,
+        // repair those known defects first before authoring additional tests that could add noise.
+        const bool hasExistingSys = listTests(project, kit.testSuffix).size() > l1List.size();
+        const bool hasExistingChecks = fs::exists(project / "project-checks.json", ec);
+        bool skipAuditThisRound = false;
+        if (hasExistingSys && hasExistingChecks) {
+            const auto preDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+            const VisualReviewOutcome preVis = runVisualReview(std::format("r{}-pre", round));
+            if (!preDefects.empty() || !preVis.passed) skipAuditThisRound = true;
         }
 
-        if (runStore) {
-            const std::string bodyId = storeBody(storeDir, auditReply->content + "\n");
-            sub0canvas::ItemInput in;
-            in.item = {"planning", 0, std::format("validation-audit-r{}", round), std::format("Integration/system test audit (round {})", round),
-                       "validation-report.md", {}, std::format("planning/validation-audit@r{}", round)};
-            in.data = std::format("{{\"kind\":\"validation-audit\",\"round\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", round, bodyId, auditReply->content.size());
-            (void)runStore->putItem("planning", "validator", in);
-        }
-
-        bool convergedAudit = (round > 1 && auditReply->content.find("CONVERGED") == 0);
-        const auto blocks = convergedAudit ? std::vector<ParsedFile>{} : extractFileBlocks(auditReply->content);
         std::vector<std::string> roundNewTests;
         bool updatedProjectChecks = false;
-        for (const auto& b : blocks) {
-            if (l1Tests.contains(b.path)) continue;   // never overwrite L1 unit tests
-            if (b.path == "project-checks.json") {
-                files::writeFile(project / "project-checks.json", b.content);
-                files::writeFile(dir / "project-checks.json", b.content);
-                updatedProjectChecks = true;
-                if (runStore) {
-                    const std::string bodyId = storeBody(storeDir, b.content);
-                    sub0canvas::ItemInput in;
-                    in.item = {"planning", 0, "project-checks", std::format("project-checks (rev {})", round), "project-checks.json", {}, std::format("planning/project-checks@r{}", round)};
-                    in.data = std::format("{{\"kind\":\"project-checks\",\"revision\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", round, bodyId, b.content.size());
-                    (void)runStore->putItem("planning", "validator", in);
+        bool convergedAudit = false;
+        if (!skipAuditThisRound) {
+            const auto orderedSources = prioritizedSources(sources, driveText);
+            std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
+            constexpr std::size_t kAuditBudgets[3] = {120000, 80000, 50000};
+            for (int netTry = 0; netTry < 3; ++netTry) {
+                if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
+                std::ostringstream auditUser;
+                auditUser << "# Request\n" << request << "\n\n";
+                auditUser << "# Kit\n" << kit.id.str() << " (testSuffix: " << kit.testSuffix << ")\n" << kit.brief << "\n\n";
+                if (!vision.empty()) auditUser << "# Feature Vision\n" << vision.substr(0, std::min<std::size_t>(vision.size(), 6000)) << "\n\n";
+                if (!brief.empty()) auditUser << "# Design Brief\n" << brief.substr(0, std::min<std::size_t>(brief.size(), 6000)) << "\n\n";
+                if (!driveText.empty()) auditUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
+                auditUser << "# Existing Test Files\n";
+                for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
+                auditUser << "\n# Assembled Product Sources\n";
+                std::size_t budget = kAuditBudgets[netTry];
+                for (const auto& [path, body] : orderedSources) {
+                    if (body.size() <= budget) {
+                        auditUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
+                        budget -= body.size();
+                    } else {
+                        auditUser << "=== FILE (omitted, over budget): " << path << " (" << body.size() << " bytes) ===\n\n";
+                    }
                 }
-                continue;
+                auditUser << "# Validation Round " << round << "\n";
+                ++calls;
+                const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", auditUser.str()}};
+                const std::string auditKey = std::format("call/validator/audit/r{}", round);
+                auto feed = std::make_unique<LiveFeedWriter>(storeDir, auditKey, std::format("validator audit r{}", round), "control/" + auditKey, maxTokens);
+                auditReply = chatCompleteMessages(*engine, auditMsgs, maxTokens, timeoutSec, feed->deltaSink());
+                feed->finish(docName, "control", auditKey, auditReply ? auditReply->promptTokens + auditReply->completionTokens : 0);
+                if (auditReply) {
+                    spent.in += auditReply->promptTokens;
+                    spent.out += auditReply->completionTokens;
+                    agent::recordTurnInStore(runStore.get(), storeDir,
+                                             {docName, "validator", std::format("audit-r{}", round), "", "validator", 1, calls, *engine, engine->seed,
+                                              agent::formatMessagesForStore(auditMsgs), *auditReply, auditReply->finishReason, ""});
+                    break;
+                }
             }
-            if (!kit.testSuffix.empty() && !b.path.ends_with(kit.testSuffix)) continue;
-            if (b.path.find("sys-") == std::string::npos) continue;
-            files::writeFile(project / b.path, b.content);
-            roundNewTests.push_back(b.path);
-            if (std::ranges::find(sysTestsCreated, b.path) == sysTestsCreated.end()) sysTestsCreated.push_back(b.path);
+            if (!auditReply) {
+                std::fprintf(stderr, "llm-validate: audit round %d: %s\n", round, auditReply.error().c_str());
+                return 2;
+            }
+
+            if (runStore) {
+                const std::string bodyId = storeBody(storeDir, auditReply->content + "\n");
+                sub0canvas::ItemInput in;
+                in.item = {"planning", 0, std::format("validation-audit-r{}", round), std::format("Integration/system test audit (round {})", round),
+                           "validation-report.md", {}, std::format("planning/validation-audit@r{}", round)};
+                in.data = std::format("{{\"kind\":\"validation-audit\",\"round\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", round, bodyId, auditReply->content.size());
+                (void)runStore->putItem("planning", "validator", in);
+            }
+
+            convergedAudit = (round > 1 && auditReply->content.find("CONVERGED") == 0);
+            const auto blocks = convergedAudit ? std::vector<ParsedFile>{} : extractFileBlocks(auditReply->content);
+            for (const auto& b : blocks) {
+                if (l1Tests.contains(b.path)) continue;   // never overwrite L1 unit tests
+                if (b.path == "project-checks.json") {
+                    files::writeFile(project / "project-checks.json", b.content);
+                    files::writeFile(dir / "project-checks.json", b.content);
+                    updatedProjectChecks = true;
+                    if (runStore) {
+                        const std::string bodyId = storeBody(storeDir, b.content);
+                        sub0canvas::ItemInput in;
+                        in.item = {"planning", 0, "project-checks", std::format("project-checks (rev {})", round), "project-checks.json", {}, std::format("planning/project-checks@r{}", round)};
+                        in.data = std::format("{{\"kind\":\"project-checks\",\"revision\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", round, bodyId, b.content.size());
+                        (void)runStore->putItem("planning", "validator", in);
+                    }
+                    continue;
+                }
+                if (!kit.testSuffix.empty() && !b.path.ends_with(kit.testSuffix)) continue;
+                if (b.path.find("sys-") == std::string::npos) continue;
+                files::writeFile(project / b.path, b.content);
+                roundNewTests.push_back(b.path);
+                if (std::ranges::find(sysTestsCreated, b.path) == sysTestsCreated.end()) sysTestsCreated.push_back(b.path);
+            }
         }
 
         if (updatedProjectChecks) (void)refreshDrive();

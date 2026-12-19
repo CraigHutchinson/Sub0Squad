@@ -231,9 +231,24 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.setContent = (content) => { pages.set('/__page.html', content); return page.goto('/__page.html'); };
   page.reload = () => loaded(() => send('Page.reload', { ignoreCache: true }));
 
-  /** Where an element is on screen, after real layout; null when it is missing or takes no space. */
+  /** Where an element is on screen, after real layout; null when it is missing or takes no space. Supports CSS selectors and `text=<label>`. */
   page.box = (selector) => page.eval((s) => {
-    const e = document.querySelector(s);
+    let e = null;
+    if (s.startsWith('text=')) {
+      const needle = s.slice(5).trim().toLowerCase();
+      for (const cand of document.querySelectorAll('button, [role="button"], a, [onclick], div, span, li')) {
+        const r = cand.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && (cand.innerText || '').trim().toLowerCase() === needle) { e = cand; break; }
+      }
+      if (!e) {
+        for (const cand of document.querySelectorAll('button, [role="button"], a')) {
+          const r = cand.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0 && (cand.innerText || '').toLowerCase().includes(needle)) { e = cand; break; }
+        }
+      }
+    } else {
+      e = document.querySelector(s);
+    }
     if (!e) return null;
     e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const r = e.getBoundingClientRect();
@@ -241,7 +256,26 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   }, selector);
   const point = async (at) => {
     if (typeof at !== 'string') return at;
-    await page.waitFor((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0; }, { args: [at] });
+    await page.waitFor((s) => {
+      let e = null;
+      if (s.startsWith('text=')) {
+        const needle = s.slice(5).trim().toLowerCase();
+        for (const cand of document.querySelectorAll('button, [role="button"], a, [onclick], div, span, li')) {
+          const r = cand.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0 && (cand.innerText || '').trim().toLowerCase() === needle) { e = cand; break; }
+        }
+        if (!e) {
+          for (const cand of document.querySelectorAll('button, [role="button"], a')) {
+            const r = cand.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0 && (cand.innerText || '').toLowerCase().includes(needle)) { e = cand; break; }
+          }
+        }
+      } else {
+        e = document.querySelector(s);
+      }
+      const r = e?.getBoundingClientRect();
+      return !!r && r.width > 0 && r.height > 0;
+    }, { args: [at] });
     const b = await page.box(at);
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
