@@ -148,7 +148,13 @@ struct ParsedPatch
             }
             return ls;
         };
-        auto rtrim = [](std::string_view s) {
+        auto normLine = [](std::string_view s) {
+            // Strip optional Sub0Canvas line-number prefix ("  123| ") if the model copied it from a folded view.
+            std::size_t i = 0;
+            while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) ++i;
+            std::size_t d = i;
+            while (d < s.size() && s[d] >= '0' && s[d] <= '9') ++d;
+            if (d > i && d + 1 < s.size() && s[d] == '|' && s[d + 1] == ' ') s.remove_prefix(d + 2);
             while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
             return s;
         };
@@ -159,13 +165,12 @@ struct ParsedPatch
             for (std::size_t start = 0; start + fLines.size() <= cLines.size(); ++start) {
                 bool ok = true;
                 for (std::size_t j = 0; j < fLines.size(); ++j) {
-                    if (rtrim(cLines[start + j]) != rtrim(fLines[j])) { ok = false; break; }
+                    if (normLine(cLines[start + j]) != normLine(fLines[j])) { ok = false; break; }
                 }
                 if (ok) {
                     std::ostringstream rebuilt;
                     for (std::size_t k = 0; k < start; ++k) rebuilt << cLines[k] << "\n";
-                    rebuilt << repStr;
-                    if (!repStr.empty() && repStr.back() != '\n') rebuilt << "\n";
+                    for (const auto& rl : splitLines(repStr)) rebuilt << normLine(rl) << "\n";
                     for (std::size_t k = start + fLines.size(); k < cLines.size(); ++k) rebuilt << cLines[k] << "\n";
                     content = rebuilt.str();
                     matched = true;
@@ -180,6 +185,39 @@ struct ParsedPatch
         }
     }
     return true;
+}
+
+/// Answer Sub0Canvas `=== READ: <path> LINES a-b ===` zoom-in requests from the product workspace without burning a repair attempt.
+[[nodiscard]] std::string answerCanvasReads(const std::string& reply, const fs::path& project)
+{
+    std::ostringstream out;
+    std::istringstream in(reply);
+    int answered = 0;
+    std::error_code ec;
+    for (std::string line; std::getline(in, line);) {
+        if (!line.starts_with("=== READ: ")) continue;
+        const std::size_t linesPos = line.find(" LINES ");
+        if (linesPos == std::string::npos) continue;
+        std::string path = line.substr(10, linesPos - 10);
+        while (!path.empty() && path.back() == ' ') path.pop_back();
+        if (!safeRelPath(path) || !fs::exists(project / path, ec)) continue;
+        int from = 1, to = 1;
+        const std::string range = line.substr(linesPos + 7);
+        if (std::sscanf(range.c_str(), "%d-%d", &from, &to) != 2) continue;
+        from = std::max(1, from);
+        to = std::min(from + 240, std::max(from, to));
+        const std::string body = files::slurp(project / path);
+        std::istringstream fIn(body);
+        out << "=== READ RESULT: " << path << " LINES " << from << "-" << to << " ===\n";
+        int ln = 0;
+        for (std::string fl; std::getline(fIn, fl);) {
+            ++ln;
+            if (ln >= from && ln <= to) out << std::format("{:4d}| {}\n", ln, fl);
+        }
+        out << "=== END READ ===\n\n";
+        if (++answered >= 12) break;
+    }
+    return out.str();
 }
 
 [[nodiscard]] std::vector<std::string> listTests(const fs::path& project, const std::string& suffix)
@@ -684,6 +722,8 @@ int runLlmValidator(const std::vector<std::string>& args)
         auto bestSources = preRoundSources;
         const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size() + initDriveDefects.size()) + visInit.severityScore;
         int bestFailed = initialFailed;
+        std::string zoomedReads;
+        int readRoundsUsed = 0;
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
@@ -722,6 +762,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (!pcText.empty()) repUser << "# Project Checks (project-checks.json)\n" << pcText << "\n\n";
                 if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
                 repUser << "# Failing Tests, Drive & Visual Findings\n" << lastSummary << "\n";
+                if (!zoomedReads.empty()) repUser << "# Zoomed-In Source Lines (from your READ requests)\n" << zoomedReads << "\n";
                 if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
                 ++calls;
                 // Drop attached screenshot on final retry in case a text-only model rejects image_url.
@@ -749,6 +790,15 @@ int runLlmValidator(const std::vector<std::string>& args)
             const auto patches = extractEditBlocks(repReply->content);
             const auto edits = extractFileBlocks(repReply->content);
             if (patches.empty() && edits.empty()) {
+                const std::string readAns = answerCanvasReads(repReply->content, project);
+                if (!readAns.empty() && readRoundsUsed < 3) {
+                    ++readRoundsUsed;
+                    zoomedReads += readAns;
+                    if (zoomedReads.size() > 32000) zoomedReads.erase(0, zoomedReads.size() - 32000);
+                    extraNote = "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
+                    --attempt;   // READ zoom-in does not burn a repair attempt
+                    continue;
+                }
                 extraNote = "Reply contained no === EDIT: ... === or === FILE: ... === blocks.";
                 continue;
             }
