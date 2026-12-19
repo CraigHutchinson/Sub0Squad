@@ -451,45 +451,54 @@ int runLlmDesigner(const std::vector<std::string>& args)
         (void)runStore->putItem("planning", "designer", in);
         if (!brief.empty()) (void)runStore->link("planning/design@r1", "derived-from", "planning/design-brief@r1", "designer");
     }
-    const bool designPolish = std::ranges::find(args, std::string{"--design-polish"}) != args.end();
-    if (designPolish) {
-        events::progress(calls, calls + 1, "polishing design");
-        ++calls;
-        std::string pUser = "# Request\n" + request + "\n";
-        if (!brief.empty()) pUser += "\n# Design Brief\n" + brief + "\n";
-        pUser += "\n# Module Design (design.md)\n" + design + "\n";
-        const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system")}, {"user", pUser}};
-        const std::string pKey = "call/designer/polish/r1";
-        std::unique_ptr<LiveFeedWriter> pFeed;
-        if (runStore) pFeed = std::make_unique<LiveFeedWriter>(storeDir, pKey, "designer polish", "control/" + pKey, maxTokens);
-        const auto pReply = chatCompleteMessages(*engine, pMsgs, maxTokens, timeoutSec, pFeed ? pFeed->deltaSink() : DeltaSink{});
-        if (pFeed) pFeed->finish(docName, "control", pKey, pReply ? pReply->promptTokens + pReply->completionTokens : 0);
-        if (pReply && !pReply->content.empty()) {
+    const bool designPolishFlag = std::ranges::find(args, std::string{"--design-polish"}) != args.end();
+    const int designPolishRounds = std::max(designPolishFlag ? 1 : 0, std::atoi(arg(args, "design-polish-rounds", "0").c_str()));
+    if (designPolishRounds > 0) {
+        std::string allReviews;
+        int briefRev = 1;
+        for (int pr = 1; pr <= designPolishRounds; ++pr) {
+            events::progress(calls, calls + designPolishRounds - pr + 1, std::format("polishing design (round {})", pr));
+            ++calls;
+            std::string pUser = "# Request\n" + request + "\n";
+            if (!vision.empty()) pUser += "\n# Feature Vision\n" + vision + "\n";
+            if (!brief.empty()) pUser += "\n# Design Brief\n" + brief + "\n";
+            pUser += "\n# Module Design (design.md)\n" + design + "\n";
+            const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system")}, {"user", pUser}};
+            const std::string pKey = std::format("call/designer/polish/r{}", pr);
+            std::unique_ptr<LiveFeedWriter> pFeed;
+            if (runStore) pFeed = std::make_unique<LiveFeedWriter>(storeDir, pKey, std::format("designer polish r{}", pr), "control/" + pKey, maxTokens);
+            const auto pReply = chatCompleteMessages(*engine, pMsgs, maxTokens, timeoutSec, pFeed ? pFeed->deltaSink() : DeltaSink{});
+            if (pFeed) pFeed->finish(docName, "control", pKey, pReply ? pReply->promptTokens + pReply->completionTokens : 0);
+            if (!pReply || pReply->content.empty()) break;
             spent.in += pReply->promptTokens; spent.out += pReply->completionTokens;
             agent::recordTurnInStore(runStore.get(), storeDir,
-                                     {docName, "designer", "polish", "", "designer", 1, calls, *engine, engine->seed,
+                                     {docName, "designer", std::format("polish-r{}", pr), "", "designer", 1, calls, *engine, engine->seed,
                                       agent::formatMessagesForStore(pMsgs), *pReply, pReply->finishReason, ""});
             const std::string trimmed = pReply->content;
-            files::writeFile(dir / "design-review.md", trimmed + "\n");
+            allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + trimmed + "\n";
+            files::writeFile(dir / "design-review.md", allReviews);
             if (runStore) {
                 const std::string rBodyId = storeBody(storeDir, trimmed + "\n");
+                const std::string rKey = std::format("planning/design-review@r{}", pr);
                 sub0canvas::ItemInput ri;
-                ri.item = {"planning", 0, "design-review", "Design polish review (rev 1)", "design-review.md", {}, "planning/design-review@r1"};
-                ri.data = std::format("{{\"kind\":\"design-review\",\"revision\":1,\"path\":\"design-review.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", rBodyId, trimmed.size());
+                ri.item = {"planning", 0, "design-review", std::format("Design polish review (round {})", pr), "design-review.md", {}, rKey};
+                ri.data = std::format("{{\"kind\":\"design-review\",\"revision\":{},\"path\":\"design-review.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", pr, rBodyId, trimmed.size());
                 (void)runStore->putItem("planning", "designer-polish", ri);
-                (void)runStore->link("planning/design-review@r1", "derived-from", "planning/design@r1", "designer-polish");
+                (void)runStore->link(rKey, "derived-from", "planning/design@r1", "designer-polish");
             }
-            if (trimmed.find("NONE") != 0 && trimmed.size() > 16) {
-                brief += (brief.empty() ? "" : "\n\n") + trimmed + "\n";
-                files::writeFile(dir / "design-brief.md", brief);
-                if (runStore) {
-                    const std::string bBodyId = storeBody(storeDir, brief);
-                    sub0canvas::ItemInput bi;
-                    bi.item = {"planning", 0, "design-brief", "Design brief (rev 2, polished)", "design-brief.md", {}, "planning/design-brief@r2"};
-                    bi.data = std::format("{{\"kind\":\"design-brief\",\"revision\":2,\"path\":\"design-brief.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", bBodyId, brief.size());
-                    (void)runStore->putItem("planning", "designer-polish", bi);
-                    (void)runStore->link("planning/design-brief@r2", "revises", "planning/design-brief@r1", "designer-polish");
-                }
+            if (trimmed.find("NONE") == 0 || trimmed.find("CONVERGED") == 0 || trimmed.size() <= 16) break;
+            brief += (brief.empty() ? "" : "\n\n") + trimmed + "\n";
+            files::writeFile(dir / "design-brief.md", brief);
+            ++briefRev;
+            if (runStore) {
+                const std::string bBodyId = storeBody(storeDir, brief);
+                const std::string bKey = std::format("planning/design-brief@r{}", briefRev);
+                const std::string prevKey = std::format("planning/design-brief@r{}", briefRev - 1);
+                sub0canvas::ItemInput bi;
+                bi.item = {"planning", 0, "design-brief", std::format("Design brief (rev {}, polished)", briefRev), "design-brief.md", {}, bKey};
+                bi.data = std::format("{{\"kind\":\"design-brief\",\"revision\":{},\"path\":\"design-brief.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", briefRev, bBodyId, brief.size());
+                (void)runStore->putItem("planning", "designer-polish", bi);
+                (void)runStore->link(bKey, "revises", prevKey, "designer-polish");
             }
         }
     }

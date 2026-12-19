@@ -102,7 +102,7 @@ void collectProjectFiles(const fs::path& sandbox, std::vector<std::pair<std::str
     };
 
     // Include workflow planning artefacts so they are viewable in the portal even before product/ exists.
-    static constexpr std::string_view kPlanningFiles[] = {"design-vision.md", "design-brief.md", "design.md", "design-review.md", "plan.json", "plan-review.json"};
+    static constexpr std::string_view kPlanningFiles[] = {"design-vision.md", "design-brief.md", "design.md", "design-review.md", "plan.json", "plan-review.json", "drive.txt"};
     for (const std::string_view name : kPlanningFiles) {
         fs::path verified;
         if (insideSandbox(sandbox, std::string{name}, verified) && fs::is_regular_file(verified, ec)) {

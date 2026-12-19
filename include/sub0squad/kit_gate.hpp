@@ -85,7 +85,7 @@ struct Observed
 
 /// The integrator: every accepted output merged over the root kit's files into `<workflow>/product/`, delivered by the runner, then the report.
 /// Prints "INTEGRATION PASS: ..." or "INTEGRATION FAIL: ..." and returns 0 or 1.
-[[nodiscard]] int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::milliseconds budget, bool drive = false);
+[[nodiscard]] int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::milliseconds budget, bool drive = false, bool driveStrict = false);
 
 /// `report.md` and `deliverables.json` (and `capture.txt`, `qa.txt`) of a successful delivery.
 void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& delivery, const std::filesystem::path& workflowDir);
@@ -104,7 +104,7 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
 
 /// `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]`: exit 0 on pass, 1 otherwise.
 int runKitGate(const std::vector<std::string>& args);
-/// `kit-integrate --workflow-dir D [--budget-ms B] [--drive 1]`.
+/// `kit-integrate --workflow-dir D [--budget-ms B] [--drive 1] [--drive-strict 1]`.
 int runKitIntegrate(const std::vector<std::string>& args);
 
 }  // namespace sub0squad
