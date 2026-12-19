@@ -172,7 +172,8 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
     (void)sub0platform::writeFile(runDir / "spec.json", spec.toJson());
     {
         auto envMap = currentSquadSwitches();
-        envMap["SUB0SQUAD_RUN_DIR"] = runDir.string();
+        const auto absRunDir = std::filesystem::absolute(runDir, ec);
+        envMap["SUB0SQUAD_RUN_DIR"] = ec ? runDir.string() : absRunDir.string();
         for (const auto& [k, v] : spec.env)
             if (k.starts_with("SUB0SQUAD_")) envMap[k] = v;
         json::Writer ew;

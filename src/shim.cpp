@@ -122,7 +122,9 @@ bool Shim::start()
     // silently measures the default twice.
     for (const char* key : {"SUB0SQUAD_ISSUE_LAYER", "SUB0SQUAD_ISSUE_INLINE", "SUB0SQUAD_FIXSITE", "SUB0SQUAD_THINKPLAN", "SUB0SQUAD_FOLDS", "SUB0SQUAD_EDIT_ADDRESS", "SUB0SQUAD_T0_SIMPLE", "SUB0SQUAD_CAPTURE", "SUB0SQUAD_CAPTURE_RAW", "SUB0SQUAD_CHROME", "SUB0SQUAD_BLENDER", "SUB0SQUAD_BROWSER_GPU", "SUB0SQUAD_WEB_NETWORK"})
         if (const char* v = std::getenv(key)) env.set.emplace_back(key, v);
-    env.set.emplace_back("SUB0SQUAD_RUN_DIR", dir_.string());
+    std::error_code absEc;
+    const auto absDir = std::filesystem::absolute(dir_, absEc);
+    env.set.emplace_back("SUB0SQUAD_RUN_DIR", absEc ? dir_.string() : absDir.string());
     for (const auto& [k, v] : spec_.env) env.set.emplace_back(k, v);
     ps.environment = std::move(env);
 
