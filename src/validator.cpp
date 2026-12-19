@@ -129,6 +129,24 @@ struct ParsedFile
     return ordered;
 }
 
+/// Extract compact exported symbol/function signatures for files omitted due to prompt budget so audit/repair agents still know every module's exact API.
+[[nodiscard]] std::string extractExportSignatures(const std::string& body)
+{
+    std::ostringstream os;
+    std::istringstream in(body);
+    int count = 0;
+    for (std::string line; std::getline(in, line);) {
+        const auto b = line.find_first_not_of(" \t");
+        if (b == std::string::npos) continue;
+        const std::string_view sv(line.data() + b, line.size() - b);
+        if (sv.starts_with("export ") || sv.starts_with("def ") || sv.starts_with("class ")) {
+            os << sv.substr(0, std::min<std::size_t>(sv.size(), 140)) << "\n";
+            if (++count >= 40) break;
+        }
+    }
+    return os.str();
+}
+
 [[nodiscard]] std::string formatFailureSummary(const RunReport& report)
 {
     std::ostringstream os;
@@ -435,7 +453,8 @@ int runLlmValidator(const std::vector<std::string>& args)
                         auditUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
                         budget -= body.size();
                     } else {
-                        auditUser << "=== FILE (omitted, over budget): " << path << " (" << body.size() << " bytes) ===\n\n";
+                        auditUser << "=== FILE EXPORTS (body omitted, " << body.size() << " bytes): " << path << " ===\n"
+                                  << extractExportSignatures(body) << "=== END EXPORTS ===\n\n";
                     }
                 }
                 auditUser << "# Validation Round " << round << "\n";
@@ -583,7 +602,8 @@ int runLlmValidator(const std::vector<std::string>& args)
                         repUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
                         rBudget -= body.size();
                     } else {
-                        repUser << "=== FILE (omitted, over budget): " << path << " (" << body.size() << " bytes) ===\n\n";
+                        repUser << "=== FILE EXPORTS (body omitted, " << body.size() << " bytes): " << path << " ===\n"
+                                << extractExportSignatures(body) << "=== END EXPORTS ===\n\n";
                     }
                 }
                 ++calls;
