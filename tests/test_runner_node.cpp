@@ -46,13 +46,27 @@ void checkPassAndFail()
     CHECK(judged(ws, bad).cls == FailureClass::testFailure);
 }
 
-/// Browser test files may start separate Chrome processes, so their file scheduler must be serial.
+/// Browser test files may start separate Chrome processes, so their file scheduler must be serial; pure-Node suites run concurrently.
 void checkFileConcurrency()
 {
-    for (const auto& [kit, expected] : {std::pair{"web/app@1", 1}, std::pair{"web/library@1", 2}}) {
-        const KitWorkspace ws(kit, "node-file-concurrency");
+    {   // Pure-Node tests (no browser.mjs import) run concurrently even in a chrome-capable kit.
+        for (const auto* kit : {"web/app@1", "web/library@1"}) {
+            const KitWorkspace ws(kit, "node-file-concurrency-pure");
+            const std::string test = std::string{kImports} +
+                "test('test runner profile', () => assert.ok(process.execArgv.includes('--test-concurrency=4')));\n";
+            ws.put("tests/one.test.mjs", test);
+            ws.put("tests/two.test.mjs", test);
+            const RunReport result = ws.runner->run(ws.request({"tests/one.test.mjs", "tests/two.test.mjs"}));
+            CHECK(result.complete && !result.timedOut);
+            CHECK_EQ(result.leafCount(), 2);
+            CHECK_EQ(result.leafFailed(), 0);
+        }
+    }
+    {   // Browser tests importing browser.mjs stay serial (--test-concurrency=1).
+        const KitWorkspace ws("web/app@1", "node-file-concurrency-browser");
         const std::string test = std::string{kImports} +
-            std::format("test('test runner profile', () => assert.ok(process.execArgv.includes('--test-concurrency={}')));\n", expected);
+            "// references browser.mjs\n"
+            "test('test runner profile', () => assert.ok(process.execArgv.includes('--test-concurrency=1')));\n";
         ws.put("tests/one.test.mjs", test);
         ws.put("tests/two.test.mjs", test);
         const RunReport result = ws.runner->run(ws.request({"tests/one.test.mjs", "tests/two.test.mjs"}));

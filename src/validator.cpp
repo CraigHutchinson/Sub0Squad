@@ -189,8 +189,8 @@ struct ParsedPatch
     return true;
 }
 
-/// Answer Sub0Canvas `=== READ: <path> LINES a-b ===` zoom-in requests from the product workspace without burning a repair attempt.
-[[nodiscard]] std::string answerCanvasReads(const std::string& reply, const fs::path& project)
+/// Answer Sub0Canvas `=== READ: <path> LINES a-b ===` zoom-in requests from the product workspace without burning a repair attempt, deduplicating repeated ranges.
+[[nodiscard]] std::string answerCanvasReads(const std::string& reply, const fs::path& project, std::set<std::string>& seenReads)
 {
     std::ostringstream out;
     std::istringstream in(reply);
@@ -208,6 +208,8 @@ struct ParsedPatch
         if (std::sscanf(range.c_str(), "%d-%d", &from, &to) != 2) continue;
         from = std::max(1, from);
         to = std::min(from + 240, std::max(from, to));
+        const std::string key = std::format("{}:{}-{}", path, from, to);
+        if (!seenReads.insert(key).second) continue;
         const std::string body = files::slurp(project / path);
         std::istringstream fIn(body);
         out << "=== READ RESULT: " << path << " LINES " << from << "-" << to << " ===\n";
@@ -220,6 +222,34 @@ struct ParsedPatch
         if (++answered >= 12) break;
     }
     return out.str();
+}
+
+/// Select only L1 unit test files potentially affected by the edited source files (for fast intermediate ratchet checks).
+[[nodiscard]] std::vector<std::string> selectAffectedL1(const std::vector<std::string>& l1List, const std::vector<ParsedFile>& edits, const fs::path& project)
+{
+    std::vector<std::string> editedNames;
+    for (const auto& e : edits) {
+        if (e.path == "index.html" || e.path == "project-checks.json") return l1List;
+        const fs::path p(e.path);
+        editedNames.push_back(p.filename().string());
+        editedNames.push_back(p.stem().string());
+    }
+    std::vector<std::string> affected;
+    for (const auto& t : l1List) {
+        const std::string tStem = fs::path(t).stem().string();
+        bool hit = false;
+        for (const auto& name : editedNames) {
+            if (!name.empty() && tStem.find(name) != std::string::npos) { hit = true; break; }
+        }
+        if (!hit) {
+            const std::string body = files::slurp(project / t);
+            for (const auto& name : editedNames) {
+                if (name.size() >= 4 && body.find(name) != std::string::npos) { hit = true; break; }
+            }
+        }
+        if (hit) affected.push_back(t);
+    }
+    return affected.empty() ? l1List : affected;
 }
 
 [[nodiscard]] std::vector<std::string> listTests(const fs::path& project, const std::string& suffix)
@@ -725,6 +755,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size() + initDriveDefects.size()) + visInit.severityScore;
         int bestFailed = initialFailed;
         std::string zoomedReads;
+        std::set<std::string> seenReads;
         int readRoundsUsed = 0;
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
@@ -792,16 +823,18 @@ int runLlmValidator(const std::vector<std::string>& args)
             const auto patches = extractEditBlocks(repReply->content);
             const auto edits = extractFileBlocks(repReply->content);
             if (patches.empty() && edits.empty()) {
-                const std::string readAns = answerCanvasReads(repReply->content, project);
-                if (!readAns.empty() && readRoundsUsed < 3) {
+                const std::string readAns = answerCanvasReads(repReply->content, project, seenReads);
+                if (!readAns.empty() && readRoundsUsed < 2) {
                     ++readRoundsUsed;
                     zoomedReads += readAns;
                     if (zoomedReads.size() > 32000) zoomedReads.erase(0, zoomedReads.size() - 32000);
-                    extraNote = "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
+                    extraNote = (readRoundsUsed >= 2)
+                        ? "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Reads are now closed for this round — reply with surgical === EDIT: <path> === patches now."
+                        : "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
                     --attempt;   // READ zoom-in does not burn a repair attempt
                     continue;
                 }
-                extraNote = "Reply contained no === EDIT: ... === or === FILE: ... === blocks.";
+                extraNote = "Reply contained no === EDIT: ... === or === FILE: ... === blocks (requested lines were already shown above or read budget is exhausted; reply with edits now).";
                 continue;
             }
 
@@ -850,8 +883,9 @@ int runLlmValidator(const std::vector<std::string>& args)
                 }
             }
 
-            // Ratchet: verify L1 unit tests still pass 100% first.
-            const RunReport l1Rep = runSuite(l1List);
+            // Fast scoped L1 ratchet: run only L1 test files affected by the edited modules first (full L1 verified before accepting `fixed`).
+            const auto affectedL1 = selectAffectedL1(l1List, acceptedEdits, project);
+            const RunReport l1Rep = runSuite(affectedL1);
             if (!l1Rep.complete || l1Rep.leafFailed() > 0 || !l1Rep.loadErrors.empty() || !l1Rep.buildErrors.empty()) {
                 for (const auto& [path, prev] : snapshot) {
                     if (prev) files::writeFile(project / path, *prev);
@@ -861,11 +895,27 @@ int runLlmValidator(const std::vector<std::string>& args)
                 continue;
             }
 
-            // Now run full suite (L1 + L2 + L3) and refresh Chrome drive + visual review when tests are clean or drive/visual defects were active.
-            const RunReport fullRep = runSuite(listTests(project, kit.testSuffix));
+            // Run only L2/L3 integration & system tests (avoid re-running all 22 L1 files twice per attempt!).
+            std::vector<std::string> l2l3List;
+            for (const auto& t : listTests(project, kit.testSuffix)) {
+                if (!l1Tests.contains(t)) l2l3List.push_back(t);
+            }
+            const RunReport fullRep = l2l3List.empty() ? l1Rep : runSuite(l2l3List);
             lastSummary = formatFailureSummary(fullRep);
             extraNote.clear();
-            const bool testsClean = fullRep.complete && fullRep.leafFailed() == 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && fullRep.leafCount() > 0;
+            bool testsClean = fullRep.complete && fullRep.leafFailed() == 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && fullRep.leafCount() > 0;
+            // Before declaring testsClean, verify the full L1 suite if we only ran a scoped subset above.
+            if (testsClean && affectedL1.size() < l1List.size()) {
+                const RunReport fullL1Rep = runSuite(l1List);
+                if (!fullL1Rep.complete || fullL1Rep.leafFailed() > 0 || !fullL1Rep.loadErrors.empty() || !fullL1Rep.buildErrors.empty()) {
+                    for (const auto& [path, prev] : snapshot) {
+                        if (prev) files::writeFile(project / path, *prev);
+                        else fs::remove(project / path, ec);
+                    }
+                    extraNote = "Rolled back: edit regressed full L1 unit suite:\n" + formatFailureSummary(fullL1Rep);
+                    continue;
+                }
+            }
             std::vector<std::string> curDriveDefects = initDriveDefects;
             VisualReviewOutcome curVis = visInit;
             if (testsClean || !initDriveDefects.empty() || !visInit.passed) {

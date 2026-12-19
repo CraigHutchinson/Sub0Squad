@@ -599,11 +599,19 @@ private:
     /// The test files by name: node 22 and later no longer take a directory.
     [[nodiscard]] static Program testRun(const RunRequest& req, std::span<const std::pair<std::string, std::string>> env)
     {
-        // Each browser test process can start its own Chrome and GPU processes.
-        // Run them serially to keep browser startup within the shared host's resources.
-        const bool usesChrome = req.kit && std::ranges::find(req.kit->needs, "chrome") != req.kit->needs.end();
+        // Check whether any test file in this run actually imports browser.mjs (pure Node tests need no Chrome and can run in parallel).
+        bool anyBrowser = false;
+        if (req.kit && std::ranges::find(req.kit->needs, "chrome") != req.kit->needs.end()) {
+            for (const auto& t : req.tests) {
+                const std::string body = sub0platform::readFileText(req.ws.root / t);
+                if (body.find("browser.mjs") != std::string::npos || body.find("openPage") != std::string::npos) {
+                    anyBrowser = true;
+                    break;
+                }
+            }
+        }
         std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap",
-                                         usesChrome ? "--test-concurrency=1" : "--test-concurrency=2"};
+                                         anyBrowser ? "--test-concurrency=1" : "--test-concurrency=4"};
         if (limitsEachTest(req)) argv.push_back(std::format("--test-timeout={}", req.perTest.count()));
         argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;
