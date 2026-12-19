@@ -765,6 +765,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             }
             std::string prevFindingSig;
             std::vector<PlanReviewFinding> priorOpen;
+            std::set<std::string> modifiedItemIds;
             for (int r = 1; r <= maxPlanReviews; ++r) {
                 Plan bare = finalPlan;
                 std::string scList;
@@ -773,7 +774,28 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 std::string revUser = "# Request\n" + request + "\n";
                 if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
                 if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
-                revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
+                if (r >= 2 && !modifiedItemIds.empty()) {
+                    Plan delta = bare;
+                    delta.items.clear();
+                    std::string unchangedList;
+                    for (const auto& it : bare.items) {
+                        if (modifiedItemIds.contains(it.id)) {
+                            delta.items.push_back(it);
+                        } else {
+                            unchangedList += "- " + it.id + " (files:";
+                            for (const auto& f : it.files) unchangedList += " " + f;
+                            if (!it.deps.empty()) {
+                                unchangedList += "; deps:";
+                                for (const auto& d : it.deps) unchangedList += " " + d;
+                            }
+                            unchangedList += ")\n";
+                        }
+                    }
+                    revUser += "\n# Revised Plan Items (round " + std::to_string(r) + " delta)\n" + layoutJson(delta.toJson()) + "\n";
+                    if (!unchangedList.empty()) revUser += "\n# Unchanged Plan Items (reviewed in prior round)\n" + unchangedList;
+                } else {
+                    revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
+                }
                 if (!scList.empty()) revUser += "\n# Scaffold Files\n" + scList;
                 if (!priorOpen.empty()) {
                     revUser += "\n# Prior Open Findings\n";
@@ -888,7 +910,12 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 }
                 if (notesByMod.empty()) break;
                 std::vector<std::pair<std::size_t, std::vector<std::string>>> revBatch;
-                for (auto& [idx, notes] : notesByMod) revBatch.push_back({idx, std::move(notes)});
+                modifiedItemIds.clear();
+                for (auto& [idx, notes] : notesByMod) {
+                    modifiedItemIds.insert(authored[idx].testItem.id);
+                    modifiedItemIds.insert(authored[idx].devItem.id);
+                    revBatch.push_back({idx, std::move(notes)});
+                }
                 (void)runBatch(revBatch);
                 finalPlan = assemble();
                 fixStaticScaffolds();

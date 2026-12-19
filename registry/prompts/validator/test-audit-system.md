@@ -10,8 +10,9 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
    - Do restart/reset/mode-switch flows cleanly reset ALL coupled subsystems with zero leaked timers, RAF loops, listeners, or stale state?
 2. **L3 System / End-to-End Runtime Blind Spots**:
    - When the real assembled app is opened and driven as a user (e.g. for `web/app@1`, using `./helpers/browser.mjs` `openPage()` loading `index.html`, clicking real start/mode buttons, sending real keys/pointer events, or watching autonomous/spectator mode):
+     - Does clicking the primary start/play CTA actually **dismiss/hide the menu overlay** so `document.elementFromPoint(cx, cy)` at viewport centre reaches the `<canvas>` (never stuck behind an opaque `#menu-container`)?
      - Does every visible `<canvas>` size its backing buffer (`canvas.width`/`canvas.height`) to its layout box (never stuck at `300x150`)?
-     - Do rendered pixels actually change across frames (`page.moves('canvas')` or pixel diff) after starting/interacting?
+     - Do **two post-start frames** (`t0` after start vs `t0 + 800ms`) actually differ in pixels (continuous live rendering from real subsystem draw calls, not a single initial clear)?
      - Does visible DOM text/HUD update in response to real gameplay/interactions?
      - Does the app run with zero uncaught exceptions or `console.error` (`page.errors.length === 0`)?
      - Do key end-to-end user journeys work from start to completion/restart?

@@ -787,11 +787,13 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
             }
             if (done.driven.find("WARNING: low-resolution") != std::string::npos)
                 driveDefects.push_back("visible <canvas> rendered at low backing-buffer resolution relative to CSS layout");
+            if (done.driven.find("WARNING: canvas obscured") != std::string::npos)
+                driveDefects.push_back("visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons");
             const bool anyChanged = done.driven.find(": changed") != std::string::npos;
             const bool anyNeverChanged = done.driven.find(": never changed") != std::string::npos;
             const bool domUnchanged = done.driven.find("domChanged: false") != std::string::npos;
             if (anyNeverChanged && !anyChanged && domUnchanged)
-                driveDefects.push_back("interactive page remained completely static (no canvas pixel change and no DOM text change after driving buttons/keys)");
+                driveDefects.push_back("interactive page remained completely static (no post-start canvas pixel change and no DOM text change after driving buttons/keys)");
             if (!driveDefects.empty()) {
                 std::string msg = "system-level browser drive check failed:";
                 for (const auto& d : driveDefects) msg += "\n  - " + d;

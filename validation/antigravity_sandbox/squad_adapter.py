@@ -27,8 +27,9 @@ SYSTEM = (
 SPECIALIST_SYSTEM = SYSTEM.replace(
     "ES modules, no external dependencies, no placeholders or elided code. Tests use node:test and node:assert/strict.",
     "Follow the pinned kit's source format and dependency rules. No placeholders or elided content.")
-FILE = re.compile(r"^=== FILE: (\S+) ===\n", re.M)
-FOOTER = re.compile(r"^=== END(?: FILE)? ===$", re.M)
+FILE = re.compile(r"^=== (FILE|EDIT): (\S+) ===\n", re.M)
+FOOTER = re.compile(r"^=== END(?: (?:FILE|EDIT))? ===$", re.M)
+HUNK = re.compile(r"^<<<\n(.*?)\n===\n(.*?)\n>>>$", re.M | re.S)
 FENCE = re.compile(r"\A```[\w.+-]*\n(.*?)^```\s*\Z", re.S | re.M)
 
 
@@ -70,12 +71,38 @@ def repair_context(attempt_dir, editable, specialist=False):
             if text := read(attempt / "gate.txt", 6000):
                 gate_diagnostic = f"Gate feedback from pass {previous}:\n{text}"
         for path in editable:
-            if path not in drafts and (text := read(attempt / "out" / path, 12000)):
+            if path not in drafts and (text := read(attempt / "out" / path, 48000)):
                 drafts[path] = f"Draft from pass {previous} ({path}):\n```\n{text}\n```"
         if diagnostic and len(drafts) == len(editable) and (not specialist or gate_diagnostic):
             break
     feedback = gate_diagnostic or diagnostic
-    return ([feedback] if feedback else []) + list(drafts.values())
+    out = ([feedback] if feedback else []) + list(drafts.values())
+    if drafts:
+        out.append(
+            "For targeted repairs to your draft above, you may reply with:\n"
+            "=== EDIT: path ===\n<<<\nexact existing lines\n===\nreplacement lines\n>>>\n=== END ===\n"
+            "(one or more <<< === >>> hunks per file) instead of rewriting the whole file, or use === FILE: path === as usual."
+        )
+    return out
+
+
+def latest_drafts(attempt_dir, allowed):
+    """Return untruncated previous-pass draft contents for allowed files, for applying === EDIT === hunks."""
+    drafts = {}
+    try:
+        number = int(attempt_dir.name.rsplit("-", 1)[-1])
+    except ValueError:
+        return drafts
+    for previous in range(number - 1, 0, -1):
+        attempt = attempt_dir.parent / f"pass-{previous}"
+        for path in allowed:
+            if path not in drafts:
+                cand = attempt / "out" / path
+                if cand.is_file():
+                    drafts[path] = cand.read_text(errors="replace").replace("\r\n", "\n")
+        if len(drafts) == len(allowed):
+            break
+    return drafts
 
 
 def prompt_for(task):
@@ -168,13 +195,14 @@ def ask_claude(model, prompt, system=SYSTEM):
         completionTokens=usage.get("output_tokens"), cachedTokens=read_in, costUsd=answer.get("total_cost_usd"))
 
 
-def write_files(reply, allowed, root):
-    """Write the reply's allowed files under ``root``. Returns the names written."""
+def write_files(reply, allowed, root, base_contents=None):
+    """Write the reply's allowed files under ``root`` (supporting === FILE === and === EDIT === blocks). Returns the names written."""
     written = []
+    base_contents = base_contents or {}
     reply = reply.replace("\r\n", "\n")
     headers = list(FILE.finditer(reply))
     for index, header in enumerate(headers):
-        name = header[1]
+        kind, name = header[1], header[2]
         if name not in allowed or name in written:
             continue
         end = headers[index + 1].start() if index + 1 < len(headers) else len(reply)
@@ -189,6 +217,26 @@ def write_files(reply, allowed, root):
         if not content.strip():
             continue
         path = root / name
+        if kind == "EDIT":
+            base = base_contents.get(name)
+            if base is None and path.is_file():
+                base = path.read_text(errors="replace").replace("\r\n", "\n")
+            if base is None:
+                continue
+            hunks = list(HUNK.finditer(content))
+            if not hunks:
+                continue
+            patched = base
+            ok = True
+            for hunk in hunks:
+                search, repl = hunk[1], hunk[2]
+                if not search or search not in patched:
+                    ok = False
+                    break
+                patched = patched.replace(search, repl, 1)
+            if not ok or not patched.strip():
+                continue
+            content = patched
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
         written.append(name)
@@ -233,7 +281,8 @@ def run(task, ask=None):
         else:
             reply, outcome["usage"] = provider(model)(model, prompt)
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
-        written = write_files(reply, allowed, Path(task["workspaceDir"]))
+        drafts = latest_drafts(Path(task["artifactsDir"]), allowed)
+        written = write_files(reply, allowed, Path(task["workspaceDir"]), drafts)
         outcome["nativeArtifacts"] = written
         if sorted(written) == sorted(allowed):
             outcome["status"] = "ok"

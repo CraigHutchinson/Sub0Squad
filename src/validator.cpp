@@ -142,11 +142,13 @@ struct ParsedFile
     }
     if (driven.find("WARNING: low-resolution") != std::string::npos)
         defects.push_back("visible <canvas> rendered at low backing-buffer resolution relative to CSS layout");
+    if (driven.find("WARNING: canvas obscured") != std::string::npos)
+        defects.push_back("visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons");
     const bool anyChanged = driven.find(": changed") != std::string::npos;
     const bool anyNeverChanged = driven.find(": never changed") != std::string::npos;
     const bool domUnchanged = driven.find("domChanged: false") != std::string::npos;
     if (anyNeverChanged && !anyChanged && domUnchanged)
-        defects.push_back("interactive page remained completely static (no canvas pixel change and no DOM text change after driving buttons/keys)");
+        defects.push_back("interactive page remained completely static (no post-start canvas pixel change and no DOM text change after driving buttons/keys)");
     return defects;
 }
 
@@ -443,8 +445,26 @@ int runLlmValidator(const std::vector<std::string>& args)
         }
 
         if (!fixed) {
+            for (const auto& [path, body] : preRoundSources) files::writeFile(project / path, body);
             ++unresolvedCount;
             reportMd << "- **UNRESOLVED** after " << repairAttempts << " repair attempt(s):\n```\n" << lastSummary << "```\n\n";
+        } else {
+            // Refresh drive.txt after a repaired round so subsequent rounds audit fresh Chrome evidence.
+            RunRequest midDeliv;
+            midDeliv.kit = &kit;
+            midDeliv.ws.root = project;
+            midDeliv.tests = listTests(project, kit.testSuffix);
+            midDeliv.deadline = Deadline{seconds{240}};
+            midDeliv.perStep = seconds{150};
+            midDeliv.perTest = seconds{45};
+            midDeliv.perCheck = seconds{30};
+            midDeliv.network = false;
+            midDeliv.drive = true;
+            const Delivery midDone = runner->deliver(midDeliv);
+            if (!midDone.driven.empty()) {
+                driveText = midDone.driven;
+                files::writeFile(dir / "drive.txt", driveText);
+            }
         }
     }
 

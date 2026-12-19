@@ -1190,6 +1190,10 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                             dec = accepted->second;
                             dec.reasons.push_back("adaptive repair review selected " + proposed + ": " + evidence);
                             repairGuidance = evidence;
+                        } else if (!ctx.nearPass && !ctx.mostlyPasses && subject == v.item->id && !evidence.empty() && evidence.size() <= 4000 && !proposed.empty() && !options.empty()) {
+                            dec = options.front().second;
+                            dec.reasons.push_back("adaptive repair review proposed '" + proposed + "' (not enabled in this process): falling back to eligible option '" + options.front().first + "' with guidance: " + evidence);
+                            repairGuidance = evidence;
                         } else {
                             dec.action = Action::pause;
                             dec.reasons.push_back("adaptive repair review proposed an ineligible or unscoped action; owner guidance is required");
@@ -1200,7 +1204,8 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                     }
                 }
             }
-            const bool restore = dec.action == Action::fail && v.restorable;  // fall back to the accepted version from before the dispute
+            // Fall back to the verified gate-passing version from before a dispute/critique when the ladder is spent OR post-critique polish oscillates on repeated/stuck failures.
+            const bool restore = v.restorable && (dec.action == Action::fail || ((ctx.repeatedFailure || ctx.stuckNearPass) && n >= 4));
             const auto order = strategyOrder(wf, workRoute(wf, *v.item), rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
             const bool thinkFirst = dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy

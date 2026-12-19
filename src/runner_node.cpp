@@ -261,41 +261,46 @@ setTimeout(() => notChecked('it did not finish in 40 s'), 40000).unref();
 const page = await openPage({ url: pathToFileURL(resolve('standalone.html')).href });
 page.dialogAnswer = { accept: false };
 await new Promise((r) => setTimeout(r, 1000));
+const look = (i) => page.pixels('[data-sub0="' + i + '"]').then((p) => p.data, () => null);
+const textBefore = await page.eval(() => (document.body?.innerText || '').trim());
+// Click visible start/mode/action buttons first so apps with a splash or start menu enter live state before judging motion & visibility.
+const buttons = await page.eval(() => document.querySelectorAll('button').length);
+for (let i = 0; i < Math.min(buttons, 20); i++) {
+  await page.eval((n) => { const b = document.querySelectorAll('button')[n]; if (b && b.offsetParent !== null) b.click(); }, i);
+  await new Promise((r) => setTimeout(r, 150));
+}
+await new Promise((r) => setTimeout(r, 500));
 const canvases = await page.eval(() => [...document.querySelectorAll('canvas')].map((c, i) => {
   c.dataset.sub0 = i;
   const b = c.getBoundingClientRect();
-  return { shown: b.width > 0 && b.height > 0, cw: c.width, ch: c.height, rw: Math.round(b.width), rh: Math.round(b.height) };
+  const shown = b.width > 0 && b.height > 0;
+  let obscuredBy = '';
+  if (shown) {
+    const topEl = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    if (topEl && topEl !== c) {
+      const style = window.getComputedStyle(topEl);
+      if (style.pointerEvents !== 'none') obscuredBy = topEl.tagName.toLowerCase() + (topEl.id ? '#' + topEl.id : '');
+    }
+  }
+  return { shown, cw: c.width, ch: c.height, rw: Math.round(b.width), rh: Math.round(b.height), obscuredBy };
 }));
-const look = (i) => page.pixels('[data-sub0="' + i + '"]').then((p) => p.data, () => null);
+// Compare two post-start frames (frameA vs frameB after driving keys & waiting) to verify true continuous animation, not a single initial clear.
 const before = [];
 for (let i = 0; i < canvases.length; i++) before.push(canvases[i].shown ? await look(i) : null);
 const changed = before.map(() => false);
 const compare = async () => { for (let i = 0; i < before.length; i++) if (before[i] && !changed[i]) { const now = await look(i); if (now && !now.equals(before[i])) changed[i] = true; } };
-const textBefore = await page.eval(() => (document.body?.innerText || '').trim());
-await compare();
-const buttons = await page.eval(() => document.querySelectorAll('button').length);
-for (let i = 0; i < Math.min(buttons, 20); i++) {
-  await page.eval((n) => document.querySelectorAll('button')[n]?.click(), i);
-  await new Promise((r) => setTimeout(r, 150));
-  await compare();
-}
-await new Promise((r) => setTimeout(r, 600));
-await compare();
 for (const key of ['ArrowUp', 'ArrowRight', ' ', 'w', 'd']) { await page.keyDown(key); await new Promise((r) => setTimeout(r, 100)); await compare(); await page.keyUp(key); }
-await new Promise((r) => setTimeout(r, 400));
+await new Promise((r) => setTimeout(r, 700));
 await compare();
-const canvasesAfter = await page.eval(() => [...document.querySelectorAll('canvas')].map((c) => {
-  const b = c.getBoundingClientRect();
-  return { shown: b.width > 0 && b.height > 0, cw: c.width, ch: c.height, rw: Math.round(b.width), rh: Math.round(b.height) };
-}));
 const textAfter = await page.eval(() => (document.body?.innerText || '').trim());
 await page.screenshot('drive.png');
 const lines = ['drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + Math.min(buttons, 20) + ', domChanged: ' + (textAfter !== textBefore)];
 before.forEach((b, i) => {
-  const c = canvasesAfter[i] || canvases[i];
+  const c = canvases[i];
   const lowRes = c && c.shown && c.rw >= 200 && c.rh >= 200 && (c.cw < c.rw * 0.5 || c.ch < c.rh * 0.5);
   const resNote = lowRes ? ' (WARNING: low-resolution ' + c.cw + 'x' + c.ch + ' stretched to CSS ' + c.rw + 'x' + c.rh + ')' : (c && c.shown ? ' (' + c.cw + 'x' + c.ch + ')' : '');
-  lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed') + resNote);
+  const obsNote = c && c.obscuredBy ? ' (WARNING: canvas obscured by ' + c.obscuredBy + ')' : '';
+  lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed') + resNote + obsNote);
 });
 for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
 console.log(lines.join('\n'));

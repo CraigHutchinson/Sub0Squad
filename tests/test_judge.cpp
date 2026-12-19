@@ -896,6 +896,19 @@ void firstCauseIsTheUnwrittenSection()
     CHECK(!isUnusedConsequence("src/calc.cpp:9:1: error: expected ';' before '}' token"));
 }
 
+/// Phase 1.1: tester stub gate must reject broken imports and syntax errors instead of accepting them as stub failures.
+void stubRejectsBrokenTests()
+{
+    for (const std::string msg : {
+             "Cannot find module '/src/app-court.js' imported from /ws/tests/court.test.mjs",
+             "ERR_MODULE_NOT_FOUND: Cannot find package 'foo'",
+             "SyntaxError: Unexpected reserved word 'await'",
+         }) {
+        const Verdict v = judged(intentSeen(Role::tests, report(2, 2, msg), {}), JudgeRules{});
+        EXPECT_CLASS(v, intentMismatch);
+    }
+}
+
 }  // namespace
 
 int main()
@@ -911,5 +924,6 @@ int main()
     intentRule();
     statementsAreEvidenced();
     firstCauseIsTheUnwrittenSection();
+    stubRejectsBrokenTests();
     return finish();
 }

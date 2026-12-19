@@ -292,7 +292,8 @@ void refuseLoad(Verdict& v, const GateObservation& seen, const RunReport& run)
 {
     std::string text = t.message;
     std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (const std::string_view sign : {"timed out", "did not finish", "cancelled", "segmentation fault", "aborted", "core dumped", "killed", "terminated by signal"})
+    for (const std::string_view sign : {"timed out", "did not finish", "cancelled", "segmentation fault", "aborted", "core dumped", "killed", "terminated by signal",
+                                        "cannot find module", "err_module_not_found", "syntaxerror:"})
         if (text.contains(sign)) return true;
     return false;
 }
