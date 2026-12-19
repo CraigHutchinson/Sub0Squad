@@ -479,6 +479,45 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         if (l->runner->reusesObservations() && !out.reused && keepable(observed)) writeFile(kept, text);
     }
     describeSources(seen, ws.root, item.gate.tests);
+    // Shift-left per-node Chrome drive gate for web app entry nodes (owning index.html):
+    // catches runtime JS errors (with stack locations) and dead/unreachable modules right at the authoring node instead of deferring to final validate.
+    const bool isEntryNode = seen.role != Role::tests && std::ranges::find(item.files, "index.html") != item.files.end();
+    const bool hasChromeKit = std::ranges::find(l->kit.needs, "chrome") != l->kit.needs.end();
+    const bool testsGreen = seen.precheck.empty() && seen.run && seen.run->complete && seen.run->leafFailed() == 0 && seen.run->loadErrors.empty() && seen.run->buildErrors.empty();
+    if (isEntryNode && hasChromeKit && testsGreen && !std::getenv("SUB0SQUAD_SKIP_ENTRY_DRIVE")) {
+        RunRequest dreq;
+        dreq.kit = &l->kit;
+        dreq.ws = ws;
+        dreq.tests = {};
+        dreq.deadline = total.share(0.25, std::chrono::seconds(20));
+        dreq.perStep = std::chrono::seconds(30);
+        dreq.perTest = std::chrono::seconds(15);
+        dreq.perCheck = std::chrono::seconds(15);
+        dreq.startProgram = false;
+        dreq.network = networkAllowed();
+        dreq.drive = true;
+        const Delivery driven = l->runner->deliver(dreq);
+        if (!driven.driven.empty() && driven.driven.find("drive: not checked:") == std::string::npos) {
+            writeFile(attemptDir / "drive.txt", driven.driven);
+            std::error_code ec;
+            if (fs::exists(ws.root / "drive.png", ec)) fs::copy_file(ws.root / "drive.png", attemptDir / "drive.png", fs::copy_options::overwrite_existing, ec);
+            std::vector<std::string> entryDefects;
+            if (const auto pos = driven.driven.find("drive: errors: "); pos != std::string::npos) {
+                const int errs = std::atoi(driven.driven.c_str() + pos + 15);
+                if (errs > 0) entryDefects.push_back(std::format("{} runtime browser error(s) on live index.html load", errs));
+            }
+            if (const auto pos = driven.driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos) {
+                const auto eol = driven.driven.find('\n', pos);
+                entryDefects.push_back(driven.driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos));
+            }
+            if (!entryDefects.empty()) {
+                std::string msg = "entry-node live Chrome drive check failed:";
+                for (const auto& d : entryDefects) msg += "\n  - " + d;
+                msg += "\n" + driven.driven;
+                seen.precheck.push_back(finding(FailureClass::testFailure, std::move(msg), "index.html"));
+            }
+        }
+    }
     done();
 }
 

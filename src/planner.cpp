@@ -543,16 +543,20 @@ int runLlmPlanner(const std::vector<std::string>& args)
             const std::string testFile = "tests/" + slug + testSuffix;
             const std::string srcFile = canonicalSrc(slug);
             const bool isEntry = isWebApp && (idx + 1 == design->leaves.size());
+            std::vector<std::string> testDeps;
             std::vector<std::string> reqDeps{testId};
             for (const auto& n : m.needs) {
                 for (const auto& other : design->leaves) {
                     if (other.id == n || (other.id.size() > n.size() && other.id.starts_with(n + "."))) {
                         const std::string depDev = "dev-" + slugOf(other.id);
-                        if (depDev != devId && std::ranges::find(reqDeps, depDev) == reqDeps.end()) reqDeps.push_back(depDev);
+                        if (depDev != devId && std::ranges::find(reqDeps, depDev) == reqDeps.end()) {
+                            reqDeps.push_back(depDev);
+                            testDeps.push_back(depDev);
+                        }
                     }
                 }
             }
-            // The web app entry item (owns index.html and wires the whole runtime) must build after all non-dependent sibling modules.
+            // The web app entry item (owns index.html and wires the whole runtime) must test and build after all non-dependent sibling modules.
             if (isEntry) {
                 for (const auto& other : design->leaves) {
                     if (other.id == m.id) continue;
@@ -561,11 +565,15 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     });
                     if (needsMe) continue;
                     const std::string depDev = "dev-" + slugOf(other.id);
-                    if (std::ranges::find(reqDeps, depDev) == reqDeps.end()) reqDeps.push_back(depDev);
+                    if (std::ranges::find(reqDeps, depDev) == reqDeps.end()) {
+                        reqDeps.push_back(depDev);
+                        testDeps.push_back(depDev);
+                    }
                 }
             }
-            std::string depsStr;
+            std::string depsStr, testDepsStr;
             for (std::size_t i = 0; i < reqDeps.size(); ++i) depsStr += (i ? ", " : "") + reqDeps[i];
+            for (std::size_t i = 0; i < testDeps.size(); ++i) testDepsStr += (i ? ", " : "") + testDeps[i];
             std::string mUser = "# Request\n" + request + "\n";
             if (!designBriefText.empty()) mUser += "\n# Design Brief\n" + designBriefText + "\n";
             mUser += "\n# All Modules\n" + moduleIndex;
@@ -574,7 +582,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
             for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
             if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
-            mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " + srcFile + "\nDev deps: " + depsStr + "\n";
+            mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " + srcFile + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
             if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
             if (isEntry) mUser += "Entry: include index.html in files and stub it.\n";
             if (!reviewNotes.empty()) {
@@ -650,6 +658,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 ti.gate.tests = {testFile};
                 di.gate.tests = {testFile};
                 if (std::ranges::find(di.card.include, testFile) == di.card.include.end()) di.card.include.push_back(testFile);
+                for (const auto& d : testDeps)
+                    if (std::ranges::find(ti.deps, d) == ti.deps.end()) ti.deps.push_back(d);
                 for (const auto& d : reqDeps)
                     if (std::ranges::find(di.deps, d) == di.deps.end()) di.deps.push_back(d);
                 if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");

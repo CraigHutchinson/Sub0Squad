@@ -1,0 +1,4 @@
+COHERENT QUALITY FRAMEWORK (BLIND-SPOT → GAP-FILL → POLISH & ENHANCEMENT):
+1. Gaps & Contract Blind Spots — verify exact cross-module interfaces (flat vs nested shapes, Array vs wrapper objects, event names, ES module imports vs globals), eliminate silent empty `catch {}` error swallowing, wire every update/render hook, and guard edge-case/reset state isolation.
+2. Observable Runtime, Visual & Audio Verification — prefer testing against real accepted upstream modules over synthetic mocks; verify real DOM/rendered output (`!isBlank`), unobscured `elementFromPoint`, live animation/camera framing, `page.audible()` for audio modules, and zero runtime console errors.
+3. Polish & Craft Enhancement — elevate visual contrast, DPR/resize responsiveness, interaction ergonomics, and feedback states within scope; surface out-of-scope enhancements explicitly (`CONCERN` or `register` finding) rather than silently dropping them.
