@@ -227,6 +227,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
     std::vector<std::string> directives;
     const bool coreFirst = std::ranges::find(args, "--core") != args.end();
     const bool frameFirst = std::ranges::find(args, "--frame") != args.end();
+    const int ideationRounds = std::max(0, std::atoi(arg(args, "ideation-rounds", "0").c_str()));
     const int maxCalls = std::atoi(arg(args, "max-calls", "0").c_str());   // 0 = unlimited (no hardcoded scope cap)
     const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
     const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
@@ -250,13 +251,86 @@ int runLlmDesigner(const std::vector<std::string>& args)
             events::metric("tokens.out", static_cast<double>(out));
         }
     } spent;
+    std::string vision;
+    if (ideationRounds > 0) {
+        std::string accumulated;
+        std::string lastIdeationKey;
+        for (int round = 1; round <= ideationRounds; ++round) {
+            events::progress(calls, calls + ideationRounds - round + 2,
+                             round == 1 ? "ideating feature axes (round 1)" : std::format("expanding ideation gaps & depth (round {})", round));
+            ++calls;
+            const std::vector<ChatMessage> msgs = (round == 1)
+                ? std::vector<ChatMessage>{
+                      {"system", renderPrompt("designer/ideate-diverge-system")},
+                      {"user", "# Request\n" + request}}
+                : std::vector<ChatMessage>{
+                      {"system", renderPrompt("designer/ideate-deepen-system")},
+                      {"user", "# Request\n" + request + "\n\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round)}};
+            const std::string callKey = std::format("call/designer/ideate/r{}", round);
+            std::unique_ptr<LiveFeedWriter> feed;
+            if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, std::format("designer ideate r{}", round), "control/" + callKey, maxTokens);
+            const auto reply = chatCompleteMessages(*engine, msgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+            if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+            if (!reply) { std::fprintf(stderr, "llm-designer: ideate round %d: %s\n", round, reply.error().c_str()); return 2; }
+            spent.in += reply->promptTokens; spent.out += reply->completionTokens;
+            agent::recordTurnInStore(runStore.get(), storeDir,
+                                     {docName, "designer", std::format("ideate-r{}", round), "", "designer", 1, calls, *engine, engine->seed,
+                                      agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
+            const std::string text = reply->content;
+            if (round > 1 && text.find("CONVERGED") == 0) break;
+            const std::string relPath = std::format("designer/ideation-r{}.md", round);
+            files::writeFile(dir / relPath, text + "\n");
+            accumulated += (accumulated.empty() ? "" : "\n\n---\n\n") + std::format("# Ideation Round {}\n\n", round) + text;
+            const std::string itemKey = std::format("planning/ideation@r{}", round);
+            if (runStore) {
+                const std::string bodyId = storeBody(storeDir, text + "\n");
+                sub0canvas::ItemInput in;
+                in.item = {"planning", 0, std::format("ideation-r{}", round), std::format("Feature-axis ideation (round {})", round), relPath, {}, itemKey};
+                in.data = std::format("{{\"kind\":\"ideation\",\"round\":{},\"path\":\"{}\",\"bodyId\":\"{}\",\"bytes\":{}}}", round, relPath, bodyId, text.size());
+                (void)runStore->putItem("planning", "designer-ideator", in);
+                if (!lastIdeationKey.empty()) (void)runStore->link(itemKey, "derived-from", lastIdeationKey, "designer-ideator");
+            }
+            lastIdeationKey = itemKey;
+        }
+        // Converge accumulated brainstorm rounds into a curated, buildable design-vision.md
+        if (!accumulated.empty()) {
+            events::progress(calls, calls + 1, "synthesizing design vision");
+            ++calls;
+            const std::vector<ChatMessage> synthMsgs{
+                {"system", renderPrompt("designer/ideate-converge-system")},
+                {"user", "# Request\n" + request + "\n\n# Brainstorm\n" + accumulated}};
+            const std::string callKey = "call/designer/ideate/converge";
+            std::unique_ptr<LiveFeedWriter> feed;
+            if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "designer vision", "control/" + callKey, maxTokens);
+            const auto reply = chatCompleteMessages(*engine, synthMsgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+            if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+            if (!reply) { std::fprintf(stderr, "llm-designer: vision: %s\n", reply.error().c_str()); return 2; }
+            spent.in += reply->promptTokens; spent.out += reply->completionTokens;
+            agent::recordTurnInStore(runStore.get(), storeDir,
+                                     {docName, "designer", "vision", "", "designer", 1, calls, *engine, engine->seed,
+                                      agent::formatMessagesForStore(synthMsgs), *reply, reply->finishReason, ""});
+            vision = reply->content;
+            files::writeFile(dir / "design-vision.md", vision + "\n");
+            if (runStore) {
+                const std::string bodyId = storeBody(storeDir, vision + "\n");
+                sub0canvas::ItemInput in;
+                in.item = {"planning", 0, "design-vision", "Curated feature vision (rev 1)", "design-vision.md", {}, "planning/design-vision@r1"};
+                in.data = std::format("{{\"kind\":\"design-vision\",\"revision\":1,\"path\":\"design-vision.md\",\"rounds\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", ideationRounds, bodyId, vision.size());
+                (void)runStore->putItem("planning", "designer-ideator", in);
+                if (!lastIdeationKey.empty()) (void)runStore->link("planning/design-vision@r1", "derived-from", lastIdeationKey, "designer-ideator");
+            }
+        }
+    }
     std::string brief;
     if (frameFirst) {
         events::progress(0, maxCalls > 0 ? maxCalls : 1, "framing design brief");
         ++calls;
+        std::string frameUser = "Request:\n" + request + "\n";
+        if (!vision.empty()) frameUser += "\n# Feature Vision\n" + vision + "\n";
+        frameUser += "\nProduce the design brief.";
         const std::vector<ChatMessage> frameMsgs{
             {"system", renderPrompt("designer/frame-system")},
-            {"user", "Request:\n" + request + "\n\nProduce the Obligations, End-to-End Flows, Shared Conventions and Contracts, and Premortem Risks."}
+            {"user", frameUser}
         };
         const std::string callKey = "call/designer/a1/t" + std::to_string(calls);
         std::unique_ptr<LiveFeedWriter> feed;
@@ -276,6 +350,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             in.item = {"planning", 0, "design-brief", "Design brief (rev 1)", "design-brief.md", {}, "planning/design-brief@r1"};
             in.data = std::format("{{\"kind\":\"design-brief\",\"revision\":1,\"path\":\"design-brief.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", bodyId, brief.size());
             (void)runStore->putItem("planning", "designer", in);
+            if (!vision.empty()) (void)runStore->link("planning/design-brief@r1", "derived-from", "planning/design-vision@r1", "designer");
         }
     }
     while (!toDivide.empty()) {
@@ -286,6 +361,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
         for (int attempt = 0; attempt < 2 && children.empty() && (maxCalls <= 0 || calls < maxCalls); ++attempt) {
             events::progress(calls, maxCalls > 0 ? maxCalls : calls + static_cast<int>(toDivide.size()) + 1, "designing " + parent.id);
             std::string user = "Request: " + request + "\n";
+            if (!vision.empty() && parent.id == "app") user += "\n# Feature Vision\n" + vision + "\n";
             if (!brief.empty() && parent.id == "app") user += "\nDesign brief (every obligation, flow, shared convention and risk must be covered by the modules):\n" + brief + "\n";
             user += "\nDivide this module into its children:\n" + parent.text;
             if (parent.id != "app" && known.size() > 1) {
