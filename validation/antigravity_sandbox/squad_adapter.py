@@ -45,13 +45,24 @@ def accepted_inputs(workflow, items, item):
     by_id = {entry["id"]: entry for entry in items}
     dependencies = set()
     pending = list(item.get("deps", []))
+    # A test-* node tests its paired dev-* node, which imports from dev-*'s deps; surface any already-accepted dep sources so tests use exact exports/shapes.
+    item_id = item.get("id", "")
+    if item_id.startswith("test-"):
+        paired = by_id.get("dev-" + item_id[5:])
+        if paired:
+            pending.extend(d for d in paired.get("deps", []) if d != item_id)
     while pending:
         dependency = pending.pop()
         if dependency not in dependencies and dependency in by_id:
             dependencies.add(dependency)
             pending.extend(by_id[dependency].get("deps", []))
-    return {path: workflow / "nodes" / dependency / "accepted" / path
-            for dependency in sorted(dependencies) for path in by_id[dependency].get("files", [])}
+    out = {}
+    for dependency in sorted(dependencies):
+        for path in by_id[dependency].get("files", []):
+            cand = workflow / "nodes" / dependency / "accepted" / path
+            if cand.is_file():
+                out[path] = cand
+    return out
 
 
 def repair_context(attempt_dir, editable, specialist=False):
@@ -137,8 +148,9 @@ def prompt_for(task):
     starting = {entry["path"]: entry["content"]
                 for group in ("scaffold", "given") for entry in plan.get(group, [])}
     accepted = accepted_inputs(workflow, plan["items"], item)
-    # Also surface any already-accepted non-test source file explicitly named in the card's contract/context (e.g. sibling or parent dep after a split).
-    card_blob = (card.get("contract", "") or "") + "\n" + (card.get("context", "") or "")
+    # Also surface any already-accepted non-test source file explicitly named in the card's contract/context or latest gate diagnostic.
+    repair_parts = repair_context(attempt_dir, item.get("files", []), specialist)
+    card_blob = (card.get("contract", "") or "") + "\n" + (card.get("context", "") or "") + "\n" + "\n".join(repair_parts[:1])
     for entry in plan["items"]:
         if entry["id"] == item_id:
             continue
@@ -163,7 +175,7 @@ def prompt_for(task):
             parts.append(f"Current {name}:\n```\n{content}\n```")
     if dispute := read(attempt_dir.parent / "dispute.txt", 6000):
         parts.append(f"Dispute / review guidance for this pass:\n{dispute}")
-    parts.extend(repair_context(attempt_dir, item.get("files", []), specialist))
+    parts.extend(repair_parts)
     return "\n\n".join(parts), item.get("files", []), SPECIALIST_SYSTEM if specialist else SYSTEM
 
 
