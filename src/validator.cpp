@@ -486,7 +486,7 @@ int runLlmValidator(const std::vector<std::string>& args)
             RunRequest midDeliv;
             midDeliv.kit = &kit;
             midDeliv.ws.root = project;
-            midDeliv.tests = listTests(project, kit.testSuffix);
+            midDeliv.tests = l1List;   // L1 is already verified green; run deliver so kAssemble + kDrive refresh on the repaired product
             midDeliv.deadline = Deadline{seconds{240}};
             midDeliv.perStep = seconds{150};
             midDeliv.perTest = seconds{45};
@@ -506,7 +506,7 @@ int runLlmValidator(const std::vector<std::string>& args)
     RunRequest delivReq;
     delivReq.kit = &kit;
     delivReq.ws.root = project;
-    delivReq.tests = listTests(project, kit.testSuffix);
+    delivReq.tests = (unresolvedCount == 0) ? listTests(project, kit.testSuffix) : l1List;
     delivReq.deadline = Deadline{seconds{300}};
     delivReq.perStep = seconds{180};
     delivReq.perTest = seconds{60};
