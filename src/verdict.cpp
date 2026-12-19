@@ -293,7 +293,8 @@ void refuseLoad(Verdict& v, const GateObservation& seen, const RunReport& run)
     std::string text = t.message;
     std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     for (const std::string_view sign : {"timed out", "did not finish", "cancelled", "segmentation fault", "aborted", "core dumped", "killed", "terminated by signal",
-                                        "cannot find module", "err_module_not_found", "syntaxerror:"})
+                                        "cannot find module", "err_module_not_found", "syntaxerror:",
+                                        "document is not defined", "window is not defined", "navigator is not defined"})
         if (text.contains(sign)) return true;
     return false;
 }
@@ -373,7 +374,14 @@ enum class Before { passed, assertion, crashed, absent, neutral };
                 hint = "a `new` test must fail before the change; if it rightly passes, write `intent: guard: <reason>`";
                 idle = kind == IntentKind::fresh;
             } else if (wantsFailure && before == Before::crashed) {
-                what = std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion", toString(kind), where);
+                std::string detail;
+                if (!t->message.empty()) {
+                    const auto nl = t->message.find('\n');
+                    detail = t->message.substr(0, std::min<std::size_t>(nl == std::string::npos ? t->message.size() : nl, 160));
+                }
+                what = detail.empty()
+                    ? std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion", toString(kind), where)
+                    : std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion: {}", toString(kind), where, detail);
                 hint = "make it fail by what it checks, not by running out of time or crashing";
             } else if (!wantsFailure && before != Before::passed) {
                 what = std::format("`intent: preserve` but it fails on {}", where);

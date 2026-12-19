@@ -374,6 +374,9 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     return false;
   }, ms);
 
+  page.evaluate = page.eval;
+  page.waitForFunction = page.waitFor;
+
   let closed = null;
   page.close = () => (closed ??= (async () => {
     // A page that will not go takes the browser with it; the next page starts another.

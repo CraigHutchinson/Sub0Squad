@@ -12,7 +12,7 @@ Runtime invariants: size `<canvas>` backing buffers to `clientWidth * devicePixe
   Needs: node, chrome
   Specialist guidance: For inline SVG in a browser app, plan the viewBox, coordinate system, accessible name, and interaction. Use the browser helper to assert SVG namespace, attributes and interactions in real headless Chrome. A browser screenshot can support visual review. A standalone SVG file with its own delivery and validation requires a separate capability proof.
 runner: node-test
-content: 35d8a10385722a24ab6dcef8b8d77851286e5677
+content: fbae0697dfbb1978279a7777bdfffd1fdaf9728a
 files:
   stub       index.html
   instrument package.json
