@@ -10,6 +10,7 @@
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_replay.hpp"
 #include "sub0squad/designer.hpp"
+#include "sub0squad/validator.hpp"
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/clarify.hpp"
 #include "sub0squad/kit.hpp"
@@ -227,6 +228,7 @@ int main(int argc, char** argv)
         const std::vector<std::string> rest(argv + 2, argv + argc);
         if (std::strcmp(argv[1], "mock-designer") == 0) return sub0squad::runMockDesigner(rest);
         if (std::strcmp(argv[1], "llm-designer") == 0) return sub0squad::runLlmDesigner(rest);
+        if (std::strcmp(argv[1], "llm-validate") == 0) return sub0squad::runLlmValidator(rest);
         if (std::strcmp(argv[1], "mock-planner") == 0) return sub0squad::runMockPlanner(rest);
         if (std::strcmp(argv[1], "llm-planner") == 0) return sub0squad::runLlmPlanner(rest);
         if (std::strcmp(argv[1], "plan-questions") == 0) return sub0squad::runPlanQuestions(rest);

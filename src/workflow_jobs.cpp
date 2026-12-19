@@ -552,6 +552,7 @@ std::string actorOf(const JobSpec& spec)
     if (role == "arbitrate") return named("arbitrator");
     if (spec.tool == "llm-planner" || spec.tool == "mock-planner") return named("planner");
     if (spec.tool == "llm-designer" || spec.tool == "mock-designer") return named("designer");
+    if (spec.tool == "llm-validate") return named("validator");
     if (spec.tool == "plan-questions") return named("clarifier");
     return "harness:" + spec.tool;
 }
@@ -773,7 +774,7 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
         s.argv = {st.exe, command};
         for (const auto& a : p.args) s.argv.push_back(substituted(a, wf));
         if (command == "kit-integrate") s.argv.insert(s.argv.end(), {"--budget-ms", budgetArg(p.wallSeconds)});
-        if (command == "llm-planner") {
+        if (command == "llm-planner" || command == "llm-validate") {
             if (const auto engine = wf.spec.engineFor("planner")) {
                 s.leaseResource = engine->endpoint;
                 s.leaseCap = std::max(1, engine->maxConcurrent);

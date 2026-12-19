@@ -1,0 +1,17 @@
+#pragma once
+/// @file validator.hpp
+/// Post-build multi-granularity integration & system validation (`sub0squad llm-validate`):
+/// audits the merged `product/` for L2 integration wiring and L3 system runtime blind spots,
+/// authors targeted `tests/sys-*` suites, executes the full suite (L1 + L2 + L3), repairs real
+/// integration defects in `product/` while protecting L1 unit tests, and re-delivers `standalone.html`.
+
+#include <string>
+#include <vector>
+
+namespace sub0squad {
+
+/// `llm-validate --workflow-dir DIR --engine PROFILE --request TEXT [--validation-rounds N] [--repair-attempts N] [--max-tokens N] [--timeout SEC] [--drive-strict 0|1]`
+/// Exit 0 when all L1 + L2 + L3 tests and final delivery pass; 1 when unresolved integration/system defects remain; 2 on engine failure; 64 on usage error.
+[[nodiscard]] int runLlmValidator(const std::vector<std::string>& args);
+
+}  // namespace sub0squad
