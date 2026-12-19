@@ -785,10 +785,20 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
                 const int errs = std::atoi(done.driven.c_str() + pos + 15);
                 if (errs > 0) driveDefects.push_back(std::format("{} runtime browser error(s)", errs));
             }
+            const bool hasProjectChecks = done.driven.find("\ncheck ") != std::string::npos || done.driven.starts_with("check ");
             if (done.driven.find("WARNING: low-resolution") != std::string::npos)
                 driveDefects.push_back("visible <canvas> rendered at low backing-buffer resolution relative to CSS layout");
-            if (done.driven.find("WARNING: canvas obscured") != std::string::npos)
+            if (!hasProjectChecks && done.driven.find("WARNING: canvas obscured") != std::string::npos)
                 driveDefects.push_back("visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons");
+            if (done.driven.find("WARNING: canvas blank/monochrome") != std::string::npos)
+                driveDefects.push_back("visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)");
+            {
+                std::istringstream din(done.driven);
+                for (std::string line; std::getline(din, line);) {
+                    if (line.starts_with("check ") && line.find(": FAIL") != std::string::npos)
+                        driveDefects.push_back("project check failed: " + line);
+                }
+            }
             const bool anyChanged = done.driven.find(": changed") != std::string::npos;
             const bool anyNeverChanged = done.driven.find(": never changed") != std::string::npos;
             const bool domUnchanged = done.driven.find("domChanged: false") != std::string::npos;

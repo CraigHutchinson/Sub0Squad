@@ -458,11 +458,56 @@ void captureCall(const EngineProfile& e, const std::string& body, std::int64_t s
 
 }  // namespace
 
+std::string encodeImageDataUri(const std::filesystem::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    const std::string raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (raw.empty() || raw.size() > 8 * 1024 * 1024) return {};
+    static constexpr char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string b64;
+    b64.reserve(((raw.size() + 2) / 3) * 4);
+    std::size_t i = 0;
+    while (i + 2 < raw.size()) {
+        const unsigned n = (static_cast<unsigned char>(raw[i]) << 16) | (static_cast<unsigned char>(raw[i + 1]) << 8) | static_cast<unsigned char>(raw[i + 2]);
+        b64.push_back(kB64[(n >> 18) & 63]);
+        b64.push_back(kB64[(n >> 12) & 63]);
+        b64.push_back(kB64[(n >> 6) & 63]);
+        b64.push_back(kB64[n & 63]);
+        i += 3;
+    }
+    if (i < raw.size()) {
+        unsigned n = static_cast<unsigned char>(raw[i]) << 16;
+        if (i + 1 < raw.size()) n |= static_cast<unsigned char>(raw[i + 1]) << 8;
+        b64.push_back(kB64[(n >> 18) & 63]);
+        b64.push_back(kB64[(n >> 12) & 63]);
+        b64.push_back(i + 1 < raw.size() ? kB64[(n >> 6) & 63] : '=');
+        b64.push_back('=');
+    }
+    const std::string ext = path.extension().string();
+    const char* mime = (ext == ".jpg" || ext == ".jpeg") ? "image/jpeg" : (ext == ".webp" ? "image/webp" : "image/png");
+    return std::string{"data:"} + mime + ";base64," + b64;
+}
+
 std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile& e, const std::vector<ChatMessage>& messages, int maxTokens, int timeoutSec, const DeltaSink& sink, const StreamGuard& guard)
 {
     json::Writer w;
     w.beginObject().kv("model", e.model).key("messages").beginArray();
-    for (const auto& m : messages) w.beginObject().kv("role", m.role).kv("content", m.content).endObject();
+    for (const auto& m : messages) {
+        w.beginObject().kv("role", m.role);
+        if (m.images.empty()) {
+            w.kv("content", m.content);
+        } else {
+            w.key("content").beginArray();
+            w.beginObject().kv("type", "text").kv("text", m.content).endObject();
+            for (const auto& uri : m.images) {
+                if (uri.empty()) continue;
+                w.beginObject().kv("type", "image_url").key("image_url").beginObject().kv("url", uri).endObject().endObject();
+            }
+            w.endArray();
+        }
+        w.endObject();
+    }
     w.endArray().kv("max_tokens", maxTokens).kv("temperature", e.effectiveTemperature()).kv("top_p", e.effectiveTopP()).kv("top_k", e.effectiveTopK()).kv("min_p", e.minP).kv("presence_penalty", e.presencePenalty).kvBool("stream", sink || guard).kvBool("cache_prompt", e.cachePrompt)
         .key("chat_template_kwargs").beginObject().kvBool("enable_thinking", e.thinking);
     if (!e.reasoningEffort.empty()) w.kv("reasoning_effort", e.reasoningEffort);

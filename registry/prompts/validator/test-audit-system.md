@@ -18,8 +18,18 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
      - Do key end-to-end user journeys work from start to completion/restart?
 
 ## OUTPUT FORMAT
-- If a prior round already covered all meaningful L2 integration and L3 system blind spots, reply with ONLY: `CONVERGED`
-- Otherwise, reply with **ONLY** one or two new test file blocks (no prose outside the blocks, no markdown fences), using filenames starting with `tests/sys-` (e.g. `tests/sys-integration-r1.test.mjs` and/or `tests/sys-e2e-r1.test.mjs`, matching the kit's test suffix):
+- If a prior round already covered all meaningful L2 integration, L3 system, and UI/visual blind spots (and `drive.txt` + visual review are clean), reply with ONLY: `CONVERGED`
+- Otherwise, reply with **ONLY** file blocks (no prose outside the blocks, no markdown fences):
+  1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`:
+
+=== FILE: project-checks.json ===
+{"schema":"project-checks-1","visualRubric":["Verify primary visual scene and HUD are clearly rendered and unobstructed"],"journeys":[{"id":"start-live","steps":[{"action":"clickText","text":"Start"},{"action":"wait","ms":500},{"action":"hold","key":"ArrowRight","ms":300}],"expect":{"mustHide":["#mainMenu"],"mustShow":["canvas"],"canvasUnobscured":true,"canvasMinUniqueColors":6,"canvasMustAnimate":true,"maxErrors":0}}]}
+=== END FILE ===
+
+  Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`).
+  Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains`, `maxErrors`.
+
+  2. One or two new test file blocks using filenames starting with `tests/sys-` (e.g. `tests/sys-integration-r1.test.mjs` and/or `tests/sys-e2e-r1.test.mjs`, matching the kit's test suffix):
 
 === FILE: tests/sys-integration-r1.test.mjs ===
 <complete executable test file>
@@ -28,5 +38,5 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 Rules:
 - NEVER modify or overwrite any existing L1 test file.
 - Every test must be deterministic, self-contained, fast (under 15s per file), and close any browser page it opens in `after()`/`finally`.
-- Assert real observable behaviour (DOM text, pixel changes, canvas dimensions, real module state progression), never private internal fields.
+- Assert real observable behaviour (DOM text, pixel colour diversity, frame-to-frame pixel changes, canvas dimensions, real module state progression), never private internal fields.
 - Never reach the internet or import third-party packages.

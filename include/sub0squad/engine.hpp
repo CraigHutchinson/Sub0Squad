@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <expected>
+#include <filesystem>
 #include <optional>
 #include <functional>
 #include <string>
@@ -75,7 +76,9 @@ struct ChatResult
     std::string reasoning;            ///< the reasoning text itself when the server returns it (kept in the conversation trace)
 };
 
-struct ChatMessage { std::string role, content; };
+struct ChatMessage { std::string role, content; std::vector<std::string> images{}; };
+/// Base64-encode a local PNG/JPEG/WebP image into a `data:image/<mime>;base64,...` URI for multimodal `ChatMessage::images` (empty string on failure).
+[[nodiscard]] std::string encodeImageDataUri(const std::filesystem::path& path);
 /// Receives the text of a streaming completion as it is generated: the answer's new characters and the reasoning's new characters (either may be empty).
 using DeltaSink = std::function<void(std::string_view content, std::string_view reasoning)>;
 /// Asked after every piece of a streaming completion whether to CANCEL the request (docs/proving/interventions.md row 34, early abort): it sees the answer so

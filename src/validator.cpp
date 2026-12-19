@@ -159,10 +159,20 @@ struct ParsedFile
         const int errs = std::atoi(driven.c_str() + pos + 15);
         if (errs > 0) defects.push_back(std::format("{} runtime browser error(s)", errs));
     }
+    const bool hasProjectChecks = driven.find("\ncheck ") != std::string::npos || driven.starts_with("check ");
     if (driven.find("WARNING: low-resolution") != std::string::npos)
         defects.push_back("visible <canvas> rendered at low backing-buffer resolution relative to CSS layout");
-    if (driven.find("WARNING: canvas obscured") != std::string::npos)
+    if (!hasProjectChecks && driven.find("WARNING: canvas obscured") != std::string::npos)
         defects.push_back("visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons");
+    if (driven.find("WARNING: canvas blank/monochrome") != std::string::npos)
+        defects.push_back("visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)");
+    {
+        std::istringstream din(driven);
+        for (std::string line; std::getline(din, line);) {
+            if (line.starts_with("check ") && line.find(": FAIL") != std::string::npos)
+                defects.push_back("project check failed: " + line);
+        }
+    }
     const bool anyChanged = driven.find(": changed") != std::string::npos;
     const bool anyNeverChanged = driven.find(": never changed") != std::string::npos;
     const bool domUnchanged = driven.find("domChanged: false") != std::string::npos;
@@ -170,6 +180,34 @@ struct ParsedFile
         defects.push_back("interactive page remained completely static (no post-start canvas pixel change and no DOM text change after driving buttons/keys)");
     return defects;
 }
+
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> collectDriveImages(const fs::path& project)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    std::error_code ec;
+    const auto addPng = [&](const fs::path& p) {
+        if (!fs::is_regular_file(p, ec)) return;
+        const std::string uri = encodeImageDataUri(p);
+        if (!uri.empty()) out.emplace_back(p.filename().string(), uri);
+    };
+    addPng(project / "drive.png");
+    std::vector<fs::path> extras;
+    for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string fn = it->path().filename().string();
+        if (fn.starts_with("drive-") && fn.ends_with(".png")) extras.push_back(it->path());
+    }
+    std::ranges::sort(extras);
+    for (std::size_t i = 0; i < extras.size() && out.size() < 4; ++i) addPng(extras[i]);
+    return out;
+}
+
+struct VisualReviewOutcome
+{
+    bool ran = false;
+    bool passed = true;
+    std::string findings;
+    std::string raw;
+};
 
 }  // namespace
 
@@ -263,6 +301,89 @@ int runLlmValidator(const std::vector<std::string>& args)
     int unresolvedCount = 0;
     std::vector<std::string> sysTestsCreated;
 
+    const auto refreshDrive = [&]() {
+        RunRequest dReq;
+        dReq.kit = &kit;
+        dReq.ws.root = project;
+        dReq.tests = l1List;
+        dReq.deadline = Deadline{seconds{240}};
+        dReq.perStep = seconds{150};
+        dReq.perTest = seconds{45};
+        dReq.perCheck = seconds{30};
+        dReq.network = false;
+        dReq.drive = true;
+        const Delivery done = runner->deliver(dReq);
+        if (!done.driven.empty()) {
+            driveText = done.driven;
+            files::writeFile(dir / "drive.txt", driveText);
+        }
+        return done;
+    };
+
+    const auto runVisualReview = [&](const std::string& tag) -> VisualReviewOutcome {
+        VisualReviewOutcome out;
+        const auto imgs = collectDriveImages(project);
+        if (imgs.empty()) return out;
+        std::ostringstream vu;
+        vu << "# Request\n" << request << "\n\n";
+        if (!vision.empty()) vu << "# Design Vision\n" << vision.substr(0, std::min<std::size_t>(vision.size(), 4000)) << "\n\n";
+        const std::string pcText = files::slurp(project / "project-checks.json");
+        if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << pcText.substr(0, std::min<std::size_t>(pcText.size(), 4000)) << "\n\n";
+        if (!driveText.empty()) vu << "# Browser Drive Telemetry (drive.txt)\n" << driveText << "\n\n";
+        vu << "# Attached Screenshots (in order)\n";
+        std::vector<std::string> uris;
+        for (const auto& [fn, uri] : imgs) {
+            vu << "- " << fn << "\n";
+            uris.push_back(uri);
+        }
+        ++calls;
+        const std::vector<ChatMessage> msgs{
+            {"system", renderPrompt("validator/visual-review-system")},
+            {"user", vu.str(), uris},
+        };
+        const std::string vKey = "call/validator/visual/" + tag;
+        auto vFeed = std::make_unique<LiveFeedWriter>(storeDir, vKey, "visual reviewer " + tag, "control/" + vKey, 2048);
+        const auto reply = chatCompleteMessages(*engine, msgs, 2048, std::min(timeoutSec, 180), vFeed->deltaSink());
+        vFeed->finish(docName, "control", vKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+        if (!reply) {
+            std::fprintf(stderr, "llm-validate: visual review (%s) skipped: %s\n", tag.c_str(), reply.error().c_str());
+            return out;
+        }
+        out.ran = true;
+        out.raw = reply->content;
+        spent.in += reply->promptTokens;
+        spent.out += reply->completionTokens;
+        agent::recordTurnInStore(runStore.get(), storeDir,
+                                 {docName, "visual-reviewer", tag, "", "reviewer", 1, calls, *engine, engine->seed,
+                                  agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
+        bool verdictFail = false;
+        bool hasMajorOrBlocking = false;
+        std::ostringstream fOut;
+        std::istringstream in(reply->content);
+        for (std::string line; std::getline(in, line);) {
+            const auto b = line.find_first_not_of(" \t`*-");
+            if (b == std::string::npos) continue;
+            line.erase(0, b);
+            if (line.starts_with("VISUAL_VERDICT:")) {
+                if (line.find("fail") != std::string::npos) verdictFail = true;
+            } else if (line.starts_with("VISUAL_FINDING")) {
+                fOut << "- " << line << "\n";
+                if (line.find("blocking") != std::string::npos || line.find("major") != std::string::npos) hasMajorOrBlocking = true;
+            }
+        }
+        out.findings = fOut.str();
+        out.passed = !(verdictFail || hasMajorOrBlocking);
+        if (runStore && !out.passed) {
+            const std::string vik = "issues/visual-" + tag;
+            sub0canvas::ItemInput iss;
+            iss.item = {"issues", 0, "visual-defect", "Visual review failure (" + tag + ")", out.findings.substr(0, 400), {}, vik};
+            iss.data = std::format("{{\"tag\":\"{}\",\"verdict\":\"fail\"}}", tag);
+            (void)runStore->putItem("issues", "visual-reviewer", iss);
+            (void)runStore->setState(vik, sub0canvas::ItemState::open, "visual-reviewer", "visual review found blocking/major defects");
+        }
+        return out;
+    };
+
     for (int round = 1; round <= validationRounds; ++round) {
         events::progress(round - 1, validationRounds + 1, std::format("integration/system test audit (round {})", round));
         const auto sources = readProductSources(project, kit.testSuffix);
@@ -328,8 +449,22 @@ int runLlmValidator(const std::vector<std::string>& args)
 
         const auto blocks = extractFileBlocks(auditReply->content);
         std::vector<std::string> roundNewTests;
+        bool updatedProjectChecks = false;
         for (const auto& b : blocks) {
             if (l1Tests.contains(b.path)) continue;   // never overwrite L1 unit tests
+            if (b.path == "project-checks.json") {
+                files::writeFile(project / "project-checks.json", b.content);
+                files::writeFile(dir / "project-checks.json", b.content);
+                updatedProjectChecks = true;
+                if (runStore) {
+                    const std::string bodyId = storeBody(storeDir, b.content);
+                    sub0canvas::ItemInput in;
+                    in.item = {"planning", 0, "project-checks", std::format("project-checks (rev {})", round), "project-checks.json", {}, std::format("planning/project-checks@r{}", round)};
+                    in.data = std::format("{{\"kind\":\"project-checks\",\"revision\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", round, bodyId, b.content.size());
+                    (void)runStore->putItem("planning", "validator", in);
+                }
+                continue;
+            }
             if (!kit.testSuffix.empty() && !b.path.ends_with(kit.testSuffix)) continue;
             if (b.path.find("sys-") == std::string::npos) continue;
             files::writeFile(project / b.path, b.content);
@@ -337,33 +472,54 @@ int runLlmValidator(const std::vector<std::string>& args)
             if (std::ranges::find(sysTestsCreated, b.path) == sysTestsCreated.end()) sysTestsCreated.push_back(b.path);
         }
 
-        if (roundNewTests.empty()) {
-            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests authored.\n\n";
+        if (updatedProjectChecks) (void)refreshDrive();
+
+        if (roundNewTests.empty() && !updatedProjectChecks) {
+            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored.\n\n";
             continue;
         }
 
         const RunReport rep = runSuite(listTests(project, kit.testSuffix));
-        const bool passedInitial = rep.complete && rep.leafFailed() == 0 && rep.loadErrors.empty() && rep.buildErrors.empty() && rep.leafCount() > 0;
+        const bool testsPassedInitial = rep.complete && rep.leafFailed() == 0 && rep.loadErrors.empty() && rep.buildErrors.empty() && rep.leafCount() > 0;
+        const auto initDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+        VisualReviewOutcome visInit = runVisualReview(std::format("r{}-init", round));
+        const bool passedInitial = testsPassedInitial && initDriveDefects.empty() && visInit.passed;
         reportMd << "## Round " << round << "\n";
-        reportMd << "- Authored tests: ";
-        for (std::size_t i = 0; i < roundNewTests.size(); ++i) reportMd << (i ? ", " : "") << "`" << roundNewTests[i] << "`";
-        reportMd << "\n- Initial run: " << (passedInitial ? "PASS" : "FAIL") << " (" << rep.leafCount() << " tests, " << rep.leafFailed() << " failed)\n";
+        if (updatedProjectChecks) reportMd << "- Updated `project-checks.json` (scriptable UI journeys & visual rubric)\n";
+        if (!roundNewTests.empty()) {
+            reportMd << "- Authored tests: ";
+            for (std::size_t i = 0; i < roundNewTests.size(); ++i) reportMd << (i ? ", " : "") << "`" << roundNewTests[i] << "`";
+            reportMd << "\n";
+        }
+        reportMd << "- Initial run: " << (testsPassedInitial ? "PASS" : "FAIL") << " (" << rep.leafCount() << " tests, " << rep.leafFailed() << " failed)";
+        if (!initDriveDefects.empty()) reportMd << "; drive defects: " << initDriveDefects.size();
+        if (visInit.ran) reportMd << "; visual review: " << (visInit.passed ? "PASS" : "FAIL");
+        reportMd << "\n";
+        if (visInit.ran && !visInit.findings.empty()) reportMd << visInit.findings;
 
         if (passedInitial) {
             reportMd << "\n";
             continue;
         }
 
-        // Open a Canvas issue for the integration/system failures found in this round.
+        // Open a Canvas issue for the integration/system/visual failures found in this round.
         const std::string issueKey = std::format("issues/val-r{}", round);
         std::string lastSummary = formatFailureSummary(rep);
+        if (!initDriveDefects.empty()) {
+            lastSummary += "\nDrive defects:\n";
+            for (const auto& dd : initDriveDefects) lastSummary += "- " + dd + "\n";
+        }
+        if (visInit.ran && !visInit.passed && !visInit.findings.empty()) {
+            lastSummary += "\nVisual review findings:\n" + visInit.findings;
+        }
         if (runStore) {
             sub0canvas::ItemInput iss;
             iss.item = {"issues", 0, std::format("val-r{}", round), std::format("Integration/system validation failure (round {})", round),
                         "validation-report.md", {}, issueKey};
-            iss.data = std::format("{{\"round\":{},\"failed\":{},\"tests\":{}}}", round, rep.leafFailed(), rep.leafCount());
+            iss.data = std::format("{{\"round\":{},\"failed\":{},\"tests\":{},\"driveDefects\":{},\"visualPass\":{}}}",
+                                   round, rep.leafFailed(), rep.leafCount(), initDriveDefects.size(), visInit.passed ? "true" : "false");
             (void)runStore->putItem("issues", "validator", iss);
-            (void)runStore->setState(issueKey, sub0canvas::ItemState::open, "validator", "integration/system validation failure");
+            (void)runStore->setState(issueKey, sub0canvas::ItemState::open, "validator", "integration/system/visual validation failure");
         }
 
         bool fixed = false;
@@ -371,12 +527,15 @@ int runLlmValidator(const std::vector<std::string>& args)
         // Keep a clean pre-round snapshot and a best-progress ratchet so L1-safe partial fixes are preserved across rounds.
         const auto preRoundSources = readProductSources(project, kit.testSuffix);
         auto bestSources = preRoundSources;
-        const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size());
+        const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size() + initDriveDefects.size()) + (visInit.passed ? 0 : 1);
         int bestFailed = initialFailed;
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
-            events::progress(round - 1, validationRounds + 1, std::format("repairing integration defects (round {}, attempt {})", round, attempt));
+            events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
             const auto orderedCur = prioritizedSources(curSources, driveText + "\n" + lastSummary);
+            const auto curImgs = collectDriveImages(project);
+            std::vector<std::string> repImageUris;
+            if (!curImgs.empty()) repImageUris.push_back(curImgs.front().second);   // attach primary drive.png so repair engineer sees current visual state
             std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
             constexpr std::size_t kRepairBudgets[3] = {120000, 80000, 50000};
             for (int netTry = 0; netTry < 3; ++netTry) {
@@ -384,7 +543,9 @@ int runLlmValidator(const std::vector<std::string>& args)
                 std::ostringstream repUser;
                 repUser << "# Request\n" << request << "\n\n";
                 if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
-                repUser << "# Failing Tests\n" << lastSummary << "\n";
+                const std::string pcText = files::slurp(project / "project-checks.json");
+                if (!pcText.empty()) repUser << "# Project Checks (project-checks.json)\n" << pcText << "\n\n";
+                repUser << "# Failing Tests, Drive & Visual Findings\n" << lastSummary << "\n";
                 if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
                 repUser << "# Newly Authored Validation Test Files\n";
                 for (const auto& t : roundNewTests) {
@@ -401,7 +562,9 @@ int runLlmValidator(const std::vector<std::string>& args)
                     }
                 }
                 ++calls;
-                const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", repUser.str()}};
+                // Drop attached screenshot on final retry in case a text-only model rejects image_url.
+                const std::vector<std::string> tryImgs = (netTry < 2) ? repImageUris : std::vector<std::string>{};
+                const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", repUser.str(), tryImgs}};
                 const std::string repKey = std::format("call/validator/repair/r{}-a{}", round, attempt);
                 auto rFeed = std::make_unique<LiveFeedWriter>(storeDir, repKey, std::format("validator repair r{} a{}", round, attempt), "control/" + repKey, maxTokens);
                 repReply = chatCompleteMessages(*engine, repMsgs, maxTokens, timeoutSec, rFeed->deltaSink());
@@ -417,7 +580,7 @@ int runLlmValidator(const std::vector<std::string>& args)
             }
             if (!repReply) {
                 std::fprintf(stderr, "llm-validate: repair r%d a%d: %s\n", round, attempt, repReply.error().c_str());
-                for (const auto& [path, body] : preRoundSources) files::writeFile(project / path, body);
+                for (const auto& [path, body] : bestSources) files::writeFile(project / path, body);
                 return 2;
             }
 
@@ -443,6 +606,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                 const fs::path target = project / e.path;
                 snapshot[e.path] = fs::exists(target, ec) ? std::optional<std::string>{files::slurp(target)} : std::nullopt;
                 files::writeFile(target, e.content);
+                if (e.path == "project-checks.json") files::writeFile(dir / "project-checks.json", e.content);
             }
 
             // Ratchet: verify L1 unit tests still pass 100% first.
@@ -456,22 +620,37 @@ int runLlmValidator(const std::vector<std::string>& args)
                 continue;
             }
 
-            // Now run full suite (L1 + L2 + L3).
+            // Now run full suite (L1 + L2 + L3) and refresh Chrome drive + visual review when tests are clean or drive/visual defects were active.
             const RunReport fullRep = runSuite(listTests(project, kit.testSuffix));
             lastSummary = formatFailureSummary(fullRep);
             extraNote.clear();
-            const int curFailed = fullRep.leafFailed() + static_cast<int>(fullRep.loadErrors.size() + fullRep.buildErrors.size());
+            const bool testsClean = fullRep.complete && fullRep.leafFailed() == 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && fullRep.leafCount() > 0;
+            std::vector<std::string> curDriveDefects = initDriveDefects;
+            VisualReviewOutcome curVis = visInit;
+            if (testsClean || !initDriveDefects.empty() || !visInit.passed) {
+                (void)refreshDrive();
+                curDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+                if (curDriveDefects.empty() || testsClean) curVis = runVisualReview(std::format("r{}-a{}", round, attempt));
+                if (!curDriveDefects.empty()) {
+                    lastSummary += "\nDrive defects:\n";
+                    for (const auto& dd : curDriveDefects) lastSummary += "- " + dd + "\n";
+                }
+                if (curVis.ran && !curVis.passed && !curVis.findings.empty()) {
+                    lastSummary += "\nVisual review findings:\n" + curVis.findings;
+                }
+            }
+            const int curFailed = fullRep.leafFailed() + static_cast<int>(fullRep.loadErrors.size() + fullRep.buildErrors.size() + curDriveDefects.size()) + (curVis.passed ? 0 : 1);
             if (fullRep.complete && curFailed < bestFailed) {
                 bestFailed = curFailed;
                 bestSources = readProductSources(project, kit.testSuffix);
             }
-            if (fullRep.complete && fullRep.leafFailed() == 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && fullRep.leafCount() > 0) {
+            if (testsClean && curDriveDefects.empty() && curVis.passed) {
                 fixed = true;
-                unresolvedCount = 0;   // full suite (all prior + current rounds) is now 100% green
-                reportMd << "- Repaired on attempt " << attempt << " (" << fullRep.leafCount() << " total tests passing, 0 failed).\n\n";
+                unresolvedCount = 0;   // full suite + scriptable drive + visual review are 100% green
+                reportMd << "- Repaired on attempt " << attempt << " (" << fullRep.leafCount() << " total tests passing, 0 failed, drive + visual review PASS).\n\n";
                 if (runStore) {
                     (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator",
-                                             std::format("resolved on attempt {} ({} tests passing)", attempt, fullRep.leafCount()));
+                                             std::format("resolved on attempt {} ({} tests passing, visual PASS)", attempt, fullRep.leafCount()));
                 }
             }
         }
@@ -479,25 +658,10 @@ int runLlmValidator(const std::vector<std::string>& args)
         if (!fixed) {
             for (const auto& [path, body] : bestSources) files::writeFile(project / path, body);
             ++unresolvedCount;
-            reportMd << "- **UNRESOLVED** after " << repairAttempts << " repair attempt(s) (best: " << bestFailed << " failed, down from " << initialFailed << "):\n```\n" << lastSummary << "```\n\n";
+            reportMd << "- **UNRESOLVED** after " << repairAttempts << " repair attempt(s) (best score: " << bestFailed << " remaining, down from " << initialFailed << "):\n```\n" << lastSummary << "```\n\n";
         }
         if (fixed || bestFailed < initialFailed) {
-            // Refresh drive.txt whenever this round improved product/ so subsequent rounds audit fresh Chrome evidence.
-            RunRequest midDeliv;
-            midDeliv.kit = &kit;
-            midDeliv.ws.root = project;
-            midDeliv.tests = l1List;   // L1 is already verified green; run deliver so kAssemble + kDrive refresh on the repaired product
-            midDeliv.deadline = Deadline{seconds{240}};
-            midDeliv.perStep = seconds{150};
-            midDeliv.perTest = seconds{45};
-            midDeliv.perCheck = seconds{30};
-            midDeliv.network = false;
-            midDeliv.drive = true;
-            const Delivery midDone = runner->deliver(midDeliv);
-            if (!midDone.driven.empty()) {
-                driveText = midDone.driven;
-                files::writeFile(dir / "drive.txt", driveText);
-            }
+            (void)refreshDrive();
         }
     }
 
@@ -528,6 +692,14 @@ int runLlmValidator(const std::vector<std::string>& args)
         reportMd << "```\n" << driveText << "```\n\n";
     } else if (!driveText.empty()) {
         reportMd << "## Final Chrome Drive Validation\n- **PASS**:\n```\n" << driveText << "```\n\n";
+    }
+
+    const VisualReviewOutcome finalVis = runVisualReview("final");
+    if (finalVis.ran) {
+        reportMd << "## Final Visual Review\n- **" << (finalVis.passed ? "PASS" : "FAIL") << "**\n";
+        if (!finalVis.findings.empty()) reportMd << finalVis.findings;
+        reportMd << "\n";
+        if (!finalVis.passed && driveStrict) ++unresolvedCount;
     }
 
     files::writeFile(dir / "validation-report.md", reportMd.str());

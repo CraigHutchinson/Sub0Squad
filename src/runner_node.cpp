@@ -248,29 +248,33 @@ writeFileSync('standalone.html', html);
 console.log('assembled ' + Object.keys(map).length + ' module(s)');
 )JS";
 
-// Drives the built page in headless Chrome and says what was seen. Report only: it never fails the delivery. It judges generically (errors, buttons,
-// whether a 2d canvas ever changes), not what the request asked.
-constexpr const char* kDrive = R"JS(import { existsSync } from 'node:fs';
+// Drives the built page in headless Chrome and says what was seen. Report only: it never fails the delivery.
+// When `project-checks.json` (project-checks-1) exists in the product or parent workflow directory, executes its
+// scriptable UI interaction journeys, assertions, and named screenshots; otherwise runs the generic interaction probe.
+constexpr const char* kDrive = R"JS(import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findChrome, openPage } from './tests/helpers/browser.mjs';
 const notChecked = (why) => { console.log('drive: not checked: ' + why); process.exit(0); };
 if (!existsSync('standalone.html')) notChecked('there is no one-file page');
 if (!findChrome()) notChecked('no Chrome was found (SUB0SQUAD_CHROME names one)');
-setTimeout(() => notChecked('it did not finish in 40 s'), 40000).unref();
+setTimeout(() => notChecked('it did not finish in 55 s'), 55000).unref();
 const page = await openPage({ url: pathToFileURL(resolve('standalone.html')).href });
 page.dialogAnswer = { accept: false };
-await new Promise((r) => setTimeout(r, 1000));
-const look = (i) => page.pixels('[data-sub0="' + i + '"]').then((p) => p.data, () => null);
-const textBefore = await page.eval(() => (document.body?.innerText || '').trim());
-// Click visible start/mode/action buttons first so apps with a splash or start menu enter live state before judging motion & visibility.
-const buttons = await page.eval(() => document.querySelectorAll('button').length);
-for (let i = 0; i < Math.min(buttons, 20); i++) {
-  await page.eval((n) => { const b = document.querySelectorAll('button')[n]; if (b && b.offsetParent !== null) b.click(); }, i);
-  await new Promise((r) => setTimeout(r, 150));
-}
-await new Promise((r) => setTimeout(r, 500));
-const canvases = await page.eval(() => [...document.querySelectorAll('canvas')].map((c, i) => {
+await new Promise((r) => setTimeout(r, 900));
+const uniqueColors = (buf) => {
+  if (!buf || buf.length < 4) return 0;
+  const px = buf.length >> 2;
+  const step = Math.max(1, Math.floor(px / 2500));
+  const seen = new Set();
+  for (let i = 0; i < px; i += step) {
+    const o = i << 2;
+    seen.add(((buf[o] >> 4) << 8) | ((buf[o + 1] >> 4) << 4) | (buf[o + 2] >> 4));
+    if (seen.size >= 64) break;
+  }
+  return seen.size;
+};
+const inspectCanvases = () => page.eval(() => [...document.querySelectorAll('canvas')].map((c, i) => {
   c.dataset.sub0 = i;
   const b = c.getBoundingClientRect();
   const shown = b.width > 0 && b.height > 0;
@@ -284,24 +288,156 @@ const canvases = await page.eval(() => [...document.querySelectorAll('canvas')].
   }
   return { shown, cw: c.width, ch: c.height, rw: Math.round(b.width), rh: Math.round(b.height), obscuredBy };
 }));
-// Compare two post-start frames (frameA vs frameB after driving keys & waiting) to verify true continuous animation, not a single initial clear.
+const look = (i) => page.pixels('[data-sub0="' + i + '"]').then((p) => p.data, () => null);
+const textBefore = await page.eval(() => (document.body?.innerText || '').trim());
+const checkPath = existsSync('project-checks.json') ? 'project-checks.json' : (existsSync('../project-checks.json') ? '../project-checks.json' : '');
+let projectChecks = null;
+if (checkPath) {
+  try { projectChecks = JSON.parse(readFileSync(checkPath, 'utf8')); } catch {}
+}
+const journeyLines = [];
+let buttonsClicked = 0;
+if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.journeys.length > 0) {
+  for (const j of projectChecks.journeys.slice(0, 8)) {
+    const jid = String(j.id || 'journey').replace(/[^a-zA-Z0-9_-]/g, '-');
+    const errsBefore = page.errors.length;
+    for (const step of (j.steps || []).slice(0, 25)) {
+      const act = step.action || '';
+      if (act === 'wait') {
+        await new Promise((r) => setTimeout(r, Math.min(3000, Number(step.ms) || 300)));
+      } else if (act === 'click' && step.selector) {
+        buttonsClicked++;
+        await page.eval((sel) => { const el = document.querySelector(sel); if (el) el.click(); }, step.selector);
+        await new Promise((r) => setTimeout(r, 150));
+      } else if (act === 'clickText' && step.text) {
+        buttonsClicked++;
+        await page.eval((needle) => {
+          const low = String(needle).toLowerCase();
+          for (const el of document.querySelectorAll('button, [role="button"], a')) {
+            if (el.offsetParent !== null && (el.innerText || '').toLowerCase().includes(low)) { el.click(); return true; }
+          }
+          return false;
+        }, step.text);
+        await new Promise((r) => setTimeout(r, 150));
+      } else if (act === 'press' && step.key) {
+        await page.keyDown(step.key);
+        await new Promise((r) => setTimeout(r, 80));
+        await page.keyUp(step.key);
+      } else if (act === 'hold' && step.key) {
+        await page.keyDown(step.key);
+        await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
+        await page.keyUp(step.key);
+      } else if (act === 'type' && step.selector && step.text != null) {
+        await page.eval((sel, txt) => {
+          const el = document.querySelector(sel);
+          if (el) { el.value = String(txt); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+        }, step.selector, step.text);
+      } else if (act === 'eval' && step.js) {
+        await page.eval((code) => { (new Function(code))(); }, step.js);
+      } else if (act === 'screenshot' && step.name) {
+        const sn = String(step.name).replace(/[^a-zA-Z0-9_-]/g, '-');
+        await page.screenshot('drive-' + sn + '.png');
+      }
+    }
+    await new Promise((r) => setTimeout(r, 250));
+    const fails = [];
+    const exp = j.expect || {};
+    const jCanvases = await inspectCanvases();
+    for (const sel of (exp.mustHide || [])) {
+      const vis = await page.eval((s) => {
+        const el = document.querySelector(s);
+        if (!el) return false;
+        const st = window.getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.01 && r.width > 0 && r.height > 0;
+      }, sel);
+      if (vis) fails.push('mustHide still visible: ' + sel);
+    }
+    for (const sel of (exp.mustShow || [])) {
+      const vis = await page.eval((s) => {
+        const el = document.querySelector(s);
+        if (!el) return false;
+        const st = window.getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.01 && r.width > 0 && r.height > 0;
+      }, sel);
+      if (!vis) fails.push('mustShow missing/hidden: ' + sel);
+    }
+    if (exp.canvasUnobscured) {
+      const obs = jCanvases.find((c) => c.shown && c.obscuredBy);
+      if (obs) fails.push('canvas obscured by ' + obs.obscuredBy);
+    }
+    if (exp.canvasMinUniqueColors || exp.canvasMustAnimate) {
+      const idx = jCanvases.findIndex((c) => c.shown);
+      if (idx < 0) {
+        fails.push('no visible canvas');
+      } else {
+        const fA = await look(idx);
+        const colors = uniqueColors(fA);
+        if (exp.canvasMinUniqueColors && colors < exp.canvasMinUniqueColors) fails.push('canvas has only ' + colors + ' unique colors (expected >= ' + exp.canvasMinUniqueColors + ')');
+        if (exp.canvasMustAnimate) {
+          await new Promise((r) => setTimeout(r, 600));
+          const fB = await look(idx);
+          if (!fA || !fB || fA.equals(fB)) fails.push('canvas did not animate between post-journey frames');
+        }
+      }
+    }
+    for (const needle of (exp.domTextContains || [])) {
+      const txt = await page.eval(() => (document.body?.innerText || ''));
+      if (!txt.includes(needle)) fails.push('DOM missing text: ' + needle);
+    }
+    if (typeof exp.maxErrors === 'number' && (page.errors.length - errsBefore) > exp.maxErrors) {
+      fails.push('new runtime errors: ' + (page.errors.length - errsBefore));
+    }
+    await page.screenshot('drive-' + jid + '.png');
+    journeyLines.push('check ' + jid + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
+  }
+} else {
+  // Generic fallback probe: click visible start/mode/action buttons first so apps with a splash or start menu enter live state.
+  const buttons = await page.eval(() => document.querySelectorAll('button').length);
+  buttonsClicked = Math.min(buttons, 20);
+  for (let i = 0; i < buttonsClicked; i++) {
+    await page.eval((n) => { const b = document.querySelectorAll('button')[n]; if (b && b.offsetParent !== null) b.click(); }, i);
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  await new Promise((r) => setTimeout(r, 500));
+}
+const canvases = await inspectCanvases();
+// Compare two post-start frames (frameA vs frameB after driving keys & waiting) to verify true continuous animation and visual color diversity.
 const before = [];
-for (let i = 0; i < canvases.length; i++) before.push(canvases[i].shown ? await look(i) : null);
+const colorCounts = [];
+for (let i = 0; i < canvases.length; i++) {
+  const px = canvases[i].shown ? await look(i) : null;
+  before.push(px);
+  colorCounts.push(uniqueColors(px));
+}
 const changed = before.map(() => false);
-const compare = async () => { for (let i = 0; i < before.length; i++) if (before[i] && !changed[i]) { const now = await look(i); if (now && !now.equals(before[i])) changed[i] = true; } };
+const compare = async () => {
+  for (let i = 0; i < before.length; i++) {
+    if (before[i]) {
+      const now = await look(i);
+      if (now) {
+        colorCounts[i] = Math.max(colorCounts[i], uniqueColors(now));
+        if (!changed[i] && !now.equals(before[i])) changed[i] = true;
+      }
+    }
+  }
+};
 for (const key of ['ArrowUp', 'ArrowRight', ' ', 'w', 'd']) { await page.keyDown(key); await new Promise((r) => setTimeout(r, 100)); await compare(); await page.keyUp(key); }
 await new Promise((r) => setTimeout(r, 700));
 await compare();
 const textAfter = await page.eval(() => (document.body?.innerText || '').trim());
 await page.screenshot('drive.png');
-const lines = ['drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + Math.min(buttons, 20) + ', domChanged: ' + (textAfter !== textBefore)];
+const lines = ['drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + buttonsClicked + ', domChanged: ' + (textAfter !== textBefore)];
 before.forEach((b, i) => {
   const c = canvases[i];
   const lowRes = c && c.shown && c.rw >= 200 && c.rh >= 200 && (c.cw < c.rw * 0.5 || c.ch < c.rh * 0.5);
   const resNote = lowRes ? ' (WARNING: low-resolution ' + c.cw + 'x' + c.ch + ' stretched to CSS ' + c.rw + 'x' + c.rh + ')' : (c && c.shown ? ' (' + c.cw + 'x' + c.ch + ')' : '');
   const obsNote = c && c.obscuredBy ? ' (WARNING: canvas obscured by ' + c.obscuredBy + ')' : '';
-  lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed') + resNote + obsNote);
+  const monoNote = b !== null && colorCounts[i] <= 2 ? ' (WARNING: canvas blank/monochrome, ' + colorCounts[i] + ' unique colors)' : (b !== null ? ' (' + colorCounts[i] + ' colors)' : '');
+  lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed') + resNote + obsNote + monoNote);
 });
+for (const jl of journeyLines) lines.push(jl);
 for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
 console.log(lines.join('\n'));
 await page.close();
