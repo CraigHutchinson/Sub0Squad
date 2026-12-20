@@ -1,6 +1,6 @@
 # Planning Quality Hardening: Static Verification, Stateful Review, and Brief Errata
 
-Status: in progress (2026-12-18). Backlog: [../core/backlog.md](../core/backlog.md). Grounded in [../core/project.md](../core/project.md), [design-first.md](design-first.md), and [3d-production/development-evidence.md](3d-production/development-evidence.md).
+Status: in progress (2026-12-18). Backlog: [../core/backlog.md](../core/backlog.md). Grounded in [../core/project.md](../core/project.md), [design-first.md](design-first.md), and [3d-production/development-evidence.md](../architecture/development-evidence.md).
 
 ## Goal
 

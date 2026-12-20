@@ -10,6 +10,7 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/node.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/triage.hpp"
@@ -91,6 +92,37 @@ int main()
         const auto rq = engine.requests();
         CHECK(!rq.empty());
         if (!rq.empty()) golden("architect-decompose.txt", rq[0].all());
+    }
+    {   // A flexible division proposes actual owners; an unknown gate is refused and is not completed by inventing a tester.
+        const fs::path d = makeTempDir("flexible-division-architect");
+        CHECK(snapshotKits(builtinKits(), d).has_value());
+        const auto gate = [](const char* path) { GateSpec g; g.tests = {path}; g.minTests = 1; return g; };
+        Plan base; base.task = "separate parts"; base.kit = "web/app@1";
+        WorkItem t; t.id = "spec"; t.files = {"tests/whole.test.mjs"}; t.gate = gate("tests/whole.test.mjs");
+        WorkItem parent; parent.id = "work"; parent.goal = "deliver two parts"; parent.files = {"src/a.js", "src/b.js"}; parent.deps = {"spec"}; parent.gate = gate("tests/whole.test.mjs");
+        parent.card.context = "The parts have separate responsibilities.";
+        parent.card.contract = "Each module exports its named operation; the whole project composes both.";
+        parent.card.acceptance = {"The whole-project gate passes"};
+        base.items = {t, parent};
+        put(d / "plan.json", base.toJson());
+        Plan fragment; fragment.task = base.task; fragment.kit = base.kit;
+        WorkItem a; a.id = "a"; a.files = {"src/a.js", "tests/a.test.mjs"}; a.gate = gate("tests/a.test.mjs");
+        WorkItem b; b.id = "b"; b.files = {"src/b.js", "tests/b.test.mjs"}; b.gate = gate("tests/b.test.mjs");
+        fragment.items = {a, b};
+        Plan unknown = fragment;
+        unknown.items.back().gate = gate("tests/missing.test.mjs");
+        unknown.items.back().card.include = {"tests/missing.test.mjs"};
+        fake::Engine engine({{unknown.toJson()}, {fragment.toJson()}});
+        CHECK_EQ(runLlmArchitect({"--mode", "decompose", "--flexible-division", "1", "--workflow-dir", d.string(), "--item", "work", "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}), 0);
+        const auto requests = engine.requests();
+        CHECK_EQ(requests.size(), 2u);
+        CHECK(requests.size() == 2 && requests[0].all().contains("Parent-wide gate, reserved for integration") && requests[0].all().contains("Pinned reusable test evidence"));
+        CHECK(requests.size() == 2 && !requests[0].all().contains("2 to 4") && requests[1].all().contains("no current pinned acceptance"));
+        const auto pass = d / "nodes/work/pass-2";
+        const auto accepted = Plan::fromJson(slurp(pass / "fragment.json"));
+        CHECK(accepted && accepted->items.size() == 2 && workOf(accepted->items[0]) == Work::mixed && workOf(accepted->items[1]) == Work::mixed);
+        CHECK(fs::exists(pass / "division-evidence.json"));
+        removeTree(d);
     }
     {   // Run 8: the architect works on a hosted engine (`offmachine=1`, the planner's completion profile): a revise and a decompose job each run to completion, and a
         // command-line worker given to `llm-architect` is refused by name before any call, not with a URL error from the transport.

@@ -4,6 +4,7 @@
 #include "workflow_sim.hpp"
 
 #include "sub0squad/fixtures.hpp"
+#include "sub0squad/division.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/kit_gate.hpp"
@@ -525,6 +526,86 @@ void fixtureSuites(const fs::path& base)
     }
 }
 
+/// A flexible division preserves the coordinator's gate, reuses one real accepted test and lets another child own and run its tests.
+void flexibleDivisionGate(const fs::path& base)
+{
+    const auto kit = builtinKit("py/app@1");
+    if (!findRunner("unittest")->probe(kit).empty()) return;
+    const auto g = [](const char* file) { GateSpec gate; gate.tests = {file}; gate.minTests = 1; return gate; };
+    const std::string doubleTest = "import unittest\nfrom calc.double import double\nclass DoubleTests(unittest.TestCase):\n    def test_double(self):\n        self.assertEqual(double(2), 4)\n";
+    const std::string tripleTest = "import unittest\nfrom calc.triple import triple\nclass TripleTests(unittest.TestCase):\n    def test_triple(self):\n        self.assertEqual(triple(2), 6)\n";
+    const std::string wholeTest = "import unittest\nfrom calc.double import double\nfrom calc.triple import triple\nclass WholeTests(unittest.TestCase):\n    # covers: a1\n    def test_whole(self):\n        self.assertEqual(double(2) + triple(2), 10)\n";
+    Plan plan; plan.task = "double and triple"; plan.kit = "py/app@1";
+    WorkItem spec; spec.id = "spec"; spec.files = {"tests/double_test.py"}; spec.gate = g("tests/double_test.py");
+    WorkItem parent; parent.id = "engine"; parent.files = {"calc/double.py", "calc/triple.py"}; parent.deps = {"spec"}; parent.gate = g("tests/whole_test.py");
+    parent.card.contract = "double and triple an integer"; parent.card.acceptance = {"double(2) + triple(2) = 10"}; parent.rev = 2;
+    parent.constraints = {"Python standard library only"}; parent.budget.passes = 4; parent.narrow = {{"delegate.maxDepth", "2"}};
+    plan.items = {spec, parent};
+    plan.scaffold = {{"calc/double.py", "def double(n):\n    return None\n"}, {"calc/triple.py", "def triple(n):\n    return None\n"}};
+    plan.given = {{"tests/whole_test.py", wholeTest}};
+    const fs::path dir = workflow(base, "flexible-division", plan);
+    put(dir / "nodes/spec/pass-1/out/tests/double_test.py", doubleTest);
+    const auto specGate = gate(dir, "spec", 1);
+    CHECK(specGate.verdict.outcome == Outcome::pass);
+    if (specGate.verdict.outcome != Outcome::pass) { std::fprintf(stderr, "%s\n", specGate.verdict.forWorker.c_str()); return; }
+    const auto evidence = divisionTestEvidence(plan, "engine", dir);
+    CHECK(evidence && evidence->contains("tests/double_test.py") && evidence->contains("spec contract 1 pass 1"));
+    if (!evidence) return;
+    Plan fragment; fragment.task = plan.task; fragment.kit = plan.kit;
+    WorkItem a; a.id = "double"; a.files = {"calc/double.py"}; a.gate = g("tests/double_test.py"); a.card.include = a.gate.tests;
+    WorkItem b; b.id = "triple"; b.files = {"calc/triple.py", "tests/triple_test.py"}; b.gate = g("tests/triple_test.py");
+    fragment.items = {a, b};
+    const std::set<std::string> acceptedOwners{"spec"};
+    const auto merge = [&](const Plan& proposed, const std::set<std::string>& owners = std::set<std::string>{"spec"}) {
+        return amendFlexibleDivision(plan, "engine", proposed, dir, *evidence, &owners);
+    };
+    const auto merged = merge(fragment);
+    CHECK(merged.has_value());
+    if (!merged) { std::fprintf(stderr, "%s\n", merged.error().c_str()); return; }
+    const auto* co = merged->find("engine");
+    CHECK(co && workOf(*co) == Work::compose && co->gate.tests == parent.gate.tests && co->rev == 2 && co->constraints == parent.constraints && co->card.acceptance == parent.card.acceptance && co->budget.passes == 4 && co->narrow == parent.narrow);
+    CHECK(merged->find("engine.double") && merged->dependencyClosure("engine.double").contains("spec"));
+    const auto inherited = constraintsOf(*merged, "engine.triple");
+    CHECK(std::ranges::find(inherited, "Python standard library only") != inherited.end());
+    CHECK(merged->find("engine.triple") && workOf(*merged->find("engine.triple")) == Work::mixed);
+    CHECK(!merge(fragment, {}).has_value());
+    Plan invalid = fragment; invalid.items.front().gate = g("tests/missing_test.py"); invalid.items.front().card.include = invalid.items.front().gate.tests;
+    CHECK(!merge(invalid).has_value());
+    invalid = fragment; invalid.items.front().gate = parent.gate; invalid.items.front().card.include = parent.gate.tests;
+    CHECK(!merge(invalid).has_value());
+    invalid = fragment; invalid.items.front().kit = "web/app@1";
+    CHECK(!merge(invalid).has_value());
+    invalid = fragment; invalid.items.front().files.push_back("tests/double_test.py");
+    CHECK(!merge(invalid).has_value());
+    const fs::path accepted = dir / "nodes/spec/accepted/tests/double_test.py";
+    put(accepted, doubleTest + "# changed after review\n");
+    CHECK(!merge(fragment).has_value());
+    put(accepted, doubleTest);
+    Plan revised = plan; revised.items.front().rev = 2;
+    CHECK(!amendFlexibleDivision(revised, "engine", fragment, dir, *evidence, &acceptedOwners).has_value());
+    CHECK(!amendFlexibleDivision(plan, "engine", fragment, dir, "{}", &acceptedOwners).has_value());
+    // A separately delegated sibling test is also a valid choice, only when the code part waits for it.
+    Plan delegated = fragment;
+    delegated.items.back().files = {"calc/triple.py"}; delegated.items.back().card.include = {"tests/triple_test.py"};
+    WorkItem tester; tester.id = "triple-tests"; tester.files = {"tests/triple_test.py"}; tester.gate = g("tests/triple_test.py");
+    delegated.items.push_back(tester);
+    CHECK(!merge(delegated).has_value());
+    delegated.items[1].deps = {"triple-tests"};
+    CHECK(merge(delegated).has_value());
+    put(dir / "plan.json", merged->toJson());
+    put(dir / "nodes/engine.double/pass-1/out/calc/double.py", "def double(n):\n    return n * 2\n");
+    put(dir / "nodes/engine.triple/pass-1/out/calc/triple.py", "def triple(n):\n    return n * 3\n");
+    put(dir / "nodes/engine.triple/pass-1/out/tests/triple_test.py", tripleTest);
+    const auto first = gate(dir, "engine.double", 1), second = gate(dir, "engine.triple", 1);
+    CHECK(first.verdict.outcome == Outcome::pass && second.verdict.outcome == Outcome::pass);
+    if (first.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", first.verdict.forWorker.c_str());
+    if (second.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", second.verdict.forWorker.c_str());
+    const auto integrated = gate(dir, "engine", 1);
+    CHECK(integrated.verdict.outcome == Outcome::pass);
+    if (integrated.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", integrated.verdict.forWorker.c_str());
+    CHECK_EQ(text(accepted), doubleTest);
+}
+
 /// A node that writes tests and code (plan-4) under the test-intent rule: its own tests run against a baseline first, in the same job; a pass is refused for a test that
 /// does not do what it says; the observation of identical bytes is read back only when the baseline is the same too.
 void intentGate(const fs::path& base, const fs::path& exe)
@@ -622,6 +703,7 @@ int main(int argc, char** argv)
     dataOnly(base);
     fixtureSuites(base);
     intentGate(base, fs::absolute(argv[1]));
+    flexibleDivisionGate(base);
     removeTree(base);
     return finish();
 }

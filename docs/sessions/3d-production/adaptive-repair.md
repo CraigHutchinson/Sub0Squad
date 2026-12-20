@@ -6,7 +6,7 @@ Status: in progress (2026-12-18). Extend the [core loop](../../architecture/loop
 
 Review-led configurable options. Agents provide a proposed action, concrete evidence and the responsibility boundaries. The harness checks the proposal against process policy, ownership, known dependencies, the active contract revision and available resources. The same generic mechanism serves 3D, code and other disciplines.
 
-Use prior artefact revisions, distinct completed gate failures, successful checks, relevant neighbour interfaces and unresolved requests as input. The [development evidence model](development-evidence.md) defines how to quantify covered obligations, causes, consequences, decisions and limitations across disciplines. Repeated failures are a reason to diagnose. Their count alone cannot determine the cause. A failure may originate in the implementation, test oracle, architecture, provider or harness.
+Use prior artefact revisions, distinct completed gate failures, successful checks, relevant neighbour interfaces and unresolved requests as input. The [development evidence model](../../architecture/development-evidence.md) defines how to quantify covered obligations, causes, consequences, decisions and limitations across disciplines. Repeated failures are a reason to diagnose. Their count alone cannot determine the cause. A failure may originate in the implementation, test oracle, architecture, provider or harness.
 
 | Evidence | Candidate action |
 |---|---|

@@ -5,6 +5,7 @@
 #include "sub0squad/kit.hpp"
 #include "sub0squad/plan.hpp"
 
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -18,6 +19,15 @@ namespace sub0squad {
 /// make the developer parts that waited on the tests wait for it too. Returns a description of each part added.
 /// `kit` is the parent item's kit (test suffix, style, runner); nullptr: the built-in kit the fragment names.
 [[nodiscard]] std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent, const KitManifest* kit = nullptr);
+
+/// The test paths visible to an architect choosing a flexible division: originally reachable, same-kit, accepted dependency files and immutable given tests,
+/// pinned to their owner, contract revision, accepted pass and content. The architect records this JSON alongside the proposed fragment.
+[[nodiscard]] std::expected<std::string, std::string> divisionTestEvidence(const Plan& plan, const std::string& parentId, const std::filesystem::path& workflowDir);
+
+/// Merge an opt-in division only if each child's gate is gradeable by its own, a reachable part's, or a still-current pinned test. The coordinator keeps the
+/// parent-wide gate. The daemon also supplies the ids the loop currently considers accepted, closing the gap between disk provenance and journal staleness.
+[[nodiscard]] std::expected<Plan, std::string> amendFlexibleDivision(const Plan& base, const std::string& parentId, const Plan& fragment,
+    const std::filesystem::path& workflowDir, std::string_view evidence, const std::set<std::string>* acceptedOwners = nullptr);
 
 /// What a JavaScript module exports, read from its text.
 struct ModuleExports

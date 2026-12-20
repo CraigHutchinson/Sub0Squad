@@ -1,6 +1,6 @@
 # Canvas Backbone: Planning Artefacts, Traceable Defect Ledger, and Workflow Bundler
 
-Status: planned (2026-12-18). Backlog: [../core/backlog.md](../core/backlog.md). Builds on [canvas-backbone-adoption.md](canvas-backbone-adoption.md), [plan-quality-hardening.md](plan-quality-hardening.md), and [3d-production/development-evidence.md](3d-production/development-evidence.md).
+Status: planned (2026-12-18). Backlog: [../core/backlog.md](../core/backlog.md). Builds on [canvas-backbone-adoption.md](canvas-backbone-adoption.md), [plan-quality-hardening.md](plan-quality-hardening.md), and [3d-production/development-evidence.md](../architecture/development-evidence.md).
 
 ## Problem Statement
 

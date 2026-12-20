@@ -6,6 +6,7 @@
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/moves.hpp"
 #include "sub0squad/registry_files.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -338,6 +339,21 @@ static void editing()
     CHECK(p.set("plan.job.retries", "0").has_value() && p.step("plan")->job.retries == 0);
     CHECK(p.set("integrate.when", "stage.build.done").has_value() && p.step("integrate")->when == "stage.build.done");
     CHECK(p.set("delegate.maxDepth", "4").has_value() && p.delegate->maxDepth == 4);
+    CHECK(!p.toJson().contains("flexibleDivision"));
+    CHECK(p.set("delegate.flexibleDivision", "true").has_value() && p.delegate->flexibleDivision);
+    const auto flexible = LoopProcess::fromJson(p.toJson());
+    CHECK(flexible && flexible->delegate && flexible->delegate->flexibleDivision);
+    WorkflowRecord wf;
+    wf.id = "w"; wf.spec.process = p;
+    WorkflowSettings settings{.exe = "/bin/sub0squad"};
+    WorkItem part; part.id = "part";
+    const auto job = architectJob(wf, settings, part, 2, "decompose", p.wall);
+    CHECK(std::ranges::find(job.argv, "--flexible-division") != job.argv.end());
+    CHECK(!p.set("delegate.flexibleDivision", "perhaps").has_value());
+    CHECK(p.set("delegate.flexibleDivision", "false").has_value() && !p.toJson().contains("flexibleDivision"));
+    wf.spec.process = p;
+    const auto ordinary = architectJob(wf, settings, part, 2, "decompose", p.wall);
+    CHECK(std::ranges::find(ordinary.argv, "--flexible-division") == ordinary.argv.end());
     CHECK(p.set("author.executor.code", "fork").has_value() && p.author.codeExecutor == "fork");
     CHECK(p.set("author.thrashControl", "false").has_value() && !p.author.thrashControl);
     CHECK(p.set("critique.reviewer", "independent").error().find("needs critique.fallback") != std::string::npos);
@@ -383,7 +399,10 @@ static void editing()
                                  "budget.tokens", "budget.costUnits", "stop.converged", "wallSeconds.gate", "resume.lostJob"})
             CHECK(std::find(paths.begin(), paths.end(), path) != paths.end());
         const std::string json = standardJson();
-        for (const auto& path : paths) CHECK(contains(json, ("\"" + path.substr(path.rfind('.') + 1) + "\":").c_str()));   // every parameter is written
+        for (const auto& path : paths) {
+            const bool written = contains(json, ("\"" + path.substr(path.rfind('.') + 1) + "\":").c_str());
+            CHECK(path == "delegate.flexibleDivision" ? !written : written);   // an optional disabled capability keeps the original default bytes
+        }
     }
     // removeStep(): a step nothing reads can go; one a later predicate reads cannot (the error is the reader's); the delegate block goes by its name.
     {

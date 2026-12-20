@@ -3,7 +3,8 @@
 
 A ``qwen*`` model goes through the loopback bridge (qwen_bridge.py), which holds the key and the spend cap. A
 ``claude*`` model goes through ``claude -p`` with no tools. The prompt is the work card from plan.json, the files the
-card includes, the files to write as they stand, and the last attempt's failure. Only the allowed files are written.
+card includes, the files to write as they stand, and prior failure evidence. A reviewed repair includes the selected
+review guidance and best judged coherent draft. Only the allowed files are written.
 """
 import json
 import os
@@ -86,6 +87,24 @@ def previous_passes(attempt_dir):
                           key=lambda path: int(path.name.rsplit("-", 1)[-1]), reverse=True)
 
 
+def reviewed_draft(attempt_dir, editable):
+    """Choose a coherent judged draft only when the immediately preceding pass gave repair guidance."""
+    number = int(attempt_dir.name.rsplit("-", 1)[-1])
+    guidance = read(attempt_dir.parent / f"pass-{number - 1}" / "repair-guidance.txt", 4000)
+    if not guidance:
+        return None, None
+    best = None
+    for attempt in previous_passes(attempt_dir):
+        gate = read(attempt / "gate.txt", 6000)
+        count = re.match(r"GATE FAIL: (\d+) of \d+ tests failed", gate or "")
+        if count:
+            texts = {path: read(attempt / "out" / path, LIMIT + 1) for path in editable}
+            if (all(texts.values()) and all(len(text) <= LIMIT for text in texts.values())
+                    and (best is None or int(count[1]) < best[0])):
+                best = int(count[1]), attempt.relative_to(attempt_dir.parent).as_posix(), texts
+    return guidance, best
+
+
 def repair_context(attempt_dir, editable, specialist=False):
     """Keep the latest diagnostic and scoped draft across control-only passes."""
     diagnostic = None
@@ -110,8 +129,15 @@ def repair_context(attempt_dir, editable, specialist=False):
                 drafts[path] = f"Draft from {previous} ({path}):\n```\n{text}\n```"
         if diagnostic and len(drafts) == len(editable) and gate_diagnostic:
             break
+    guidance, best = reviewed_draft(attempt_dir, editable)
+    if best:
+        _, previous, texts = best
+        drafts = {path: f"Best judged draft {previous} ({path}):\n```\n{text}\n```"
+                  for path, text in texts.items()}
     feedback = gate_diagnostic or diagnostic
     out = ([feedback] if feedback else []) + list(drafts.values())
+    if guidance:
+        out.insert(1 if feedback else 0, f"Validated adaptive repair guidance:\n{guidance}")
     if not specialist and diagnostic and gate_diagnostic and diagnostic_attempt != gate_attempt:
         out.insert(1, diagnostic)
     if drafts:
@@ -132,6 +158,9 @@ def latest_drafts(attempt_dir, allowed):
     drafts = {}
     if not re.fullmatch(r"pass-\d+", attempt_dir.name):
         return drafts
+    _, best = reviewed_draft(attempt_dir, allowed)
+    if best:
+        return best[2]
     for attempt in previous_passes(attempt_dir):
         for path in allowed:
             if path not in drafts:
@@ -317,6 +346,7 @@ def run(task, ask=None):
         if not allowed:
             return dict(outcome, failureClass="protocol_error", errorDetail="the task names no file to write")
         prompt += "\n\nWrite these files: " + ", ".join(allowed)
+        Path(task["artifactsDir"], "prompt.txt").write_text(system + "\n\n" + prompt)
         if ask:
             reply, outcome["usage"] = ask(model, prompt)
         elif system == SPECIALIST_SYSTEM:
