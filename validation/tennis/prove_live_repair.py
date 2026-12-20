@@ -90,7 +90,7 @@ sys.exit(squad_adapter.main(sys.argv[1:]))
             "--approve-engine",f"cloud-worker={wrapper}","--approve-data","synthetic","--approve-calls",6)
         try:
             run("do",task,"--sandbox",workflow,"--process","adaptive-live","--agent","llm","--engine",
-                f"cloud-worker={wrapper},kind=cli-adapter,model=qwen4-35b-a3b,offmachine=1",
+                f"cloud-worker={wrapper},kind=cli-adapter,model=qwen4-35b-a3b,ctx=65536,offmachine=1",
                 "--engine",f"scripted-reviewer={endpoint},ctx=32768,slots=1",
                 "--engine-for","author=cloud-worker","--engine-for","reviewer=scripted-reviewer",
                 "--allow-off-machine","--data-class","synthetic","--max-local",4)

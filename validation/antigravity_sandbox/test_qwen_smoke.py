@@ -269,6 +269,29 @@ class Smoke(unittest.TestCase):
         self.assertNotIn("unrelated contract", prompt)
         self.assertEqual(system, adapter.SPECIALIST_SYSTEM)
 
+    def test_adapter_exposes_gate_evidence_without_card_include(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent / "evidence"
+        node = workflow / "nodes" / "author"
+        test_path = "tests/part.test.mjs"
+        gate = workflow / "nodes" / "tester" / "accepted" / test_path
+        gate.parent.mkdir(parents=True)
+        gate.write_text("accepted causal test")
+        (workflow / "plan.json").write_text(json.dumps(dict(task="fixture", items=[
+            dict(id="tester", files=[test_path]),
+            dict(id="author", files=["src/part.js"], deps=["tester"], gate=dict(tests=[test_path]))
+        ])))
+        for label, failing in (("prior-retry-1/pass-2", ["A", "B"]), ("pass-1", ["B", "C"])):
+            attempt = node / label
+            attempt.mkdir(parents=True)
+            (attempt / "verdict.json").write_text(json.dumps(dict(outcome="fail", failed=2, tests=3, **{"class": "test_failure"})))
+            (attempt / "observation.json").write_text(json.dumps(dict(failingTests=failing)))
+        prompt, _, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-2"), promptText="title"))
+        self.assertIn("accepted causal test", prompt)
+        self.assertIn("prior-retry-1/pass-2: fail, 2/3 failed", prompt)
+        self.assertIn("pass-1: fail, 2/3 failed", prompt)
+        self.assertIn("1 resolved, 1 newly failing; new failures: C", prompt)
+
     def test_adapter_keeps_gate_feedback_and_draft_across_card_rewrite(self):
         import squad_adapter as adapter
         workflow = self.path.parent / "wf"

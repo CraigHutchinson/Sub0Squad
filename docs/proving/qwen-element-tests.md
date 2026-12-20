@@ -16,7 +16,7 @@ the bridge process ([qwen-smoke.md](qwen-smoke.md)); nothing here reads, prints 
 
 A hosted run names two engines, as the earlier runs did (the harness builds both for `--hosted-qwen`):
 
-- `qwen=<adapter>,kind=cli-adapter,model=qwen4-35b-a3b,slots=4,offmachine=1`: the workers, one hosted request per job through `validation/antigravity_sandbox/squad_adapter.py`.
+- `qwen=<adapter>,kind=cli-adapter,model=qwen4-35b-a3b,ctx=65536,slots=4,offmachine=1`: the workers, one hosted request per job through `validation/antigravity_sandbox/squad_adapter.py`.
 - `plan=http://127.0.0.1:8095/v1,model=qwen4-35b-a3b,ctx=131072,slots=4,offmachine=1`: the bridge, a completion engine. The planner is routed to it (`--engine-for planner=plan`),
   and so are the architect and the arbitrator unless a route says otherwise: a command-line adapter cannot complete chat messages, and until the fix of 2026-12-16 an unrouted
   architect took the adapter and every `llm-architect` job failed with "only http:// URLs are supported".

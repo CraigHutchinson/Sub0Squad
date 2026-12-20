@@ -111,7 +111,7 @@ def live(binary, output, endpoint):
     adapter = Path(__file__).resolve().parents[1] / "antigravity_sandbox" / "squad_adapter.py"
     if endpoint != "http://127.0.0.1:8095/v1":
         raise ValueError("The existing Qwen adapter uses the shared loopback bridge on port 8095")
-    engine = f"qwen={adapter},kind=cli-adapter,model={model},slots=1,offmachine=1"
+    engine = f"qwen={adapter},kind=cli-adapter,model={model},ctx=65536,slots=1,offmachine=1"
     started = time.monotonic()
 
     def command(*args, timeout=60):

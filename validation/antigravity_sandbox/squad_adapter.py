@@ -105,6 +105,36 @@ def reviewed_draft(attempt_dir, editable):
     return guidance, best
 
 
+def gate_history(attempt_dir):
+    """Summarise observed pass outcomes and changes to failing cases, including archived retries."""
+    history = []
+    for attempt in previous_passes(attempt_dir):
+        try:
+            verdict = json.loads((attempt / "verdict.json").read_text())
+            observation = json.loads((attempt / "observation.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(verdict, dict) or not isinstance(observation, dict):
+            continue
+        failures = observation.get("failingTests", [])
+        if not isinstance(failures, list):
+            continue
+        history.append((attempt.relative_to(attempt_dir.parent).as_posix(), verdict, set(failures)))
+    lines = []
+    previous_failures = None
+    for name, verdict, failures in reversed(history):
+        summary = f"{name}: {verdict.get('outcome', 'unknown')}, {verdict.get('failed', '?')}/{verdict.get('tests', '?')} failed ({verdict.get('class', 'unknown')})"
+        if previous_failures is not None:
+            resolved = previous_failures - failures
+            introduced = failures - previous_failures
+            summary += f"; {len(resolved)} resolved, {len(introduced)} newly failing"
+            if introduced:
+                summary += "; new failures: " + "; ".join(sorted(introduced))
+        lines.append(summary)
+        previous_failures = failures
+    return "\n".join(lines)
+
+
 def repair_context(attempt_dir, editable, specialist=False):
     """Keep the latest diagnostic and scoped draft across control-only passes."""
     diagnostic = None
@@ -140,6 +170,8 @@ def repair_context(attempt_dir, editable, specialist=False):
         out.insert(1 if feedback else 0, f"Validated adaptive repair guidance:\n{guidance}")
     if not specialist and diagnostic and gate_diagnostic and diagnostic_attempt != gate_attempt:
         out.insert(1, diagnostic)
+    if history := gate_history(attempt_dir):
+        out.append("Observed gate trajectory (oldest to newest):\n" + history)
     if drafts:
         syntax_file = Path(__file__).resolve().parents[2] / "registry/prompts/worker/canvas/search-replace-syntax.md"
         edit_syntax = read(syntax_file, 2000) or (
@@ -219,15 +251,18 @@ def prompt_for(task):
                 if cand.is_file():
                     accepted[rel] = cand
     given = {entry["path"] for entry in plan.get("given", [])}
-    given_tests = [name for name in item.get("gate", {}).get("tests", []) if specialist and name in given]
+    gate_tests = item.get("gate", {}).get("tests", [])
+    given_tests = [name for name in gate_tests if name in given or name in accepted]
     dep_sources = [p for p in accepted if not p.startswith("tests/")]
     for name in dict.fromkeys([*dep_sources, *card.get("include", []), *given_tests, *item.get("files", [])]):
-        content = (read(accepted[name]) if name in accepted else None) or starting.get(name)
+        content = (read(accepted[name], LIMIT + 1) if name in accepted else None) or starting.get(name)
         if content is None and kit_files is not None:
             path = Path(name)
             if not path.is_absolute() and ".." not in path.parts:
-                content = read(kit_files / path)
+                content = read(kit_files / path, LIMIT + 1)
         if content:
+            if len(content) > LIMIT:
+                content = content[:LIMIT] + "\n[Excerpt ends here; remaining file content was not included]"
             parts.append(f"Current {name}:\n```\n{content}\n```")
     if item_id.startswith("test-") and dep_sources:
         parts.append("Note: dependency modules shown above reflect their real exports for contract accuracy, but during your stub-run gate modules outside your own deps may still be stubs (`undefined`); never dereference imported constants at top-level module load — read them inside test() bodies.")
