@@ -186,6 +186,11 @@ std::string WorkerOutcome::toJson() const
     }
     w.endArray();
     writeStrArray(w, "nativeArtifacts", nativeArtifacts);
+    if (!concerns.empty()) {
+        w.key("concerns").beginArray();
+        for (const auto& concern : concerns) w.beginObject().kv("kind", concern.kind).kv("text", concern.text).endObject();
+        w.endArray();
+    }
     if (!errorDetail.empty()) w.kv("errorDetail", errorDetail);
     w.endObject();
     return w.take();
@@ -247,6 +252,16 @@ std::expected<WorkerOutcome, std::string> WorkerOutcome::fromJson(std::string_vi
                     }
                 } else if (key == "nativeArtifacts") {
                     for (auto elem : val.get_array()) out.nativeArtifacts.push_back(json::toString(elem.value()));
+                } else if (key == "concerns") {
+                    for (auto elem : val.get_array()) {
+                        Concern concern;
+                        for (auto field : elem.get_object()) {
+                            const std::string_view name = field.unescaped_key();
+                            if (name == "kind") concern.kind = json::toString(field.value());
+                            else if (name == "text") concern.text = json::toString(field.value());
+                        }
+                        if (!concern.kind.empty() && !concern.text.empty()) out.concerns.push_back(std::move(concern));
+                    }
                 }
             }
         });

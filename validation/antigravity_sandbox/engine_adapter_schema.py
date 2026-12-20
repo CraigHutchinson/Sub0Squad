@@ -143,6 +143,11 @@ def validate_agent_outcome(doc: Any) -> list[str]:
 
     if not _is_str_list(doc.get("nativeArtifacts")):
         errors.append("nativeArtifacts must be a list of strings")
+    if "concerns" in doc and (not isinstance(doc["concerns"], list) or any(
+        not isinstance(concern, dict) or not isinstance(concern.get("kind"), str) or not concern["kind"]
+        or not isinstance(concern.get("text"), str) or not concern["text"] for concern in doc["concerns"]
+    )):
+        errors.append("concerns must contain non-empty kind and text strings")
     return errors
 
 

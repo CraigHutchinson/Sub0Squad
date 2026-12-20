@@ -5,8 +5,6 @@
   "project": "sci-calc",
   "scaffold": [
     { "path": "src/calc.js", "content": "// harness stub: the developer replaces this file\nexport function evaluate(expr, options = {}) { /* stub: returns undefined, never throws, so value tests and error tests both fail against it */ }\n" },
-    { "path": "src/lexer.js", "content": "// harness stub: the developer replaces this file\nexport function tokenize(text) { /* stub: returns undefined */ }\n" },
-    { "path": "src/functions.js", "content": "// harness stub: the developer replaces this file\nexport function constant(name) { /* stub */ }\nexport function callFunction(name, args, degrees = false) { /* stub */ }\nexport function factorial(n) { /* stub */ }\n" },
     { "path": "src/ui.js", "content": "// harness stub: the developer replaces this file\nexport function mount(document, evaluate) { /* stub: does nothing */ }\n" }
   ],
   "reasons": [

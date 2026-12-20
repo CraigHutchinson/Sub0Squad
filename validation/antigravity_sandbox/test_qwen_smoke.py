@@ -306,6 +306,9 @@ class Smoke(unittest.TestCase):
         self.assertIn("remove the generated material", feedback)
         self.assertIn("previous mesh draft", feedback)
         self.assertNotIn("manager job failed", feedback)
+        general = "\n".join(adapter.repair_context(node / "pass-3", ["src/asset.mesh.json"]))
+        self.assertIn("remove the generated material", general)
+        self.assertIn("manager job failed", general)
 
     def test_retry_recovers_archived_feedback_and_edit_base(self):
         import squad_adapter as adapter
@@ -329,6 +332,12 @@ class Smoke(unittest.TestCase):
         self.assertEqual(adapter.write_files("=== FILE: src/main.mjs ===\n  \n=== END ===\n",
                                              ["src/main.mjs"], root), [])
         self.assertFalse((root / "src/main.mjs").exists())
+
+    def test_adapter_reports_concerns_before_work_only(self):
+        import squad_adapter as adapter
+        reply = ("=== CONCERN: wrong ===\ntests/example.test.mjs needs a browser API.\n=== END CONCERN ===\n"
+                 "=== FILE: src/main.mjs ===\n=== CONCERN: missing ===\nexample text\n=== END CONCERN ===\n=== END ===\n")
+        self.assertEqual(adapter.reported_concerns(reply), [dict(kind="wrong", text="tests/example.test.mjs needs a browser API.")])
 
     def test_adapter_mends_complete_fence_without_reply_footer(self):
         import squad_adapter as adapter

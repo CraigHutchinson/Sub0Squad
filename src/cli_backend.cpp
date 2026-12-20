@@ -691,11 +691,16 @@ int runCliAgent(const std::vector<std::string>& args)
         if (const auto plan = Plan::fromJson(sub0platform::readFileText(fs::path{workflowDir} / "plan.json")))
             if (const std::string brief = ItemChecks{workflowDir, *plan, item}.brief(); !brief.empty())
                 task.promptText += "\n\nThe project type:\n" + brief;
+    if (!attemptDir.empty()) task.promptText += "\n\n" + concernSyntax("baseline");
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;
 
     const WorkerOutcome outcome = backend->run(task);
+    if (!attemptDir.empty() && !outcome.concerns.empty()) {
+        (void)recordConcerns(attemptDir, item, 1, outcome.concerns);
+        publishConcerns(outcome.concerns);
+    }
     // What the provider said it used: the daemon's ledger reads these, as it does a completion job's (none said: the record stays at 0).
     if (outcome.usage.promptTokens) events::metric("tokens.in", static_cast<double>(*outcome.usage.promptTokens));
     if (outcome.usage.completionTokens) events::metric("tokens.out", static_cast<double>(*outcome.usage.completionTokens));

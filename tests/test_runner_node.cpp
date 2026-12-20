@@ -251,6 +251,17 @@ void checkDeliver()
     CHECK(done.verification.find("1 tests passed") == 0);
     CHECK((phases == std::vector<std::string>{"test", "serve"}));
 
+    if (ws.runner->probe(ws.kit).empty()) {
+        ws.put("index.html", "<!doctype html><title>x</title><script type=\"module\" src=\"src/a.js?version=1\"></script>\n");
+        ws.put("src/orphan.js", "export const orphan = true;\n");
+        RunRequest drive = ws.request({"tests/a.test.mjs"});
+        drive.drive = true;
+        const Delivery driven = ws.runner->deliver(drive);
+        CHECK(driven.ok);
+        CHECK(driven.driven.find("unreachable/dead modules: src/orphan.js") != std::string::npos);
+        CHECK(driven.driven.find("src/a.js") == std::string::npos);
+    }
+
     ws.put("index.html", "<!doctype html><title>x</title><script type=\"module\" src=\"src/gone.js\"></script>\n");
     const Delivery missing = ws.runner->deliver(ws.request({"tests/a.test.mjs"}));
     CHECK(!missing.ok && missing.failed == "serve" && !missing.problems.empty());

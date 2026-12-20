@@ -276,10 +276,16 @@ const findDeadModules = () => {
     if (reached.has(cur) || !existsSync(cur)) continue;
     reached.add(cur);
     const code = readFileSync(cur, 'utf8');
-    const re = /(?:\bfrom\s*|\bimport\s*\(?\s*|src\s*=\s*)(['"])(\.{0,2}\/[^'"\n?]+)\1/g;
-    for (const m of code.matchAll(re)) {
-      const raw = m[2];
+    const refs = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\1/g)].map(m => m[2]);
+    if (cur.endsWith('.html')) for (const tag of code.matchAll(/<script\b[^>]*>/gi)) {
+      const src = tag[0].match(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i);
+      if (src) refs.push(src[1] ?? src[2] ?? src[3]);
+    }
+    for (const ref of refs) {
+      if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref)) continue;
+      const raw = ref.split(/[?#]/)[0];
       const norm = posix.normalize(raw.startsWith('/') ? raw.slice(1) : posix.join(posix.dirname(cur), raw));
+      if (norm === '..' || norm.startsWith('../')) continue;
       if (existsSync(norm) && !reached.has(norm)) q.push(norm);
     }
   }
