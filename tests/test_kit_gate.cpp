@@ -11,6 +11,7 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/triage.hpp"
+#include "sub0platform/proc.hpp"
 
 #include <cstdlib>
 #include <format>
@@ -170,6 +171,15 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK_EQ(again.verdict.failed, bad.verdict.failed);
     CHECK(!fs::exists(dir / "nodes/dev-engine/pass-1/ws/.s0q"));
     CHECK(!fs::exists(dir / "nodes/dev-engine/pass-1/ws-pre"));
+
+    // A different harness build can change how the same tests are executed.
+    const auto previousBuild = sub0platform::getEnvironment("SUB0SQUAD_BUILD_ID");
+    sub0platform::setEnvironment("SUB0SQUAD_BUILD_ID", "changed-runner-build");
+    const GateOutcome rebuilt = gate(dir, "dev-engine", 2);
+    if (previousBuild) sub0platform::setEnvironment("SUB0SQUAD_BUILD_ID", *previousBuild);
+    else sub0platform::unsetEnvironment("SUB0SQUAD_BUILD_ID");
+    CHECK(!rebuilt.reused);
+    CHECK_EQ(rebuilt.verdict.failed, bad.verdict.failed);
 
     // other bytes: observed again; the good file passes
     writeAttempt(dir, "dev-engine", 3, fixture, plan);

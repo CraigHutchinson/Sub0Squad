@@ -565,6 +565,16 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
             }
         }
     }
+    // A paused workflow can still have queued work from the previous attempt. It must not
+    // launch after the retry archives that attempt's files and resets its job watermark.
+    std::vector<std::string> superseded;
+    for (const auto& job : store.jobs()) {
+        if (job.spec.workflow != id || !resetSet.contains(job.spec.item) || isTerminal(job.state)) continue;
+        if (job.state != JobState::queued || running.contains(job.id))
+            return errorReply("wait for active job " + job.id + " to finish before retrying " + job.spec.item);
+        superseded.push_back(job.id);
+    }
+    for (const auto& job : superseded) (void)doCancel(job);
     std::error_code ec;
     const WorkflowLayout layout{wf->spec.sandboxDir};
     for (const auto& n : resetSet) {
