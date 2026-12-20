@@ -54,6 +54,6 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [Development evidence](3d-production/development-evidence.md) | Obligations, findings, consequences, discipline review and decision accounting | Adaptive production foundation |
 | [3d-production-tennis.md](3d-production-tennis.md) | Mesh and character gates, role routing, delegation and a playable WebGL2 tennis proof | After base and organic asset proof |
 | [multi-engine-backbone.md](multi-engine-backbone.md) | Multi-engine ladder proof and owner-only portal controls | M5 owner-gated, M6 open |
-| [portal-access.md](portal-access.md) | Optional read-only Node.js remote summary viewer | After F1–F2 |
+| [portal-access.md](portal-access.md) | Single authenticated remote Squad portal, responsive web app and optional ChatGPT view | After F1–F2 |
 
 Closed and superseded briefs are in git history and indexed in [../archive.md](../archive.md).
