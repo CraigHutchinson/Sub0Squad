@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Sub0Squad | Remote overview</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header><div><strong>Sub0Squad</strong><span class="subtitle">Remote overview</span></div><span id="connection" role="status">Connecting</span></header>
+  <main>
+    <aside aria-labelledby="projects-title">
+      <div class="heading"><h1 id="projects-title">Projects</h1><span id="project-count"></span></div>
+      <div id="projects" class="project-list"></div>
+    </aside>
+    <section class="workspace" aria-labelledby="run-title">
+      <div class="heading run-heading"><div><h2 id="run-title">Loading runs</h2><div id="run-meta" class="muted"></div></div><span id="run-state" class="badge" hidden></span></div>
+      <div id="run-content" hidden>
+        <div id="metrics" class="metrics"></div>
+        <div id="run-secondary" class="run-secondary muted"></div>
+        <div class="progress-track" id="progress" role="progressbar" aria-label="Accepted work" aria-valuemin="0" aria-valuemax="100"><div id="progress-fill"></div></div>
+        <section class="panel" aria-labelledby="stages-title"><h3 id="stages-title">Stages</h3><div id="stages" class="stage-list"></div></section>
+        <section class="panel" aria-labelledby="engines-title"><h3 id="engines-title">Engines</h3><div id="engines"></div><div id="budget" class="muted"></div></section>
+        <section class="panel work" aria-labelledby="work-title">
+          <div class="heading"><h3 id="work-title">Work</h3><label for="work-filter" class="visually-hidden">Filter work by state</label><select id="work-filter"><option value="attention">Attention</option><option value="all">All items</option><option value="accepted">Accepted</option><option value="running">Running</option><option value="failed">Failed</option><option value="pending">Pending</option></select></div>
+          <div id="work-list"></div>
+        </section>
+      </div>
+      <p id="empty" class="muted">Waiting for a status sample.</p>
+    </section>
+  </main>
+</body>
+</html>

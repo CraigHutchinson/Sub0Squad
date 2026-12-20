@@ -1,6 +1,6 @@
 # Follow-up Session: Remote Squad Portal
 
-Status: open for external/internet access beyond the LAN (Tailscale Serve / ngrok OAuth), deferred until [canvas-front-door.md](canvas-front-door.md) F1–F2's command-free HTTP provider projection is reviewed. Backlog: [../core/backlog.md](../core/backlog.md).
+Status: local remote-view spike implemented (2026-12-20); external/internet access beyond the LAN remains open. Backlog: [../core/backlog.md](../core/backlog.md).
 
 **LAN access (owner-approved, 2026-12-18):** direct LAN binding of the native Sub0Canvas portal is implemented behind a firewalled LAN using `sub0squad portal --lan` (or `--host <addr>` / `--bind <addr>`) and `sub0squad up --portal-lan` (or `--portal-host <addr>` / `SUB0SQUAD_PORTAL_HOST`). Loopback (`127.0.0.1`) remains the default. When bound to a non-loopback address, `POST /rpc` enforces matching `Host` and `http://<Host>` `Origin` headers (rejecting cross-origin requests and the isolated `/site/` port with `403`), and generated `/site/` pages use `default-src 'self'`.
 
@@ -26,6 +26,28 @@ Provide one stable entry point to the owner's Squad projects from a phone or des
 2. **Private remote (Tailscale Serve):** verify authenticated access from a second device over private tailnet.
 3. **Guest access (ngrok OAuth, optional):** verify OAuth-gated read-only access if requested by owner.
 4. **Polling cost:** measure refresh cost against the native provider during an active workflow and verify the stable entry and recovery after host or network reconnection.
+
+## Local Spike (2026-12-20)
+
+`web/remote-portal/server.mjs` is a dependency-free Node HTTP sidecar. The process is bound to `127.0.0.1`, and its operator-controlled source registry maps project labels and stable source IDs to native portal ports on loopback. It calls only `squad.runStatus` on each configured portal. The browser can read the fixed assets and `/api/summary`, which exposes the primitive-only `squad-remote-summary-1` projection. Every browser shares a source sampler (five seconds for running work, fifteen for idle/unavailable); a failed poll retains the last successful projection and marks it offline. Repeated timestamps and recorded samples are stale. The sidecar serves no command or proxy routes.
+
+Start locally using a registry file kept outside git, for example `out/remote-portal/sources.json`:
+
+```json
+{"sources":[{"id":"lylat-run-2","project":"Lylat Wars 3D","port":8784}]}
+```
+
+```sh
+node web/remote-portal/server.mjs out/remote-portal/sources.json 8794
+node --test validation/remote-portal.test.mjs
+SUB0SQUAD_CHROME=/usr/bin/google-chrome node validation/remote-portal-browser.mjs
+```
+
+Verified with two synthetic sources both containing `w-000001`, including failed build and exhausted engine, retained offline data, stale timestamps, allowed fields, rejected routes and shared polling. Browser proof at 390 × 844 and 1440 × 900 verified run selection, attention filtering and no viewport overflow. No dependency, cloud service or model call was needed.
+
+**Live-source finding:** the active Lylat Wars native compact RPC returned an empty workflow array with no `source` or `asOf` while the journal continued advancing (140 of 234 accepted at 12:09). The sidecar correctly reports this source offline instead of showing a false empty project or zero progress. The current RPC also omits aggregate accepted gaps and cost, which remain explicitly unavailable. Next, provide an inexpensive authoritative compact status path from the daemon with a sampled timestamp and the missing aggregate fields, retaining its last good sample during a slow read. Prove against the active large-run fixture before opening a remote access boundary.
+
+**Next low-investment increment:** after the live-source proof, approve the field/audience list and install or reuse a private access provider on the host and owner device. Authenticate requests at that boundary, enforce the allowlist, adapt the sidecar's loopback Host check for the approved reverse-proxy host, and verify a single stable link over mobile data. Keep the native command surface behind the LAN/local boundary. Add installability and a ChatGPT view only after the remote receiving check establishes a working shared projection.
 
 ## Done Means
 
