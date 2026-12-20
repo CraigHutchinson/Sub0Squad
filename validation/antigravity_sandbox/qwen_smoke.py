@@ -2,9 +2,11 @@
 import argparse
 from contextlib import closing
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 import getpass
 import http.client
 import json
+import math
 from pathlib import Path
 import re
 import sqlite3
@@ -32,20 +34,53 @@ def cost(usage):
             + usage["completion_tokens"] * PRICE["output"]) / 1e6
 
 
+def bucket_in_transaction(db, *, add=0.0, new=None):
+    """Read or charge the shared bucket inside the caller's existing write transaction."""
+    db.execute("CREATE TABLE IF NOT EXISTS bucket (id INTEGER PRIMARY KEY CHECK(id=1), usd REAL, spent REAL)")
+    row = db.execute("SELECT usd, spent FROM bucket WHERE id=1").fetchone()
+    size, spent = row or (BUCKET_USD, 0.0)
+    if new is not None:
+        size, spent = float(new), 0.0
+        db.execute("DROP TABLE IF EXISTS budget")
+    spent += add
+    db.execute("INSERT OR REPLACE INTO bucket VALUES(1, ?, ?)", (size, spent))
+    return spent, size
+
+
 def bucket(path, *, add=0.0, new=None):
     """Return (spent, size) in USD after adding a charge. A new size starts a fresh bucket and clears the day's attempts."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("CREATE TABLE IF NOT EXISTS bucket (id INTEGER PRIMARY KEY CHECK(id=1), usd REAL, spent REAL)")
-        row = db.execute("SELECT usd, spent FROM bucket WHERE id=1").fetchone()
-        size, spent = row or (BUCKET_USD, 0.0)
-        if new is not None:
-            size, spent = float(new), 0.0
-            db.execute("DROP TABLE IF EXISTS budget")
-        spent += add
-        db.execute("INSERT OR REPLACE INTO bucket VALUES(1, ?, ?)", (size, spent))
-    return spent, size
+        return bucket_in_transaction(db, add=add, new=new)
+
+
+def reconcile_billing(path, month, billed_usd, cap=None):
+    """Record a billed month-to-date snapshot and conservatively raise the shared spend floor."""
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+        raise ValueError("billing month must be YYYY-MM")
+    try:
+        billed = Decimal(billed_usd)
+    except InvalidOperation as error:
+        raise ValueError("billed amount must be a decimal USD value") from error
+    if not billed.is_finite() or billed < 0 or not math.isfinite(float(billed)):
+        raise ValueError("billed amount must be finite and non-negative")
+    if cap is not None and (not math.isfinite(cap) or cap < 0):
+        raise ValueError("bucket cap must be finite and non-negative")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        previous, size = bucket_in_transaction(db)
+        reconciled = max(previous, float(billed))
+        size = size if cap is None else cap
+        db.execute("""CREATE TABLE IF NOT EXISTS billing_snapshots (
+            month TEXT NOT NULL, recorded_at TEXT NOT NULL, billed_usd TEXT NOT NULL,
+            local_spent_before REAL NOT NULL, reconciled_spent REAL NOT NULL, cap_usd REAL NOT NULL)""")
+        db.execute("""INSERT INTO billing_snapshots VALUES(?, ?, ?, ?, ?, ?)""",
+                   (month, datetime.now(timezone.utc).isoformat(), str(billed), previous, reconciled, size))
+        db.execute("UPDATE bucket SET spent=?, usd=? WHERE id=1", (reconciled, size))
+        return dict(month=month, billed_usd=str(billed), local_spent_before=previous,
+                    reconciled_spent=reconciled, cap_usd=size, remaining_usd=max(0, size - reconciled))
 
 
 def reserve(path, now, *, matrix_day=None):
@@ -136,8 +171,21 @@ def main():
     parser.add_argument("--matrix-day", help="owner-authorized UTC date: count against that day's matrix ceiling")
     parser.add_argument("--new-bucket", type=float, metavar="USD", help="owner put fresh money on the account: reset spend and today's attempts")
     parser.add_argument("--spend", action="store_true", help="show what the harness has spent from the bucket")
+    parser.add_argument("--reconcile-billing-month", metavar="YYYY-MM", help="record a billed month-to-date total and raise the shared spend floor")
+    parser.add_argument("--billed-usd", help="exact month-to-date bill in USD")
+    parser.add_argument("--bucket-cap", type=float, help="adjust the shared bucket ceiling while reconciling; preserve spend")
     args = parser.parse_args()
     ledger = Path.home() / ".local/state/sub0squad/qwen-smoke.sqlite3"
+    if args.reconcile_billing_month:
+        if args.billed_usd is None or args.new_bucket is not None or args.send:
+            parser.error("billing reconciliation requires --billed-usd and cannot reset the bucket or send a call")
+        try:
+            print(json.dumps(reconcile_billing(ledger, args.reconcile_billing_month, args.billed_usd, args.bucket_cap)))
+            return 0
+        except (ValueError, OSError, sqlite3.Error) as error:
+            parser.error(str(error))
+    if args.billed_usd is not None or args.bucket_cap is not None:
+        parser.error("--billed-usd and --bucket-cap require --reconcile-billing-month")
     if args.new_bucket is not None or args.spend:
         print("spent ${:.4f} of ${:.2f}".format(*bucket(ledger, new=args.new_bucket)))
         return 0

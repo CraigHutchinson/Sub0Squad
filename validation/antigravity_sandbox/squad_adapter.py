@@ -7,6 +7,7 @@ card includes, the files to write as they stand, and prior failure evidence. A r
 review guidance and best judged coherent draft. Only the allowed files are written.
 """
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -397,9 +398,15 @@ def run(task, ask=None):
         if sorted(written) == sorted(allowed):
             outcome["status"] = "ok"
         else:
-            outcome.update(failureClass="protocol_error",
+            outcome.update(failureClass="format_error",
                            errorDetail="reply lacked: " + ", ".join(sorted(set(allowed) - set(written))))
     except urllib.error.HTTPError as error:
+        try:
+            retry_after = float(error.headers.get("Retry-After", "")) if error.headers else 0
+        except (ValueError, TypeError):
+            retry_after = 0
+        if math.isfinite(retry_after) and retry_after > 0:
+            outcome["retryAfterSec"] = retry_after
         outcome.update(failureClass=http_failure(error), errorDetail=f"Qwen bridge HTTP {error.code}")
     except Exception as error:
         outcome.update(failureClass="engine_unavailable", errorDetail=f"{type(error).__name__}: {error}"[:300])
