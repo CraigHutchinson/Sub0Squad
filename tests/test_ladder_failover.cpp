@@ -370,13 +370,26 @@ int main()
                     feed("jobFinished", journalbody::finished(j2, 1, JobState::failed, R"({"code":1,"result":{"failureClass":"rate_limited"}})", "429"), 1005.0);
                     feed("engine.fault", enginebody::fault("eng-b", FailureClass::rateLimited, "429 rate limited", 30.0), 1005.0);
 
-                    // Step C: advance at t=1015 (cooldown active) emits pause decision + blocking request (no workflow fail).
+                    // Step C: queue one retry of the same logical pass. The daemon's half-open
+                    // admission waits for eng-b's cooldown, without another repair decision.
                     st.nowSec = 1015.0;
                     acts = advance(*wfs.find("w-000001"), jobs, st);
-                    CHECK(acts.size() == 2);
-                    if (acts.size() == 2) {
-                        CHECK(acts[0].kind == WorkflowAction::Kind::recordDecision && acts[0].decisionAction == "pause");
-                        CHECK(acts[1].kind == WorkflowAction::Kind::raiseRequest && acts[1].request.kind == "blocker" && acts[1].request.blocking);
+                    CHECK(acts.size() == 1);
+                    if (acts.size() == 1) {
+                        CHECK(acts[0].kind == WorkflowAction::Kind::startJob);
+                        CHECK_EQ(acts[0].job.attempt, 2);
+                        CHECK_EQ(acts[0].job.leaseResource, std::string{"engine:eng-b"});
+                        const auto view = viewOf(*wfs.find("w-000001")->plan->find("core"), jobsOf(*wfs.find("w-000001"), jobs), *wfs.find("w-000001"));
+                        CHECK_EQ(view.taskAttempts, 0);
+                        CHECK_EQ(view.localAttempts, 0);
+                        CHECK_EQ(view.voidedAttempts, 2);
+                        const std::string retry = jobs.nextId();
+                        feed("jobSubmitted", journalbody::submitted(retry, acts[0].job), 1015.0);
+                        feed("jobFinished", journalbody::finished(retry, 1, JobState::succeeded, "", ""), 1036.0);
+                        const auto repaired = viewOf(*wfs.find("w-000001")->plan->find("core"), jobsOf(*wfs.find("w-000001"), jobs), *wfs.find("w-000001"));
+                        CHECK_EQ(repaired.taskAttempts, 1);
+                        CHECK_EQ(repaired.localAttempts, 1);
+                        CHECK_EQ(repaired.voidedAttempts, 2);
                     }
                 }
             }

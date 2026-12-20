@@ -35,6 +35,7 @@ struct NodeStatus
     double tokens = 0, costUnits = 0, wallSeconds = 0;   ///< spent over the node's subtree: tokens and cost units from `settings.ledger`, wall time from its jobs
     bool stale = false;
     std::vector<std::string> deficiencies;
+    int rawPass = 0, voidedAttempts = 0; ///< artifact pass identifier and voided infrastructure job count
 };
 [[nodiscard]] std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& jobs, const WorkflowSettings& settings);
 

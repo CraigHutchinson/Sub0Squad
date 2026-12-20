@@ -24,6 +24,7 @@
           state: String(n.state ?? ''),
           pass: Number(n.pass ?? 0),
           passBudget: Number(n.passBudget ?? 0),
+          voidedAttempts: Number(n.voidedAttempts ?? 0),
           waitingOn: String(n.waitingOn ?? ''),
           stale: n.stale === true,
         }));
@@ -240,6 +241,7 @@ body.squad-portal .centre { min-height: 0; }
     appendList('Engine health', run.engineHealth.map(([id, health]) => {
       const faults = health.consecutiveFaults;
       const details = [health.status, health.eligible ? 'eligible' : 'ineligible', `${faults} consecutive ${faults === 1 ? 'fault' : 'faults'}`];
+      if (Number(health.retryCount ?? 0) > 0) details.push(`${health.retryCount} failed recovery trials`);
       if (health.lastFault) details.push(`last fault ${health.lastFault}`);
       if (health.untilSec > 0) details.push(`cooldown until ${new Date(health.untilSec * 1000).toLocaleString()}`);
       return `${id} · ${details.join(' · ')}`;
@@ -290,7 +292,7 @@ body.squad-portal .centre { min-height: 0; }
     }
     if (run.nodes?.length) {
       lines.push('Nodes: ' + run.nodes.slice(0, 8).map((n) => {
-        const parts = [n.stage || n.state, n.stage && n.state ? n.state : '', n.passBudget > 0 ? `p${n.pass}/${n.passBudget}` : '', n.stale ? 'stale' : '', n.waitingOn ? 'wait:' + n.waitingOn : ''].filter(Boolean);
+        const parts = [n.stage || n.state, n.stage && n.state ? n.state : '', n.passBudget > 0 ? `p${n.pass}/${n.passBudget}` : '', n.voidedAttempts ? `${n.voidedAttempts} infra voided` : '', n.stale ? 'stale' : '', n.waitingOn ? 'wait:' + n.waitingOn : ''].filter(Boolean);
         return `${n.id} [${parts.join(' · ')}]`;
       }).join(' | '));
     }

@@ -218,7 +218,7 @@ Derived derive(const WorkflowRecord& wf, const Mine& mine, const std::vector<Loo
     for (const JobRecord* j : mine.all) {
         if (!j->spec.item.empty() || std::find(vocabulary.steps.begin(), vocabulary.steps.end(), j->spec.role) == vocabulary.steps.end()) continue;
         Snapshot::JobFacts& f = snap.jobs[j->spec.role];   // jobs are in submission order: the last one seen is the latest
-        ++f.tries;
+        if (!voidsTaskAttempt(*j)) ++f.tries;
         f.active = !terminalJob(j);
         f.succeeded = j->state == JobState::succeeded;
         f.failed = terminalJob(j) && !f.succeeded;
@@ -745,7 +745,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
 
     // ---- critique -------------------------------------------------------------------------------------------------------
     const Envelope env = envelopeOf(process, *wf.plan, id, wf.spec.rootBudget);
-    const Spend spent = spendOf(id, c.settings.ledger, std::span<const JobRecord* const>{c.mine.of(id)}, pass);
+    const Spend spent = spendOf(id, c.settings.ledger, std::span<const JobRecord* const>{c.mine.of(id)}, node.view.taskAttempts);
     const bool trivial = trivialNode(wf, process, item, pass, env, spent);
     const std::string authorActor = node.author ? actorOf(node.author->spec) : std::string{};
     std::string independence = process.critique.reviewer == "independent" && !trivial ? independenceFor(wf, c.st, process.critique.fallback, engineOf(authorActor)) : std::string{"mechanical"};
@@ -1244,7 +1244,8 @@ std::vector<ItemStatus> loopItemStatuses(const WorkflowRecord& wf, const JobStor
         const NodeView& v = n.view;
         ItemStatus s;
         s.id = v.item->id; s.title = v.item->title; s.attempts = v.maxAttempt; s.tier = v.latestTier;
-        if (workOf(*v.item) == Work::compose) { for (const JobRecord* x : v.gates) s.attempts = std::max<int>(s.attempts, static_cast<int>(x->spec.attempt)); s.tier = v.gates.empty() ? "" : "local"; }
+        s.taskAttempts = v.taskAttempts; s.voidedAttempts = v.voidedAttempts;
+        if (workOf(*v.item) == Work::compose) { for (const JobRecord* x : v.gates) s.attempts = std::max<int>(s.attempts, static_cast<int>(x->spec.attempt)); s.tier = v.gates.empty() ? "" : "local"; s.taskAttempts = s.attempts; }
         const std::string state = nodeState(n, wf, strict);
         s.status = state == "stale" ? "pending" : state;   // today's four states; `stale` is the loop's own (nodeStatuses)
         r.push_back(std::move(s));
@@ -1318,7 +1319,7 @@ std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& s
         NodeStatus s;
         s.id = id; s.parent = parentOf(id); s.work = std::string{toString(workOf(*v.item))}; s.state = nodeState(n, wf, strict);
         s.stale = n.stale;
-        s.pass = v.maxAttempt; s.contractRev = v.item->rev;
+        s.pass = v.taskAttempts; s.rawPass = v.maxAttempt; s.voidedAttempts = v.voidedAttempts; s.contractRev = v.item->rev;
         s.passBudget = envelopeOf(wf.spec.process, *wf.plan, id, rootEnvelope).passes;
         if (blockedByRequest(wf, id) && s.state != "accepted" && s.state != "failed") s.state = "held";
         for (const auto& d : wf.decisions)

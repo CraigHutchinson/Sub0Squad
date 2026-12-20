@@ -132,7 +132,7 @@ Open work only. **Done work is in `git log`; direction is in [project.md](projec
 4. **The final consistency and structure pass** below.
 
 **Left over from retiring legacy behaviour (done 2026-12-15; [legacy-audit.md](../architecture/legacy-audit.md) has the status of every item).** Held for the owner, Windows or hosted CI:
-- **Owner decision, timeouts and the breaker:** the daemon trips the engine breaker on every provider-category failure, so `engine_timeout` and `protocol_error` cool an engine down (pinned in `test_engine_health`). The deleted `circuitBreaker` column said they should not. Decide which rule is meant; a change is a behaviour change, not a deletion.
+- **Engine recovery probes:** typed outages are now voided in task accounting and share cooldown/half-open admission, with grouped incident and retry counts. The Qwen bridge has a no-call local readiness probe. An owner recheck arms one half-open trial for a latched quota/authentication failure. Extend explicit, bounded access probes to other backends. A local readiness response alone cannot establish hosted access.
 - **`optimize-job`** and `llm-agent --treatment index|planfirst` (no test; a campaign tool): retire both together on the owner's word.
 - **Experiment switches** forwarded by `shim.cpp` (`SUB0SQUAD_FIXSITE` and the rest): each closes when its experiment record does.
 - **Retired-form refusals** (plan-2/3, process-N, `testerRule`, old route keys): drop with the next minor release.

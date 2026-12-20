@@ -160,6 +160,8 @@ struct Daemon::Impl
     void registerMockScope(const WorkflowRecord& wf);
     /// Independently authorize an operator proposal and apply it on the reactor thread.
     [[nodiscard]] std::string mockControl(const Request& req);
+    /// Arm one ordinary, separately authorised half-open trial after an owner has restored engine access.
+    [[nodiscard]] std::string recheckEngine(const Request& req);
     /// Validate the reservation immediately before shim launch.
     /// Whether a hosted worker may start now: a CLI engine job, approved for this workflow by the owner (or inside the mock
     /// fixture), running the approved program, within the approved data class and call count.

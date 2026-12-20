@@ -11,6 +11,8 @@
 #include "sub0squad/review.hpp"
 
 #include <algorithm>
+#include <array>
+#include <set>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -80,6 +82,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     NodeView v;
     v.item = &it;
     int disputedAt = 0;
+    std::set<int> taskPasses, localPasses, frontierPasses;
     for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "disputed") disputedAt = std::max(disputedAt, d.attempt);
     for (const JobRecord* j : mine.of(it.id)) {
         if (!terminalJob(j)) v.active = true;
@@ -87,7 +90,14 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
         if (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer") {
             v.attempts.push_back(j);
             v.maxAttempt = std::max<int>(v.maxAttempt, static_cast<int>(j->spec.attempt));
-            if (role == "agent") { if (j->spec.tier == "frontier-stub") ++v.frontierAttempts; else ++v.localAttempts; }
+            if (voidsTaskAttempt(*j)) ++v.voidedAttempts;
+            else {
+                taskPasses.insert(static_cast<int>(j->spec.attempt));
+                if (role == "agent") {
+                    if (j->spec.tier == "frontier-stub") frontierPasses.insert(static_cast<int>(j->spec.attempt));
+                    else localPasses.insert(static_cast<int>(j->spec.attempt));
+                }
+            }
             if (role == "decompose") v.decomposeTried = true;
             if (role == "rearchitect") v.rearchitectTried = true;
             if (role == "answer") { ++v.answerJobs; if (j->state == JobState::succeeded) ++v.answersGiven; }
@@ -99,6 +109,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
             ++v.referees;
         } else if (role == "gate") {
             v.gates.push_back(j);
+            if (voidsTaskAttempt(*j)) ++v.voidedAttempts;
             if (j->state == JobState::succeeded && j->spec.attempt > disputedAt) v.accepted = true;  // a dispute voids earlier acceptances
             else if (j->state == JobState::succeeded) v.restorable = true;
         }
@@ -107,6 +118,9 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     if (!v.accepted && v.restorable)
         for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "restored" && d.attempt > disputedAt) v.accepted = true;
     v.gatePassed = v.accepted;
+    v.taskAttempts = static_cast<int>(taskPasses.size());
+    v.localAttempts = static_cast<int>(localPasses.size());
+    v.frontierAttempts = static_cast<int>(frontierPasses.size());
     return v;
 }
 
@@ -382,6 +396,15 @@ std::optional<FailureClass> jobFailureClass(const JobRecord& job)
     return out;
 }
 
+bool voidsTaskAttempt(const JobRecord& job)
+{
+    if (job.state == JobState::lost || job.state == JobState::cancelled) return true;
+    if (job.state != JobState::failed) return false;
+    if (const auto fault = jobFailureClass(job)) return !burnsTaskAttempt(*fault);
+    if (const auto verdict = verdictOf(job); verdict && verdict->cls) return !burnsTaskAttempt(*verdict->cls);
+    return false;
+}
+
 namespace {
 /// The loop core's scope check (loop-core.md B12): under a process that asks for one (`critique.scope` not `off`) the author is told to write `scope.json` first.
 /// Only the session and mock authors take it; today's engine, and a process that asks for none, add nothing to the command line.
@@ -405,6 +428,13 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
         }
     } else {
         engine = wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
+    }
+    if (!engine && st.engineHealth) {
+        // A timed outage can leave one queued retry, held by the daemon until a half-open trial is due.
+        engine = wf.spec.resolveEngine(role, nullptr, st.offMachine, st.nowSec, st.reservedCalls, [&](const EngineProfile& candidate) {
+            const auto health = st.engineHealth->stateOf(candidate.name);
+            return health && health->untilSec > 0.0 && (health->status == EngineHealthStatus::cooldown || health->status == EngineHealthStatus::exhausted);
+        });
     }
     if (wf.spec.agent == "llm" && !engine) {
         if (st.offMachine.policy == OffMachinePolicy::ownerApprovedRun && st.reservedCalls >= st.offMachine.maxCalls)
@@ -539,6 +569,8 @@ std::string argAfter(const JobSpec& spec, std::string_view flag)
     return {};
 }
 
+}  // namespace
+
 std::string engineNameOf(const JobSpec& spec)
 {
     std::string engine = argAfter(spec, "--engine");
@@ -546,8 +578,6 @@ std::string engineNameOf(const JobSpec& spec)
     if (engine.empty() && spec.leaseResource.starts_with("engine:")) engine = spec.leaseResource.substr(7);
     return engine;
 }
-
-}  // namespace
 
 std::string actorOf(const JobSpec& spec)
 {
@@ -791,6 +821,15 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
         }
         out.push_back(start(std::move(s)));
     };
+    const JobRecord* latest = nullptr;
+    for (const JobRecord* job : mine.all)
+        if (job->spec.item.empty() && job->spec.role == p.step) latest = job;
+    if (latest && voidsTaskAttempt(*latest)) {
+        if (const auto fault = jobFailureClass(*latest); fault && failureCategory(*fault) == FailureCategory::harness) {
+            out.push_back(finish(WorkflowState::paused, "stage '" + name + "' has an infrastructure fault; repair it before resuming"));
+            return true;
+        }
+    }
     if (facts.tries == 0) startIt();
     else if (facts.active) {}   // wait
     else if (facts.succeeded) {
@@ -953,6 +992,18 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         const bool disputed = d && d->action == "disputed";
         bool failed = false;
         const std::string& role = latest->spec.role;
+        if (!d && role == "agent" && latest->state == JobState::failed) {
+            const auto fault = jobFailureClass(*latest);
+            if (fault && failureCategory(*fault) == FailureCategory::provider && st.engineHealth) {
+                const auto health = st.engineHealth->stateOf(engineNameOf(latest->spec));
+                const auto eligible = wf.spec.resolveEngine(workRoute(wf, *v.item), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
+                if (!eligible && health && health->untilSec > 0.0 && !st.engineHealth->isEligible(health->engineId, st.nowSec)) {
+                    // Same logical attempt; no new repair decision or task-attempt rung. Admission waits for the provider cooldown.
+                    out.push_back(start(agentJob(wf, st, *v.item, n, v.latestTier, rules.author, rules.wall)));
+                    return;
+                }
+            }
+        }
         if (role == "agent" && !disputed) {
             const JobRecord* gate = nullptr;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n) gate = g;
@@ -1071,29 +1122,29 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const int mended = mendsApplied(wf, v.item->id);   // a mend's attempt is the harness's work: it counts against no budget of the ladder
             const int failovers = failoversApplied(wf, v.item->id);   // horizontal provider failovers do not consume task attempts
             // An attempt that asked and was answered, and the planner's job on it, count against no budget either.
-            ctx.localAttempts = v.localAttempts - mended - v.answersGiven - failovers; ctx.frontierAttempts = v.frontierAttempts;
+            ctx.localAttempts = std::max(0, v.localAttempts - mended - v.answersGiven); ctx.frontierAttempts = v.frontierAttempts;
             ctx.failedRole = role == "agent" ? (latest->state != JobState::succeeded ? "agent" : "gate") : role;
             ctx.failure = std::string{toString(latest->state)} + (latest->note.empty() ? "" : ": " + latest->note);
             ctx.complexity = v.item->complexity;
             ctx.frontier = st.offMachine.policy;
             ctx.maxLocalAttempts = wf.spec.maxLocalAttempts;
             ctx.depth = static_cast<int>(std::count(v.item->id.begin(), v.item->id.end(), '.'));
-            ctx.totalAttempts = n - mended - v.answersGiven - v.answerJobs - failovers;
+            ctx.totalAttempts = std::max(0, v.taskAttempts - mended - v.answersGiven - v.answerJobs);
             if (wf.spec.ladder.has_value()) {
                 ctx.providerHops = failovers;
                 ctx.maxProviderHops = wf.spec.ladder->maxProviderHopsPerAttempt;
-                {
-                    // The class is in the journal: the author's own job result, or the gate's verdict. pass-N/failure.json is only for people and the status.
-                    const auto said = role == "gate" ? verdictOf(*latest) : std::nullopt;
-                    const auto fc = role == "gate" ? (said ? said->cls : std::nullopt) : jobFailureClass(*latest);
-                    if (fc.has_value()) {
-                        ctx.failureClass = *fc;
-                        if (failureCategory(*fc) == FailureCategory::provider) {
-                            if (const auto nextEng = wf.spec.resolveEngine(workRoute(wf, *v.item), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls))
-                                ctx.nextSiblingEngine = nextEng->name;
-                        }
-                    }
-                }
+            }
+            // The journal carries the failure class regardless of how the engine was configured.
+            auto fc = jobFailureClass(*latest);
+            if (ctx.failedRole == "gate") {
+                for (const auto* gate : v.gates) if (gate->spec.attempt == n)
+                    if (const auto said = verdictOf(*gate)) fc = said->cls;
+            }
+            if (fc && (!burnsTaskAttempt(*fc) || wf.spec.ladder.has_value())) {
+                ctx.failureClass = *fc;
+                if (failureCategory(*fc) == FailureCategory::provider && wf.spec.ladder.has_value())
+                    if (const auto nextEng = wf.spec.resolveEngine(workRoute(wf, *v.item), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls))
+                        ctx.nextSiblingEngine = nextEng->name;
             }
             if (refereed(wf, st, rules, v, n, out)) return;
             ctx.mostlyPasses = mostlyPassing(sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "verdict.json"));
@@ -1127,7 +1178,9 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const WorkItem* tester = nullptr;
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTestDep = true; break; } }
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
-            Decision dec = chooseMove(ctx, rules.moves);
+            const std::array infrastructureMoves{Move::pauseHarness, Move::failoverProvider};
+            Decision dec = ctx.failureClass && !burnsTaskAttempt(*ctx.failureClass)
+                ? chooseMove(ctx, infrastructureMoves) : chooseMove(ctx, rules.moves);
             std::string repairGuidance;
             const auto adaptive = std::ranges::find(rules.moves, Move::adaptiveRepair);
             if (adaptive != rules.moves.end() && !disputed && !v.restorable && role == "agent" && ctx.failedRole == "gate" && ctx.codeNode() && ctx.totalAttempts < ctx.maxTotalAttempts) {
@@ -1214,7 +1267,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 }
             }
             // Fall back to the verified gate-passing version from before a dispute/critique when the ladder is spent OR post-critique polish oscillates on repeated/stuck failures.
-            const bool restore = v.restorable && (dec.action == Action::fail || ((ctx.repeatedFailure || ctx.stuckNearPass) && n >= 4));
+            const bool restore = v.restorable && (dec.action == Action::fail || ((ctx.repeatedFailure || ctx.stuckNearPass) && v.taskAttempts >= 4));
             const auto order = strategyOrder(wf, workRoute(wf, *v.item), rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
             const bool thinkFirst = dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy

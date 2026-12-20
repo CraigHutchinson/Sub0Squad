@@ -664,11 +664,14 @@ int main()
         const std::filesystem::path file = std::filesystem::temp_directory_path() / "sub0squad-ledger-offmachine.ndjson";
         std::filesystem::remove(file);
         LedgerRecord near_, far_;
-        near_.workflow = far_.workflow = "w-000001"; near_.role = far_.role = "agent"; near_.engine = "local"; far_.engine = "hosted"; far_.offMachine = true;
+        near_.workflow = far_.workflow = "w-000001"; near_.role = far_.role = "agent"; near_.engine = "local"; far_.engine = "hosted"; far_.offMachine = true; far_.voided = true; far_.tokensIn = 20;
         CHECK(appendLedger(file, near_) && appendLedger(file, far_));
         const LedgerSummary sum = summarise(readLedger(file), "w-000001");
         CHECK(sum.byEngine.count("local") && !sum.byEngine.at("local").offMachine);
         CHECK(sum.byEngine.count("hosted") && sum.byEngine.at("hosted").offMachine);
+        CHECK_EQ(sum.byEngine.at("hosted").attempts, 0);
+        CHECK_EQ(sum.byEngine.at("hosted").voidedAttempts, 1);
+        CHECK_EQ(sum.byEngine.at("hosted").tokensIn, 20.0);
         std::filesystem::remove(file);
 
         // Unified store bench ledger round-trip (`readStoreLedger`).
@@ -686,6 +689,7 @@ int main()
         const LedgerSummary storeSum = summarise(readStoreLedger(wfStore), "w-000001");
         CHECK(storeSum.byEngine.count("local") && !storeSum.byEngine.at("local").offMachine);
         CHECK(storeSum.byEngine.count("hosted") && storeSum.byEngine.at("hosted").offMachine);
+        CHECK_EQ(storeSum.byEngine.at("hosted").voidedAttempts, 1);
         std::filesystem::remove_all(wfStore);
     }
     {   // GW26 item 6: when the integrator is what failed, the note says integration cannot go back to planning in this process
@@ -969,6 +973,46 @@ int main()
         s.settings.offMachine.maxCalls = 2;
         actions = s.step();
         CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::startJob && actions[0].job.reservesOffMachineCall);
+    }
+    { // Single-profile workers also back off on infrastructure outages, retaining one logical pass.
+        Sim s;
+        EngineHealthStore health;
+        s.settings.engineHealth = &health;
+        s.settings.nowSec = 100.0;
+        WorkflowSpec spec;
+        spec.task = "t"; spec.sandboxDir = "/tmp/wf-provider-outage"; spec.agent = "llm";
+        spec.maxLocalAttempts = 1;
+        spec.engines = {"model=http://127.0.0.1:9/v1"};
+        s.submit(spec);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        auto actions = s.step();
+        CHECK(actions.size() == 1 && actions[0].job.attempt == 1);
+        auto ids = s.run(actions);
+        CHECK(ids.size() == 1);
+        s.finishJob(ids[0], JobState::failed, R"({"code":1,"result":{"failureClass":"engine_unavailable"}})");
+        health.apply(JournalRecord{1, 100.0, "engine.fault", enginebody::fault("model", FailureClass::engineUnavailable, "503")});
+        s.settings.nowSec = 105.0;
+        CHECK(!spec.resolveEngine("author", &health, s.settings.offMachine, s.settings.nowSec));
+        actions = s.step();
+        CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::startJob && actions[0].job.attempt == 1);
+        ids = s.run(actions);
+        CHECK(s.step().empty()); // one queued retry, regardless of how often the workflow is advanced
+        s.finishJob(ids[0], JobState::failed, R"({"code":1,"result":{"failureClass":"engine_unavailable"}})");
+        health.apply(JournalRecord{2, 116.0, "engine.fault", enginebody::fault("model", FailureClass::engineUnavailable, "503")});
+        s.settings.nowSec = 120.0;
+        auto status = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
+        CHECK_EQ(status[0].taskAttempts, 0);
+        CHECK_EQ(status[0].voidedAttempts, 2);
+        actions = s.step();
+        CHECK(actions.size() == 1 && actions[0].job.attempt == 1);
+        ids = s.run(actions);
+        s.finishJob(ids[0], JobState::succeeded);
+        health.apply(JournalRecord{3, 146.0, "engine.recovered", enginebody::recovered("model")});
+        status = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
+        CHECK_EQ(status[0].taskAttempts, 1);
+        CHECK_EQ(status[0].voidedAttempts, 2);
+        actions = s.step();
+        CHECK(actions.size() == 1 && actions[0].job.role == "gate" && actions[0].job.attempt == 1);
     }
     return finish();
 }

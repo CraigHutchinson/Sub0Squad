@@ -326,6 +326,30 @@ void Daemon::Impl::advanceWorkflows()
     scheduleQueued();
 }
 
+std::string Daemon::Impl::recheckEngine(const Request& req)
+{
+    const auto* wf = wfStore.find(req.id);
+    if (!wf) return errorReply("no such workflow: " + req.id);
+    std::string name;
+    try {
+        json::withObject(req.specJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) if (json::keyOf(f) == "engine") name = json::toString(f.value());
+        });
+    } catch (const simdjson::simdjson_error&) { return errorReply("invalid engine name"); }
+    const bool configured = !name.empty() && std::ranges::any_of(wf->spec.engines, [&](const std::string& raw) {
+        const auto profile = EngineProfile::parse(raw);
+        return profile && profile->name == name;
+    });
+    if (!configured) return errorReply("engine is not configured for this workflow");
+    if (const auto health = engineHealth.stateOf(name); health && health->status == EngineHealthStatus::disabled)
+        return errorReply("engine is explicitly disabled");
+    json::Writer audit;
+    audit.beginObject().kv("engineId", name).kv("workflow", wf->id).endObject();
+    if (!record("engine.recheck", audit.take())) return errorReply("could not record the engine recheck");
+    advanceWorkflows();
+    return R"({"ok":true,"note":"one half-open trial armed; normal workflow authorisation still applies"})";
+}
+
 std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
 {
     if (!journalOk) return errorReply("journal is failing: not accepting new work");

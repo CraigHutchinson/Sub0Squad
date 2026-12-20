@@ -151,7 +151,7 @@ struct LiveStageInfo
 struct LiveNodeInfo
 {
     std::string id, parent, work, stage, state, outcome, waitingOn;
-    std::int64_t pass = 0, passBudget = 0, rev = 0;
+    std::int64_t pass = 0, passBudget = 0, rev = 0, voidedAttempts = 0;
     bool stale = false;
     std::vector<std::string> deficiencies;
 };
@@ -278,6 +278,7 @@ LiveStateSummary parseLiveStateSummary(std::string_view stateJson)
                                             else if (nk == "waitingOn") nd.waitingOn = json::toString(nv);
                                             else if (nk == "pass") nd.pass = nv.get_int64();
                                             else if (nk == "passBudget") nd.passBudget = nv.get_int64();
+                                            else if (nk == "voidedAttempts") nd.voidedAttempts = nv.get_int64();
                                             else if (nk == "rev") nd.rev = nv.get_int64();
                                             else if (nk == "stale") nd.stale = nv.get_bool();
                                             else if (nk == "deficiencies") {
@@ -394,9 +395,12 @@ std::expected<std::string, std::string> runControlsJson(std::string_view stateJs
         for (const auto& stage : wf.stages)
             w.beginObject().kv("name", stage.name).kv("kind", stage.kind).kv("state", stage.state).kv("waitingOn", stage.waitingOn).endObject();
         w.endArray().key("nodes").beginArray();
-        for (const auto& node : wf.nodes)
+        for (const auto& node : wf.nodes) {
             w.beginObject().kv("id", node.id).kv("stage", node.stage).kv("state", node.state).kv("pass", node.pass)
-                .kv("passBudget", node.passBudget).kvBool("stale", node.stale).kv("waitingOn", node.waitingOn).endObject();
+                .kv("passBudget", node.passBudget).kvBool("stale", node.stale).kv("waitingOn", node.waitingOn);
+            if (node.voidedAttempts) w.kv("voidedAttempts", node.voidedAttempts);
+            w.endObject();
+        }
         w.endArray().key("items").beginArray();
         for (const auto& item : wf.items) {
             w.beginObject().kv("id", item.id).kv("status", item.status).kv("attempts", item.attempts).kv("tier", item.tier);
@@ -1576,6 +1580,7 @@ std::uint64_t stateSnapshotHash(std::string_view stateJson)
             addStr(nd.waitingOn);
             addNum(nd.pass);
             addNum(nd.passBudget);
+            addNum(nd.voidedAttempts);
             addNum(nd.rev);
             addNum(nd.stale ? 1 : 0);
             for (const auto& d : nd.deficiencies) addStr(d);

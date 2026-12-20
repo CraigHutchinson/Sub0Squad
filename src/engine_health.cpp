@@ -36,7 +36,7 @@ std::string_view toString(EngineHealthStatus s) noexcept
 
 namespace enginebody {
 
-std::string fault(std::string_view engineId, FailureClass fc, std::string_view reason, double retryAfterSec)
+std::string fault(std::string_view engineId, FailureClass fc, std::string_view reason, double retryAfterSec, double startedAt)
 {
     json::Writer w;
     w.beginObject()
@@ -44,6 +44,7 @@ std::string fault(std::string_view engineId, FailureClass fc, std::string_view r
         .kv("failureClass", toString(fc))
         .kv("reason", reason);
     if (retryAfterSec > 0.0) w.kv("retryAfterSec", retryAfterSec);
+    if (startedAt > 0.0) w.kv("startedAt", startedAt);
     w.endObject();
     return w.take();
 }
@@ -66,11 +67,11 @@ std::string disabled(std::string_view engineId, std::string_view reason)
 
 void EngineHealthStore::apply(const JournalRecord& rec)
 {
-    if (rec.type != "engine.fault" && rec.type != "engine.recovered" && rec.type != "engine.disabled") return;
+    if (rec.type != "engine.fault" && rec.type != "engine.recovered" && rec.type != "engine.disabled" && rec.type != "engine.recheck") return;
     std::string engineId;
     std::string fcName;
     std::string reason;
-    double retryAfterSec = 0.0;
+    double retryAfterSec = 0.0, startedAt = 0.0;
     try {
         json::withObject(rec.body, [&](simdjson::ondemand::object& obj) {
             for (auto field : obj) {
@@ -80,6 +81,7 @@ void EngineHealthStore::apply(const JournalRecord& rec)
                 else if (key == "failureClass") fcName = json::toString(val);
                 else if (key == "reason") reason = json::toString(val);
                 else if (key == "retryAfterSec") retryAfterSec = val.get_double();
+                else if (key == "startedAt") startedAt = val.get_double();
             }
         });
     } catch (const simdjson::simdjson_error&) {
@@ -96,13 +98,25 @@ void EngineHealthStore::apply(const JournalRecord& rec)
     auto& entry = entries_[engineId];
     if (rec.type == "engine.fault" && entry.status == EngineHealthStatus::disabled) return;
     entry.engineId = engineId;
+    const double previousUpdate = entry.updatedAt;
+    const bool overlap = entry.consecutiveFaults > 0 && startedAt > 0.0
+        && startedAt < std::max(entry.untilSec, previousUpdate);
     entry.updatedAt = rec.ts;
 
     if (rec.type == "engine.recovered") {
         entry.status = EngineHealthStatus::healthy;
         entry.consecutiveFaults = 0;
+        entry.retryCount = 0;
         entry.untilSec = 0.0;
         entry.reason.clear();
+        entry.incidentStartedAt = 0.0;
+        return;
+    }
+    if (rec.type == "engine.recheck") {
+        if (entry.status != EngineHealthStatus::disabled) {
+            entry.status = EngineHealthStatus::cooldown;
+            entry.untilSec = rec.ts;
+        }
         return;
     }
     if (rec.type == "engine.disabled") {
@@ -113,7 +127,15 @@ void EngineHealthStore::apply(const JournalRecord& rec)
     }
 
     const FailureClass fc = *fault;
+    if (entry.consecutiveFaults == 0) entry.incidentStartedAt = rec.ts;
+    else if (!overlap) ++entry.retryCount;
     ++entry.consecutiveFaults;
+    // Older in-flight calls belong to the same outage, not successive failed recovery trials.
+    // Honour an explicit longer retry hint, but never reopen or extend an outage just because more old calls fall over.
+    if (overlap && !isExhaustionFault(fc)) {
+        if (entry.untilSec > 0.0 && retryAfterSec > 0.0) entry.untilSec = std::max(entry.untilSec, rec.ts + retryAfterSec);
+        return;
+    }
     entry.lastFault = fc;
     entry.reason = reason;
     if (isExhaustionFault(fc)) {
@@ -121,7 +143,7 @@ void EngineHealthStore::apply(const JournalRecord& rec)
         entry.untilSec = retryAfterSec > 0.0 ? rec.ts + retryAfterSec : 0.0;
     } else {
         entry.status = EngineHealthStatus::cooldown;
-        entry.untilSec = rec.ts + computeCooldownSec(entry.consecutiveFaults, retryAfterSec);
+        entry.untilSec = rec.ts + computeCooldownSec(entry.retryCount + 1, retryAfterSec);
     }
 }
 
@@ -141,6 +163,14 @@ bool EngineHealthStore::isEligible(std::string_view engineId, double nowSec) con
         return entry.untilSec > 0.0 && nowSec >= entry.untilSec;
     }
     return false;
+}
+
+int EngineHealthStore::admissionLimit(std::string_view engineId, double nowSec, int configuredSlots) const noexcept
+{
+    if (!isEligible(engineId, nowSec)) return 0;
+    const auto it = entries_.find(std::string{engineId});
+    if (it != entries_.end() && it->second.status != EngineHealthStatus::healthy) return std::min(1, configuredSlots);
+    return configuredSlots;
 }
 
 std::optional<EngineHealthEntry> EngineHealthStore::stateOf(std::string_view engineId) const

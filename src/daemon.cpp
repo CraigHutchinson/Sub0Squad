@@ -131,6 +131,8 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
         }
     } else if (cmd == "engine.arm" || cmd == "engine.disarm" || cmd == "engine.disable" || cmd == "engine.reset") {
         send(c, mockControl(*req));
+    } else if (cmd == "engine.recheck") {
+        send(c, recheckEngine(*req));
     } else if (cmd == "workflowSubmit") {
         send(c, doWorkflowSubmit(req->specJson));
     } else if (cmd == "workflowStatus") {

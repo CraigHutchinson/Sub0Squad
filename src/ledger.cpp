@@ -25,7 +25,7 @@ std::string toJson(const LedgerRecord& r)
         .kv("run", r.run).kv("attempt", r.attempt).kv("tier", r.tier).kvBool("stub", r.stub).kv("outcome", r.outcome)
         .kv("durationSec", r.durationSec).kv("tokensIn", r.tokensIn).kv("tokensOut", r.tokensOut).kv("costUnits", r.costUnits)
         .kv("engine", r.engine).kv("tokensSystem", r.tokensSystem).kv("tokensCard", r.tokensCard).kv("tokensFeedback", r.tokensFeedback)
-        .kv("tokensWork", r.tokensWork).kv("harnessBytes", r.harnessBytes).kv("decodeTps", r.decodeTps).kvBool("offMachine", r.offMachine).endObject();
+        .kv("tokensWork", r.tokensWork).kv("harnessBytes", r.harnessBytes).kv("decodeTps", r.decodeTps).kvBool("offMachine", r.offMachine).kvBool("voided", r.voided).endObject();
     return w.take();
 }
 
@@ -71,6 +71,7 @@ std::optional<LedgerRecord> parseLedgerJson(std::string_view line, bool requireL
                 else if (k == "harnessBytes") r.harnessBytes = v.get_double();
                 else if (k == "decodeTps") r.decodeTps = v.get_double();
                 else if (k == "offMachine") r.offMachine = v.get_bool();
+                else if (k == "voided") r.voided = v.get_bool();
             }
         });
     } catch (const simdjson::simdjson_error&) {
@@ -112,7 +113,8 @@ std::vector<LedgerRecord> readLedger(const std::filesystem::path& file)
     return out;
 }
 
-LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::string& workflow)
+LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::string& workflow,
+                        const std::set<std::pair<std::string_view, int>>& historicalVoids)
 {
     LedgerSummary s;
     double all = 0, frontier = 0;
@@ -122,7 +124,8 @@ LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::str
     for (const auto& r : records) {
         if (!workflow.empty() && r.workflow != workflow) continue;
         auto& t = s.byTier[r.tier];
-        ++t.attempts;
+        const bool voided = r.voided || historicalVoids.contains({r.job, r.run});
+        if (voided) ++t.voidedAttempts; else ++t.attempts;
         t.tokensIn += r.tokensIn; t.tokensOut += r.tokensOut; t.costUnits += r.costUnits; t.durationSec += r.durationSec;
         all += r.tokensIn + r.tokensOut;
         if (r.tier == "frontier-stub" || r.tier == "hosted") frontier += r.tokensIn + r.tokensOut;
@@ -130,12 +133,13 @@ LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::str
         s.totalTokens += r.tokensIn + r.tokensOut;
         if (r.role != "agent") continue;
         const bool accepted = gatePassed.count(r.item + "#" + std::to_string(r.attempt)) > 0;
-        (accepted ? s.acceptedWorkTokens : s.reworkTokens) += r.tokensWork;
+        if (!voided) (accepted ? s.acceptedWorkTokens : s.reworkTokens) += r.tokensWork;
         s.promptOverheadTokens += r.tokensSystem + r.tokensFeedback;
         s.harnessBytes = std::max(s.harnessBytes, r.harnessBytes);
         if (!r.engine.empty()) {
             auto& e = s.byEngine[r.engine];
-            ++e.attempts; e.tokensIn += r.tokensIn; e.tokensOut += r.tokensOut;
+            if (voided) ++e.voidedAttempts; else ++e.attempts;
+            e.tokensIn += r.tokensIn; e.tokensOut += r.tokensOut;
             if (r.offMachine) e.offMachine = true;
             if (r.decodeTps > 0) { e.decodeTpsSum += r.decodeTps; ++e.decodeSamples; }
         }

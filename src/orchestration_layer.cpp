@@ -103,7 +103,7 @@ sub0canvas::LayerItem orchestrationItem(const WorkflowRecord& wf, const ItemStat
     std::string deps;
     if (planned)
         for (const auto& dep : planned->deps) deps += (deps.empty() ? "" : ", ") + dep;
-    item.detail = "status " + status.status + "; attempts " + std::to_string(status.attempts) +
+    item.detail = "status " + status.status + "; attempts " + std::to_string(status.taskAttempts) +
                   (status.tier.empty() ? std::string{} : "; tier " + status.tier) +
                   (planned ? "; work " + std::string{toString(workOf(*planned))} : std::string{}) +
                   (deps.empty() ? std::string{} : "; after " + deps);
@@ -148,7 +148,7 @@ std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord&
                 .kv("item", st.id)
                 .kv("workflow", wf.id)
                 .kv("status", st.status)
-                .kv("attempts", st.attempts)
+                .kv("attempts", st.taskAttempts).kv("rawAttempt", st.attempts).kv("voidedAttempts", st.voidedAttempts)
                 .kv("tier", st.tier)
                 .kv("work", planned ? std::string{toString(workOf(*planned))} : std::string{})
                 .kv("revision", planned ? planned->rev : 0)
