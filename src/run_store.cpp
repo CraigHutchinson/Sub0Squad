@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <sstream>
@@ -44,25 +45,21 @@ std::vector<sub0canvas::Event> readSegmentFile(const fs::path& file, bool& hasHe
     hadTornTail = false;
     std::ifstream in(file, std::ios::binary);
     if (!in) return {};
-    std::vector<std::string> rawLines;
+    std::vector<sub0canvas::Event> events;
+    bool first = true;
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (!line.empty()) rawLines.push_back(std::move(line));
-    }
-    if (rawLines.empty()) return {};
-    std::size_t start = 0;
-    if (rawLines.front().contains("\"canvas-events-1\"")) {
-        hasHeader = true;
-        start = 1;
-    }
-    std::vector<sub0canvas::Event> events;
-    for (std::size_t i = start; i < rawLines.size(); ++i) {
-        if (auto ev = sub0canvas::parseEvent(rawLines[i])) {
-            events.push_back(std::move(*ev));
-        } else if (i + 1 == rawLines.size()) {
-            hadTornTail = true;
+        if (line.empty()) continue;
+        if (first && line.contains("\"canvas-events-1\"")) {
+            first = false;
+            hasHeader = true;
+            continue;
         }
+        first = false;
+        auto event = sub0canvas::parseEvent(line);
+        hadTornTail = !event;
+        if (event) events.push_back(std::move(*event));
     }
     return events;
 }
@@ -440,15 +437,11 @@ void LiveFeedWriter::finish(const std::string& document, const std::string& laye
     if (impl_) impl_->finish(document, layer, recordKey, tokensUsed);
 }
 
-LoadedRunStore loadRunStore(const fs::path& storeDir)
+std::vector<fs::path> runStoreEventFiles(const fs::path& storeDir)
 {
-    sub0canvas::StoreOptions opts;
-    opts.registry = fullReducerRegistry();
-    LoadedRunStore loaded{sub0canvas::Store(std::move(opts)), {}};
     std::error_code ec;
-    if (!fs::is_directory(storeDir, ec)) return loaded;
-
     std::vector<fs::path> files;
+    if (!fs::is_directory(storeDir, ec)) return files;
     const fs::path orch = storeDir / "orchestration.ndjson";
     if (fs::is_regular_file(orch, ec)) files.push_back(orch);
     const fs::path segDir = storeDir / "segments";
@@ -459,11 +452,47 @@ LoadedRunStore loadRunStore(const fs::path& storeDir)
         std::sort(segs.begin(), segs.end());
         files.insert(files.end(), segs.begin(), segs.end());
     }
+    return files;
+}
 
+sub0canvas::Frontier RunStoreFrontiers::refresh(const std::vector<fs::path>& files)
+{
+    std::erase_if(segments_, [&](const auto& entry) { return std::ranges::find(files, entry.first) == files.end(); });
+    sub0canvas::Frontier frontier;
+    for (const auto& path : files) {
+        std::error_code ec;
+        const auto size = fs::file_size(path, ec);
+        if (ec) continue;
+        const auto modified = fs::last_write_time(path, ec);
+        if (ec) continue;
+        auto it = segments_.find(path);
+        if (it == segments_.end() || it->second.size != size || it->second.modified != modified) {
+            bool hasHeader = false, hadTornTail = false;
+            Segment segment{size, modified, {}};
+            for (const auto& event : readSegmentFile(path, hasHeader, hadTornTail)) {
+                if (!sub0canvas::isEphemeral(event.kind)) segment.frontier.raise(event.writer, event.lamport);
+            }
+            it = segments_.insert_or_assign(path, std::move(segment)).first;
+        }
+        frontier.join(it->second.frontier);
+    }
+    return frontier;
+}
+
+LoadedRunStore loadRunStore(const fs::path& storeDir)
+{
+    return loadRunStoreFiles(runStoreEventFiles(storeDir));
+}
+
+LoadedRunStore loadRunStoreFiles(const std::vector<fs::path>& files)
+{
+    sub0canvas::StoreOptions opts;
+    opts.registry = fullReducerRegistry();
+    LoadedRunStore loaded{sub0canvas::Store(std::move(opts)), {}};
     for (const auto& f : files) {
         bool hasHeader = false, hadTornTail = false;
         auto batch = readSegmentFile(f, hasHeader, hadTornTail);
-        loaded.events.insert(loaded.events.end(), batch.begin(), batch.end());
+        loaded.events.insert(loaded.events.end(), std::make_move_iterator(batch.begin()), std::make_move_iterator(batch.end()));
     }
     loaded.store.merge(loaded.events);
     return loaded;

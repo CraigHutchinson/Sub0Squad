@@ -211,9 +211,15 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
         double prevBusy = 0, prevTotal = 0;
         int tick = 0;
         while (!st.stop_requested()) {
-            const auto next = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
             if (tick++ % 2 == 0) sampleSystem(live, prevBusy, prevTotal);
             std::string fresh = state();
+            if (fresh.empty()) {
+                // Keep the last sampled timestamp and data on a transient IPC timeout.
+                std::unique_lock wlk(live.wakeM);
+                live.wakeCv.wait_for(wlk, st, std::chrono::milliseconds(500), [&] { return live.wakeState; });
+                live.wakeState = false;
+                continue;
+            }
             discover(live, fresh);
             const std::uint64_t sHash = stateSnapshotHash(fresh);
             const std::uint64_t fHash = storeStampHash(fresh);
@@ -230,6 +236,8 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
             }
             if (changed) live.cv.notify_all();
             std::unique_lock wlk(live.wakeM);
+            // A slow status read must leave time for the daemon to progress before the next poll.
+            const auto next = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
             live.wakeCv.wait_until(wlk, st, next, [&] { return live.wakeState; });
             live.wakeState = false;
         }

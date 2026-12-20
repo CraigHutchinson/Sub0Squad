@@ -3,7 +3,8 @@
 
 A ``qwen*`` model goes through the loopback bridge (qwen_bridge.py), which holds the key and the spend cap. A
 ``claude*`` model goes through ``claude -p`` with no tools. The prompt is the work card from plan.json, the files the
-card includes, the files to write as they stand, and the last attempt's failure. Only the allowed files are written.
+card includes, the files to write as they stand, and prior failure evidence. A reviewed repair includes the selected
+review guidance and best judged coherent draft. Only the allowed files are written.
 """
 import json
 import os
@@ -31,6 +32,14 @@ FILE = re.compile(r"^=== (FILE|EDIT): (\S+) ===\n", re.M)
 FOOTER = re.compile(r"^=== END(?: (?:FILE|EDIT))? ===$", re.M)
 HUNK = re.compile(r"^<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE$", re.M | re.S)
 FENCE = re.compile(r"\A```[\w.+-]*\n(.*?)^```\s*\Z", re.S | re.M)
+CONCERN = re.compile(r"^=== CONCERN: ([a-z-]+) ===\n(.*?)^=== END CONCERN ===\s*", re.M | re.S)
+
+
+def reported_concerns(reply):
+    """Read complete concern blocks before any file or edit, never inside source text."""
+    first_file = FILE.search(reply)
+    prefix = reply[:first_file.start()] if first_file else reply
+    return [dict(kind=match[1], text=match[2].strip()) for match in CONCERN.finditer(prefix) if match[2].strip()]
 
 
 def read(path, limit=LIMIT):
@@ -65,29 +74,72 @@ def accepted_inputs(workflow, items, item):
     return out
 
 
+def previous_passes(attempt_dir):
+    """Read live attempts first, then archived retries, newest to oldest."""
+    number = int(attempt_dir.name.rsplit("-", 1)[-1])
+    node = attempt_dir.parent
+    for previous in range(number - 1, 0, -1):
+        yield node / f"pass-{previous}"
+    archives = sorted(node.glob("prior-retry-[0-9]*"),
+                      key=lambda path: int(path.name.rsplit("-", 1)[-1]), reverse=True)
+    for archive in archives:
+        yield from sorted(archive.glob("pass-[0-9]*"),
+                          key=lambda path: int(path.name.rsplit("-", 1)[-1]), reverse=True)
+
+
+def reviewed_draft(attempt_dir, editable):
+    """Choose a coherent judged draft only when the immediately preceding pass gave repair guidance."""
+    number = int(attempt_dir.name.rsplit("-", 1)[-1])
+    guidance = read(attempt_dir.parent / f"pass-{number - 1}" / "repair-guidance.txt", 4000)
+    if not guidance:
+        return None, None
+    best = None
+    for attempt in previous_passes(attempt_dir):
+        gate = read(attempt / "gate.txt", 6000)
+        count = re.match(r"GATE FAIL: (\d+) of \d+ tests failed", gate or "")
+        if count:
+            texts = {path: read(attempt / "out" / path, LIMIT + 1) for path in editable}
+            if (all(texts.values()) and all(len(text) <= LIMIT for text in texts.values())
+                    and (best is None or int(count[1]) < best[0])):
+                best = int(count[1]), attempt.relative_to(attempt_dir.parent).as_posix(), texts
+    return guidance, best
+
+
 def repair_context(attempt_dir, editable, specialist=False):
     """Keep the latest diagnostic and scoped draft across control-only passes."""
-    number = int(attempt_dir.name.rsplit("-", 1)[-1])
     diagnostic = None
     gate_diagnostic = None
+    diagnostic_attempt = None
+    gate_attempt = None
     drafts = {}
-    for previous in range(number - 1, 0, -1):
-        attempt = attempt_dir.parent / f"pass-{previous}"
+    for attempt in previous_passes(attempt_dir):
+        previous = attempt.relative_to(attempt_dir.parent).as_posix()
         if diagnostic is None:
             for name in ("gate.txt", "failure.json", "failures.txt"):
                 if text := read(attempt / name, 6000):
-                    diagnostic = f"Feedback from pass {previous} ({name}):\n{text}"
+                    diagnostic = f"Feedback from {previous} ({name}):\n{text}"
+                    diagnostic_attempt = attempt
                     break
-        if specialist and gate_diagnostic is None:
+        if gate_diagnostic is None:
             if text := read(attempt / "gate.txt", 6000):
-                gate_diagnostic = f"Gate feedback from pass {previous}:\n{text}"
+                gate_diagnostic = f"Gate feedback from {previous}:\n{text}"
+                gate_attempt = attempt
         for path in editable:
             if path not in drafts and (text := read(attempt / "out" / path, 48000)):
-                drafts[path] = f"Draft from pass {previous} ({path}):\n```\n{text}\n```"
-        if diagnostic and len(drafts) == len(editable) and (not specialist or gate_diagnostic):
+                drafts[path] = f"Draft from {previous} ({path}):\n```\n{text}\n```"
+        if diagnostic and len(drafts) == len(editable) and gate_diagnostic:
             break
+    guidance, best = reviewed_draft(attempt_dir, editable)
+    if best:
+        _, previous, texts = best
+        drafts = {path: f"Best judged draft {previous} ({path}):\n```\n{text}\n```"
+                  for path, text in texts.items()}
     feedback = gate_diagnostic or diagnostic
     out = ([feedback] if feedback else []) + list(drafts.values())
+    if guidance:
+        out.insert(1 if feedback else 0, f"Validated adaptive repair guidance:\n{guidance}")
+    if not specialist and diagnostic and gate_diagnostic and diagnostic_attempt != gate_attempt:
+        out.insert(1, diagnostic)
     if drafts:
         syntax_file = Path(__file__).resolve().parents[2] / "registry/prompts/worker/canvas/search-replace-syntax.md"
         edit_syntax = read(syntax_file, 2000) or (
@@ -104,12 +156,12 @@ def repair_context(attempt_dir, editable, specialist=False):
 def latest_drafts(attempt_dir, allowed):
     """Return untruncated previous-pass draft contents for allowed files, for applying === EDIT === hunks."""
     drafts = {}
-    try:
-        number = int(attempt_dir.name.rsplit("-", 1)[-1])
-    except ValueError:
+    if not re.fullmatch(r"pass-\d+", attempt_dir.name):
         return drafts
-    for previous in range(number - 1, 0, -1):
-        attempt = attempt_dir.parent / f"pass-{previous}"
+    _, best = reviewed_draft(attempt_dir, allowed)
+    if best:
+        return best[2]
+    for attempt in previous_passes(attempt_dir):
         for path in allowed:
             if path not in drafts:
                 cand = attempt / "out" / path
@@ -179,6 +231,8 @@ def prompt_for(task):
             parts.append(f"Current {name}:\n```\n{content}\n```")
     if item_id.startswith("test-") and dep_sources:
         parts.append("Note: dependency modules shown above reflect their real exports for contract accuracy, but during your stub-run gate modules outside your own deps may still be stubs (`undefined`); never dereference imported constants at top-level module load — read them inside test() bodies.")
+    if kit.startswith("web/") and any(path.endswith(".test.mjs") for path in item.get("files", [])):
+        parts.append("Browser test lifecycle: register awaited cleanup immediately after every openPage() (for example, in test('case', async t => { const page = await openPage({ html }); t.after(() => page.close()); ... })). A shared variable overwritten by later tests and closed once at suite exit leaks earlier browser contexts. In stub runs, assert missing or wrong result shapes instead of dereferencing an undefined return or waiting for a signal the stub cannot emit. Use the actual accepted dependency imports and reset mutable state independently for each case.")
     if dispute := read(attempt_dir.parent / "dispute.txt", 6000):
         parts.append(f"Dispute / review guidance for this pass:\n{dispute}")
     parts.extend(repair_parts)
@@ -292,6 +346,7 @@ def run(task, ask=None):
         if not allowed:
             return dict(outcome, failureClass="protocol_error", errorDetail="the task names no file to write")
         prompt += "\n\nWrite these files: " + ", ".join(allowed)
+        Path(task["artifactsDir"], "prompt.txt").write_text(system + "\n\n" + prompt)
         if ask:
             reply, outcome["usage"] = ask(model, prompt)
         elif system == SPECIALIST_SYSTEM:
@@ -299,6 +354,8 @@ def run(task, ask=None):
         else:
             reply, outcome["usage"] = provider(model)(model, prompt)
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
+        if concerns := reported_concerns(reply):
+            outcome["concerns"] = concerns
         drafts = latest_drafts(Path(task["artifactsDir"]), allowed)
         written = write_files(reply, allowed, Path(task["workspaceDir"]), drafts)
         outcome["nativeArtifacts"] = written

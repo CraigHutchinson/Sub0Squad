@@ -86,7 +86,6 @@ class Smoke(unittest.TestCase):
     def test_bridge_translates_streams_and_stops_at_its_cap(self):
         import qwen_bridge as bridge
         import io, threading, urllib.error, urllib.request
-        from http.server import ThreadingHTTPServer
         self.assertEqual(bridge.translate({"messages": [], "cache_prompt": True, "min_p": 0.1, "top_k": 0, "id_slot": 2,
                                            "stream": True, "chat_template_kwargs": {"enable_thinking": False}}),
                          {"messages": [], "stream": True, "model": smoke.MODEL, "enable_thinking": False,
@@ -98,7 +97,7 @@ class Smoke(unittest.TestCase):
             response.status = 200
             return Mock(), response
         meter = bridge.Meter(self.path, cap=smoke.cost(usage), max_calls=9, slots=2)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), bridge.handler(meter, send, 4096))
+        server = bridge.BridgeServer(("127.0.0.1", 0), bridge.handler(meter, send, 4096), meter.slots)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
@@ -118,10 +117,9 @@ class Smoke(unittest.TestCase):
         import threading
         import urllib.error
         import urllib.request
-        from http.server import ThreadingHTTPServer
         meter = bridge.Meter(self.path, cap=1, max_calls=2, slots=1)
         upstream = Mock(side_effect=http.client.RemoteDisconnected("internal details"))
-        with ThreadingHTTPServer(("127.0.0.1", 0), bridge.handler(meter, upstream, 4096)) as server:
+        with bridge.BridgeServer(("127.0.0.1", 0), bridge.handler(meter, upstream, 4096), meter.slots) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -132,6 +130,59 @@ class Smoke(unittest.TestCase):
                     self.assertEqual(refusal.code, 503)
                     self.assertEqual(json.load(refusal), {"error": "upstream_unavailable"})
                 self.assertEqual((meter.calls, meter.busy), (1, 0))
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_bridge_reuses_threads_and_keeps_status_available_at_slot_limit(self):
+        import io
+        import threading
+        import urllib.error
+        import urllib.request
+        import qwen_bridge as bridge
+
+        entered, release = threading.Event(), threading.Event()
+        meter = bridge.Meter(self.path, cap=1, max_calls=10, slots=1)
+
+        def upstream(body):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            response = io.BytesIO(b'{"choices": []}')
+            response.status = 200
+            return Mock(), response
+
+        with bridge.BridgeServer(("127.0.0.1", 0), bridge.handler(meter, upstream, 4096), meter.slots) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+
+            def post():
+                request = urllib.request.Request(base + "/v1/chat/completions", data=b'{"messages":[]}')
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    return json.load(response)
+
+            try:
+                with ThreadPoolExecutor(max_workers=1) as client:
+                    pending = client.submit(post)
+                    try:
+                        self.assertTrue(entered.wait(5))
+                        # The old server tried to spawn another thread for every probe.
+                        with patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+                            with urllib.request.urlopen(base + "/slots", timeout=5) as response:
+                                self.assertEqual(json.load(response), [{"id": 0, "is_processing": True}])
+                            with self.assertRaises(urllib.error.HTTPError) as refusal:
+                                post()
+                            with refusal.exception as error:
+                                self.assertEqual(error.code, 429)
+                            with urllib.request.urlopen(base + "/usage", timeout=5) as response:
+                                self.assertEqual(json.load(response)["calls"], 1)
+                            release.set()
+                            self.assertEqual(pending.result(timeout=5), {"choices": []})
+                            self.assertEqual(post(), {"choices": []})
+                    finally:
+                        release.set()
+                self.assertEqual((meter.calls, meter.busy), (2, 0))
             finally:
                 server.shutdown()
                 thread.join()
@@ -255,6 +306,55 @@ class Smoke(unittest.TestCase):
         self.assertIn("remove the generated material", feedback)
         self.assertIn("previous mesh draft", feedback)
         self.assertNotIn("manager job failed", feedback)
+        general = "\n".join(adapter.repair_context(node / "pass-3", ["src/asset.mesh.json"]))
+        self.assertIn("remove the generated material", general)
+        self.assertIn("manager job failed", general)
+
+    def test_retry_recovers_archived_feedback_and_edit_base(self):
+        import squad_adapter as adapter
+        node = self.path.parent / "nodes" / "author"
+        path = "src/main.mjs"
+        for retry, source in ((2, "old draft"), (10, "newest draft")):
+            prior = node / f"prior-retry-{retry}" / "pass-5"
+            draft = prior / "out" / path
+            draft.parent.mkdir(parents=True)
+            draft.write_text(source)
+            (prior / "gate.txt").write_text(f"diagnostic {retry}")
+        current = node / "pass-1"
+        feedback = "\n".join(adapter.repair_context(current, [path]))
+        self.assertIn("diagnostic 10", feedback)
+        self.assertIn("newest draft", feedback)
+        self.assertEqual(adapter.latest_drafts(current, [path]), {path: "newest draft"})
+
+    def test_adapter_receives_validated_repair_and_best_coherent_draft(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent / "wf"
+        node = workflow / "nodes" / "author"
+        files = ["src/main.mjs", "src/helper.mjs"]
+        for number, fails, tag in ((1, 1, "best"), (2, 3, "worse")):
+            attempt = node / f"pass-{number}"
+            for path in files:
+                draft = attempt / "out" / path
+                draft.parent.mkdir(parents=True, exist_ok=True)
+                draft.write_text(f"{tag}: {path}")
+            (attempt / "gate.txt").write_text(f"GATE FAIL: {fails} of 16 tests failed")
+        (node / "pass-2" / "repair-guidance.txt").write_text("Preserve the best draft and fix one assertion.")
+        (node / "pass-1" / "repair-guidance.txt").write_text("stale guidance")
+        (node / "pass-1" / "out" / "outside.txt").write_text("unowned")
+        (workflow / "plan.json").write_text(json.dumps(dict(task="public fixture", items=[
+            dict(id="author", files=files, card=dict(contract="current card"))
+        ])))
+        prompt, allowed, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
+        self.assertEqual(allowed, files)
+        self.assertIn("Preserve the best draft and fix one assertion.", prompt)
+        self.assertIn("Gate feedback from pass-2", prompt)
+        for path in files:
+            self.assertIn(f"Best judged draft pass-1 ({path})", prompt)
+            self.assertIn(f"best: {path}", prompt)
+        self.assertNotIn("worse:", prompt)
+        self.assertNotIn("stale guidance", prompt)
+        self.assertNotIn("unowned", prompt)
+        self.assertEqual(adapter.latest_drafts(node / "pass-3", files), {path: f"best: {path}" for path in files})
 
     def test_adapter_rejects_whitespace_only_file(self):
         import squad_adapter as adapter
@@ -262,6 +362,12 @@ class Smoke(unittest.TestCase):
         self.assertEqual(adapter.write_files("=== FILE: src/main.mjs ===\n  \n=== END ===\n",
                                              ["src/main.mjs"], root), [])
         self.assertFalse((root / "src/main.mjs").exists())
+
+    def test_adapter_reports_concerns_before_work_only(self):
+        import squad_adapter as adapter
+        reply = ("=== CONCERN: wrong ===\ntests/example.test.mjs needs a browser API.\n=== END CONCERN ===\n"
+                 "=== FILE: src/main.mjs ===\n=== CONCERN: missing ===\nexample text\n=== END CONCERN ===\n=== END ===\n")
+        self.assertEqual(adapter.reported_concerns(reply), [dict(kind="wrong", text="tests/example.test.mjs needs a browser API.")])
 
     def test_adapter_mends_complete_fence_without_reply_footer(self):
         import squad_adapter as adapter

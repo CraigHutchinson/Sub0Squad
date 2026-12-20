@@ -3,6 +3,7 @@
 /// Unified L4 worker execution contract (`adapter-probe-1`, `agent-task-1`, `agent-outcome-1`) shared across C++23 completion and CLI backends.
 
 #include "sub0squad/failure_class.hpp"
+#include "sub0squad/stance.hpp"
 
 #include <cstdint>
 #include <expected>
@@ -90,6 +91,7 @@ struct WorkerOutcome
     UsageTelemetry usage;
     std::vector<WorkerToolCall> toolCalls;
     std::vector<std::string> nativeArtifacts;
+    std::vector<Concern> concerns;  ///< Optional worker push-back, routed by the normal workflow.
     std::string errorDetail;
 
     /// Serializes this outcome as `agent-outcome-1` JSON.

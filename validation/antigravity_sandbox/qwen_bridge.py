@@ -6,9 +6,10 @@ stops sending once this run's cap, its call limit or the bucket is used up.
 """
 import argparse
 import http.client
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
+import queue
 import sys
 import threading
 import time
@@ -17,6 +18,56 @@ import qwen_smoke as cloud
 
 LEDGER = Path.home()/".local/state/sub0squad/qwen-smoke.sqlite3"
 FORWARD = ("messages", "max_tokens", "temperature", "top_p", "top_k", "presence_penalty", "seed", "stream")
+SOCKET_TIMEOUT = 600
+
+
+class BridgeServer(HTTPServer):
+    """Serve requests on reusable workers, with one extra for status and refusals."""
+    def __init__(self, address, request_handler, slots):
+        worker_count = slots + 1
+        self.requests = queue.Queue(maxsize=worker_count)
+        self.workers = []
+        super().__init__(address, request_handler)
+        try:
+            for _ in range(worker_count):
+                worker = threading.Thread(target=self.serve_requests, daemon=True)
+                worker.start()
+                self.workers.append(worker)
+        except BaseException:
+            self.server_close()
+            raise
+
+    def process_request(self, request, client_address):
+        request.settimeout(SOCKET_TIMEOUT)
+        try:
+            self.requests.put_nowait((request, client_address))
+        except queue.Full:
+            # Never block the accept loop on a client when the queue is full.
+            try:
+                request.setblocking(False)
+                request.sendall(b"HTTP/1.0 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            except OSError:
+                pass
+            finally:
+                self.shutdown_request(request)
+
+    def serve_requests(self):
+        while (entry := self.requests.get()) is not None:
+            request, client_address = entry
+            try:
+                self.finish_request(request, client_address)
+            except Exception:
+                self.handle_error(request, client_address)
+            finally:
+                self.shutdown_request(request)
+
+    def server_close(self):
+        super().server_close()
+        for worker in self.workers:
+            self.requests.put(None)
+        for worker in self.workers:
+            worker.join()
+        self.workers.clear()
 
 
 def translate(request):
@@ -43,10 +94,16 @@ class Meter:
         with self.lock:
             used, size = cloud.bucket(self.ledger)
             if self.calls >= self.max_calls or self.spent >= self.cap or used >= size:
-                return False
+                return 402
+            if self.busy >= self.slots:
+                return 429
             self.calls += 1
             self.busy += 1
-            return True
+            return 200
+
+    def slot_status(self):
+        with self.lock:
+            return [{"id": i, "is_processing": i < self.busy} for i in range(self.slots)]
 
     def end(self, usage):
         with self.lock:
@@ -69,7 +126,7 @@ def upstream(key, body):
     for attempt in range(4):
         if attempt:
             time.sleep(2 ** attempt)
-        connection = http.client.HTTPSConnection(cloud.HOST, timeout=600)
+        connection = http.client.HTTPSConnection(cloud.HOST, timeout=SOCKET_TIMEOUT)
         try:
             connection.request("POST", "/compatible-mode/v1/chat/completions", body,
                                {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
@@ -103,7 +160,7 @@ def handler(meter, send, context):
                 self.reply(200, {"total_slots": meter.slots, "model_alias": cloud.MODEL,
                                  "default_generation_settings": {"n_ctx": context}})
             elif self.path == "/slots":
-                self.reply(200, [{"id": i, "is_processing": i < meter.busy} for i in range(meter.slots)])
+                self.reply(200, meter.slot_status())
             elif self.path == "/v1/models":
                 self.reply(200, {"data": [{"id": cloud.MODEL}]})
             elif self.path == "/usage":
@@ -119,8 +176,11 @@ def handler(meter, send, context):
                 body = translate(request)
             except (ValueError, TypeError, KeyError, AttributeError):
                 return self.reply(400, {"error": "unreadable request"})
-            if not meter.begin():
+            admission = meter.begin()
+            if admission == 402:
                 return self.reply(402, {"error": "spend cap, call limit or bucket used up"})
+            if admission == 429:
+                return self.reply(429, {"error": "all bridge slots busy"})
             usage, began = None, time.monotonic()
             try:
                 try:
@@ -163,6 +223,8 @@ def main():
     parser.add_argument("--cap", type=float, default=1.0, help="USD this bridge may spend")
     parser.add_argument("--max-calls", type=int, default=800)
     args = parser.parse_args()
+    if args.slots < 1:
+        parser.error("--slots must be positive")
     print(f"engine: qwen=http://127.0.0.1:{args.port}/v1,model={cloud.MODEL},ctx={args.context},slots={args.slots},offmachine=1", flush=True)
     if not args.send:
         return 0
@@ -172,14 +234,13 @@ def main():
         print("no dedicated key")
         return 1
     meter = Meter(LEDGER, args.cap, args.max_calls, args.slots)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(meter, lambda body: upstream(key, body), args.context))
-    print(f"serving; cap ${args.cap:.2f}, {args.max_calls} calls. GET /usage for totals.", flush=True)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        print(json.dumps(meter.report()), flush=True)
+    with BridgeServer(("127.0.0.1", args.port), handler(meter, lambda body: upstream(key, body), args.context), args.slots) as server:
+        print(f"serving; cap ${args.cap:.2f}, {args.max_calls} calls. GET /usage for totals.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    print(json.dumps(meter.report()), flush=True)
     return 0
 
 

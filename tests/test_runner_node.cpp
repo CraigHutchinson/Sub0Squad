@@ -87,6 +87,23 @@ void checkLoadError()
     CHECK(judged(ws, r).cls == FailureClass::interfaceGap);
 }
 
+/// Browser-origin imports must refer to the same files when tests run directly in Node.
+void checkBrowserImports()
+{
+    const KitWorkspace ws("web/app@1", "node browser imports");
+    ws.put("vendor/value.js", "export const value = 2;\n");
+    ws.put("src/calc.js", "import { value } from '/vendor/value.js';\nexport const calc = () => value + 1;\n");
+    ws.put("tests/calc.test.mjs", std::string{kImports} +
+        "import { calc } from '/src/calc.js';\n"
+        "test('static import', () => assert.equal(calc(), 3));\n"
+        "test('dynamic import', async () => assert.equal((await import('/src/calc.js?fresh=1')).calc(), 3));\n");
+    const RunReport r = ws.runner->run(ws.request({"tests/calc.test.mjs"}));
+    CHECK(r.complete && !r.timedOut && !r.infra && r.loadErrors.empty());
+    CHECK_EQ(r.leafCount(), 2);
+    CHECK_EQ(r.leafFailed(), 0);
+    CHECK(!fs::exists(ws.root / ".s0q"));
+}
+
 void checkHangs()
 {
     const KitWorkspace ws("web/app@1", "node-hang");
@@ -234,6 +251,17 @@ void checkDeliver()
     CHECK(done.verification.find("1 tests passed") == 0);
     CHECK((phases == std::vector<std::string>{"test", "serve"}));
 
+    if (ws.runner->probe(ws.kit).empty()) {
+        ws.put("index.html", "<!doctype html><title>x</title><script type=\"module\" src=\"src/a.js?version=1\"></script>\n");
+        ws.put("src/orphan.js", "export const orphan = true;\n");
+        RunRequest drive = ws.request({"tests/a.test.mjs"});
+        drive.drive = true;
+        const Delivery driven = ws.runner->deliver(drive);
+        CHECK(driven.ok);
+        CHECK(driven.driven.find("unreachable/dead modules: src/orphan.js") != std::string::npos);
+        CHECK(driven.driven.find("src/a.js") == std::string::npos);
+    }
+
     ws.put("index.html", "<!doctype html><title>x</title><script type=\"module\" src=\"src/gone.js\"></script>\n");
     const Delivery missing = ws.runner->deliver(ws.request({"tests/a.test.mjs"}));
     CHECK(!missing.ok && missing.failed == "serve" && !missing.problems.empty());
@@ -250,6 +278,7 @@ int main()
     checkPassAndFail();
     checkFileConcurrency();
     checkLoadError();
+    checkBrowserImports();
     checkHangs();
     checkNetworkGuard();
     checkSharedBrowser();

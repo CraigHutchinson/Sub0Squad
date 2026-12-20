@@ -12,6 +12,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -99,9 +100,32 @@ struct LoadedRunStore
     std::vector<sub0canvas::Event> events;   ///< all parsed valid events before merge deduplication
 };
 
+/// The append-only event files in replay order (orchestration first, then sorted writer segments).
+[[nodiscard]] std::vector<std::filesystem::path> runStoreEventFiles(const std::filesystem::path& storeDir);
+
+/// Cached per-writer frontiers for append-only external segments.
+class RunStoreFrontiers
+{
+public:
+    /// Refresh selected files, parsing only segments which have changed.
+    [[nodiscard]] sub0canvas::Frontier refresh(const std::vector<std::filesystem::path>& files);
+
+private:
+    struct Segment
+    {
+        std::uintmax_t size = 0;
+        std::filesystem::file_time_type modified{};
+        sub0canvas::Frontier frontier;
+    };
+    std::map<std::filesystem::path, Segment> segments_;
+};
+
 /// Loads and deterministically merges `orchestration.ndjson` and `segments/*.ndjson` under `storeDir` into one `sub0canvas::Store`
 /// with core, subscription, and claim reducers registered.
 [[nodiscard]] LoadedRunStore loadRunStore(const std::filesystem::path& storeDir);
+
+/// Replays an explicitly selected set of writer segments, for independent projections such as the ledger.
+[[nodiscard]] LoadedRunStore loadRunStoreFiles(const std::vector<std::filesystem::path>& files);
 
 /// Builds a `ReducerRegistry` containing core, subscription, and claim reducers.
 [[nodiscard]] sub0canvas::ReducerRegistry fullReducerRegistry();

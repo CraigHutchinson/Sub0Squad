@@ -5,6 +5,7 @@
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/loop_engine.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/referee.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -64,13 +65,14 @@ std::string forkSummaryJson(const std::filesystem::path& attemptDir)
 }
 
 /// What an accepted item's `accepted.json` says about what checked it (GW26 item 8: no one could tell how much accepted work had no test behind it): the gate
-/// kind and how many tests ran. "" when the item has no such record.
+/// kind, how many tests ran, and any tests set aside by that accepted attempt. "" when the item has no such record.
 std::string checkedByJson(const std::filesystem::path& itemDir)
 {
     const std::string text = fileText(itemDir / "accepted.json");
     if (text.empty()) return {};
     std::string gate;
     std::int64_t tests = 0;
+    std::int64_t attempt = 0;
     try {
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
@@ -78,11 +80,21 @@ std::string checkedByJson(const std::filesystem::path& itemDir)
                 auto v = f.value();
                 if (k == "gate") gate = json::toString(v);
                 else if (k == "tests") tests = v.get_int64();
+                else if (k == "attempt") attempt = v.get_int64();
             }
         });
     } catch (const simdjson::simdjson_error&) { return {}; }
     json::Writer w;
-    w.beginObject().kv("gate", gate).kv("tests", tests).endObject();
+    w.beginObject().kv("gate", gate).kv("tests", tests);
+    if (attempt > 0) {
+        const auto gaps = setAsideIn(fileText(itemDir / ("pass-" + std::to_string(attempt)) / "gaps.json"));
+        if (!gaps.empty()) {
+            w.kv("gapCount", static_cast<std::int64_t>(gaps.size())).key("setAside").beginArray();
+            for (const auto& [file, name] : gaps) w.beginObject().kv("file", file).kv("name", name).endObject();
+            w.endArray();
+        }
+    }
+    w.endObject();
     return w.take();
 }
 
@@ -151,23 +163,27 @@ const LadderRung* activeRung(const LadderSpec& ladder, std::string_view role, st
 std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs,
                                const std::string& onlyId, const char* source, const EngineHealthStore* engineHealth,
                                const OffMachineAuthorization* authorization,
-                               const std::map<std::string, OffMachineAuthorization>* mockScopes)
+                               const std::map<std::string, OffMachineAuthorization>* mockScopes,
+                               bool compact, const std::vector<LedgerRecord>* cachedLedger)
 {
     using namespace std::chrono;
     const double now = duration<double>(system_clock::now().time_since_epoch()).count();
-    std::vector<LedgerRecord> ledger;
+    std::vector<LedgerRecord> diskLedger;
     std::set<std::string> seenLedger;
-    for (const auto& wf : workflows.workflows()) {
-        if (!onlyId.empty() && wf.id != onlyId) continue;
-        for (auto& r : readStoreLedger(std::filesystem::path{wf.spec.sandboxDir} / "store")) {
-            seenLedger.insert(r.workflow + "#" + r.job + "#" + std::to_string(r.run));
-            ledger.push_back(std::move(r));
+    if (!cachedLedger) {
+        for (const auto& wf : workflows.workflows()) {
+            if (!onlyId.empty() && wf.id != onlyId) continue;
+            for (auto& r : readStoreLedger(std::filesystem::path{wf.spec.sandboxDir} / "store")) {
+                seenLedger.insert(r.workflow + "#" + r.job + "#" + std::to_string(r.run));
+                diskLedger.push_back(std::move(r));
+            }
+        }
+        for (auto& r : readLedger(paths.ledgerFile())) {
+            const std::string k = r.workflow + "#" + r.job + "#" + std::to_string(r.run);
+            if (seenLedger.insert(k).second) diskLedger.push_back(std::move(r));
         }
     }
-    for (auto& r : readLedger(paths.ledgerFile())) {
-        const std::string k = r.workflow + "#" + r.job + "#" + std::to_string(r.run);
-        if (seenLedger.insert(k).second) ledger.push_back(std::move(r));
-    }
+    const auto& ledger = cachedLedger ? *cachedLedger : diskLedger;
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("asOf", now).kv("source", source).key("workflows").beginArray();
     for (const auto& wf : workflows.workflows()) {
@@ -190,9 +206,11 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             w.endArray().endObject();
         }
         w.endArray();
-        w.key("reasons").beginArray();
-        if (wf.plan) for (const auto& r : wf.plan->reasons) w.str(r);
-        w.endArray();
+        if (!compact) {
+            w.key("reasons").beginArray();
+            if (wf.plan) for (const auto& r : wf.plan->reasons) w.str(r);
+            w.endArray();
+        }
         int jobsTotal = 0, jobsActive = 0, reservedCalls = 0;
         std::map<std::string_view, std::string_view> activeAgentEngines;
         constexpr std::string_view engineLeasePrefix = "engine:";
@@ -222,7 +240,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             const WorkItem* pi = wf.plan ? wf.plan->find(it.id) : nullptr;
             double tin = 0, tout = 0, dur = 0;
             std::string engine;
-            for (const auto& r : ledger) if (r.workflow == wf.id && r.item == it.id) { tin += r.tokensIn; tout += r.tokensOut; dur += r.durationSec; if (!r.engine.empty()) engine = r.engine; }
+            if (!compact) for (const auto& r : ledger) if (r.workflow == wf.id && r.item == it.id) { tin += r.tokensIn; tout += r.tokensOut; dur += r.durationSec; if (!r.engine.empty()) engine = r.engine; }
             const auto dot = it.id.rfind('.');
             w.beginObject().kv("id", it.id).kv("title", it.title).kv("status", it.status).kv("attempts", it.attempts).kv("tier", it.tier)
                 .kv("builtBy", it.status != "accepted" ? std::string{} : it.tier == "frontier-stub" ? std::string{"stub"} : pi && workOf(*pi) == Work::compose ? std::string{"parts"} : wf.spec.agent == "mock" ? std::string{"mock"} : std::string{"model"})
@@ -234,6 +252,12 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
                 ? activeRung(*wf.spec.ladder, engineRoleOf(workOf(*pi)), active->second) : nullptr;
             if (rung) w.beginObject().kv("level", rung->level).kv("name", rung->name).kv("engineId", active->second).endObject();
             else w.null();
+            if (compact) {
+                if (it.status == "accepted")
+                    if (const std::string by = checkedByJson(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.nodeDir(it.id)); !by.empty()) w.key("checkedBy").raw(by);
+                w.endObject();
+                continue;
+            }
             // Mends the harness applied to this item (mends.hpp): `mends` as they were decided; `healed` once the item is accepted after them.
             w.key("mends").beginArray();
             for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "mend") w.str(d.tier);
@@ -272,9 +296,14 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             }
             w.endArray();
         }
-        w.key("decisions").beginArray();
-        for (const auto& d : wf.decisions) w.raw(d.json);
-        w.endArray();
+        if (!compact) {
+            w.key("decisions").beginArray();
+            for (const auto& d : wf.decisions) w.raw(d.json);
+            w.endArray();
+        }
+        double tokensIn = 0, tokensOut = 0;
+        for (const auto& record : ledger) if (record.workflow == wf.id) { tokensIn += record.tokensIn; tokensOut += record.tokensOut; }
+        w.kv("tokensIn", tokensIn).kv("tokensOut", tokensOut);
         const LedgerSummary s = summarise(ledger, wf.id);
         w.key("ledger").beginObject().key("byTier").beginObject();
         for (const auto& [tier, t] : s.byTier)

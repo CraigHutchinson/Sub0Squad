@@ -7,12 +7,14 @@
 #include "sub0canvas/query.hpp"
 #include "sub0squad/portal.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/triage.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -166,12 +168,14 @@ struct LiveItemInfo
     std::string id, title, status, tier;
     std::int64_t attempts = 0;
     LiveRungInfo rung;
+    std::vector<std::pair<std::string, std::string>> gaps;
 };
 
 struct LiveWorkflowInfo
 {
     std::string id, state, task, taskText, process, note, firstCause;
     std::int64_t jobsActive = 0, openRequests = 0;
+    std::optional<double> tokensIn, tokensOut;
     bool ownerControls = false;
     std::string engineHealthRaw, offMachineBudgetRaw, requestsRaw;
     std::vector<LiveStageInfo> stages;
@@ -188,6 +192,8 @@ struct LiveJobInfo
 
 struct LiveStateSummary
 {
+    std::string source, parseError;
+    double asOf = 0;
     std::vector<LiveWorkflowInfo> workflows;
     std::vector<LiveJobInfo> jobs;
     std::vector<std::string> workRowsSig;
@@ -204,7 +210,14 @@ LiveStateSummary parseLiveStateSummary(std::string_view stateJson)
                 auto v = f.value();
                 if (k == "workflows") {
                     for (auto wfGroup : v.get_object()) {
-                        if (json::keyOf(wfGroup) != "workflows") continue;
+                        const auto groupKey = json::keyOf(wfGroup);
+                        if (groupKey == "source") { out.source = json::toString(wfGroup.value()); continue; }
+                        if (groupKey == "asOf") {
+                            auto sampleTime = wfGroup.value().get_double();
+                            if (!sampleTime.error()) out.asOf = sampleTime.value();
+                            continue;
+                        }
+                        if (groupKey != "workflows") continue;
                         for (auto wfVal : wfGroup.value().get_array()) {
                             LiveWorkflowInfo wf;
                             for (auto field : wfVal.get_object()) {
@@ -218,12 +231,19 @@ LiveStateSummary parseLiveStateSummary(std::string_view stateJson)
                                 else if (fk == "note") wf.note = json::toString(fv);
                                 else if (fk == "firstCause") wf.firstCause = json::toString(fv);
                                 else if (fk == "jobsActive") wf.jobsActive = fv.get_int64();
+                                else if (fk == "tokensIn") { auto value = fv.get_double(); if (!value.error()) wf.tokensIn = value.value(); }
+                                else if (fk == "tokensOut") { auto value = fv.get_double(); if (!value.error()) wf.tokensOut = value.value(); }
                                 else if (fk == "ownerControls") wf.ownerControls = fv.get_bool();
                                 else if (fk == "engineHealth") wf.engineHealthRaw = std::string{std::string_view{fv.raw_json()}};
                                 else if (fk == "offMachineBudget") wf.offMachineBudgetRaw = std::string{std::string_view{fv.raw_json()}};
                                 else if (fk == "requests") {
                                     wf.requestsRaw = std::string{std::string_view{fv.raw_json()}};
-                                    for (auto reqVal : fv.get_array()) {
+                                    // raw_json consumes an on-demand value. Parse the saved array for its count
+                                    // instead of visiting the original field a second time.
+                                    json::PooledParser requestParser;
+                                    simdjson::padded_string requestText{wf.requestsRaw};
+                                    auto requestList = (*requestParser).iterate(requestText);
+                                    for (auto reqVal : requestList.get_array()) {
                                         for (auto rf : reqVal.get_object()) {
                                             if (json::keyOf(rf) == "status") {
                                                 const std::string st = json::toString(rf.value());
@@ -277,6 +297,8 @@ LiveStateSummary parseLiveStateSummary(std::string_view stateJson)
                                             else if (ik == "status") it.status = json::toString(iv);
                                             else if (ik == "tier") it.tier = json::toString(iv);
                                             else if (ik == "attempts") it.attempts = iv.get_int64();
+                                            else if (ik == "checkedBy" && iv.type().value() == simdjson::ondemand::json_type::object)
+                                                it.gaps = setAsideIn(std::string_view{iv.raw_json()});
                                             else if (ik == "activeLadderRung" && iv.type().value() == simdjson::ondemand::json_type::object) {
                                                 it.rung.present = true;
                                                 for (auto rf : iv.get_object()) {
@@ -344,8 +366,57 @@ LiveStateSummary parseLiveStateSummary(std::string_view stateJson)
                 }
             }
         });
-    } catch (const simdjson::simdjson_error&) {}
+    } catch (const simdjson::simdjson_error& error) { out.parseError = error.what(); }
     return out;
+}
+
+/// The control dock and inspector routing consume a compact subset of the status sampler.
+/// Historical job specifications, decisions and gate bodies remain in their evidence views.
+std::expected<std::string, std::string> runControlsJson(std::string_view stateJson)
+{
+    const auto live = parseLiveStateSummary(stateJson);
+    if (!live.parseError.empty()) return std::unexpected(live.parseError);
+    json::Writer w;
+    w.beginObject().key("workflows").beginObject();
+    if (!live.source.empty()) w.kv("source", live.source);
+    if (live.asOf > 0) w.kv("asOf", live.asOf);
+    w.key("workflows").beginArray();
+    for (const auto& wf : live.workflows) {
+        w.beginObject().kv("id", wf.id).kv("state", wf.state).kv("task", wf.task).kv("taskText", wf.taskText)
+            .kv("note", wf.note).kv("firstCause", wf.firstCause).kvBool("ownerControls", wf.ownerControls)
+            .kvRaw("requests", wf.requestsRaw.empty() ? "[]" : wf.requestsRaw)
+            .kvRaw("engineHealth", wf.engineHealthRaw.empty() ? "{}" : wf.engineHealthRaw);
+        if (wf.tokensIn) w.kv("tokensIn", *wf.tokensIn);
+        if (wf.tokensOut) w.kv("tokensOut", *wf.tokensOut);
+        w.kv("acceptedWithGaps", static_cast<std::int64_t>(std::ranges::count_if(wf.items, [](const LiveItemInfo& item) { return item.status == "accepted" && !item.gaps.empty(); })));
+        if (!wf.offMachineBudgetRaw.empty()) w.kvRaw("offMachineBudget", wf.offMachineBudgetRaw);
+        w.key("stages").beginArray();
+        for (const auto& stage : wf.stages)
+            w.beginObject().kv("name", stage.name).kv("kind", stage.kind).kv("state", stage.state).kv("waitingOn", stage.waitingOn).endObject();
+        w.endArray().key("nodes").beginArray();
+        for (const auto& node : wf.nodes)
+            w.beginObject().kv("id", node.id).kv("stage", node.stage).kv("state", node.state).kv("pass", node.pass)
+                .kv("passBudget", node.passBudget).kvBool("stale", node.stale).kv("waitingOn", node.waitingOn).endObject();
+        w.endArray().key("items").beginArray();
+        for (const auto& item : wf.items) {
+            w.beginObject().kv("id", item.id).kv("status", item.status).kv("attempts", item.attempts).kv("tier", item.tier);
+            if (item.rung.present)
+                w.key("activeLadderRung").beginObject().kv("level", item.rung.level).kv("name", item.rung.name).kv("engineId", item.rung.engineId).endObject();
+            w.endObject();
+        }
+        w.endArray().endObject();
+    }
+    w.endArray().endObject().key("jobs").beginObject().key("jobs").beginArray();
+    for (const auto& job : live.jobs) {
+        if (isTerminalStateStr(job.state)) continue;
+        w.beginObject().kv("id", job.id).kv("workflow", job.workflow).kv("item", job.item).kv("state", job.state)
+            .kv("role", job.role).kv("tool", job.tool).kv("attempt", job.attempt).kv("elapsedSec", job.elapsedSec).kv("lastNote", job.lastNote);
+        if (job.hasProgress)
+            w.key("progress").beginObject().kv("done", job.done).kv("total", job.total).kv("phase", job.phase).endObject();
+        w.endObject();
+    }
+    w.endArray().endObject().endObject();
+    return w.take();
 }
 
 struct OverviewItem
@@ -363,11 +434,16 @@ std::string partOfLink(const OverviewItem& item)
 
 std::string activeStageSummary(const LiveWorkflowInfo& wf)
 {
+    for (const auto& st : wf.stages)
+        if (st.state == "failed") return st.name + " (failed)";
+    for (const auto& st : wf.stages)
+        if (st.state == "active" || st.state == "running") return st.name;
     for (const auto& st : wf.stages) {
-        if (st.state == "active" || st.state == "waiting") {
+        if (st.state == "waiting") {
             return st.name + (st.waitingOn.empty() ? std::string{} : " (waiting: " + st.waitingOn + ")");
         }
     }
+    if (!wf.stages.empty()) return wf.stages.back().name + " (" + wf.stages.back().state + ")";
     return {};
 }
 
@@ -412,6 +488,13 @@ std::string overviewTurn(const sub0canvas::Store& merged, std::string_view state
         const std::string taskDisplay = !wf.task.empty() ? wf.task : wf.taskText.substr(0, 60);
         const std::size_t itemCount = !wf.items.empty() ? wf.items.size()
                                     : wf.nodes.size() > 1 ? wf.nodes.size() - 1 : 0;
+        const auto accepted = std::ranges::count_if(wf.items, [](const LiveItemInfo& it) { return it.status == "accepted"; });
+        const auto acceptedWithGaps = std::ranges::count_if(wf.items, [](const LiveItemInfo& it) { return it.status == "accepted" && !it.gaps.empty(); });
+        const auto failed = std::ranges::count_if(wf.items, [](const LiveItemInfo& it) { return it.status == "failed"; });
+        const auto active = std::ranges::count_if(live.jobs, [&](const LiveJobInfo& job) {
+            return job.workflow == wf.id && (job.state == "running" || job.state == "cancelling");
+        });
+        const auto queued = std::ranges::count_if(live.jobs, [&](const LiveJobInfo& job) { return job.workflow == wf.id && job.state == "queued"; });
 
         auto runIt = std::find_if(runs.begin(), runs.end(), [&](const OverviewItem& oi) { return oi.id == wf.id; });
         if (!wf.state.empty() || runIt == runs.end()) {
@@ -430,7 +513,7 @@ std::string overviewTurn(const sub0canvas::Store& merged, std::string_view state
                 std::string detail = "state " + wf.state;
                 if (!wf.process.empty()) detail += "; process " + wf.process;
                 if (!stageText.empty()) detail += "; stage " + stageText;
-                if (wf.jobsActive > 0) detail += "; " + std::to_string(wf.jobsActive) + " active job(s)";
+                if (active > 0 || queued > 0) detail += "; " + std::to_string(active) + " active, " + std::to_string(queued) + " queued job(s)";
                 if (wf.openRequests > 0) detail += "; " + std::to_string(wf.openRequests) + " request(s)";
                 const std::string& note = wf.firstCause.empty() ? wf.note : wf.firstCause;
                 if (!note.empty()) detail += "; " + note;
@@ -443,6 +526,10 @@ std::string overviewTurn(const sub0canvas::Store& merged, std::string_view state
                 json::Writer dw;
                 dw.beginObject().kv("workflow", wf.id).kv("state", target->kind).kv("task", taskDisplay)
                     .kv("process", wf.process).kv("itemCount", static_cast<std::int64_t>(itemCount))
+                    .kv("acceptedCount", static_cast<std::int64_t>(accepted)).kv("failedCount", static_cast<std::int64_t>(failed))
+                    .kv("acceptedWithGaps", static_cast<std::int64_t>(acceptedWithGaps))
+                    .kv("progress", std::to_string(accepted) + " / " + std::to_string(itemCount))
+                    .kv("jobsRunning", static_cast<std::int64_t>(active)).kv("jobsQueued", static_cast<std::int64_t>(queued))
                     .kv("jobsActive", wf.jobsActive).kv("activeStage", stageText)
                     .kv("openRequests", wf.openRequests).endObject();
                 target->data = dw.take();
@@ -482,14 +569,46 @@ std::string overviewTurn(const sub0canvas::Store& merged, std::string_view state
             }
         }
         for (const auto& li : wf.items) {
-            if (!li.rung.present) continue;
+            if (!li.rung.present && li.gaps.empty() && li.status != "failed") continue;
             auto it = std::find_if(orch.begin(), orch.end(), [&](const OverviewItem& oi) {
                 if (oi.id != li.id) return false;
                 const std::string parentWf = partOfLink(oi);
                 return parentWf == wf.id || (parentWf.empty() && live.workflows.size() == 1);
             });
             if (it != orch.end()) {
-                it->detail += "; rung L" + std::to_string(li.rung.level) + " " + li.rung.engineId;
+                if (li.rung.present) it->detail += "; rung L" + std::to_string(li.rung.level) + " " + li.rung.engineId;
+                if (li.status == "failed") {
+                    OverviewItem failure;
+                    failure.id = wf.id + "/failed/" + li.id;
+                    failure.kind = "failure";
+                    failure.title = li.id + ": failed";
+                    failure.detail = std::to_string(li.attempts) + " attempt(s)";
+                    if (wf.firstCause == li.id) failure.detail += "; first cause of workflow failure";
+                    failure.state = "open";
+                    failure.links.emplace_back("about", it->id);
+                    json::Writer data;
+                    data.beginObject().kv("item", li.id).kv("raisedBy", "workflow").endObject();
+                    failure.data = data.take();
+                    layers["concerns"].push_back(std::move(failure));
+                }
+                if (!li.gaps.empty() && li.status == "accepted") {
+                    it->kind = "accepted-with-gaps";
+                    it->detail += "; " + std::to_string(li.gaps.size()) + " set-aside test(s)";
+                    for (std::size_t index = 0; index < li.gaps.size(); ++index) {
+                        const auto& [file, name] = li.gaps[index];
+                        OverviewItem gap;
+                        gap.id = wf.id + "/gap/" + li.id + "/" + std::to_string(index);
+                        gap.kind = "deficiency";
+                        gap.title = li.id + ": accepted with gap";
+                        gap.detail = file + ": " + name;
+                        gap.state = "open";
+                        gap.links.emplace_back("about", it->id);
+                        json::Writer data;
+                        data.beginObject().kv("item", li.id).kv("raisedBy", "acceptance policy").endObject();
+                        gap.data = data.take();
+                        layers["concerns"].push_back(std::move(gap));
+                    }
+                }
             }
         }
 
@@ -623,6 +742,12 @@ std::vector<FeedEntry> readWorkflowFeeds(const WorkflowSource& src)
         out.clear();
     }
     return out;
+}
+
+/// Completed feeds are accessible through their saved transcript and need no eager live-stream read.
+bool needsLiveFeed(const FeedEntry& feed)
+{
+    return feed.phase != "ended" || !feed.hasRecord;
 }
 
 struct SlicedChunk
@@ -993,8 +1118,9 @@ std::string presenceReply(const RpcRequest& req)
 
 std::string pageForLayer(std::string_view layer)
 {
-    if (layer == "runs" || layer == "orchestration") return "sub0squad/runs";
-    if (layer == "concerns") return "sub0squad/attention";
+    if (layer == "runs") return "sub0squad/runs";
+    if (layer == "orchestration") return "sub0squad/work";
+    if (layer == "concerns" || layer == "issues") return "sub0squad/attention";
     return "sub0squad/workers";
 }
 
@@ -1166,6 +1292,8 @@ std::string resolveNodeStatus(const WorkflowSource& ws, std::string_view nodeId,
     const LiveStateSummary live = parseLiveStateSummary(stateJson);
     for (const auto& wf : live.workflows) {
         if (wf.id != ws.id) continue;
+        for (const auto& it : wf.items)
+            if (it.id == nodeId && it.status == "accepted" && !it.gaps.empty()) return "accepted-with-gaps";
         for (const auto& nd : wf.nodes) {
             const std::string canonical = (nd.id.empty() || nd.id == "root") ? "root" : nd.id;
             if (canonical == nodeId && !nd.state.empty()) return nd.state;
@@ -1251,11 +1379,13 @@ std::string nodeDetailReply(const RpcRequest& req, const std::vector<WorkflowSou
         const std::string gateText = excerptUtf8(readSandboxFile(pDir, "gate.txt"), 4096);
         const std::string failureText = readSandboxFile(pDir, "failure.json");
         const std::string verdictText = readSandboxFile(pDir, "verdict.json");
+        const std::string gapText = readSandboxFile(pDir, "gaps.json");
         w.beginObject().kv("attempt", attempt).kv("gate", gateText);
         if (isValidJson(failureText)) w.kvRaw("failure", failureText);
         else w.key("failure").null();
         if (isValidJson(verdictText)) w.kvRaw("verdict", verdictText);
         else w.key("verdict").null();
+        if (isValidJson(gapText)) w.kvRaw("gaps", gapText);
         w.endObject();
     }
     w.endArray().endObject();
@@ -1314,6 +1444,95 @@ std::string artifactsReply(const RpcRequest& req, const std::vector<WorkflowSour
 
 }  // namespace
 
+/// Holds the portal's merged Canvas projection and committed byte cursor for each append-only segment.
+/// A replaced/truncated segment invalidates the projection; partial trailing lines wait for their newline.
+struct PortalStoreCache
+{
+    struct Stamp
+    {
+        std::uintmax_t size = 0;
+        fs::file_time_type modified{};
+        bool operator==(const Stamp&) const = default;
+    };
+    struct Cursor
+    {
+        std::optional<Stamp> stamp;
+        std::uintmax_t consumed = 0;
+        std::string boundary;
+    };
+    using Segment = std::pair<std::string, fs::path>;
+
+    std::unique_ptr<sub0canvas::Store> merged;
+    std::map<Segment, Cursor> cursors;
+
+    /// Detects a rewrite at the end of the already-consumed region, including recovery of torn writes.
+    [[nodiscard]] static bool boundaryMatches(const fs::path& path, const Cursor& cursor)
+    {
+        if (cursor.boundary.empty()) return true;
+        std::ifstream in(path, std::ios::binary);
+        in.seekg(static_cast<std::streamoff>(cursor.consumed - cursor.boundary.size()));
+        std::string boundary(cursor.boundary.size(), '\0');
+        in.read(boundary.data(), static_cast<std::streamsize>(boundary.size()));
+        return in && boundary == cursor.boundary;
+    }
+
+    /// Reads just the committed suffix, preserving the namespace used by the existing provider.
+    static void appendEvents(const Segment& segment, const Stamp& stamp, Cursor& cursor, std::vector<sub0canvas::Event>& events)
+    {
+        std::ifstream in(segment.second, std::ios::binary);
+        in.seekg(static_cast<std::streamoff>(cursor.consumed));
+        if (!in) return;
+        std::string line;
+        while (cursor.consumed < stamp.size && std::getline(in, line)) {
+            if (in.eof() || cursor.consumed + line.size() + 1 > stamp.size) break;
+            cursor.consumed += line.size() + 1;
+            cursor.boundary = line + '\n';
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (auto ev = sub0canvas::parseEvent(line)) {
+                const auto& id = segment.first;
+                if (ev->writer.ns.empty()) ev->writer.ns = id;
+                else if (!ev->writer.ns.starts_with(id + "/")) ev->writer.ns = id + "/" + ev->writer.ns;
+                events.push_back(std::move(*ev));
+            }
+        }
+        if (!in.bad()) cursor.stamp = stamp;
+    }
+
+    [[nodiscard]] const sub0canvas::Store& refresh(const std::vector<WorkflowSource>& sources)
+    {
+        std::map<Segment, Stamp> files;
+        for (const auto& source : sources) {
+            for (const auto& path : runStoreEventFiles(source.sandbox / "store")) {
+                std::error_code ec;
+                const auto size = fs::file_size(path, ec);
+                if (ec) continue;
+                const auto modified = fs::last_write_time(path, ec);
+                if (!ec) files.emplace(Segment{source.id, path}, Stamp{size, modified});
+            }
+        }
+        const bool replaced = std::ranges::any_of(cursors, [&](const auto& entry) {
+            const auto& [segment, cursor] = entry;
+            const auto it = files.find(segment);
+            if (it == files.end()) return true;
+            if (!cursor.stamp || *cursor.stamp == it->second) return false;
+            return it->second.size <= cursor.stamp->size || !boundaryMatches(segment.second, cursor);
+        });
+        if (!merged || replaced) {
+            cursors.clear();
+            sub0canvas::StoreOptions opts;
+            opts.registry = fullReducerRegistry();
+            merged = std::make_unique<sub0canvas::Store>(std::move(opts));
+        }
+        std::vector<sub0canvas::Event> delta;
+        for (const auto& [segment, stamp] : files) {
+            auto& cursor = cursors[segment];
+            if (!cursor.stamp || *cursor.stamp != stamp) appendEvents(segment, stamp, cursor, delta);
+        }
+        if (!delta.empty()) merged->merge(std::move(delta));
+        return *merged;
+    }
+};
+
 std::uint64_t stateSnapshotHash(std::string_view stateJson)
 {
     const LiveStateSummary live = parseLiveStateSummary(stateJson);
@@ -1325,6 +1544,8 @@ std::uint64_t stateSnapshotHash(std::string_view stateJson)
     auto addNum = [&](std::int64_t v) {
         addStr(std::to_string(v));
     };
+    addStr(live.source);
+    addStr(live.parseError);
     for (const auto& wf : live.workflows) {
         addStr(wf.id);
         addStr(wf.state);
@@ -1368,6 +1589,7 @@ std::uint64_t stateSnapshotHash(std::string_view stateJson)
             addNum(it.rung.level);
             addStr(it.rung.name);
             addStr(it.rung.engineId);
+            for (const auto& [file, name] : it.gaps) { addStr(file); addStr(name); }
         }
     }
     for (const auto& jb : live.jobs) {
@@ -1423,12 +1645,12 @@ std::uint64_t storeStampHash(std::string_view stateJson)
             for (const auto& p : segs) statFile(p, p.filename().string());
         }
         const fs::path feedsDir = storeDir / "feeds";
-        if (fs::is_directory(feedsDir, ec)) {
-            std::vector<fs::path> files;
-            for (const auto& e : fs::directory_iterator(feedsDir, ec))
-                if (e.is_regular_file(ec)) files.push_back(e.path());
-            std::sort(files.begin(), files.end());
-            for (const auto& p : files) statFile(p, p.filename().string());
+        statFile(feedsDir / "feeds.json", "feed-index");
+        for (const auto& feed : readWorkflowFeeds(ws)) {
+            if (!needsLiveFeed(feed)) continue;
+            fs::path channel;
+            if (!feed.thinkingFile.empty() && insideSandbox(feedsDir, feed.thinkingFile, channel)) statFile(channel, feed.thinkingFile);
+            if (!feed.answerFile.empty() && insideSandbox(feedsDir, feed.answerFile, channel)) statFile(channel, feed.answerFile);
         }
     }
     return h;
@@ -1519,10 +1741,10 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     }
     if (req.op != "manifest" && req.op != "changes" && req.op != "document" && req.op != "state" && req.op != "live" &&
         req.op != "transcript" && req.op != "commands" && req.op != "prepare" && req.op != "run" && req.op != "scope" &&
-        req.op != "presence" && req.op != "peers" && req.op != "resolve" && req.op != "squad.nodeDetail" &&
+        req.op != "presence" && req.op != "peers" && req.op != "resolve" && req.op != "squad.runStatus" && req.op != "squad.nodeDetail" &&
         req.op != "squad.artifacts") {
         return rpcError(req, "unknown-op", "op",
-                        "unsupported operation; expected manifest, changes, document, state, live, transcript, commands, prepare, run, scope, presence, peers, resolve, squad.nodeDetail, or squad.artifacts");
+                        "unsupported operation; expected manifest, changes, document, state, live, transcript, commands, prepare, run, scope, presence, peers, resolve, squad.runStatus, squad.nodeDetail, or squad.artifacts");
     }
     const bool isArchive = (req.source == "archive");
     const bool offered = !isArchive && act && *act;
@@ -1531,30 +1753,31 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     if (req.op == "run") return isArchive ? rpcError(req, "not-offered", "source", "archive mode is read-only") : runReply(req, act, stateJson);
     if (req.op == "scope") return scopeReply(req);
     if (req.op == "presence") return presenceReply(req);
+    // The Squad controls and inspector navigation only need the sampled workflow/job state.
+    // They do not consume Canvas items or a frontier, and must remain responsive during replay.
+    if (req.op == "squad.runStatus") {
+        const auto status = runControlsJson(stateJson);
+        if (!status) return rpcError(req, "not-available", "status", status.error());
+        json::Writer w;
+        w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", req.op);
+        writeIdField(w, req);
+        w.kvRaw("status", *status).endObject();
+        return w.take();
+    }
 
     const std::vector<WorkflowSource> sources = overrideSources ? *overrideSources : workflowSourcesFromState(stateJson);
 
-    // Load and merge all workflow run stores into a unified Store view.
-    sub0canvas::StoreOptions storeOpts;
-    storeOpts.registry = fullReducerRegistry();
-    sub0canvas::Store merged(std::move(storeOpts));
-    std::vector<sub0canvas::Event> allEvents;
+    // Reuse the reduced view across RPCs and merge only committed events appended since the previous request.
+    std::lock_guard providerLock(live.providerMutex);
+    if (!live.providerStore) live.providerStore = std::make_shared<PortalStoreCache>();
+    const auto& merged = live.providerStore->refresh(sources);
     std::vector<FeedEntry> allFeeds;
-    for (const auto& ws : sources) {
-        const fs::path storeDir = ws.sandbox / "store";
-        std::error_code ec;
-        if (fs::is_directory(storeDir, ec)) {
-            auto loaded = loadRunStore(storeDir);
-            for (auto& ev : loaded.events) {
-                if (ev.writer.ns.empty()) ev.writer.ns = ws.id;
-                else if (!ev.writer.ns.starts_with(ws.id + "/")) ev.writer.ns = ws.id + "/" + ev.writer.ns;
-            }
-            allEvents.insert(allEvents.end(), std::make_move_iterator(loaded.events.begin()), std::make_move_iterator(loaded.events.end()));
+    if (req.op == "manifest" || req.op == "changes" || req.op == "live") {
+        for (const auto& ws : sources) {
+            auto feeds = readWorkflowFeeds(ws);
+            allFeeds.insert(allFeeds.end(), std::make_move_iterator(feeds.begin()), std::make_move_iterator(feeds.end()));
         }
-        auto feeds = readWorkflowFeeds(ws);
-        allFeeds.insert(allFeeds.end(), std::make_move_iterator(feeds.begin()), std::make_move_iterator(feeds.end()));
     }
-    if (!allEvents.empty()) merged.merge(std::move(allEvents));
 
     const sub0canvas::QueryDocument qDoc(nullptr, &merged);
     const sub0canvas::QueryServer qServer(qDoc);
@@ -1856,6 +2079,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         out.endArray().key("feeds").beginArray();
         if (!isArchive) {
             for (const auto& fe : allFeeds) {
+                if (!needsLiveFeed(fe)) continue;
                 out.beginObject().kv("kind", "text@1").kv("key", fe.key).kv("label", fe.label).endObject();
             }
         }

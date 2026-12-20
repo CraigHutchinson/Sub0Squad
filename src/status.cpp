@@ -87,12 +87,13 @@ std::string jobJson(const RuntimePaths& paths, const JobRecord& job, const Effec
     return w.take();
 }
 
-std::string statusJson(const RuntimePaths& paths, const JobStore& store, const std::string& onlyId, const char* source)
+std::string statusJson(const RuntimePaths& paths, const JobStore& store, const std::string& onlyId, const char* source, bool activeOnly)
 {
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("asOf", wallNow()).kv("source", source).key("jobs").beginArray();
     for (const auto& job : store.jobs()) {
         if (!onlyId.empty() && job.id != onlyId) continue;
+        if (activeOnly && isTerminal(job.state)) continue;
         w.raw(jobJson(paths, job, reconcile(paths, job)));
     }
     w.endArray().endObject();

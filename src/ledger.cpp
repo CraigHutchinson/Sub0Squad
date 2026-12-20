@@ -87,7 +87,9 @@ std::vector<LedgerRecord> readStoreLedger(const std::filesystem::path& storeDir)
     std::vector<LedgerRecord> out;
     std::error_code ec;
     if (!std::filesystem::is_directory(storeDir, ec)) return out;
-    const LoadedRunStore loaded = loadRunStore(storeDir);
+    // The daemon owns this independent writer segment. Reading its records does not
+    // need the orchestration projection or the model transcripts.
+    const LoadedRunStore loaded = loadRunStoreFiles({RunStoreWriter::segmentPath(storeDir, "ledger")});
     sub0canvas::Query q;
     q.layers.insert("bench");
     for (const auto* item : loaded.store.items(q)) {

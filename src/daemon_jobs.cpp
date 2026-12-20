@@ -144,6 +144,7 @@ void Daemon::Impl::scheduleQueued()
         const JobRecord* next = nullptr;
         for (const auto& j : store.jobs()) {
             if (j.state != JobState::queued || running.count(j.id)) continue;
+            if (const auto* wf = wfStore.find(j.spec.workflow); wf && wf->state == WorkflowState::paused) continue;
             if (!j.spec.leaseResource.empty() && held[j.spec.leaseResource] >= caps[j.spec.leaseResource]) continue;
             if (!j.spec.service && !admitsJob(reservedClass(j.spec), activeNormal, activeReserved, opts.maxJobs)) continue;
             const bool structural = isStructuralJob(j.spec.workflow, j.spec.role), nextStructural = next && isStructuralJob(next->spec.workflow, next->spec.role);

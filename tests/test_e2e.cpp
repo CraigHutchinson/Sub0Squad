@@ -25,6 +25,27 @@ void checkReportedSlot(const std::string& exe)
     CHECK(sq.waitState(second, "succeeded"));
 }
 
+/// A paused workflow retains its queued jobs even when scheduling capacity returns.
+void checkPausedQueue(const std::string& exe)
+{
+    Squad sq(exe, "paused-queue");
+    const auto mem = (sq.home() / "memory.txt").string();
+    { std::ofstream(mem) << 0; }
+    sub0platform::setEnvironment("SUB0SQUAD_FAKE_MEMAVAILABLE_FILE", mem);
+    sq.startDaemon(1, {"--mem-shed-mib", "2000"});
+    CHECK_EQ(sq.cli({"project", "submit", "--task", "calculator-py", "--max-local", "1"}).exitCode, 0);
+    CHECK(sq.waitState("j-000001", "queued"));
+    CHECK_EQ(sq.cli({"project", "pause", "w-000001"}).exitCode, 0);
+    { std::ofstream(mem) << 100000; }
+    // Submit a plain job to force the scheduler to run immediately.
+    const auto plain = sq.submitWorker("pause-queue-probe", {"--steps", "1", "--step-ms", "5"});
+    CHECK(sq.waitState(plain, "succeeded"));
+    CHECK_EQ(sq.statusField("j-000001", "state"), "queued");
+    CHECK_EQ(sq.cli({"project", "resume", "w-000001"}).exitCode, 0);
+    CHECK_EQ(sq.cli({"project", "wait", "w-000001", "--timeout", "40"}).exitCode, 0);
+    sub0platform::unsetEnvironment("SUB0SQUAD_FAKE_MEMAVAILABLE_FILE");
+}
+
 int main(int argc, char** argv)
 {
     const std::string exe = argv[1];
@@ -32,6 +53,11 @@ int main(int argc, char** argv)
         checkReportedSlot(exe);
         return finish();
     }
+    if (argc > 2 && std::string{argv[2]} == "--paused-queue-only") {
+        checkPausedQueue(exe);
+        return finish();
+    }
+    checkPausedQueue(exe);
 
 #ifndef _WIN32
     {   // Real adapter processes, daemon journal and gates. Only the successful sibling writes deliverables.

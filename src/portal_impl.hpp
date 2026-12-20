@@ -87,6 +87,8 @@ struct EngineLive
     double lastT = 0;
 };
 
+struct PortalStoreCache;
+
 struct Live
 {
     std::mutex m;
@@ -104,6 +106,8 @@ struct Live
     std::set<std::string> bases;
     std::set<std::string> extra;
     std::string stateJson = "{\"workflows\":{\"workflows\":[]},\"jobs\":{\"jobs\":[]}}";  ///< refreshed by the sampler so a slow daemon never stalls the HTTP loop
+    std::mutex providerMutex;  ///< serializes the append-only provider projection, independent of sampling
+    std::shared_ptr<PortalStoreCache> providerStore;
 };
 
 // ---- portal_sampler.cpp: sampling and the live JSON ----

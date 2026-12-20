@@ -9,6 +9,8 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <string>
 
 namespace sub0squad {
@@ -64,6 +66,22 @@ bool sameStoredItem(const sub0canvas::StoreState& state, const sub0canvas::Store
     return true;
 }
 
+/// The journal sequence at which this node's projection last changed.
+std::optional<std::uint64_t> projectedSequence(const sub0canvas::StoredItem& item)
+{
+    std::optional<std::uint64_t> result;
+    try {
+        json::withObject(item.data, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "lastJournalSeq") continue;
+                auto value = f.value().get_uint64();
+                if (!value.error()) result = value.value();
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}
+    return result;
+}
+
 bool hasLink(const sub0canvas::StoredItem* item, std::string_view kind, std::string_view targetKey)
 {
     if (!item) return false;
@@ -72,70 +90,86 @@ bool hasLink(const sub0canvas::StoredItem* item, std::string_view kind, std::str
     return false;
 }
 
+/// Projects one node's status and planned ownership without recomputing the workflow's other statuses.
+sub0canvas::LayerItem orchestrationItem(const WorkflowRecord& wf, const ItemStatus& status)
+{
+    sub0canvas::LayerItem item;
+    item.layer = "orchestration";
+    item.key = status.id;
+    item.kind = status.status;
+    item.title = status.id + ": " + status.title;
+    const WorkItem* planned = wf.plan ? wf.plan->find(status.id) : nullptr;
+    item.anchors = fileAnchorsFor(planned);
+    std::string deps;
+    if (planned)
+        for (const auto& dep : planned->deps) deps += (deps.empty() ? "" : ", ") + dep;
+    item.detail = "status " + status.status + "; attempts " + std::to_string(status.attempts) +
+                  (status.tier.empty() ? std::string{} : "; tier " + status.tier) +
+                  (planned ? "; work " + std::string{toString(workOf(*planned))} : std::string{}) +
+                  (deps.empty() ? std::string{} : "; after " + deps);
+    return item;
+}
+
 }  // namespace
 
 std::vector<sub0canvas::LayerItem> orchestrationItems(const WorkflowRecord& wf, const JobStore& jobs)
 {
     std::vector<sub0canvas::LayerItem> out;
-    for (const auto& it : itemStatuses(wf, jobs)) {
-        sub0canvas::LayerItem item;
-        item.layer = "orchestration";
-        item.key = it.id;
-        item.kind = it.status;
-        item.title = it.id + ": " + it.title;
-        const WorkItem* planned = wf.plan ? wf.plan->find(it.id) : nullptr;
-        item.anchors = fileAnchorsFor(planned);
-        std::string deps;
-        if (planned)
-            for (const auto& d : planned->deps) deps += (deps.empty() ? "" : ", ") + d;
-        item.detail = "status " + it.status + "; attempts " + std::to_string(it.attempts) +
-                      (it.tier.empty() ? std::string{} : "; tier " + it.tier) +
-                      (planned ? "; work " + std::string{toString(workOf(*planned))} : std::string{}) +
-                      (deps.empty() ? std::string{} : "; after " + deps);
-        out.push_back(std::move(item));
-    }
+    for (const auto& status : itemStatuses(wf, jobs)) out.push_back(orchestrationItem(wf, status));
     return out;
 }
 
-std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord& wf, const JobStore& jobs, std::uint64_t lastJournalSeq)
+std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord& wf, const JobStore& jobs, std::uint64_t lastJournalSeq,
+                                                         const sub0canvas::StoreState* previous)
 {
     std::vector<sub0canvas::ItemInput> out;
-    auto baseItems = orchestrationItems(wf, jobs);
     const auto statuses = itemStatuses(wf, jobs);
-    for (std::size_t i = 0; i < baseItems.size(); ++i) {
-        const auto& st = statuses[i];
+    std::map<std::string, std::vector<std::string>> itemJobs;
+    for (const auto& job : jobs.jobs())
+        if (job.spec.workflow == wf.id) itemJobs[job.spec.item].push_back(job.id);
+    for (const auto& st : statuses) {
         const WorkItem* planned = wf.plan ? wf.plan->find(st.id) : nullptr;
-        const auto jobIds = jobIdsForItem(wf.id, st.id, jobs);
+        const auto& jobIds = itemJobs[st.id];
 
         sub0canvas::ItemInput ii;
-        ii.item = std::move(baseItems[i]);
+        ii.item = orchestrationItem(wf, st);
         if (planned) {
             for (const auto& f : planned->files) {
                 sub0canvas::DocumentAnchor da;
                 da.document = wf.id;
                 da.source.path = f;
-                da.source.revision = "seq-" + std::to_string(lastJournalSeq);
                 ii.sourceAnchors.push_back(std::move(da));
             }
         }
-        json::Writer w;
-        w.beginObject()
-            .kv("item", st.id)
-            .kv("status", st.status)
-            .kv("attempts", st.attempts)
-            .kv("tier", st.tier)
-            .kv("work", planned ? std::string{toString(workOf(*planned))} : std::string{})
-            .key("deps").beginArray();
-        if (planned) for (const auto& d : planned->deps) w.str(d);
-        w.endArray().key("files").beginArray();
-        if (planned) for (const auto& f : planned->files) w.str(f);
-        w.endArray().key("jobIds").beginArray();
-        for (const auto& jid : jobIds) w.str(jid);
-        w.endArray()
-            .kv("lastJobId", jobIds.empty() ? std::string{} : jobIds.back())
-            .kv("lastJournalSeq", static_cast<std::int64_t>(lastJournalSeq))
-            .endObject();
-        ii.data = w.take();
+        const auto stamp = [&](std::uint64_t seq) {
+            for (auto& anchor : ii.sourceAnchors) anchor.source.revision = "seq-" + std::to_string(seq);
+            json::Writer w;
+            w.beginObject()
+                .kv("item", st.id)
+                .kv("workflow", wf.id)
+                .kv("status", st.status)
+                .kv("attempts", st.attempts)
+                .kv("tier", st.tier)
+                .kv("work", planned ? std::string{toString(workOf(*planned))} : std::string{})
+                .kv("revision", planned ? planned->rev : 0)
+                .key("deps").beginArray();
+            if (planned) for (const auto& d : planned->deps) w.str(d);
+            w.endArray().key("files").beginArray();
+            if (planned) for (const auto& f : planned->files) w.str(f);
+            w.endArray().key("jobIds").beginArray();
+            for (const auto& jid : jobIds) w.str(jid);
+            w.endArray()
+                .kv("lastJobId", jobIds.empty() ? std::string{} : jobIds.back())
+                .kv("lastJournalSeq", static_cast<std::int64_t>(seq))
+                .endObject();
+            ii.data = w.take();
+        };
+        // The journal head advances for unrelated nodes as well. Preserve the previous node revision
+        // if its projected content and job references have not changed.
+        const auto* cur = previous ? previous->find(st.id) : nullptr;
+        const auto previousSeq = cur ? projectedSequence(*cur) : std::nullopt;
+        stamp(previousSeq.value_or(lastJournalSeq));
+        if (previousSeq && !sameStoredItem(*previous, *cur, ii)) stamp(lastJournalSeq);
         out.push_back(std::move(ii));
     }
     return out;
@@ -268,7 +302,7 @@ long syncOrchestrationStore(RunStoreWriter& writer, const WorkflowRecord& wf, co
         }
     }
 
-    const auto itemInputs = orchestrationItemInputs(wf, jobs, lastJournalSeq);
+    const auto itemInputs = orchestrationItemInputs(wf, jobs, lastJournalSeq, &writer.store().state());
     {
         sub0canvas::Query oq;
         oq.layers.insert("orchestration");

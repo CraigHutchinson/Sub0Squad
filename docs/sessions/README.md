@@ -8,6 +8,17 @@ A brief is a self-contained spec for one piece of work that a fresh agent or per
 2. **Pick up:** set `Status: in progress (<date>, <who>)` and work from it.
 3. **Close:** move any remaining open points to [../core/backlog.md](../core/backlog.md), then delete the brief (`git log` is the record of done work).
 
+## Evidence-led session handoff
+
+Use the [development evidence model](../architecture/development-evidence.md) across software, modelling, design and other disciplines. Keep one concise entry brief per increment, with linked area detail.
+
+1. **Orient.** Read the project direction and standing rules, current backlog and relevant brief. Verify the isolated checkout, active sessions, latest main, available capabilities and authorised policy. State current proven and unproven obligations.
+2. **Frame.** Inventory relevant disciplines, owners, acceptance statements and dependencies; pin reference inputs and prior accepted artefacts. Select the smallest meaningful increment and an appropriate direct, collaborative or supervised process. Ask for missing evidence using the existing request mechanism.
+3. **Review.** Use mechanical evidence for simple checks; give agents bounded discipline review packets when the task grows. Consolidate coverage, causes, consequences, contradictory findings and proposed dispositions. Retain unresolved cases and their owners.
+4. **Act.** Select an admissible action with evidence and scope. Repair an existing draft, delegate a disjoint responsibility, rectify an oracle/contract, request assistance or escalate as appropriate. Preserve accepted artefacts and recheck changed obligations and affected consumers.
+5. **Prove.** For executable workflow changes, exercise real entry points with scripted agents first, including a failure and recovery. Run host-safe build and test gates; use separate authorisation for hosted runs. Compare coverage, retained work, regressions, cost and intervention evidence. Record actual review capability and any limitations.
+6. **Hand off.** Record the commit or PR where applicable, exact proof command, artefact identity or evidence location, and observed result in the owning proving document or handoff. Move remaining open decisions to the owning backlog. Update the intervention catalogue with each manual fix, detector, mend and regression. Link next work from the backlog or owning brief; keep transient run logs outside git.
+
 ## Template
 
 ```markdown
@@ -51,9 +62,9 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [Hero asset production](3d-production/asset-production.md) | Polished player, rig, racket and reusable parts | 3D production D |
 | [Living environments](3d-production/living-environments.md) | Composition, animation and playable championship | 3D production E |
 | [Production validation](3d-production/production-validation.md) | Fixtures, evidence and learning across increments | All 3D production increments |
-| [Development evidence](3d-production/development-evidence.md) | Obligations, findings, consequences, discipline review and decision accounting | Adaptive production foundation |
+| [Development evidence](../architecture/development-evidence.md) | Obligations, findings, consequences, discipline review and decision accounting | Adaptive production foundation |
 | [3d-production-tennis.md](3d-production-tennis.md) | Mesh and character gates, role routing, delegation and a playable WebGL2 tennis proof | After base and organic asset proof |
 | [multi-engine-backbone.md](multi-engine-backbone.md) | Multi-engine ladder proof and owner-only portal controls | M5 owner-gated, M6 open |
-| [portal-access.md](portal-access.md) | Optional read-only Node.js remote summary viewer | After F1–F2 |
+| [portal-access.md](portal-access.md) | Single authenticated remote Squad portal, responsive web app and optional ChatGPT view | After F1–F2 |
 
 Closed and superseded briefs are in git history and indexed in [../archive.md](../archive.md).

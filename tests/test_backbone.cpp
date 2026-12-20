@@ -103,6 +103,19 @@ int main(int argc, char** argv)
             CHECK(hasLink(c0, "about", "b"));
             CHECK(hasLink(d0, "about", "a"));
         }
+        // The journal head changes on unrelated events. A new head must not republish every node.
+        const long n3 = sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 13);
+        CHECK_EQ(n3, n2 + 1);  // the run summary alone carries the latest workflow sequence
+        jobs.apply({14, 102.0, "jobSubmitted", sub0squad::journalbody::submitted("j-000003", jsA)});
+        const long n4 = sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 14);
+        CHECK_EQ(n4, n3 + 2);  // the run summary and the node with the additional job
+        const auto after = sub0squad::loadRunStore(dir / "store");
+        const auto* changedA = after.store.state().find("a");
+        const auto* unchangedB = after.store.state().find("b");
+        CHECK(changedA && changedA->data.find("\"lastJournalSeq\":14") != std::string::npos);
+        CHECK(unchangedB && unchangedB->data.find("\"lastJournalSeq\":12") != std::string::npos);
+        ++wf.plan->items.front().rev;
+        CHECK_EQ(sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 15), n4 + 2);
         removeTree(dir);
     }
 
@@ -129,9 +142,7 @@ int main(int argc, char** argv)
             CHECK(workerSeg.putItem("control", "ext-worker", ii).has_value());
         }
 
-        // Supply a minimal mock-compatible plan using a temporary workspace? Wait: let's supply a valid single-item calculator-style plan
-        // using a simple mock workflow? Actually run `calculator` blueprint via `do` OR wait: `do` with --task calculator!
-        // Here `w-000001` is awaitingPlan: cancel w-000001 cleanly or supply a minimal plan? Even simpler: let's check mock worker via `calculator`:
+        // A second workflow advances the daemon while the first awaits its plan.
         const auto calc = sq.cli({"do", "build a calculator", "--agent", "mock", "--defaults"}, true);
         CHECK_EQ(calc.exitCode, 0);
 
@@ -142,7 +153,7 @@ int main(int argc, char** argv)
             e2e::sleepMs(50);
         }
 
-        // Write a segment event on w-000001 BEFORE supplying a plan? Better: check w-000002's orchestration.ndjson and inbox state!
+        // The completed workflow has acknowledged its own orchestration events.
         CHECK(fs::exists(calcStoreDir / "manifest.json"));
         CHECK(fs::exists(calcStoreDir / "orchestration.ndjson"));
 
@@ -157,9 +168,16 @@ int main(int argc, char** argv)
         CHECK(ib2.has_value());
         CHECK(ib2->events.empty());  // already acknowledged incrementally by advanceWorkflows()
 
-        // Now verify w-000001 also had store/manifest.json + store/orchestration.ndjson created on submit.
+        // The external segment of the first workflow must also have been acknowledged.
         CHECK(fs::exists(storeDir / "manifest.json"));
         CHECK(fs::exists(storeDir / "orchestration.ndjson"));
+
+        const auto loaded1 = sub0squad::loadRunStore(storeDir);
+        const auto* externalSub = sub0canvas::findSubscription(loaded1.store, "daemon-scheduler");
+        CHECK(externalSub != nullptr);
+        CHECK(externalSub && externalSub->seen.seen({"squad", "ext-worker"}) ==
+            loaded1.store.frontier().seen({"squad", "ext-worker"}));
+        CHECK(loaded1.store.frontier().seen({"squad", "ext-worker"}) > 0);
 
         sq.stopDaemon();
     }

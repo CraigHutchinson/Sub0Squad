@@ -273,6 +273,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const int attempt = std::atoi(arg(args, "attempt", "1").c_str());
     const int timeoutSec = std::atoi(arg(args, "timeout", "1700").c_str());
     const std::string question = arg(args, "question");
+    const bool flexible = mode == "decompose" && arg(args, "flexible-division") == "1";
     auto engine = EngineProfile::parse(arg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-architect: %s\n", engine.error().c_str()); return 64; }
     if (engine->isCli()) { std::fprintf(stderr, "llm-architect: engine '%s' is a command-line worker: " "route the architect to a completion engine\n", engine->name.c_str()); return 64; }
@@ -307,7 +308,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
     };
     std::vector<DisputedValue> disputed;
     std::vector<std::pair<std::string, std::string>> roundedOnly;
-    std::string system, user;
+    std::string system, user, divisionEvidence;
     if (mode == "repair-review") {
         system = renderPrompt("architect/repair-review-system");
         user = cardText(it) + examplesText(it.card) + "\nEligible actions: " + arg(args, "options") + "\nFailure history:\n" + failureHistory(dir, itemId, attempt + 1) + builtText;
@@ -358,8 +359,17 @@ int runLlmArchitect(const std::vector<std::string>& args)
         system = renderPrompt("architect/referee-system");
         user = cardText(it) + examplesText(it.card) + cases;
     } else if (mode == "decompose") {
-        system = renderPrompt("architect/decompose-system", {{"kit", plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
-        user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText + "\nDivide this item.";
+        system = renderPrompt(flexible ? "architect/flexible-decompose-system" : "architect/decompose-system", {{"kit", flexible ? kit->id.str() : plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
+        user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText;
+        if (flexible) {
+            const auto evidence = divisionTestEvidence(*plan, itemId, dir);
+            if (!evidence) { std::fprintf(stderr, "llm-architect: %s\n", evidence.error().c_str()); return 1; }
+            divisionEvidence = *evidence;
+            user += examplesText(it.card) + "\nParent-wide gate, reserved for integration:\n";
+            for (const auto& path : it.gate.tests) user += "- " + path + "\n";
+            user += "\nPinned reusable test evidence:\n" + divisionEvidence + "\n";
+        }
+        user += "\nDivide this item.";
     } else if (mode == "rearchitect") {
         system = renderPrompt("architect/rearchitect-system");
         const std::string history = failureHistory(dir, itemId, attempt);
@@ -457,14 +467,14 @@ int runLlmArchitect(const std::vector<std::string>& args)
         }
         else if (mode == "decompose") {
             auto fragment = Plan::fromJson(json);
-            if (fragment) {
+            if (fragment && !flexible) {
                 const auto completed = completeDivision(*fragment, it, &*kit);
                 for (const auto& c : completed) { agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "the harness completed the division: it forgot " + c); std::printf("completed the division: added a part for %s\n", c.c_str()); }
                 if (!completed.empty()) { auto again = Plan::fromJson(fragment->toJson()); if (again) fragment = std::move(again); }   // re-validate with the added parts
                 for (const auto& wait : waitForNamedModules(*fragment)) std::printf("mended the division: %s\n", wait.c_str());
             }
             if (!fragment) error = "the proposed division is invalid: " + fragment.error();
-            else if (auto merged = Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
+            else if (auto merged = flexible ? amendFlexibleDivision(*plan, itemId, *fragment, dir, divisionEvidence) : Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
             else if (const auto held = validateAgainstSnapshot(*merged, dir); !held) error = held.error();
             // A plan with stubs of its own is held to them after a division too: a new module without one is a file its tests can never load.
             else if (const std::string bad = plan->scaffold.empty() ? std::string{} : checkPlanScaffold(*kit, *merged); !bad.empty())
@@ -473,6 +483,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 error = renderPrompt("architect/wrong-import", {{"problems", wrong}});
             else {
                 agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
+                if (flexible && !writeFile(attemptDir / "division-evidence.json", divisionEvidence)) return 1;
                 if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;
                 std::printf("proposed a division of '%s' into %zu items%s\n", itemId.c_str(), fragment->items.size(), turn ? (" (after " + std::to_string(turn) + " correction" + (turn > 1 ? "s" : "") + ")").c_str() : "");
                 return 0;

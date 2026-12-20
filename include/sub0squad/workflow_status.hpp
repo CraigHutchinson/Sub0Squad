@@ -15,6 +15,7 @@ namespace sub0squad {
 [[nodiscard]] std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs,
                                              const std::string& onlyId, const char* source, const EngineHealthStore* engineHealth = nullptr,
                                              const OffMachineAuthorization* authorization = nullptr,
-                                             const std::map<std::string, OffMachineAuthorization>* mockScopes = nullptr);
+                                             const std::map<std::string, OffMachineAuthorization>* mockScopes = nullptr,
+                                             bool compact = false, const std::vector<LedgerRecord>* cachedLedger = nullptr);
 
 }  // namespace sub0squad

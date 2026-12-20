@@ -23,7 +23,7 @@ int main(int argc, char** argv)
             "import sys\n"
             "sys.path.insert(0, sys.argv.pop(1))\n"
             "import squad_adapter as adapter\n"
-            "adapter.PROVIDERS['fake'] = lambda model, prompt: ('=== FILE: a.txt ===\\nhi\\n=== END ===\\n', {'promptTokens': 3, 'completionTokens': 2})\n"
+            "adapter.PROVIDERS['fake'] = lambda model, prompt: ('=== CONCERN: wrong ===\\nExample tests/a.test.mjs expects a contradictory value.\\n=== END CONCERN ===\\n=== FILE: a.txt ===\\nhi\\n=== END ===\\n', {'promptTokens': 3, 'completionTokens': 2})\n"
             "sys.exit(adapter.main(sys.argv[1:]))\n");
 #ifdef _WIN32
         const char* python = "python";
@@ -41,6 +41,7 @@ int main(int argc, char** argv)
         const WorkerOutcome done = backend.run(task);
         CHECK(done.ok);
         CHECK_EQ(done.errorDetail, std::string{});
+        CHECK(done.concerns.size() == 1 && done.concerns.front().kind == "wrong" && done.concerns.front().text.find("tests/a.test.mjs") != std::string::npos);
         task.allowedWritePaths = {"a.txt", "b.txt"};
         const WorkerOutcome short_ = backend.run(task);
         CHECK(!short_.ok);

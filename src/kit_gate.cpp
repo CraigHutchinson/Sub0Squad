@@ -10,6 +10,7 @@
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/build_id.hpp"
 #include "sub0squad/contract.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/fixtures.hpp"
@@ -158,10 +159,10 @@ void addTree(std::string& all, const fs::path& ws)
         if (!file.starts_with(".s0q/")) all += file + " " + sub0canvas::contentId(slurp(ws / file)) + "\n";
 }
 
-/// What a run depends on: the kit, the rules, the runner, the network, the tests and every byte of the workspace, and of the baseline's when there is one.
+/// What a run depends on: the harness build, kit, rules, runner, network, tests and every byte of the workspace and baseline.
 [[nodiscard]] std::string observationKey(const Loaded& l, const JudgeRules& rules, const fs::path& ws, const fs::path* baseline)
 {
-    std::string all = std::format("{}\n{}\n{}\n{}\n{}\n", l.kit.contentHash, rules.id(), l.runner->id(), networkAllowed(), toString(workOf(*l.item)));
+    std::string all = std::format("{}\n{}\n{}\n{}\n{}\n{}\n", buildId(), l.kit.contentHash, rules.id(), l.runner->id(), networkAllowed(), toString(workOf(*l.item)));
     for (const auto& t : l.item->gate.tests) all += "test " + t + "\n";
     addTree(all, ws);
     if (baseline) {

@@ -31,6 +31,6 @@ struct Effective
 [[nodiscard]] std::string jobJson(const RuntimePaths& paths, const JobRecord& job, const Effective& eff);
 
 /// `{"ok":true,"asOf":...,"source":...,"jobs":[...]}` for all jobs, or just `onlyId`.
-[[nodiscard]] std::string statusJson(const RuntimePaths& paths, const JobStore& store, const std::string& onlyId, const char* source);
+[[nodiscard]] std::string statusJson(const RuntimePaths& paths, const JobStore& store, const std::string& onlyId, const char* source, bool activeOnly = false);
 
 }  // namespace sub0squad

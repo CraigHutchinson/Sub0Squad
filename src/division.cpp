@@ -1,5 +1,10 @@
 #include "sub0squad/division.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/paths.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0platform/file.hpp"
+#include "json_util.hpp"
 
 #include <regex>
 #include <sstream>
@@ -77,6 +82,170 @@ std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent
         }
     }
     return added;
+}
+
+namespace {
+namespace fs = std::filesystem;
+
+using Pins = std::map<std::string, std::string>;
+
+// The accepted marker and the physical file must agree. A file left in a work directory, or edited after promotion, is not an accepted test.
+Pins acceptedTests(const WorkItem& owner, const KitManifest& kit, const WorkflowLayout& layout)
+{
+    Pins found;
+    std::string item, kitName, kitHash;
+    int attempt = 0;
+    Pins recorded;
+    try {
+        json::withObject(sub0platform::readFileText(layout.nodeDir(owner.id) / "accepted.json"), [&](simdjson::ondemand::object& object) {
+            for (auto f : object) {
+                const auto key = json::keyOf(f);
+                if (key == "item") item = json::toString(f.value());
+                else if (key == "kit") kitName = json::toString(f.value());
+                else if (key == "kitHash") kitHash = json::toString(f.value());
+                else if (key == "attempt") attempt = static_cast<int>(f.value().get_int64());
+                else if (key == "files") for (auto entry : f.value().get_array()) {
+                    std::string path, digest;
+                    for (auto field : entry.get_object()) {
+                        const auto k = json::keyOf(field);
+                        if (k == "path") path = json::toString(field.value());
+                        else if (k == "textId") digest = json::toString(field.value());
+                    }
+                    if (!path.empty() && !digest.empty()) recorded.emplace(path, digest);
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    if (item != owner.id || kitName != kit.id.str() || kitHash != kit.contentHash || attempt <= 0) return {};
+    for (const auto& path : owner.files) {
+        if (!isTestPath(path) || path.starts_with("tests/helpers/") || (!kit.testSuffix.empty() && !path.ends_with(kit.testSuffix))) continue;
+        const auto marker = recorded.find(path);
+        const auto file = layout.acceptedDir(owner.id) / path;
+        std::error_code ec;
+        if (marker == recorded.end() || !fs::is_regular_file(file, ec) || fs::is_symlink(file, ec)) continue;
+        if (const auto actual = sub0canvas::contentId(sub0platform::readFileText(file)); actual == marker->second)
+            found.emplace(path, owner.id + " contract " + std::to_string(owner.rev) + " pass " + std::to_string(attempt) + " content " + actual);
+    }
+    return found;
+}
+
+Pins currentPins(const Plan& base, const WorkItem& parent, const KitManifest& kit, const fs::path& dir)
+{
+    Pins pins;
+    for (const auto& id : base.dependencyClosure(parent.id)) {
+        const auto* owner = base.find(id);
+        if (!owner || base.kitOf(*owner) != kit.id.str()) continue;
+        for (const auto& [path, pin] : acceptedTests(*owner, kit, WorkflowLayout{dir})) pins.emplace(path, pin);
+    }
+    if (base.kit == kit.id.str()) for (const auto& file : base.given)
+        if (isTestPath(file.path) && !file.path.starts_with("tests/helpers/") && (kit.testSuffix.empty() || file.path.ends_with(kit.testSuffix)))
+            pins.emplace(file.path, "given content " + sub0canvas::contentId(file.content));
+    return pins;
+}
+
+struct Evidence
+{
+    std::string parent, kit, kitHash;
+    int revision = 0;
+    Pins pins;
+};
+
+std::optional<Evidence> readEvidence(std::string_view text)
+{
+    Evidence result;
+    try {
+        json::withObject(std::string{text}, [&](simdjson::ondemand::object& object) {
+            for (auto f : object) {
+                const auto key = json::keyOf(f);
+                if (key == "parent") result.parent = json::toString(f.value());
+                else if (key == "kit") result.kit = json::toString(f.value());
+                else if (key == "kitHash") result.kitHash = json::toString(f.value());
+                else if (key == "contractRev") result.revision = static_cast<int>(f.value().get_int64());
+                else if (key == "tests") for (auto entry : f.value().get_object()) result.pins.emplace(std::string{json::keyOf(entry)}, json::toString(entry.value()));
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    if (result.parent.empty() || result.kit.empty() || result.kitHash.empty() || result.revision <= 0) return std::nullopt;
+    return result;
+}
+}  // namespace
+
+std::expected<std::string, std::string> divisionTestEvidence(const Plan& base, const std::string& parentId, const fs::path& dir)
+{
+    const auto* parent = base.find(parentId);
+    if (!parent) return std::unexpected("no division parent '" + parentId + "'");
+    const auto kit = kitOfItem(dir, base, parentId);
+    if (!kit) return std::unexpected(kit.error());
+    json::Writer w;
+    w.beginObject().kv("parent", parentId).kv("kit", kit->id.str()).kv("kitHash", kit->contentHash).kv("contractRev", parent->rev).key("tests").beginObject();
+    for (const auto& [path, pin] : currentPins(base, *parent, *kit, dir)) w.kv(path, pin);
+    w.endObject().endObject();
+    return w.take();
+}
+
+std::expected<Plan, std::string> amendFlexibleDivision(const Plan& base, const std::string& parentId, const Plan& fragment,
+    const fs::path& dir, std::string_view text, const std::set<std::string>* acceptedOwners)
+{
+    const auto* parent = base.find(parentId);
+    if (!parent || workOf(*parent) == Work::compose) return std::unexpected("flexible division requires an existing leaf parent so its original gate can integrate the parts");
+    const auto kit = kitOfItem(dir, base, parentId);
+    if (!kit) return std::unexpected(kit.error());
+    const auto evidence = readEvidence(text);
+    if (!evidence || evidence->parent != parentId || evidence->kit != kit->id.str() || evidence->kitHash != kit->contentHash || evidence->revision != parent->rev)
+        return std::unexpected("flexible division evidence is missing or belongs to a stale parent contract or kit");
+    if (fragment.kit != kit->id.str() || !fragment.given.empty()) return std::unexpected("flexible division must keep the parent's kit and may not introduce given tests");
+    std::set<std::string> assigned;
+    for (const auto& part : fragment.items) {
+        if (part.gate.minTests < 1) return std::unexpected("part '" + part.id + "' must require at least one test");
+        for (const auto& path : part.files) {
+            if (!assigned.insert(path).second) return std::unexpected("division parts both write '" + path + "'");
+            if (const auto* file = kit->file(path); file && file->role == KitFile::Role::instrument) return std::unexpected("part '" + part.id + "' may not write kit instrument '" + path + "'");
+            for (const auto& owner : base.items)
+                if (owner.id != parentId && std::ranges::find(owner.files, path) != owner.files.end())
+                    return std::unexpected("part '" + part.id + "' may not take '" + path + "' from owner '" + owner.id + "'");
+        }
+        if (!part.kit.empty() && part.kit != kit->id.str()) return std::unexpected("part '" + part.id + "' changes the parent's kit");
+        if (writesCode(workOf(part))) for (const auto& path : part.gate.tests)
+            if (std::ranges::find(parent->gate.tests, path) != parent->gate.tests.end())
+                return std::unexpected("part '" + part.id + "' names parent-wide gate '" + path + "'; reserve it for integration");
+    }
+    auto merged = Plan::amended(base, parentId, fragment);
+    if (!merged) return merged;
+    for (auto& item : merged->items) if (item.id == parentId) {
+        item.rev = parent->rev;
+        item.constraints = parent->constraints;
+        item.budget = parent->budget;
+        item.narrow = parent->narrow;
+    }
+    const Pins current = currentPins(base, *parent, *kit, dir);
+    std::set<std::string> local;
+    for (const auto& part : fragment.items) local.insert(parentId + "." + part.id);
+    for (const auto& part : fragment.items) {
+        const std::string child = parentId + "." + part.id;
+        const auto reachable = merged->dependencyClosure(child);
+        for (const auto& path : part.gate.tests) {
+            const auto reject = [&](std::string reason) { return std::unexpected("part '" + child + "' gate '" + path + "': " + reason); };
+            if (!isTestPath(path) || path.starts_with("tests/helpers/") || (!kit->testSuffix.empty() && !path.ends_with(kit->testSuffix))) return reject("not a test path of the part's kit");
+            if (const auto* file = kit->file(path); file && file->role == KitFile::Role::instrument) return reject("kit instruments are not part-owned acceptance tests");
+            const WorkItem* owner = nullptr;
+            for (const auto& item : merged->items) if (std::ranges::find(item.files, path) != item.files.end()) {
+                if (owner) return reject("test has multiple write owners");
+                owner = &item;
+            }
+            if (owner && merged->kitOf(*owner) != kit->id.str()) return reject("test owner uses a different kit");
+            if (owner && owner->id == child) continue;   // a mixed or tester part owns and writes this test
+            if (workOf(part) == Work::tests) return reject("tester part must own its own gate test");
+            if (owner && !reachable.contains(owner->id)) return reject("test owner is not a dependency of this part");
+            if (writesCode(workOf(part)) && std::ranges::find(part.card.include, path) == part.card.include.end()) return reject("put the external test in card.include");
+            if (owner && local.contains(owner->id)) continue;   // this division schedules the test's writer first
+            const auto pin = evidence->pins.find(path), now = current.find(path);
+            if (pin == evidence->pins.end() || now == current.end() || pin->second != now->second)
+                return reject("test path has no current pinned acceptance or given evidence");
+            if (owner && acceptedOwners && !acceptedOwners->contains(owner->id)) return reject("the test owner is no longer accepted by the workflow");
+        }
+    }
+    if (auto ok = validateAgainstSnapshot(*merged, dir); !ok) return std::unexpected(ok.error());
+    return merged;
 }
 
 ModuleExports exportsOfModule(std::string_view source)

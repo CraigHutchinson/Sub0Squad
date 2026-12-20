@@ -3,6 +3,9 @@
 
 #include "daemon_impl.hpp"
 #include "sub0squad/referee.hpp"
+#include "sub0squad/division.hpp"
+#include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/engine.hpp"
@@ -96,14 +99,27 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             ss << in.rdbuf();
             std::string reason;
             auto fragment = Plan::fromJson(ss.str());
+            const bool flexible = wf->spec.process.delegate && wf->spec.process.delegate->flexibleDivision;
+            std::set<std::string> accepted;
+            if (flexible) for (const auto& item : itemStatuses(*wf, store)) if (item.status == "accepted") accepted.insert(item.id);
             const int maxDepth = wf->spec.process.delegate ? wf->spec.process.delegate->maxDepth : 0;   // the process's own cap (`delegate.maxDepth`), the one the ladder divides under
             if (!fragment) reason = "fragment invalid: " + fragment.error();
             else if (static_cast<int>(std::count(a.item.begin(), a.item.end(), '.')) >= maxDepth) reason = "item '" + a.item + "' is already at the maximum division depth (" + std::to_string(maxDepth) + ")";
-            else if (auto merged = Plan::amended(*wf->plan, a.item, *fragment)) {
+            else if (auto merged = flexible ? amendFlexibleDivision(*wf->plan, a.item, *fragment, sandbox,
+                sub0platform::readFileText(frag.parent_path() / "division-evidence.json"), &accepted) : Plan::amended(*wf->plan, a.item, *fragment)) {
                 if (const auto ok = validateAgainstSnapshot(*merged, sandbox); !ok) {
                     record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, ok.error()));
                     logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), ok.error().c_str());
                     break;
+                }
+                if (flexible && !wf->plan->scaffold.empty()) {
+                    const auto kit = kitOfItem(sandbox, *merged, a.item);
+                    const std::string bad = kit ? checkPlanScaffold(*kit, *merged) : kit.error();
+                    if (!bad.empty()) {
+                        record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, bad));
+                        logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), bad.c_str());
+                        break;
+                    }
                 }
                 (void)sub0platform::writeFile(sandbox / "plan.json", merged->toJson());
                 const std::size_t before = wf->plan->items.size();
@@ -565,6 +581,16 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
             }
         }
     }
+    // A paused workflow can still have queued work from the previous attempt. It must not
+    // launch after the retry archives that attempt's files and resets its job watermark.
+    std::vector<std::string> superseded;
+    for (const auto& job : store.jobs()) {
+        if (job.spec.workflow != id || !resetSet.contains(job.spec.item) || isTerminal(job.state)) continue;
+        if (job.state != JobState::queued || running.contains(job.id))
+            return errorReply("wait for active job " + job.id + " to finish before retrying " + job.spec.item);
+        superseded.push_back(job.id);
+    }
+    for (const auto& job : superseded) (void)doCancel(job);
     std::error_code ec;
     const WorkflowLayout layout{wf->spec.sandboxDir};
     for (const auto& n : resetSet) {
@@ -593,35 +619,6 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     for (const auto& n : resetVec) w.str(n);
     w.endArray().endObject();
     return w.take();
-}
-
-std::vector<Daemon::Impl::StoreFileStamp> Daemon::Impl::snapshotStoreDir(const std::filesystem::path& storeDir)
-{
-    std::vector<StoreFileStamp> out;
-    std::error_code ec;
-    auto pushFile = [&](const std::filesystem::path& p) {
-        if (!std::filesystem::is_regular_file(p, ec)) return;
-        const auto sz = std::filesystem::file_size(p, ec);
-        if (ec) return;
-        const auto mt = std::filesystem::last_write_time(p, ec);
-        if (ec) return;
-        out.push_back({p.filename().string(), sz, mt.time_since_epoch().count()});
-    };
-    pushFile(storeDir / "orchestration.ndjson");
-    const std::filesystem::path segDir = storeDir / "segments";
-    if (std::filesystem::is_directory(segDir, ec)) {
-        for (const auto& entry : std::filesystem::directory_iterator(segDir, ec)) {
-            if (!entry.is_regular_file()) continue;
-            if (entry.path().extension() != ".ndjson") continue;
-            const auto sz = entry.file_size(ec);
-            if (ec) continue;
-            const auto mt = entry.last_write_time(ec);
-            if (ec) continue;
-            out.push_back({"segments/" + entry.path().filename().string(), sz, mt.time_since_epoch().count()});
-        }
-    }
-    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
-    return out;
 }
 
 std::string Daemon::Impl::workflowIdForJournalRecord(std::string_view type, std::string_view body) const
@@ -673,27 +670,27 @@ void Daemon::Impl::consumeWorkflowInbox(const std::string& wfId)
     if (it == wfStores.end() || !it->second.orchWriter) return;
     DaemonWorkflowStore& ws = it->second;
 
-    const auto snap = snapshotStoreDir(ws.storeDir);
-    if (snap.empty() || snap == ws.lastSnapshot) return;
+    auto files = runStoreEventFiles(ws.storeDir);
+    std::erase(files, ws.storeDir / "orchestration.ndjson");
+    const auto external = ws.externalFrontiers.refresh(files);
+    auto& canvas = ws.orchWriter->store();
+    auto seen = canvas.frontier();
+    seen.join(external);
+    if (seen == ws.lastInboxFrontier) return;
 
-    auto loaded = loadRunStore(ws.storeDir);
-    if (!sub0canvas::findSubscription(loaded.store, "daemon-scheduler")) {
-        ws.lastSnapshot = snap;
-        return;
+    // Inbox acknowledgement covers every held event, irrespective of its query.
+    // The daemon already holds its own history; read only external writer frontiers.
+    const auto* sub = sub0canvas::findSubscription(canvas, "daemon-scheduler");
+    if (sub && std::ranges::any_of(seen.writers(), [&](const auto& writer) {
+            return writer.second > std::max(sub->cursor, sub->seen.seen(writer.first));
+        })) {
+        json::Writer payload;
+        payload.beginObject().kv("sub", "daemon-scheduler").kvRaw("frontier", seen.toJson()).endObject();
+        (void)canvas.emit(std::string{sub0canvas::kAckKind}, "daemon-scheduler", payload.take());
     }
-    sub0canvas::InboxReader reader(loaded.store);
-    auto ib = reader.inbox("daemon-scheduler");
-    if (ib) {
-        if (auto acked = sub0canvas::acknowledge(loaded.store, "daemon-scheduler", ib->frontier); acked && *acked) {
-            if (!loaded.store.events().empty()) {
-                const auto& ackEv = loaded.store.events().back();
-                if (ackEv.kind == sub0canvas::kAckKind) {
-                    (void)ws.orchWriter->store().emit(std::string{sub0canvas::kAckKind}, "daemon-scheduler", ackEv.payload);
-                }
-            }
-        }
-    }
-    ws.lastSnapshot = snapshotStoreDir(ws.storeDir);
+    // The acknowledgement itself advances our writer; avoid acknowledging it repeatedly.
+    ws.lastInboxFrontier = canvas.frontier();
+    ws.lastInboxFrontier.join(external);
 }
 
 RunDocument* Daemon::Impl::docForWorkflow(const std::string& wfId, const std::string& docPath, const std::optional<std::string>& seedIfMissing,

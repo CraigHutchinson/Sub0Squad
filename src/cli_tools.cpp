@@ -127,6 +127,11 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
         }
     }
     const auto readStatus = [](const RuntimePaths& source) {
+        if (auto client = ControlClient::connect(source)) {
+            const auto reply = client->request("portalStatus");
+            if (reply && parseReply(*reply).ok) return *reply;
+            return std::string{};
+        }
         bool offline = false;
         const std::string wf = workflowStatusAnyway(source, "", offline);
         auto jobs = statusAnyway(source, "", offline);
@@ -134,7 +139,7 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
     };
     return servePortal(port, [&] {
         auto local = readStatus(paths);
-        if (workRegistry.empty()) return local;
+        if (workRegistry.empty() || local.empty()) return local;
         return portal::workOverview(workRegistry, std::move(local), [&](const std::filesystem::path& home) {
             return readStatus(RuntimePaths{home / "state", home / "run"});
         });

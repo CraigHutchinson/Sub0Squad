@@ -276,10 +276,16 @@ const findDeadModules = () => {
     if (reached.has(cur) || !existsSync(cur)) continue;
     reached.add(cur);
     const code = readFileSync(cur, 'utf8');
-    const re = /(?:\bfrom\s*|\bimport\s*\(?\s*|src\s*=\s*)(['"])(\.{0,2}\/[^'"\n?]+)\1/g;
-    for (const m of code.matchAll(re)) {
-      const raw = m[2];
+    const refs = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\1/g)].map(m => m[2]);
+    if (cur.endsWith('.html')) for (const tag of code.matchAll(/<script\b[^>]*>/gi)) {
+      const src = tag[0].match(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i);
+      if (src) refs.push(src[1] ?? src[2] ?? src[3]);
+    }
+    for (const ref of refs) {
+      if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref)) continue;
+      const raw = ref.split(/[?#]/)[0];
       const norm = posix.normalize(raw.startsWith('/') ? raw.slice(1) : posix.join(posix.dirname(cur), raw));
+      if (norm === '..' || norm.startsWith('../')) continue;
       if (existsSync(norm) && !reached.has(norm)) q.push(norm);
     }
   }
@@ -612,6 +618,33 @@ private:
         }
         std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap",
                                          anyBrowser ? "--test-concurrency=1" : "--test-concurrency=4"};
+        // Browser kits use origin-relative ES module URLs. Resolve those same URLs against
+        // the test workspace in Node, including dynamic imports with cache-busting queries.
+        // Keep the hook in runner scratch so it cannot become part of the deliverable.
+        if (req.kit && std::ranges::find(req.kit->targets, "browser") != req.kit->targets.end()) {
+            const fs::path hook = req.ws.scratchDir() / "browser-imports.mjs";
+            constexpr auto source = R"JS(import { register } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { sep } from 'node:path';
+const root = pathToFileURL(process.cwd() + sep).href;
+const loader = `export async function resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('/src/') || specifier.startsWith('/vendor/')) {
+        const url = new URL('.' + specifier, ${JSON.stringify(root)});
+        if (url.href.startsWith(${JSON.stringify(root)})) return nextResolve(url.href, context);
+    }
+    return nextResolve(specifier, context);
+}`;
+register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
+)JS";
+            if (!sub0platform::writeFile(hook, source)) {
+                Program p;
+                p.name = "tests";
+                p.proc.exitCode = 1;
+                p.proc.output = "could not write the browser module resolver in runner scratch";
+                return p;
+            }
+            argv.push_back("--import=" + fileUrl(hook));
+        }
         if (limitsEachTest(req)) argv.push_back(std::format("--test-timeout={}", req.perTest.count()));
         argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;
