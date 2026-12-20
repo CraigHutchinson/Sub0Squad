@@ -18,7 +18,9 @@ async function cycle() {
     const response = await fetch('http://127.0.0.1:8794/api/summary', { signal: AbortSignal.timeout(4000), redirect: 'error' });
     if (!response.ok) throw new Error('Local gateway unavailable');
     const snapshot = publicSnapshot(await response.json());
-    if (snapshot.sources.some(source => source.freshness === 'live' && source.runs.some(run => run.state === 'running'))) interval = 10000;
+    // A retained running workflow still merits the active refresh interval so a recovering
+    // native sample reaches Android promptly. The gateway's own upstream backoff is independent.
+    if (snapshot.sources.some(source => source.runs.some(run => run.state === 'running'))) interval = 10000;
     const body = JSON.stringify(snapshot);
     if (body !== last) {
       const sent = await fetch(destination, { method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(10000),
