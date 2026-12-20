@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPortal, createSampler, projectStatus, validateSources } from '../web/remote-portal/server.mjs';
 import { fixtureProvider, listen, statusFixture } from './remote-portal-fixture.mjs';
+import { demoSnapshot } from '../web/remote-portal/demo.mjs';
 
 const source = { id: 'a', project: 'Flight test', port: 8784 };
 
@@ -16,9 +17,25 @@ test('only explicit status fields cross the projection boundary', () => {
   assert.equal(run.gaps, null);
   assert.equal(run.cost, null);
   assert.deepEqual(run.calls, { max: 100, reserved: 37 });
+  assert.deepEqual(run.activity, { tokensIn: 42180, tokensOut: 14620, jobs: [{ id: 'j-1', item: 'dev-flight', role: 'agent', state: 'running', elapsedSec: 18, attempt: 2, progress: { done: 2, total: 4, phase: 'edit' } }] });
   assert.doesNotMatch(JSON.stringify(summary), /PRIVATE_PAYLOAD|ownerControls|taskText|endpoint|argv|8784/);
   assert.throws(() => projectStatus({ ok: true, status: { workflows: { workflows: [] } } }, source), /sampled status/);
   assert.throws(() => validateSources([source, source]), /duplicate/);
+});
+
+test('demo activity advances, accepts completed work and becomes idle', () => {
+  const first = demoSnapshot(0).sources[0].runs[0];
+  const later = demoSnapshot(5000).sources[0].runs[0];
+  assert.equal(first.active, 3);
+  assert.ok(later.activity.tokensIn > first.activity.tokensIn);
+  assert.ok(later.activity.tokensOut > first.activity.tokensOut);
+  assert.ok(later.activity.jobs[0].progress.done > first.activity.jobs[0].progress.done);
+  assert.ok(demoSnapshot(15000).sources[0].runs[0].accepted > first.accepted);
+  const done = demoSnapshot(100000).sources[0].runs[0];
+  assert.equal(done.state, 'succeeded');
+  assert.equal(done.active, 0);
+  assert.equal(done.accepted, done.total);
+  assert.equal(demoSnapshot(110000).sources[0].runs[0].activity.tokensOut, done.activity.tokensOut);
 });
 
 test('retains last successful snapshot through stale and offline states', async () => {

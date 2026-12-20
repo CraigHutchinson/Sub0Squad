@@ -9,7 +9,9 @@ export function statusFixture(now = Date.now(), { failed = false, name = 'w-0000
       requests: [{ status: 'open', title: 'PRIVATE_PAYLOAD', detail: 'PRIVATE_PAYLOAD' }],
       engineHealth: { qwen: { status: failed ? 'exhausted' : 'healthy', eligible: !failed, endpoint: 'PRIVATE_PAYLOAD' } },
       offMachineBudget: { maxCalls: 100, reservedCalls: 37, token: 'PRIVATE_PAYLOAD' },
-    }] }, jobs: { jobs: [{ id: 'j-1', workflow: name, state: 'running', lastNote: 'PRIVATE_PAYLOAD' },
+      tokensIn: 42180, tokensOut: 14620,
+    }] }, jobs: { jobs: [{ id: 'j-1', workflow: name, item: 'dev-flight', role: 'agent', state: 'running', elapsedSec: 18, attempt: 2,
+      progress: { done: 2, total: 4, phase: 'edit', detail: 'PRIVATE_PAYLOAD' }, lastNote: 'PRIVATE_PAYLOAD' },
       { id: 'j-2', workflow: name, state: 'queued', spec: { argv: ['PRIVATE_PAYLOAD'] } }, { id: 'j-3', workflow: name, state: 'succeeded' }] },
   } };
 }

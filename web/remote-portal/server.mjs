@@ -14,6 +14,15 @@ const id = value => typeof value === 'string' && ID.test(value) ? value : null;
 const state = value => states.has(value) ? value : 'unknown';
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const openRequest = value => ['open', 'raised', 'pending'].includes(value);
+const runningJob = job => ['active', 'running', 'cancelling'].includes(job.state);
+
+function projectActiveJob(job) {
+  const done = count(job.progress?.done), total = count(job.progress?.total);
+  const validProgress = done !== null && total !== null && total > 0 && done <= total;
+  return { id: id(job.id), item: id(job.item), role: id(job.role), state: state(job.state),
+    elapsedSec: count(job.elapsedSec), attempt: count(job.attempt),
+    progress: validProgress ? { done, total, phase: id(job.progress.phase) } : null };
+}
 
 /** Explicit, primitive-only projection. No source text, task titles, paths, raw errors or request bodies. */
 export function projectStatus(reply, source, now = Date.now()) {
@@ -43,12 +52,14 @@ export function projectStatus(reply, source, now = Date.now()) {
     const maxCalls = count(raw.offMachineBudget?.maxCalls);
     const reservedCalls = count(raw.offMachineBudget?.reservedCalls);
     const accepted = items.filter(item => item.state === 'accepted').length;
+    const activeJobs = runJobs.filter(runningJob);
     runs.push({ id: runId, state: state(raw.state), stage: activeStage ?? null, stages, items,
       total: items.length, accepted, failed: items.filter(item => item.state === 'failed').length,
       // The current compact RPC omits gap and cost evidence. Missing measurements stay unknown.
-      gaps: null, cost: null, active: runJobs.filter(job => ['active', 'running', 'cancelling'].includes(job.state)).length,
+      gaps: null, cost: null, active: activeJobs.length,
       queued: runJobs.filter(job => job.state === 'queued').length,
       openRequests: Array.isArray(raw.requests) ? raw.requests.filter(request => openRequest(request?.status)).length : null,
+      activity: { tokensIn: count(raw.tokensIn), tokensOut: count(raw.tokensOut), jobs: activeJobs.map(projectActiveJob).filter(job => job.id) },
       engines, calls: maxCalls !== null && reservedCalls !== null ? { max: maxCalls, reserved: reservedCalls } : null,
     });
   }

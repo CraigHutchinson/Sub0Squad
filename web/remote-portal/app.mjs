@@ -7,6 +7,9 @@ const element = (tag, text = '', className = '') => {
 };
 const badge = value => element('span', value, `badge ${value}`);
 const formatTime = value => value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Never sampled';
+const formatCount = value => Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : '—';
+const formatElapsed = seconds => seconds === null || seconds === undefined ? 'Elapsed unavailable' : `${Math.floor(seconds / 60)}m ${seconds % 60}s elapsed`;
+const demo = document.body.dataset.demo === 'true';
 let sources = [], selection = null, lastResponse = '', connected = false;
 
 const runKey = (source, run) => JSON.stringify([source.id, run.id]);
@@ -18,6 +21,7 @@ function renderProjects() {
   const focused = document.activeElement?.dataset?.runKey;
   $('project-count').textContent = String(sources.length);
   const list = $('projects');
+  const scrollLeft = list.scrollLeft;
   list.replaceChildren();
   for (const source of [...sources].sort((a, b) => sourcePriority(a) - sourcePriority(b))) {
     const card = element('section', '', 'source');
@@ -37,6 +41,7 @@ function renderProjects() {
     }
     list.append(card);
   }
+  list.scrollLeft = scrollLeft;
   if (focused) [...list.querySelectorAll('button')].find(button => button.dataset.runKey === focused)?.focus();
 }
 
@@ -63,6 +68,37 @@ function renderWork() {
     (filter === 'attention' ? ['failed', 'blocked', 'held', 'stale'].includes(item.state) : item.state === filter));
   $('work-list').replaceChildren(...work.map(item => row(item.id, item.state, item.attempts === null ? '' : `${item.attempts} attempts`)));
   if (!work.length) $('work-list').append(element('p', 'No matching items.', 'muted'));
+}
+
+function renderActivity(source, run) {
+  const activity = run.activity ?? {};
+  const jobs = activity.jobs ?? [];
+  const fresh = source.freshness === 'live';
+  const running = fresh && run.active > 0;
+  const indicator = $('activity-state');
+  indicator.textContent = !fresh ? 'Last sampled' : running ? `${run.active} active` : 'Idle';
+  indicator.className = `badge ${!fresh ? 'stale' : running ? 'running in-progress' : ''}`;
+  $('tokens-in').textContent = formatCount(activity.tokensIn);
+  $('tokens-out').textContent = formatCount(activity.tokensOut);
+  $('active-jobs').replaceChildren(...jobs.map(job => {
+    const card = element('div', '', 'job-activity');
+    const heading = element('div', '', 'heading');
+    heading.append(element('strong', job.item ?? job.id), badge(job.state));
+    card.append(heading, element('div', [job.role, job.attempt === null ? null : `Attempt ${job.attempt}`, formatElapsed(job.elapsedSec)].filter(Boolean).join(' · '), 'muted'));
+    if (job.progress) {
+      const details = element('span', `${job.progress.phase ? `${job.progress.phase} · ` : ''}${job.progress.done}/${job.progress.total}`, 'muted');
+      const progress = element('progress', '', 'job-progress');
+      progress.max = job.progress.total;
+      progress.value = job.progress.done;
+      progress.setAttribute('aria-label', `${job.item ?? job.id} progress`);
+      card.append(details, progress);
+    }
+    return card;
+  }));
+  if (!jobs.length) $('active-jobs').append(element('p', run.active ? 'Active jobs have not reported details.' : 'No active jobs.', 'muted'));
+  $('activity-note').textContent = demo ? 'Simulated activity and token counts for this preview.' :
+    !fresh ? 'Retained activity; waiting for a fresh sample.' :
+    activity.tokensIn == null || activity.tokensOut == null ? 'Token totals are unavailable from this provider.' : 'Counters reflect the latest provider sample.';
 }
 
 function render() {
@@ -100,6 +136,7 @@ function render() {
   const progress = run.total ? Math.round(run.accepted / run.total * 100) : 0;
   $('progress-fill').style.width = `${progress}%`;
   $('progress').setAttribute('aria-valuenow', String(progress));
+  renderActivity(source, run);
   $('stages').replaceChildren(...run.stages.map(stage => {
     const card = element('div', '', 'stage');
     card.append(element('strong', stage.name), badge(stage.state));
@@ -140,4 +177,22 @@ async function refresh() {
   }
 }
 
-void refresh();
+if (demo) {
+  const { demoSnapshot } = await import('./demo.mjs');
+  let startedAt = Date.now();
+  const tick = () => {
+    sources = demoSnapshot(Date.now() - startedAt).sources;
+    render();
+    $('connection').textContent = 'Demo · simulated activity';
+  };
+  $('restart-demo').hidden = false;
+  $('restart-demo').addEventListener('click', () => {
+    startedAt = Date.now();
+    selection = null;
+    tick();
+  });
+  tick();
+  setInterval(tick, 1000);
+} else {
+  void refresh();
+}

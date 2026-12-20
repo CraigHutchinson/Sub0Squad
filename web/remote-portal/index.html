@@ -21,6 +21,12 @@
         <div id="metrics" class="metrics"></div>
         <div id="run-secondary" class="run-secondary muted"></div>
         <div class="progress-track" id="progress" role="progressbar" aria-label="Accepted work" aria-valuemin="0" aria-valuemax="100"><div id="progress-fill"></div></div>
+        <section class="panel activity" aria-labelledby="activity-title">
+          <div class="heading"><h3 id="activity-title">Activity</h3><span id="activity-state" class="badge"></span></div>
+          <div class="token-counts"><div><strong id="tokens-in">—</strong><span>Tokens in</span></div><div><strong id="tokens-out">—</strong><span>Tokens out</span></div></div>
+          <div id="active-jobs"></div>
+          <div class="activity-footer"><p id="activity-note" class="muted"></p><button id="restart-demo" type="button" hidden>Replay demo</button></div>
+        </section>
         <section class="panel" aria-labelledby="stages-title"><h3 id="stages-title">Stages</h3><div id="stages" class="stage-list"></div></section>
         <section class="panel" aria-labelledby="engines-title"><h3 id="engines-title">Engines</h3><div id="engines"></div><div id="budget" class="muted"></div></section>
         <section class="panel work" aria-labelledby="work-title">

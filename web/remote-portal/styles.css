@@ -33,6 +33,21 @@ h1 { font-size: 19px; } h2 { font-size: clamp(22px, 3vw, 30px); letter-spacing: 
 .run-secondary { margin-top: 10px; }
 .progress-track { height: 7px; border-radius: 8px; background: var(--line); overflow: hidden; margin: 12px 0 20px; }
 #progress-fill { height: 100%; background: var(--good); width: 0; }
+.token-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.token-counts strong { display: block; font-size: 23px; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+.token-counts span { display: block; color: var(--muted); font-size: 13px; }
+.job-activity { padding: 12px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.job-activity:last-child { border-bottom: 0; }
+.job-activity .heading { align-items: flex-start; gap: 8px; }
+.job-activity strong { overflow-wrap: anywhere; }
+.job-activity .muted { margin-top: 3px; }
+.job-progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-color: var(--accent); }
+#activity-note { margin: 8px 0 0; }
+.activity-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+#restart-demo { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); color: var(--accent); background: var(--surface); border-radius: 7px; cursor: pointer; font: inherit; }
+.badge.in-progress::before { content: ''; height: 7px; width: 7px; background: currentColor; border-radius: 50%; margin-right: 6px; animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .badge.in-progress::before { animation: none; } }
 .panel { background: var(--surface); border: 1px solid var(--line); padding: 16px; border-radius: 10px; margin-top: 12px; }
 .stage-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px,1fr)); gap: 8px; margin-top: 12px; }
 .stage { border: 1px solid var(--line); border-radius: 7px; padding: 10px; display: flex; flex-direction: column; align-items: start; gap: 7px; overflow-wrap: anywhere; min-width: 0; }
