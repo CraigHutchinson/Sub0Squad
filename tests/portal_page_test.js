@@ -288,6 +288,11 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
   ]);
   check(peerLines.length === 2 && peerLines[0].includes('worker-1 editing page#calc') && peerLines[1].includes('src/calc.cpp:10-20'), 'formatPeers renders claims and presence');
   const dl = controls.parseDeepLink('?doc=w-000001&page=sub0squad/attention&layer=concerns&key=concern:a:0&archive=1');
+  check(new URLSearchParams(controls.portalInitialHash('').slice(1)).get('page') === 'sub0squad/runs', 'empty portal route opens Overview');
+  check(new URLSearchParams(controls.portalInitialHash('#turn=1').slice(1)).get('page') === 'sub0squad/runs', 'turn-only portal route opens Overview');
+  check(controls.portalInitialHash('#turn=1&centre=issues') === '#turn=1&centre=issues', 'existing Canvas evidence routes remain intact');
+  check(controls.portalInitialHash('#turn=1&page=sub0squad%2Fattention') === '#turn=1&page=sub0squad%2Fattention', 'existing workspace route remains intact');
+  check(controls.workspaceTableLabels([ext]).includes('aria-label="Work items"] td:nth-child(2)::before { content: "Workflow"; }'), 'mobile table labels follow the manifest columns');
   check(dl.doc === 'w-000001' && dl.page === 'sub0squad/attention' && dl.layer === 'concerns' && dl.key === 'concern:a:0' && dl.archive === true, 'parseDeepLink reads all params');
   check(controls.buildDeepLink(dl) === '?doc=w-000001&page=sub0squad%2Fattention&layer=concerns&key=concern%3Aa%3A0&archive=1', 'buildDeepLink round-trips params');
 

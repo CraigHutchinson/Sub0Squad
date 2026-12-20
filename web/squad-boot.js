@@ -107,6 +107,92 @@
     return qs ? '?' + qs : '';
   }
 
+  /** Start empty portal routes on the Squad workspace, preserving explicit Canvas and evidence links. */
+  function portalInitialHash(hash, defaultPage = 'sub0squad/runs') {
+    const route = new URLSearchParams((hash || '').replace(/^#/, ''));
+    if (['page', 'centre', 'item', 'block', 'file', 'document', 'frontier', 'pin', 'transcript', 'replay', 'raw'].some(key => route.has(key))) return hash;
+    route.set('page', defaultPage);
+    return '#' + route.toString();
+  }
+
+  const WORKSPACE_CSS = `
+body.squad-portal .bar { gap: 8px; padding: 8px 12px; }
+body.squad-portal .bar .load, body.squad-portal .bar .turns { display: none; }
+body.squad-portal.squad-canvas-tools .bar .load, body.squad-portal.squad-canvas-tools .bar .turns { display: flex; }
+body.squad-portal .nav { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+body.squad-portal .nav > :not(.extension-pages) { display: none; }
+body.squad-portal.squad-canvas-tools .nav > :not(.extension-pages) { display: revert; }
+body.squad-portal.squad-canvas-tools .nav > .layers, body.squad-portal.squad-canvas-tools .nav > .blocklist { display: flex; flex-direction: column; }
+body.squad-portal.squad-canvas-tools .nav > .nav-heading { display: flex; }
+body.squad-portal:not(.squad-activity):not(.squad-canvas-tools) .streams,
+body.squad-portal:not(.squad-activity):not(.squad-canvas-tools) .bar .activity { display: none; }
+body.squad-portal .nav > .extension-pages { order: -1; flex-direction: column; margin: 0; }
+body.squad-portal .extension-page-link { min-height: 38px; justify-content: flex-start; }
+body.squad-portal .extension-page-link[aria-current=page] { background: var(--hover); border-color: var(--accent); font-weight: 600; }
+body.squad-portal .layout { grid-template-columns: 180px minmax(0, 1fr); }
+body.squad-portal .layout.empty { grid-template-columns: 1fr; }
+body.squad-portal .inspector { display: none; }
+body.squad-portal.squad-canvas-selection .layout { grid-template-columns: 180px minmax(0, 1fr) minmax(220px, 30%); }
+body.squad-portal.squad-canvas-selection .inspector { display: block; }
+body.squad-portal .squad-controls { background: var(--panel); border-top: 1px solid var(--line); padding: 4px 12px; max-height: 38dvh; overflow: auto; }
+body.squad-portal .squad-controls > summary { min-height: 36px; align-content: center; cursor: pointer; font-weight: 600; }
+body.squad-portal .centre { min-height: 0; }
+@media (max-width: 760px) {
+  body.squad-portal .layout, body.squad-portal.squad-canvas-selection .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  body.squad-portal.squad-canvas-selection .layout { grid-template-rows: auto minmax(0, 1fr) minmax(0, 28dvh); }
+  body.squad-portal .nav { padding: 6px 8px; max-height: 34dvh; border-bottom: 1px solid var(--line); }
+  body.squad-portal .nav > .extension-pages { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  body.squad-portal .extension-page-link { min-height: 44px; justify-content: center; flex: 1 0 auto; padding-inline: 7px; }
+  body.squad-portal .bar .btn, body.squad-portal .squad-controls > summary { min-height: 44px; }
+  body.squad-portal .bar .brand .muted { display: none; }
+  body.squad-portal .view-table-scroll { max-width: 100%; }
+  body.squad-portal .view-table, body.squad-portal .view-table tbody { display: block; }
+  body.squad-portal .view-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body.squad-portal .view-table tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; padding: 6px; }
+  body.squad-portal .view-table td { display: block; border: 0; overflow-wrap: anywhere; }
+  body.squad-portal .view-table td:first-child { grid-column: 1/-1; font-weight: 700; font-size: 15px; }
+  body.squad-portal .view-table td:not(:first-child)::before { display: block; color: var(--muted); font-size: 11px; }
+  body.squad-portal .view-table[aria-label=Runs] td:nth-child(-n+3) { grid-column: 1/-1; }
+  body.squad-portal .view-table[aria-label=Stages] td:last-child,
+  body.squad-portal .view-table[aria-label=Jobs] td:last-child,
+  body.squad-portal .view-table[aria-label="Deficiencies & concerns"] td:last-child,
+  body.squad-portal .view-table[aria-label=Metrics] td:last-child { grid-column: 1/-1; }
+}`;
+
+  /** Keep mobile card labels aligned with the extension's authoritative table column definitions. */
+  function workspaceTableLabels(extensions) {
+    const rules = extensions.flatMap(extension => extension.views.flatMap(view =>
+      (view.columns || []).slice(1).map((column, index) =>
+        `body.squad-portal .view-table[aria-label=${JSON.stringify(view.label)}] td:nth-child(${index + 2})::before { content: ${JSON.stringify(column.label)}; }`)));
+    return `@media (max-width: 760px) {\n${rules.join('\n')}\n}`;
+  }
+
+  /** Squad-specific chrome around the shared Canvas viewer and its existing extension pages. */
+  function mountWorkspaceChrome(doc, route, extensions) {
+    if (!doc.body?.classList || !doc.head) return route;
+    doc.head.append(el(doc, 'style', { text: WORKSPACE_CSS + workspaceTableLabels(extensions) }));
+    doc.body.classList.add('squad-portal');
+    const brand = doc.querySelector('.bar .brand');
+    if (brand) brand.textContent = 'Sub0Squad';
+    const button = el(doc, 'button', { type: 'button', class: 'btn', text: 'Canvas tools', 'aria-expanded': 'false', on: {
+      click: () => {
+        const open = doc.body.classList.toggle('squad-canvas-tools');
+        button.setAttribute('aria-expanded', String(open));
+      },
+    } });
+    doc.querySelector('.bar')?.append(button);
+    const sync = hash => {
+      const p = new URLSearchParams((hash || '').replace(/^#/, ''));
+      doc.body.classList.toggle('squad-canvas-selection', !p.get('page') && Boolean(p.get('item') || p.get('block')));
+      doc.body.classList.toggle('squad-activity', p.get('page') === 'sub0squad/workers' || p.has('transcript'));
+    };
+    sync(route.read());
+    return { ...route,
+      replace: hash => { route.replace(hash); sync(hash); },
+      subscribe: callback => route.subscribe(() => { sync(route.read()); callback(); }),
+    };
+  }
+
   /** Formats triage output from `op: "scope"` as readable lines for the new-project scoping panel. */
   function scopeSummaryText(triage) {
     if (!triage) return '';
@@ -220,7 +306,7 @@
   /** The controls dock: start form, routing status and controls for active runs, refreshed from `status` in-place. */
   function mountControls(doc, source, perform, confirm, readStatus, onMutated) {
     const panel = el(doc, 'details', { id: 'squad-controls', class: 'squad-controls' });
-    panel.append(el(doc, 'summary', { text: 'Controls' }));
+    panel.append(el(doc, 'summary', { text: 'Project controls' }));
     const note = el(doc, 'p', { class: 'squad-controls-note', role: 'status' });
     const body = el(doc, 'div');
     panel.append(note, body);
@@ -810,7 +896,7 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
     return { backdrop, drawer, open, close, setTab };
   }
 
-  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, mountControls, mountInbox, createLiveSync, extractInspectorTarget, mountInspector };
+  const api = { controlRuns, rpcCommandSource, summaryText, scopeSummaryText, formatPeers, parseDeepLink, buildDeepLink, portalInitialHash, workspaceTableLabels, mountControls, mountInbox, createLiveSync, extractInspectorTarget, mountInspector };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
   const deepLink = parseDeepLink(root.location.search);
@@ -857,7 +943,8 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
       root.S0View?.refreshProvider?.();
     });
     root.document.body.append(controls.panel);
-    root.document.body.append(mountInbox(root.document, root));
+    // The standalone inbox is loopback-only, so it cannot be opened by a phone on the LAN.
+    if (['localhost', '127.0.0.1', '[::1]'].includes(root.location.hostname)) root.document.body.append(mountInbox(root.document, root));
     const refreshControls = () => controls.panel.open ? controls.refresh() : fetchStatus();
     controls.panel.addEventListener('toggle', () => {
       if (controls.panel.open) controls.refresh().catch(() => {});
@@ -873,9 +960,11 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
   }
 
   function mountViewer(extensions) {
+    const route = root.S0CanvasViewer.browserRoute(root);
+    if (extensions.length && route.read && route.replace) route.replace(portalInitialHash(route.read()));
     root.S0View = root.S0CanvasViewer.mount(root.document.body, {
       demo: root.SUB0CANVAS_DEMO,
-      route: root.S0CanvasViewer.browserRoute(root),
+      route: extensions.length ? mountWorkspaceChrome(root.document, route, extensions) : route,
       bundle: params.get('bundle'),
       fetch: root.S0Session.fetch,
       provider: root.S0CanvasProviders.createHttpProvider('/rpc', {

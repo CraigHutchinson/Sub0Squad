@@ -146,7 +146,7 @@
     },
     {
       "id": "graph",
-      "title": "Dependency graph",
+      "title": "Graph",
       "views": ["orchestration"]
     }
   ],

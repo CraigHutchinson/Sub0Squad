@@ -62,6 +62,8 @@ Keep the Sub0Canvas viewer and provider seam as the front door. Organise the spa
 
 **Mobile:** the same run selection, state strip and attention counts in a single-column layout. Use compact tabs for Overview, Work, Attention and Activity, with evidence reached through the selected node. Replace dense tables with labelled rows and use a full-screen node/evidence view with back navigation and a persistent context header. Graph viewing is an explicit zoomable mode with an accessible list equivalent. Keep commands within thumb reach, preserve touch targets, allow horizontal scrolling inside code or graph surfaces, and avoid covering primary content with floating panels. Landscape or tablet widths can expand into the split layout when both panes fit.
 
+**Deployed portal chrome:** the Squad host opens Overview by default, places extension navigation above Canvas layers, reveals generic Canvas tools on request, and uses the shared viewer's manifest for labelled mobile table cards. Existing Canvas evidence links remain navigable. The useful workspace fills the available width, and the generic inspector appears only for a deliberate Canvas selection; Squad node details continue to open in their inspector. The loopback-only inbox is offered only on the host itself. Browser checks against a populated portal use `validation/portal-responsive.mjs`.
+
 **Implementation increments**
 
 1. Project a single run summary and attention model from existing workflow/job state. Distinguish actual in-flight jobs from queued jobs, expired cooldown from current health, and accepted test artefacts from passing implementation gates. Expose freshness and bridge connectivity without polling upstream model completions.
