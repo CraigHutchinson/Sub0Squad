@@ -455,6 +455,30 @@ std::vector<fs::path> runStoreEventFiles(const fs::path& storeDir)
     return files;
 }
 
+sub0canvas::Frontier RunStoreFrontiers::refresh(const std::vector<fs::path>& files)
+{
+    std::erase_if(segments_, [&](const auto& entry) { return std::ranges::find(files, entry.first) == files.end(); });
+    sub0canvas::Frontier frontier;
+    for (const auto& path : files) {
+        std::error_code ec;
+        const auto size = fs::file_size(path, ec);
+        if (ec) continue;
+        const auto modified = fs::last_write_time(path, ec);
+        if (ec) continue;
+        auto it = segments_.find(path);
+        if (it == segments_.end() || it->second.size != size || it->second.modified != modified) {
+            bool hasHeader = false, hadTornTail = false;
+            Segment segment{size, modified, {}};
+            for (const auto& event : readSegmentFile(path, hasHeader, hadTornTail)) {
+                if (!sub0canvas::isEphemeral(event.kind)) segment.frontier.raise(event.writer, event.lamport);
+            }
+            it = segments_.insert_or_assign(path, std::move(segment)).first;
+        }
+        frontier.join(it->second.frontier);
+    }
+    return frontier;
+}
+
 LoadedRunStore loadRunStore(const fs::path& storeDir)
 {
     return loadRunStoreFiles(runStoreEventFiles(storeDir));

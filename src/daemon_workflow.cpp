@@ -605,35 +605,6 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     return w.take();
 }
 
-std::vector<Daemon::Impl::StoreFileStamp> Daemon::Impl::snapshotStoreDir(const std::filesystem::path& storeDir)
-{
-    std::vector<StoreFileStamp> out;
-    std::error_code ec;
-    auto pushFile = [&](const std::filesystem::path& p) {
-        if (!std::filesystem::is_regular_file(p, ec)) return;
-        const auto sz = std::filesystem::file_size(p, ec);
-        if (ec) return;
-        const auto mt = std::filesystem::last_write_time(p, ec);
-        if (ec) return;
-        out.push_back({p.filename().string(), sz, mt.time_since_epoch().count()});
-    };
-    pushFile(storeDir / "orchestration.ndjson");
-    const std::filesystem::path segDir = storeDir / "segments";
-    if (std::filesystem::is_directory(segDir, ec)) {
-        for (const auto& entry : std::filesystem::directory_iterator(segDir, ec)) {
-            if (!entry.is_regular_file()) continue;
-            if (entry.path().extension() != ".ndjson") continue;
-            const auto sz = entry.file_size(ec);
-            if (ec) continue;
-            const auto mt = entry.last_write_time(ec);
-            if (ec) continue;
-            out.push_back({"segments/" + entry.path().filename().string(), sz, mt.time_since_epoch().count()});
-        }
-    }
-    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
-    return out;
-}
-
 std::string Daemon::Impl::workflowIdForJournalRecord(std::string_view type, std::string_view body) const
 {
     std::string id;
@@ -683,27 +654,27 @@ void Daemon::Impl::consumeWorkflowInbox(const std::string& wfId)
     if (it == wfStores.end() || !it->second.orchWriter) return;
     DaemonWorkflowStore& ws = it->second;
 
-    const auto snap = snapshotStoreDir(ws.storeDir);
-    if (snap.empty() || snap == ws.lastSnapshot) return;
+    auto files = runStoreEventFiles(ws.storeDir);
+    std::erase(files, ws.storeDir / "orchestration.ndjson");
+    const auto external = ws.externalFrontiers.refresh(files);
+    auto& canvas = ws.orchWriter->store();
+    auto seen = canvas.frontier();
+    seen.join(external);
+    if (seen == ws.lastInboxFrontier) return;
 
-    auto loaded = loadRunStore(ws.storeDir);
-    if (!sub0canvas::findSubscription(loaded.store, "daemon-scheduler")) {
-        ws.lastSnapshot = snap;
-        return;
+    // Inbox acknowledgement covers every held event, irrespective of its query.
+    // The daemon already holds its own history; read only external writer frontiers.
+    const auto* sub = sub0canvas::findSubscription(canvas, "daemon-scheduler");
+    if (sub && std::ranges::any_of(seen.writers(), [&](const auto& writer) {
+            return writer.second > std::max(sub->cursor, sub->seen.seen(writer.first));
+        })) {
+        json::Writer payload;
+        payload.beginObject().kv("sub", "daemon-scheduler").kvRaw("frontier", seen.toJson()).endObject();
+        (void)canvas.emit(std::string{sub0canvas::kAckKind}, "daemon-scheduler", payload.take());
     }
-    sub0canvas::InboxReader reader(loaded.store);
-    auto ib = reader.inbox("daemon-scheduler");
-    if (ib) {
-        if (auto acked = sub0canvas::acknowledge(loaded.store, "daemon-scheduler", ib->frontier); acked && *acked) {
-            if (!loaded.store.events().empty()) {
-                const auto& ackEv = loaded.store.events().back();
-                if (ackEv.kind == sub0canvas::kAckKind) {
-                    (void)ws.orchWriter->store().emit(std::string{sub0canvas::kAckKind}, "daemon-scheduler", ackEv.payload);
-                }
-            }
-        }
-    }
-    ws.lastSnapshot = snapshotStoreDir(ws.storeDir);
+    // The acknowledgement itself advances our writer; avoid acknowledging it repeatedly.
+    ws.lastInboxFrontier = canvas.frontier();
+    ws.lastInboxFrontier.join(external);
 }
 
 RunDocument* Daemon::Impl::docForWorkflow(const std::string& wfId, const std::string& docPath, const std::optional<std::string>& seedIfMissing,

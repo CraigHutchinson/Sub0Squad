@@ -142,9 +142,7 @@ int main(int argc, char** argv)
             CHECK(workerSeg.putItem("control", "ext-worker", ii).has_value());
         }
 
-        // Supply a minimal mock-compatible plan using a temporary workspace? Wait: let's supply a valid single-item calculator-style plan
-        // using a simple mock workflow? Actually run `calculator` blueprint via `do` OR wait: `do` with --task calculator!
-        // Here `w-000001` is awaitingPlan: cancel w-000001 cleanly or supply a minimal plan? Even simpler: let's check mock worker via `calculator`:
+        // A second workflow advances the daemon while the first awaits its plan.
         const auto calc = sq.cli({"do", "build a calculator", "--agent", "mock", "--defaults"}, true);
         CHECK_EQ(calc.exitCode, 0);
 
@@ -155,7 +153,7 @@ int main(int argc, char** argv)
             e2e::sleepMs(50);
         }
 
-        // Write a segment event on w-000001 BEFORE supplying a plan? Better: check w-000002's orchestration.ndjson and inbox state!
+        // The completed workflow has acknowledged its own orchestration events.
         CHECK(fs::exists(calcStoreDir / "manifest.json"));
         CHECK(fs::exists(calcStoreDir / "orchestration.ndjson"));
 
@@ -170,9 +168,16 @@ int main(int argc, char** argv)
         CHECK(ib2.has_value());
         CHECK(ib2->events.empty());  // already acknowledged incrementally by advanceWorkflows()
 
-        // Now verify w-000001 also had store/manifest.json + store/orchestration.ndjson created on submit.
+        // The external segment of the first workflow must also have been acknowledged.
         CHECK(fs::exists(storeDir / "manifest.json"));
         CHECK(fs::exists(storeDir / "orchestration.ndjson"));
+
+        const auto loaded1 = sub0squad::loadRunStore(storeDir);
+        const auto* externalSub = sub0canvas::findSubscription(loaded1.store, "daemon-scheduler");
+        CHECK(externalSub != nullptr);
+        CHECK(externalSub && externalSub->seen.seen({"squad", "ext-worker"}) ==
+            loaded1.store.frontier().seen({"squad", "ext-worker"}));
+        CHECK(loaded1.store.frontier().seen({"squad", "ext-worker"}) > 0);
 
         sq.stopDaemon();
     }

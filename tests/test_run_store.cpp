@@ -87,6 +87,23 @@ int main()
     CHECK(loaded.store.item("dev-a") != nullptr);
     CHECK_EQ(loaded.events.size(), static_cast<std::size_t>(5));
 
+    // The scheduler's lightweight frontier agrees with a full replay and handles external changes.
+    sub0squad::RunStoreFrontiers frontiers;
+    CHECK(frontiers.refresh({seg1}) == sub0squad::loadRunStoreFiles({seg1}).store.frontier());
+    const auto beforeAppend = frontiers.refresh({seg1});
+    {
+        sub0squad::RunStoreWriter writer(seg1, "w-1", "item-dev-a-1");
+        sub0canvas::ItemInput item;
+        item.item = {"control", 0, "turn", "new turn", "", {}, "call/dev-a/2"};
+        CHECK(writer.putItem("control", "squad-agent", item).has_value());
+    }
+    CHECK(frontiers.refresh({seg1}) != beforeAppend);
+    CHECK(frontiers.refresh({seg1}) == sub0squad::loadRunStoreFiles({seg1}).store.frontier());
+    const auto orchPath = storeDir / "orchestration.ndjson";
+    CHECK(frontiers.refresh({seg1, orchPath}) == sub0squad::loadRunStore(storeDir).store.frontier());
+    CHECK(frontiers.refresh({orchPath}) == sub0squad::loadRunStoreFiles({orchPath}).store.frontier());
+    CHECK(frontiers.refresh({}).empty());
+
     // 4. LiveFeedWriter creates feeds.json and channel files, transitions phase, and closes with record.
     {
         sub0squad::LiveFeedWriter feed(storeDir, "call/dev-a/1", "dev-a turn 1", "control/call/dev-a/1", 3000);

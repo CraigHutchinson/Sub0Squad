@@ -210,26 +210,19 @@ struct Daemon::Impl
     void onShimExit(sub0platform::ProcessId shim);
     void finalizeWith(const std::string& id, JobState state, const std::string& exitJson, const std::string& note);
     // ---- workflows and the ledger ---------------------------------------------------------------------------------
-    struct StoreFileStamp
-    {
-        std::string path;
-        std::uintmax_t size = 0;
-        std::int64_t mtimeTicks = 0;
-        bool operator==(const StoreFileStamp&) const = default;
-    };
     struct DaemonWorkflowStore
     {
         std::filesystem::path storeDir;
         std::unique_ptr<RunStoreWriter> orchWriter;
         std::uint64_t lastJournalSeq = 0;
-        std::vector<StoreFileStamp> lastSnapshot;
+        RunStoreFrontiers externalFrontiers;
+        sub0canvas::Frontier lastInboxFrontier;
     };
     std::map<std::string, DaemonWorkflowStore> wfStores;
     std::map<std::string, std::unique_ptr<RunDocument>> wfDocs;
     [[nodiscard]] RunDocument* docForWorkflow(const std::string& wfId, const std::string& docPath, const std::optional<std::string>& seedIfMissing,
                                               std::string& errorOut);
     [[nodiscard]] std::string doDocCommand(std::string_view cmd, const Request& req);
-    [[nodiscard]] static std::vector<StoreFileStamp> snapshotStoreDir(const std::filesystem::path& storeDir);
     [[nodiscard]] std::string workflowIdForJournalRecord(std::string_view type, std::string_view body) const;
     void syncWorkflowProjection(const std::string& wfId, std::uint64_t seq = 0);
     void consumeWorkflowInbox(const std::string& wfId);
