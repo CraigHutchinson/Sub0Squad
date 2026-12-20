@@ -65,25 +65,37 @@ def accepted_inputs(workflow, items, item):
     return out
 
 
+def previous_passes(attempt_dir):
+    """Read live attempts first, then archived retries, newest to oldest."""
+    number = int(attempt_dir.name.rsplit("-", 1)[-1])
+    node = attempt_dir.parent
+    for previous in range(number - 1, 0, -1):
+        yield node / f"pass-{previous}"
+    archives = sorted(node.glob("prior-retry-[0-9]*"),
+                      key=lambda path: int(path.name.rsplit("-", 1)[-1]), reverse=True)
+    for archive in archives:
+        yield from sorted(archive.glob("pass-[0-9]*"),
+                          key=lambda path: int(path.name.rsplit("-", 1)[-1]), reverse=True)
+
+
 def repair_context(attempt_dir, editable, specialist=False):
     """Keep the latest diagnostic and scoped draft across control-only passes."""
-    number = int(attempt_dir.name.rsplit("-", 1)[-1])
     diagnostic = None
     gate_diagnostic = None
     drafts = {}
-    for previous in range(number - 1, 0, -1):
-        attempt = attempt_dir.parent / f"pass-{previous}"
+    for attempt in previous_passes(attempt_dir):
+        previous = attempt.relative_to(attempt_dir.parent).as_posix()
         if diagnostic is None:
             for name in ("gate.txt", "failure.json", "failures.txt"):
                 if text := read(attempt / name, 6000):
-                    diagnostic = f"Feedback from pass {previous} ({name}):\n{text}"
+                    diagnostic = f"Feedback from {previous} ({name}):\n{text}"
                     break
         if specialist and gate_diagnostic is None:
             if text := read(attempt / "gate.txt", 6000):
-                gate_diagnostic = f"Gate feedback from pass {previous}:\n{text}"
+                gate_diagnostic = f"Gate feedback from {previous}:\n{text}"
         for path in editable:
             if path not in drafts and (text := read(attempt / "out" / path, 48000)):
-                drafts[path] = f"Draft from pass {previous} ({path}):\n```\n{text}\n```"
+                drafts[path] = f"Draft from {previous} ({path}):\n```\n{text}\n```"
         if diagnostic and len(drafts) == len(editable) and (not specialist or gate_diagnostic):
             break
     feedback = gate_diagnostic or diagnostic
@@ -104,12 +116,9 @@ def repair_context(attempt_dir, editable, specialist=False):
 def latest_drafts(attempt_dir, allowed):
     """Return untruncated previous-pass draft contents for allowed files, for applying === EDIT === hunks."""
     drafts = {}
-    try:
-        number = int(attempt_dir.name.rsplit("-", 1)[-1])
-    except ValueError:
+    if not re.fullmatch(r"pass-\d+", attempt_dir.name):
         return drafts
-    for previous in range(number - 1, 0, -1):
-        attempt = attempt_dir.parent / f"pass-{previous}"
+    for attempt in previous_passes(attempt_dir):
         for path in allowed:
             if path not in drafts:
                 cand = attempt / "out" / path

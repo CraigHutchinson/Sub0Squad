@@ -612,6 +612,33 @@ private:
         }
         std::vector<std::string> argv = {programFor("node", "node"), "--test", "--test-reporter=tap",
                                          anyBrowser ? "--test-concurrency=1" : "--test-concurrency=4"};
+        // Browser kits use origin-relative ES module URLs. Resolve those same URLs against
+        // the test workspace in Node, including dynamic imports with cache-busting queries.
+        // Keep the hook in runner scratch so it cannot become part of the deliverable.
+        if (req.kit && std::ranges::find(req.kit->targets, "browser") != req.kit->targets.end()) {
+            const fs::path hook = req.ws.scratchDir() / "browser-imports.mjs";
+            constexpr auto source = R"JS(import { register } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { sep } from 'node:path';
+const root = pathToFileURL(process.cwd() + sep).href;
+const loader = `export async function resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('/src/') || specifier.startsWith('/vendor/')) {
+        const url = new URL('.' + specifier, ${JSON.stringify(root)});
+        if (url.href.startsWith(${JSON.stringify(root)})) return nextResolve(url.href, context);
+    }
+    return nextResolve(specifier, context);
+}`;
+register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
+)JS";
+            if (!sub0platform::writeFile(hook, source)) {
+                Program p;
+                p.name = "tests";
+                p.proc.exitCode = 1;
+                p.proc.output = "could not write the browser module resolver in runner scratch";
+                return p;
+            }
+            argv.push_back("--import=" + fileUrl(hook));
+        }
         if (limitsEachTest(req)) argv.push_back(std::format("--test-timeout={}", req.perTest.count()));
         argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;

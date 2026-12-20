@@ -307,6 +307,22 @@ class Smoke(unittest.TestCase):
         self.assertIn("previous mesh draft", feedback)
         self.assertNotIn("manager job failed", feedback)
 
+    def test_retry_recovers_archived_feedback_and_edit_base(self):
+        import squad_adapter as adapter
+        node = self.path.parent / "nodes" / "author"
+        path = "src/main.mjs"
+        for retry, source in ((2, "old draft"), (10, "newest draft")):
+            prior = node / f"prior-retry-{retry}" / "pass-5"
+            draft = prior / "out" / path
+            draft.parent.mkdir(parents=True)
+            draft.write_text(source)
+            (prior / "gate.txt").write_text(f"diagnostic {retry}")
+        current = node / "pass-1"
+        feedback = "\n".join(adapter.repair_context(current, [path]))
+        self.assertIn("diagnostic 10", feedback)
+        self.assertIn("newest draft", feedback)
+        self.assertEqual(adapter.latest_drafts(current, [path]), {path: "newest draft"})
+
     def test_adapter_rejects_whitespace_only_file(self):
         import squad_adapter as adapter
         root = self.path.parent / "out"
