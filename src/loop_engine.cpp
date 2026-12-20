@@ -1150,14 +1150,16 @@ static std::vector<WorkflowAction> advancePass(const WorkflowRecord& wf, const J
     const LoopProcess& process = wf.spec.process;
     WorkflowSettings st = settings;
     st.offMachine = settings.offMachine.forWorkflow(wf.id);
-    st.reservedCalls = 0;
+    // Retry watermarks hide obsolete attempts from node scheduling, never from owner consent accounting.
+    st.reservedCalls = static_cast<int>(std::ranges::count_if(store.jobs(), [&](const JobRecord& job) {
+        return job.spec.workflow == wf.id && job.spec.reservesOffMachineCall;
+    }));
     std::vector<WorkflowAction> out;
     if (wf.state != WorkflowState::running) return out;
     const Mine mine = jobsOf(wf, store);
     bool anyActive = false;
     for (const JobRecord* j : mine.all) {
         if (!terminalJob(j)) anyActive = true;
-        if (j->spec.reservesOffMachineCall) ++st.reservedCalls;
     }
 
     if (wf.cancelRequested) {

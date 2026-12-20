@@ -948,5 +948,27 @@ int main()
         }
         CHECK(aAccepted && bPending);
     }
+    { // A targeted retry forgets old attempts for scheduling but cannot replenish owner-approved hosted calls.
+        Sim s;
+        s.settings.offMachine = {OffMachinePolicy::ownerApprovedRun, {"cloud"}, {"public"}, 1, "w-000001"};
+        WorkflowSpec spec;
+        spec.task = "t"; spec.sandboxDir = "/tmp/wf-hosted-retry"; spec.agent = "llm"; spec.dataClass = "public";
+        spec.engines = {"cloud=/bin/adapter,kind=cli-adapter,offmachine=1"};
+        s.submit(spec);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        auto actions = s.step();
+        CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::startJob && actions[0].job.reservesOffMachineCall);
+        const auto first = s.run(actions);
+        CHECK(first.size() == 1);
+        s.finishJob(first[0], JobState::failed);
+        s.feed("workflowFinished", wfbody::finished("w-000001", WorkflowState::failed, "test failure"));
+        s.feed("workflowResumed", wfbody::resumed("w-000001", "", first[0], {"a"}));
+        actions = s.step();
+        CHECK(std::ranges::none_of(actions, [](const auto& a) { return a.kind == WorkflowAction::Kind::startJob; }));
+        CHECK(std::ranges::any_of(actions, [](const auto& a) { return a.kind == WorkflowAction::Kind::finish && a.finalState == WorkflowState::paused; }));
+        s.settings.offMachine.maxCalls = 2;
+        actions = s.step();
+        CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::startJob && actions[0].job.reservesOffMachineCall);
+    }
     return finish();
 }

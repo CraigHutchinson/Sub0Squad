@@ -19,6 +19,10 @@
 
 namespace sub0squad {
 
+namespace {
+constexpr std::string_view kHostedReservationLimit = "hosted call reservation limit reached; owner approval is required to resume";
+}
+
 NodeRules rulesOf(const LoopProcess& process)
 {
     NodeRules r;
@@ -402,8 +406,11 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
     } else {
         engine = wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
     }
-    if (wf.spec.agent == "llm" && !engine)
+    if (wf.spec.agent == "llm" && !engine) {
+        if (st.offMachine.policy == OffMachinePolicy::ownerApprovedRun && st.reservedCalls >= st.offMachine.maxCalls)
+            return std::unexpected(std::string{kHostedReservationLimit});
         return std::unexpected("no healthy authorized engine for the " + std::string{role} + " role on item " + it.id);
+    }
     const bool llm = wf.spec.agent == "llm" && engine.has_value();
     JobSpec s = baseJob(wf, st, "agent", llm ? "llm-agent" : "mock-agent", tier, llm && tier == "local" ? wall.agentLlm : wall.agentOther);
     s.item = it.id;
@@ -498,7 +505,7 @@ WorkflowAction finish(WorkflowState s, std::string note) { WorkflowAction a; a.k
 /// Fail closed when a role has no eligible engine. A mock result would hide a routing failure.
 WorkflowAction start(std::expected<JobSpec, std::string> job)
 {
-    if (!job) return finish(WorkflowState::failed, job.error());
+    if (!job) return finish(job.error() == kHostedReservationLimit ? WorkflowState::paused : WorkflowState::failed, job.error());
     return start(std::move(*job));
 }
 
