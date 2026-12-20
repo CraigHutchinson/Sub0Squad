@@ -175,6 +175,7 @@ struct LiveWorkflowInfo
 {
     std::string id, state, task, taskText, process, note, firstCause;
     std::int64_t jobsActive = 0, openRequests = 0;
+    std::optional<double> tokensIn, tokensOut;
     bool ownerControls = false;
     std::string engineHealthRaw, offMachineBudgetRaw, requestsRaw;
     std::vector<LiveStageInfo> stages;
@@ -230,6 +231,8 @@ LiveStateSummary parseLiveStateSummary(std::string_view stateJson)
                                 else if (fk == "note") wf.note = json::toString(fv);
                                 else if (fk == "firstCause") wf.firstCause = json::toString(fv);
                                 else if (fk == "jobsActive") wf.jobsActive = fv.get_int64();
+                                else if (fk == "tokensIn") { auto value = fv.get_double(); if (!value.error()) wf.tokensIn = value.value(); }
+                                else if (fk == "tokensOut") { auto value = fv.get_double(); if (!value.error()) wf.tokensOut = value.value(); }
                                 else if (fk == "ownerControls") wf.ownerControls = fv.get_bool();
                                 else if (fk == "engineHealth") wf.engineHealthRaw = std::string{std::string_view{fv.raw_json()}};
                                 else if (fk == "offMachineBudget") wf.offMachineBudgetRaw = std::string{std::string_view{fv.raw_json()}};
@@ -383,6 +386,9 @@ std::expected<std::string, std::string> runControlsJson(std::string_view stateJs
             .kv("note", wf.note).kv("firstCause", wf.firstCause).kvBool("ownerControls", wf.ownerControls)
             .kvRaw("requests", wf.requestsRaw.empty() ? "[]" : wf.requestsRaw)
             .kvRaw("engineHealth", wf.engineHealthRaw.empty() ? "{}" : wf.engineHealthRaw);
+        if (wf.tokensIn) w.kv("tokensIn", *wf.tokensIn);
+        if (wf.tokensOut) w.kv("tokensOut", *wf.tokensOut);
+        w.kv("acceptedWithGaps", static_cast<std::int64_t>(std::ranges::count_if(wf.items, [](const LiveItemInfo& item) { return item.status == "accepted" && !item.gaps.empty(); })));
         if (!wf.offMachineBudgetRaw.empty()) w.kvRaw("offMachineBudget", wf.offMachineBudgetRaw);
         w.key("stages").beginArray();
         for (const auto& stage : wf.stages)

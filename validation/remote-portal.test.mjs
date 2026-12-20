@@ -3,6 +3,8 @@ import test from 'node:test';
 import { createPortal, createSampler, projectStatus, validateSources } from '../web/remote-portal/server.mjs';
 import { fixtureProvider, listen, statusFixture } from './remote-portal-fixture.mjs';
 import { demoSnapshot } from '../web/remote-portal/demo.mjs';
+import { publicSnapshot } from '../web/remote-portal/public-summary.mjs';
+import { createSiteWorker } from '../web/remote-portal/site-worker.mjs';
 
 const source = { id: 'a', project: 'Flight test', port: 8784 };
 
@@ -36,6 +38,30 @@ test('demo activity advances, accepts completed work and becomes idle', () => {
   assert.equal(done.active, 0);
   assert.equal(done.accepted, done.total);
   assert.equal(demoSnapshot(110000).sources[0].runs[0].activity.tokensOut, done.activity.tokensOut);
+});
+
+test('private Site writer persists only the approved fields and refuses browser mutations', async () => {
+  const now = Date.now();
+  const sourceSummary = projectStatus(statusFixture(now), source, now);
+  const snapshot = { schema: 'squad-remote-summary-1', sources: [{ ...sourceSummary, sampledAt: now - 0.25, freshness: 'live', private: 'PRIVATE_PAYLOAD' }] };
+  const filtered = publicSnapshot(snapshot);
+  assert.equal(filtered.sources[0].runs[0].activity.tokensIn, 42180);
+  assert.equal(filtered.sources[0].sampledAt, now);
+  assert.equal(filtered.sources[0].runs[0].calls, null);
+  assert.equal(filtered.sources[0].runs[0].openRequests, null);
+  assert.doesNotMatch(JSON.stringify(filtered), /PRIVATE_PAYLOAD|ownerControls|endpoint/);
+  let stored;
+  const env = { BUCKET: { async put(key, value) { stored = value; }, async get() { return stored ? { json: async () => JSON.parse(stored) } : null; } } };
+  const worker = createSiteWorker({}, publicSnapshot);
+  const url = 'https://test.chatgpt.site/api/summary';
+  const body = JSON.stringify(snapshot);
+  assert.equal((await worker.fetch(new Request(url, { method: 'PUT', body, headers: { 'oai-authenticated-user-id': 'user' } }), env)).status, 403);
+  assert.equal(stored, undefined);
+  assert.equal((await worker.fetch(new Request(url, { method: 'PUT', body }), env)).status, 200);
+  const read = await (await worker.fetch(new Request(url), env)).json();
+  assert.equal(read.sources[0].runs[0].accepted, 1);
+  assert.equal(read.sources[0].freshness, 'live');
+  assert.doesNotMatch(stored, /PRIVATE_PAYLOAD/);
 });
 
 test('retains last successful snapshot through stale and offline states', async () => {

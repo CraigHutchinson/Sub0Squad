@@ -213,6 +213,13 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
         while (!st.stop_requested()) {
             if (tick++ % 2 == 0) sampleSystem(live, prevBusy, prevTotal);
             std::string fresh = state();
+            if (fresh.empty()) {
+                // Keep the last sampled timestamp and data on a transient IPC timeout.
+                std::unique_lock wlk(live.wakeM);
+                live.wakeCv.wait_for(wlk, st, std::chrono::milliseconds(500), [&] { return live.wakeState; });
+                live.wakeState = false;
+                continue;
+            }
             discover(live, fresh);
             const std::uint64_t sHash = stateSnapshotHash(fresh);
             const std::uint64_t fHash = storeStampHash(fresh);

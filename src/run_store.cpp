@@ -457,10 +457,15 @@ std::vector<fs::path> runStoreEventFiles(const fs::path& storeDir)
 
 LoadedRunStore loadRunStore(const fs::path& storeDir)
 {
+    return loadRunStoreFiles(runStoreEventFiles(storeDir));
+}
+
+LoadedRunStore loadRunStoreFiles(const std::vector<fs::path>& files)
+{
     sub0canvas::StoreOptions opts;
     opts.registry = fullReducerRegistry();
     LoadedRunStore loaded{sub0canvas::Store(std::move(opts)), {}};
-    for (const auto& f : runStoreEventFiles(storeDir)) {
+    for (const auto& f : files) {
         bool hasHeader = false, hadTornTail = false;
         auto batch = readSegmentFile(f, hasHeader, hadTornTail);
         loaded.events.insert(loaded.events.end(), std::make_move_iterator(batch.begin()), std::make_move_iterator(batch.end()));

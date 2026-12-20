@@ -233,6 +233,11 @@ Path(sys.argv[5]).write_text(json.dumps(dict(schema='agent-outcome-1', status='o
     CHECK_EQ(finished.exitCode, 0);
     const auto status = sq.cli({"project", "status", "w-000001", "--json"}).out;
     CHECK(contains(status, "\"state\":\"succeeded\"") && contains(status, "\"reservedCalls\":1"));
+    if (auto client = ControlClient::connect(RuntimePaths{sq.home() / "state", sq.home() / "run"})) {
+        const auto summary = client->request("portalStatus");
+        CHECK(summary && contains(*summary, "\"state\":\"succeeded\"") && contains(*summary, "\"tokensIn\"") &&
+              !contains(*summary, "\"decisions\"") && contains(*summary, "\"jobs\":[]"));
+    } else CHECK(false);
     std::ifstream observed(models);
     std::string model;
     CHECK(std::getline(observed, model) && model == "remote");
@@ -493,9 +498,10 @@ int main(int argc, char** argv)
         CHECK(contains(fastStatus, "\"ok\":true") && contains(fastStatus, engineHealth) && !statusOnly.providerStore);
         const auto compactStatus = handlePortalRpc(
             R"({"schema":"canvas-event-provider-1","op":"squad.runStatus"})",
-            R"({"workflows":{"source":"live","asOf":101.25,"workflows":[{"id":"w-000001","state":"running","requests":[{"id":"r-1","status":"open"}],"decisions":["history-to-omit"],"items":[{"id":"a","status":"running"}]}]},"jobs":{"jobs":[{"id":"j-active","workflow":"w-000001","state":"running","progress":{"done":1,"total":2,"phase":"edit"}},{"id":"j-history","workflow":"w-000001","state":"succeeded"}]}})", statusOnly);
+            R"({"workflows":{"source":"live","asOf":101.25,"workflows":[{"id":"w-000001","state":"running","tokensIn":123,"tokensOut":45,"requests":[{"id":"r-1","status":"open"}],"decisions":["history-to-omit"],"items":[{"id":"a","status":"running"},{"id":"b","status":"accepted","checkedBy":{"gate":"node-test","tests":2,"setAside":[{"file":"tests/a.mjs","name":"gap"}]}}]}]},"jobs":{"jobs":[{"id":"j-active","workflow":"w-000001","state":"running","progress":{"done":1,"total":2,"phase":"edit"}},{"id":"j-history","workflow":"w-000001","state":"succeeded"}]}})", statusOnly);
         CHECK(contains(compactStatus, "\"source\":\"live\"") && contains(compactStatus, "j-active") && contains(compactStatus, "\"phase\":\"edit\"") && contains(compactStatus, "r-1"));
         CHECK(!contains(compactStatus, "j-history") && !contains(compactStatus, "history-to-omit") && !statusOnly.providerStore);
+        CHECK(contains(compactStatus, "\"tokensIn\":123") && contains(compactStatus, "\"tokensOut\":45") && contains(compactStatus, "\"acceptedWithGaps\":1"));
 
         // Appending to a segment changes the existing projection; deleting it invalidates the cached view.
         const auto incrementalPath = RunStoreWriter::segmentPath(sb / "store", "incremental");

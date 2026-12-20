@@ -31,7 +31,7 @@ export function projectStatus(reply, source, now = Date.now()) {
       !Array.isArray(group?.workflows) || !Array.isArray(reply?.status?.jobs?.jobs) ||
       typeof group.asOf !== 'number' || !Number.isFinite(group.asOf) || group.asOf <= 0 || group.asOf * 1000 > now + 60000)
     throw new Error('No valid sampled status');
-  const sampledAt = group.asOf * 1000;
+  const sampledAt = Math.round(group.asOf * 1000);
   const jobs = reply.status.jobs.jobs;
   const runs = [];
   const seen = new Set();
@@ -56,7 +56,7 @@ export function projectStatus(reply, source, now = Date.now()) {
     runs.push({ id: runId, state: state(raw.state), stage: activeStage ?? null, stages, items,
       total: items.length, accepted, failed: items.filter(item => item.state === 'failed').length,
       // The current compact RPC omits gap and cost evidence. Missing measurements stay unknown.
-      gaps: null, cost: null, active: activeJobs.length,
+      gaps: count(raw.acceptedWithGaps), cost: null, active: activeJobs.length,
       queued: runJobs.filter(job => job.state === 'queued').length,
       openRequests: Array.isArray(raw.requests) ? raw.requests.filter(request => openRequest(request?.status)).length : null,
       activity: { tokensIn: count(raw.tokensIn), tokensOut: count(raw.tokensOut), jobs: activeJobs.map(projectActiveJob).filter(job => job.id) },

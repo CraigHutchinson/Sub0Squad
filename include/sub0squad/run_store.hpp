@@ -106,6 +106,9 @@ struct LoadedRunStore
 /// with core, subscription, and claim reducers registered.
 [[nodiscard]] LoadedRunStore loadRunStore(const std::filesystem::path& storeDir);
 
+/// Replays an explicitly selected set of writer segments, for independent projections such as the ledger.
+[[nodiscard]] LoadedRunStore loadRunStoreFiles(const std::vector<std::filesystem::path>& files);
+
 /// Builds a `ReducerRegistry` containing core, subscription, and claim reducers.
 [[nodiscard]] sub0canvas::ReducerRegistry fullReducerRegistry();
 

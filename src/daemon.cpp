@@ -139,6 +139,19 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
             if (!wf.spec.sandboxDir.empty() && (req->id.empty() || wf.id == req->id))
                 syncWorkflowProjection(wf.id);
         send(c, workflowStatusJson(opts.paths, wfStore, store, req->id, "live", &engineHealth, &opts.offMachine, &mockScopes));
+    } else if (cmd == "portalStatus") {
+        // The portal is a reader: do not sync the canvas, reread historical job progress or load
+        // the entire ledger from disk on each refresh. Reuse the workflow's authoritative cache.
+        std::vector<LedgerRecord> ledger;
+        for (const auto& wf : wfStore.workflows()) {
+            const auto& records = ledgerCache(wf);
+            ledger.insert(ledger.end(), records.begin(), records.end());
+        }
+        json::Writer w;
+        w.beginObject().kvBool("ok", true)
+            .kvRaw("workflows", workflowStatusJson(opts.paths, wfStore, store, "", "live", &engineHealth, &opts.offMachine, &mockScopes, true, &ledger))
+            .kvRaw("jobs", statusJson(opts.paths, store, "", "live", true)).endObject();
+        send(c, w.take());
     } else if (cmd == "workflowPlan") {
         send(c, doWorkflowPlan(req->id, req->specJson));
     } else if (cmd == "requestRaise") {
