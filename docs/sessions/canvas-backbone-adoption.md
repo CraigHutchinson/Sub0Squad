@@ -8,6 +8,7 @@ Adopt [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (`Sub0Canvas d
 
 ## Remaining Steps (in Order)
 
+0. **Large-run front door:** finish the bounded incremental source and read model behind the [portal's responsive workspace](../architecture/portal-work-overview.md#large-run-responsiveness-2026-12-20). Project meaningful node changes, keep the heavy history cut rebuild off the request loop, and expose paged work, live workers and selected evidence through the viewer. Complete the Sub0Canvas shell's responsive navigation and inspector, then prove a live large-node run and an archive at desktop and phone widths with measured refresh latency.
 1. **Job journal onto Sub0Fabric log:** keep journal as job-state truth, linked from `orchestration` nodes.
 2. **GW22 & real-model S0–S4:** enable planner push-back (`GW22`) and run real local model on S0–S4 rungs.
 3. **Owner-run evidence:** short T0 on `half-written`/`undeclared-member`, multi-turn viewer trace, real compiler diagnostics replacing Sub0Canvas golden fixtures.

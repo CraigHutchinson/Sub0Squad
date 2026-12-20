@@ -13,10 +13,11 @@
         { "label": "Run", "field": "title" },
         { "label": "State", "field": "kind" },
         { "label": "Stage", "field": "data.activeStage" },
-        { "label": "Active jobs", "field": "data.jobsActive" },
-        { "label": "Process", "field": "data.process" },
-        { "label": "Task", "field": "data.task" },
-        { "label": "Items", "field": "data.itemCount" }
+        { "label": "Accepted / total", "field": "data.progress" },
+        { "label": "With gaps", "field": "data.acceptedWithGaps" },
+        { "label": "Failed", "field": "data.failedCount" },
+        { "label": "Active jobs", "field": "data.jobsRunning" },
+        { "label": "Queued jobs", "field": "data.jobsQueued" }
       ]
     },
     {
@@ -46,6 +47,21 @@
         { "label": "Workflow", "field": "data.workflow" },
         { "label": "Item", "field": "data.item" },
         { "label": "Detail", "field": "detail" }
+      ]
+    },
+    {
+      "schema": "view-spec-1",
+      "id": "work-items",
+      "label": "Work items",
+      "layer": "orchestration",
+      "renderer": "table@1",
+      "title": "title",
+      "columns": [
+        { "label": "Node", "field": "title" },
+        { "label": "Workflow", "field": "data.workflow" },
+        { "label": "State", "field": "kind" },
+        { "label": "Work", "field": "data.work" },
+        { "label": "Attempts", "field": "data.attempts" }
       ]
     },
     {
@@ -110,38 +126,29 @@
   "pages": [
     {
       "id": "runs",
-      "title": "Runs",
-      "views": ["runs", "stages", "orchestration"]
+      "title": "Overview",
+      "views": ["runs", "stages"]
     },
     {
-      "id": "workers",
-      "title": "Workers",
-      "views": ["jobs", "workers", "issues", "bench"]
+      "id": "work",
+      "title": "Work",
+      "views": ["work-items"]
     },
     {
       "id": "attention",
       "title": "Attention",
-      "views": ["concerns", "orchestration"]
+      "views": ["concerns", "issues"]
+    },
+    {
+      "id": "workers",
+      "title": "Activity",
+      "views": ["jobs", "workers", "bench"]
+    },
+    {
+      "id": "graph",
+      "title": "Dependency graph",
+      "views": ["orchestration"]
     }
   ],
-  "panels": [
-    {
-      "id": "orchestration-nav",
-      "title": "Work graph",
-      "slot": "nav",
-      "view": "orchestration"
-    },
-    {
-      "id": "concerns-inspector",
-      "title": "Deficiencies & concerns",
-      "slot": "inspector",
-      "view": "concerns"
-    },
-    {
-      "id": "runs-inspector",
-      "title": "Runs",
-      "slot": "inspector",
-      "view": "runs"
-    }
-  ]
+  "panels": []
 }

@@ -5,6 +5,7 @@
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/loop_engine.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/referee.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -64,13 +65,14 @@ std::string forkSummaryJson(const std::filesystem::path& attemptDir)
 }
 
 /// What an accepted item's `accepted.json` says about what checked it (GW26 item 8: no one could tell how much accepted work had no test behind it): the gate
-/// kind and how many tests ran. "" when the item has no such record.
+/// kind, how many tests ran, and any tests set aside by that accepted attempt. "" when the item has no such record.
 std::string checkedByJson(const std::filesystem::path& itemDir)
 {
     const std::string text = fileText(itemDir / "accepted.json");
     if (text.empty()) return {};
     std::string gate;
     std::int64_t tests = 0;
+    std::int64_t attempt = 0;
     try {
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
@@ -78,11 +80,21 @@ std::string checkedByJson(const std::filesystem::path& itemDir)
                 auto v = f.value();
                 if (k == "gate") gate = json::toString(v);
                 else if (k == "tests") tests = v.get_int64();
+                else if (k == "attempt") attempt = v.get_int64();
             }
         });
     } catch (const simdjson::simdjson_error&) { return {}; }
     json::Writer w;
-    w.beginObject().kv("gate", gate).kv("tests", tests).endObject();
+    w.beginObject().kv("gate", gate).kv("tests", tests);
+    if (attempt > 0) {
+        const auto gaps = setAsideIn(fileText(itemDir / ("pass-" + std::to_string(attempt)) / "gaps.json"));
+        if (!gaps.empty()) {
+            w.kv("gapCount", static_cast<std::int64_t>(gaps.size())).key("setAside").beginArray();
+            for (const auto& [file, name] : gaps) w.beginObject().kv("file", file).kv("name", name).endObject();
+            w.endArray();
+        }
+    }
+    w.endObject();
     return w.take();
 }
 

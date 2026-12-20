@@ -38,8 +38,10 @@ try {
   check(compiled.pages.has('sub0squad/workers'), 'extension defines sub0squad/workers page');
   check(compiled.pages.get('sub0squad/runs').views.some((v) => v.id === 'stages'), 'runs page includes stages view');
   check(compiled.pages.get('sub0squad/workers').views.some((v) => v.id === 'jobs'), 'workers page includes jobs view');
-  check(compiled.panels.some((p) => p.key === 'sub0squad/orchestration-nav' && p.slot === 'nav'), 'extension defines nav orchestration panel');
-  check(compiled.panels.some((p) => p.key === 'sub0squad/runs-inspector' && p.slot === 'inspector'), 'extension defines inspector runs panel');
+  check(compiled.pages.get('sub0squad/work').views.some((v) => v.id === 'work-items'), 'work page provides a compact table');
+  check(compiled.pages.get('sub0squad/graph').views.some((v) => v.id === 'orchestration'), 'dependency graph has its own workspace');
+  check([...compiled.pages.values()].flatMap(p => p.views).filter(v => v.id === 'orchestration').length === 1 && compiled.panels.length === 0,
+    'graph and run tables are not rendered again in permanent navigation/inspector panels');
 }
 
 // 2. squad-boot.js loads in Sub0Canvas shell context, fetches squad-extension.json, and mounts S0CanvasViewer with /rpc provider.
@@ -174,6 +176,17 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
   check(runs.length === 3 && runs[0].active && !runs[1].active && !runs[2].active, 'controlRuns marks finished runs inactive');
   check(runs[0].requests.length === 1 && runs[0].requests[0].id === 'r-1', 'controlRuns keeps only open requests');
   check(controls.controlRuns({}).length === 0 && controls.controlRuns(null).length === 0, 'controlRuns reads an empty status');
+
+  {   // A compact work row opens its own run/node even when two runs reuse a node ID.
+    const row = {
+      closest: () => ({ getAttribute: () => 'Work items' }),
+      querySelectorAll: () => ['work-a: implement', 'w-000002', 'running', 'code', '2'].map(textContent => ({ textContent })),
+    };
+    const target = { closest: selector => selector === 'table.view-table tbody tr' ? row : null };
+    const workflows = ['w-000001', 'w-000002'].map(id => ({ id, items: [{ id: 'work-a' }] }));
+    const selected = controls.extractInspectorTarget(target, workflows);
+    check(selected?.workflow === 'w-000002' && selected.node === 'work-a', 'work item row routes to the selected workflow and node');
+  }
 
   const controlsDoc = { createElement: (tag) => ({
     tag, textContent: '', children: [], attrs: {}, events: {},
@@ -425,8 +438,9 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
     const beforeHidden = reasons.length;
     fakeDoc.hidden = true;
     intervals[0].fn();
+    sseInstance.emit('revision', { revision: 4 });
     await new Promise((r) => setImmediate(r));
-    check(reasons.length === beforeHidden, 'fallback poll does not fire while tab is hidden');
+    check(reasons.length === beforeHidden, 'neither fallback nor SSE refresh fires while tab is hidden');
     fakeDoc.hidden = false;
     fakeDoc.emit('visibilitychange');
     await new Promise((r) => setImmediate(r));

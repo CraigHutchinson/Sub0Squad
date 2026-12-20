@@ -99,6 +99,9 @@ struct LoadedRunStore
     std::vector<sub0canvas::Event> events;   ///< all parsed valid events before merge deduplication
 };
 
+/// The append-only event files in replay order (orchestration first, then sorted writer segments).
+[[nodiscard]] std::vector<std::filesystem::path> runStoreEventFiles(const std::filesystem::path& storeDir);
+
 /// Loads and deterministically merges `orchestration.ndjson` and `segments/*.ndjson` under `storeDir` into one `sub0canvas::Store`
 /// with core, subscription, and claim reducers registered.
 [[nodiscard]] LoadedRunStore loadRunStore(const std::filesystem::path& storeDir);

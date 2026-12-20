@@ -34,6 +34,16 @@ Registry keys (all paths relative to the registry file):
 - Slice 4: bounded incremental indexing, pagination, and two-home crash/delete fixtures.
 - Remote access and scheduling controls await owner decisions ([../sessions/portal-access.md](../sessions/portal-access.md)).
 
+## Large-run responsiveness (2026-12-20)
+
+`lylat-wars-3d/run-2` finished with a 796 MB orchestration event file. At 00:18 its store already contained roughly 400,000 `item.put@1` events: the global journal head was written into every node on every projection, even when that node had not changed. The portal independently parsed and reduced the entire store per RPC, then offered all 263 completed feeds to a new browser as streams. Live `project status` timed out while the daemon was still advancing jobs.
+
+The first performance increment retains each node's last meaningful projection sequence, includes its contract revision, batches job references, and avoids changing unrelated items. The portal retains a merged store and reads appended committed segment bytes, rebuilding when segments are removed or rewritten. The controls use a lightweight sampled status RPC and hidden tabs cease refresh requests. Completed feeds with saved records remain available as transcripts and are removed from the eager stream list. Overview, work, attention, activity and dependency graph have separate views so the graph is rendered only on demand. An existing on-demand JSON parser read the request array twice, losing the live status projection on real runs containing that field; it now parses the retained array once for the open-request count. The Overview reports a failed stage before downstream waiting stages, distinguishes active and queued jobs, and counts accepted nodes with tests set aside. Attention links those deficiencies and failed nodes to their work, and the inspector exposes the actual set-aside tests.
+
+On the completed run and Sub0Canvas `485aedf`, local warm HTTP measurements after the fixes were 11.7 ms for compact status (53,326 bytes, down from 1,516,848), 302 ms for the manifest, 252 ms for the 2.59 MB overview and 341 ms for the projectile-manager inspector. All three accepted-gap records were visible and the 263 recorded transcripts required no eager live-feed requests. Cold replay cost and phone/browser rendering latency were not measured.
+
+Remaining: measure the cold replay of large historical runs and move heavy updates off the HTTP request loop. The job journal migration and bounded source cursors in [Canvas backbone adoption](../sessions/canvas-backbone-adoption.md) should provide durable incremental projections, including current items, searchable/paged work and evidence, and a stable cut across the selected run. Preserve the journal as the job-state truth and keep the viewer responsive even when a source is rebuilding.
+
 ## Responsive workflow workspace (provisional design, 2026-12-19)
 
 The active `lylat-wars-3d` proof has 234 nodes. The Runs page includes a table, stage table and work graph, while the graph also appears in navigation and Attention. The controls dock hides routing health and offers cancellation but has no pause, resume or retry action. Its progress summaries show the first eight nodes/jobs without prioritising actionable work. Recovering a stalled model run and inspecting its test evidence currently requires the CLI.

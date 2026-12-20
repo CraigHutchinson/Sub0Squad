@@ -103,6 +103,19 @@ int main(int argc, char** argv)
             CHECK(hasLink(c0, "about", "b"));
             CHECK(hasLink(d0, "about", "a"));
         }
+        // The journal head changes on unrelated events. A new head must not republish every node.
+        const long n3 = sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 13);
+        CHECK_EQ(n3, n2 + 1);  // the run summary alone carries the latest workflow sequence
+        jobs.apply({14, 102.0, "jobSubmitted", sub0squad::journalbody::submitted("j-000003", jsA)});
+        const long n4 = sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 14);
+        CHECK_EQ(n4, n3 + 2);  // the run summary and the node with the additional job
+        const auto after = sub0squad::loadRunStore(dir / "store");
+        const auto* changedA = after.store.state().find("a");
+        const auto* unchangedB = after.store.state().find("b");
+        CHECK(changedA && changedA->data.find("\"lastJournalSeq\":14") != std::string::npos);
+        CHECK(unchangedB && unchangedB->data.find("\"lastJournalSeq\":12") != std::string::npos);
+        ++wf.plan->items.front().rev;
+        CHECK_EQ(sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 15), n4 + 2);
         removeTree(dir);
     }
 

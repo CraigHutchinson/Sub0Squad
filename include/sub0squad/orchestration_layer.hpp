@@ -19,10 +19,11 @@ namespace sub0squad {
 /// title = `<id>: <title>`, detail = summary (attempts, tier, work, deps). Pure over the record and jobs.
 [[nodiscard]] std::vector<sub0canvas::LayerItem> orchestrationItems(const WorkflowRecord& wf, const JobStore& jobs);
 
-/// Enriched `ItemInput`s per work item carrying `sourceAnchors` and JSON `data` (`item`, `status`, `attempts`, `tier`, `work`, `deps`,
-/// `files`, `jobIds`, `lastJobId`, `lastJournalSeq`).
+/// Enriched `ItemInput`s per work item carrying `sourceAnchors` and JSON `data` (`item`, `workflow`, `status`, `attempts`, `tier`, `work`, `revision`, `deps`,
+/// `files`, `jobIds`, `lastJobId`, `lastJournalSeq`). With the previous projection, unchanged nodes retain their last change sequence.
 [[nodiscard]] std::vector<sub0canvas::ItemInput> orchestrationItemInputs(const WorkflowRecord& wf, const JobStore& jobs,
-                                                                         std::uint64_t lastJournalSeq = 0);
+                                                                         std::uint64_t lastJournalSeq = 0,
+                                                                         const sub0canvas::StoreState* previous = nullptr);
 
 /// The `concerns` layer (Front Door F2 / SQ4): one item per `## CONCERN:` an agent raised in `<sandbox>/nodes/<id>/pass-N/concerns.md` (`kind = concern`)
 /// and per line of `<sandbox>/design-deficiencies.txt` (`kind = deficiency`). `detail` holds the text (clipped); `data` names the `item`, attempt and

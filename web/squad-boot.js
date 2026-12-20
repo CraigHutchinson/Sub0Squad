@@ -77,6 +77,7 @@
       presence: (where) => call({ op: 'presence', ...where }),
       peers: (filter = {}) => call({ op: 'peers', ...filter }),
       resolve: (key, layer = '') => call(layer ? { op: 'resolve', key, layer } : { op: 'resolve', key }),
+      runStatus: () => call({ op: 'squad.runStatus' }),
       nodeDetail: (workflow, node) => call({ op: 'squad.nodeDetail', workflow, node }),
       artifacts: (workflow) => call({ op: 'squad.artifacts', workflow }),
     };
@@ -375,7 +376,7 @@
     let timer = null;
 
     const runRefresh = async (reason) => {
-      if (closed) return;
+      if (closed || doc?.hidden) return;
       if (inFlight) {
         queued = true;
         return inFlight;
@@ -400,7 +401,7 @@
       if (rev !== null && rev === lastRevision) return;
       const initial = lastRevision === null;
       if (rev !== null) lastRevision = rev;
-      if (!initial) runRefresh('sse');
+      if (!initial && !doc?.hidden) runRefresh('sse');
     };
 
     if (typeof EventSourceCtor === 'function') {
@@ -513,6 +514,7 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
 
   function statusTone(status) {
     const s = String(status || '').toLowerCase();
+    if (s.includes('gap')) return 'tone-warn';
     if (s.includes('accept') || s.includes('succeed') || s === 'done' || s === 'pass' || s === 'completed') return 'tone-ok';
     if (s.includes('fail') || s.includes('error') || s.includes('cancel') || s.includes('lost')) return 'tone-bad';
     if (s.includes('run') || s.includes('wait') || s.includes('active')) return 'tone-warn';
@@ -565,6 +567,13 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
         const wf = cells[2] && cells[2] !== '—' ? cells[2] : '';
         const item = cells[3] && cells[3] !== '—' ? cells[3] : 'root';
         if (wf) return { workflow: wf, node: item, defaultTab: 'node' };
+      } else if (label === 'work items' || label === 'deficiencies & concerns') {
+        const node = (cells[0] || '').split(':')[0].trim();
+        const workflow = label === 'work items' && cells[1] && cells[1] !== '—' ? cells[1] : '';
+        if (node && workflow && knownWorkflows.some(wf => wf.id === workflow)) return { workflow, node, defaultTab: 'node' };
+        const matches = knownWorkflows.filter(wf =>
+          wf.items?.some(it => it.id === node) || wf.nodes?.some(n => n.id === node));
+        if (matches.length === 1) return { workflow: matches[0].id, node, defaultTab: 'node' };
       }
     }
     return null;
@@ -660,6 +669,10 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
             el(doc, 'h4', { text: 'Verdict' }),
             el(doc, 'pre', { class: 'squad-inspector-pre', text: typeof p.verdict === 'string' ? p.verdict : JSON.stringify(p.verdict, null, 2) }),
           ]));
+        }
+        if (Array.isArray(p.gaps?.setAside) && p.gaps.setAside.length) {
+          passBody.push(section('Tests set aside', el(doc, 'ul', { class: 'squad-inspector-list tone-warn' },
+            p.gaps.setAside.map(gap => el(doc, 'li', { text: `${gap.file}: ${gap.name}` })))));
         }
         if (p.gate) {
           passBody.push(el(doc, 'div', {}, [
@@ -817,12 +830,7 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
     const source = rpcCommandSource(root.S0Session.fetch, { source: sourceMode });
     let latestWorkflows = [];
     const fetchStatus = async () => {
-      const response = await root.S0Session.fetch('/rpc', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ schema: SCHEMA, op: 'state', name: 'runs', id: 'controls', source: sourceMode }),
-      });
-      const st = (await response.json()).status;
+      const st = (await source.runStatus()).status;
       if (Array.isArray(st?.workflows?.workflows)) latestWorkflows = st.workflows.workflows;
       return st;
     };
@@ -850,18 +858,21 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
     });
     root.document.body.append(controls.panel);
     root.document.body.append(mountInbox(root.document, root));
-    controls.refresh().catch(() => {});
+    const refreshControls = () => controls.panel.open ? controls.refresh() : fetchStatus();
+    controls.panel.addEventListener('toggle', () => {
+      if (controls.panel.open) controls.refresh().catch(() => {});
+    });
+    refreshControls().catch(() => {});
     createLiveSync({
       EventSourceCtor: root.EventSource,
       doc: root.document,
       host: root,
       fallbackMs: typeof root.EventSource === 'function' ? 5000 : 2500,
-      onRefresh: () => Promise.all([controls.refresh(), root.S0View?.refreshProvider?.()]),
+      onRefresh: () => Promise.all([refreshControls(), root.S0View?.refreshProvider?.()]),
     });
   }
 
   function mountViewer(extensions) {
-    const hasEventSource = typeof root.EventSource === 'function';
     root.S0View = root.S0CanvasViewer.mount(root.document.body, {
       demo: root.SUB0CANVAS_DEMO,
       route: root.S0CanvasViewer.browserRoute(root),
@@ -873,7 +884,9 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
         fetch: root.S0Session.fetch,
       }),
       activity: true,
-      providerPollMs: sourceMode === 'archive' ? 0 : (hasEventSource ? 5000 : undefined),
+      // Squad's live sync owns the visibility-aware SSE and fallback poll. A second viewer poll
+      // would independently replay the same provider while the tab is hidden.
+      providerPollMs: 0,
       extensions,
     });
     try { startControls(); } catch (error) { console.error('Sub0Squad controls unavailable: ' + (error?.message ?? error)); }

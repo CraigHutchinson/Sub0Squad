@@ -430,6 +430,10 @@ int main(int argc, char** argv)
             feed.deltaSink()("partial answer", "thinking chunk");
             feed.finish("w-000001", "control", "call/a/a1/t0", 42);
         }
+        {
+            LiveFeedWriter activeFeed(storeDir, "call/b/a1/t0", "b live turn", "call/b/a1/t0", 3000);
+            activeFeed.deltaSink()("live answer", "");
+        }
 
         const std::string engineHealth = R"("engineHealth":{"local":{"status":"cooldown","consecutiveFaults":1,"untilSec":6500,"eligible":false,"lastFault":"rate_limited"}})";
         const std::string activeRung = R"("activeLadderRung":{"level":1,"name":"fallback","engineId":"ready"})";
@@ -445,6 +449,7 @@ int main(int argc, char** argv)
             R"({"schema":"canvas-event-provider-1","op":"manifest","id":"m1","source":"live"})", stateJson, live);
         CHECK(contains(manifest, "\"ok\":true") && contains(manifest, "\"id\":\"m1\"") && contains(manifest, "\"documents\":[{") &&
               contains(manifest, "\"feeds\":[{") && contains(manifest, "\"extensions\":[{"));
+        CHECK(contains(manifest, "call/b/a1/t0") && !contains(manifest, "call/a/a1/t0"));  // stored transcripts are opened on demand
         // one document, whether or not a run wrote product files: the store's items as the layers of a turn
         CHECK(contains(manifest, "\"documents\":[{\"id\":\"squad-overview\""));
         const std::string docSeq = jsonField(manifest, "sequence");
@@ -480,6 +485,37 @@ int main(int argc, char** argv)
         CHECK(contains(runs, "\"ok\":true") && contains(runs, "\"runs\":[{") && contains(runs, "\"w-000001\"") && contains(runs, "\"telemetry\":") &&
               contains(runs, "\"revision\":"));
         CHECK(contains(runs, engineHealth) && contains(runs, activeRung));
+
+        // Controls must be able to read the sampler without constructing any Canvas store.
+        Live statusOnly;
+        const auto fastStatus = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"squad.runStatus","id":"fast"})", stateJson, statusOnly);
+        CHECK(contains(fastStatus, "\"ok\":true") && contains(fastStatus, engineHealth) && !statusOnly.providerStore);
+        const auto compactStatus = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"squad.runStatus"})",
+            R"({"workflows":{"source":"live","asOf":101.25,"workflows":[{"id":"w-000001","state":"running","requests":[{"id":"r-1","status":"open"}],"decisions":["history-to-omit"],"items":[{"id":"a","status":"running"}]}]},"jobs":{"jobs":[{"id":"j-active","workflow":"w-000001","state":"running","progress":{"done":1,"total":2,"phase":"edit"}},{"id":"j-history","workflow":"w-000001","state":"succeeded"}]}})", statusOnly);
+        CHECK(contains(compactStatus, "\"source\":\"live\"") && contains(compactStatus, "j-active") && contains(compactStatus, "\"phase\":\"edit\"") && contains(compactStatus, "r-1"));
+        CHECK(!contains(compactStatus, "j-history") && !contains(compactStatus, "history-to-omit") && !statusOnly.providerStore);
+
+        // Appending to a segment changes the existing projection; deleting it invalidates the cached view.
+        const auto incrementalPath = RunStoreWriter::segmentPath(sb / "store", "incremental");
+        const auto readOverview = [&] {
+            return handlePortalRpc(R"({"schema":"canvas-event-provider-1","op":"document","document":"squad-overview"})", stateJson, live);
+        };
+        {
+            RunStoreWriter extra(incrementalPath, "w-000001", "incremental");
+            sub0canvas::ItemInput ci;
+            ci.item = {"issues", 0, "note", "incremental-first", "first", {}, "incremental:first"};
+            CHECK(extra.putItem("issues", "agent", ci).has_value());
+            CHECK(contains(readOverview(), "incremental-first"));
+            ci.item.title = "incremental-second";
+            ci.item.key = "incremental:second";
+            CHECK(extra.putItem("issues", "agent", ci).has_value());
+            const auto updated = readOverview();
+            CHECK(contains(updated, "incremental-first") && contains(updated, "incremental-second"));
+        }
+        fs::remove(incrementalPath);
+        CHECK(!contains(readOverview(), "incremental-first"));
 
         const std::string activity = handlePortalRpc(
             R"({"schema":"canvas-event-provider-1","op":"state","id":"s2","name":"activity"})", stateJson, live);
@@ -645,6 +681,7 @@ int main(int argc, char** argv)
         put(layout.passDir("engine", 1) / "verdict.json", R"({"status":"fail","passed":0,"failed":1})");
         put(layout.passDir("engine", 2) / "gate.txt", "GATE PASS\n2/2 tests passed\n");
         put(layout.passDir("engine", 2) / "verdict.json", R"({"status":"pass","passed":2,"failed":0})");
+        put(layout.passDir("engine", 2) / "gaps.json", R"({"setAside":[{"file":"tests/engine.test.mjs","name":"exact frame timing"}]})");
         put(sb / "drive.txt", "PASS 3/3 journeys\n");
         put(sb / "validation-report.md", "# Validation Report\nAll visual checks passed.\n");
         put(layout.productDir() / "project-checks.json", R"({"checks":[{"id":"boot","pass":true}]})");
@@ -653,9 +690,9 @@ int main(int argc, char** argv)
         put(layout.productDir() / "standalone.html", "<!doctype html><html><body>playable</body></html>\n");
 
         const std::string stateJson =
-            std::string{R"({"workflows":{"workflows":[{"id":"w-000001","state":"succeeded","sandbox":")"} +
+            std::string{R"({"workflows":{"workflows":[{"id":"w-000001","state":"failed","sandbox":")"} +
             sb.generic_string() +
-            R"(","nodes":[{"id":"engine","work":"code","stage":"decide","state":"accepted","pass":2,"passBudget":3}]}]},"jobs":{"jobs":[]}})";
+            R"(","stages":[{"name":"build","state":"failed"},{"name":"integrate","state":"waiting"}],"nodes":[{"id":"engine","work":"code","stage":"decide","state":"accepted","pass":2,"passBudget":3},{"id":"other","state":"failed"}],"items":[{"id":"engine","status":"accepted","checkedBy":{"gate":"node-test","tests":2,"gapCount":1,"setAside":[{"file":"tests/engine.test.mjs","name":"exact frame timing"}]}},{"id":"other","status":"failed","attempts":2}]}]},"jobs":{"jobs":[]}})";
         Live live;
 
         const std::string detail = handlePortalRpc(
@@ -663,12 +700,16 @@ int main(int argc, char** argv)
             stateJson, live);
         CHECK(contains(detail, "\"ok\":true") && contains(detail, "\"op\":\"squad.nodeDetail\"") &&
               contains(detail, "\"workflow\":\"w-000001\"") && contains(detail, "\"node\":\"engine\"") &&
-              contains(detail, "\"kit\":\"web/library@1\"") && contains(detail, "\"status\":\"accepted\"") &&
+              contains(detail, "\"kit\":\"web/library@1\"") && contains(detail, "\"status\":\"accepted-with-gaps\"") &&
               contains(detail, "\"src/engine.js\"") && contains(detail, "\"types\"") &&
               contains(detail, "\"goal\":\"Implement physics loop\"") && contains(detail, "\"context\":\"Core update loop\"") &&
               contains(detail, "\"contract\":\"export function step(dt)\"") && contains(detail, "\"runs at 60fps\"") &&
               contains(detail, "\"attempt\":1") && contains(detail, "missing step export") &&
-              contains(detail, "\"attempt\":2") && contains(detail, "GATE PASS"));
+              contains(detail, "\"attempt\":2") && contains(detail, "GATE PASS") && contains(detail, "exact frame timing"));
+        const std::string gapOverview = handlePortalRpc(
+            R"({"schema":"canvas-event-provider-1","op":"document","document":"squad-overview"})", stateJson, live);
+        CHECK(contains(gapOverview, "accepted-with-gaps") && contains(gapOverview, "exact frame timing") && contains(gapOverview, "deficiency"));
+        CHECK(contains(gapOverview, "build (failed)") && contains(gapOverview, "other: failed"));
 
         const std::string detailAlt = handlePortalRpc(
             R"({"schema":"canvas-event-provider-1","op":"squad.nodeDetail","id":"nd2","workflowId":"w-000001","nodeId":"root"})",
