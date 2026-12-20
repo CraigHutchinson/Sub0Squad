@@ -1,6 +1,6 @@
 # Development evidence and decision accounting
 
-Status: proposed (2026-12-18). Reuse the [iterative workflow](../../architecture/iterative-workflow.md), [core loop](../../architecture/loop-core.md), statements, findings, dispositions, revisions and ledger.
+Status: project working method (2026-12-18), with proposed automation. Apply discipline packets, consolidation and accounting manually where the harness has no corresponding capability. Reuse the [iterative workflow](iterative-workflow.md), [core loop](loop-core.md), statements, findings, dispositions, revisions and ledger.
 
 ## What to account for
 
@@ -50,6 +50,12 @@ Consolidate by obligation and cause, preserving sources. Deduplicate, flag contr
 
 Derive measures from existing evidence/journals. Use counts, distributions and individual findings. Project-specific policies may weight them. Use identical definitions for comparisons; distinguish predicted and observed outcomes.
 
+## Example trace from a proved workflow
+
+The [championship fixture](../../validation/tennis/README.md#championship-workflow) yielded 25/26 checks after its first final revision. The recorded finding concerned spectator identity and history. The affected acceptance obligations included distinct player identity and named round history. The consequence was ambiguous results in the exported page. The harness returned the failed assertion to its page owner, which repaired the source on the next pass. The linked gate then passed all 26 checks and the integration passed. The separately exercised standalone human and spectator modes supplied product-use evidence.
+
+The observed test counts are 25/26 and then 26/26. One reported failing test was repaired and rechecked. Formal obligation coverage is unknown because that workflow did not yet pin each test to an obligation ID. Do not substitute the test-pass percentage for that coverage. In a future workflow, the same finding would link the obligation IDs, original artifact and decision, replacement artifact and acceptance evidence. This is a reproducible example of a resolved finding, distinct from the earlier plan and incorrect oracle findings which needed separate review and rectification.
+
 ## Increments and open gaps
 
-First prove current repair review with explicit evidence, a guarded action and replayable outcome. Subsequent work adds discipline inventory, review packets, consolidation, stable finding references and derived coverage using existing statements and findings. Introduce one new field or record only where an existing representation cannot express the observed case. Missing evidence, conflicting reviews, cross-owner consequences, unresolved oracle disputes, accepted limitations, stale reviews and uncertain causal attribution are explicit test scenarios. Include reordered statement IDs, an omitted finding on the next review, a waiver retaining failed evidence and replayed jobs. The initial implementation need not automatically resolve every case. Record unsupported cases and their consequence in the intervention catalogue so future capabilities have a known extension point.
+First prove current repair review with explicit evidence, a guarded action and replayable outcome. Subsequent work adds discipline inventory, review packets, consolidation, stable finding references and derived coverage using existing statements and findings. Introduce one new field or record only where an existing representation cannot express the observed case. Missing evidence, conflicting reviews, cross-owner consequences, unresolved oracle disputes, accepted limitations, stale reviews and uncertain causal attribution are explicit test scenarios. Include reordered statement IDs, an omitted finding on the next review, a waiver retaining failed evidence and replayed jobs. The initial implementation need not automatically resolve every case. Record unsupported cases and their consequence in the [intervention catalogue](../proving/interventions.md) so future capabilities have a known extension point.

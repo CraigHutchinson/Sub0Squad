@@ -3,6 +3,9 @@
 
 #include "daemon_impl.hpp"
 #include "sub0squad/referee.hpp"
+#include "sub0squad/division.hpp"
+#include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/engine.hpp"
@@ -96,14 +99,27 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             ss << in.rdbuf();
             std::string reason;
             auto fragment = Plan::fromJson(ss.str());
+            const bool flexible = wf->spec.process.delegate && wf->spec.process.delegate->flexibleDivision;
+            std::set<std::string> accepted;
+            if (flexible) for (const auto& item : itemStatuses(*wf, store)) if (item.status == "accepted") accepted.insert(item.id);
             const int maxDepth = wf->spec.process.delegate ? wf->spec.process.delegate->maxDepth : 0;   // the process's own cap (`delegate.maxDepth`), the one the ladder divides under
             if (!fragment) reason = "fragment invalid: " + fragment.error();
             else if (static_cast<int>(std::count(a.item.begin(), a.item.end(), '.')) >= maxDepth) reason = "item '" + a.item + "' is already at the maximum division depth (" + std::to_string(maxDepth) + ")";
-            else if (auto merged = Plan::amended(*wf->plan, a.item, *fragment)) {
+            else if (auto merged = flexible ? amendFlexibleDivision(*wf->plan, a.item, *fragment, sandbox,
+                sub0platform::readFileText(frag.parent_path() / "division-evidence.json"), &accepted) : Plan::amended(*wf->plan, a.item, *fragment)) {
                 if (const auto ok = validateAgainstSnapshot(*merged, sandbox); !ok) {
                     record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, ok.error()));
                     logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), ok.error().c_str());
                     break;
+                }
+                if (flexible && !wf->plan->scaffold.empty()) {
+                    const auto kit = kitOfItem(sandbox, *merged, a.item);
+                    const std::string bad = kit ? checkPlanScaffold(*kit, *merged) : kit.error();
+                    if (!bad.empty()) {
+                        record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, bad));
+                        logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), bad.c_str());
+                        break;
+                    }
                 }
                 (void)sub0platform::writeFile(sandbox / "plan.json", merged->toJson());
                 const std::size_t before = wf->plan->items.size();

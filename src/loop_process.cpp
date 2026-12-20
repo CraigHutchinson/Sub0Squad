@@ -31,13 +31,14 @@ struct Field
     std::vector<Move>* moves = nullptr;
     const char* fixed = nullptr;   ///< a text the file must hold and no parameter changes (`child.process`)
     bool settable = true;          ///< `set` and `parameterPaths` know it
+    bool omitFalse = false;         ///< optional flags keep the default process representation when off
 };
 
 /// The fields the three kinds of object share: a builder adds one per parameter.
 struct Fields
 {
     std::vector<Field> all;
-    void flag(const char* path, bool& v) { all.push_back({.path = path, .b = &v}); }
+    void flag(const char* path, bool& v, bool omitFalse = false) { all.push_back({.path = path, .b = &v, .omitFalse = omitFalse}); }
     void num(const char* path, int& v) { all.push_back({.path = path, .i = &v}); }
     void big(const char* path, long long& v) { all.push_back({.path = path, .l = &v}); }
     void real(const char* path, double& v) { all.push_back({.path = path, .d = &v}); }
@@ -70,6 +71,7 @@ std::vector<Field> delegateFields(DelegateParams& d)
     f.text("delegate.when", d.when);
     f.text("delegate.done", d.done);
     f.num("delegate.maxDepth", d.maxDepth);
+    f.flag("delegate.flexibleDivision", d.flexibleDivision, true);
     return std::move(f.all);
 }
 
@@ -154,6 +156,7 @@ void writeFields(json::Writer& w, const std::vector<Field>& fields)
 {
     std::vector<std::string> open;   // the objects currently open, as path components
     for (const Field& f : fields) {
+        if (f.omitFalse && f.b && !*f.b) continue;
         auto parts = split(f.path);
         const std::string leafKey = parts.back();
         parts.pop_back();

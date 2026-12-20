@@ -17,6 +17,8 @@ Ordered pointers; each brief owns its detail, and [backlog.md](backlog.md) owns 
 
 *(Verified 2026-12-13 at `v0.1.0` against `Sub0Canvas v0.6.3`: full `ctest` 64/64 passing + live portal controls e2e; zero unaccounted calls in `coverageOf` across agent/planner/fork/single-file runs.)*
 
+**Current 3D production workstream:** [adaptive repair and hero-first roadmap](../sessions/3d-production/production-roadmap.md). The [development evidence model](../architecture/development-evidence.md) and [session handoff](../sessions/README.md#evidence-led-session-handoff) define the shared review and accounting method for future work.
+
 ## Standing Test Request
 
 Verbatim request: [../requests/browser-os.txt](../requests/browser-os.txt). Run records stay outside git.

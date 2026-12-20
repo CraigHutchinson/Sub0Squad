@@ -3,7 +3,8 @@
 
 A ``qwen*`` model goes through the loopback bridge (qwen_bridge.py), which holds the key and the spend cap. A
 ``claude*`` model goes through ``claude -p`` with no tools. The prompt is the work card from plan.json, the files the
-card includes, the files to write as they stand, and the last attempt's failure. Only the allowed files are written.
+card includes, the files to write as they stand, and prior failure evidence. A reviewed repair includes the selected
+review guidance and best judged coherent draft. Only the allowed files are written.
 """
 import json
 import os
@@ -51,23 +52,41 @@ def accepted_inputs(workflow, items, item):
 
 
 def repair_context(attempt_dir, editable):
-    """Keep the latest diagnostic and scoped draft across control-only passes."""
+    """Keep diagnostic, validated review guidance and scoped draft across control-only passes."""
     number = int(attempt_dir.name.rsplit("-", 1)[-1])
     diagnostic = None
     drafts = {}
+    guidance = None
+    best = None
     for previous in range(number - 1, 0, -1):
         attempt = attempt_dir.parent / f"pass-{previous}"
+        gate = read(attempt / "gate.txt", 6000)
         if diagnostic is None:
             for name in ("gate.txt", "failure.json", "failures.txt"):
                 if text := read(attempt / name, 6000):
                     diagnostic = f"Feedback from pass {previous} ({name}):\n{text}"
                     break
+        if previous == number - 1 and (text := read(attempt / "repair-guidance.txt", 4000)):
+            guidance = f"Validated adaptive repair guidance from pass {previous}:\n{text}"
+        if guidance and gate:
+            count = re.match(r"GATE FAIL: (\d+) of \d+ tests failed", gate)
+            if count:
+                texts = {path: read(attempt / "out" / path, LIMIT + 1) for path in editable}
+                if (all(texts.values()) and all(len(text) <= LIMIT for text in texts.values())
+                        and (best is None or int(count[1]) < best[0])):
+                    best = int(count[1]), previous, texts
         for path in editable:
-            if path not in drafts and (text := read(attempt / "out" / path, 12000)):
+            if path not in drafts and (text := read(attempt / "out" / path, LIMIT + 1)):
+                if len(text) > LIMIT:
+                    text = text[:LIMIT] + "\n[Draft omitted beyond the included character budget]"
                 drafts[path] = f"Draft from pass {previous} ({path}):\n```\n{text}\n```"
-        if diagnostic and len(drafts) == len(editable):
+        if not guidance and diagnostic and len(drafts) == len(editable):
             break
-    return ([diagnostic] if diagnostic else []) + list(drafts.values())
+    if best:
+        _, previous, texts = best
+        drafts = {path: f"Best judged draft pass {previous} ({path}):\n```\n{text}\n```"
+                  for path, text in texts.items()}
+    return ([diagnostic] if diagnostic else []) + ([guidance] if guidance else []) + list(drafts.values())
 
 
 def prompt_for(task):
@@ -188,7 +207,9 @@ def run(task, ask=None):
         allowed = allowed or task.get("allowedWritePaths") or re.findall(r"^\S+\.\w+$", task["promptText"], re.M)
         if not allowed:
             return dict(outcome, failureClass="protocol_error", errorDetail="the task names no file to write")
-        reply, outcome["usage"] = (ask or provider(model))(model, prompt + "\n\nWrite these files: " + ", ".join(allowed))
+        prompt += "\n\nWrite these files: " + ", ".join(allowed)
+        Path(task["artifactsDir"], "prompt.txt").write_text(SYSTEM + "\n\n" + prompt)
+        reply, outcome["usage"] = (ask or provider(model))(model, prompt)
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
         written = write_files(reply, allowed, Path(task["workspaceDir"]))
         outcome["nativeArtifacts"] = written

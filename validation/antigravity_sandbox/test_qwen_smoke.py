@@ -219,6 +219,35 @@ class Smoke(unittest.TestCase):
         self.assertIn("export const nearWinner = 3;", prompt)
         self.assertNotIn("outside the editable scope", prompt)
 
+    def test_adapter_receives_validated_repair_and_best_coherent_draft(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent / "wf"
+        node = workflow / "nodes" / "author"
+        files = ["src/main.mjs", "src/helper.mjs"]
+        for number, fails, tag in ((1, 1, "best"), (2, 3, "worse")):
+            attempt = node / f"pass-{number}"
+            for path in files:
+                draft = attempt / "out" / path
+                draft.parent.mkdir(parents=True, exist_ok=True)
+                draft.write_text(f"{tag}: {path}")
+            (attempt / "gate.txt").write_text(f"GATE FAIL: {fails} of 16 tests failed")
+        (node / "pass-2" / "repair-guidance.txt").write_text("Preserve the best draft and fix one assertion.")
+        (node / "pass-1" / "repair-guidance.txt").write_text("stale guidance")
+        (node / "pass-1" / "out" / "outside.txt").write_text("unowned")
+        (workflow / "plan.json").write_text(json.dumps(dict(task="public fixture", items=[
+            dict(id="author", files=files, card=dict(contract="current card"))
+        ])))
+        prompt, allowed = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
+        self.assertEqual(allowed, files)
+        self.assertIn("Preserve the best draft and fix one assertion.", prompt)
+        self.assertIn("Feedback from pass 2", prompt)
+        for path in files:
+            self.assertIn(f"Best judged draft pass 1 ({path})", prompt)
+            self.assertIn(f"best: {path}", prompt)
+        self.assertNotIn("worse:", prompt)
+        self.assertNotIn("stale guidance", prompt)
+        self.assertNotIn("unowned", prompt)
+
     def test_adapter_rejects_whitespace_only_file(self):
         import squad_adapter as adapter
         root = self.path.parent / "out"

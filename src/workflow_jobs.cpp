@@ -470,6 +470,8 @@ JobSpec architectJob(const WorkflowRecord& wf, const WorkflowSettings& st, const
     s.item = it.id;
     s.attempt = attempt;
     s.argv = {st.exe, llm ? "llm-architect" : "mock-architect", "--mode", mode, "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt)};
+    if (std::string_view{mode} == "decompose" && wf.spec.process.delegate && wf.spec.process.delegate->flexibleDivision)
+        s.argv.insert(s.argv.end(), {"--flexible-division", "1"});
     if (llm) {
         s.leaseResource = engine->endpoint; s.leaseCap = std::max(1, engine->maxConcurrent);
         s.argv.push_back("--engine"); s.argv.push_back(engine->toArg()); s.argv.push_back("--timeout"); s.argv.push_back("1700");

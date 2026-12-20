@@ -73,6 +73,7 @@ struct DelegateParams
 {
     std::string name = "build", when = "always", done = "nodes.all(accepted)";
     int maxDepth = 2;                           ///< the deepest division (1 to 8)
+    bool flexibleDivision = false;              ///< allow responsibility-led divisions with independently gradeable owned or reused tests
     bool operator==(const DelegateParams&) const = default;
 };
 
