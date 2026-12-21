@@ -199,18 +199,21 @@
         "validation/plan_bench/baseline/lylat-wars@recorded.json",
         "validation/scorecard/baseline/lylat-run-2-2026-12-21@mech.json",
         "CMakeLists.txt",
-        "cmake/TestTiers.cmake"
+        "cmake/TestTiers.cmake",
+        "validation/plan_bench/requests/calculator-cli.txt"
       ],
       "goal": "The planner consistency benchmark exists in its offline form (validation/plan_bench/bench.py: fingerprint, invariants, pin, check, selftest) and the baselines that can honestly be cut now are pinned: the milestone scorecard and the two recorded historic planner samples of the same request. Live small and medium baselines need an authorised real-model run and are NOT recorded; the tool and docs say so, and one sample is never reported as a band.",
       "criteria": [
         "`fingerprint` reads only plan.json, plan-review.json and design-vision.md, tolerates malformed input, and never writes inside a workflow directory.",
-        "`invariants` fails a single-sink plan and a plan that went on with open major/blocking findings in its last review round; it reports 'no plan items' for an empty plan.",
-        "`check` reports drift only on disjoint ranges, says 'unreliable' when either side has fewer than two samples and 'unknown' for a missing number; a pass is never reported from one sample.",
-        "The pinned baseline `lylat-wars@recorded` holds the two recorded samples (run-1 and run-2) with the reason stating it is recorded evidence, not a live baseline; its numbers match the audit (22 modules/44 items vs 117/234).",
+        "`invariants` fails a plan that was never accepted by its review (no `accept` verdict recorded) and went on with open major/blocking findings in the last recorded round; a single sink is NOT a failure (it is the normal top-level assembler); an empty plan reports 'no plan items'.",
+        "`check` reports drift only on disjoint ranges, 'unreliable' when either side has fewer than two samples, 'unknown' for a missing number or boolean, and exits 2 'no verdict' when nothing could be judged; it never exits 0 from one sample.",
+        "The pinned baseline `lylat-wars@recorded` holds the two recorded samples (run-1 and run-2), is marked `recorded`, and `check` says so; its item counts match the audit (44 and 234 items = 22 and 117 modules).",
         "Nothing claims a live baseline exists: requests.json marks which requests are pending an authorised run and `baseline/` holds only recorded data.",
         "The tool names no project in code; the lylat request appears only in data files.",
         "The selftest is a smoke ctest (`test_plan_bench`) and passes on a clean checkout (it needs no out/ files).",
-        "The fingerprints that need later increments (obligations, compose and contract items, leaf size) are listed as `needs`, not faked."
+        "The fingerprints that need later increments (obligations, compose and contract items, leaf size) are listed as `needs`, not faked.",
+        "`pin` refuses an unsafe NAME, a non-fingerprint sample, a missing --kind/--reason, and an existing baseline without --replace (history keeps the old reason).",
+        "requests.json lists only real request texts as pinned and marks the rest pending; blueprint names are not presented as requests."
       ],
       "checks": [
         {
@@ -244,7 +247,7 @@
       ],
       "reviewerCommands": [
         "python3 -I validation/plan_bench/bench.py selftest",
-        "python3 -I validation/plan_bench/bench.py check lylat-wars@recorded validation/plan_bench/baseline/lylat-wars@recorded.json"
+        "python3 -I validation/plan_bench/bench.py fingerprint out/milestones/lylat-run-2-2026-12-21/run-records"
       ]
     }
   ]
