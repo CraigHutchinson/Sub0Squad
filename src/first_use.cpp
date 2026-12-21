@@ -307,6 +307,7 @@ Ended endRunningWork(ControlClient& client, bool cancel)
         };
         for (const auto& id : idsInState(*wf, "w-", {"running"}))
             if (acted(cancel ? "workflowCancel" : "workflowPause", id)) (cancel ? ended.workflows : ended.paused).push_back(id);
+            else ended.left.push_back(id);   // refused (a cancel is already under way): reported, not hidden
         for (const auto& id : idsInState(*wf, "w-", {"awaiting-plan"}))   // it holds no job: left waiting for its plan, or cancelled
             if (!cancel) ended.left.push_back(id);
             else if (acted("workflowCancel", id)) ended.workflows.push_back(id);
@@ -353,7 +354,7 @@ int runDown(const std::vector<std::string>& args)
         if (cancel) std::printf("workflows ended: %s\n", joinIds(ended.workflows).c_str());
         else {
             std::printf("workflows paused: %s%s\n", joinIds(ended.paused).c_str(), ended.paused.empty() ? "" : " (after `sub0squad up`, `sub0squad project resume ID` continues them)");
-            if (!ended.left.empty()) std::printf("workflows left waiting: %s\n", joinIds(ended.left).c_str());
+            if (!ended.left.empty()) std::printf("workflows left as they were: %s\n", joinIds(ended.left).c_str());
         }
         std::printf("jobs ended: %s\n", joinIds(ended.jobs).c_str());
         if (!ended.stillRunning.empty()) { std::printf("jobs STILL RUNNING after 20 s: %s\n", joinIds(ended.stillRunning).c_str()); rc = 1; }
@@ -459,7 +460,7 @@ int runPreflight(const std::vector<std::string>& args, const std::string& exe, c
         if (const std::string theirs = daemonBuild(paths); !theirs.empty() && theirs != buildId())
             show("fix", "the running daemon is ANOTHER BUILD (" + theirs + "; this program is " + buildId() + "): `sub0squad down`, then `sub0squad up`");
         std::vector<std::string> workflows, jobs;
-        if (const auto wf = client->request("workflowStatus")) workflows = idsInState(*wf, "w-", {"running", "awaiting-plan", "awaiting-owner"});
+        if (const auto wf = client->request("workflowStatus")) workflows = idsInState(*wf, "w-", {"running", "awaiting-plan"});
         if (const auto js = client->request("status")) jobs = idsInState(*js, "j-", {"queued", "running", "cancelling"});
         if (!workflows.empty() || !jobs.empty())
             show("fix", "this state directory is busy: workflows " + joinIds(workflows) + ", jobs " + joinIds(jobs) + " (`sub0squad down` pauses running workflows and ends the jobs; `down --cancel` also cancels workflows waiting for a plan)");

@@ -592,10 +592,11 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     std::vector<std::string> rootNodes;
     for (const RootStep& step : wf->spec.process.root) rootNodes.push_back("root." + step.name);
     const auto isRootNode = [&](const std::string& n) { return std::ranges::find(rootNodes, n) != rootNodes.end(); };
-    // A step done by the plan or brief being present is not re-run by resetting its job; only its own named retry is refused, and the closure leaves it out.
+    // A step done by the plan or brief that now exists is not re-run by resetting its job; only its own named retry is refused, and the closure leaves it out.
     const auto doneByState = [&](const std::string& n) {
         for (const RootStep& step : wf->spec.process.root)
-            if ("root." + step.name == n) return step.done.find("plan.present") != std::string::npos || step.done.find("brief.present") != std::string::npos;
+            if ("root." + step.name == n)   // only while the plan or brief it produces exists: a planner that failed has no plan, and resetting its job is what runs it again
+                return (wf->plan && step.done.find("plan.present") != std::string::npos) || (!wf->brief.empty() && step.done.find("brief.present") != std::string::npos);
         return false;
     };
     std::set<std::string> resetSet;
