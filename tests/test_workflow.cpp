@@ -1084,6 +1084,20 @@ int main()
         f.state = "succeeded";
         CHECK_EQ(deliverablesWithOutcome(odd, f), deliverables);
         CHECK_EQ(deliverablesWithOutcome(R"({"summary":"broken\)", f), R"({"summary":"broken\)");   // a summary that is cut off is left alone, not thrown on
+        {   // the validation report as the validator writes it, with the lines that used to break or mislead the parse
+            const std::string vr = "# Validation\n\n## Round 1\n- Initial run: FAIL (10 tests, 2 failed)\n- Repaired on attempt 1\n\n## Final Chrome Drive Validation\n- **FAIL**:\n  - static page\n```\n# fail 2\ncheck x: FAIL\n#include <x>\n```\n#\n##\n# \n## Issues\n- **UNRESOLVED** after 3 repair attempt(s)\n";
+            const auto checks = failingChecks(vr);
+            CHECK_EQ(checks.size(), std::size_t{2});
+            CHECK(checks.size() == 2 && checks[0] == "Final Chrome Drive Validation: **FAIL**:" && checks[1].starts_with("Issues: **UNRESOLVED** after 3"));
+            CHECK(failingChecks("").empty());
+        }
+        {   // a body that begins with blank lines is kept as written
+            const std::string body = "\n\n# Title\n";
+            CHECK_EQ(withFinishStatus(withFinishStatus(body, finishStatusBlock(f)), ""), body);
+        }
+        f.note = "x\t\xE2\x80\x96 y"; f.state = "failed";
+        const std::string tabbed = deliverablesWithOutcome(deliverables, f);
+        CHECK_EQ(deliverablesWithOutcome(tabbed, f), tabbed);
         f.state = "failed"; f.hasBody = false;
         CHECK(finishStatusBlock(f).find("not that it works") == std::string::npos);   // a report with no body has no sections to caveat
         CHECK(withFinishStatus(withFinishStatus("body\n", finishStatusBlock(f)), "") == "body\n");   // clearing leaves the report as the delivery step wrote it

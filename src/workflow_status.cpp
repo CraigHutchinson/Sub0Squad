@@ -346,9 +346,33 @@ void writeAtomic(const std::filesystem::path& p, const std::string& text)
     { std::ofstream out(tmp, std::ios::binary | std::ios::trunc); out << text; if (!out) return; }
     std::error_code ec;
     std::filesystem::rename(tmp, p, ec);
+    if (ec) std::filesystem::remove(tmp, ec);
 }
 std::string slurp(const std::filesystem::path& p) { std::ifstream in(p, std::ios::binary); std::ostringstream o; o << in.rdbuf(); return o.str(); }
 }  // namespace
+
+std::vector<std::string> failingChecks(const std::string& validationReport)
+{
+    std::vector<std::string> out;
+    std::istringstream in{validationReport};
+    std::string heading;
+    bool fenced = false;
+    for (std::string line; std::getline(in, line);) {
+        const auto first = line.find_first_not_of(" \t");
+        if (first == std::string::npos) continue;
+        if (line.compare(first, 3, "```") == 0) { fenced = !fenced; continue; }
+        if (fenced) continue;   // raw runner, drive and summary output: its '#' and FAIL lines are not the report's
+        if (line[first] == '#') {
+            const auto text = line.find_first_not_of("# \t", first);
+            if (text != std::string::npos) heading = line.substr(text);
+            continue;
+        }
+        // The validator's own verdicts: `- **FAIL**` and `- **UNRESOLVED** ...`. (`Initial run: FAIL` is a round that was later repaired; it is not an outcome.)
+        if (line.find("**FAIL**") == std::string::npos && line.find("**UNRESOLVED**") == std::string::npos) continue;
+        out.push_back((heading.empty() ? std::string{} : heading + ": ") + line.substr(line.find_first_not_of(" -\t")));
+    }
+    return out;
+}
 
 std::string finishStatusBlock(const FinishFacts& f)
 {
@@ -373,7 +397,7 @@ std::string withFinishStatus(const std::string& report, const std::string& block
     if (const auto at = rest.find(kStatusOpen); at != std::string::npos)
         if (const auto end = rest.find(kStatusClose, at); end != std::string::npos) {
             std::size_t stop = end + kStatusClose.size();
-            while (stop < rest.size() && rest[stop] == '\n') ++stop;
+            for (int k = 0; k < 2 && stop < rest.size() && rest[stop] == '\n'; ++k) ++stop;   // the blank line the block added, no more: the body stays as written
             rest.erase(at, stop - at);
         }
     return block + rest;
@@ -395,9 +419,9 @@ std::string deliverablesWithOutcome(const std::string& json, const FinishFacts& 
         summary = bar == std::string::npos ? std::string{} : summary.substr(bar + kOutcomeEnd.size());
     }
     if (f.state != "succeeded") {
-        std::string note = f.note;
+        std::string note = jsonEscaped(f.note);   // escaped first: a control character beside the separator must not turn into one
         for (auto at = note.find(kOutcomeEnd); at != std::string::npos; at = note.find(kOutcomeEnd, at)) note.replace(at, kOutcomeEnd.size(), " / ");
-        summary = mark + "workflow " + f.state + (note.empty() ? std::string{} : " (" + jsonEscaped(note) + ")") + std::string{kOutcomeEnd} + summary;
+        summary = mark + "workflow " + f.state + (note.empty() ? std::string{} : " (" + note + ")") + std::string{kOutcomeEnd} + summary;
     }
     return json.substr(0, from) + summary + json.substr(end);
 }
@@ -411,14 +435,9 @@ void stampFinishStatus(const WorkflowRecord& wf, const JobStore& jobs)
     f.id = wf.id; f.state = toString(wf.state); f.note = wf.note;
     for (const auto& is : itemStatuses(wf, jobs)) { ++f.items; if (is.status == "accepted") ++f.accepted; else if (is.status == "failed") ++f.failedItems; }
     for (const auto& r : wf.requests) if (r.blocking && r.status == "open") ++f.openBlocking;
-    std::istringstream validation{slurp(dir / "validation-report.md")};
-    std::string heading;
-    for (std::string line; std::getline(validation, line);) {   // what the validator writes: `## Heading`, then `- **FAIL**`, `- **UNRESOLVED** ...` or `- Initial run: FAIL (...)`
-        if (line.starts_with("#")) heading = line.substr(line.find_first_not_of("# "));
-        const bool failing = line.find("**FAIL**") != std::string::npos || line.find("**UNRESOLVED**") != std::string::npos || line.find(": FAIL") != std::string::npos;
-        if (failing && line.find_first_not_of(" -\t") != std::string::npos) f.failedChecks.push_back((heading.empty() ? std::string{} : heading + ": ") + line.substr(line.find_first_not_of(" -\t")));
-    }
+    f.failedChecks = failingChecks(slurp(dir / "validation-report.md"));
     const std::string body = slurp(dir / "report.md");
+    if (body.empty() && std::filesystem::exists(dir / "report.md", ec) && std::filesystem::file_size(dir / "report.md", ec) > 0) return;   // unreadable: never replace a report we could not read
     f.hasBody = !body.empty();
     const std::string stamped = withFinishStatus(body, finishStatusBlock(f));   // read BEFORE anything is opened for writing (opening truncates)
     writeAtomic(dir / "report.md", stamped);

@@ -267,7 +267,7 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     if (*wait) {
         const Ran done = runCommand(exe, {"project", "wait", wf, "--timeout", "900"});
         std::printf("%s", done.out.c_str());
-        const bool built = done.code == 0 && done.out.find("succeeded") != std::string::npos;   // `project wait` also exits 0 at a checkpoint pause
+        const bool built = done.code == 0 && done.out.find("  succeeded  ") != std::string::npos;   // `project wait` also exits 0 at a checkpoint pause
         w.set("project", built ? "ok" : "fix", built ? wf + " finished: " + (WorkflowLayout{sandbox}.productDir()).string() + " and report.md beside it" : wf + " did not succeed: `sub0squad project status " + wf + "`");
     } else w.set("project", "ok", wf + " runs on: `sub0squad project status " + wf + "`; results in " + (WorkflowLayout{sandbox}.productDir()).string());
 
