@@ -10,6 +10,10 @@
 
 namespace sub0squad {
 
+/// The severity field of a `VISUAL_FINDING | severity | file | description` line: `blocking`, `major` or `minor`; empty when it is none of those.
+/// Only the field counts, so a description that says "major" does not raise a minor finding.
+[[nodiscard]] std::string visualFindingSeverity(const std::string& line);
+
 /// `llm-validate --workflow-dir DIR --engine PROFILE --request TEXT [--validation-rounds N] [--repair-attempts N] [--max-tokens N] [--timeout SEC] [--drive-strict 0|1]`
 /// Exit 0 when all L1 + L2 + L3 tests and final delivery pass; 1 when unresolved integration/system defects remain; 2 on engine failure; 64 on usage error.
 [[nodiscard]] int runLlmValidator(const std::vector<std::string>& args);

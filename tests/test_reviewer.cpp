@@ -12,6 +12,7 @@
 #include "sub0squad/reviewer.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/sandbox.hpp"
+#include "sub0squad/validator.hpp"
 
 #include <cstdlib>
 
@@ -54,6 +55,11 @@ static std::vector<std::string> mock(const fs::path& d, int pass, std::vector<st
 int main()
 {
     sub0squad::registerBuiltinRunners();
+    // A visual finding's severity is its own field: the word "major" in the description does not raise a minor finding (it used to fail the verdict).
+    CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | minor | a.png | the major panel is slightly off"), std::string("minor"));
+    CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | Major | a.png | blocking overlay text"), std::string("major"));
+    CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | <blocking> | a.png | x"), std::string("blocking"));
+    CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING major"), std::string(""));
     const std::string ref = reference(), bad = defective();
 
     {   // Adaptive repair uses the best judged draft and the two failed gates; the retry receives the approved guidance.

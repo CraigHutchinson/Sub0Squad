@@ -412,6 +412,19 @@ struct VisualReviewOutcome
 
 }  // namespace
 
+std::string visualFindingSeverity(const std::string& line)
+{
+    const auto first = line.find('|');
+    if (first == std::string::npos) return {};
+    const auto second = line.find('|', first + 1);
+    std::string field = line.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
+    const auto from = field.find_first_not_of(" \t\r`*<>");
+    if (from == std::string::npos) return {};
+    field = field.substr(from, field.find_last_not_of(" \t\r`*<>") - from + 1);
+    for (auto& c : field) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return field == "blocking" || field == "major" || field == "minor" ? field : std::string{};
+}
+
 int runLlmValidator(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -576,8 +589,9 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (line.find("fail") != std::string::npos) verdictFail = true;
             } else if (line.starts_with("VISUAL_FINDING")) {
                 fOut << "- " << line << "\n";
-                if (line.find("blocking") != std::string::npos) { hasMajorOrBlocking = true; out.severityScore += 3; }
-                else if (line.find("major") != std::string::npos) { hasMajorOrBlocking = true; out.severityScore += 1; }
+                const std::string severity = visualFindingSeverity(line);
+                if (severity == "blocking") { hasMajorOrBlocking = true; out.severityScore += 3; }
+                else if (severity == "major") { hasMajorOrBlocking = true; out.severityScore += 1; }
             }
         }
         out.findings = fOut.str();
