@@ -219,6 +219,6 @@ quality framework into the push-back paragraph, found by re-recording the census
 
 **Open (backlog): one source for the edit syntax.** The reply grammar the models are taught (EDIT with LINES, SEARCH/REPLACE or SYMBOL, FILE with UNTIL, READ, CONCERN) is spelled out in
 `registry/prompts/worker/*`, `worker/canvas/*`, the reviewer and validator prompts and the planner's FILE blocks, while the parser that accepts it lives in Sub0Canvas
-(`reply_framing.hpp`, `canvas.cpp`; described in its `docs/CANVAS.md` and `docs/FOLDING.md`) with no prompt text beside it. The syntax will change, so the forms should be one set of
+(`reply_framing.hpp`, `canvas.cpp`; described in Sub0Canvas `docs/CANVAS.md` and Sub0Canvas `docs/FOLDING.md`) with no prompt text beside it. The syntax will change, so the forms should be one set of
 partials generated from, or at least tested against, the parser: a Sub0Canvas-owned description of each form (a test feeds every example to `applyEdits`), included by Squad's prompts as one
 partial tree, with a test that no other prompt spells a marker out.
