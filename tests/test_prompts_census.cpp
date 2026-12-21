@@ -301,6 +301,7 @@ int main()
     census("reviewer.rejected-retry", "marked", renderPrompt("reviewer/rejected-retry", {{"error", "@@error@@"}}));
     census("designer.system", "constant", renderPrompt("designer/system"));
 
+    census("planner.module-card-system", "constant", renderPrompt("planner/module-card-system", {{"cardBudget", "@@cardBudget@@"}}));
     censusStaticPrompts();
     checkNoNewProse();
     checkEveryPromptIsIndexed();

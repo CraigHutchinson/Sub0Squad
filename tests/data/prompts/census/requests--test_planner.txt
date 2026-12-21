@@ -26,7 +26,7 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  ]}
 
 ### 2. Scaffold file blocks
-Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
+Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
 === FILE: <path> ===
 <declarations or neutral stub>
 === END FILE ===
@@ -115,7 +115,7 @@ With one slot the items run one after another. Do not split work only for parall
 - **Test-first:** every independent deliverable gets ONE tester item (writes tests only, `deps: []`) and ONE developer item, graded by tests it did not write.
 - **Divide the work:** there is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Each item has one purpose, owned by one worker.
 - **Split by deliverable, not internals:** one item pair per deliverable (e.g. a unit converter is a library pair and a CLI pair). Do *not* make items of a single file's internal parts (a lexer, a parser, a "misc"): the developer structures their own file.
-- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens.
+- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens (a library's public functions are called by its users, not by an item).
 - **Dependency wiring:** any developer item that imports or loads another developer item's file (e.g. a CLI, shell or page) must list that developer item in `deps`.
 
 **Cards:**
@@ -172,7 +172,7 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  ]}
 
 ### 2. Scaffold file blocks
-Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
+Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
 === FILE: <path> ===
 <declarations or neutral stub>
 === END FILE ===
@@ -263,7 +263,7 @@ With one slot the items run one after another. Do not split work only for parall
 - **Test-first:** every independent deliverable gets ONE tester item (writes tests only, `deps: []`) and ONE developer item, graded by tests it did not write.
 - **Divide the work:** there is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Each item has one purpose, owned by one worker.
 - **Split by deliverable, not internals:** one item pair per deliverable (e.g. a unit converter is a library pair and a CLI pair). Do *not* make items of a single file's internal parts (a lexer, a parser, a "misc"): the developer structures their own file.
-- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens.
+- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens (a library's public functions are called by its users, not by an item).
 - **Dependency wiring:** any developer item that imports or loads another developer item's file (e.g. a CLI, shell or page) must list that developer item in `deps`.
 
 **Cards:**
@@ -320,7 +320,7 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  ]}
 
 ### 2. Scaffold file blocks
-Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
+Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
 === FILE: <path> ===
 <declarations or neutral stub>
 === END FILE ===
@@ -423,7 +423,7 @@ With one slot the items run one after another. Do not split work only for parall
 - **Test-first:** every independent deliverable gets ONE tester item (writes tests only, `deps: []`) and ONE developer item, graded by tests it did not write.
 - **Divide the work:** there is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Each item has one purpose, owned by one worker.
 - **Split by deliverable, not internals:** one item pair per deliverable (e.g. a unit converter is a library pair and a CLI pair). Do *not* make items of a single file's internal parts (a lexer, a parser, a "misc"): the developer structures their own file.
-- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens.
+- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens (a library's public functions are called by its users, not by an item).
 - **Dependency wiring:** any developer item that imports or loads another developer item's file (e.g. a CLI, shell or page) must list that developer item in `deps`.
 
 **Cards:**
@@ -480,7 +480,7 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  ]}
 
 ### 2. Scaffold file blocks
-Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
+Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
 === FILE: <path> ===
 <declarations or neutral stub>
 === END FILE ===
@@ -583,7 +583,7 @@ Plan for MORE independent work than slots (about 2 items that can start at once 
 - **Test-first:** every independent deliverable gets ONE tester item (writes tests only, `deps: []`) and ONE developer item, graded by tests it did not write.
 - **Divide the work:** there is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Each item has one purpose, owned by one worker.
 - **Split by deliverable, not internals:** one item pair per deliverable (e.g. a unit converter is a library pair and a CLI pair). Do *not* make items of a single file's internal parts (a lexer, a parser, a "misc"): the developer structures their own file.
-- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens.
+- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens (a library's public functions are called by its users, not by an item).
 - **Dependency wiring:** any developer item that imports or loads another developer item's file (e.g. a CLI, shell or page) must list that developer item in `deps`.
 
 **Cards:**
@@ -640,7 +640,7 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  ]}
 
 ### 2. Scaffold file blocks
-Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
+Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
 === FILE: <path> ===
 <declarations or neutral stub>
 === END FILE ===
@@ -743,7 +743,7 @@ Plan for MORE independent work than slots (about 4 items that can start at once 
 - **Test-first:** every independent deliverable gets ONE tester item (writes tests only, `deps: []`) and ONE developer item, graded by tests it did not write.
 - **Divide the work:** there is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Each item has one purpose, owned by one worker.
 - **Split by deliverable, not internals:** one item pair per deliverable (e.g. a unit converter is a library pair and a CLI pair). Do *not* make items of a single file's internal parts (a lexer, a parser, a "misc"): the developer structures their own file.
-- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens.
+- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens (a library's public functions are called by its users, not by an item).
 - **Dependency wiring:** any developer item that imports or loads another developer item's file (e.g. a CLI, shell or page) must list that developer item in `deps`.
 
 **Cards:**
@@ -784,7 +784,7 @@ You are the architect of a small software squad. A node whose work keeps failing
 The message below gives the item, its goal and files, its card (context, contract, acceptance), its latest failed check if there is one, and the kit every part is built with. That is all the context there is: you cannot read files or ask a question back, and you are not shown the card's worked examples or notes, its gate, what it depends on, or the rest of the project. Write each part's worked examples yourself, from the contract, and work each one out carefully: the tester and the developer are both checked against them.
 
 ## OUTPUT FORMAT
-Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown). There is no `limitations` list in this form: the interfaces between parts live in the cards. `scaffold` holds a stub for every source file a part writes that the project does not have yet, so that the part's tests can load it before it is written: it exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws. A file the original item delivered has its stub already. A reply that is cut off is refused, so keep every card exact and leave out only repetition and filler.
+Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown). There is no `limitations` list in this form: the interfaces between parts live in the cards. `scaffold` holds a stub for every source file a part writes that the project does not have yet, so that the part's tests can load it before it is written: it exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws. A file the original item delivered has its stub already. A reply that is cut off is refused, so keep every card exact and leave out only repetition and filler.
 {"schema":"plan-4","task":"<the node's goal>","kit":"cpp/app@1","project":"<short-name>","reasons":["<why this division>"],
  "scaffold":[{"path":"<new source file>","content":"<its stub>"}],
  "items":[
@@ -863,7 +863,7 @@ You are the architect of a small software squad. A node whose work keeps failing
 The message below gives the item, its goal and files, its card (context, contract, acceptance), its latest failed check if there is one, and the kit every part is built with. That is all the context there is: you cannot read files or ask a question back, and you are not shown the card's worked examples or notes, its gate, what it depends on, or the rest of the project. Write each part's worked examples yourself, from the contract, and work each one out carefully: the tester and the developer are both checked against them.
 
 ## OUTPUT FORMAT
-Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown). There is no `limitations` list in this form: the interfaces between parts live in the cards. `scaffold` holds a stub for every source file a part writes that the project does not have yet, so that the part's tests can load it before it is written: it exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws. A file the original item delivered has its stub already. A reply that is cut off is refused, so keep every card exact and leave out only repetition and filler.
+Reply with ONE JSON object and nothing else, in this form (angle brackets are placeholders; "kit" stays as shown). There is no `limitations` list in this form: the interfaces between parts live in the cards. `scaffold` holds a stub for every source file a part writes that the project does not have yet, so that the part's tests can load it before it is written: it exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws. A file the original item delivered has its stub already. A reply that is cut off is refused, so keep every card exact and leave out only repetition and filler.
 {"schema":"plan-4","task":"<the node's goal>","kit":"web/app@1","project":"<short-name>","reasons":["<why this division>"],
  "scaffold":[{"path":"<new source file>","content":"<its stub>"}],
  "items":[
@@ -940,7 +940,7 @@ You are the architect of a squad. Divide this node only at meaningful responsibi
 The parent card and worked examples specify the obligations to preserve. The context identifies the original integration gate separately and lists reusable pinned tests with their owner and evidence. An existing test is reusable only if it is appropriate to a child's contract, reachable through the inherited dependencies, and listed in that pinned evidence. The harness checks ownership, dependency closure and current evidence. Do not invent a path or claim another owner's test. If a separate check is needed, assign it explicitly to the same part or a tester part; the harness does not make up missing testers.
 
 ## OUTPUT
-Reply with one complete JSON object, with at least two parts when a division is justified. Give a reason for the responsibility boundaries and explain how all obligations are covered. Add stubs for newly introduced source files when required so that dependent checks can load their interfaces: a stub exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws. The parent's original gate remains at integration; do not use its test paths as a child code or mixed part gate.
+Reply with one complete JSON object, with at least two parts when a division is justified. Give a reason for the responsibility boundaries and explain how all obligations are covered. Add stubs for newly introduced source files when required so that dependent checks can load their interfaces: a stub exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws. The parent's original gate remains at integration; do not use its test paths as a child code or mixed part gate.
 {"schema":"plan-4","task":"<node goal>","kit":"web/app@1","project":"<short name>","reasons":["<why these boundaries preserve the obligations>"],
  "scaffold":[{"path":"<new source file>","content":"<stub exposing its interface>"}],
  "items":[

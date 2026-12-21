@@ -68,6 +68,7 @@ int main()
         CHECK_EQ(leavesForFinding("dev-app-ui-hud", leaves), (std::vector<std::size_t>{1}));
         CHECK_EQ(leavesForFinding("app.audio", leaves), (std::vector<std::size_t>{2}));
         CHECK_EQ(leavesForFinding("app.ui", leaves), (std::vector<std::size_t>{0, 1}));
+        CHECK_EQ(leavesForFinding("`app.ui`", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK(leavesForFinding("plan", leaves).empty());
     }
     const std::string good = data("planner-wordcount.json");
@@ -517,7 +518,7 @@ Split: write
         CHECK_EQ(limited.first[0], 4000L);
         CHECK(limited.second.find("\"boundBy\":\"reply\"") != std::string::npos);
         const auto open = budgets("planner-budget-window", 94208, "", nullptr);
-        CHECK(open.first[0] > 80000 && open.first[1] > 80000);
+        CHECK(open.first[0] > 2 * capped.first[0] && open.first[1] > 2 * capped.first[1]);   // bounded by the window, far above any cap (the exact figure moves with the prompt's length)
         CHECK(open.second.find("\"boundBy\":\"window\"") != std::string::npos);
         const auto small = budgets("planner-budget-small", 16384, "", nullptr);
         CHECK(small.first[0] > 7000 && small.first[1] > 3500);

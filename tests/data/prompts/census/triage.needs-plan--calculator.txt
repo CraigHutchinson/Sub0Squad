@@ -42,7 +42,7 @@ The scaffold goes **inside** the JSON, as the `scaffold` array below — there a
 
 ```json
 {"schema":"plan-4","task":"<the task>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],"limitations":[],
- "scaffold":[{"path":"<a file the kit's plan must supply>","content":"<its text: a header, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws>"}],
+ "scaffold":[{"path":"<a file the kit's plan must supply>","content":"<its text: a header, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws>"}],
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},

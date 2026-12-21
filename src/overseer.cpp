@@ -56,7 +56,7 @@ OverseerVerdict analyseEscalation(const OverseerInput& in)
     if (has(last, "tests fail against the stub")) {
         v.triage = "guidance";
         v.analysis = "Most of the tests pass against the stub, so they do not exercise the contract.";
-        v.guidance = "Too many of your tests pass against the stub, so they test nothing real. The stub does nothing and returns undefined. Make every test assert a specific value or a specific thrown error message that only a correct implementation produces; an error test must check the message, not just that something throws.";
+        v.guidance = "Too many of your tests pass against the stub, so they test nothing real. The stub does no working logic and gives no real value. Make every test assert a specific value or a specific thrown error message that only a correct implementation produces; an error test must check the message, not just that something throws.";
         return v;
     }
     // 4. Files: the wrong ones, or none.

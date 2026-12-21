@@ -1,3 +1,3 @@
 triage: guidance
 analysis: Most of the tests pass against the stub, so they do not exercise the contract.
-guidance: Too many of your tests pass against the stub, so they test nothing real. The stub does nothing and returns undefined. Make every test assert a specific value or a specific thrown error message that only a correct implementation produces; an error test must check the message, not just that something throws.
+guidance: Too many of your tests pass against the stub, so they test nothing real. The stub does no working logic and gives no real value. Make every test assert a specific value or a specific thrown error message that only a correct implementation produces; an error test must check the message, not just that something throws.

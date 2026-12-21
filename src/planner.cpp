@@ -264,7 +264,8 @@ std::vector<std::size_t> leavesForFinding(const std::string& item, const std::ve
         for (char& ch : s) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         return s;
     };
-    const std::string wanted = slug(item);
+    std::string wanted = slug(item);
+    std::erase_if(wanted, [](char ch) { return ch == '`' || ch == '*' || ch == '"' || ch == '\''; });   // a model often quotes the name
     std::vector<std::size_t> named, under;
     for (std::size_t i = 0; i < leafIds.size(); ++i) {
         const std::string leaf = slug(leafIds[i]);
@@ -546,7 +547,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             if (!m.provides.empty()) moduleIndex += ": " + m.provides;
             moduleIndex += "\n";
         }
-        const std::string modSysPrompt = renderPrompt("planner/module-card-system");
+        const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
         std::vector<ModuleCards> authored(design->leaves.size());
         std::mutex sharedMu;
@@ -1017,9 +1018,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     std::map<std::size_t, std::vector<std::string>> polMap;
                     for (const auto& f : prr.findings) {
                         polSig += f.category + "|" + f.item + "\n";
-                        for (std::size_t i = 0; i < design->leaves.size(); ++i)
-                            if (f.item.find(slugOf(design->leaves[i].id)) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos)
-                                polMap[i].push_back("[polish:" + f.category + "] " + f.text);
+                        std::vector<std::string> leafIds;
+                        for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+                        for (const std::size_t i : leavesForFinding(f.item, leafIds)) polMap[i].push_back("[polish:" + f.category + "] " + f.text);
                     }
                     if (polMap.empty() || polSig == prevPolSig) break;
                     prevPolSig = polSig;

@@ -57,4 +57,4 @@ Call sites are by file, not line. This index is not embedded in the binary.
 | `worker/edit-syntax` | Editing instructions for an earlier draft (LINES, SEARCH, SYMBOL) | used by repair turns and validator-style editing | `agent_card.cpp` (`editSyntax()`) | - | none (partials `search-replace-syntax`, `symbol-syntax`) |
 | `worker/file-syntax` | FILE block form | the single copy of that form | `agent_card.cpp` (`fileSyntax`) | `worker/system`, `worker/canvas/syntax`, `validator/repair-system` | none |
 | `worker/system` | System prompt of the whole-file worker | reply format, brief, standing | `agent_card.cpp` | - | `brief`, `closed`, `stance` (+ partial `file-syntax`) |
-| `common/stub-rule` | What a stub file must be | one rule, shared by planner, module card and architect | - | `planner/module-card-system`, `planner/system`, `architect/decompose-system` | none |
+| `common/stub-rule` | What a stub file must be | one rule, shared wherever a stub is described | - | `planner/module-card-system`, `planner/system`, `architect/decompose-system`, `architect/flexible-decompose-system`, `triage/needs-plan` | none |
