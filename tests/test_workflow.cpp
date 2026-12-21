@@ -1074,10 +1074,19 @@ int main()
         const std::string deliverables = R"({"schema":"deliverables-1","summary":"all 234 items accepted; 1764 tests pass","items":[]})";
         f.state = "failed"; f.note = "validation failed twice";
         const std::string stamped = deliverablesWithOutcome(deliverables, f);
-        CHECK(stamped.find("NOT DELIVERED: workflow failed (validation failed twice) | all 234 items accepted") != std::string::npos);
+        CHECK(stamped.find("NOT DELIVERED: workflow failed (validation failed twice) \xE2\x80\x96 all 234 items accepted") != std::string::npos);
         CHECK_EQ(deliverablesWithOutcome(stamped, f), stamped);   // stamping again changes nothing
         f.state = "succeeded";
         CHECK_EQ(deliverablesWithOutcome(stamped, f), deliverables);   // a later success removes the stamp
+        f.state = "failed"; f.note = "a | b \xE2\x80\x96 c";   // a note with the old separator and the new one
+        const std::string odd = deliverablesWithOutcome(deliverables, f);
+        CHECK_EQ(deliverablesWithOutcome(odd, f), odd);
+        f.state = "succeeded";
+        CHECK_EQ(deliverablesWithOutcome(odd, f), deliverables);
+        CHECK_EQ(deliverablesWithOutcome(R"({"summary":"broken\)", f), R"({"summary":"broken\)");   // a summary that is cut off is left alone, not thrown on
+        f.state = "failed"; f.hasBody = false;
+        CHECK(finishStatusBlock(f).find("not that it works") == std::string::npos);   // a report with no body has no sections to caveat
+        CHECK(withFinishStatus(withFinishStatus("body\n", finishStatusBlock(f)), "") == "body\n");   // clearing leaves the report as the delivery step wrote it
     }
     return finish();
 }

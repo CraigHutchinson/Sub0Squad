@@ -300,7 +300,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
 
 void Daemon::Impl::stampFinished(const std::string& workflowId)
 {
-    if (const WorkflowRecord* done = wfStore.find(workflowId)) stampFinishStatus(*done, store);
+    if (const WorkflowRecord* done = wfStore.find(workflowId); done && done->state != WorkflowState::paused && done->state != WorkflowState::running) stampFinishStatus(*done, store);   // a pause (a checkpoint, a fault, a request) is not an end
 }
 
 void Daemon::Impl::advanceWorkflows()
@@ -566,6 +566,7 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
     // A pause asked for (`project pause`, `down`) stopped the run mid-way, so its own boundary still stands; a pause AT the boundary (--stop-after) is passed.
     if (stopAfter.empty() && wf->state == WorkflowState::paused && wf->note.starts_with("paused by request")) stopAfter = wf->spec.stopAfter;
     record("workflowResumed", wfbody::resumed(id, stopAfter, "", {}));
+    if (const WorkflowRecord* now = wfStore.find(id)) clearFinishStatus(*now);
     advanceWorkflows();
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("id", id).kv("stopAfter", stopAfter).endObject();
@@ -703,6 +704,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     if (stopAfter.empty() && wf->state == WorkflowState::paused && wf->note.starts_with("paused by request")) stopAfter = wf->spec.stopAfter;   // as in resume
     const std::vector<std::string> resetVec(resetSet.begin(), resetSet.end());
     record("workflowResumed", wfbody::resumed(id, stopAfter, afterJobId, resetVec));
+    if (const WorkflowRecord* now = wfStore.find(id)) clearFinishStatus(*now);
     // Record scoped owner guidance after archiving the old passes and before any replacement job is admitted.
     for (const auto& [node, text] : guidance) {
         RequestRecord request;

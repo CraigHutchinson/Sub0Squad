@@ -2,7 +2,6 @@
 // retried, escalated to the stub frontier tier, integrated, and accounted in the ledger. Real compiler runs decide every outcome.
 #include <sstream>
 #include <fstream>
-#include <fstream>
 #include "e2e.hpp"
 #include "fake_engine.hpp"
 #include "sub0platform/file.hpp"
@@ -235,6 +234,10 @@ int main(int, char** argv)
         CHECK(down.out.find("daemon: stopped") != std::string::npos);
         sq.startDaemon(4);
         CHECK_EQ(field(wfStatus(sq, paused), "state"), "paused");
+        {   // a workflow paused by `down` has not finished: nothing is stamped on its report
+            std::ifstream in(sq.home() / "state" / "workflows" / paused / "report.md"); std::ostringstream o; o << in.rdbuf();
+            CHECK(o.str().find("finished: ") == std::string::npos);
+        }
         CHECK_EQ(sq.cli({"project", "resume", paused}, true).exitCode, 0);
         CHECK(waitWorkflow(sq, paused, "succeeded"));   // the jobs `down` cancelled cost no attempt: the run finishes
         const std::string ended = sq.cli({"project", "submit", "--task", "calculator-py", "--inject", "test-engine:1"}).out.substr(0, 8);
@@ -248,7 +251,6 @@ int main(int, char** argv)
         CHECK(reportOf(ended).find("finished: cancelled") != std::string::npos);   // G1b: the report says how the run ended
         CHECK_EQ(sq.cli({"project", "resume", ended}, true).exitCode, 0);   // a cancelled workflow has a route back
         CHECK(waitWorkflow(sq, ended, "succeeded"));
-        sleepMs(300);
         CHECK(reportOf(ended).find("finished: succeeded") != std::string::npos && reportOf(ended).find("finished: cancelled") == std::string::npos);
         // `retry` re-opens a succeeded workflow on a root step by its node id, and refuses an unknown one.
         const Result plan = sq.cli({"project", "retry", ended, "root.plan"}, true);   // done by the plan being present: refused, not silently ignored

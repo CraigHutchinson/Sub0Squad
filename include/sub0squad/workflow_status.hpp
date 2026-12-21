@@ -23,6 +23,7 @@ namespace sub0squad {
 struct FinishFacts
 {
     std::string id, state, note;
+    bool hasBody = true;   ///< the report already holds the delivery step's sections
     int items = 0, accepted = 0, failedItems = 0, openBlocking = 0;
     std::vector<std::string> failedChecks;   ///< the `**FAIL**` lines of `validation-report.md`
 };
@@ -36,5 +37,7 @@ struct FinishFacts
 [[nodiscard]] std::string deliverablesWithOutcome(const std::string& json, const FinishFacts& facts);
 /// Reads the finished workflow's facts and stamps its `report.md` and `deliverables.json` (a workflow that wrote neither gets a report holding the block).
 void stampFinishStatus(const WorkflowRecord& wf, const JobStore& jobs);
+/// Takes the stamp off again when the workflow runs on (resume, retry): a report must not say `cancelled` of a run that is going.
+void clearFinishStatus(const WorkflowRecord& wf);
 
 }  // namespace sub0squad
