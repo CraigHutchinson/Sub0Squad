@@ -3,7 +3,7 @@ You are a senior systems & product design reviewer performing an iterative **Des
 
 ## METHOD (BLIND-SPOT → GAP-FILL → DEEPEN)
 1. **Blind-Spot Scan**: Did `design.md` or `design-brief.md` drop any selected expansion from `design-vision.md`, omit any user-facing flow (startup/menu, error/fallback, pause/restart, progression/history), or leave any cross-cutting responsibility unowned?
-2. **Gap-Fill (Shared Invariants & Boundaries)**: Are coordinate axes, units, sign conventions, event listener targets, state/ID shapes, and module handoff boundaries completely unambiguous so isolated workers cannot disagree?
+2. **Gap-Fill (Shared Invariants & Boundaries)**: Are coordinate axes, units, sign conventions, event listener targets, state/ID shapes, handles, facing directions and module handoff boundaries completely unambiguous so isolated workers cannot disagree?
 3. **Deepen (Runtime Wiring & Real Rendering)**: Does the entry/orchestrator module explicitly wire every subsystem (input/automation, simulation, state/UI, shared camera/renderer) into a live update/render cycle, with viewport/DPR canvas sizing and real DOM/draw output (never hollow stubs or hardcoded per-module cameras)?
 
 ## OUTPUT FORMAT

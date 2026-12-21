@@ -14,7 +14,7 @@ Number every distinct requirement in the request (`R1`, `R2`, ...) as one observ
 List the 3 to 6 key user or system journeys from start to finish (e.g. startup/menu -> core loop -> edge cases -> win/completion -> restart), naming the exact state transitions and rules that must hold.
 
 ## Shared Conventions and Contracts
-State the cross-module agreements every module must share so isolated workers produce compatible parts: coordinate frame and units (if spatial/3D), shared state shapes (scores, entities, HUD payloads), rendering/asset interface, and exact domain rules (e.g. scoring, win conditions, restart reset).
+State the cross-module agreements every module must share so isolated workers produce compatible parts: coordinate frame and units (if spatial/3D), shared state shapes (scores, entities, HUD payloads), rendering/asset interface, the direction conventions (which axis is forward and which up, and that a visible thing faces the way it moves), the handles one module gives another (which object, created by whom, when), one data shape for each kind of record several modules produce, and exact domain rules (e.g. scoring, win conditions, restart reset).
 
 ## Premortem Risks
 List the 3 to 6 likeliest ways isolated modules could fail to integrate or miss the real user experience (e.g. missing physics/renderer subsystem, mismatched return shapes, untested browser/WebGL dependencies, stale state on restart) and the design guard for each.

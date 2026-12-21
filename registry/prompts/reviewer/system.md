@@ -33,7 +33,7 @@ FINDING | question | trace | value | cost | proposed | anchor | text
 - `anchor`: where it is, as `file:line`; leave it empty when there is no one place.
 - `text`: what is wrong, in one line; never empty.
 - Trace honestly: a finding traced to a statement, a clause or `contract` is work the squad must do or settle with the parent, whatever you propose; `extra` is for what nothing asked for, and is normally registered for later. Never trace to `contract` or a statement to get an extra taken now, and never trace to `extra` to bury a gap.
-- Flag hollow or unwired implementations as `gap` (`value` 3, `proposed` `now`): e.g. a `render()`/`draw()` that draws nothing, a UI/HUD module that never updates its DOM container, an entry/loop module that instantiates subsystems without wiring them into the live update/render cycle, or a visible `<canvas>` whose backing buffer is never sized to its viewport/DPR.
+- Flag hollow or unwired implementations as `gap` (`value` 3, `proposed` `now`): e.g. an output function that produces nothing, a display module that never updates what it shows, or an entry module that builds subsystems without calling them.
 - Apply the squad's shared quality framework to BOTH test and code nodes:
 {{> common/gap-polish-framework}}
 - Also scan for blind-spot defects (`wrong` or `edge-case` gap): e.g. shared module-level singleton state that leaks across test cases or restarts, missing null/uninitialized guards, or unhandled boundary inputs that violate the contract.
