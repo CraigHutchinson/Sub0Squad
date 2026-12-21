@@ -251,6 +251,45 @@
         "python3 -I validation/plan_bench/bench.py selftest",
         "python3 -I validation/plan_bench/bench.py fingerprint out/milestones/lylat-run-2-2026-12-21/run-records"
       ]
+    },
+    {
+      "id": "PA",
+      "base": "9399ce1b",
+      "title": "Rank A prompt changes from the e2e review",
+      "goal": "Apply rank A (docs/proving/prompt-review-e2e-2026-12-21.md) so prompts address recorded end-to-end failures without contradicting each other, the parsers or the gates, and stay project- and Kit-generic.",
+      "files": [
+        "registry/prompts/",
+        "registry/prompt-index.md",
+        "tests/test_prompts.cpp",
+        "tests/test_prompts_census.cpp",
+        "docs/proving/prompt-review-e2e-2026-12-21.md"
+      ],
+      "criteria": [
+        "Every changed sentence is true of the code that parses, routes or gates it (check src/planner.cpp, src/validator.cpp, src/runner_node.cpp, src/plan_checks*).",
+        "No prompt now contradicts another (composition lists vs designer limits; stub rule; tester deps; example counts; edit forms).",
+        "No project names; no Kit instruments in common/, stance/, planner/, reviewer/, architect/.",
+        "A small local model can follow the wording; no needless length.",
+        "The census covers the changed prompts and the lint tests are meaningful."
+      ],
+      "checks": [
+        {
+          "id": "prompts",
+          "kind": "exists",
+          "file": "registry/prompts/common/stub-rule.md",
+          "what": "one stub rule"
+        },
+        {
+          "id": "status",
+          "kind": "grep",
+          "file": "docs/proving/prompt-review-e2e-2026-12-21.md",
+          "pattern": "Status",
+          "min": 1,
+          "what": "applied state recorded"
+        }
+      ],
+      "reviewerCommands": [
+        "git diff 9399ce1b..HEAD -- registry/prompts"
+      ]
     }
   ]
 }

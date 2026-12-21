@@ -1,5 +1,7 @@
 # Prompt review against the end-to-end failures (2026-12-21)
 
+> **Status:** rank A P1 to P8 and P11 to P13 are applied, plus the small-file rule of P14 (the validator repair parser accepts only SEARCH/REPLACE and FILE, so the canvas SYMBOL form is not taught there). P2 is the prompt-only interim: the loop still holds a plan only on `blocking`. P12 asserts input effects in the sys test file (whether a journey `eval` step can fail a journey is unverified). P15 is open (needs Sub0Canvas). None of it has been judged on a live model run.
+
 Independent, read-only review of `registry/prompts/` at `17a8de05` (own-line partials keep their line break; `markerGlued` guards marker lines,
 [prompt-sources §9](../../docs/architecture/prompt-sources.md)). Evidence: the run-2 milestone audit (rows "A1"..."A16" below are its defect catalogue
 rows), the G1–G5 brief, interventions rows 107–145, the two earlier prompt reviews (their settled points are not repeated), the backlog.
