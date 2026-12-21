@@ -2,7 +2,7 @@
 
 One row per file under `registry/prompts/`: what it is for, where its remit ends, what renders it and what it is given. Use it to judge a wording change against the job the text has
 (criteria: [docs/proving/prompt-review.md](../docs/proving/prompt-review.md) section 1). `test_prompts_census` fails when a prompt has no row here, so add or edit the row with the file.
-Call sites are by file, not line. This index is not embedded in the binary.
+Call sites are by file, not line. This index is not embedded in the binary. The `forms/*` partials are not files: they are the reply forms in Sub0Canvas `reply_forms.hpp`, beside the parser.
 
 | Prompt | Purpose | Remit | Rendered by | Included by | Variables |
 |---|---|---|---|---|---|
@@ -50,8 +50,6 @@ Call sites are by file, not line. This index is not embedded in the binary.
 | `validator/visual-review-system` | Judge screenshots of the driven product | visual and UX findings only | `validator.cpp` | - | none |
 | `worker/canvas/fold-description` | Explains folded views | format only | `canvas_agent.cpp` (`foldDescription()`) | `validator/repair-system` | none |
 | `worker/canvas/read-instruction` | How to read folded or project files | format only | `canvas_agent.cpp` (`readInstruction()`) | `validator/repair-system` | none |
-| `worker/canvas/search-replace-syntax` | SEARCH/REPLACE edit form | the single copy of that form | - | `validator/repair-system`, `worker/canvas/syntax`, `worker/edit-syntax` | none (partial); also read by `validation/antigravity_sandbox/squad_adapter.py` |
-| `worker/canvas/symbol-syntax` | SYMBOL edit form | the single copy of that form | - | `worker/canvas/syntax`, `worker/edit-syntax` | none (partial) |
 | `worker/canvas/syntax` | Canvas edit-or-file protocol and which form to pick | all edit forms and the choice rule | - | `worker/canvas/system` | `foldDescription`, `readInstruction` (partial values) |
 | `worker/canvas/system` | System prompt of the canvas worker | protocol, brief, standing | `canvas_agent.cpp` | - | `brief`, `closed`, `stance`, `tester`, `foldDescription`, `readInstruction` |
 | `worker/edit-syntax` | Editing instructions for an earlier draft (LINES, SEARCH, SYMBOL) | used by repair turns and validator-style editing | `agent_card.cpp` (`editSyntax()`) | - | none (partials `search-replace-syntax`, `symbol-syntax`) |

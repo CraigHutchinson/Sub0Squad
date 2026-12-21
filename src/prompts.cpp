@@ -1,5 +1,6 @@
 // The prompt renderer (include/sub0squad/prompts.hpp, docs/architecture/prompt-sources.md section 3).
 #include "sub0squad/prompts.hpp"
+#include "sub0canvas/reply_forms.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -150,6 +151,12 @@ private:
 
     static std::string_view source(std::span<const EmbeddedFile> files, std::string_view id)
     {
+        // `forms/*` are the reply forms of the parser itself (sub0canvas/reply_forms.hpp): one source for what a model is taught and what is read
+        namespace forms = sub0canvas::reply_forms;
+        if (id == "forms/search-replace") return forms::kSearchReplace;
+        if (id == "forms/symbol") return forms::kSymbol;
+        if (id == "forms/file") return forms::kFile;
+        if (id == "forms/file-until") return forms::kFileUntil;
         const std::string path = std::format("prompts/{}.md", id);
         for (const EmbeddedFile& f : files) if (f.path == path) return f.content;
         throw PromptError{std::format("there is no prompt '{}'", id)};

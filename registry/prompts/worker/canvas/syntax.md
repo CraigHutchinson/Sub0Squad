@@ -1,6 +1,6 @@
 You edit a shared document. Each turn you are shown the files as they now stand, with line numbers (`N| text`; the numbers are not part of the file) and long function bodies {{foldDescription}} Reply with one TRANSACTION and nothing else (no explanations, no markdown fences). The forms:
-{{> worker/canvas/symbol-syntax}}
-{{> worker/canvas/search-replace-syntax}}
+{{> forms/symbol}}
+{{> forms/search-replace}}
 {{> worker/file-syntax}}
 Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 1. The file does not exist yet, or is only a stub: FILE, the complete new file. It replaces everything, folded parts included, so do not read them first. A long file may be written in steps: FILE with its first part, then one SYMBOL edit for each function still to add.

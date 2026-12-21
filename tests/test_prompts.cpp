@@ -103,6 +103,9 @@ int main()
                 if (at > 0 && std::isalnum(static_cast<unsigned char>(text[at - 1])) && text.find('.', at) < text.find_first_of(" \n\t\"'`)", at) && !std::isdigit(static_cast<unsigned char>(text[at + 1])))
                     found.push_back("an e-mail address");
             if (prompt && text.contains("calc")) found.push_back("calc");
+            // The edit forms come from the parser (`{{> forms/...}}`, sub0canvas/reply_forms.hpp): a prompt that spells one out drifts from what is read.
+            for (const char* copied : {"<a few lines copied exactly", "symbol <function name>", "<the whole function, from its signature"})
+                if (prompt && text.contains(copied)) found.push_back(copied);
             // Words of one Kit stay in registry/kits: a prompt that every Kit's workers, planners or reviewers read must not teach web instruments.
             if (path.starts_with("prompts/common/") || path.starts_with("prompts/stance/") || path.starts_with("prompts/planner/") || path.starts_with("prompts/reviewer/") || path.starts_with("prompts/architect/"))
                 for (const char* kitWord : {"page.audible", "page.isblank", "elementfrompoint", "globalthis.three", "webgl", "<canvas>", "requestanimationframe", "devicepixelratio", "/dpr", "raf loop"})

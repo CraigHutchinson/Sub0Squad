@@ -217,8 +217,7 @@ renderer puts the line break back after the partial when the partial does not en
 Several partials meant to be separate lines are written each on a line of its own, never `{{> a}}{{> b}}text` (that glued `=== END EDIT ====== EDIT:` into the worker prompts and ran the
 quality framework into the push-back paragraph, found by re-recording the census). `markerGlued` guards the marker case.
 
-**Open (backlog): one source for the edit syntax.** The reply grammar the models are taught (EDIT with LINES, SEARCH/REPLACE or SYMBOL, FILE with UNTIL, READ, CONCERN) is spelled out in
-`registry/prompts/worker/*`, `worker/canvas/*`, the reviewer and validator prompts and the planner's FILE blocks, while the parser that accepts it lives in Sub0Canvas
-(`reply_framing.hpp`, `canvas.cpp`; described in Sub0Canvas `docs/CANVAS.md` and Sub0Canvas `docs/FOLDING.md`) with no prompt text beside it. The syntax will change, so the forms should be one set of
-partials generated from, or at least tested against, the parser: a Sub0Canvas-owned description of each form (a test feeds every example to `applyEdits`), included by Squad's prompts as one
-partial tree, with a test that no other prompt spells a marker out.
+**One source for the edit syntax.** The forms a model is taught (SEARCH/REPLACE, SYMBOL, FILE, FILE UNTIL) live in Sub0Canvas `reply_forms.hpp`, beside the parser, and are
+written in a prompt as `{{> forms/search-replace}}`, `{{> forms/symbol}}`, `{{> forms/file}}`, `{{> forms/file-until}}`; Sub0Canvas `test_replies` feeds each through the parser and
+`test_prompts` fails a prompt that spells a form out. Still hand-written: the LINES and AFTER forms in `worker/edit-syntax`, the READ forms, the CONCERN block, concrete worked
+examples, and the validator repair parser, which is Squad's own and reads fewer forms than `parseCanvasReply` (backlog).
