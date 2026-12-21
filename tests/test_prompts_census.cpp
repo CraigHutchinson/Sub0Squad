@@ -302,6 +302,7 @@ int main()
     census("designer.system", "constant", renderPrompt("designer/system"));
 
     census("planner.module-card-system", "constant", renderPrompt("planner/module-card-system", {{"cardBudget", "@@cardBudget@@"}}));
+    census("planner.revision", "one", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}}));
     censusStaticPrompts();
     checkNoNewProse();
     checkEveryPromptIsIndexed();

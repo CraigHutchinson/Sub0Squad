@@ -257,6 +257,16 @@ ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessa
     return b;
 }
 
+bool hollowAcceptance(const std::vector<std::string>& acceptance)
+{
+    return std::ranges::all_of(acceptance, [](const std::string& line) {
+        std::string s;
+        for (const char ch : line) s += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const bool aboutTests = s.find("test") != std::string::npos && (s.find("pass") != std::string::npos || s.find("green") != std::string::npos);
+        return aboutTests && s.find(" and ") == std::string::npos;
+    });
+}
+
 std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds)
 {
     const auto slug = [](const std::string& id) {
@@ -603,9 +613,18 @@ int runLlmPlanner(const std::vector<std::string>& args)
             mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " + srcFile + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
             if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
             if (isEntry) mUser += "Entry: include index.html in files and stub it.\n";
-            if (!reviewNotes.empty()) {
-                mUser += "\n# Plan Review Findings\n";
-                for (const auto& note : reviewNotes) mUser += "- " + note + "\n";
+            if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
+                std::string previous, findings;
+                {
+                    std::scoped_lock lk(sharedMu);
+                    for (const WorkItem* item : {&authored[idx].testItem, &authored[idx].devItem}) {
+                        if (item->id.empty()) continue;
+                        previous += "## " + item->id + "\ncontract: " + item->card.contract + "\n";
+                        for (const auto& a : item->card.acceptance) previous += "acceptance: " + a + "\n";
+                    }
+                }
+                for (const auto& note : reviewNotes) findings += "- " + note + "\n";
+                mUser += "\n" + renderPrompt("planner/revision", {{"previous", previous}, {"findings", findings}}) + "\n";
             }
             std::string err, prevErr;
             int sameErrCount = 0;
@@ -683,6 +702,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");
                 if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) { failAttempt("need >= 3 examples on both items"); if (sameErrCount >= 2) break; continue; }
                 if (ti.card.contract.empty() || di.card.contract.empty()) { failAttempt("empty contract"); if (sameErrCount >= 2) break; continue; }
+                if (hollowAcceptance(di.card.acceptance)) {
+                    failAttempt(renderPrompt("planner/hollow-acceptance"));
+                    if (sameErrCount >= 2) break;
+                    continue;
+                }
                 std::string missingStub;
                 for (const auto& f : di.files) {
                     const auto itS = std::ranges::find_if(stubs, [&](const PlanFile& s) { return s.path == f; });

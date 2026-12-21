@@ -15,6 +15,9 @@
 
 namespace sub0squad {
 
+/// Whether a card's acceptance says nothing but that the tests pass (or is empty): a plan is judged on what can be observed, so such a card is sent back.
+[[nodiscard]] bool hollowAcceptance(const std::vector<std::string>& acceptance);
+
 /// The leaf modules a plan-review finding is revised by: those whose id (or slug, `.` as `-`) its item names, and, when it names a parent module, every leaf under that
 /// parent. Empty when the item names nothing in the design.
 [[nodiscard]] std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds);

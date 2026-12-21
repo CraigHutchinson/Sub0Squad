@@ -70,6 +70,11 @@ int main()
         CHECK_EQ(leavesForFinding("app.ui", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK_EQ(leavesForFinding("`app.ui`", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK(leavesForFinding("plan", leaves).empty());
+        CHECK(hollowAcceptance({}));
+        CHECK(hollowAcceptance({"every test in tests/a.test.mjs passes"}));
+        CHECK(hollowAcceptance({"All tests in tests/a.test.mjs pass"}));
+        CHECK(!hollowAcceptance({"tests pass", "a drag to the right moves the ship right"}));
+        CHECK(!hollowAcceptance({"the tests pass and the score shows 10 after a hit"}));
     }
     const std::string good = data("planner-wordcount.json");
     CHECK(!good.empty());
