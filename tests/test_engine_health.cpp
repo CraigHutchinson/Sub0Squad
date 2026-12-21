@@ -37,12 +37,14 @@ int main()
         concurrent.apply(JournalRecord{1, 100.0, "engine.fault", enginebody::fault("cloud", FailureClass::engineUnavailable, "503", 0, 95)});
         concurrent.apply(JournalRecord{2, 101.0, "engine.fault", enginebody::fault("cloud", FailureClass::engineUnavailable, "503", 0, 96)});
         concurrent.apply(JournalRecord{3, 102.0, "engine.fault", enginebody::fault("cloud", FailureClass::engineUnavailable, "503", 0, 97)});
-        CHECK_EQ(concurrent.stateOf("cloud")->consecutiveFaults, 3);
-        CHECK_EQ(concurrent.stateOf("cloud")->retryCount, 0);
-        CHECK_EQ(concurrent.stateOf("cloud")->untilSec, 115.0);
+        auto state = concurrent.stateOf("cloud");
+        CHECK(state && state->consecutiveFaults == 3);
+        CHECK(state && state->retryCount == 0);
+        CHECK(state && state->untilSec == 115.0);
         concurrent.apply(JournalRecord{4, 116.0, "engine.fault", enginebody::fault("cloud", FailureClass::engineUnavailable, "503", 0, 115)});
-        CHECK_EQ(concurrent.stateOf("cloud")->retryCount, 1);
-        CHECK_EQ(concurrent.stateOf("cloud")->untilSec, 146.0);
+        state = concurrent.stateOf("cloud");
+        CHECK(state && state->retryCount == 1);
+        CHECK(state && state->untilSec == 146.0);
     }
 
     // Recovery resets faults and cooldown.
@@ -61,7 +63,8 @@ int main()
     // Operator recheck does not declare recovery: it admits at most one authorised trial.
     auto rechecked = health;
     rechecked.apply(JournalRecord{6, 301.0, "engine.recheck", enginebody::recovered("eng-a")});
-    CHECK(rechecked.stateOf("eng-a")->status == EngineHealthStatus::cooldown);
+    const auto recheckState = rechecked.stateOf("eng-a");
+    CHECK(recheckState && recheckState->status == EngineHealthStatus::cooldown);
     CHECK_EQ(rechecked.admissionLimit("eng-a", 301.0, 4), 1);
 
     // Disabled stays ineligible regardless of time.
