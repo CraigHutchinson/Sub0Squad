@@ -620,12 +620,14 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
             const RootStep& step = wf->spec.process.root[k];
             const JobRecord* latest = nullptr;
             for (const JobRecord* job : mine.all) if (job->spec.item.empty() && job->spec.role == step.job.step) latest = job;
-            if (!latest || !isTerminal(latest->state) || latest->state == JobState::succeeded || voidsTaskAttempt(*latest)) continue;
+            // A planner or clarifier whose job succeeded but whose plan or brief was rejected left the step undone: it is failed too.
+            const bool producedNothing = latest && latest->state == JobState::succeeded && ((step.done.find("plan.present") != std::string::npos && !wf->plan) || (step.done.find("brief.present") != std::string::npos && wf->brief.empty()));
+            if (!latest || !isTerminal(latest->state) || (latest->state == JobState::succeeded && !producedNothing) || (!producedNothing && voidsTaskAttempt(*latest))) continue;
             for (std::size_t m = k; m < wf->spec.process.root.size(); ++m) if (!doneByState("root." + wf->spec.process.root[m].name)) resetSet.insert("root." + wf->spec.process.root[m].name);
             break;
         }
     }
-    if (resetSet.empty()) return errorReply("no failed nodes to retry in workflow " + id + " (pass explicit node IDs to retry specific nodes)");
+    if (resetSet.empty()) return errorReply("no failed nodes to retry in workflow " + id + " (pass explicit node IDs to retry specific nodes; a root step is `root.STEP`, as `project status` lists it)");
     for (const auto& [node, text] : guidance) {
         if (!resetSet.contains(node)) return errorReply("retry guidance must name an explicitly retried or failed node: " + node);
         if (isRootNode(node)) return errorReply("retry guidance goes to a plan item's author: " + node + " is a root step, which reads no guidance");

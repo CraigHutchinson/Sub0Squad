@@ -15,7 +15,7 @@ The design is [../sessions/generalised-delivery-assurance.md](../sessions/genera
 
 | Phase | Scope | State |
 |---|---|---|
-| G1a | `down` pauses (`--cancel` ends); `resume` re-opens cancelled; `retry` takes `root.STEP`; one state x verb table | implemented; reviewed in 3 rounds (run-2: 1 blocking, 6 major; run-3: 6 major; run-4: 1 blocking regression, fixed after). Accepted limits are in `docs/core/backlog.md`. A fifth packet is the check that run-4's fix holds |
+| G1a | `down` pauses (`--cancel` ends); `resume` re-opens cancelled; `retry` takes `root.STEP`; one state x verb table | **closed after 4 review rounds** (run-2 to run-5: findings fell from 1 blocking + 6 major to 2 major edge cases, both fixed or logged in `docs/core/backlog.md`). Re-review any time with `g1_review.py packet G1a --base 3c247241` |
 | G1b | report and deliverables written at finish from terminal state and open findings | not started |
 | G1c | `validation/scorecard.py`, rubric, pinned milestone oracle, `selftest` | not started |
 | G1d | first `plan_bench` baselines and milestone scorecard pinned | not started |
