@@ -1,6 +1,6 @@
 # Lylat Wars iteration target — reference repair, 21 December 2026
 
-A manual vertical-slice repair of the `lylat-wars-3d/run-2` product, kept as a **review reference** for the squad's own validation and repair results. The bar is not an exact match: the squad will compose differently. It is met when a squad result clears the same observable checks below, or explains a deliberate difference. Context and root causes: [lylat-product-review.md](lylat-product-review.md).
+A manual vertical-slice repair (the squad was given the same findings as scoped guidance on `dev-app-gameloop-main`, see [backlog](../core/backlog.md)) of the `lylat-wars-3d/run-2` product, kept as a **review reference** for the squad's own validation and repair results. The bar is not an exact match: the squad will compose differently. It is met when a squad result clears the same observable checks below, or explains a deliberate difference. Context and root causes: [lylat-product-review.md](lylat-product-review.md).
 
 ## What was done
 
