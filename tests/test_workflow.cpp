@@ -22,6 +22,7 @@
 #include "sub0squad/mends.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/workflow.hpp"
+#include "sub0squad/workflow_status.hpp"
 #include "sub0squad/orchestration_layer.hpp"
 
 int main()
@@ -1053,6 +1054,30 @@ int main()
         t.finishJob(first[0], JobState::succeeded);
         t.feed("workflowResumed", wfbody::resumed("w-000001", "", first[0], {"root.no-such-step"}));
         CHECK(t.step().size() == 1 && t.step()[0].kind == WorkflowAction::Kind::loadPlan);
+    }
+    { // G1b: the report says how the workflow ended; stamping twice leaves one block; a failed run's deliverables say it was not delivered.
+        FinishFacts f;
+        f.id = "w-000001"; f.state = "failed"; f.note = "validation failed twice"; f.items = 234; f.accepted = 234; f.openBlocking = 0;
+        f.failedChecks = {"**FAIL**: the page is static"};
+        const std::string block = finishStatusBlock(f);
+        CHECK(block.find("finished: failed") != std::string::npos && block.find("validation failed twice") != std::string::npos);
+        CHECK(block.find("234 accepted of 234") != std::string::npos && block.find("the page is static") != std::string::npos);
+        CHECK(block.find("not that it works") != std::string::npos);
+        const std::string report = "# Project\n\nall items accepted\n";
+        const std::string once = withFinishStatus(report, block);
+        CHECK(once.starts_with("<!-- finish-status -->") && once.ends_with(report));
+        f.state = "succeeded"; f.note = "all items accepted";
+        const std::string twice = withFinishStatus(once, finishStatusBlock(f));
+        CHECK(twice.find("finished: failed") == std::string::npos && twice.find("finished: succeeded") != std::string::npos && twice.ends_with(report));
+        CHECK_EQ(twice.find("<!-- finish-status -->"), twice.rfind("<!-- finish-status -->"));
+        CHECK(finishStatusBlock(f).find("not that it works") == std::string::npos);
+        const std::string deliverables = R"({"schema":"deliverables-1","summary":"all 234 items accepted; 1764 tests pass","items":[]})";
+        f.state = "failed"; f.note = "validation failed twice";
+        const std::string stamped = deliverablesWithOutcome(deliverables, f);
+        CHECK(stamped.find("NOT DELIVERED: workflow failed (validation failed twice) | all 234 items accepted") != std::string::npos);
+        CHECK_EQ(deliverablesWithOutcome(stamped, f), stamped);   // stamping again changes nothing
+        f.state = "succeeded";
+        CHECK_EQ(deliverablesWithOutcome(stamped, f), deliverables);   // a later success removes the stamp
     }
     return finish();
 }

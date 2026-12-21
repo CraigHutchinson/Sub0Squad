@@ -237,6 +237,8 @@ struct Daemon::Impl
     std::map<std::string, std::vector<LedgerRecord>> wfLedgers;   ///< by workflow id; dropped when the workflow is no longer running
     void executeWorkflowAction(const std::string& wfId, const WorkflowAction& a);
     void advanceWorkflows();
+    /// A workflow that ended (not one paused): its report and deliverables say how it ended (G1b).
+    void stampFinished(const std::string& workflowId);
     std::string doWorkflowSubmit(const std::string& specJson);
     std::string doWorkflowPlan(const std::string& id, const std::string& planJson);
     // ---- requests: what nodes, the engine or the owner raise, and the owner's or architect's answers ------------------------------------

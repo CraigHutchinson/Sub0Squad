@@ -16,7 +16,7 @@ The design is [../sessions/generalised-delivery-assurance.md](../sessions/genera
 | Phase | Scope | State |
 |---|---|---|
 | G1a | `down` pauses (`--cancel` ends); `resume` re-opens cancelled; `retry` takes `root.STEP`; one state x verb table | **closed after 4 review rounds** (run-2 to run-5: findings fell from 1 blocking + 6 major to 2 major edge cases, both fixed or logged in `docs/core/backlog.md`). Re-review any time with `g1_review.py packet G1a --base 3c247241` |
-| G1b | report and deliverables written at finish from terminal state and open findings | not started |
+| G1b | report and deliverables stamped at finish from terminal state, open requests and failing checks | implemented; review pending |
 | G1c | `validation/scorecard.py`, rubric, pinned milestone oracle, `selftest` | not started |
 | G1d | first `plan_bench` baselines and milestone scorecard pinned | not started |
 

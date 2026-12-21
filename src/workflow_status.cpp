@@ -324,4 +324,91 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
     return w.take();
 }
 
+namespace {
+constexpr std::string_view kStatusOpen = "<!-- finish-status -->", kStatusClose = "<!-- /finish-status -->";
+constexpr std::string_view kOutcomeMark = "NOT DELIVERED: ";
+
+std::string jsonEscaped(const std::string& s)
+{
+    std::string out;
+    for (const unsigned char c : s) {
+        if (c == '"' || c == '\\') { out += '\\'; out += static_cast<char>(c); }
+        else if (c == '\n') out += "\\n";
+        else if (c < 0x20) out += ' ';
+        else out += static_cast<char>(c);
+    }
+    return out;
+}
+std::string slurp(const std::filesystem::path& p) { std::ifstream in(p, std::ios::binary); std::ostringstream o; o << in.rdbuf(); return o.str(); }
+}  // namespace
+
+std::string finishStatusBlock(const FinishFacts& f)
+{
+    std::string b{kStatusOpen};
+    b += "\n> **Workflow " + f.id + " finished: " + f.state + "**" + (f.note.empty() ? std::string{} : " — " + f.note) + "\n>\n";
+    b += "> Items: " + std::to_string(f.accepted) + " accepted of " + std::to_string(f.items) + (f.failedItems ? ", " + std::to_string(f.failedItems) + " failed" : std::string{}) +
+         ". Open blocking requests: " + std::to_string(f.openBlocking) + ".";
+    if (!f.failedChecks.empty()) {
+        b += " Failing checks in `validation-report.md`: " + std::to_string(f.failedChecks.size()) + ".\n";
+        for (const auto& c : f.failedChecks) b += ">   - " + c + "\n";
+    } else b += "\n";
+    if (f.state != "succeeded")
+        b += ">\n> The sections below were written when the build integrated, before this outcome: they describe what was built, not that it works.\n";
+    b += kStatusClose;
+    b += "\n\n";
+    return b;
+}
+
+std::string withFinishStatus(const std::string& report, const std::string& block)
+{
+    std::string rest = report;
+    if (const auto at = rest.find(kStatusOpen); at != std::string::npos)
+        if (const auto end = rest.find(kStatusClose, at); end != std::string::npos) {
+            std::size_t stop = end + kStatusClose.size();
+            while (stop < rest.size() && rest[stop] == '\n') ++stop;
+            rest.erase(at, stop - at);
+        }
+    return block + rest;
+}
+
+std::string deliverablesWithOutcome(const std::string& json, const FinishFacts& f)
+{
+    const std::string key = "\"summary\":\"";
+    const auto at = json.find(key);
+    if (at == std::string::npos) return json;
+    const std::size_t from = at + key.size();
+    std::size_t end = from;
+    while (end < json.size() && json[end] != '"') end += json[end] == '\\' ? 2 : 1;
+    std::string summary = json.substr(from, end - from);
+    const std::string mark = jsonEscaped(std::string{kOutcomeMark});
+    if (summary.starts_with(mark)) {   // an earlier stamp: its own text ends at the first " | "
+        const auto bar = summary.find(" | ");
+        summary = bar == std::string::npos ? std::string{} : summary.substr(bar + 3);
+    }
+    if (f.state != "succeeded") summary = mark + "workflow " + f.state + (f.note.empty() ? std::string{} : " (" + jsonEscaped(f.note) + ")") + " | " + summary;
+    return json.substr(0, from) + summary + json.substr(end);
+}
+
+void stampFinishStatus(const WorkflowRecord& wf, const JobStore& jobs)
+{
+    const std::filesystem::path dir = wf.spec.sandboxDir;
+    std::error_code ec;
+    if (dir.empty() || !std::filesystem::is_directory(dir, ec)) return;
+    FinishFacts f;
+    f.id = wf.id; f.state = toString(wf.state); f.note = wf.note;
+    for (const auto& is : itemStatuses(wf, jobs)) { ++f.items; if (is.status == "accepted") ++f.accepted; else if (is.status == "failed") ++f.failedItems; }
+    for (const auto& r : wf.requests) if (r.blocking && r.status == "open") ++f.openBlocking;
+    std::istringstream validation{slurp(dir / "validation-report.md")};
+    for (std::string line; std::getline(validation, line);)
+        if (line.find("**FAIL**") != std::string::npos) f.failedChecks.push_back(line.substr(line.find_first_not_of(" -\t")));
+    const std::string block = finishStatusBlock(f);
+    const std::string stamped = withFinishStatus(slurp(dir / "report.md"), block);   // read BEFORE the file is opened for writing (opening truncates it)
+    { std::ofstream out(dir / "report.md", std::ios::binary | std::ios::trunc); out << stamped; }
+    if (std::filesystem::exists(dir / "deliverables.json", ec)) {
+        const std::string current = slurp(dir / "deliverables.json");
+        const std::string next = deliverablesWithOutcome(current, f);
+        if (next != current) { std::ofstream out(dir / "deliverables.json", std::ios::binary | std::ios::trunc); out << next; }
+    }
+}
+
 }  // namespace sub0squad

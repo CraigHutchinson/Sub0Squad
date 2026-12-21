@@ -1,6 +1,7 @@
 /// @file daemon_workflow.cpp
 /// Daemon: executing workflow actions, advancing workflows, submitting, planning and cancelling them.
 
+#include "sub0squad/workflow_status.hpp"
 #include "daemon_impl.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/division.hpp"
@@ -53,6 +54,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                 logf("workflow %s: plan accepted, %zu item(s)", wfId.c_str(), plan->items.size());
             } else {
                 record("workflowFinished", wfbody::finished(wfId, WorkflowState::failed, "plan rejected: " + plan.error()));
+                stampFinished(wfId);
                 logf("workflow %s: plan rejected: %s", wfId.c_str(), plan.error().c_str());
             }
             break;
@@ -85,6 +87,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                 logf("workflow %s: brief recorded: task '%s', executor '%s'", wfId.c_str(), step.brief.task.c_str(), step.brief.executor.c_str());
             } else if (step.kind == BriefStep::Kind::error) {
                 record("workflowFinished", wfbody::finished(wfId, WorkflowState::failed, "the planning questions could not be settled: " + step.error));
+                stampFinished(wfId);
                 logf("workflow %s: brief rejected: %s", wfId.c_str(), step.error.c_str());
             }
             break;
@@ -289,9 +292,15 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
         }
         case WorkflowAction::Kind::finish:
             record("workflowFinished", wfbody::finished(wfId, a.finalState, a.note));
+            stampFinished(wfId);
             logf("workflow %s finished: %s (%s)", wfId.c_str(), toString(a.finalState), a.note.c_str());
             break;
     }
+}
+
+void Daemon::Impl::stampFinished(const std::string& workflowId)
+{
+    if (const WorkflowRecord* done = wfStore.find(workflowId)) stampFinishStatus(*done, store);
 }
 
 void Daemon::Impl::advanceWorkflows()
@@ -516,6 +525,7 @@ std::string Daemon::Impl::doWorkflowCancel(const std::string& id)
     if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::cancel); !refusal.empty()) return errorReply(refusal);
     if (wf->state == WorkflowState::awaitingPlan || wf->state == WorkflowState::paused) {
         record("workflowFinished", wfbody::finished(id, WorkflowState::cancelled, wf->state == WorkflowState::paused ? "cancelled while paused" : "cancelled while awaiting a plan"));
+        stampFinished(id);
         json::Writer w;
         w.beginObject().kvBool("ok", true).kv("id", id).endObject();
         return w.take();

@@ -1,5 +1,7 @@
 // End-to-end: a project-scope task is delegated by an internal decision into work items, run in parallel through the squad, gated,
 // retried, escalated to the stub frontier tier, integrated, and accounted in the ledger. Real compiler runs decide every outcome.
+#include <sstream>
+#include <fstream>
 #include <fstream>
 #include "e2e.hpp"
 #include "fake_engine.hpp"
@@ -242,8 +244,12 @@ int main(int, char** argv)
         CHECK(cancelled.out.find("workflows ended: " + ended) != std::string::npos);
         sq.startDaemon(4);
         CHECK_EQ(field(wfStatus(sq, ended), "state"), "cancelled");
+        const auto reportOf = [&](const std::string& wfId) { std::ifstream in(sq.home() / "state" / "workflows" / wfId / "report.md"); std::ostringstream o; o << in.rdbuf(); return o.str(); };
+        CHECK(reportOf(ended).find("finished: cancelled") != std::string::npos);   // G1b: the report says how the run ended
         CHECK_EQ(sq.cli({"project", "resume", ended}, true).exitCode, 0);   // a cancelled workflow has a route back
         CHECK(waitWorkflow(sq, ended, "succeeded"));
+        sleepMs(300);
+        CHECK(reportOf(ended).find("finished: succeeded") != std::string::npos && reportOf(ended).find("finished: cancelled") == std::string::npos);
         // `retry` re-opens a succeeded workflow on a root step by its node id, and refuses an unknown one.
         const Result plan = sq.cli({"project", "retry", ended, "root.plan"}, true);   // done by the plan being present: refused, not silently ignored
         CHECK_EQ(plan.exitCode, 1);

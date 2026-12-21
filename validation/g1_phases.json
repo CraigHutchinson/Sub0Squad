@@ -5,7 +5,17 @@
       "id": "G1a",
       "title": "Truthful lifecycle: down pauses, resume and retry route back from every state",
       "base": "3c247241",
-      "files": ["include/sub0squad/workflow.hpp", "src/workflow.cpp", "src/workflow_jobs.cpp", "src/daemon_workflow.cpp", "src/first_use.cpp", "tests/test_workflow.cpp", "tests/test_project.cpp", "docs/tooling/cli-card.md", "docs/tooling/cli-reference.md"],
+      "files": [
+        "include/sub0squad/workflow.hpp",
+        "src/workflow.cpp",
+        "src/workflow_jobs.cpp",
+        "src/daemon_workflow.cpp",
+        "src/first_use.cpp",
+        "tests/test_workflow.cpp",
+        "tests/test_project.cpp",
+        "docs/tooling/cli-card.md",
+        "docs/tooling/cli-reference.md"
+      ],
       "goal": "A control verb must never strand work. `sub0squad down` pauses running workflows (and cancels their jobs, which cost no attempt) instead of cancelling them; `down --cancel` keeps the old behaviour. `project resume` accepts `paused` and `cancelled`. `project retry` accepts a root step by its node id (`root.STEP`), in every state but `running`, and a bare retry also resets a failed root step. One state x verb table in code drives every refusal message.",
       "criteria": [
         "`down` with a running workflow leaves it `paused`, with its in-flight jobs cancelled and no attempt charged; after `up`, `project resume` finishes it.",
@@ -18,12 +28,52 @@
         "The change is general: no workflow, process or project is named in the code or tests as a special case; works for any process with root steps."
       ],
       "checks": [
-        {"id": "table-used", "kind": "grep", "file": "src/daemon_workflow.cpp", "pattern": "verbRefusal\\(id, wf->state, WorkflowVerb::(pause|resume|retry|cancel)\\)", "min": 4, "what": "all four verbs use the table"},
-        {"id": "no-adhoc-refusals", "kind": "grep", "file": "src/daemon_workflow.cpp", "pattern": "is already \" \\+ toString|, not paused|, not running\"|is still running \\(pause", "max": 0, "what": "old ad hoc refusals are gone"},
-        {"id": "down-flag", "kind": "grep", "file": "src/first_use.cpp", "pattern": "--cancel", "min": 1, "what": "`down --cancel` exists"},
-        {"id": "docs-down", "kind": "grep", "file": "docs/tooling/cli-card.md", "pattern": "pause running workflows", "min": 1, "what": "card documents down pausing"},
-        {"id": "unit", "kind": "command", "run": "ctest --test-dir out/build/dev -R '^test_workflow$' --output-on-failure 2>&1 | tail -5", "what": "test_workflow passes", "timeout": 1200},
-        {"id": "e2e", "kind": "command", "run": "ctest --test-dir out/build/dev -R '^test_project$' --output-on-failure 2>&1 | tail -8", "what": "test_project passes (down/resume/retry)", "timeout": 1500}
+        {
+          "id": "table-used",
+          "kind": "grep",
+          "file": "src/daemon_workflow.cpp",
+          "pattern": "verbRefusal\\(id, wf->state, WorkflowVerb::(pause|resume|retry|cancel)\\)",
+          "min": 4,
+          "what": "all four verbs use the table"
+        },
+        {
+          "id": "no-adhoc-refusals",
+          "kind": "grep",
+          "file": "src/daemon_workflow.cpp",
+          "pattern": "is already \" \\+ toString|, not paused|, not running\"|is still running \\(pause",
+          "max": 0,
+          "what": "old ad hoc refusals are gone"
+        },
+        {
+          "id": "down-flag",
+          "kind": "grep",
+          "file": "src/first_use.cpp",
+          "pattern": "--cancel",
+          "min": 1,
+          "what": "`down --cancel` exists"
+        },
+        {
+          "id": "docs-down",
+          "kind": "grep",
+          "file": "docs/tooling/cli-card.md",
+          "pattern": "pause running workflows",
+          "min": 1,
+          "what": "card documents down pausing"
+        },
+        {
+          "id": "unit",
+          "kind": "command",
+          "run": "ctest --test-dir out/build/dev -R '^test_workflow$' --output-on-failure 2>&1 | tail -5",
+          "what": "test_workflow passes",
+          "timeout": 1200
+        },
+        {
+          "id": "e2e",
+          "kind": "command",
+          "run": "ctest --test-dir out/build/dev -R '^test_project$' --output-on-failure 2>&1 | tail -8",
+          "what": "test_project passes (down/resume/retry)",
+          "timeout": 1500
+        }
       ],
       "reviewerCommands": [
         "ctest --test-dir out/build/dev -R '^(test_workflow|test_project|test_e2e)$' --output-on-failure",
@@ -34,11 +84,54 @@
     {
       "id": "G1b",
       "title": "Report and deliverables written at finish from terminal state and open findings",
-      "base": "",
-      "files": [],
-      "goal": "report.md and deliverables.json are generated when a workflow finishes (and again on a re-finish after resume or retry), from its terminal state, open blocking findings and unresolved validation, so the summary can never claim success the state does not hold.",
-      "criteria": ["to be fixed when the phase starts"],
-      "checks": []
+      "base": "c4206ffe",
+      "files": [
+        "include/sub0squad/workflow_status.hpp",
+        "src/workflow_status.cpp",
+        "src/daemon_workflow.cpp",
+        "src/daemon_impl.hpp",
+        "tests/test_workflow.cpp",
+        "tests/test_project.cpp"
+      ],
+      "goal": "report.md and deliverables.json state how the workflow ended. When a workflow finishes (succeeded, failed, cancelled) the daemon stamps a marked status block on top of report.md (state, note, item counts, open blocking requests, failing checks of validation-report.md) and, for any state but succeeded, prefixes the deliverables summary with 'NOT DELIVERED'. Stamping is idempotent, replaces an earlier stamp, never loses the report body, and a later success removes a failure stamp.",
+      "criteria": [
+        "Every path that records workflowFinished with a terminal non-paused state stamps the report (plan rejected, questions unsettled, engine finish action, cancel); a paused workflow is not stamped as finished.",
+        "The report body written by the delivery step survives stamping byte for byte below the block (no truncation, no duplication on restamp).",
+        "A failed or cancelled workflow's report and deliverables summary say so; a succeeded one's do not carry a failure stamp even after a previous failure (retry then success).",
+        "Failing checks are read from validation-report.md (`**FAIL**` lines) and shown, so a validation failure cannot be read as success from report.md alone.",
+        "Stale-stamp risk is understood: after resume/retry the old stamp stays until the next finish; say whether that misleads and whether a resume should clear it.",
+        "The functions are pure where possible and tested (finishStatusBlock, withFinishStatus, deliverablesWithOutcome) and there is an end-to-end check through a real daemon.",
+        "The change is general: no project, process, or kit is named; works when report.md or deliverables.json do not exist.",
+        "No legacy: no second place still writes a 'finished/accepted' claim that ignores the terminal state."
+      ],
+      "checks": [
+        {
+          "id": "stamp-sites",
+          "kind": "grep",
+          "file": "src/daemon_workflow.cpp",
+          "pattern": "stampFinished\\(",
+          "min": 5,
+          "what": "all finish sites stamp (plan rejected, questions, finish action, cancel + definition)"
+        },
+        {
+          "id": "unit",
+          "kind": "command",
+          "run": "ctest --test-dir out/build/dev -R '^test_workflow$' --output-on-failure 2>&1 | tail -4",
+          "what": "test_workflow passes",
+          "timeout": 600
+        },
+        {
+          "id": "e2e",
+          "kind": "command",
+          "run": "ctest --test-dir out/build/dev -R '^test_project$' --output-on-failure 2>&1 | tail -6",
+          "what": "test_project passes (report says cancelled, then succeeded)",
+          "timeout": 1500
+        }
+      ],
+      "reviewerCommands": [
+        "git diff c4206ffe -- src include tests",
+        "grep -rn \"all {} items accepted\" src | head"
+      ]
     },
     {
       "id": "G1c",
@@ -46,7 +139,9 @@
       "base": "",
       "files": [],
       "goal": "validation/scorecard.py computes the plan, parts, assembled and honesty scores from a workflow directory by the milestone audit's rubric, with raw counts beside every score, a pinned oracle for the milestone, compare, ratchet and selftest.",
-      "criteria": ["to be fixed when the phase starts"],
+      "criteria": [
+        "to be fixed when the phase starts"
+      ],
       "checks": []
     },
     {
@@ -55,7 +150,9 @@
       "base": "",
       "files": [],
       "goal": "The first plan_bench baselines and the milestone scorecard are recorded and pinned, so later increments are measured against them.",
-      "criteria": ["to be fixed when the phase starts"],
+      "criteria": [
+        "to be fixed when the phase starts"
+      ],
       "checks": []
     }
   ]
