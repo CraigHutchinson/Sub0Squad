@@ -629,6 +629,33 @@ int main(int argc, char** argv)
         removeTree(sb);
     }
 
+    {   // A manifest's large writer frontier must be accepted unchanged by the next browser poll.
+        const fs::path sb = makeTempDir("s0q-portal-wide-frontier");
+        const fs::path storeDir = sb / "store";
+        for (int i = 0; i < 1000; ++i) {
+            const std::string writer = "architect-module-with-several-components-attempt-" + std::to_string(i);
+            RunStoreWriter seg(RunStoreWriter::segmentPath(storeDir, writer), "w-000001", writer);
+            sub0canvas::ItemInput item;
+            item.item = {"control", 0, "turn", "completed attempt", "ok", {}, writer};
+            CHECK(seg.putItem("control", "agent", item).has_value());
+        }
+        const std::vector<WorkflowSource> sources{{"w-000001", sb}};
+        const std::string state = R"({"workflows":{"workflows":[]},"jobs":{"jobs":[]}})";
+        Live live;
+        const auto manifest = handlePortalRpc(R"({"schema":"canvas-event-provider-1","op":"manifest"})", state, live, 120, &sources);
+        std::string frontier;
+        json::withObject(manifest, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) if (json::keyOf(f) == "frontier") frontier = json::toString(f.value());
+        });
+        CHECK(frontier.size() > (std::size_t{64} << 10));
+        json::Writer request;
+        request.beginObject().kv("schema", "canvas-event-provider-1").kv("op", "changes").kv("frontier", frontier).endObject();
+        const auto changes = handlePortalRpc(request.view(), state, live, 120, &sources);
+        CHECK(contains(changes, "\"ok\":true") && contains(changes, "\"next\":null"));
+        CHECK(contains(changes, "\"entries\":[]"));
+        fs::remove_all(sb);
+    }
+
     {   // 4b. Revision stability when idle, live stage/node/job propagation, and multi-workflow writer isolation.
         const std::string idleA = R"({"workflows":{"asOf":100.5,"workflows":[{"id":"w-000001","state":"succeeded","jobsActive":0,"stages":[{"name":"execute","kind":"loop","state":"done","waitingOn":""}],"nodes":[{"id":"","work":"compose","stage":"decide","state":"accepted","pass":1,"passBudget":1,"rev":1,"stale":false}]}]},"jobs":{"asOf":100.5,"jobs":[{"id":"j-000001","state":"succeeded","workflow":"w-000001","item":"a","role":"agent","attempt":1,"elapsedSec":2.4,"lastEventAgeSec":5.0}]}})";
         const std::string idleB = R"({"workflows":{"asOf":999.9,"workflows":[{"id":"w-000001","state":"succeeded","jobsActive":0,"stages":[{"name":"execute","kind":"loop","state":"done","waitingOn":""}],"nodes":[{"id":"","work":"compose","stage":"decide","state":"accepted","pass":1,"passBudget":1,"rev":1,"stale":false}]}]},"jobs":{"asOf":999.9,"jobs":[{"id":"j-000001","state":"succeeded","workflow":"w-000001","item":"a","role":"agent","attempt":1,"elapsedSec":2.4,"lastEventAgeSec":904.4}]}})";

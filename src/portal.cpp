@@ -361,7 +361,7 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
             const std::string path = target.substr(0, target.find('?'));
             const auto headEnd = req.find("\r\n\r\n");
             const std::size_t want = static_cast<std::size_t>(
-                std::clamp<long>(std::atol(headerValue(req, "content-length").c_str()), 0, 2L * 1024L * 1024L));
+                std::clamp<long>(std::atol(headerValue(req, "content-length").c_str()), 0, static_cast<long>(kPortalRequestBytes)));
             while (headEnd != std::string::npos && req.size() < headEnd + 4 + want) {
                 const std::size_t n = readMore(buf, sizeof buf);
                 if (n == 0) break;
