@@ -144,6 +144,26 @@ void checkEveryPromptIsIndexed()
     }
 }
 
+/// Every prompt that takes no values is recorded as it renders, so a wording change to any of them shows as a census diff even when no scenario sends it
+/// (the plan reviewer's prompt was in none). Prompts that need values are recorded by the cases above.
+void censusStaticPrompts()
+{
+    for (const EmbeddedFile& f : embeddedRegistryFiles()) {
+        const std::string path{f.path};
+        if (!path.starts_with("prompts/") || !path.ends_with(".md")) continue;
+        const std::string id = path.substr(8, path.size() - 11);
+        std::string text;
+        try {
+            text = renderPrompt(id);
+        } catch (const PromptError&) {
+            continue;   // it names values, so a case above renders it
+        }
+        std::string dotted = id;
+        std::replace(dotted.begin(), dotted.end(), '/', '.');
+        census("static." + dotted, "constant", text);
+    }
+}
+
 int main()
 {
     const char* const stances[] = {"closed", "baseline", "specialist"};
@@ -279,6 +299,7 @@ int main()
     census("reviewer.rejected-retry", "marked", renderPrompt("reviewer/rejected-retry", {{"error", "@@error@@"}}));
     census("designer.system", "constant", renderPrompt("designer/system"));
 
+    censusStaticPrompts();
     checkNoNewProse();
     checkEveryPromptIsIndexed();
 
