@@ -313,27 +313,67 @@ int runLlmArchitect(const std::vector<std::string>& args)
         system = renderPrompt("architect/repair-review-system");
         user = cardText(it) + examplesText(it.card) + "\nEligible actions: " + arg(args, "options") + "\nFailure history:\n" + failureHistory(dir, itemId, attempt + 1) + builtText;
         const WorkflowLayout layout{dir};
-        for (int pass = 1; pass <= attempt; ++pass) {
-            const auto base = layout.passDir(itemId, pass);
-            const std::string gate = slurp(base / "gate.txt");
-            if (!gate.empty()) user += "\nGate pass " + std::to_string(pass) + ":\n" + clipped(gate, 2000);
+        // Fit causal evidence to the actual configured context, preserving reply room. Three
+        // characters per estimated token is the conservative sizing used by the worker path.
+        const int context = std::min(engine->contextTokens, 65536);
+        const int replyRoom = std::min(4500, std::max(512, context / 4));
+        const auto charBudget = static_cast<std::size_t>(std::max(0, context - replyRoom - 512)) * 3;
+        const auto appendEvidence = [&](const std::string& label, const std::string& text) {
+            const std::string heading = "\n" + label + ":\n";
+            const std::string clippedNote = "\n[Remaining evidence omitted at the context budget]\n";
+            if (system.size() + user.size() + heading.size() + clippedNote.size() >= charBudget) return;
+            const auto room = charBudget - system.size() - user.size() - heading.size() - clippedNote.size();
+            user += heading;
+            if (text.empty()) user += "[unavailable]";
+            else {
+                user += clipped(text, room);
+                if (text.size() > room) user += clippedNote;
+            }
+        };
+        const auto current = layout.passDir(itemId, attempt);
+        appendEvidence("Latest gate pass " + std::to_string(attempt), slurp(current / "gate.txt"));
+        // The exact tests the gate ran are causal inputs, not guesses from the work card.
+        const auto workspaceFile = [&](const std::string& file) {
+            if (const auto observed = slurp(current / "ws" / file); !observed.empty()) return observed;
+            for (const auto& owner : plan->items)
+                if (std::ranges::find(owner.files, file) != owner.files.end())
+                    if (const auto accepted = slurp(layout.acceptedDir(owner.id) / file); !accepted.empty()) return accepted;
+            for (const auto& given : plan->given) if (given.path == file) return given.content;
+            if (const auto* pinned = kit->file(file)) return pinned->content;
+            return std::string{};
+        };
+        std::set<std::string> shown;
+        for (const auto& file : it.gate.tests) {
+            std::string owner = "pinned or given";
+            for (const auto& part : plan->items) if (std::ranges::find(part.files, file) != part.files.end()) { owner = part.id; break; }
+            appendEvidence("Gate test " + file + " (owner " + owner + ")", workspaceFile(file));
+            shown.insert(file);
         }
-        int bestPass = 0, failed = 1 << 30;
+        int bestPass = 0, bestFailed = 1 << 30, latestDraft = 0;
         for (int pass = 1; pass <= attempt; ++pass) {
             const auto base = layout.passDir(itemId, pass);
+            if (it.files.empty() || !std::ranges::all_of(it.files, [&](const auto& file) { return !slurp(base / "out" / file).empty(); })) continue;
+            latestDraft = pass;
             const int count = gateTestCounts(slurp(base / "gate.txt")).first;
-            const int rank = count >= 0 ? count : 1 << 29;
-            if (rank <= failed && std::ranges::any_of(it.files, [&](const auto& file) { return !slurp(base / "out" / file).empty(); })) {
-                bestPass = pass; failed = rank;
-            }
+            if (count >= 0 && count <= bestFailed) { bestPass = pass; bestFailed = count; }
         }
-        if (bestPass > 0) {
-            user += "\nBest judged draft pass " + std::to_string(bestPass) + ":\n";
+        const int selected = bestPass ? bestPass : latestDraft;
+        if (selected > 0) {
             for (const auto& file : it.files) {
-                const std::string draft = slurp(layout.passDir(itemId, bestPass) / "out" / file);
-                if (!draft.empty()) user += "\n" + file + ":\n" + clipped(draft, 3000);
+                appendEvidence(std::string{bestPass ? "Best judged draft pass " : "Latest coherent draft pass "} + std::to_string(selected) + " (" + file + ")",
+                               slurp(layout.passDir(itemId, selected) / "out" / file));
+                shown.insert(file);
+            }
+            // A revised test can make counts from an older draft incomparable.
+            for (const auto& file : it.gate.tests) {
+                const auto earlier = slurp(layout.passDir(itemId, selected) / "ws" / file);
+                if (!earlier.empty() && earlier != workspaceFile(file))
+                    appendEvidence("Gate test used for selected draft " + file, earlier);
             }
         }
+        for (const auto& file : it.card.include)
+            if (shown.insert(file).second) appendEvidence("Declared input " + file, workspaceFile(file));
+        appendEvidence("Pinned kit brief and instrument facts", kit->brief + "\n" + kit->facts);
     } else if (mode == "referee") {
         std::vector<std::string> testFiles;
         fs::path testsFrom;
@@ -414,14 +454,15 @@ int runLlmArchitect(const std::vector<std::string>& args)
     runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
     std::vector<ChatMessage> convo = {{"system", system}, {"user", user}};
     constexpr int kTurns = 3;
+    const int replyTokens = mode == "repair-review" ? std::min(4500, std::max(512, std::min(ep.contextTokens, 65536) / 4)) : 4500;
     double tokensIn = 0, tokensOut = 0;
     std::string lastError = "no reply";
     for (int turn = 0; turn < kTurns; ++turn) {
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
         const std::string callKey = "call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn);
         std::unique_ptr<LiveFeedWriter> feed;
-        if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, itemId + " " + mode + " t" + std::to_string(turn), "control/" + callKey, 4500);
-        auto reply = chatCompleteMessages(ep, convo, 4500, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
+        if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, itemId + " " + mode + " t" + std::to_string(turn), "control/" + callKey, replyTokens);
+        auto reply = chatCompleteMessages(ep, convo, replyTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
         if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
         if (!reply) { agent::recordVerdictInStore(runStore.get(), storeDir, itemId, "architect-" + mode, attempt, turn, "the engine call failed: " + reply.error()); std::fprintf(stderr, "llm-architect: engine call failed: %s\n", reply.error().c_str()); return 2; }
         agent::recordTurnInStore(runStore.get(), storeDir,

@@ -93,6 +93,39 @@ int main()
         CHECK(!rq.empty());
         if (!rq.empty()) golden("architect-decompose.txt", rq[0].all());
     }
+    {   // A repair reviewer sees the actual oracle and the complete coherent best draft.
+        const fs::path d = makeTempDir("repair-review-evidence");
+        CHECK(snapshotKits(builtinKits(), d).has_value());
+        Plan plan;
+        plan.task = "repair a module"; plan.kit = "web/app@1";
+        WorkItem t; t.id = "tester"; t.files = {"tests/part.test.mjs"}; t.gate.tests = t.files;
+        WorkItem a; a.id = "author"; a.files = {"src/part.js", "src/helper.js"}; a.deps = {"tester"}; a.gate.tests = t.files;
+        a.card.contract = "Keep both module interfaces";
+        plan.items = {t, a};
+        put(d / "plan.json", plan.toJson());
+        const fs::path node = d / "nodes/author";
+        put(node / "pass-1/gate.txt", "GATE FAIL: 1 of 5 tests failed\n");
+        put(node / "pass-1/out/src/part.js", std::string(4000, 'x') + "best draft tail");
+        put(node / "pass-1/out/src/helper.js", "best helper");
+        put(node / "pass-1/ws/tests/part.test.mjs", "previous test revision");
+        put(node / "pass-2/gate.txt", "GATE FAIL: 3 of 5 tests failed\n");
+        put(node / "pass-2/out/src/part.js", "incomplete latest draft");
+        put(node / "pass-2/ws/tests/part.test.mjs", "actual gate test");
+        put(d / "nodes/tester/accepted/tests/part.test.mjs", "stale accepted test");
+        fake::Engine engine({{R"({"item":"author","action":"reviseTests","evidence":"inspect the actual test"})"}});
+        CHECK_EQ(runLlmArchitect({"--mode", "repair-review", "--workflow-dir", d.string(), "--item", "author", "--attempt", "2",
+                                  "--options", "retry,reviseTests", "--engine", engine.profile(32768), "--timeout", "30"}), 0);
+        const auto requests = engine.requests();
+        CHECK_EQ(requests.size(), 1u);
+        if (!requests.empty()) {
+            const std::string message = requests[0].all();
+            CHECK(message.contains("Gate test tests/part.test.mjs (owner tester)"));
+            CHECK(message.contains("actual gate test") && message.contains("previous test revision"));
+            CHECK(message.contains("best draft tail") && message.contains("best helper"));
+            CHECK(!message.contains("stale accepted test") && !message.contains("incomplete latest draft"));
+        }
+        removeTree(d);
+    }
     {   // A flexible division proposes actual owners; an unknown gate is refused and is not completed by inventing a tester.
         const fs::path d = makeTempDir("flexible-division-architect");
         CHECK(snapshotKits(builtinKits(), d).has_value());
