@@ -27,6 +27,16 @@
 
 int main()
 {
+    {   // unrouted chat-completing roles take the planner's completion engine, never a command-line worker (adaptive repair needs the reviewer)
+        WorkflowSpec spec;
+        spec.engines = {"worker=/bin/true,kind=cli-adapter,model=m,ctx=4096,slots=1", "plan=http://127.0.0.1:1/v1,model=m,ctx=4096,slots=1"};
+        spec.route["planner"] = "plan";
+        for (const char* role : {"architect", "arbitrator", "reviewer"}) {
+            const auto engine = spec.engineFor(role);
+            CHECK(engine && engine->name == "plan");
+        }
+        CHECK(spec.engineFor("author") && spec.engineFor("author")->name == "worker");
+    }
     sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     { // happy path: planner, dependency order, gates, integrator
         SCENARIO("happy-path");

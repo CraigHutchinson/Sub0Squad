@@ -207,10 +207,10 @@ std::optional<EngineProfile> WorkflowSpec::engineFor(const std::string& role) co
     if (engines.empty()) return std::nullopt;
     std::string want;
     if (auto it = route.find(role); it != route.end()) want = it->second;
-    // The architect and the arbitrator complete chat messages (`chatCompleteMessages`), which a command-line worker cannot do: left unrouted they take the
+    // The architect, the arbitrator and the reviewer complete chat messages (`chatCompleteMessages`), which a command-line worker cannot do: left unrouted they take the
     // planner's completion engine (run 8: with hosted command-line workers every architect job failed on the worker's program path), else the first
     // completion engine. Only a spec with no completion engine at all reaches them with a command-line one, which `llm-architect` refuses by name.
-    if (want.empty() && (role == "architect" || role == "arbitrator")) {
+    if (want.empty() && (role == "architect" || role == "arbitrator" || role == "reviewer")) {
         std::optional<EngineProfile> first;
         const auto planned = route.find("planner");
         for (const auto& e : engines) {
