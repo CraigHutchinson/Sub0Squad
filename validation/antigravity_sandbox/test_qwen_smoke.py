@@ -366,6 +366,35 @@ class Smoke(unittest.TestCase):
         self.assertIn("pass-1: fail, 2/3 failed", prompt)
         self.assertIn("1 resolved, 1 newly failing; new failures: C", prompt)
 
+    def test_large_dependency_set_keeps_interfaces_and_causal_tests(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent / "large-dependency-workflow"
+        attempt = workflow / "nodes" / "integration" / "pass-1"
+        attempt.mkdir(parents=True)
+        items = []
+        for i in range(30):
+            name = f"src/module{i}.js"
+            owner = f"module{i}"
+            items.append(dict(id=owner, files=[name], card=dict(contract=f"Module {i} public contract")))
+            source = workflow / "nodes" / owner / "accepted" / name
+            source.parent.mkdir(parents=True)
+            source.write_text(f"export function operation{i}() {{\n" + "// implementation detail\n" * 400 + "}\n")
+        test_name = "tests/integration.test.mjs"
+        items.append(dict(id="tests", files=[test_name]))
+        test = workflow / "nodes" / "tests" / "accepted" / test_name
+        test.parent.mkdir(parents=True)
+        test.write_text("complete causal integration test")
+        items.append(dict(id="integration", files=["src/main.js"], deps=[entry["id"] for entry in items], gate=dict(tests=[test_name])))
+        (workflow / "plan.json").write_text(json.dumps(dict(task="large public fixture", items=items)))
+        prompt, allowed, _ = adapter.prompt_for(dict(artifactsDir=str(attempt), promptText="integrate all modules"))
+        self.assertEqual(allowed, ["src/main.js"])
+        self.assertIn("Folded dependency interfaces", prompt)
+        self.assertIn("complete causal integration test", prompt)
+        self.assertIn("Dependency src/module29.js", prompt)
+        self.assertIn("Module 29 public contract", prompt)
+        self.assertIn("export function operation29()", prompt)
+        self.assertLess(len(prompt), adapter.PROMPT_BUDGET)
+
     def test_adapter_keeps_gate_feedback_and_draft_across_card_rewrite(self):
         import squad_adapter as adapter
         workflow = self.path.parent / "wf"
