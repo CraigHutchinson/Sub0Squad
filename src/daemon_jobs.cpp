@@ -8,6 +8,7 @@
 #include "sub0squad/workflow_jobs.hpp"
 #include "sub0platform/file.hpp"
 
+#include <system_error>
 #include <limits>
 
 namespace sub0squad {
@@ -239,11 +240,21 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
         post([this, id, run, d = std::move(done)]() mutable { onShimStart(id, run, std::move(d)); });
     });
     (void)node;
-    entry->runner = std::jthread([this, pipe, id = job.id] {
-        (void)pipe->run(executor);
-        pipe->joinOrphans();
-        post([this, id] { onRunnerDone(id); });
-    });
+    // A host out of threads (a process limit, too many workers) must fail this job, not end the daemon and every other job with it.
+    try {
+        entry->runner = std::jthread([this, pipe, id = job.id] {
+            try {
+                (void)pipe->run(executor);
+                pipe->joinOrphans();
+            } catch (const std::system_error& e) {
+                std::fprintf(stderr, "sub0squad: job %s: the runner could not start a thread: %s\n", id.c_str(), e.what());
+            }
+            post([this, id] { onRunnerDone(id); });
+        });
+    } catch (const std::system_error& e) {
+        finalizeWith(job.id, JobState::failed, R"({"result":{"failureClass":"harness_defect"}})", std::string{"the host refused a new thread: "} + e.what());
+        return;
+    }
     running[job.id] = std::move(entry);
 }
 
