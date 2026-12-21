@@ -1785,7 +1785,11 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     }
 
     const sub0canvas::QueryDocument qDoc(nullptr, &merged);
-    const sub0canvas::QueryServer qServer(qDoc);
+    // The viewer returns the store's full writer frontier on every changes request.
+    // Large workflows need the same request budget as the portal transport.
+    sub0canvas::QueryPolicy queryPolicy;
+    queryPolicy.maxRequestBytes = kPortalRequestBytes;
+    const sub0canvas::QueryServer qServer(qDoc, queryPolicy);
 
     const auto currentAtRaw = [&]() -> std::string {
         const std::string infoReply = qServer.handle("{\"op\":\"info\"}");

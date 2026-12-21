@@ -39,6 +39,7 @@ namespace sub0squad::portal {
 namespace fs = std::filesystem;
 
 constexpr std::size_t kKeep = 900;  // 15 minutes at 1 Hz
+constexpr std::size_t kPortalRequestBytes = std::size_t{2} << 20;  ///< shared HTTP and Canvas query request budget
 
 struct Ring
 {
