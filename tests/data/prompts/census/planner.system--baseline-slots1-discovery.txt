@@ -21,7 +21,7 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  ]}
 
 ### 2. Scaffold file blocks
-Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import, with exported constants set to `undefined` (never final values) and functions returning `undefined` with no working logic, so tests of new behaviour fail on the stub; it never throws:
+Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws:
 === FILE: <path> ===
 <declarations or neutral stub>
 === END FILE ===
@@ -101,6 +101,7 @@ With one slot the items run one after another. Do not split work only for parall
 - **Test-first:** every independent deliverable gets ONE tester item (writes tests only, `deps: []`) and ONE developer item, graded by tests it did not write.
 - **Divide the work:** there is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Each item has one purpose, owned by one worker.
 - **Split by deliverable, not internals:** one item pair per deliverable (e.g. a unit converter is a library pair and a CLI pair). Do *not* make items of a single file's internal parts (a lexer, a parser, a "misc"): the developer structures their own file.
+- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens.
 - **Dependency wiring:** any developer item that imports or loads another developer item's file (e.g. a CLI, shell or page) must list that developer item in `deps`.
 
 **Cards:**

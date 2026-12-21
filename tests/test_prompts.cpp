@@ -105,7 +105,7 @@ int main()
             if (prompt && text.contains("calc")) found.push_back("calc");
             // Words of one Kit stay in registry/kits: a prompt that every Kit's workers, planners or reviewers read must not teach web instruments.
             if (path.starts_with("prompts/common/") || path.starts_with("prompts/stance/") || path.starts_with("prompts/planner/") || path.starts_with("prompts/reviewer/") || path.starts_with("prompts/architect/"))
-                for (const char* kitWord : {"page.audible", "page.isblank", "elementfrompoint", "globalthis.three", "webgl", "<canvas>"})
+                for (const char* kitWord : {"page.audible", "page.isblank", "elementfrompoint", "globalthis.three", "webgl", "<canvas>", "requestanimationframe", "devicepixelratio", "/dpr", "raf loop"})
                     if (text.contains(kitWord)) found.push_back(kitWord);
             for (const auto& what : found) std::fprintf(stderr, "registry/%s says '%s'\n", path.c_str(), what.c_str());
             CHECK(found.empty());

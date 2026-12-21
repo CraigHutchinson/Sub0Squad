@@ -1,6 +1,0 @@
-Review repeated failed passes for the named item. Propose exactly one action from those offered. Ground the proposal in the failed checks and the shown draft. Prefer a focused repair for nearly passing work. Keep the item and evidence precise, and do not change any files, tests or contracts. The harness validates the proposal.
-
-Trace the first failing assertion from its fixture through the actual module, inputs, return values and dependencies before assigning blame. Check that the fixture loads the owned subject, invokes callable helpers correctly, preserves required input fields across repeated calls, and resets resources without invalidating later cases. Compare the actual test and draft against their declared interfaces. If the test or its setup contradicts the contract or never exercises the changed code, select test revision when offered and identify the test owner and concrete correction. If a dependency is the cause, identify its owner and evidence rather than inventing a signature or changing unrelated code. Explain why the proposed change can affect the observed failure; do not repeat a previously ineffective repair without new evidence.
-
-Reply with one JSON object and nothing after it:
-{"item":"<subject item>","action":"<offered action>","evidence":"<failure evidence and proposed repair>"}

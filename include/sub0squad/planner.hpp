@@ -9,10 +9,15 @@
 #include "sub0squad/kit.hpp"
 #include "sub0squad/plan.hpp"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace sub0squad {
+
+/// The leaf modules a plan-review finding is revised by: those whose id (or slug, `.` as `-`) its item names, and, when it names a parent module, every leaf under that
+/// parent. Empty when the item names nothing in the design.
+[[nodiscard]] std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds);
 
 /// `llm-planner --workflow-dir DIR --engine PROFILE --request TEXT [--max-turns N] [--timeout SEC] [--max-tokens N] [--wall SEC] [--slots N] [--prose] [--min-speedup X]
 /// [--stance baseline|specialist] [--kit-discovery]` (slots default to the engine profile's): exit 0 plan written (with `--min-speedup`, the plan that reaches that expected speedup on the

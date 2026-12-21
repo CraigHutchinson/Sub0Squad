@@ -257,6 +257,23 @@ ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessa
     return b;
 }
 
+std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds)
+{
+    const auto slug = [](const std::string& id) {
+        std::string s = id;
+        for (char& ch : s) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
+    };
+    const std::string wanted = slug(item);
+    std::vector<std::size_t> named, under;
+    for (std::size_t i = 0; i < leafIds.size(); ++i) {
+        const std::string leaf = slug(leafIds[i]);
+        if (item.find(leafIds[i]) != std::string::npos || wanted.find(leaf) != std::string::npos) named.push_back(i);
+        else if (!wanted.empty() && leaf.starts_with(wanted + "-")) under.push_back(i);
+    }
+    return named.empty() ? under : named;
+}
+
 int runLlmPlanner(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -926,11 +943,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 std::map<std::size_t, std::vector<std::string>> notesByMod;
                 for (const auto& f : rr.findings) {
                     if (f.severity != "blocking" && f.severity != "major" && !planReviewStrict) continue;
-                    for (std::size_t i = 0; i < design->leaves.size(); ++i) {
-                        const std::string slug = slugOf(design->leaves[i].id);
-                        if (f.item.find(slug) != std::string::npos || f.item.find(design->leaves[i].id) != std::string::npos || f.category == "brief-errata")
-                            notesByMod[i].push_back("[" + f.category + "] " + f.text);
-                    }
+                    std::vector<std::string> leafIds;
+                    for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+                    std::vector<std::size_t> hit = leavesForFinding(f.item, leafIds);
+                    if (f.category == "brief-errata") { hit.resize(leafIds.size()); for (std::size_t i = 0; i < hit.size(); ++i) hit[i] = i; }
+                    for (const std::size_t i : hit) notesByMod[i].push_back("[" + f.category + "] " + f.text);
                 }
                 if (notesByMod.empty()) break;
                 std::vector<std::pair<std::size_t, std::vector<std::string>>> revBatch;

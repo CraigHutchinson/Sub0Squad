@@ -1,1 +1,1 @@
-exports every name the tests import, with exported constants set to `undefined` (never final values) and functions returning `undefined` with no working logic, so tests of new behaviour fail on the stub; it never throws
+exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape with members that do nothing; constants are never the final values), so tests of new behaviour fail on the stub; it never throws

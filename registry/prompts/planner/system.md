@@ -61,6 +61,7 @@ The engine runs {{slots}} workers concurrently (one per slot). Items take unpred
 - **Test-first:** every independent deliverable gets ONE tester item (writes tests only, `deps: []`) and ONE developer item, graded by tests it did not write.
 - **Divide the work:** there is no limit on the number of items, and more small items with full detail are wanted over a few thin ones. Each item has one purpose, owned by one worker.
 - **Split by deliverable, not internals:** one item pair per deliverable (e.g. a unit converter is a library pair and a CLI pair). Do *not* make items of a single file's internal parts (a lexer, a parser, a "misc"): the developer structures their own file.
+- **Composition:** every module the program is made of is called by an item whose card states the call and checks that it happens.
 - **Dependency wiring:** any developer item that imports or loads another developer item's file (e.g. a CLI, shell or page) must list that developer item in `deps`.
 
 **Cards:**

@@ -17,7 +17,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
      - In a `tests/sys-*` file, exercise each viewport size and input method the request or the Kit names; check the visibility, hit targets and bounds of essential controls and information (a journey cannot set a viewport).
      - Does the app run with zero uncaught exceptions or `console.error` (`page.errors.length === 0`)?
      - Do key end-to-end user journeys work from start to completion/restart?
-3. **Obligations**: every requirement of the request (and every `Observable:` line, when shown) has a journey or a sys test that names it. An input effect is asserted in a sys test by reading state before and after the input and comparing it with an idle control of the same length; a changing picture alone also passes on idle animation.
+3. **Obligations**: every requirement of the request has a journey or a sys test that names it. An input effect is asserted in a sys test by reading state before and after the input and comparing it with an idle control of the same length; a changing picture alone also passes on idle animation.
 
 ## OUTPUT FORMAT
 - If a prior round already covered all meaningful L2 integration, L3 system, and UI/visual blind spots (and `drive.txt` + visual review are clean), reply with ONLY: `CONVERGED`
@@ -28,7 +28,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 {"schema":"project-checks-1","visualRubric":["Verify primary visual scene and HUD are clearly rendered and unobstructed"],"journeys":[{"id":"start-live","steps":[{"action":"clickText","text":"Start"},{"action":"wait","ms":500},{"action":"hold","key":"ArrowRight","ms":300}],"expect":{"mustHide":["#mainMenu"],"mustShow":["canvas"],"canvasUnobscured":true,"canvasMinUniqueColors":6,"canvasMustAnimate":true,"maxErrors":0}}]}
 === END FILE ===
 
-  Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). Only the first 8 journeys and the first 25 steps of each are run: put one journey per user-visible obligation, most important first.
+  Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape is skipped. Only the first 8 journeys and the first 25 steps of each are run: put one journey per user-visible obligation, most important first.
   Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains`, `maxErrors`.
 
   2. One or two new test file blocks using filenames starting with `tests/sys-` (e.g. `tests/sys-integration-r1.test.mjs` and/or `tests/sys-e2e-r1.test.mjs`, matching the kit's test suffix):

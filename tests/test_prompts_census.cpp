@@ -160,6 +160,8 @@ void censusStaticPrompts()
         }
         std::string dotted = id;
         std::replace(dotted.begin(), dotted.end(), '/', '.');
+        // a case above may record it already, under its own id
+        if (std::ranges::any_of(gProduced, [&](const std::string& file) { return file.starts_with(dotted + "--"); })) continue;
         census("static." + dotted, "constant", text);
     }
 }

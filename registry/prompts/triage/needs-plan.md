@@ -33,7 +33,7 @@ The scaffold goes **inside** the JSON, as the `scaffold` array below — there a
 
 ```json
 {"schema":"plan-4","task":"<the task>","kit":"<kit id>","project":"<short-name>","reasons":["<why this split>"],"limitations":[],
- "scaffold":[{"path":"<a file the kit's plan must supply>","content":"<its text: a header, or a stub that returns a neutral value and never throws>"}],
+ "scaffold":[{"path":"<a file the kit's plan must supply>","content":"<its text: a header, or a stub that {{> common/stub-rule}}>"}],
  "items":[
 {{> common/plan-item-form}}
  ]}

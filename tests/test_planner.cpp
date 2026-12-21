@@ -63,6 +63,13 @@ static std::vector<std::string> plannerArgs(const fs::path& d, const fake::Engin
 int main()
 {
     registerBuiltinRunners();
+    {   // a review finding is revised by the module its item names; a parent module's finding reaches its leaves; an unknown name reaches none
+        const std::vector<std::string> leaves{"app.ui.menu", "app.ui.hud", "app.audio"};
+        CHECK_EQ(leavesForFinding("dev-app-ui-hud", leaves), (std::vector<std::size_t>{1}));
+        CHECK_EQ(leavesForFinding("app.audio", leaves), (std::vector<std::size_t>{2}));
+        CHECK_EQ(leavesForFinding("app.ui", leaves), (std::vector<std::size_t>{0, 1}));
+        CHECK(leavesForFinding("plan", leaves).empty());
+    }
     const std::string good = data("planner-wordcount.json");
     CHECK(!good.empty());
 
