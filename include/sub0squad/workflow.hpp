@@ -95,7 +95,7 @@ enum class WorkflowVerb { pause, resume, retry, cancel };
 [[nodiscard]] const char* toString(WorkflowVerb v);
 
 /// The one state × verb table: every control verb and the states it may act on. `resume` also accepts `cancelled`, so a workflow ended by request (or by an
-/// older `down`) has a route back; `retry` accepts every state but `running`, so even a `succeeded` workflow can be re-opened on named nodes.
+/// older `down`) has a route back; `retry` accepts every state but `running` and `awaiting-plan` (which needs `project plan`), so even a `succeeded` workflow can be re-opened on named nodes.
 [[nodiscard]] bool verbAllowed(WorkflowState state, WorkflowVerb verb);
 
 /// The reply text for a verb that the table refuses, naming the verbs that do act on that state; empty when the verb is allowed.
@@ -129,6 +129,7 @@ struct WorkflowRecord
     std::vector<ContractRevision> revisions;   ///< `workflowContractRevised` records in journal order (loop core): what a node consumed is read from them (`stalenessOf`)
     std::set<std::string> rejectedAmends;   ///< "item#attempt": a decomposition the daemon refused (invalid plan), which counts as a failed attempt
     std::vector<std::string> amendedItems;  ///< items that were replaced by a division, in order (history)
+    bool awaitedPlan = false;   ///< submitted without a plan and waited for one: until `project plan` supplies it, neither `resume` nor `retry` has anything to run
     std::map<std::string, std::string> nodeResetAfterJob;   ///< per-node `project retry` watermark: ignore jobs with id <= watermark
     bool cancelRequested = false;
     WorkflowState state = WorkflowState::running;

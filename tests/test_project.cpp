@@ -237,6 +237,7 @@ int main(int, char** argv)
         CHECK(waitWorkflow(sq, paused, "succeeded"));   // the jobs `down` cancelled cost no attempt: the run finishes
         const std::string ended = sq.cli({"project", "submit", "--task", "calculator-py", "--inject", "test-engine:1"}).out.substr(0, 8);
         CHECK(startRunning(ended));
+        CHECK_EQ(sq.cli({"down", "--bogus"}, true).exitCode, 2);   // an unknown option is refused, not read as --cancel
         const Result cancelled = sq.cli({"down", "--cancel"});
         CHECK(cancelled.out.find("workflows ended: " + ended) != std::string::npos);
         sq.startDaemon(4);
@@ -244,6 +245,9 @@ int main(int, char** argv)
         CHECK_EQ(sq.cli({"project", "resume", ended}, true).exitCode, 0);   // a cancelled workflow has a route back
         CHECK(waitWorkflow(sq, ended, "succeeded"));
         // `retry` re-opens a succeeded workflow on a root step by its node id, and refuses an unknown one.
+        const Result plan = sq.cli({"project", "retry", ended, "root.plan"}, true);   // done by the plan being present: refused, not silently ignored
+        CHECK_EQ(plan.exitCode, 1);
+        CHECK(plan.out.find("plan being present") != std::string::npos);
         const Result unknown = sq.cli({"project", "retry", ended, "root.no-such-step"}, true);
         CHECK_EQ(unknown.exitCode, 1);
         CHECK(unknown.out.find("unknown node") != std::string::npos);

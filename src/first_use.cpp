@@ -301,12 +301,18 @@ Ended endRunningWork(ControlClient& client, bool cancel)
     Ended ended;
     const std::vector<std::string> active{"queued", "running", "cancelling"};
     if (auto wf = client.request("workflowStatus")) {
+        const auto acted = [&](const char* verb, const std::string& id) {   // a verb the daemon refused ({"ok":false}) did not act
+            const auto reply = client.request(verb, "\"id\":\"" + id + "\"");
+            return reply && reply->find("\"ok\":false") == std::string::npos;
+        };
         for (const auto& id : idsInState(*wf, "w-", {"running"}))
-            if (client.request(cancel ? "workflowCancel" : "workflowPause", "\"id\":\"" + id + "\"")) (cancel ? ended.workflows : ended.paused).push_back(id);
-        for (const auto& id : idsInState(*wf, "w-", {"awaiting-plan", "awaiting-owner"})) {
+            if (acted(cancel ? "workflowCancel" : "workflowPause", id)) (cancel ? ended.workflows : ended.paused).push_back(id);
+        for (const auto& id : idsInState(*wf, "w-", {"awaiting-plan"}))   // it holds no job: left waiting for its plan, or cancelled
             if (!cancel) ended.left.push_back(id);
-            else if (client.request("workflowCancel", "\"id\":\"" + id + "\"")) ended.workflows.push_back(id);
-        }
+            else if (acted("workflowCancel", id)) ended.workflows.push_back(id);
+        if (cancel)
+            for (const auto& id : idsInState(*wf, "w-", {"paused"}))
+                if (acted("workflowCancel", id)) ended.workflows.push_back(id);
     }
     std::vector<std::string> pending;
     if (auto jobs = client.request("status")) pending = idsInState(*jobs, "j-", active);
@@ -336,7 +342,9 @@ std::string joinIds(const std::vector<std::string>& ids)
 
 int runDown(const std::vector<std::string>& args)
 {
-    const bool cancel = std::ranges::find(args, std::string{"--cancel"}) != args.end();
+    for (const auto& a : args)
+        if (a != "--cancel") { std::fprintf(stderr, "down: unknown option %s (usage: sub0squad down [--cancel])\n", a.c_str()); return 2; }
+    const bool cancel = !args.empty();
     const RuntimePaths paths = RuntimePaths::fromEnvironment();
     int rc = 0;
     if (auto client = ControlClient::connect(paths)) {

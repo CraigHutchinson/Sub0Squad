@@ -543,6 +543,7 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
     if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::resume); !refusal.empty()) return errorReply(refusal);
+    if (wf->awaitedPlan && !wf->plan) return errorReply("workflow " + id + " was waiting for a plan that never came; submit it again with its plan (`project plan` only answers an awaiting-plan workflow)");
     std::string stopAfter;
     if (!specJson.empty()) {
         try {
@@ -551,6 +552,8 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
             });
         } catch (const simdjson::simdjson_error&) {}
     }
+    // A pause asked for (`project pause`, `down`) stopped the run mid-way, so its own boundary still stands; a pause AT the boundary (--stop-after) is passed.
+    if (stopAfter.empty() && wf->state == WorkflowState::paused && wf->note.starts_with("paused by request")) stopAfter = wf->spec.stopAfter;
     record("workflowResumed", wfbody::resumed(id, stopAfter, "", {}));
     advanceWorkflows();
     json::Writer w;
@@ -563,6 +566,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
     if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::retry); !refusal.empty()) return errorReply(refusal);
+    if (wf->awaitedPlan && !wf->plan) return errorReply("workflow " + id + " was waiting for a plan that never came; submit it again with its plan");
     std::vector<std::string> requested;
     std::map<std::string, std::string> guidance;
     bool downstream = true;
@@ -591,6 +595,10 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     if (!requested.empty()) {
         for (const auto& n : requested) {
             if (!isRootNode(n) && wf->plan && !wf->plan->find(n)) return errorReply("unknown node '" + n + "' in workflow " + id);
+            if (isRootNode(n))   // a step done by the plan or brief being present is not re-run by resetting its job: the plan's items are what retry
+                for (const RootStep& step : wf->spec.process.root)
+                    if ("root." + step.name == n && (step.done == "plan.present" || step.done == "brief.present"))
+                        return errorReply(n + " is done by the " + (step.done == "plan.present" ? "plan" : "brief") + " being present, so a retry cannot run it again; retry the plan's items, or submit the workflow again");
             resetSet.insert(n);
         }
         if (downstream) {
@@ -600,14 +608,14 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
         }
     } else {
         for (const auto& is : itemStatuses(*wf, store)) if (is.status == "failed") resetSet.insert(is.id);
-        // A failed root step (its latest job ended without succeeding) is a failed node too: it resets with the steps after it.
+        // A root step whose latest live job (past any reset, as the engine sees the jobs) really failed is a failed node too: a job that was cancelled or lost
+        // voids its attempt and is not a failure. It resets with the steps after it.
+        const Mine mine = jobsOf(*wf, store);
         for (std::size_t k = 0; k < wf->spec.process.root.size(); ++k) {
             const RootStep& step = wf->spec.process.root[k];
             const JobRecord* latest = nullptr;
-            for (const auto& job : store.jobs())
-                if (job.spec.workflow == id && job.spec.item.empty() && job.spec.role == step.job.step) latest = &job;
-            if (!latest || !isTerminal(latest->state) || latest->state == JobState::succeeded) continue;
-            if (const auto mark = wf->nodeResetAfterJob.find("root." + step.name); mark != wf->nodeResetAfterJob.end() && !mark->second.empty() && latest->id <= mark->second) continue;
+            for (const JobRecord* job : mine.all) if (job->spec.item.empty() && job->spec.role == step.job.step) latest = job;
+            if (!latest || !isTerminal(latest->state) || latest->state == JobState::succeeded || voidsTaskAttempt(*latest)) continue;
             for (std::size_t m = k; m < wf->spec.process.root.size(); ++m) resetSet.insert("root." + wf->spec.process.root[m].name);
             break;
         }
@@ -615,8 +623,13 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     if (resetSet.empty()) return errorReply("no failed nodes to retry in workflow " + id + " (pass explicit node IDs to retry specific nodes)");
     for (const auto& [node, text] : guidance) {
         if (!resetSet.contains(node)) return errorReply("retry guidance must name an explicitly retried or failed node: " + node);
+        if (isRootNode(node)) return errorReply("retry guidance goes to a plan item's author: " + node + " is a root step, which reads no guidance");
         if (text.empty() || text.size() > 4000) return errorReply("retry guidance must contain 1 to 4000 characters: " + node);
     }
+    // Items rebuilt on a finished or failed run must be integrated again: the root steps of the integrate stage reset with them.
+    if (downstream && std::ranges::any_of(resetSet, [&](const std::string& n) { return !isRootNode(n); }))
+        for (const RootStep& step : wf->spec.process.root)
+            if (step.stage == LoopStage::integrate) resetSet.insert("root." + step.name);
     if (downstream && wf->plan) {
         bool changed = true;
         while (changed) {
@@ -645,7 +658,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     for (const auto& job : store.jobs()) {
         if (job.spec.workflow != id || !resetsJob(job) || isTerminal(job.state)) continue;
         if (job.state != JobState::queued || running.contains(job.id))
-            return errorReply("wait for active job " + job.id + " to finish before retrying " + job.spec.item);
+            return errorReply("wait for active job " + job.id + " to finish before retrying " + (job.spec.item.empty() ? job.spec.role : job.spec.item));
         superseded.push_back(job.id);
     }
     for (const auto& job : superseded) (void)doCancel(job);

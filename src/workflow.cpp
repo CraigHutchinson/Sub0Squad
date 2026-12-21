@@ -37,7 +37,7 @@ bool verbAllowed(WorkflowState state, WorkflowVerb verb)
     switch (verb) {
         case WorkflowVerb::pause: return state == WorkflowState::running;
         case WorkflowVerb::resume: return state == WorkflowState::paused || state == WorkflowState::cancelled;
-        case WorkflowVerb::retry: return state != WorkflowState::running;
+        case WorkflowVerb::retry: return state != WorkflowState::running && state != WorkflowState::awaitingPlan;
         case WorkflowVerb::cancel: return state == WorkflowState::running || state == WorkflowState::awaitingPlan || state == WorkflowState::paused;
     }
     return false;
@@ -406,7 +406,7 @@ void WorkflowStore::apply(const JournalRecord& rec)
         if (auto p = Plan::fromJson(planJson)) { w->plan = std::move(*p); w->revisions.push_back({node, static_cast<int>(rev), reason, by, rec.seq}); }
     }
     else if (rec.type == "workflowAmendRejected") w->rejectedAmends.insert(item + "#" + std::to_string(attempt));
-    else if (rec.type == "workflowAwaitingPlan") { w->state = WorkflowState::awaitingPlan; w->note = "needs a plan: see " + note; }
+    else if (rec.type == "workflowAwaitingPlan") { w->state = WorkflowState::awaitingPlan; w->awaitedPlan = true; w->note = "needs a plan: see " + note; }
     else if (rec.type == "workflowDecision") w->decisions.push_back({item, static_cast<int>(attempt), action, tier, decisionJson});
     else if (rec.type == "workflowRequestRaised") { rq.attempt = static_cast<int>(attempt); rq.raisedAt = rec.ts; w->requests.push_back(std::move(rq)); }
     else if (rec.type == "workflowRequestAnswered") {

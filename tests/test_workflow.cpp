@@ -1021,7 +1021,7 @@ int main()
             for (const WorkflowVerb v : verbs) {
                 const bool expected = v == WorkflowVerb::pause ? st == WorkflowState::running
                     : v == WorkflowVerb::resume ? (st == WorkflowState::paused || st == WorkflowState::cancelled)
-                    : v == WorkflowVerb::retry ? st != WorkflowState::running
+                    : v == WorkflowVerb::retry ? (st != WorkflowState::running && st != WorkflowState::awaitingPlan)
                     : (st == WorkflowState::running || st == WorkflowState::awaitingPlan || st == WorkflowState::paused);
                 CHECK_EQ(verbAllowed(st, v), expected);
                 const std::string refusal = verbRefusal("w-000001", st, v);
