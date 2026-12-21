@@ -34,12 +34,14 @@ struct EngineHealthEntry
     std::string reason;
     double untilSec = 0.0;
     int consecutiveFaults = 0;
+    int retryCount = 0;  ///< sequential recovery trials which failed, excluding concurrent faults
     double updatedAt = 0.0;
+    double incidentStartedAt = 0.0;
 };
 
 /// Journal body builders for engine health transitions.
 namespace enginebody {
-[[nodiscard]] std::string fault(std::string_view engineId, FailureClass fc, std::string_view reason, double retryAfterSec = 0.0);
+[[nodiscard]] std::string fault(std::string_view engineId, FailureClass fc, std::string_view reason, double retryAfterSec = 0.0, double startedAt = 0.0);
 [[nodiscard]] std::string recovered(std::string_view engineId);
 [[nodiscard]] std::string disabled(std::string_view engineId, std::string_view reason);
 }  // namespace enginebody
@@ -53,6 +55,9 @@ public:
 
     /// Returns true if `engineId` is eligible to serve a request at UTC timestamp `nowSec`.
     [[nodiscard]] bool isEligible(std::string_view engineId, double nowSec) const noexcept;
+
+    /// Admission during cooldown is zero; once due, a single trial is admitted until recovery.
+    [[nodiscard]] int admissionLimit(std::string_view engineId, double nowSec, int configuredSlots) const noexcept;
 
     /// Returns the stored health entry for `engineId`, or nullopt if never faulted/recorded.
     [[nodiscard]] std::optional<EngineHealthEntry> stateOf(std::string_view engineId) const;

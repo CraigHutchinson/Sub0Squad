@@ -834,6 +834,19 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         std::printf("workflow %s resumed%s\n", id.c_str(), stopAfter.empty() ? "" : (" (stop-after: " + stopAfter + ")").c_str());
         return 0;
     }
+    if (sub == "recheck-engine") {
+        if (argc != 3) { std::fputs("usage: project recheck-engine ID ENGINE\n", stderr); return 2; }
+        auto client = ControlClient::connect(paths);
+        if (!client) { std::fprintf(stderr, "%s\n", client.error().message.c_str()); return 3; }
+        json::Writer spec;
+        spec.beginObject().kv("engine", argv[2]).endObject();
+        auto reply = client->request("engine.recheck", "\"id\":\"" + std::string{argv[1]} + "\",\"spec\":" + spec.take());
+        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        const Reply result = parseReply(*reply);
+        if (!result.ok) { std::fprintf(stderr, "error: %s\n", result.error.c_str()); return 1; }
+        std::printf("%s\n", reply->c_str());
+        return 0;
+    }
     if (sub == "retry") {
         if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
         const std::string id = argv[1];

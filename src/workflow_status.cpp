@@ -6,6 +6,7 @@
 #include "sub0squad/loop_engine.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/referee.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -137,7 +138,7 @@ void writeEngineHealth(json::Writer& w, const WorkflowSpec& spec, const EngineHe
             .key("lastFault");
         if (state.consecutiveFaults > 0) w.str(toString(state.lastFault));
         else w.null();
-        w.endObject();
+        w.kv("retryCount", state.retryCount).kv("incidentStartedAt", state.incidentStartedAt).kv("updatedAt", state.updatedAt).endObject();
     }
     w.endObject();
     if (health.skippedFaults() > 0) w.kv("engineHealthSkipped", health.skippedFaults());
@@ -184,6 +185,8 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
         }
     }
     const auto& ledger = cachedLedger ? *cachedLedger : diskLedger;
+    std::set<std::pair<std::string_view, int>> historicalVoids;
+    for (const auto& job : jobs.jobs()) if (voidsTaskAttempt(job)) historicalVoids.emplace(job.id, job.run);
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("asOf", now).kv("source", source).key("workflows").beginArray();
     for (const auto& wf : workflows.workflows()) {
@@ -242,7 +245,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             std::string engine;
             if (!compact) for (const auto& r : ledger) if (r.workflow == wf.id && r.item == it.id) { tin += r.tokensIn; tout += r.tokensOut; dur += r.durationSec; if (!r.engine.empty()) engine = r.engine; }
             const auto dot = it.id.rfind('.');
-            w.beginObject().kv("id", it.id).kv("title", it.title).kv("status", it.status).kv("attempts", it.attempts).kv("tier", it.tier)
+            w.beginObject().kv("id", it.id).kv("title", it.title).kv("status", it.status).kv("attempts", it.taskAttempts).kv("rawAttempt", it.attempts).kv("voidedAttempts", it.voidedAttempts).kv("tier", it.tier)
                 .kv("builtBy", it.status != "accepted" ? std::string{} : it.tier == "frontier-stub" ? std::string{"stub"} : pi && workOf(*pi) == Work::compose ? std::string{"parts"} : wf.spec.agent == "mock" ? std::string{"mock"} : std::string{"model"})
                 .kv("work", pi ? std::string{toString(workOf(*pi))} : std::string{}).kv("parent", dot == std::string::npos ? std::string{} : it.id.substr(0, dot))
                 .kv("tokensIn", tin).kv("tokensOut", tout).kv("durationSec", dur).kv("engine", engine);
@@ -289,7 +292,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             w.key("nodes").beginArray();
             for (const auto& n : nodeStatuses(wf, jobs, spend)) {
                 w.beginObject().kv("id", n.id).kv("parent", n.parent).kv("work", n.work).kv("stage", n.stage).kv("state", n.state).kv("outcome", n.outcome).kv("waitingOn", n.waitingOn)
-                    .kv("pass", n.pass).kv("passBudget", n.passBudget).kv("rev", n.contractRev).kvBool("stale", n.stale)
+                    .kv("pass", n.pass).kv("rawPass", n.rawPass ? n.rawPass : n.pass).kv("voidedAttempts", n.voidedAttempts).kv("passBudget", n.passBudget).kv("rev", n.contractRev).kvBool("stale", n.stale)
                     .kv("tokens", n.tokens).kv("costUnits", n.costUnits).kv("wallSeconds", n.wallSeconds).key("deficiencies").beginArray();
                 for (const auto& d : n.deficiencies) w.str(d);
                 w.endArray().endObject();
@@ -304,13 +307,13 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
         double tokensIn = 0, tokensOut = 0;
         for (const auto& record : ledger) if (record.workflow == wf.id) { tokensIn += record.tokensIn; tokensOut += record.tokensOut; }
         w.kv("tokensIn", tokensIn).kv("tokensOut", tokensOut);
-        const LedgerSummary s = summarise(ledger, wf.id);
+        const LedgerSummary s = summarise(ledger, wf.id, historicalVoids);
         w.key("ledger").beginObject().key("byTier").beginObject();
         for (const auto& [tier, t] : s.byTier)
-            w.key(tier).beginObject().kv("attempts", t.attempts).kv("tokensIn", t.tokensIn).kv("tokensOut", t.tokensOut).kv("costUnits", t.costUnits).kv("durationSec", t.durationSec).endObject();
+            w.key(tier).beginObject().kv("attempts", t.attempts).kv("voidedAttempts", t.voidedAttempts).kv("tokensIn", t.tokensIn).kv("tokensOut", t.tokensOut).kv("costUnits", t.costUnits).kv("durationSec", t.durationSec).endObject();
         w.endObject().key("byEngine").beginObject();
         for (const auto& [name, e] : s.byEngine)
-            w.key(name).beginObject().kv("attempts", e.attempts).kv("tokensIn", e.tokensIn).kv("tokensOut", e.tokensOut)
+            w.key(name).beginObject().kv("attempts", e.attempts).kv("voidedAttempts", e.voidedAttempts).kv("tokensIn", e.tokensIn).kv("tokensOut", e.tokensOut)
                 .kv("decodeTps", e.decodeSamples ? e.decodeTpsSum / e.decodeSamples : 0.0).kvBool("offMachine", e.offMachine).endObject();
         w.endObject().kv("frontierTokenShare", s.frontierTokenShare).kv("workRatio", s.workRatio).kv("totalTokens", s.totalTokens)
             .kv("acceptedWorkTokens", s.acceptedWorkTokens).kv("reworkTokens", s.reworkTokens).kv("promptOverheadTokens", s.promptOverheadTokens)

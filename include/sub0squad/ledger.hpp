@@ -6,6 +6,9 @@
 
 #include <filesystem>
 #include <map>
+#include <set>
+#include <string_view>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -26,6 +29,7 @@ struct LedgerRecord
     double harnessBytes = 0; ///< bytes the harness supplied itself
     double decodeTps = 0;
     bool offMachine = false;   ///< the attempt's engine sent its prompts off this machine (GW8)
+    bool voided = false;       ///< infrastructure failure: retain spend, exclude from work attempts
 };
 
 /// Notional price: local tiers cost nothing in units (their cost is time, recorded separately); `hosted` and frontier-stub tokens are priced
@@ -39,8 +43,8 @@ struct LedgerRecord
 /// Reads `ledger-1` records stored as `bench` items inside `<workflowDir>/store/`.
 [[nodiscard]] std::vector<LedgerRecord> readStoreLedger(const std::filesystem::path& storeDir);
 
-struct TierTotals { int attempts = 0; double tokensIn = 0, tokensOut = 0, costUnits = 0, durationSec = 0; };
-struct EngineTotals { int attempts = 0; double tokensIn = 0, tokensOut = 0, decodeTpsSum = 0; int decodeSamples = 0; bool offMachine = false; };
+struct TierTotals { int attempts = 0, voidedAttempts = 0; double tokensIn = 0, tokensOut = 0, costUnits = 0, durationSec = 0; };
+struct EngineTotals { int attempts = 0, voidedAttempts = 0; double tokensIn = 0, tokensOut = 0, decodeTpsSum = 0; int decodeSamples = 0; bool offMachine = false; };
 struct LedgerSummary
 {
     std::map<std::string, TierTotals> byTier;
@@ -54,6 +58,8 @@ struct LedgerSummary
     double harnessBytes = 0;        ///< the most the harness supplied to one workspace
     double workRatio = 0;           ///< acceptedWorkTokens / totalTokens
 };
-[[nodiscard]] LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::string& workflow);
+/// The journal can identify voided jobs in records created before the ledger carried that field.
+[[nodiscard]] LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::string& workflow,
+                                      const std::set<std::pair<std::string_view, int>>& historicalVoids = {});
 
 }  // namespace sub0squad

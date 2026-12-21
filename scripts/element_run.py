@@ -383,7 +383,7 @@ def engines_for(args) -> dict:
     port = args.bridge_port
     url = f"http://127.0.0.1:{port}/v1"
     plan = f"plan={url},model={MODEL},ctx=131072,slots=4,offmachine=1"
-    worker = f"qwen={ADAPTER},kind=cli-adapter,model={MODEL},slots=4,offmachine=1"
+    worker = f"qwen={ADAPTER},kind=cli-adapter,model={MODEL},ctx=65536,slots=4,offmachine=1"
     return dict(engines=[worker, plan], approve=[f"qwen={ADAPTER}", f"plan={url}"], engine_for=["planner=plan"], plan=plan,
                 access=dict(endpoint=url, model=MODEL, bridge=f"qwen_bridge.py on 127.0.0.1:{port}", authorised_by=args.authorised_by, session_id=args.session_id, session_scoped=True))
 

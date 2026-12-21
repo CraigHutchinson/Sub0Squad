@@ -213,6 +213,7 @@ struct ItemStatus
     std::string id, title, status;  ///< pending | running | accepted | failed
     int attempts = 0;
     std::string tier;               ///< tier of the latest attempt
+    int taskAttempts = 0, voidedAttempts = 0; ///< logical work passes and separately recorded infrastructure incidents
 };
 [[nodiscard]] std::vector<ItemStatus> itemStatuses(const WorkflowRecord& wf, const JobStore& jobs);
 

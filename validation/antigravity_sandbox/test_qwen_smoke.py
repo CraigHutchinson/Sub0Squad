@@ -46,6 +46,20 @@ class Smoke(unittest.TestCase):
         for value in ("**108**", "1200", "maybe 120"):
             self.assertEqual(self.check(lambda: answer(value)), f"pass, but the model answered {value!r} (finish 'stop')")
 
+    def test_billing_reconciliation_preserves_spend_and_daily_attempts(self):
+        smoke.bucket(self.path, add=4.9)
+        self.assertTrue(smoke.reserve(self.path, lambda: self.day))
+        result = smoke.reconcile_billing(self.path, "2026-12", "4.932345678", 10)
+        self.assertEqual(result["billed_usd"], "4.932345678")
+        self.assertAlmostEqual(result["remaining_usd"], 5.067654322)
+        self.assertEqual(smoke.bucket(self.path), (4.932345678, 10))
+        smoke.bucket(self.path, add=0.1)
+        smoke.reconcile_billing(self.path, "2026-12", "4.932345678")
+        self.assertAlmostEqual(smoke.bucket(self.path)[0], 5.032345678)
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT used FROM budget").fetchone(), (1,))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM billing_snapshots").fetchone(), (2,))
+
     def test_shared_pair_budget(self):
         import qwen_ledger as ledger
         from datetime import datetime, timezone
@@ -106,10 +120,70 @@ class Smoke(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as refused:
                 post()
             self.assertEqual(refused.exception.code, 402)
-            self.assertEqual((meter.calls, meter.tokens_out), (1, 20))
+            self.assertEqual((meter.report()["calls"], meter.report()["tokens_out"]), (1, 20))
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_bridge_budget_adjust_reset_and_restart_preserve_usage(self):
+        import qwen_bridge as bridge
+        usage = dict(prompt_tokens=10, completion_tokens=20)
+        price = smoke.cost(usage)
+        meter = bridge.Meter(self.path, cap=price, max_calls=1, slots=1, port=8095)
+        owner = bridge.BridgeBudget(self.path, 8095)
+        self.assertEqual(meter.readiness(), (200, {"ready": True}))
+        self.assertEqual(meter.begin(), 200)
+        with self.assertRaisesRegex(ValueError, "active calls"):
+            owner.configure(reset=True)
+        meter.end(usage)
+        self.assertEqual(meter.begin(), 402)
+        self.assertEqual(meter.readiness(), (402, {"ready": False, "reason": "budget_exhausted"}))
+        owner.configure(cap=1, max_calls=2)
+        self.assertEqual(meter.begin(), 200)
+        meter.end(usage)
+        self.assertEqual(meter.begin(), 402)
+        self.assertEqual(owner.report()["calls"], 2)
+        reset = owner.configure(cap=1, max_calls=1, reset=True)
+        self.assertEqual(reset["budget"]["epoch"], 2)
+        self.assertEqual(reset["budget"]["calls_remaining"], 1)
+        self.assertEqual(reset["tokens_out"], 40)
+        self.assertAlmostEqual(smoke.bucket(self.path)[0], 2 * price)
+        # A restarted server inherits the adjusted window, plus lifetime totals.
+        restarted = bridge.Meter(self.path, None, None, slots=1, port=8095)
+        self.assertEqual(restarted.begin(), 200)
+        restarted.end(usage)
+        self.assertEqual(restarted.begin(), 402)
+        self.assertEqual(restarted.report()["calls"], 3)
+        self.assertEqual(restarted.report()["budget"]["calls_used"], 1)
+        self.assertAlmostEqual(smoke.bucket(self.path)[0], 3 * price)
+        # Resetting a window never reopens a spent account bucket.
+        smoke.bucket(self.path, add=5)
+        owner.configure(reset=True)
+        self.assertEqual(restarted.begin(), 402)
+        with self.assertRaises(ValueError):
+            owner.configure(cap=float("nan"))
+
+    def test_bridge_carries_existing_usage_only_when_initialising(self):
+        import qwen_bridge as bridge
+        carried = dict(calls=10, tokens_in=100, tokens_out=200, tokens_cached=20, usd=0.25)
+        meter = bridge.Meter(self.path, cap=1, max_calls=20, slots=2, port=8095, carry=carried)
+        self.assertEqual(meter.report()["calls"], 10)
+        self.assertEqual(meter.report()["budget"]["calls_remaining"], 10)
+        self.assertEqual(meter.report()["budget"]["usd_remaining"], 0.75)
+        self.assertEqual(smoke.bucket(self.path)[0], 0)
+        with self.assertRaisesRegex(ValueError, "only be carried"):
+            bridge.Meter(self.path, cap=1, max_calls=20, slots=2, port=8095, carry=carried)
+
+    @patch("qwen_bridge.http.client.HTTPSConnection")
+    def test_bridge_does_not_repeat_provider_refusal(self, connection):
+        import qwen_bridge as bridge
+        response = connection.return_value.getresponse.return_value
+        response.status = 429
+        conn, actual = bridge.upstream("fake", b"{}")
+        self.assertIs(actual, response)
+        conn.request.assert_called_once()
+        self.assertEqual(bridge.retry_after_seconds("30"), 30)
+        self.assertIsNone(bridge.retry_after_seconds("nonsense"))
 
     def test_bridge_returns_typed_response_on_upstream_disconnect(self):
         import http.client
@@ -129,7 +203,7 @@ class Smoke(unittest.TestCase):
                 with error.exception as refusal:
                     self.assertEqual(refusal.code, 503)
                     self.assertEqual(json.load(refusal), {"error": "upstream_unavailable"})
-                self.assertEqual((meter.calls, meter.busy), (1, 0))
+                self.assertEqual((meter.report()["calls"], meter.report()["budget"]["active"]), (1, 0))
             finally:
                 server.shutdown()
                 thread.join()
@@ -182,7 +256,7 @@ class Smoke(unittest.TestCase):
                             self.assertEqual(post(), {"choices": []})
                     finally:
                         release.set()
-                self.assertEqual((meter.calls, meter.busy), (2, 0))
+                self.assertEqual((meter.report()["calls"], meter.report()["budget"]["active"]), (2, 0))
             finally:
                 server.shutdown()
                 thread.join()
@@ -268,6 +342,29 @@ class Smoke(unittest.TestCase):
         self.assertIn("pinned bounds", prompt)
         self.assertNotIn("unrelated contract", prompt)
         self.assertEqual(system, adapter.SPECIALIST_SYSTEM)
+
+    def test_adapter_exposes_gate_evidence_without_card_include(self):
+        import squad_adapter as adapter
+        workflow = self.path.parent / "evidence"
+        node = workflow / "nodes" / "author"
+        test_path = "tests/part.test.mjs"
+        gate = workflow / "nodes" / "tester" / "accepted" / test_path
+        gate.parent.mkdir(parents=True)
+        gate.write_text("accepted causal test")
+        (workflow / "plan.json").write_text(json.dumps(dict(task="fixture", items=[
+            dict(id="tester", files=[test_path]),
+            dict(id="author", files=["src/part.js"], deps=["tester"], gate=dict(tests=[test_path]))
+        ])))
+        for label, failing in (("prior-retry-1/pass-2", ["A", "B"]), ("pass-1", ["B", "C"])):
+            attempt = node / label
+            attempt.mkdir(parents=True)
+            (attempt / "verdict.json").write_text(json.dumps(dict(outcome="fail", failed=2, tests=3, **{"class": "test_failure"})))
+            (attempt / "observation.json").write_text(json.dumps(dict(failingTests=failing)))
+        prompt, _, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-2"), promptText="title"))
+        self.assertIn("accepted causal test", prompt)
+        self.assertIn("prior-retry-1/pass-2: fail, 2/3 failed", prompt)
+        self.assertIn("pass-1: fail, 2/3 failed", prompt)
+        self.assertIn("1 resolved, 1 newly failing; new failures: C", prompt)
 
     def test_adapter_keeps_gate_feedback_and_draft_across_card_rewrite(self):
         import squad_adapter as adapter

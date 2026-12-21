@@ -112,3 +112,27 @@ this pilot and the Luna readiness check. The default limit is back to 12.
 with its own `--cap` and `--max-calls`. Prompts and code leave the machine, so use it for an owner-requested run only:
 declare the engine `offmachine=1` and arm the daemon for that one workflow
 ([cli-reference.md](../tooling/cli-reference.md)).
+
+### Bridge budget administration
+
+The budget window and cumulative usage are saved in the local SQLite ledger by port. Restarting the bridge preserves both; a new budget window is an explicit owner action. The HTTP API is read-only for budget administration. Run these local commands without stopping the bridge:
+
+```sh
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_bridge.py --port 8095 --budget-status
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_bridge.py --port 8095 --adjust-budget --cap 1.50 --max-calls 2000
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_bridge.py --port 8095 --reset-budget --cap 1.50 --max-calls 2000
+```
+
+Adjust changes the ceilings of the current window; reset starts a new window from the cumulative usage and requires idle slots. Both preserve lifetime totals and the shared account bucket. A zero ceiling stops admission. `GET /usage` retains the cumulative counters and adds a `budget` object with epoch, caps, used and remaining amounts and active calls. The bridge reserves calls and charges measured usage in the same local ledger transaction used by the shared bucket. It does not extend the daemon's independently approved workflow call limit.
+
+An older bridge's read-only `/usage` snapshot may be carried into a new persistent budget with `--send --carry-usage FILE`, once, during an idle restart. Do not reuse this migration argument when restarting an already initialised budget. Start subsequently using `--send` and the desired port, slots and context; omitted caps retain the persisted limits.
+
+The shared account ceiling can be reconciled with an owner-supplied month-to-date billing snapshot without resetting any prior spend or daily attempts:
+
+```sh
+/usr/bin/python3 -E -s -B validation/antigravity_sandbox/qwen_smoke.py --reconcile-billing-month YYYY-MM --billed-usd BILLED_USD --bucket-cap USD
+```
+
+The exact decimal billed amount, previous local estimate, reconciled spend and ceiling are recorded locally with the timestamp. The billed amount is a conservative floor: a later reconciliation cannot erase usage charged after a bill snapshot. Omit the bucket cap to retain its current value.
+
+`curl --max-time 5 http://127.0.0.1:8095/ready` is a no-model-call readiness check. It returns success when the local bridge, shared bucket, budget window and a slot are available, 402 when a cap is exhausted, or 429 if all slots are busy. Remote credentials and provider access are proven by the authorised half-open work call. The bridge performs one upstream request per reserved call, and supplies a valid upstream Retry-After hint to the adapter so the scheduler can back off without sending repeated requests itself.

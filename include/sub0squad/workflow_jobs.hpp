@@ -69,6 +69,7 @@ struct NodeView
     bool restorable = false;  ///< an earlier attempt passed before a dispute voided it: its accepted output is still on disk
     int maxAttempt = 0;
     int localAttempts = 0, frontierAttempts = 0;
+    int taskAttempts = 0, voidedAttempts = 0;  ///< counted logical passes and separate non-work job incidents
     bool decomposeTried = false, rearchitectTried = false;
     int answerJobs = 0, answersGiven = 0;   ///< the planner's jobs on this item's requests, and those that answered
     std::string latestTier;
@@ -111,6 +112,10 @@ struct ConcernSaid { std::string kind, text; };
 /// The failure class an author's job reported in its own result (`{"result":{"failureClass":".."}}`, written with `pass-N/failure.json` by `recordAttemptFailure`);
 /// nullopt when the job reported none (a job that ended without one, such as a kill, has the daemon's `exit` record only, which is no class).
 [[nodiscard]] std::optional<FailureClass> jobFailureClass(const JobRecord& job);
+/// A failed/lost job with no work-quality verdict does not spend a task attempt.
+[[nodiscard]] bool voidsTaskAttempt(const JobRecord& job);
+/// Engine identity from a job's profile or named engine lease.
+[[nodiscard]] std::string engineNameOf(const JobSpec& spec);
 /// A gate that could not judge: it left no verdict (killed, or lost), or says the harness is at fault. The work is not to blame.
 [[nodiscard]] bool gateLost(const JobRecord& gate);
 

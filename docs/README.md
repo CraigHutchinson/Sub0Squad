@@ -79,6 +79,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/block-proving-grounds.md](proving/block-proving-grounds.md) | Blocks 0–12, T0–T5 tiers, T0 DAG layers, `t0_sandbox.py` runbook, release gate |
 | [proving/scenarios.md](proving/scenarios.md) | `sub0squad scenario` 6×3 fixture matrix & Wilson bar |
 | [proving/metrics.md](proving/metrics.md) | Engine tick model, 5-level KPIs, Craft Score, fork rule, unbuilt instrumentation |
+| [proving/shift-left-failure-review.md](proving/shift-left-failure-review.md) | Targeted shift-left failure evidence, context sizing and recovery priorities |
 | [proving/interventions.md](proving/interventions.md) | Self-mending rule, built mends/diagnostics, open/unverified rows (next row: `107`) |
 
 ## `sessions/` & `requests/` — Active Briefs & Reference

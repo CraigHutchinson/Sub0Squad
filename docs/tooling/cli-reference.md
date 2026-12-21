@@ -30,6 +30,7 @@ Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the suppli
 - `project plan ID --file plan.json` — supplies deferred plan to an `awaiting-plan` workflow.
 - `project pause ID` — pauses a running workflow cleanly (`paused` state).
 - `project resume ID [--stop-after STAGE|NODE]` — resumes a `paused` workflow from its checkpoint (optionally setting the next `--stop-after` stage or node boundary).
+- `project recheck-engine ID ENGINE` — after checking the provider or restoring access, arm one half-open trial for the named configured engine. The command itself sends no model request, and normal workflow authorisation and caps still apply.
 - `project retry ID [NODE...] [--no-downstream] [--stop-after STAGE|NODE]` — resets only failed (or named) node(s) plus their transitive downstream dependents in-place, preserving all already-accepted nodes, and resumes execution.
 - `project bundle WF [--scope plan|node:ID|product|all] [--out FILE]` — offline-readable; exports a self-contained Markdown review bundle from the workflow directory and Canvas store (`planning` & `issues` layers, plan/review artefacts, node contracts/accepted files, or `product/` files) to `FILE` or `stdout`.
 - `project wait ID` `[--timeout 0]` — polls every 300 ms; exits `0` succeeded|paused / `1` failed|cancelled / `2` unknown ID / `3` daemon down / `124` timeout.

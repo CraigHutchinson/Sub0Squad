@@ -20,6 +20,8 @@ int main()
     }
     CHECK(!health.isEligible("eng-a", 110.0));
     CHECK(health.isEligible("eng-a", 115.0));
+    CHECK_EQ(health.admissionLimit("eng-a", 110.0, 4), 0);
+    CHECK_EQ(health.admissionLimit("eng-a", 115.0, 4), 1);
 
     health.apply(JournalRecord{2, 120.0, "engine.fault", enginebody::fault("eng-a", FailureClass::rateLimited, "429 again")});
     CHECK(!health.isEligible("eng-a", 145.0));
@@ -29,17 +31,41 @@ int main()
     CHECK(!health.isEligible("eng-a", 240.0));
     CHECK(health.isEligible("eng-a", 245.0));
 
+    // Four concurrent failures are one incident, not four sequential failed recovery trials.
+    {
+        EngineHealthStore concurrent;
+        concurrent.apply(JournalRecord{1, 100.0, "engine.fault", enginebody::fault("cloud", FailureClass::engineUnavailable, "503", 0, 95)});
+        concurrent.apply(JournalRecord{2, 101.0, "engine.fault", enginebody::fault("cloud", FailureClass::engineUnavailable, "503", 0, 96)});
+        concurrent.apply(JournalRecord{3, 102.0, "engine.fault", enginebody::fault("cloud", FailureClass::engineUnavailable, "503", 0, 97)});
+        auto state = concurrent.stateOf("cloud");
+        CHECK(state && state->consecutiveFaults == 3);
+        CHECK(state && state->retryCount == 0);
+        CHECK(state && state->untilSec == 115.0);
+        concurrent.apply(JournalRecord{4, 116.0, "engine.fault", enginebody::fault("cloud", FailureClass::engineUnavailable, "503", 0, 115)});
+        state = concurrent.stateOf("cloud");
+        CHECK(state && state->retryCount == 1);
+        CHECK(state && state->untilSec == 146.0);
+    }
+
     // Recovery resets faults and cooldown.
     health.apply(JournalRecord{4, 246.0, "engine.recovered", enginebody::recovered("eng-a")});
     s = health.stateOf("eng-a");
     CHECK(s.has_value() && s->status == EngineHealthStatus::healthy && s->consecutiveFaults == 0);
     CHECK(health.isEligible("eng-a", 246.0));
+    CHECK_EQ(health.admissionLimit("eng-a", 246.0, 4), 4);
 
     // Quota exhaustion latches until reset or retryAfterSec expires.
     health.apply(JournalRecord{5, 300.0, "engine.fault", enginebody::fault("eng-a", FailureClass::quotaExhausted, "out of quota")});
     s = health.stateOf("eng-a");
     CHECK(s.has_value() && s->status == EngineHealthStatus::exhausted);
     CHECK(!health.isEligible("eng-a", 99999.0));
+
+    // Operator recheck does not declare recovery: it admits at most one authorised trial.
+    auto rechecked = health;
+    rechecked.apply(JournalRecord{6, 301.0, "engine.recheck", enginebody::recovered("eng-a")});
+    const auto recheckState = rechecked.stateOf("eng-a");
+    CHECK(recheckState && recheckState->status == EngineHealthStatus::cooldown);
+    CHECK_EQ(rechecked.admissionLimit("eng-a", 301.0, 4), 1);
 
     // Disabled stays ineligible regardless of time.
     health.apply(JournalRecord{6, 310.0, "engine.disabled", enginebody::disabled("eng-b", "operator disabled")});

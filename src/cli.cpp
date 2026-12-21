@@ -63,6 +63,7 @@ const char* const kUsage =
     "         [--loop-script FILE (a loop-script-1 for the scripted agents)] [--budget-tokens N] [--budget-cost C] [--budget-wall SECONDS] (the root's envelope; 0: the process's own) [--stop-after STAGE|NODE] [--start-from STAGE]\n"
     "  project plan ID --file plan.json     supply the plan a workflow is awaiting (the deferred architect's answer)\n"
     "  project pause ID | resume ID [--stop-after STAGE|NODE] | retry ID [NODE...] [--no-downstream] [--stop-after STAGE|NODE]   checkpoint, resume, or retry failed/named nodes in-place without re-running accepted nodes\n"
+    "  project recheck-engine ID ENGINE    arm one authorised half-open trial after restoring access\n"
     "  project bundle WF [--scope plan|node:ID|product|all] [--out FILE]   export an offline review bundle from the workflow and Canvas store\n"
     "  --process clarified                  a planning stage first: what the request leaves open (platform, executor) is asked ONCE in the inbox\n"
     "                                       (`request list`, then `request answer ID r-1 --answer go` or `--answer platform=python`); --defaults asks nothing\n"

@@ -5,7 +5,10 @@
 
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 #include "sub0platform/file.hpp"
+
+#include <limits>
 
 namespace sub0squad {
 
@@ -78,8 +81,7 @@ std::int64_t Daemon::Impl::availableMiB() const
 
 bool Daemon::Impl::hasWorkToWatch() const
 {
-    if (opts.memShedMiB <= 0) return false;
-    if (activeCount() > 0) return true;
+    if (opts.memShedMiB > 0 && activeCount() > 0) return true;
     for (const auto& j : store.jobs()) if (j.state == JobState::queued) return true;
     return false;
 }
@@ -110,6 +112,39 @@ void Daemon::Impl::scheduleQueued()
 {
     if (stopping || !journalOk) return;
     if (underPressure()) return;  // admit nothing while memory is short; the periodic check retries
+    // An engine can trip after the scheduler has queued several authors. Re-route unlaunched
+    // ladder jobs if another eligible engine exists; otherwise keep them held for the half-open trial.
+    // No provider call was made, so this is a voided infrastructure job, not another engine fault.
+    const double routingNow = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+    std::map<std::string, int> reservations;
+    for (const auto& job : store.jobs()) if (job.spec.reservesOffMachineCall) ++reservations[job.spec.workflow];
+    std::vector<std::string> reroute;
+    for (const auto& job : store.jobs()) {
+        if (job.state != JobState::queued || job.spec.role != "agent" || running.contains(job.id)) continue;
+        const auto engine = engineNameOf(job.spec);
+        if (engine.empty() || engineHealth.isEligible(engine, routingNow)) continue;
+        const auto* wf = wfStore.find(job.spec.workflow);
+        if (!wf || wf->state != WorkflowState::running || !wf->spec.ladder || !wf->plan) continue;
+        const auto* item = wf->plan->find(job.spec.item);
+        if (!item) continue;
+        WorkflowSettings settings;
+        settings.exe = opts.exe.string();
+        const auto scope = mockScopes.find(wf->id);
+        settings.offMachine = (scope == mockScopes.end() ? opts.offMachine : scope->second).forWorkflow(wf->id);
+        settings.engineHealth = &engineHealth;
+        settings.nowSec = routingNow;
+        settings.reservedCalls = reservations[wf->id];
+        const auto rules = rulesOf(wf->spec.process);
+        const auto replacement = agentJob(*wf, settings, *item, job.spec.attempt, job.spec.tier, rules.author, rules.wall);
+        if (replacement && engineNameOf(*replacement) != engine && engineHealth.isEligible(engineNameOf(*replacement), routingNow))
+            reroute.push_back(job.id);
+    }
+    for (const auto& id : reroute) if (const auto* job = store.find(id)) {
+        (void)record("jobFinished", journalbody::finished(id, job->run, JobState::failed,
+            R"({"result":{"failureClass":"engine_unavailable"}})", "engine unavailable before launch; rerouting without spending a work pass"));
+        notifyWaiters(id);
+    }
+    if (!reroute.empty()) { advanceWorkflows(); return; }
     for (;;) {
         // Capacity classes (row 19, policy.hpp): structural jobs without an engine lease have a small reserve of their own beyond --max-jobs.
         const auto reservedClass = [](const JobSpec& s) { return isStructuralJob(s.workflow, s.role) && s.leaseResource.empty(); };
@@ -118,12 +153,16 @@ void Daemon::Impl::scheduleQueued()
         const int activeNormal = activeCount() - activeReserved;
         // Lease occupancy of the jobs that are running now: a queued job whose shared resource (an engine's slots) is full waits
         // without blocking later jobs that need nothing or a different resource.
-        std::map<std::string, std::int64_t> held;
+        std::map<std::string, std::int64_t> held, engineHeld;
+        const double nowSec = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
         std::map<std::string, std::set<int>> usedIndex;
         for (const auto& [id, r] : running)
-            if (!r->finalized) if (const JobRecord* jr = store.find(id); jr && !jr->spec.leaseResource.empty()) {
-                ++held[jr->spec.leaseResource];
-                if (r->leaseIndex >= 0) usedIndex[jr->spec.leaseResource].insert(r->leaseIndex);
+            if (!r->finalized) if (const JobRecord* jr = store.find(id)) {
+                if (const auto engine = engineNameOf(jr->spec); !engine.empty()) ++engineHeld[engine];
+                if (!jr->spec.leaseResource.empty()) {
+                    ++held[jr->spec.leaseResource];
+                    if (r->leaseIndex >= 0) usedIndex[jr->spec.leaseResource].insert(r->leaseIndex);
+                }
             }
         // Conflicting profiles for one endpoint share the most restrictive configured cap.
         std::map<std::string, std::int64_t> caps;
@@ -136,6 +175,10 @@ void Daemon::Impl::scheduleQueued()
         for (auto& [resource, cap] : caps) {
             if (cap <= 1) continue;
             if (!resource.starts_with("http://") && !resource.starts_with("https://")) continue;
+            const bool eligibleQueued = std::ranges::any_of(store.jobs(), [&](const JobRecord& j) {
+                return j.state == JobState::queued && j.spec.leaseResource == resource && engineHealth.isEligible(engineNameOf(j.spec), nowSec);
+            });
+            if (!eligibleQueued) continue;
             EngineProfile engine;
             engine.endpoint = resource;
             const auto slots = engineSlots(engine);
@@ -146,6 +189,8 @@ void Daemon::Impl::scheduleQueued()
             if (j.state != JobState::queued || running.count(j.id)) continue;
             if (const auto* wf = wfStore.find(j.spec.workflow); wf && wf->state == WorkflowState::paused) continue;
             if (!j.spec.leaseResource.empty() && held[j.spec.leaseResource] >= caps[j.spec.leaseResource]) continue;
+            if (const auto engine = engineNameOf(j.spec); !engine.empty()
+                && engineHeld[engine] >= engineHealth.admissionLimit(engine, nowSec, std::numeric_limits<int>::max())) continue;
             if (!j.spec.service && !admitsJob(reservedClass(j.spec), activeNormal, activeReserved, opts.maxJobs)) continue;
             const bool structural = isStructuralJob(j.spec.workflow, j.spec.role), nextStructural = next && isStructuralJob(next->spec.workflow, next->spec.role);
             if (!next || (structural && !nextStructural) || (structural == nextStructural && j.submittedAt < next->submittedAt)) next = &j;
@@ -241,12 +286,12 @@ void Daemon::Impl::onShimStart(const std::string& id, int run, sub0pipeline::Com
         const std::string_view engineId = std::string_view{job->spec.leaseResource}.substr(7);
         const auto health = engineHealth.stateOf(engineId);
         if (health && health->status == EngineHealthStatus::disabled) {
-            finalizeWith(id, JobState::failed, "", "engine " + std::string{engineId} + " is explicitly disabled");
+            finalizeWith(id, JobState::failed, R"({"result":{"failureClass":"engine_unavailable"}})", "engine " + std::string{engineId} + " is explicitly disabled");
             return;
         }
     }
     if (job && job->spec.reservesOffMachineCall && (run > 1 || !hostedLaunchPermitted(*job))) {
-        finalizeWith(id, JobState::failed, "", run > 1 ? "hosted jobs cannot be resumed" :
+        finalizeWith(id, JobState::failed, R"({"result":{"failureClass":"harness_defect"}})", run > 1 ? "hosted jobs cannot be resumed" :
                      "hosted job launch is not approved for this workflow, engine, program, data class or call count");
         return;
     }
@@ -295,24 +340,30 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
             if (have.find("\"role\":\"" + role + "\"") == std::string::npos)
                 recordAttemptExit(attemptDir, role, std::string{toString(state)} + (finalNote.empty() ? std::string{} : ": " + finalNote) + " (" + job->spec.tool + ")");
         }
-    if (job && job->spec.role == "agent" && !job->spec.workflow.empty() && !job->spec.item.empty() && job->spec.attempt > 0) {
-        std::string engineId;
-        if (job->spec.leaseResource.starts_with("engine:")) {
-            engineId = job->spec.leaseResource.substr(7);
-        } else {
-            for (std::size_t i = 0; i + 1 < job->spec.argv.size(); ++i) {
-                if (job->spec.argv[i] == "--engine") {
-                    engineId = job->spec.argv[i + 1].substr(0, job->spec.argv[i + 1].find('='));
-                    break;
-                }
-            }
-        }
+    if (job && !job->spec.workflow.empty()) {
+        const std::string engineId = engineNameOf(job->spec);
         if (!engineId.empty()) {
             if (state == JobState::succeeded) {
                 if (const auto st = engineHealth.stateOf(engineId);
-                    st && st->status != EngineHealthStatus::healthy && st->status != EngineHealthStatus::disabled)
+                    st && st->status != EngineHealthStatus::healthy && st->status != EngineHealthStatus::disabled && job->startedAt >= st->updatedAt)
                     record("engine.recovered", enginebody::recovered(engineId));
-            } else if (const WorkflowRecord* wf = wfStore.find(job->spec.workflow)) {
+            } else if (const auto fc = jobFailureClass(*job); fc && failureCategory(*fc) == FailureCategory::provider) {
+                // The typed terminal result is durable. Retain any provider retry hint from the adapter outcome below.
+                double retryAfterSec = 0.0;
+                if (const auto* wf = wfStore.find(job->spec.workflow); wf && !job->spec.item.empty() && job->spec.attempt > 0) {
+                    const auto attemptDir = WorkflowLayout{std::filesystem::path{wf->spec.sandboxDir}}.passDir(job->spec.item, job->spec.attempt);
+                    try {
+                        json::withObject(sub0platform::readFileText(attemptDir / "outcome.json"), [&](simdjson::ondemand::object& obj) {
+                            for (auto f : obj) {
+                                if (json::keyOf(f) != "retryAfterSec") continue;
+                                auto value = f.value();
+                                if (value.type().value() == simdjson::ondemand::json_type::number) retryAfterSec = value.get_double();
+                            }
+                        });
+                    } catch (const simdjson::simdjson_error&) {}
+                }
+                record("engine.fault", enginebody::fault(engineId, *fc, finalNote, retryAfterSec, job->startedAt));
+            } else if (const WorkflowRecord* wf = wfStore.find(job->spec.workflow); wf && !jobFailureClass(*job) && !job->spec.item.empty() && job->spec.attempt > 0) {
                 const std::filesystem::path attemptDir = WorkflowLayout{std::filesystem::path{wf->spec.sandboxDir}}.passDir(job->spec.item, job->spec.attempt);
                 std::string kind, reason;
                 double retryAfterSec = 0.0;
@@ -344,7 +395,7 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
                 }
                 const std::optional<FailureClass> fc = parseFailureClass(kind);
                 if (fc.has_value() && failureCategory(*fc) == FailureCategory::provider)
-                    record("engine.fault", enginebody::fault(engineId, *fc, reason.empty() ? finalNote : reason, retryAfterSec));
+                    record("engine.fault", enginebody::fault(engineId, *fc, reason.empty() ? finalNote : reason, retryAfterSec, job->startedAt));
             }
         }
     }
@@ -369,6 +420,7 @@ LedgerRecord Daemon::Impl::ledgerRecordOf(const JobRecord& job) const
     r.tier = job.spec.tier; r.attempt = static_cast<int>(job.spec.attempt); r.run = job.run;
     r.stub = true;  // unless the engine is a hosted one (below)
     r.outcome = std::string{toString(job.state)};
+    r.voided = voidsTaskAttempt(job);
     r.durationSec = job.startedAt > 0 ? job.finishedAt - job.startedAt : 0.0;
     const Progress pr = readProgress(opts.paths.runDir(job.id, job.run), job.spec.adapter, job.spec.cwd);
     if (auto it = pr.metrics.find("tokens.in"); it != pr.metrics.end()) r.tokensIn = it->second;

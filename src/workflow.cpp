@@ -239,6 +239,7 @@ std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view role, 
     const auto ep = engineFor(std::string{role});
     if (!ep || (eligible && !eligible(*ep))) return std::nullopt;
     if (!auth.permits(ep->name, ep->leavesMachine(), dataClass, reservedCalls)) return std::nullopt;
+    if (health && !health->isEligible(ep->name, nowSec)) return std::nullopt;
     return ep;
 }
 
