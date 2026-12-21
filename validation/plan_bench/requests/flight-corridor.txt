@@ -1,0 +1,12 @@
+Build the flight core of a 3D rail shooter as a web game: the ship flying down a corridor. Only this slice; no enemies, weapons, scoring, menus beyond a start screen, or audio.
+
+It must show, when a person opens the page:
+1. A start screen over the running scene; pressing Start (button, Enter, or a tap) begins the flight and hides the screen.
+2. A visible space backdrop (starfield) and a corridor (floor, two walls) that scrolls towards the player without gaps, seams or an end, for as long as the game runs.
+3. A ship seen from behind, nose pointing the way it flies, that moves left, right, up and down with the arrow keys and with WASD, stays inside the corridor, banks in the direction it turns, and settles level when released.
+4. The same control by touch: dragging on a phone-sized screen moves the ship; no keyboard is needed to start or play.
+5. A camera that follows the ship smoothly and keeps it in view.
+6. A small heads-up display with live values that change while flying (distance flown, speed, ship position), readable on a 390 px wide screen without clipping.
+7. Escape (or an on-screen pause control) pauses and resumes; a restart returns the ship and distance to the start.
+
+No console errors, and the loop keeps running if any one part fails. Use Three.js as the web 3D kit supplies it.

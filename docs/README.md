@@ -40,6 +40,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/prompt-composer.md](architecture/prompt-composer.md) | Design only: fitting prompts to a context window (awaiting the owner) |
 | [proving/prompt-review-e2e-2026-12-21.md](proving/prompt-review-e2e-2026-12-21.md) | Ranked prompt changes against the failures of the end-to-end runs (reviewer proposals, not yet applied) |
 | [proving/prompt-remnants-2026-12-21.md](proving/prompt-remnants-2026-12-21.md) | Model-facing text still written in code, and where each prompt file is rendered |
+| [proving/lylat-slice-flight.md](proving/lylat-slice-flight.md) | The first proving workstream (flight core): request, fixed review criteria, plan gate, record |
 | [../registry/prompt-index.md](../registry/prompt-index.md) | Purpose, remit and call sites of every prompt file |
 | [architecture/kit-core.md](architecture/kit-core.md) | Build design for the kit core: types, gate flow, judgement and the ordered steps |
 | [architecture/iterative-workflow.md](architecture/iterative-workflow.md) | Design review of one iterative plan, spike, critique and delegate loop (next major planning session) |
