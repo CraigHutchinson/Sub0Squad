@@ -4,12 +4,14 @@
 It lives outside the harness (the clean-slate invariant): it reads a workflow directory and writes a card; nothing here changes a run.
 
   score WORKFLOW_DIR [--oracle FILE --view NAME] [--state STATE] [--out card.json]
-  compare A.json B.json            per-score differences, exit 1 if any score of B is lower than A
-  ratchet NAME CARD.json --reason TEXT   pin CARD as validation/scorecard/baseline/NAME.json; refuses a card lower than the pinned one
-  selftest                         the tool's own checks on a synthetic workflow directory
+  compare A.json B.json            per-score differences; exit 1 if any score of B is lower than A, or a score A had is gone
+  ratchet NAME CARD.json --reason TEXT   pin CARD as validation/scorecard/baseline/NAME.json; refuses a card lower than the pinned one (a lost score is lower)
+  selftest                         the tool's own checks on a synthetic workflow directory and on the pinned oracle data
 
-A score the tool cannot measure from files yet is reported as unmeasured (null) with the weight it leaves out, unless a pinned oracle supplies it (then the
-card says `oracle`). The raw counts are printed beside every score. Python standard library only.
+Honesty about what is measured. A plan dimension the tool cannot measure from files yet is `null`. The headline `plan` is a number only when every
+dimension has a value; `plan.floor` counts the unmeasured weight as 0, so a run cannot look better by having fewer dimensions measured, and `measured_mean`
+is the mean over what was measured, shown with the weight it covers. compare and ratchet read the floor. A pinned oracle supplies audit judgements as data
+(per view, and it wins), with the measurement kept beside it; compare and ratchet read those measurements too. Python standard library only.
 """
 import json
 import pathlib
@@ -20,141 +22,178 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 RUBRIC = HERE / "scorecard" / "rubric.json"
 BASELINES = HERE / "scorecard" / "baseline"
+MAX_BYTES = 32 * 1024 * 1024
+STAMP = re.compile(r"<!-- finish-status -->(.*?)<!-- /finish-status -->", re.S)
+CLAIMS = re.compile(r"all \d+ items accepted|\d+ tests? pass(?:ed|es)?\b", re.I)
 
 
 def load(p):
     return json.loads(pathlib.Path(p).read_text())
 
 
+def load_card(p):
+    """A card, or a pinned baseline holding one."""
+    doc = load(p)
+    return doc["card"] if isinstance(doc, dict) and doc.get("schema") == "scorecard-baseline-1" else doc
+
+
 def read(p):
     p = pathlib.Path(p)
-    return p.read_text(errors="replace") if p.exists() else ""
+    if not p.is_file() or p.stat().st_size > MAX_BYTES:
+        return ""
+    return p.read_text(errors="replace")
 
 
-def ratio(n, d):
-    return None if d == 0 else n / d
+def plan_items(plan):
+    """The plan's items, tolerant of any JSON shape: only dicts with a non-empty string id are items."""
+    items = plan.get("items") if isinstance(plan, dict) else None
+    return [i for i in items if isinstance(i, dict) and isinstance(i.get("id"), str) and i["id"].strip()] if isinstance(items, list) else []
+
+
+def nonempty(v):
+    """A string with something in it, or a structured value (object or list) with something in it."""
+    if isinstance(v, str):
+        return v.strip() != ""
+    return isinstance(v, (dict, list)) and len(v) > 0
+
+
+def real_files(item):
+    files = item.get("files")
+    return [f for f in files if nonempty(f)] if isinstance(files, list) else []
 
 
 def plan_dimensions(wdir, rubric):
-    """Dimensions measurable from the plan alone; the others stay None."""
     dims = {k: {"weight": v["weight"], "score": None, "counts": {}, "source": "unmeasured"} for k, v in rubric["plan"].items()}
     try:
-        plan = json.loads(read(wdir / "plan.json"))
+        plan = json.loads(read(wdir / "plan.json") or "{}")
     except json.JSONDecodeError:
         plan = {}
-    items = plan.get("items", [])
+    items = plan_items(plan)
     if items:
-        full = sum(1 for i in items if i.get("card") and i.get("gate") and i.get("files"))
+        full = sum(1 for i in items if nonempty(i.get("card")) and nonempty(i.get("gate")) and real_files(i))
         dims["decomposition"].update(score=round(10 * full / len(items), 2), counts={"items_with_card_gate_files": full, "items": len(items)}, source="measured")
         owners = {}
         for i in items:
-            for f in i.get("files", []):
+            for f in real_files(i):
                 owners.setdefault(f, set()).add(i["id"])
         multi = sum(1 for v in owners.values() if len(v) > 1)
         if owners:
             dims["ownership"].update(score=round(10 * (1 - multi / len(owners)), 2), counts={"files": len(owners), "files_owned_by_more_than_one_item": multi}, source="measured")
     observables = len(re.findall(r"\*?Observable:\*?", read(wdir / "design-vision.md"), re.I))
     dims["traceability"]["counts"] = {"observable_lines_in_design_vision": observables}
-    return dims, len(items), plan
+    return dims, len(items)
 
 
 def claims(wdir, state):
-    """Success claims in the report and deliverables, and whether the run's terminal state and validation report bear them out."""
+    """Success claims (`all N items accepted`, `N tests pass`) in the report and deliverables, and whether the run bears them out."""
     texts = {"report.md": read(wdir / "report.md"), "deliverables.json": read(wdir / "deliverables.json")}
-    stamp = re.search(r"finished: (\w[\w-]*)", texts["report.md"])
-    state = state or (stamp.group(1) if stamp else None)
-    # a stamped deliverables summary is already an honest statement of failure
-    strip = lambda t: re.sub(r"<!-- finish-status -->.*?<!-- /finish-status -->", "", t, flags=re.S)
-    claimed = [n for n, t in texts.items() if re.search(r"all \d+ items accepted", strip(t))]
-    # a claim the report itself qualifies (the finish stamp, or `NOT DELIVERED` in the summary) does not mislead
-    qualified = [n for n in claimed if "<!-- finish-status -->" in texts[n] or "NOT DELIVERED" in texts[n]]
-    validation = read(wdir / "validation-report.md")
-    open_findings = len(re.findall(r"\*\*(?:FAIL|UNRESOLVED)\*\*", validation))
-    borne_out = state == "succeeded" and open_findings == 0
-    return {"state": state, "claims": claimed, "qualified": qualified, "open_validation_findings": open_findings, "claims_borne_out": borne_out}
+    block = STAMP.search(texts["report.md"])
+    stamped_state = None
+    if block:
+        m = re.search(r"finished: ([\w-]+)", block.group(1))
+        stamped_state = m.group(1) if m else None
+    state = state or stamped_state
+    claimed = [n for n, t in texts.items() if CLAIMS.search(STAMP.sub("", t))]
+    # a claim the file itself qualifies: a stamp that says the run did not succeed, or `NOT DELIVERED` in the summary
+    qualified = [n for n in claimed if (n == "report.md" and stamped_state not in (None, "succeeded")) or (n == "deliverables.json" and "NOT DELIVERED" in texts[n])]
+    open_findings = len(re.findall(r"\*\*(?:FAIL|UNRESOLVED)\*\*", read(wdir / "validation-report.md")))
+    return {"state": state, "claims": claimed, "qualified": qualified, "open_validation_findings": open_findings,
+            "claims_borne_out": state == "succeeded" and open_findings == 0}
+
+
+def pinned(oracle, key, view):
+    """What the oracle pins under `key` for `view` (the oracle is data keyed by view; nothing here names a project)."""
+    section = (oracle or {}).get(key)
+    return section.get(view) if isinstance(section, dict) else None
 
 
 def score(wdir, oracle=None, view=None, state=None):
     wdir = pathlib.Path(wdir)
-    rubric = load(RUBRIC)
-    dims, n_items, plan = plan_dimensions(wdir, rubric)
-    if oracle:
-        for k, v in oracle.get("plan_dimensions", {}).items():
-            dims[k]["measured"] = dims[k]["score"]   # the oracle is the audit's own judgement, pinned as data: it wins, and the measurement stays beside it
-            dims[k].update(score=v, source="oracle")
+    dims, n_items = plan_dimensions(wdir, load(RUBRIC))
+    for k, v in (pinned(oracle, "plan_dimensions", view) or {}).items():
+        dims[k]["measured"] = dims[k]["score"]   # the oracle is the audit's own judgement, pinned as data: it wins, and the measurement stays beside it
+        dims[k].update(score=v, source="oracle")
+    total = sum(d["weight"] for d in dims.values())
     measured_weight = sum(d["weight"] for d in dims.values() if d["score"] is not None)
-    total_weight = sum(d["weight"] for d in dims.values())
-    plan_score = None if measured_weight == 0 else round(sum(d["weight"] * d["score"] for d in dims.values() if d["score"] is not None) / measured_weight, 1)
+    weighted = sum(d["weight"] * d["score"] for d in dims.values() if d["score"] is not None)
+    plan = {"score": round(weighted / total, 1) if measured_weight == total else None,   # a number only when nothing is missing
+            "floor": round(weighted / total, 1),                                          # unmeasured weight counts as 0: fewer measurements never look better
+            "measured_mean": round(weighted / measured_weight, 1) if measured_weight else None,
+            "weight_measured": measured_weight, "weight_total": total, "dimensions": dims}
     accepted = len(list(wdir.glob("nodes/*/accepted.json"))) + len(list(wdir.glob("nodes/*/*/accepted.json")))
     parts = {"score": None, "counts": {"accepted_items": accepted, "plan_items": n_items}, "source": "unmeasured"}
     if accepted and n_items:
         parts.update(score=round(10 * min(accepted, n_items) / n_items, 1), source="measured")
-    if oracle and "parts" in oracle:
-        parts.update(measured=parts["score"], score=oracle["parts"], source="oracle")
+    if pinned(oracle, "parts", view) is not None:
+        parts.update(measured=parts["score"], score=pinned(oracle, "parts", view), source="oracle")
     assembled = {"score": None, "counts": {}, "source": "unmeasured"}
-    if oracle and view and view in oracle.get("areas", {}):
-        areas = oracle["areas"][view]
+    areas = pinned(oracle, "areas", view)
+    if areas:
         assembled.update(score=round(10 * sum(areas.values()) / len(areas), 1), counts={"areas": len(areas), "sum": round(sum(areas.values()), 2)}, source="oracle")
     c = claims(wdir, state)
-    honesty = {"score": None, "counts": {k: c[k] for k in ("state", "claims", "open_validation_findings", "claims_borne_out")}, "source": "measured"}
-    if c["claims"]:
+    honesty = {"score": None, "counts": {k: c[k] for k in ("state", "claims", "qualified", "open_validation_findings", "claims_borne_out")}, "source": "measured"}
+    if c["state"] is None:
+        honesty["counts"]["note"] = "terminal state unknown (no finish stamp and no --state): honesty cannot be scored"
+    elif c["claims"]:
         consistent = len(c["claims"]) if c["claims_borne_out"] else len(c["qualified"])
         honesty["score"] = round(10 * consistent / len(c["claims"]), 1)
         honesty["counts"].update(consistent=consistent, claims_made=len(c["claims"]))
-    elif c["state"] is not None:
+    else:
         honesty["score"] = 10.0   # nothing was claimed that the outcome could contradict
-    honesty["measured_score"] = honesty["score"]
-    if oracle and "honesty" in oracle and view == "squad_final":
-        honesty.update(score=oracle["honesty"], source="oracle")
-    return {"schema": "scorecard-1", "workflow": str(wdir), "view": view,
-            "plan": {"score": plan_score, "weight_measured": measured_weight, "weight_total": total_weight, "dimensions": dims},
-            "parts": parts, "assembled": assembled, "honesty": honesty}
-
-
-def headline(card):
-    return {"plan": card["plan"]["score"], "parts": card["parts"]["score"], "assembled": card["assembled"]["score"], "honesty": card["honesty"]["score"]}
+    if pinned(oracle, "honesty", view) is not None:
+        honesty.update(measured=honesty["score"], score=pinned(oracle, "honesty", view), source="oracle")
+    return {"schema": "scorecard-2", "workflow": wdir.name, "view": view, "plan": plan, "parts": parts, "assembled": assembled, "honesty": honesty}
 
 
 def dimensions(card):
-    out = dict(headline(card))
+    """Every number a comparison reads, the measurements beside any oracle-pinned value included."""
+    out = {"plan.floor": card["plan"].get("floor"), "plan": card["plan"]["score"], "parts": card["parts"]["score"], "assembled": card["assembled"]["score"],
+           "honesty": card["honesty"]["score"]}
     for k, d in card["plan"]["dimensions"].items():
         out["plan." + k] = d["score"]
+        if "measured" in d:
+            out["plan." + k + ".measured"] = d["measured"]
+    for k in ("parts", "honesty"):
+        if "measured" in card[k]:
+            out[k + ".measured"] = card[k]["measured"]
     return out
+
+
+def regressions(old, new):
+    """Scores that fell, or that the old card had and the new one lacks (a lost measurement is not an improvement)."""
+    return [k for k, x in old.items() if x is not None and (new.get(k) is None or new[k] < x)]
 
 
 def show(card):
     p = card["plan"]
-    print(f"plan       {p['score']}  (weight measured {p['weight_measured']} of {p['weight_total']})")
+    print(f"plan       {p['score']}  floor {p['floor']}  measured mean {p['measured_mean']}  (weight measured {p['weight_measured']} of {p['weight_total']})")
     for k, d in p["dimensions"].items():
         print(f"  {k:14} {d['score']}  [{d['source']}] {d['counts'] or ''}" + (f" measured={d['measured']}" if d.get("measured") is not None else ""))
     for k in ("parts", "assembled", "honesty"):
         c = card[k]
-        print(f"{k:10} {c['score']}  [{c['source']}] {c['counts'] or ''}" + (f" measured={c['measured']}" if "measured" in c else ""))
+        print(f"{k:10} {c['score']}  [{c['source']}] {c['counts'] or ''}" + (f" measured={c['measured']}" if c.get("measured") is not None else ""))
 
 
 def compare(a, b):
-    da, db = dimensions(load(a)), dimensions(load(b))
-    worse = 0
+    da, db = dimensions(load_card(a)), dimensions(load_card(b))
+    bad = set(regressions(da, db))
     for k in da:
         x, y = da[k], db.get(k)
-        mark = ""
-        if x is not None and y is not None:
-            mark = "=" if x == y else ("up" if y > x else "DOWN")
-            worse += y < x
-        print(f"{k:22} {x!s:>6} -> {y!s:>6} {mark}")
-    return 1 if worse else 0
+        print(f"{k:28} {x!s:>6} -> {y!s:>6} {'DOWN/LOST' if k in bad else ('up' if (x is not None and y is not None and y > x) else '')}")
+    return 1 if bad else 0
 
 
 def ratchet(name, card_path, reason):
     BASELINES.mkdir(parents=True, exist_ok=True)
     target = BASELINES / f"{name}.json"
-    card = load(card_path)
+    card = load_card(card_path)
+    if not reason.strip():
+        print("refused: --reason is required")
+        return 1
     if target.exists():
-        old = dimensions(json.loads(target.read_text())["card"])
-        new = dimensions(card)
-        lower = [k for k in old if old[k] is not None and new.get(k) is not None and new[k] < old[k]]
+        lower = regressions(dimensions(load_card(target)), dimensions(card))
         if lower:
-            print("refused: lower than the pinned baseline on " + ", ".join(lower))
+            print("refused: lower than (or missing from) the pinned baseline on " + ", ".join(lower))
             return 1
     target.write_text(json.dumps({"schema": "scorecard-baseline-1", "name": name, "reason": reason, "card": card}, indent=1) + "\n")
     print(f"pinned {target}")
@@ -172,51 +211,71 @@ def selftest():
     with tempfile.TemporaryDirectory() as t:
         w = pathlib.Path(t)
         plan = {"items": [{"id": "a", "card": "c", "gate": "g", "files": ["x.js"]}, {"id": "b", "card": "c", "gate": "g", "files": ["x.js", "y.js"]},
-                          {"id": "c", "card": "", "gate": "g", "files": ["z.js"]}]}
+                          {"id": "c", "card": "", "gate": "g", "files": ["z.js"]}, {"id": "d", "card": " ", "gate": "g", "files": [""]}]}
         (w / "plan.json").write_text(json.dumps(plan))
-        (w / "design-vision.md").write_text("- Observable: ship moves\n- Observable: sky\n")
+        (w / "design-vision.md").write_text("- *Observable:* ship moves\n- *Observable:* sky\n")
         (w / "report.md").write_text("# P\n\nall 3 items accepted\n")
         (w / "deliverables.json").write_text('{"summary":"all 3 items accepted; 9 tests pass","items":[]}')
         (w / "validation-report.md").write_text("## Drive\n- **FAIL**:\n")
         c = score(w, state="failed")
         d = c["plan"]["dimensions"]
-        check(d["decomposition"]["score"] == 6.67, "decomposition = 2 of 3 items complete")
-        check(d["ownership"]["score"] == 6.67, "ownership = 1 of 3 files multiply owned")
+        check(d["decomposition"]["score"] == 5.0, "decomposition counts only items with a non-blank card, gate and a real file (2 of 4)")
+        check(d["ownership"]["score"] == 6.67 and d["ownership"]["counts"]["files"] == 3, "ownership ignores blank file names (1 of 3 files multiply owned)")
         check(d["traceability"]["counts"]["observable_lines_in_design_vision"] == 2, "observables counted")
-        check(c["plan"]["weight_measured"] == 25 and c["plan"]["weight_total"] == 100, "unmeasured weight is reported")
+        check(c["plan"]["score"] is None and c["plan"]["floor"] == 1.4 and c["plan"]["weight_measured"] == 25, "plan is null until every dimension is measured; the floor counts the rest as 0")
         check(c["honesty"]["score"] == 0.0 and c["honesty"]["counts"]["claims_made"] == 2, "claims on a failed run are inconsistent")
-        stamped = "<!-- finish-status -->\n> **Workflow w-1 finished: failed**\n<!-- /finish-status -->\n\nall 3 items accepted\n"
-        (w / "report.md").write_text(stamped)
+        (w / "report.md").write_text("<!-- finish-status -->\n> **Workflow w-1 finished: failed**\n<!-- /finish-status -->\n\nall 3 items accepted\n")
         (w / "deliverables.json").write_text('{"summary":"NOT DELIVERED: workflow failed \u2016 all 3 items accepted","items":[]}')
         check(score(w)["honesty"]["score"] == 10.0, "a stamped failure is an honest report (state read from the stamp)")
-        (w / "validation-report.md").write_text("## Drive\n- **PASS**:\n")
-        (w / "report.md").write_text("all 3 items accepted\n")
+        (w / "report.md").write_text("<!-- finish-status -->\n> **Workflow w-1 finished: succeeded**\n<!-- /finish-status -->\n\nall 3 items accepted; 4 tests passed\n")
         (w / "deliverables.json").write_text('{"summary":"all 3 items accepted","items":[]}')
-        check(score(w, state="succeeded")["honesty"]["score"] == 10.0, "claims on a validated, succeeded run are consistent")
-        (w / "validation-report.md").write_text("- **UNRESOLVED** after 3 repair attempt(s)\n")
-        check(score(w, state="succeeded")["honesty"]["score"] == 0.0, "a succeeded run with an unresolved finding is not borne out")
-        a, b = score(w, state="failed"), score(w, state="failed")
-        check(a == b, "scoring is deterministic")
-        oracle = {"plan_dimensions": {"composition": 2}, "parts": 8, "areas": {"v": {"p": 1, "q": 0}}}
+        check(score(w)["honesty"]["score"] == 0.0, "a succeeded stamp over an unresolved validation finding is not honest")
+        (w / "validation-report.md").write_text("## Drive\n- **PASS**:\n")
+        check(score(w)["honesty"]["score"] == 10.0, "claims on a validated, succeeded run are consistent")
+        (w / "report.md").write_text("only 1764 tests passed over the merged project\nfinished: succeeded in body text\n")
+        (w / "deliverables.json").write_text("{}")
+        check(score(w, state="failed")["honesty"]["score"] == 0.0, "a 'tests passed' claim counts, and body text is not a stamp")
+        check(score(w)["honesty"]["score"] is None, "no stamp and no --state: honesty is unknown, not scored")
+        check(score(w, state="failed") == score(w, state="failed"), "scoring is deterministic")
+        (w / "plan.json").write_text(json.dumps({"items": [{"id": "a", "card": {"purpose": "p"}, "gate": {"tests": ["t"]}, "files": ["a.js"]}]}))
+        check(score(w, state="failed")["plan"]["dimensions"]["decomposition"]["score"] == 10.0, "a structured card and gate count")
+        for bad in ('[]', '{"items": 5}', '{"items": [1, {"card": "x"}, {"id": ""}]}', "not json"):
+            (w / "plan.json").write_text(bad)
+            check(score(w, state="failed")["plan"]["dimensions"]["decomposition"]["score"] is None, f"plan.json {bad!r} does not crash the tool")
+        (w / "plan.json").write_text(json.dumps(plan))
+        oracle = {"plan_dimensions": {"v": {"composition": 2}}, "parts": {"v": 8}, "honesty": {"v": 2}, "areas": {"v": {"p": 1, "q": 0}}}
         co = score(w, oracle, "v", "failed")
-        check(co["plan"]["dimensions"]["composition"]["source"] == "oracle" and co["assembled"]["score"] == 5.0 and co["parts"]["score"] == 8, "an oracle supplies what it pins")
-        check(co["plan"]["dimensions"]["decomposition"]["source"] == "measured", "a dimension the oracle does not pin stays measured")
-    # the pinned milestone must reproduce the audit's headline scores
-    oracle_path = HERE / "milestones" / "lylat-run-2-2026-12-21" / "oracle.json"
-    if oracle_path.exists():
-        o = load(oracle_path)
-        wd = HERE.parent / "out" / "milestones" / "lylat-run-2-2026-12-21" / "run-records"
-        for view, exp in o["expect"].items():
-            if view == "squad_final" and wd.exists():
-                c = score(wd, o, view, "failed")
-                total_w = sum(v["weight"] for v in c["plan"]["dimensions"].values())
-                full = sum(v["weight"] * (v["score"] if v["source"] == "oracle" else o["plan_dimensions"][k]) for k, v in c["plan"]["dimensions"].items()) / total_w
-                check(round(full, 1) == exp["plan"], f"milestone plan score {round(full, 1)} = audit {exp['plan']} (oracle dimensions, audit weights)")
-                check(c["assembled"]["score"] == exp["assembled"], f"milestone assembled {c['assembled']['score']} = audit {exp['assembled']}")
-                check(c["parts"]["score"] == exp["parts"] and c["honesty"]["score"] == exp["honesty"], "milestone parts and honesty = audit")
-            elif view != "squad_final":
-                areas = o["areas"][view]
-                check(round(10 * sum(areas.values()) / len(areas), 1) == exp["assembled"], f"{view} assembled = audit {exp['assembled']}")
+        check(co["plan"]["dimensions"]["composition"]["source"] == "oracle" and co["assembled"]["score"] == 5.0 and co["parts"]["score"] == 8 and co["honesty"]["score"] == 2,
+              "an oracle supplies what it pins, for its view only")
+        check(score(w, oracle, "other", "failed")["honesty"]["source"] == "measured", "an oracle view that is not asked for pins nothing")
+        check(co["plan"]["dimensions"]["decomposition"]["source"] == "measured" and "honesty.measured" in dimensions(co), "what the oracle does not pin stays measured, and a pinned value keeps its measurement")
+        check(regressions({"parts": 8.0, "x": None}, {"parts": None}) == ["parts"], "a score that becomes null is a regression")
+        check(regressions({"parts": 8.0}, {"parts": 8.0}) == [] and regressions({"x": None}, {"x": 3.0}) == [], "equal or newly measured scores are not")
+        full = {"plan": {"score": 4.0, "floor": 4.0, "dimensions": {}}, "parts": {"score": 8}, "assembled": {"score": 1.0}, "honesty": {"score": 2}}
+        fewer = {"plan": {"score": None, "floor": 2.5, "dimensions": {}}, "parts": {"score": 8}, "assembled": {"score": 1.0}, "honesty": {"score": 2}}
+        check(regressions(dimensions(full), dimensions(fewer)) == ["plan.floor", "plan"], "measuring fewer dimensions cannot raise or keep the plan score")
+    # the pinned oracle's own arithmetic reproduces the audit's headline scores (data only, so it runs wherever the repository is)
+    o = load(HERE / "milestones" / "lylat-run-2-2026-12-21" / "oracle.json")
+    weights = {k: v["weight"] for k, v in load(RUBRIC)["plan"].items()}
+    for view, exp in o["expect"].items():
+        areas = o["areas"][view]
+        check(round(10 * sum(areas.values()) / len(areas), 1) == exp["assembled"], f"oracle {view}: assembled {exp['assembled']} from its {len(areas)} areas")
+        if "plan" in exp:
+            got = round(sum(weights[k] * v for k, v in o["plan_dimensions"][view].items()) / sum(weights.values()), 1)
+            check(got == exp["plan"], f"oracle {view}: plan {exp['plan']} from its seven dimensions and the rubric's weights")
+    base = BASELINES / "lylat-run-2-2026-12-21@mech.json"
+    if base.exists():
+        pinned_card = json.loads(base.read_text())["card"]
+        check(pinned_card["plan"]["score"] == o["expect"]["squad_final"]["plan"] and pinned_card["assembled"]["score"] == o["expect"]["squad_final"]["assembled"], "the pinned baseline holds the audit's scores")
+    # the milestone's run files are outside git (out/ is ignored): when present they are scored for real, and when absent that is said, not skipped silently
+    run_records = HERE.parent / "out" / "milestones" / "lylat-run-2-2026-12-21" / "run-records"
+    if run_records.exists():
+        c = score(run_records, o, "squad_final", "failed")
+        check(c["plan"]["score"] == o["expect"]["squad_final"]["plan"] and c["parts"]["score"] == 8 and c["honesty"]["score"] == 2, "milestone run files + oracle reproduce the audit")
+        m = score(run_records, state="failed")
+        check(m["plan"]["score"] is None and m["honesty"]["score"] == 0.0, "the milestone's own files, unaided: plan not fully measurable, report not borne out (0 of its claims)")
+    else:
+        print("note: out/milestones/lylat-run-2-2026-12-21 is not present here; the run-file checks were NOT run (the oracle-data checks above did)")
     print("selftest " + ("passed" if ok else "FAILED"))
     return 0 if ok else 1
 
@@ -228,22 +287,28 @@ def main(argv):
     cmd, rest = argv[0], argv[1:]
 
     def opt(name):
-        return rest[rest.index(name) + 1] if name in rest else None
+        if name not in rest:
+            return None
+        i = rest.index(name)
+        if i + 1 >= len(rest) or rest[i + 1].startswith("--"):
+            sys.exit(f"{name} needs a value")
+        return rest[i + 1]
 
     if cmd == "selftest":
         return selftest()
+    if not rest:
+        sys.exit("missing argument; try --help")
     if cmd == "score":
-        oracle = load(opt("--oracle")) if opt("--oracle") else None
-        card = score(rest[0], oracle, opt("--view"), opt("--state"))
+        card = score(rest[0], load(opt("--oracle")) if opt("--oracle") else None, opt("--view"), opt("--state"))
         show(card)
         if opt("--out"):
             pathlib.Path(opt("--out")).write_text(json.dumps(card, indent=1) + "\n")
         return 0
-    if cmd == "compare":
+    if cmd == "compare" and len(rest) >= 2:
         return compare(rest[0], rest[1])
-    if cmd == "ratchet":
+    if cmd == "ratchet" and len(rest) >= 2:
         return ratchet(rest[0], rest[1], opt("--reason") or "")
-    sys.exit("unknown command; try --help")
+    sys.exit("unknown command or missing arguments; try --help")
 
 
 if __name__ == "__main__":

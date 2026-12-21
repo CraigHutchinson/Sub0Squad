@@ -3,16 +3,32 @@
  "name": "lylat-run-2-2026-12-21",
  "source": "docs/proving/lylat-milestone-audit.md (scores 2026-12-21; hand-assigned before the tool, now data)",
  "plan_dimensions": {
-  "decomposition": 7,
-  "ownership": 4,
-  "composition": 2,
-  "contracts": 3,
-  "traceability": 2,
-  "test_strategy": 4,
-  "staging": 1
+  "squad_final": {
+   "decomposition": 7,
+   "ownership": 4,
+   "composition": 2,
+   "contracts": 3,
+   "traceability": 2,
+   "test_strategy": 4,
+   "staging": 1
+  },
+  "hand_repaired": {
+   "decomposition": 7,
+   "ownership": 4,
+   "composition": 2,
+   "contracts": 3,
+   "traceability": 2,
+   "test_strategy": 4,
+   "staging": 1
+  }
  },
- "parts": 8,
- "honesty": 2,
+ "parts": {
+  "squad_final": 8,
+  "hand_repaired": 8
+ },
+ "honesty": {
+  "squad_final": 2
+ },
  "areas": {
   "squad_final": {
    "menu": 0.5,
@@ -59,7 +75,9 @@
    "honesty": 2
   },
   "hand_repaired": {
+   "plan": 3.2,
    "assembled": 3.1
   }
- }
+ },
+ "note": "Data only: per-view audit judgements (docs/proving/lylat-milestone-audit.md). The plan was the same for both views; honesty is judged for the squad report only."
 }

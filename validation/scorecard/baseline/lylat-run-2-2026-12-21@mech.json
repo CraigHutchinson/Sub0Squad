@@ -1,13 +1,15 @@
 {
  "schema": "scorecard-baseline-1",
  "name": "lylat-run-2-2026-12-21@mech",
- "reason": "again",
+ "reason": "milestone re-score of the squad's final product from the pinned oracle (audit headline scores); measurements kept beside the oracle values",
  "card": {
-  "schema": "scorecard-1",
-  "workflow": "out/milestones/lylat-run-2-2026-12-21/run-records",
+  "schema": "scorecard-2",
+  "workflow": "run-records",
   "view": "squad_final",
   "plan": {
    "score": 3.2,
+   "floor": 3.2,
+   "measured_mean": 3.2,
    "weight_measured": 100,
    "weight_total": 100,
    "dimensions": {
@@ -92,15 +94,17 @@
    "counts": {
     "state": "failed",
     "claims": [
+     "report.md",
      "deliverables.json"
     ],
+    "qualified": [],
     "open_validation_findings": 3,
     "claims_borne_out": false,
     "consistent": 0,
-    "claims_made": 1
+    "claims_made": 2
    },
    "source": "oracle",
-   "measured_score": 0.0
+   "measured": 0.0
   }
  }
 }
