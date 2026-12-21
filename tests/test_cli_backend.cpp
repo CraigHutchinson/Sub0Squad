@@ -45,7 +45,8 @@ int main(int argc, char** argv)
         task.allowedWritePaths = {"a.txt", "b.txt"};
         const WorkerOutcome short_ = backend.run(task);
         CHECK(!short_.ok);
-        CHECK(short_.failureClass == std::optional<FailureClass>{FailureClass::protocolError});
+        CHECK(short_.failureClass == std::optional<FailureClass>{FailureClass::formatError});
+        CHECK(short_.failureClass && burnsTaskAttempt(*short_.failureClass));
         CHECK(short_.errorDetail.find("b.txt") != std::string::npos);
         fs::remove_all(dir);
     }
