@@ -30,3 +30,20 @@ Each is checked on the delivered product, by driving it, not by reading its test
 ## Record
 
 Runs, plan verdicts, findings and the harness changes they led to are added here, newest last.
+
+### 2026-12-21: planning (engine: hosted Qwen through the bridge, $1.50 window)
+
+| Run | Process | Plan | Review rounds (round, verdict, major or blocking) | Developer cards with only "tests pass" | Verdict against the gate |
+|---|---|---|---|---|---|
+| run-1 | `planned` (the default for a real model) | 14 items, 2 calls, $0.003 | none: the process runs no plan review | 7 of 7 | refused: no named checks, a contract contradiction, no owner for camera follow or surviving a failing part |
+| run-2 | `full-polish` | 18 items (9 modules), 81 calls, $0.053 total | (1, revise, 5) (2, revise, 4) (3, revise, 2) (4, revise, 2) (5, revise, 1) (6, revise, 0), never accepted | 6 of 9 | refused: two findings returned unchanged for three rounds |
+| run-3 | `full-polish`, after the fixes below | 18 items (9 modules), about 83 calls, $0.06 | (1, revise, 2) (2, accept, 0); 3 and 4 are polish | none | passed: every criterion has an owning module and a named check; shared values have one owner |
+
+Fixes from run-2: a revision turn now amends its own earlier cards and is told findings outrank the design's `Provides` line (`planner/revision.md`); a developer card whose acceptance says only that
+tests pass is refused (`hollowAcceptance`). One sample per row: the difference is evidence, not a measured rate.
+
+Open: the default real-model process (`planned`) reviews no plan (backlog).
+
+### 2026-12-21: build (run-3, resumed from its accepted plan)
+
+The daemon ended part way (a runner thread refused under a process cap set too tight; intervention 146), was fixed, restarted and recovered the run.
