@@ -1152,6 +1152,18 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::nearPass)) ctx.nearPass = true;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::sameFailures)) ctx.repeatedFailure = true;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::stuckNearPass)) ctx.nearPass = ctx.stuckNearPass = true;
+            // A near pass whose files change each attempt but whose single failing test says the same thing three attempts running is not repaired by a
+            // fourth: same first failure line (with its values) in this and the two previous gates = `sameFailures` for the ladder (lylat-wars-3d run-2:
+            // a test contradicting the contract looped on repairs). `tests-repeat` then sends the tests back to the tester.
+            if (n >= 3 && !ctx.repeatedFailure) {
+                const auto firstFail = [&](int k) {
+                    const std::string text = sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, k) / "gate.txt");
+                    const auto at = text.find("\nFAIL ");
+                    return at == std::string::npos ? std::string{} : text.substr(at + 1, text.find('\n', at + 1) - at - 1);
+                };
+                const std::string last = firstFail(n);
+                if (!last.empty() && last == firstFail(n - 1) && last == firstFail(n - 2)) ctx.repeatedFailure = true;
+            }
             ctx.thinkTried = hasStrategy(wf, v.item->id, "think");
             for (const JobRecord* g : v.gates) if (gateEnded(*g, FailureClass::unacceptedSection)) { if (g->spec.attempt == n) ctx.unacceptedSection = true; else if (g->spec.attempt == n - 1) ctx.unacceptedBefore = true; }
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::interfaceGap)) ctx.interfaceGap = true;
