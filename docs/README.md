@@ -80,6 +80,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/scenarios.md](proving/scenarios.md) | `sub0squad scenario` 6×3 fixture matrix & Wilson bar |
 | [proving/metrics.md](proving/metrics.md) | Engine tick model, 5-level KPIs, Craft Score, fork rule, unbuilt instrumentation |
 | [proving/shift-left-failure-review.md](proving/shift-left-failure-review.md) | Targeted shift-left failure evidence, context sizing and recovery priorities |
+| [proving/lylat-product-review.md](proving/lylat-product-review.md) | Independent browser product review, diagnostic wiring repairs, and harness validation priorities |
 | [proving/interventions.md](proving/interventions.md) | Self-mending rule, built mends/diagnostics, open/unverified rows (next row: `107`) |
 
 ## `sessions/` & `requests/` — Active Briefs & Reference

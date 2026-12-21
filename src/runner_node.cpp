@@ -349,24 +349,46 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       await new Promise((r) => setTimeout(r, 700));
     }
     const errsBefore = page.errors.length;
+    const fails = [];
     for (const step of (j.steps || []).slice(0, 25)) {
       const act = step.action || '';
       if (act === 'wait') {
         await new Promise((r) => setTimeout(r, Math.min(3000, Number(step.ms) || 300)));
-      } else if (act === 'click' && step.selector) {
-        buttonsClicked++;
-        await page.eval((sel) => { const el = document.querySelector(sel); if (el) el.click(); }, step.selector);
-        await new Promise((r) => setTimeout(r, 150));
-      } else if (act === 'clickText' && step.text) {
-        buttonsClicked++;
-        await page.eval((needle) => {
-          const low = String(needle).toLowerCase();
-          for (const el of document.querySelectorAll('button, [role="button"], a')) {
-            if (el.offsetParent !== null && (el.innerText || '').toLowerCase().includes(low)) { el.click(); return true; }
+      } else if ((act === 'click' && step.selector) || (act === 'clickText' && step.text)) {
+        const target = step.selector || step.text;
+        const point = await page.eval((action, target) => {
+          const candidates = action === 'click' ? document.querySelectorAll(target) :
+            [...document.querySelectorAll('button, [role="button"], a')].filter(el =>
+              (el.innerText || '').toLowerCase().includes(String(target).toLowerCase()));
+          for (const el of candidates) {
+            if (el.matches(':disabled') || el.closest('[inert], [aria-disabled="true"]')) continue;
+            let visible = true;
+            for (let parent = el; parent; parent = parent.parentElement) {
+              const style = getComputedStyle(parent);
+              if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) <= 0.01) {
+                visible = false;
+                break;
+              }
+            }
+            if (!visible) continue;
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            const r = el.getBoundingClientRect();
+            const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
+            const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
+            if (right <= left || bottom <= top) continue;
+            const x = (left + right) / 2, y = (top + bottom) / 2;
+            const hit = document.elementFromPoint(x, y);
+            if (hit && el.contains(hit)) return { x, y };
           }
-          return false;
-        }, step.text);
-        await new Promise((r) => setTimeout(r, 150));
+          return null;
+        }, act, target).catch(() => null);
+        if (!point) {
+          fails.push(act + ' target missing or not reachable: ' + target);
+        } else {
+          await page.click(point);
+          buttonsClicked++;
+          await new Promise((r) => setTimeout(r, 150));
+        }
       } else if (act === 'clickAt' && typeof step.x === 'number' && typeof step.y === 'number') {
         buttonsClicked++;
         await page.click(await toViewportPt(step.x, step.y));
@@ -400,7 +422,6 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       }
     }
     await new Promise((r) => setTimeout(r, 250));
-    const fails = [];
     const exp = j.expect || {};
     const jCanvases = await inspectCanvases();
     for (const sel of (exp.mustHide || [])) {

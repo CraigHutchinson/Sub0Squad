@@ -260,6 +260,23 @@ void checkDeliver()
         CHECK(driven.ok);
         CHECK(driven.driven.find("unreachable/dead modules: src/orphan.js") != std::string::npos);
         CHECK(driven.driven.find("src/a.js") == std::string::npos);
+        ws.put("index.html", R"html(<!doctype html><title>x</title>
+<button hidden>Hidden</button><button id="covered" style="position:absolute;top:80px;left:0">Covered</button>
+<div style="position:absolute;top:70px;left:0;width:200px;height:60px;z-index:2"></div>
+<button id="live" onclick="this.textContent='Activated'">Activate</button>)html");
+        ws.put("project-checks.json", R"json({"journeys":[
+          {"id":"hidden","steps":[{"action":"clickText","text":"Hidden"}]},
+          {"id":"missing","steps":[{"action":"click","selector":"#absent"}]},
+          {"id":"covered","steps":[{"action":"click","selector":"#covered"}]},
+          {"id":"live","steps":[{"action":"clickText","text":"Activate"}],"expect":{"domTextContains":["Activated"]}}
+        ]})json");
+        const Delivery journeys = ws.runner->deliver(drive);
+        CHECK(journeys.driven.find("check hidden: FAIL") != std::string::npos);
+        CHECK(journeys.driven.find("check missing: FAIL") != std::string::npos);
+        CHECK(journeys.driven.find("check covered: FAIL") != std::string::npos);
+        CHECK(journeys.driven.find("check live: PASS") != std::string::npos);
+        CHECK(journeys.driven.find("buttons clicked: 1,") != std::string::npos);
+
     }
 
     ws.put("index.html", "<!doctype html><title>x</title><script type=\"module\" src=\"src/gone.js\"></script>\n");
