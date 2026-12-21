@@ -1,6 +1,7 @@
 #include "sub0squad/validator.hpp"
 
 #include "sub0squad/canvas.hpp"
+#include "sub0canvas/canvas.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/kit.hpp"
@@ -80,116 +81,6 @@ struct ParsedFile
     return out;
 }
 
-struct ParsedPatch
-{
-    std::string path;
-    std::vector<std::pair<std::string, std::string>> hunks;
-};
-
-[[nodiscard]] std::vector<ParsedPatch> extractEditBlocks(const std::string& text)
-{
-    std::vector<ParsedPatch> out;
-    std::size_t pos = 0;
-    const std::string startMark = "=== EDIT: ";
-    const std::string searchMark = "<<<<<<< SEARCH";
-    const std::string sepMark = "\n=======";
-    const std::string endMark = "\n>>>>>>> REPLACE";
-    while ((pos = text.find(startMark, pos)) != std::string::npos) {
-        const std::size_t nameStart = pos + startMark.size();
-        const std::size_t headerEnd = text.find(" ===", nameStart);
-        if (headerEnd == std::string::npos) break;
-        std::string path = text.substr(nameStart, headerEnd - nameStart);
-        while (!path.empty() && (path.front() == ' ' || path.front() == '\t')) path.erase(0, 1);
-        while (!path.empty() && (path.back() == ' ' || path.back() == '\t' || path.back() == '\r')) path.pop_back();
-        const std::size_t nextEdit = text.find("\n=== EDIT: ", headerEnd + 4);
-        const std::size_t nextFile = text.find("\n=== FILE: ", headerEnd + 4);
-        const std::size_t endEdit = text.find("\n=== END EDIT ===", headerEnd + 4);
-        const std::size_t blockEnd = std::min({nextEdit, nextFile, endEdit});
-        std::size_t cur = headerEnd + 4;
-        ParsedPatch patch{path, {}};
-        while (cur < blockEnd) {
-            const std::size_t fPos = text.find(searchMark, cur);
-            if (fPos == std::string::npos || fPos >= blockEnd) break;
-            std::size_t fBody = fPos + searchMark.size();
-            if (fBody < blockEnd && text[fBody] == '\r') ++fBody;
-            if (fBody < blockEnd && text[fBody] == '\n') ++fBody;
-            const std::size_t rPos = text.find(sepMark, fBody);
-            if (rPos == std::string::npos || rPos >= blockEnd) break;
-            const std::string findStr = text.substr(fBody, rPos - fBody);
-            std::size_t rBody = rPos + sepMark.size();
-            if (rBody < blockEnd && text[rBody] == '\r') ++rBody;
-            if (rBody < blockEnd && text[rBody] == '\n') ++rBody;
-            const std::size_t ePos = text.find(endMark, rBody);
-            if (ePos == std::string::npos || ePos >= blockEnd) break;
-            const std::string repStr = text.substr(rBody, ePos - rBody);
-            if (!findStr.empty()) patch.hunks.emplace_back(findStr, repStr);
-            cur = ePos + endMark.size();
-        }
-        if (safeRelPath(patch.path) && !patch.hunks.empty()) out.push_back(std::move(patch));
-        pos = cur > pos ? cur : headerEnd + 4;
-    }
-    return out;
-}
-
-[[nodiscard]] bool applyPatchHunks(std::string& content, const std::vector<std::pair<std::string, std::string>>& hunks, std::string& errOut)
-{
-    for (std::size_t i = 0; i < hunks.size(); ++i) {
-        const auto& [findStr, repStr] = hunks[i];
-        const std::size_t idx = content.find(findStr);
-        if (idx != std::string::npos) {
-            content.replace(idx, findStr.size(), repStr);
-            continue;
-        }
-        // Fallback: line-by-line trimmed match for minor trailing-space differences.
-        auto splitLines = [](const std::string& s) {
-            std::vector<std::string> ls;
-            std::istringstream is(s);
-            for (std::string l; std::getline(is, l);) {
-                if (!l.empty() && l.back() == '\r') l.pop_back();
-                ls.push_back(std::move(l));
-            }
-            return ls;
-        };
-        auto normLine = [](std::string_view s) {
-            // Strip optional Sub0Canvas line-number prefix ("  123| ") if the model copied it from a folded view.
-            std::size_t i = 0;
-            while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) ++i;
-            std::size_t d = i;
-            while (d < s.size() && s[d] >= '0' && s[d] <= '9') ++d;
-            if (d > i && d + 1 < s.size() && s[d] == '|' && s[d + 1] == ' ') s.remove_prefix(d + 2);
-            while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
-            return s;
-        };
-        const auto cLines = splitLines(content);
-        const auto fLines = splitLines(findStr);
-        bool matched = false;
-        if (!fLines.empty() && cLines.size() >= fLines.size()) {
-            for (std::size_t start = 0; start + fLines.size() <= cLines.size(); ++start) {
-                bool ok = true;
-                for (std::size_t j = 0; j < fLines.size(); ++j) {
-                    if (normLine(cLines[start + j]) != normLine(fLines[j])) { ok = false; break; }
-                }
-                if (ok) {
-                    std::ostringstream rebuilt;
-                    for (std::size_t k = 0; k < start; ++k) rebuilt << cLines[k] << "\n";
-                    for (const auto& rl : splitLines(repStr)) rebuilt << normLine(rl) << "\n";
-                    for (std::size_t k = start + fLines.size(); k < cLines.size(); ++k) rebuilt << cLines[k] << "\n";
-                    content = rebuilt.str();
-                    matched = true;
-                    break;
-                }
-            }
-        }
-        if (!matched) {
-            errOut = std::format("hunk {} did not match target file (first line: '{}')", i + 1,
-                                 findStr.substr(0, std::min<std::size_t>(findStr.find('\n'), 80)));
-            return false;
-        }
-    }
-    return true;
-}
-
-/// Answer Sub0Canvas `=== READ: <path> LINES a-b ===` zoom-in requests from the product workspace without burning a repair attempt, deduplicating repeated ranges.
 [[nodiscard]] std::string answerCanvasReads(const std::string& reply, const fs::path& project, std::set<std::string>& seenReads)
 {
     std::ostringstream out;
@@ -279,6 +170,19 @@ struct ParsedPatch
         if (ext == ".js" || ext == ".mjs" || ext == ".html" || ext == ".css" || ext == ".py" || ext == ".cpp" || ext == ".hpp" || ext == ".h" || ext == ".c") {
             out[rel] = files::slurp(it->path());
         }
+    }
+    return out;
+}
+
+/// Every text file of the product a repair reply may name (the unit tests too, so a refusal says which file it was).
+[[nodiscard]] std::map<std::string, std::string> readRepairFiles(const fs::path& project)
+{
+    std::map<std::string, std::string> out;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string rel = fs::relative(it->path(), project, ec).generic_string();
+        if (rel.starts_with(".") || rel.starts_with("node_modules") || rel.starts_with("vendor")) continue;
+        if (it->is_regular_file(ec) && it->file_size(ec) <= 1024 * 1024 && it->path().extension() != ".png") out[rel] = files::slurp(it->path());
     }
     return out;
 }
@@ -411,6 +315,38 @@ struct VisualReviewOutcome
 };
 
 }  // namespace
+
+RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles)
+{
+    RepairEdits out;
+    const sub0canvas::CanvasReply parsed = sub0canvas::parseCanvasReply(reply, {}, files);
+    if (!parsed.error.empty()) {
+        out.hasEdits = true;
+        out.problems.push_back(parsed.error);
+        return out;
+    }
+    out.hasEdits = parsed.hasEdits();
+    if (!out.hasEdits) return out;
+    sub0canvas::Canvas canvas;
+    std::set<std::string> allowed;
+    for (const auto& [path, text] : files) {
+        canvas.addFile(path, text);
+        if (!protectedFiles.contains(path)) allowed.insert(path);
+    }
+    for (const auto& [path, text] : parsed.wholeFiles)
+        if (safeRelPath(path) && !protectedFiles.contains(path)) allowed.insert(path);   // a new file is written whole
+    const auto applied = sub0canvas::applyReply(canvas, parsed, {allowed, "validator", true});
+    if (!applied) {
+        out.problems.push_back(applied.error());
+        return out;
+    }
+    out.problems = applied->skipped;
+    for (const auto& [path, text] : canvas.files()) {
+        const auto before = files.find(path);
+        if (before == files.end() || before->second != text) out.changed.emplace(path, text);
+    }
+    return out;
+}
 
 std::string visualFindingSeverity(const std::string& line)
 {
@@ -834,9 +770,8 @@ int runLlmValidator(const std::vector<std::string>& args)
                 return 2;
             }
 
-            const auto patches = extractEditBlocks(repReply->content);
-            const auto edits = extractFileBlocks(repReply->content);
-            if (patches.empty() && edits.empty()) {
+            const RepairEdits repair = applyRepairReply(repReply->content, readRepairFiles(project), l1Tests);
+            if (!repair.hasEdits) {
                 const std::string readAns = answerCanvasReads(repReply->content, project, seenReads);
                 if (!readAns.empty() && readRoundsUsed < 2) {
                     ++readRoundsUsed;
@@ -854,31 +789,11 @@ int runLlmValidator(const std::vector<std::string>& args)
 
             // Snapshot modified files so we can roll back cleanly on L1 regression or patch mismatch.
             std::map<std::string, std::optional<std::string>> snapshot;
-            bool touchedL1 = false;
             std::vector<ParsedFile> acceptedEdits;
-            std::string patchErrors;
-            for (const auto& p : patches) {
-                if (l1Tests.contains(p.path)) { touchedL1 = true; continue; }
-                const fs::path target = project / p.path;
-                if (!fs::exists(target, ec)) {
-                    patchErrors += "- " + p.path + ": target file does not exist for === EDIT ===\n";
-                    continue;
-                }
-                std::string updated = files::slurp(target);
-                std::string pErr;
-                if (!applyPatchHunks(updated, p.hunks, pErr)) {
-                    patchErrors += "- " + p.path + ": " + pErr + "\n";
-                    continue;
-                }
-                acceptedEdits.push_back({p.path, std::move(updated)});
-            }
-            for (const auto& e : edits) {
-                if (l1Tests.contains(e.path)) { touchedL1 = true; continue; }
-                acceptedEdits.push_back(e);
-            }
+            for (const auto& [path, content] : repair.changed) acceptedEdits.push_back({path, content});
             if (acceptedEdits.empty()) {
-                if (!patchErrors.empty()) extraNote = "Patch failed to apply:\n" + patchErrors;
-                else extraNote = touchedL1 ? "Refused: edits only modified protected L1 unit tests." : "No valid file edits provided.";
+                extraNote = repair.problems.empty() ? "No valid file edits provided." : "Edits failed to apply:\n";
+                for (const auto& problem : repair.problems) extraNote += "- " + problem + "\n";
                 continue;
             }
             for (const auto& e : acceptedEdits) {

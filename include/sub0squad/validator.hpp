@@ -5,10 +5,24 @@
 /// authors targeted `tests/sys-*` suites, executes the full suite (L1 + L2 + L3), repairs real
 /// integration defects in `product/` while protecting L1 unit tests, and re-delivers `standalone.html`.
 
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 namespace sub0squad {
+
+/// What a repair reply does to the product: the files it changes or creates (with their new text), and every part that could not apply, each named.
+struct RepairEdits
+{
+    std::map<std::string, std::string> changed;
+    std::vector<std::string> problems;
+    bool hasEdits = false;   ///< the reply held an edit or file block at all (false: it was reads or prose)
+};
+
+/// A repair reply read by the library's parser (every reply form it reads) and applied part by part to `files`: a part that cannot apply never costs the ones beside it.
+/// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused.
+[[nodiscard]] RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles);
 
 /// The severity field of a `VISUAL_FINDING | severity | file | description` line: `blocking`, `major` or `minor`; empty when it is none of those.
 /// Only the field counts, so a description that says "major" does not raise a minor finding.

@@ -22,7 +22,12 @@ Reply with **ONLY** edit/file blocks (no prose outside the blocks, no markdown f
 <what replaces them>
 >>>>>>> REPLACE
 === END EDIT ===
+- To replace or add one whole function:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
 - You may include multiple `SEARCH`/`REPLACE` hunks under one `=== EDIT: <path> ===` header, or edit multiple files in one reply.
+- Every EDIT block comes before any file block.
 - For a new file, or one you are rewriting completely, use the file form:
 For a single final file: === FILE: <path> ===
 <file content>

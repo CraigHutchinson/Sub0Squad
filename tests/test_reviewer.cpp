@@ -15,6 +15,8 @@
 #include "sub0squad/validator.hpp"
 
 #include <cstdlib>
+#include <map>
+#include <set>
 
 using namespace sub0squad;
 using namespace bench;
@@ -60,6 +62,19 @@ int main()
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | Major | a.png | blocking overlay text"), std::string("major"));
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | <blocking> | a.png | x"), std::string("blocking"));
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING major"), std::string(""));
+    {   // a repair reply is read by the library's parser: every form applies, a part that cannot never costs the others, the unit tests stay as they are
+        const std::map<std::string, std::string> files{{"src/a.js", "export function f() {\n  return 1;\n}\n"}, {"tests/a.test.mjs", "keep\n"}};
+        const std::set<std::string> unit{"tests/a.test.mjs"};
+        const auto mixed = sub0squad::applyRepairReply("=== EDIT: src/a.js SYMBOL f ===\nexport function f() {\n  return 2;\n}\n=== END EDIT ===\n"
+                                                       "=== EDIT: src/a.js ===\n<<<<<<< SEARCH\n  nothing like this\n=======\n  x\n>>>>>>> REPLACE\n=== END EDIT ===\n"
+                                                       "=== FILE: src/b.js ===\nexport const b = 1;\n=== END FILE ===\n", files, unit);
+        CHECK(mixed.hasEdits && mixed.changed.size() == 2 && mixed.changed.at("src/a.js").find("return 2;") != std::string::npos && mixed.changed.contains("src/b.js"));
+        CHECK_EQ(mixed.problems.size(), std::size_t{1});
+        const auto protectedEdit = sub0squad::applyRepairReply("=== FILE: tests/a.test.mjs ===\nchanged\n=== END FILE ===\n", files, unit);
+        CHECK(protectedEdit.changed.empty() && !protectedEdit.problems.empty());
+        CHECK(sub0squad::applyRepairReply("=== FILE: ../out.js ===\nx\n=== END FILE ===\n", files, unit).changed.empty());
+        CHECK(!sub0squad::applyRepairReply("=== READ: src/a.js ===", files, unit).hasEdits);
+    }
     const std::string ref = reference(), bad = defective();
 
     {   // Adaptive repair uses the best judged draft and the two failed gates; the retry receives the approved guidance.
