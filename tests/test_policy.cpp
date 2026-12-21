@@ -123,6 +123,17 @@ int main()
         c.testsNeverFailed = false;
         CHECK(toJson(c, decide(c)).find("testsNeverFailed") == std::string::npos);   // written only when it holds: the goldens keep their bytes
     }
+    { // The adaptive ladder lists repair-near-pass BEFORE revise-tests: a stuck near pass that already thought must still reach the tests, not loop on repairs.
+        DecisionContext c; c.workflow = "w"; c.item = "physics"; c.attempt = 9; c.localAttempts = 9; c.totalAttempts = 9; c.failedRole = "gate";
+        c.nearPass = c.mostlyPasses = c.stuckNearPass = c.thinkTried = true; c.hasTestDep = true;
+        std::vector<Move> adaptive = allMoves();
+        adaptive.insert(std::find(adaptive.begin(), adaptive.end(), Move::reviseTests), Move::repairNearPass);
+        CHECK(decide(c, adaptive).action == Action::reviseTests);
+        c.reviseTried = true;
+        CHECK(decide(c, adaptive).action == Action::rearchitect);
+        c.rearchitectTried = true;
+        CHECK(decide(c, adaptive).action == Action::retry);   // nothing left to try: the remaining passes repair
+    }
     { // A STUCK near pass (gate exit 7: a near pass on the same files as the attempt before) thinks FIRST: before another plain
         // repair, before the tests are sent back (even when the item is graded by a tester's tests) and before the card is rewritten. Once.
         DecisionContext c; c.workflow = "w"; c.item = "engine"; c.attempt = 2; c.localAttempts = 2; c.totalAttempts = 2; c.failedRole = "gate";

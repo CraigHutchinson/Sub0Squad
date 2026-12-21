@@ -157,6 +157,14 @@ bool guardRearchitect(const DecisionContext& c, Decision& d)
 bool guardRepairNearPass(const DecisionContext& c, Decision& d)
 {
     if (!(c.mostlyPasses && c.totalAttempts < c.maxTotalAttempts)) return false;
+    // A repair that left the same files, and a `think` retry that did too, will not be cured by a third plain repair: that loop spent every pass of
+    // dev-app-flightphysics (lylat-wars-3d run-2) on one test whose expectation contradicted the contract. Rungs not yet tried (the tests the item
+    // is graded by, then the card) come first; once they are spent a plain repair is all that is left.
+    const bool testsLeft = c.hasTestDep && !c.reviseTried && !c.testsNeverFailed;
+    if (c.stuckNearPass && c.thinkTried && (testsLeft || !c.rearchitectTried)) {
+        d.reasons.push_back("stuck near pass after `think`: another plain repair would repeat it, so the tests and the card are tried before the remaining passes are spent");
+        return false;
+    }
     return take(d, Action::retry, "local", "near pass with passes left: repaired whole, not divided, rewritten or given up");
 }
 
