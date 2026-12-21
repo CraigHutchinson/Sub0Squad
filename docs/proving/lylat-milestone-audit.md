@@ -79,7 +79,7 @@ Each row is a **class** of defect with the generalised lesson; the project cause
 
 The planner and design iteration was proven earlier on smaller projects. The same request now produced very different plans, which is the regression risk to measure before trusting either.
 
-| Measure | `run-1` (`a`-era harness) | `run-2` (`a0b60080`) | Change |
+| Measure | `run-1` (earlier harness) | `run-2` (`a0b60080`) | Change |
 | --- | --- | --- | --- |
 | Implementation modules | 22 | 117 | 5.3 × |
 | Plan items (test + dev) | 44 | 234 | 5.3 × |
