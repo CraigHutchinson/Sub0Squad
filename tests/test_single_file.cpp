@@ -479,13 +479,15 @@ void rungS4()
     CHECK_EQ(byPath, byBraces);
     CHECK_EQ(byPath, (std::vector<std::string>{"render", "increment", "reset"}));
 
-    // (b) A section that PARSES but throws when run. The gate's tests read the page as text, so nothing runs the script: the page is accepted. Owner of the
-    // mend: the tester's prompt and the web kit (a test that runs the inline script on the fake DOM: tests/data/ladder/page-run.test.mjs is one).
+    // (b) A section that PARSES but throws when run. The gate's tests read the page as text, so they cannot see it; the entry-node live Chrome drive does (it loads the
+    // page and clicks), reports the runtime error as a gate failure, and the failure is routed to the section by the message it raised. This was a documented gap ("accepted,
+    // never questioned") until the drive gate; the run now fails after its repair rounds instead of accepting a page that throws when a person uses it.
     const std::string explodes = "function increment() {\n  count += 1;\n  throw new Error('the counter exploded');\n  render();\n}\n";
     const SectionRun silent = runSections("single-s4-silent", false, [&](const std::string& name, int, const std::string& text) { return name == "increment" ? explodes : text; });
-    CHECK_EQ(silent.exitCode, 0);
-    CHECK(has(silent.stats, "\"passed\":true") && has(silent.stats, "\"rounds\":0"));            // accepted, never questioned
-    CHECK(has(silent.page, "the counter exploded"));                                              // and it is in the page a person would open
+    CHECK(silent.exitCode != 0);
+    CHECK(has(silent.stats, "\"passed\":false") && has(silent.stats, "\"failure\":\"tests\"") && !has(silent.stats, "\"rounds\":0"));   // questioned, repaired, and refused while the section still throws
+    CHECK(has(silent.stats, "\"routedByMessage\":2"));                                           // the runtime error reached its section by the message it raised
+    CHECK(has(silent.page, "the counter exploded"));                                              // the failing section is the one that was last written
 
     // (c) The same fault where a test RUNS the script. The failing test's message names no function, so it is routed by the message it raised
     // (`routedByMessage`): the section whose text holds that message owns it. Only that section is asked again, with the failure; the page is then right.

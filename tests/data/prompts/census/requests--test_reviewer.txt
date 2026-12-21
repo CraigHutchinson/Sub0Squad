@@ -119,6 +119,13 @@ FINDING | question | trace | value | cost | proposed | anchor | text
 - `anchor`: where it is, as `file:line`; leave it empty when there is no one place.
 - `text`: what is wrong, in one line; never empty.
 - Trace honestly: a finding traced to a statement, a clause or `contract` is work the squad must do or settle with the parent, whatever you propose; `extra` is for what nothing asked for, and is normally registered for later. Never trace to `contract` or a statement to get an extra taken now, and never trace to `extra` to bury a gap.
+- Flag hollow or unwired implementations as `gap` (`value` 3, `proposed` `now`): e.g. a `render()`/`draw()` that draws nothing, a UI/HUD module that never updates its DOM container, an entry/loop module that instantiates subsystems without wiring them into the live update/render cycle, or a visible `<canvas>` whose backing buffer is never sized to its viewport/DPR.
+- Apply the squad's shared quality framework to BOTH test and code nodes:
+COHERENT QUALITY FRAMEWORK (BLIND-SPOT → GAP-FILL → POLISH & ENHANCEMENT):
+1. Gaps & Contract Blind Spots — verify exact cross-module interfaces (flat vs nested shapes, Array vs wrapper objects, event names, ES module imports vs globals), eliminate silent empty `catch {}` error swallowing, wire every update/render hook, and guard edge-case/reset state isolation.
+2. Observable Runtime, Visual & Audio Verification — prefer testing against real accepted upstream modules over synthetic mocks; verify real DOM/rendered output (`!isBlank`), unobscured `elementFromPoint`, live animation/camera framing, `page.audible()` for audio modules, and zero runtime console errors.
+3. Polish & Craft Enhancement — elevate visual contrast, DPR/resize responsiveness, interaction ergonomics, and feedback states within scope; surface out-of-scope enhancements explicitly (`CONCERN` or `register` finding) rather than silently dropping them.
+- Also scan for blind-spot defects (`wrong` or `edge-case` gap): e.g. shared module-level singleton state that leaks across test cases or restarts, missing null/uninitialized guards, or unhandled boundary inputs that violate the contract.
 - `value` 3: the contract or request is wrong without it. 2: a statement is met thinly or a real case is unhandled. 1: polish. `cost` S: a few lines in one place. M: one function or one file reworked. L: several files or a design change. Propose `now` for what the next pass must fix, `register` for what is worth keeping, `decline` only for an `extra` that should not be done at all.
 - `anchor` counts lines from the first line after the `=== FILE:` marker, as `file:line`; leave it empty rather than guess a line in a cut or unshown part. Findings with the same text in the same file are merged into one, so report each defect once.
 - If more than 20 findings seem needed, keep the 20 that matter: `constraint` and `wrong` first, then unmet statements, then value 3, and drop `register`/`decline` extras before anything proposed `now`. More than 20 refuses the whole reply.
@@ -583,20 +590,106 @@ Failure history:
 attempt 1: GATE FAIL: 1 of 16 tests failed
 attempt 2: GATE FAIL: 3 of 16 tests failed
 
-Gate pass 1:
-GATE FAIL: 1 of 16 tests failed
-first gate evidence
-
-Gate pass 2:
+Latest gate pass 2:
 GATE FAIL: 3 of 16 tests failed
 second gate evidence
 
-Best judged draft pass 1:
+Gate test tests/eval_test.py (owner test-engine):
+import unittest
 
-calc/engine.py:
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+Gate for selected draft pass 1:
+GATE FAIL: 1 of 16 tests failed
+first gate evidence
+
+Best judged draft pass 1 (calc/engine.py):
 # best-draft-marker
 def evaluate(expr, degrees=False):
     return 0
+
+Pinned kit brief and instrument facts:
+Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run`; run(*args, stdin=None) runs `python -m PACKAGE` with one argument per string and returns (stdout and stderr together, exit code), where PACKAGE is the project's package that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
+- Kit `py/app@1`: Python 3, standard library only, tests are unittest.TestCase classes in tests/NAME_test.py, run one file at a time by tests/helpers/tap.py (prints TAP with expected and actual).
+- Every workspace starts with tests/helpers/tap.py, tests/helpers/cli.py (run(*args) runs `python -m PACKAGE`, the package that has a __main__.py) and the plan's own scaffold: the package and a stub of every module a developer writes.
+- A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected.
+- Cheapest checks first: the allowlist, then byte-compiling each written file (file, line, message), then the tests.
+- The integrator runs every test in Python's development mode with warnings as errors; a plan without a scaffold of its own also has to pass the acceptance runs of the kit's default fixture, and the captured screen is stored as capture.txt.
 
 === MESSAGE user ===
 Question: ceiling
@@ -760,12 +853,11 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
-<exact lines to replace>
+<a few lines copied exactly from the file, without the line numbers>
 =======
-<new lines>
+<what replaces them>
 >>>>>>> REPLACE
 === END EDIT ===
-
 Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
@@ -934,12 +1026,11 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
-<exact lines to replace>
+<a few lines copied exactly from the file, without the line numbers>
 =======
-<new lines>
+<what replaces them>
 >>>>>>> REPLACE
 === END EDIT ===
-
 Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
@@ -1116,12 +1207,11 @@ Numbers are those of the draft shown, and several edits may be given: they are a
 Or a search block, which must match the current text exactly once:
 === EDIT: <path> ===
 <<<<<<< SEARCH
-<exact lines to replace>
+<a few lines copied exactly from the file, without the line numbers>
 =======
-<new lines>
+<what replaces them>
 >>>>>>> REPLACE
 === END EDIT ===
-
 Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>

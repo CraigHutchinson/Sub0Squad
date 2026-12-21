@@ -14,6 +14,7 @@ Large or untouched product files may be {{> worker/canvas/fold-description}}
 ## OUTPUT FORMAT
 Reply with **ONLY** edit/file blocks (no prose outside the blocks, no markdown fences).
 - **Prefer surgical `=== EDIT: <path> ===` patches** for existing files using Sub0Canvas's canonical `SEARCH`/`REPLACE` format (keeps output compact, fast, and avoids truncation):
-{{> worker/canvas/search-replace-syntax}}- You may include multiple `SEARCH`/`REPLACE` hunks under one `=== EDIT: <path> ===` header, or edit multiple files in one reply.
+{{> worker/canvas/search-replace-syntax}}
+- You may include multiple `SEARCH`/`REPLACE` hunks under one `=== EDIT: <path> ===` header, or edit multiple files in one reply.
 - For new files or small files (<80 lines), use the file form:
 {{> worker/file-syntax}}

@@ -46,11 +46,29 @@ std::string slurp(const fs::path& p)
     return ss.str();
 }
 
+/// A control marker (`=== EDIT: p ===`, `=== END EDIT ===`, ...) run into the text that follows it: a partial that lost its line break (`=== END EDIT ====== EDIT:`,
+/// `=== END EDIT ===Use SYMBOL`). A model reads such a prompt as written, so every marker has to end its line.
+bool markerGlued(const std::string& text)
+{
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        if (line == "=======") continue;   // the SEARCH / REPLACE separator
+        if (line.find("====") != std::string::npos) return true;
+        for (const std::string_view tail : {"=== END EDIT ===", "=== END FILE ==="}) {
+            const auto at = line.find(tail);
+            if (at != std::string::npos && at + tail.size() < line.size() && std::string_view{" `.,;:)"}.find(line[at + tail.size()]) == std::string_view::npos) return true;
+        }
+    }
+    return false;
+}
+
 /// Compares `text` with the census file `<id>--<name>.txt`.
 void census(const std::string& id, const std::string& name, const std::string& text)
 {
     const std::string file = id + "--" + name + ".txt";
     gProduced.insert(file);
+    if (markerGlued(text)) std::fprintf(stderr, "a control marker runs into the text after it: %s\n", file.c_str());
+    CHECK(!markerGlued(text));
     const fs::path path = kDir / file;
     const char* write = std::getenv("SUB0SQUAD_WRITE_CENSUS");
     if (write && std::string_view{write} == "1") {

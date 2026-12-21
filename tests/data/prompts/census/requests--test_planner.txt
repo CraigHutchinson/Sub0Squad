@@ -1,5 +1,7 @@
 === MESSAGE assistant ===
 no
+=== MESSAGE assistant ===
+{"schema":"plan-4","task":"separate parts","kit":"web/app@1","project":"","reasons":[],"scaffold":[],"items":[{"id":"a","title":"","goal":"","complexity":1,"card":{"context":"","contract":"","acceptance":[],"include":[],"notes":[],"examples":[]},"gate":{"minTests":1,"tests":["tests/a.test.mjs"]},"files":["src/a.js","tests/a.test.mjs"],"deps":[],"rev":1},{"id":"b","title":"","goal":"","complexity":1,"card":{"context":"","contract":"","acceptance":[],"include":["tests/missing.test.mjs"],"notes":[],"examples":[]},"gate":{"minTests":1,"tests":["tests/missing.test.mjs"]},"files":["src/b.js","tests/b.test.mjs"],"deps":[],"rev":1}]}
 === MESSAGE system ===
 ## ROLE
 You are the PLANNER of a small software squad. You translate a user request into an executable plan the squad can build and verify. Workers are small local models that see ONLY their own work card, so every card must be exact, self-contained and unambiguous.
@@ -927,6 +929,48 @@ Before replying, check:
 - [ ] Every card is within the card limit, and states the exact exports and signatures of the other parts it uses, in the same words as the part that provides them.
 === MESSAGE system ===
 ## ROLE
+You are the architect of a squad. Divide this node only at meaningful responsibility boundaries. Choose how many parts are justified by the contract and evidence, and who owns each file, interface and observable check. A part may implement and test its own deliverable, depend on an already accepted suite, or delegate testing to another part when that separation improves evidence or parallelism. The original node stays as coordinator and runs its original whole-project gate over the accepted parts.
+
+## CONTEXT
+The parent card and worked examples specify the obligations to preserve. The context identifies the original integration gate separately and lists reusable pinned tests with their owner and evidence. An existing test is reusable only if it is appropriate to a child's contract, reachable through the inherited dependencies, and listed in that pinned evidence. The harness checks ownership, dependency closure and current evidence. Do not invent a path or claim another owner's test. If a separate check is needed, assign it explicitly to the same part or a tester part; the harness does not make up missing testers.
+
+## OUTPUT
+Reply with one complete JSON object, with at least two parts when a division is justified. Give a reason for the responsibility boundaries and explain how all obligations are covered. Add stubs for newly introduced source files when required so that dependent checks can load their interfaces. The parent's original gate remains at integration; do not use its test paths as a child code or mixed part gate.
+{"schema":"plan-4","task":"<node goal>","kit":"web/app@1","project":"<short name>","reasons":["<why these boundaries preserve the obligations>"],
+ "scaffold":[{"path":"<new source file>","content":"<stub exposing its interface>"}],
+ "items":[
+  {"id":"<part>","title":"<short title>","goal":"<one deliverable>","files":["<owned source or test files>"],"deps":["<other part ids when needed>"],"complexity":2,
+   "card":{"context":"<part purpose>","contract":"<exact interface and behaviour>","acceptance":["<observable check>"],"include":["<external test or interface path when needed>"],"notes":[],"examples":["<input> = <exact result>"]},
+   "gate":{"tests":["<owned or eligible test path>"],"minTests":1}}
+ ]}
+
+## ITEM FIELD RULES
+- "id": lowercase letters, digits, - and _. Choose one id per actual responsibility.
+- "files": the exact write scope for this part. It may contain source files, test files, or both; each path has one owner and the part may not take another owner's files.
+- "deps": only the other part ids needed first; all parts also inherit the parent's original dependency closure. Use a local dependency on any other part that owns a gate test the part uses.
+- "complexity": 1 to 5, based on the real size and difficulty of the responsibility.
+- "card.examples": worked input and exact output for the relevant observable behaviours, including edge cases. Keep the contract, examples and gate consistent.
+- "gate.tests": actual test paths the part can run in isolation: its own files, a reachable part's test, or an eligible pinned test supplied in context. "gate.minTests" is at least 1 and reflects the tests required by its card. A tester-only part owns its gate test files. For external tests include their paths in "card.include".
+- A work card is at most about 1500 tokens; split by responsibility instead of removing detail.
+
+## PRE-FLIGHT
+- Every original file has exactly one new owner. No part edits a file already owned outside this division, and no two parts write the same path.
+- Every part has meaningful independently observable completion, a stated interface and a test path that is owned, reachable or pinned; no child code or mixed gate uses the original integration gate.
+- The parts agree their exact interfaces and dependencies; all paths and local ids are valid, dependency cycles are forbidden, and every original obligation survives.
+- Name test files under tests/ ending in .test.mjs. Keep the same kit and honour its instruments and limits.
+
+## KIT
+- "web/app@1" (test files end in ".test.mjs"; runs in: browser): Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. Already in the workspace (do not recreate): package.json (tests run with `node --test`), serve.mjs, a stub index.html, and two test helpers.
+1. tests/helpers/browser.mjs, the real browser, for anything a user sees, hears or does: `import { openPage } from './helpers/browser.mjs'`; `const page = await openPage()` loads index.html served from the workspace, `openPage({ html })` loads your own page (it may `import` from '/src/<module>.js'). Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. page.eval(fn, ...args) runs fn in the page and returns its result; page.waitFor(fn); page.box(sel) (real layout); page.click(sel or {x,y}, {button, count}); page.drag(from, to); page.move; page.wheel(at, dy); page.press('Enter' or 'Control+s') (sends keydown+keyup immediately; to test held-key state, dispatch keydown/keyup on the module's listener target inside page.eval()); page.hold(key, ms); page.type(text); page.pixels(sel) -> {width,height,data RGBA} of what is really drawn; await page.isBlank(sel) (true when it is all one colour); await page.moves(sel) (true when it changes over time); page.fps(ms); page.audible(ms) (true when sound is produced); page.screenshot(); page.reload(); page.errors (exceptions and console.error: assert it is empty); page.send(method, params) and page.on(event, fn) for any Chrome DevTools Protocol call. A test waits for a fact (page.waitFor), never for a fixed time. Every page method returns a promise: await it. Write one `test()` per behaviour, at least three in a file. Opening a page costs about a second, so open it once with `before` and close it with `after` from node:test: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+2. tests/helpers/dom-stub.mjs, a fast fake DOM for pure logic that needs no screen: `const { document, add, window, frame } = createDom()` (no layout, no rendering; a 2d canvas records its `calls`).
+The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation. The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A tester's tests of new behaviour fail against those stubs, by a failed assertion rather than a hang; a number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+Runtime invariants: size `<canvas>` backing buffers to `clientWidth * devicePixelRatio` on init/resize, render real DOM HUD elements, draw geometry with the shared camera, and wire all modules into the live loop.
+  It cannot: reach the internet; use third-party packages; run a server-side component.
+  A project of it may also contain: web/library.
+  Its plan must supply: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests read it as text), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+
+=== MESSAGE system ===
+## ROLE
 You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, underspecified or too big for its budget. Your revision is the contract as it is to stand, and your answer is the node's feedback: settle the request, and never leave the node to invent a rule.
 
 ## WHAT YOU ARE GIVEN
@@ -1012,6 +1056,13 @@ Before replying, check:
 - [ ] Every `Needs:` line names only full ids written here or shown to you, and the needs form no loop.
 - [ ] No child repeats its parent's Provides and Observable, and no exported name is provided by two children.
 - [ ] Every module with more than one separately testable responsibility, or estimated over 3500 tokens, says `Split: divide`.
+=== MESSAGE system ===
+Review repeated failed passes for the named item. Propose exactly one action from those offered. Ground the proposal in the failed checks and the shown draft. Prefer a focused repair for nearly passing work. Keep the item and evidence precise, and do not change any files, tests or contracts. The harness validates the proposal.
+
+Trace the first failing assertion from its fixture through the actual module, inputs, return values and dependencies before assigning blame. Check that the fixture loads the owned subject, invokes callable helpers correctly, preserves required input fields across repeated calls, and resets resources without invalidating later cases. Compare the actual test and draft against their declared interfaces. If the test or its setup contradicts the contract or never exercises the changed code, select test revision when offered and identify the test owner and concrete correction. If a dependency is the cause, identify its owner and evidence rather than inventing a signature or changing unrelated code. Explain why the proposed change can affect the observed failure; do not repeat a previously ineffective repair without new evidence.
+
+Reply with one JSON object and nothing after it:
+{"item":"<subject item>","action":"<offered action>","evidence":"<failure evidence and proposed repair>"}
 === MESSAGE system ===
 You are the PLANNING LEAD of a small software squad. Your job is to decide WHAT to build and HOW to split it, written entirely in plain prose.
 
@@ -1144,6 +1195,47 @@ For each deliverable, give at least 3 worked examples in the form `input = exact
 ACCEPTANCE:
 For each item, list the observable checks that prove the item is done.
 === MESSAGE user ===
+Item 'author' (code): 
+Files: src/part.js, src/helper.js
+Context: 
+Contract:
+Keep both module interfaces
+Acceptance:
+
+Eligible actions: retry,reviseTests
+Failure history:
+attempt 1: GATE FAIL: 1 of 5 tests failed
+attempt 2: GATE FAIL: 3 of 5 tests failed
+
+Latest gate pass 2:
+GATE FAIL: 3 of 5 tests failed
+
+Gate test tests/part.test.mjs (owner tester):
+actual gate test
+Gate for selected draft pass 1:
+GATE FAIL: 1 of 5 tests failed
+
+Best judged draft pass 1 (src/part.js):
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbest draft tail
+Best judged draft pass 1 (src/helper.js):
+best helper
+Gate test used for selected draft tests/part.test.mjs:
+previous test revision
+Pinned kit brief and instrument facts:
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. Already in the workspace (do not recreate): package.json (tests run with `node --test`), serve.mjs, a stub index.html, and two test helpers.
+1. tests/helpers/browser.mjs, the real browser, for anything a user sees, hears or does: `import { openPage } from './helpers/browser.mjs'`; `const page = await openPage()` loads index.html served from the workspace, `openPage({ html })` loads your own page (it may `import` from '/src/<module>.js'). Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. page.eval(fn, ...args) runs fn in the page and returns its result; page.waitFor(fn); page.box(sel) (real layout); page.click(sel or {x,y}, {button, count}); page.drag(from, to); page.move; page.wheel(at, dy); page.press('Enter' or 'Control+s') (sends keydown+keyup immediately; to test held-key state, dispatch keydown/keyup on the module's listener target inside page.eval()); page.hold(key, ms); page.type(text); page.pixels(sel) -> {width,height,data RGBA} of what is really drawn; await page.isBlank(sel) (true when it is all one colour); await page.moves(sel) (true when it changes over time); page.fps(ms); page.audible(ms) (true when sound is produced); page.screenshot(); page.reload(); page.errors (exceptions and console.error: assert it is empty); page.send(method, params) and page.on(event, fn) for any Chrome DevTools Protocol call. A test waits for a fact (page.waitFor), never for a fixed time. Every page method returns a promise: await it. Write one `test()` per behaviour, at least three in a file. Opening a page costs about a second, so open it once with `before` and close it with `after` from node:test: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+2. tests/helpers/dom-stub.mjs, a fast fake DOM for pure logic that needs no screen: `const { document, add, window, frame } = createDom()` (no layout, no rendering; a 2d canvas records its `calls`).
+The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation. The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A tester's tests of new behaviour fail against those stubs, by a failed assertion rather than a hang; a number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+Runtime invariants: size `<canvas>` backing buffers to `clientWidth * devicePixelRatio` on init/resize, render real DOM HUD elements, draw geometry with the shared camera, and wire all modules into the live loop.
+- Kit `web/app@1`: plain ES modules, no build step, tests run with `node --test` (node:test and node:assert/strict). Every web capability is available and testable: tests drive a real headless Chrome (CSS layout, 2D, WebGL2, WebGPU, animation and frame rate, Web Audio, storage, pointer and keyboard, screenshots and pixels). Only the internet and third-party libraries are absent.
+- The scaffold every item's workspace starts from: package.json, serve.mjs (a static server), tests/helpers/browser.mjs (the real browser), tests/helpers/dom-stub.mjs (a fast fake DOM for pure logic), a stub index.html, and the plan's own scaffold: a do-nothing stub of every .js module a developer writes, exporting every name the tests import.
+- A workspace holds the scaffold, then the accepted outputs of every dependency, then the pass's own files.
+- A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected, and a missing or empty file fails the gate.
+- The integrator runs every test over the merged project, serves it, and fetches what index.html and its modules load; a missing file or a leftover stub fails.
+- Before its first pass an item with tests is sized (about 350 tokens + 30 per test) and divided when over the budget, which follows the engine's idle slots; a divided parent stays as a coordinator that runs its own tests over its parts and sends a failure down to the part it points at.
+- Each pass may repair its own output for a couple of turns using the gate's failure excerpt before it is judged.
+
+=== MESSAGE user ===
 Item 'dev-wc' (code): Implement countWords
 Files: src/wc.cpp
 Context: A small word-count library.
@@ -1160,6 +1252,22 @@ Context:
 Contract:
 
 Acceptance:
+
+Divide this item.
+=== MESSAGE user ===
+Item 'work' (code): deliver two parts
+Files: src/a.js, src/b.js
+Context: The parts have separate responsibilities.
+Contract:
+Each module exports its named operation; the whole project composes both.
+Acceptance:
+- The whole-project gate passes
+
+Parent-wide gate, reserved for integration:
+- tests/whole.test.mjs
+
+Pinned reusable test evidence:
+{"parent":"work","kit":"web/app@1","kitHash":"fe57a568cf53938c8bdbdc4ff3ff0a5e52e94779","contractRev":1,"tests":{}}
 
 Divide this item.
 === MESSAGE user ===
@@ -1503,10 +1611,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -1580,10 +1690,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -1657,10 +1769,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -1738,10 +1852,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -1821,10 +1937,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -1892,10 +2010,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -1963,10 +2083,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -2038,10 +2160,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -2118,10 +2242,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -2195,10 +2321,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -2272,10 +2400,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -2349,10 +2479,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -2432,10 +2564,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -2510,10 +2644,12 @@ Or a search block, which must match the current text exactly once:
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===Or a whole function, replaced or added by name:
+=== END EDIT ===
+Or a whole function, replaced or added by name:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ===Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
 
 ## WORKED EXAMPLE
 The draft shows
@@ -2646,5 +2782,7 @@ Worked examples:
 The node asks:
 getBall() is missing from the interface
 Answer it.
+=== MESSAGE user ===
+Your reply was rejected: part 'work.b' gate 'tests/missing.test.mjs': test path has no current pinned acceptance or given evidence. Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
 Your reply was rejected: the reply contained no JSON object. Reply again with the corrected JSON object only, changing just what the error names.

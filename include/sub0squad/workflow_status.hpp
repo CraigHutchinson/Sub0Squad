@@ -28,6 +28,9 @@ struct FinishFacts
     std::vector<std::string> failedChecks;   ///< the `**FAIL**` lines of `validation-report.md`
 };
 
+/// The failing verdicts of a `validation-report.md` (`**FAIL**`, `**UNRESOLVED**`), each with its section heading; fenced output and earlier repaired rounds do not count.
+[[nodiscard]] std::vector<std::string> failingChecks(const std::string& validationReport);
+
 /// The marked status block placed at the top of `report.md`; it names the state, the note, the item counts, open blocking requests and failing checks.
 [[nodiscard]] std::string finishStatusBlock(const FinishFacts& facts);
 /// `report` with its status block replaced by `block` (or the block added on top): stamping twice leaves one block.

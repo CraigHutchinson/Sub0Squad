@@ -98,7 +98,7 @@ void defects(const std::string& exe)
     sq.stopDaemon();
     const Sequences out = journalled(sq.home());
     CHECK_EQ(out.size(), std::size_t{18});
-    CHECK_EQ(tally(out), std::string{"fail=4 near_pass=6 pass=18 stuck_near_pass=9 succeeded=3"});
+    CHECK_EQ(tally(out), std::string{"fail=4 near_pass=5 pass=18 stuck_near_pass=8 succeeded=3"});
 }
 
 // ---- scripted cases: the ways of ending the recorded runs above do not reach ------------------------------------------------

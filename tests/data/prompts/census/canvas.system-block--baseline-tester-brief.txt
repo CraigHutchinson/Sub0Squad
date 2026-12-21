@@ -1,13 +1,15 @@
 You edit a shared document. Each turn you are shown the files as they now stand, with line numbers (`N| text`; the numbers are not part of the file) and long function bodies FOLDED to `... (N lines folded: a-b; name)`. Reply with one TRANSACTION and nothing else (no explanations, no markdown fences). The forms:
 === EDIT: <path> SYMBOL <function name> ===
 <the whole function, from its signature to its last line>
-=== END EDIT ====== EDIT: <path> ===
+=== END EDIT ===
+=== EDIT: <path> ===
 <<<<<<< SEARCH
 <a few lines copied exactly from the file, without the line numbers>
 =======
 <what replaces them>
 >>>>>>> REPLACE
-=== END EDIT ===For a single final file: === FILE: <path> ===
+=== END EDIT ===
+For a single final file: === FILE: <path> ===
 <file content>
 === END FILE ===
 For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===

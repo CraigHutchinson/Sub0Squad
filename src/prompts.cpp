@@ -16,7 +16,7 @@ struct Node
 {
     enum class Kind { text, var, dot, join, partial, section, inverted } kind = Kind::text;
     std::string text;   ///< the text, the value name, the partial id or the join separator
-    std::string name;   ///< the value name of a join
+    std::string name;   ///< the value name of a join; for a partial "ownline" when its tag stood alone on a line that goes on (the line break is kept after the partial)
     std::vector<Node> children;
 };
 
@@ -67,6 +67,7 @@ Template parse(std::string_view source, std::string_view id)
         pos = end + 2;
         const char lead = inner.empty() ? ' ' : inner.front();
         const bool structural = lead == '#' || lead == '^' || lead == '/' || lead == '>' || lead == '!';
+        bool ownLine = false;   // a standalone tag whose line is followed by another line
         if (structural) {   // a standalone tag takes its whole line with it
             std::size_t back = at;
             while (back > 0 && (source[back - 1] == ' ' || source[back - 1] == '\t')) --back;
@@ -74,13 +75,14 @@ Template parse(std::string_view source, std::string_view id)
             while (after < source.size() && (source[after] == ' ' || source[after] == '\t')) ++after;
             if ((back == 0 || source[back - 1] == '\n') && (after == source.size() || source[after] == '\n')) {
                 text.resize(text.size() - (at - back));
-                pos = after < source.size() ? after + 1 : after;
+                ownLine = after < source.size();
+                pos = ownLine ? after + 1 : after;
             }
         }
         const std::string name = inner.substr(structural ? 1 : 0);
         switch (lead) {
         case '!': break;
-        case '>': flush(); stack.back()->push_back({Node::Kind::partial, trim(name), {}, {}}); break;
+        case '>': flush(); stack.back()->push_back({Node::Kind::partial, trim(name), ownLine ? "ownline" : "", {}}); break;
         case '#':
         case '^': {
             flush();
@@ -193,7 +195,11 @@ private:
                 for (std::size_t i = 0; i < l->size(); ++i) out += (i ? n.text : std::string{}) + (*l)[i];
                 break;
             }
-            case Node::Kind::partial: renderPrompt(n.text, out); break;
+            case Node::Kind::partial:
+                renderPrompt(n.text, out);
+                // a file's final newline is dropped when it is read, so a partial on a line of its own would run into the next line: keep the break (unless the partial ends in one already)
+                if (n.name == "ownline" && !out.empty() && out.back() != '\n') out += '\n';
+                break;
             case Node::Kind::section:
             case Node::Kind::inverted: {
                 const PromptValue& v = lookup(n.text, id);

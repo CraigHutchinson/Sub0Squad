@@ -192,8 +192,12 @@ Byte-exact: `test_planner` goldens (`tests/data/planner/golden/*`, regenerated o
 `tests/data/prompts/census/` holds what the prompts were: the direct builders over a matrix of inputs (`test_prompts_census`) and every distinct message the fake
 engines of `test_agent`, `test_canvas_agent`, `test_fork`, `test_planner` and `test_reviewer` received (`prompts_census_*`, `requests--<test>.txt`, scratch paths
 replaced by `<scratch>`, numbered source views by `<view>`; for `test_fork` the system messages only, because its user turns depend on thread timing). The files were recorded from the code of `main` before any prompt moved; the architect, designer and correction-turn prompts, which no fake
-engine reaches, were recorded from the text those builders held in code. A difference is a defect in the change, never a file to regenerate, unless the wording
-changed on purpose (a prompt experiment, [experiments.md](../proving/experiments.md); a rewrite such as loop core step 9 or the [prompt review](../proving/prompt-review.md)).
+engine reaches, were recorded from the text those builders held in code. The census began as the migration proof (P2: byte-identical to the code that came before). Since the move it is a **change ledger**: a prompt may change, but never unseen.
+A difference fails the test until someone has read it: re-record (below), read `git diff tests/data/prompts/census`, and commit the new files with the change that caused them, so the
+diff of a prompt change is part of its review. A difference nobody meant (a lost line break, a dropped paragraph) is a defect in the change, not a file to regenerate. Two
+cheaper guarantees ride on the census and do not depend on the goldens being current: every prompt file is rendered by some case (P4), and `markerGlued` in
+`test_prompts_census` fails any rendered prompt in which a control marker (`=== END EDIT ===`, `=== FILE: ... ===`) runs into the text after it. The element-run identity pin
+([qwen-element-tests](../proving/qwen-element-tests.md)) hashes the census, so a prompt change also forces a re-pin: that is the comparability value, kept deliberately.
 A stream guard is asked after every event of the engine's stream, not after every read of the client (`streamChat`): how many events one read holds depends on the host's
 timing, and a loop's count in a re-prompt ("11 times") and the partial reply kept in the history would move with it (the hosted Clang job saw this on 2026-12-15).
 
@@ -205,3 +209,16 @@ SUB0SQUAD_WRITE_CENSUS=1 ctest --test-dir out/build/dev -R census
 
 A case that no longer exists needs its file deleted by hand (`test_prompts_census` fails on a stale file). Without the variable the same tests compare:
 `ctest --test-dir out/build/dev -R census`.
+
+## 9. Line breaks around partials
+
+A prompt file loses its final newline when it is read, so a partial can sit inside a line. A tag alone on its line (`{{> x}}`) takes the whole line with it, and since 2026-12-21 the
+renderer puts the line break back after the partial when the partial does not end in one (`ownline` in `src/prompts.cpp`); a partial that already ends in a blank line is unchanged.
+Several partials meant to be separate lines are written each on a line of its own, never `{{> a}}{{> b}}text` (that glued `=== END EDIT ====== EDIT:` into the worker prompts and ran the
+quality framework into the push-back paragraph, found by re-recording the census). `markerGlued` guards the marker case.
+
+**Open (backlog): one source for the edit syntax.** The reply grammar the models are taught (EDIT with LINES, SEARCH/REPLACE or SYMBOL, FILE with UNTIL, READ, CONCERN) is spelled out in
+`registry/prompts/worker/*`, `worker/canvas/*`, the reviewer and validator prompts and the planner's FILE blocks, while the parser that accepts it lives in Sub0Canvas
+(`reply_framing.hpp`, `canvas.cpp`; described in its `docs/CANVAS.md` and `docs/FOLDING.md`) with no prompt text beside it. The syntax will change, so the forms should be one set of
+partials generated from, or at least tested against, the parser: a Sub0Canvas-owned description of each form (a test feeds every example to `applyEdits`), included by Squad's prompts as one
+partial tree, with a test that no other prompt spells a marker out.

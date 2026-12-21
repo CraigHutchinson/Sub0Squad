@@ -11,7 +11,8 @@ Reply with one complete JSON object, with at least two parts when a division is 
  "items":[
   {"id":"<part>","title":"<short title>","goal":"<one deliverable>","files":["<owned source or test files>"],"deps":["<other part ids when needed>"],"complexity":2,
    "card":{"context":"<part purpose>","contract":"<exact interface and behaviour>","acceptance":["<observable check>"],"include":["<external test or interface path when needed>"],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["<owned or eligible test path>"],"minTests":1}} ]}
+   "gate":{"tests":["<owned or eligible test path>"],"minTests":1}}
+ ]}
 
 ## ITEM FIELD RULES
 - "id": lowercase letters, digits, - and _. Choose one id per actual responsibility.
@@ -21,6 +22,7 @@ Reply with one complete JSON object, with at least two parts when a division is 
 - "card.examples": worked input and exact output for the relevant observable behaviours, including edge cases. Keep the contract, examples and gate consistent.
 - "gate.tests": actual test paths the part can run in isolation: its own files, a reachable part's test, or an eligible pinned test supplied in context. "gate.minTests" is at least 1 and reflects the tests required by its card. A tester-only part owns its gate test files. For external tests include their paths in "card.include".
 - A work card is at most about @@cardBudget@@ tokens; split by responsibility instead of removing detail.
+
 ## PRE-FLIGHT
 - Every original file has exactly one new owner. No part edits a file already owned outside this division, and no two parts write the same path.
 - Every part has meaningful independently observable completion, a stated interface and a test path that is owned, reachable or pinned; no child code or mixed gate uses the original integration gate.
