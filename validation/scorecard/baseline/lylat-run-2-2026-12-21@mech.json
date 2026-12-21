@@ -6,11 +6,16 @@
   "schema": "scorecard-2",
   "workflow": "run-records",
   "view": "squad_final",
+  "oracle": {
+   "name": "lylat-run-2-2026-12-21",
+   "sha256": "9ec7c270ebb5fbf3c100535c6b9f8ea137928a396dec47c5b25b4ab316f8ea1b"
+  },
   "plan": {
    "score": 3.2,
    "floor": 3.2,
    "measured_mean": 3.2,
-   "weight_measured": 100,
+   "weight_measured": 0,
+   "weight_pinned_by_oracle": 100,
    "weight_total": 100,
    "dimensions": {
     "decomposition": {

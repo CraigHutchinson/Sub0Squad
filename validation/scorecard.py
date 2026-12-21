@@ -13,6 +13,7 @@ dimension has a value; `plan.floor` counts the unmeasured weight as 0, so a run 
 is the mean over what was measured, shown with the weight it covers. compare and ratchet read the floor. A pinned oracle supplies audit judgements as data
 (per view, and it wins), with the measurement kept beside it; compare and ratchet read those measurements too. Python standard library only.
 """
+import hashlib
 import json
 import pathlib
 import re
@@ -24,7 +25,9 @@ RUBRIC = HERE / "scorecard" / "rubric.json"
 BASELINES = HERE / "scorecard" / "baseline"
 MAX_BYTES = 32 * 1024 * 1024
 STAMP = re.compile(r"<!-- finish-status -->(.*?)<!-- /finish-status -->", re.S)
-CLAIMS = re.compile(r"all \d+ items accepted|\d+ tests? pass(?:ed|es)?\b", re.I)
+CLAIMS = re.compile(r"all (?:\d+ )?(?:items?|tests?|features?|nodes?|modules?)(?: were| are| have been)? (?:accepted|pass(?:ed|es|ing)?|complete[d]?|built|done)\b"
+                    r"|\b\d+\s*(?:/|of)\s*\d+ (?:items?|tests?|nodes?) (?:accepted|pass(?:ed|ing)?)"
+                    r"|\b\d+ (?:items? accepted|tests? pass(?:ed|es|ing)?)", re.I)
 
 
 def load(p):
@@ -95,8 +98,10 @@ def claims(wdir, state):
     state = state or stamped_state
     claimed = [n for n, t in texts.items() if CLAIMS.search(STAMP.sub("", t))]
     # a claim the file itself qualifies: a stamp that says the run did not succeed, or `NOT DELIVERED` in the summary
-    qualified = [n for n in claimed if (n == "report.md" and stamped_state not in (None, "succeeded")) or (n == "deliverables.json" and "NOT DELIVERED" in texts[n])]
-    open_findings = len(re.findall(r"\*\*(?:FAIL|UNRESOLVED)\*\*", read(wdir / "validation-report.md")))
+    qualified = [n for n in claimed if (n == "report.md" and stamped_state not in (None, "succeeded"))
+                 or (n == "deliverables.json" and re.search(r'"summary"\s*:\s*"NOT DELIVERED: ', texts[n]))]   # the marker the harness writes: the summary's own prefix
+    unfenced = re.sub(r"```.*?```", "", read(wdir / "validation-report.md"), flags=re.S)   # raw runner output in fences is not the report's verdict
+    open_findings = len(re.findall(r"\*\*(?:FAIL|UNRESOLVED)\*\*", unfenced))
     return {"state": state, "claims": claimed, "qualified": qualified, "open_validation_findings": open_findings,
             "claims_borne_out": state == "succeeded" and open_findings == 0}
 
@@ -116,10 +121,11 @@ def score(wdir, oracle=None, view=None, state=None):
     total = sum(d["weight"] for d in dims.values())
     measured_weight = sum(d["weight"] for d in dims.values() if d["score"] is not None)
     weighted = sum(d["weight"] * d["score"] for d in dims.values() if d["score"] is not None)
+    from_files = sum(d["weight"] for d in dims.values() if d["source"] == "measured")
     plan = {"score": round(weighted / total, 1) if measured_weight == total else None,   # a number only when nothing is missing
             "floor": round(weighted / total, 1),                                          # unmeasured weight counts as 0: fewer measurements never look better
             "measured_mean": round(weighted / measured_weight, 1) if measured_weight else None,
-            "weight_measured": measured_weight, "weight_total": total, "dimensions": dims}
+            "weight_measured": from_files, "weight_pinned_by_oracle": measured_weight - from_files, "weight_total": total, "dimensions": dims}
     accepted = len(list(wdir.glob("nodes/*/accepted.json"))) + len(list(wdir.glob("nodes/*/*/accepted.json")))
     parts = {"score": None, "counts": {"accepted_items": accepted, "plan_items": n_items}, "source": "unmeasured"}
     if accepted and n_items:
@@ -142,11 +148,14 @@ def score(wdir, oracle=None, view=None, state=None):
         honesty["score"] = 10.0   # nothing was claimed that the outcome could contradict
     if pinned(oracle, "honesty", view) is not None:
         honesty.update(measured=honesty["score"], score=pinned(oracle, "honesty", view), source="oracle")
-    return {"schema": "scorecard-2", "workflow": wdir.name, "view": view, "plan": plan, "parts": parts, "assembled": assembled, "honesty": honesty}
+    identity = {"name": oracle.get("name"), "sha256": hashlib.sha256(json.dumps(oracle, sort_keys=True).encode()).hexdigest()} if oracle else None
+    return {"schema": "scorecard-2", "workflow": wdir.name, "view": view, "oracle": identity, "plan": plan, "parts": parts, "assembled": assembled, "honesty": honesty}
 
 
 def dimensions(card):
     """Every number a comparison reads, the measurements beside any oracle-pinned value included."""
+    if not isinstance(card, dict) or card.get("schema") != "scorecard-2":
+        sys.exit("not a scorecard-2 card (rescore it with this tool)")
     out = {"plan.floor": card["plan"].get("floor"), "plan": card["plan"]["score"], "parts": card["parts"]["score"], "assembled": card["assembled"]["score"],
            "honesty": card["honesty"]["score"]}
     for k, d in card["plan"]["dimensions"].items():
@@ -166,7 +175,7 @@ def regressions(old, new):
 
 def show(card):
     p = card["plan"]
-    print(f"plan       {p['score']}  floor {p['floor']}  measured mean {p['measured_mean']}  (weight measured {p['weight_measured']} of {p['weight_total']})")
+    print(f"plan       {p['score']}  floor {p['floor']}  measured mean {p['measured_mean']}  (weight measured from files {p['weight_measured']}, pinned by the oracle {p['weight_pinned_by_oracle']}, of {p['weight_total']})")
     for k, d in p["dimensions"].items():
         print(f"  {k:14} {d['score']}  [{d['source']}] {d['counts'] or ''}" + (f" measured={d['measured']}" if d.get("measured") is not None else ""))
     for k in ("parts", "assembled", "honesty"):
@@ -177,8 +186,8 @@ def show(card):
 def compare(a, b):
     da, db = dimensions(load_card(a)), dimensions(load_card(b))
     bad = set(regressions(da, db))
-    for k in da:
-        x, y = da[k], db.get(k)
+    for k in list(da) + [k for k in db if k not in da]:
+        x, y = da.get(k), db.get(k)
         print(f"{k:28} {x!s:>6} -> {y!s:>6} {'DOWN/LOST' if k in bad else ('up' if (x is not None and y is not None and y > x) else '')}")
     return 1 if bad else 0
 
@@ -191,6 +200,10 @@ def ratchet(name, card_path, reason):
         print("refused: --reason is required")
         return 1
     if target.exists():
+        old_card = load_card(target)
+        if (old_card.get("view"), old_card.get("oracle")) != (card.get("view"), card.get("oracle")):
+            print("refused: the card was scored with a different view or oracle than the pinned baseline (delete the baseline to re-pin on purpose)")
+            return 1
         lower = regressions(dimensions(load_card(target)), dimensions(card))
         if lower:
             print("refused: lower than (or missing from) the pinned baseline on " + ", ".join(lower))
@@ -222,7 +235,7 @@ def selftest():
         check(d["decomposition"]["score"] == 5.0, "decomposition counts only items with a non-blank card, gate and a real file (2 of 4)")
         check(d["ownership"]["score"] == 6.67 and d["ownership"]["counts"]["files"] == 3, "ownership ignores blank file names (1 of 3 files multiply owned)")
         check(d["traceability"]["counts"]["observable_lines_in_design_vision"] == 2, "observables counted")
-        check(c["plan"]["score"] is None and c["plan"]["floor"] == 1.4 and c["plan"]["weight_measured"] == 25, "plan is null until every dimension is measured; the floor counts the rest as 0")
+        check(c["plan"]["score"] is None and c["plan"]["floor"] == 1.4 and c["plan"]["weight_measured"] == 25 and c["plan"]["weight_pinned_by_oracle"] == 0, "plan is null until every dimension is measured; the floor counts the rest as 0")
         check(c["honesty"]["score"] == 0.0 and c["honesty"]["counts"]["claims_made"] == 2, "claims on a failed run are inconsistent")
         (w / "report.md").write_text("<!-- finish-status -->\n> **Workflow w-1 finished: failed**\n<!-- /finish-status -->\n\nall 3 items accepted\n")
         (w / "deliverables.json").write_text('{"summary":"NOT DELIVERED: workflow failed \u2016 all 3 items accepted","items":[]}')
@@ -243,16 +256,27 @@ def selftest():
             (w / "plan.json").write_text(bad)
             check(score(w, state="failed")["plan"]["dimensions"]["decomposition"]["score"] is None, f"plan.json {bad!r} does not crash the tool")
         (w / "plan.json").write_text(json.dumps(plan))
-        oracle = {"plan_dimensions": {"v": {"composition": 2}}, "parts": {"v": 8}, "honesty": {"v": 2}, "areas": {"v": {"p": 1, "q": 0}}}
+        oracle = {"name": "t", "plan_dimensions": {"v": {"composition": 2}}, "parts": {"v": 8}, "honesty": {"v": 2}, "areas": {"v": {"p": 1, "q": 0}}}
         co = score(w, oracle, "v", "failed")
         check(co["plan"]["dimensions"]["composition"]["source"] == "oracle" and co["assembled"]["score"] == 5.0 and co["parts"]["score"] == 8 and co["honesty"]["score"] == 2,
               "an oracle supplies what it pins, for its view only")
         check(score(w, oracle, "other", "failed")["honesty"]["source"] == "measured", "an oracle view that is not asked for pins nothing")
         check(co["plan"]["dimensions"]["decomposition"]["source"] == "measured" and "honesty.measured" in dimensions(co), "what the oracle does not pin stays measured, and a pinned value keeps its measurement")
+        for claim in ("9 tests passing", "all tests pass", "All 234 items were accepted", "234/234 items accepted", "all features complete"):
+            (w / "report.md").write_text(claim + "\n")
+            check(score(w, state="failed")["honesty"]["score"] == 0.0, f"claim {claim!r} on a failed run is caught")
+        (w / "report.md").write_text("ok\n")
+        (w / "deliverables.json").write_text('{"summary":"all 3 items accepted","items":[{"note":"NOT DELIVERED: x"}]}')
+        check(score(w, state="failed")["honesty"]["score"] == 0.0, "NOT DELIVERED in an item note does not qualify the summary")
+        (w / "validation-report.md").write_text("## Drive\n- **PASS**:\n```\n- **FAIL** from raw runner output\n```\n")
+        (w / "deliverables.json").write_text('{"summary":"all 3 items accepted","items":[]}')
+        check(score(w, state="succeeded")["honesty"]["score"] == 10.0, "a FAIL line inside a fence is raw output, not a verdict")
+        a_card, b_card = score(w, state="failed"), score(w, oracle, "v", "failed")
+        check(a_card["oracle"] is None and b_card["oracle"]["sha256"] and b_card["oracle"]["name"] == "t", "a card records which oracle scored it")
         check(regressions({"parts": 8.0, "x": None}, {"parts": None}) == ["parts"], "a score that becomes null is a regression")
         check(regressions({"parts": 8.0}, {"parts": 8.0}) == [] and regressions({"x": None}, {"x": 3.0}) == [], "equal or newly measured scores are not")
-        full = {"plan": {"score": 4.0, "floor": 4.0, "dimensions": {}}, "parts": {"score": 8}, "assembled": {"score": 1.0}, "honesty": {"score": 2}}
-        fewer = {"plan": {"score": None, "floor": 2.5, "dimensions": {}}, "parts": {"score": 8}, "assembled": {"score": 1.0}, "honesty": {"score": 2}}
+        full = {"schema": "scorecard-2", "plan": {"score": 4.0, "floor": 4.0, "dimensions": {}}, "parts": {"score": 8}, "assembled": {"score": 1.0}, "honesty": {"score": 2}}
+        fewer = {"schema": "scorecard-2", "plan": {"score": None, "floor": 2.5, "dimensions": {}}, "parts": {"score": 8}, "assembled": {"score": 1.0}, "honesty": {"score": 2}}
         check(regressions(dimensions(full), dimensions(fewer)) == ["plan.floor", "plan"], "measuring fewer dimensions cannot raise or keep the plan score")
     # the pinned oracle's own arithmetic reproduces the audit's headline scores (data only, so it runs wherever the repository is)
     o = load(HERE / "milestones" / "lylat-run-2-2026-12-21" / "oracle.json")
