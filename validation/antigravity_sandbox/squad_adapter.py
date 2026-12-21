@@ -19,6 +19,7 @@ import urllib.request
 
 BRIDGE = "http://127.0.0.1:8095/v1/chat/completions"
 LIMIT = 60000  # characters of one included file
+PROMPT_BUDGET = (65536 - 24000) * 3  # conservative input estimate, reserving the existing completion allowance
 SYSTEM = (
     "You are one worker in a software team. Write exactly the files you are asked for, complete and working, and nothing "
     "else. Reply with each file as:\n=== FILE: path ===\n<whole file content>\n=== END ===\n"
@@ -205,6 +206,18 @@ def latest_drafts(attempt_dir, allowed):
     return drafts
 
 
+def dependency_outline(path, content, owner, contract_limit):
+    """Retain the owning contract and declarations when a dependency's implementation is folded."""
+    contract = owner.get("card", {}).get("contract", "")
+    if len(contract) > contract_limit:
+        contract = contract[:contract_limit] + " [contract excerpt]"
+    declarations = []
+    for line in content.splitlines():
+        if re.match(r"^(?:export\s|(?:async\s+)?def\s|class\s|pub\s)", line):
+            declarations.append(line.split(" {", 1)[0][:240])
+    return f"Dependency {path} (owner {owner.get('id', 'declared input')}):\n{contract}\n" + "\n".join(declarations)
+
+
 def prompt_for(task):
     """The work card plus what the worker needs to see. Falls back to Squad's own short prompt."""
     attempt_dir = Path(task["artifactsDir"])
@@ -255,7 +268,9 @@ def prompt_for(task):
     gate_tests = item.get("gate", {}).get("tests", [])
     given_tests = [name for name in gate_tests if name in given or name in accepted]
     dep_sources = [p for p in accepted if not p.startswith("tests/")]
-    for name in dict.fromkeys([*dep_sources, *card.get("include", []), *given_tests, *item.get("files", [])]):
+    explicit = list(dict.fromkeys([*card.get("include", []), *given_tests, *item.get("files", [])]))
+    inputs = {}
+    for name in dict.fromkeys([*dep_sources, *explicit]):
         content = (read(accepted[name], LIMIT + 1) if name in accepted else None) or starting.get(name)
         if content is None and kit_files is not None:
             path = Path(name)
@@ -264,12 +279,38 @@ def prompt_for(task):
         if content:
             if len(content) > LIMIT:
                 content = content[:LIMIT] + "\n[Excerpt ends here; remaining file content was not included]"
-            parts.append(f"Current {name}:\n```\n{content}\n```")
+            inputs[name] = content
+    dispute = read(attempt_dir.parent / "dispute.txt", 6000)
+    essential = [f"Current {name}:\n```\n{inputs[name]}\n```" for name in explicit if name in inputs]
+    dependencies = {name: content for name, content in inputs.items() if name not in explicit}
+    available = max(0, PROMPT_BUDGET - sum(len(part) + 2 for part in [*parts, *essential, *repair_parts]) - len(dispute or ""))
+    if sum(len(content) + len(name) + 20 for name, content in dependencies.items()) <= available:
+        parts.extend(f"Current {name}:\n```\n{content}\n```" for name, content in dependencies.items())
+    elif dependencies:
+        # Keep every dependency visible through its work card and actual declarations. Prefer
+        # complete implementations named by the current card or its editable drafts in the remaining room.
+        owners = {path: entry for entry in plan["items"] for path in entry.get("files", [])}
+        contract_limit = max(0, available // (2 * len(dependencies)))
+        outlines = [dependency_outline(name, content, owners.get(name, {}), contract_limit)
+                    for name, content in dependencies.items()]
+        parts.append("Folded dependency interfaces (implementation bodies omitted to preserve context; use the actual paths and contracts):\n" + "\n\n".join(outlines))
+        remaining = max(0, available - sum(len(outline) + 2 for outline in outlines))
+        relevant = "\n".join([card.get("context", ""), card.get("contract", ""), *card.get("notes", []), *repair_parts[1:]])
+        latest_gate = repair_parts[0] if repair_parts else ""
+        ordered = sorted(dependencies, key=lambda name: (name not in latest_gate, name not in relevant))
+        for name in ordered:
+            content = dependencies[name]
+            if name in latest_gate or Path(name).stem in relevant or name in relevant:
+                entry = f"Current {name}:\n```\n{content}\n```"
+                if len(entry) <= remaining:
+                    parts.append(entry)
+                    remaining -= len(entry) + 2
+    parts.extend(essential)
     if item_id.startswith("test-") and dep_sources:
         parts.append("Note: dependency modules shown above reflect their real exports for contract accuracy, but during your stub-run gate modules outside your own deps may still be stubs (`undefined`); never dereference imported constants at top-level module load — read them inside test() bodies.")
     if kit.startswith("web/") and any(path.endswith(".test.mjs") for path in item.get("files", [])):
         parts.append("Browser test lifecycle: register awaited cleanup immediately after every openPage() (for example, in test('case', async t => { const page = await openPage({ html }); t.after(() => page.close()); ... })). A shared variable overwritten by later tests and closed once at suite exit leaks earlier browser contexts. In stub runs, assert missing or wrong result shapes instead of dereferencing an undefined return or waiting for a signal the stub cannot emit. Use the actual accepted dependency imports and reset mutable state independently for each case.")
-    if dispute := read(attempt_dir.parent / "dispute.txt", 6000):
+    if dispute:
         parts.append(f"Dispute / review guidance for this pass:\n{dispute}")
     parts.extend(repair_parts)
     return "\n\n".join(parts), item.get("files", []), SPECIALIST_SYSTEM if specialist else SYSTEM
