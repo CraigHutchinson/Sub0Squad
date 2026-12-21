@@ -14,7 +14,7 @@ sub0squad do "task..." --process iterative [--loop-script F] [--budget-tokens N]
 sub0squad project watch w-000001 --json        # event-driven follow (returns cursor)
 sub0squad project wait w-000001 --timeout 900  # block until terminal (0=ok, 1=fail, 124=timeout)
 sub0squad project status w-000001 --json       # works offline from journal
-sub0squad down                                 # cancel active workflows/jobs + stop daemon & portal
+sub0squad down [--cancel]                      # pause running workflows (resumable), cancel their jobs, stop daemon & portal
 ```
 
 ## Command Map
@@ -35,5 +35,5 @@ sub0squad down                                 # cancel active workflows/jobs + 
 - **Prompts:** `prompts list` names every embedded prompt (registry/prompts) with the values its tags read; `prompts show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...` renders one.
 - **Offline-readable:** `status`, `project status`, `project bundle`, `request list`, `logs`, and `portal` read the journal/logs/store directly when the daemon is stopped.
 - **Build-ID guard:** after a rebuild, run `sub0squad down && sub0squad up` (stale daemon rejects `submit`/`do`/`resume` with exit `1`).
-- **Safety:** off-machine engines require `--allow-off-machine` (owner-requested runs only); frontier stays `off` or `stub` unless the owner requests one hosted run (`owner_approved_run`, [cli-reference.md](cli-reference.md)). `stop` leaves jobs/portal running; `down` ends them.
+- **Safety:** off-machine engines require `--allow-off-machine` (owner-requested runs only); frontier stays `off` or `stub` unless the owner requests one hosted run (`owner_approved_run`, [cli-reference.md](cli-reference.md)). `stop` leaves jobs/portal running; `down` ends jobs and pauses workflows. State × verb: `pause` running; `resume` paused or cancelled; `retry` any but running (also `root.STEP`); `cancel` running, awaiting-plan or paused.
 - **Canvas mode:** there is no `llm-canvas` subcommand—use `--executor canvas` (or `session` / `fork`).

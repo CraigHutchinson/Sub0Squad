@@ -90,6 +90,17 @@ struct WorkflowSpec
 enum class WorkflowState { running, awaitingPlan, paused, succeeded, failed, cancelled };
 [[nodiscard]] const char* toString(WorkflowState s);
 
+/// The control verbs that move a workflow between states. `down` pauses (`resume` brings it back); only `cancel` ends one by request.
+enum class WorkflowVerb { pause, resume, retry, cancel };
+[[nodiscard]] const char* toString(WorkflowVerb v);
+
+/// The one state × verb table: every control verb and the states it may act on. `resume` also accepts `cancelled`, so a workflow ended by request (or by an
+/// older `down`) has a route back; `retry` accepts every state but `running`, so even a `succeeded` workflow can be re-opened on named nodes.
+[[nodiscard]] bool verbAllowed(WorkflowState state, WorkflowVerb verb);
+
+/// The reply text for a verb that the table refuses, naming the verbs that do act on that state; empty when the verb is allowed.
+[[nodiscard]] std::string verbRefusal(const std::string& id, WorkflowState state, WorkflowVerb verb);
+
 struct DecisionRecord { std::string item; int attempt = 0; std::string action; std::string tier; std::string json; };
 
 /// A request: something a node, the engine or the owner raises that needs a decision or a clarification, and what became of it. Kinds:

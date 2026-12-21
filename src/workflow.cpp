@@ -26,6 +26,33 @@ const char* toString(WorkflowState s)
     return "?";
 }
 
+const char* toString(WorkflowVerb v)
+{
+    switch (v) { case WorkflowVerb::pause: return "pause"; case WorkflowVerb::resume: return "resume"; case WorkflowVerb::retry: return "retry"; case WorkflowVerb::cancel: return "cancel"; }
+    return "?";
+}
+
+bool verbAllowed(WorkflowState state, WorkflowVerb verb)
+{
+    switch (verb) {
+        case WorkflowVerb::pause: return state == WorkflowState::running;
+        case WorkflowVerb::resume: return state == WorkflowState::paused || state == WorkflowState::cancelled;
+        case WorkflowVerb::retry: return state != WorkflowState::running;
+        case WorkflowVerb::cancel: return state == WorkflowState::running || state == WorkflowState::awaitingPlan || state == WorkflowState::paused;
+    }
+    return false;
+}
+
+std::string verbRefusal(const std::string& id, WorkflowState state, WorkflowVerb verb)
+{
+    if (verbAllowed(state, verb)) return {};
+    std::string ways;
+    for (const WorkflowVerb v : {WorkflowVerb::pause, WorkflowVerb::resume, WorkflowVerb::retry, WorkflowVerb::cancel})
+        if (verbAllowed(state, v)) ways += (ways.empty() ? "" : ", ") + std::string{"`project "} + toString(v) + "`";
+    const char* done = verb == WorkflowVerb::pause ? "paused" : verb == WorkflowVerb::resume ? "resumed" : verb == WorkflowVerb::retry ? "retried" : "cancelled";
+    return "workflow " + id + " is " + toString(state) + ", so it cannot be " + done + (ways.empty() ? std::string{"; nothing acts on it"} : "; it accepts " + ways);
+}
+
 std::string WorkflowSpec::toJson() const
 {
     json::Writer w;
@@ -400,7 +427,8 @@ void WorkflowStore::apply(const JournalRecord& rec)
         w->spec.stopAfter = stopAfter;
         if (!retryNodes.empty()) {
             const std::set<std::string> resetSet(retryNodes.begin(), retryNodes.end());
-            std::erase_if(w->decisions, [&](const DecisionRecord& d) { return resetSet.contains(d.item); });
+            const bool rootRetried = std::ranges::any_of(retryNodes, [](const std::string& n) { return n.starts_with("root."); });
+            std::erase_if(w->decisions, [&](const DecisionRecord& d) { return resetSet.contains(d.item) || (rootRetried && d.item.empty()); });   // a root step re-run voids the root's own hand-up
             for (auto it = w->rejectedAmends.begin(); it != w->rejectedAmends.end(); ) {
                 const auto hash = it->find('#');
                 if (hash != std::string::npos && resetSet.contains(it->substr(0, hash))) it = w->rejectedAmends.erase(it);

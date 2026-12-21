@@ -213,6 +213,48 @@ int main(int, char** argv)
         const std::string s = wfStatus(sq, wf);
         CHECK(s.find("\"status\":\"accepted\"") != std::string::npos && s.find("\"status\":\"failed\"") == std::string::npos);
     }
+    { // G1 lifecycle: `down` pauses a running workflow (it can be resumed after `up`); `down --cancel` ends it, and `resume` re-opens that too.
+        Squad sq(exe, "projdown");
+        sq.startDaemon(4);
+        const auto startRunning = [&](const std::string& wf) {
+            for (int attempt = 0; attempt < 200; ++attempt) {
+                const auto status = wfStatus(sq, wf);
+                const auto active = field(status, "jobsActive");
+                if (field(status, "state") == "running" && !active.empty() && active != "0") return true;
+                sleepMs(20);
+            }
+            return false;
+        };
+        const std::string paused = sq.cli({"project", "submit", "--task", "calculator-py", "--inject", "test-engine:1"}).out.substr(0, 8);
+        CHECK(startRunning(paused));
+        const Result down = sq.cli({"down"});
+        CHECK_EQ(down.exitCode, 0);
+        CHECK(down.out.find("workflows paused: " + paused) != std::string::npos);
+        CHECK(down.out.find("daemon: stopped") != std::string::npos);
+        sq.startDaemon(4);
+        CHECK_EQ(field(wfStatus(sq, paused), "state"), "paused");
+        CHECK_EQ(sq.cli({"project", "resume", paused}, true).exitCode, 0);
+        CHECK(waitWorkflow(sq, paused, "succeeded"));   // the jobs `down` cancelled cost no attempt: the run finishes
+        const std::string ended = sq.cli({"project", "submit", "--task", "calculator-py", "--inject", "test-engine:1"}).out.substr(0, 8);
+        CHECK(startRunning(ended));
+        const Result cancelled = sq.cli({"down", "--cancel"});
+        CHECK(cancelled.out.find("workflows ended: " + ended) != std::string::npos);
+        sq.startDaemon(4);
+        CHECK_EQ(field(wfStatus(sq, ended), "state"), "cancelled");
+        CHECK_EQ(sq.cli({"project", "resume", ended}, true).exitCode, 0);   // a cancelled workflow has a route back
+        CHECK(waitWorkflow(sq, ended, "succeeded"));
+        // `retry` re-opens a succeeded workflow on a root step by its node id, and refuses an unknown one.
+        const Result unknown = sq.cli({"project", "retry", ended, "root.no-such-step"}, true);
+        CHECK_EQ(unknown.exitCode, 1);
+        CHECK(unknown.out.find("unknown node") != std::string::npos);
+        const Result reopened = sq.cli({"project", "retry", ended, "root.integrate", "--no-downstream"}, true);   // a root step by its node id, on a succeeded workflow
+        CHECK_EQ(reopened.exitCode, 0);
+        CHECK(reopened.out.find("\"retried\":[\"root.integrate\"]") != std::string::npos);
+        CHECK(waitWorkflow(sq, ended, "succeeded"));
+        const Result running = sq.cli({"project", "resume", ended}, true);
+        CHECK_EQ(running.exitCode, 1);
+        CHECK(running.out.find("succeeded") != std::string::npos && running.out.find("`project retry`") != std::string::npos);
+    }
     { // `project watch`: returns at each milestone with a cursor, reports each once across calls, and says how the run stands in its exit code.
         Squad sq(exe, "projwatch");
         sq.startDaemon(4);

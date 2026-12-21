@@ -55,6 +55,12 @@ Mine jobsOf(const WorkflowRecord& wf, const JobStore& store)
     for (const auto& j : store.jobs()) {
         if (j.spec.workflow != wf.id) continue;
         if (const auto it = wf.nodeResetAfterJob.find(j.spec.item); it != wf.nodeResetAfterJob.end() && !it->second.empty() && jobNumericId(j.id) <= jobNumericId(it->second)) continue;
+        // A root step's jobs have no item: `project retry root.STEP` marks a watermark under that step's node id, which hides only the jobs of its role.
+        if (j.spec.item.empty() && !wf.nodeResetAfterJob.empty()) {
+            const auto step = std::ranges::find_if(wf.spec.process.root, [&](const RootStep& r) { return r.job.step == j.spec.role; });
+            if (step != wf.spec.process.root.end())
+                if (const auto it = wf.nodeResetAfterJob.find("root." + step->name); it != wf.nodeResetAfterJob.end() && !it->second.empty() && jobNumericId(j.id) <= jobNumericId(it->second)) continue;
+        }
         m.all.push_back(&j);
         m.byItem[j.spec.item].push_back(&j);
     }

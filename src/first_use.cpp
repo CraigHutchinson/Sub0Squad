@@ -290,17 +290,23 @@ std::vector<std::string> idsInState(const std::string& text, const std::string& 
     return out;
 }
 
-/// Ends every workflow and job that has not ended, before the daemon stops (GW7c): a job used to survive `down`, holding the engine and the build. A workflow is
-/// cancelled first (its engine would otherwise start the next job), then every job still going; the jobs' own teardown ends their process trees. Returns the
-/// ids of the jobs that ended, and those that were still going when the wait ended.
-struct Ended { std::vector<std::string> jobs, workflows, stillRunning; };
-Ended endRunningWork(ControlClient& client)
+/// Stops every job that has not ended, before the daemon stops (GW7c): a job used to survive `down`, holding the engine and the build. A running workflow is
+/// first paused (its engine would otherwise start the next job) so it can be resumed after the next `up`; with `cancel` it is ended by request instead, as
+/// every workflow was before. A workflow awaiting a plan or the owner holds no job: it is left as it is, or cancelled with `cancel`. Every job still going is then
+/// cancelled (a cancelled job never costs its node an attempt); the jobs' own teardown ends their process trees. Returns the ids of what was paused, ended or left,
+/// and of the jobs that ended, and those that were still going when the wait ended.
+struct Ended { std::vector<std::string> jobs, paused, workflows, left, stillRunning; };
+Ended endRunningWork(ControlClient& client, bool cancel)
 {
     Ended ended;
     const std::vector<std::string> active{"queued", "running", "cancelling"};
     if (auto wf = client.request("workflowStatus")) {
-        for (const auto& id : idsInState(*wf, "w-", {"running", "awaiting-plan", "awaiting-owner"}))
-            if (client.request("workflowCancel", "\"id\":\"" + id + "\"")) ended.workflows.push_back(id);
+        for (const auto& id : idsInState(*wf, "w-", {"running"}))
+            if (client.request(cancel ? "workflowCancel" : "workflowPause", "\"id\":\"" + id + "\"")) (cancel ? ended.workflows : ended.paused).push_back(id);
+        for (const auto& id : idsInState(*wf, "w-", {"awaiting-plan", "awaiting-owner"})) {
+            if (!cancel) ended.left.push_back(id);
+            else if (client.request("workflowCancel", "\"id\":\"" + id + "\"")) ended.workflows.push_back(id);
+        }
     }
     std::vector<std::string> pending;
     if (auto jobs = client.request("status")) pending = idsInState(*jobs, "j-", active);
@@ -328,14 +334,20 @@ std::string joinIds(const std::vector<std::string>& ids)
 
 }  // namespace
 
-int runDown(const std::vector<std::string>&)
+int runDown(const std::vector<std::string>& args)
 {
+    const bool cancel = std::ranges::find(args, std::string{"--cancel"}) != args.end();
     const RuntimePaths paths = RuntimePaths::fromEnvironment();
     int rc = 0;
     if (auto client = ControlClient::connect(paths)) {
         client->setReceiveTimeout(10);
-        const Ended ended = endRunningWork(*client);
-        std::printf("workflows ended: %s\njobs ended: %s\n", joinIds(ended.workflows).c_str(), joinIds(ended.jobs).c_str());
+        const Ended ended = endRunningWork(*client, cancel);
+        if (cancel) std::printf("workflows ended: %s\n", joinIds(ended.workflows).c_str());
+        else {
+            std::printf("workflows paused: %s%s\n", joinIds(ended.paused).c_str(), ended.paused.empty() ? "" : " (after `sub0squad up`, `sub0squad project resume ID` continues them)");
+            if (!ended.left.empty()) std::printf("workflows left waiting: %s\n", joinIds(ended.left).c_str());
+        }
+        std::printf("jobs ended: %s\n", joinIds(ended.jobs).c_str());
         if (!ended.stillRunning.empty()) { std::printf("jobs STILL RUNNING after 20 s: %s\n", joinIds(ended.stillRunning).c_str()); rc = 1; }
         if (client->request("shutdown")) std::printf("daemon: stopped\n"); else { std::printf("daemon: did not answer the stop request\n"); rc = 1; }
     } else std::printf("daemon: not running\n");

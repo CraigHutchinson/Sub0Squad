@@ -1014,5 +1014,45 @@ int main()
         actions = s.step();
         CHECK(actions.size() == 1 && actions[0].job.role == "gate" && actions[0].job.attempt == 1);
     }
+    { // The state × verb table: every verb on every state, the refusals name what does act, and `resume` also re-opens a cancelled workflow.
+        const WorkflowState states[] = {WorkflowState::running, WorkflowState::awaitingPlan, WorkflowState::paused, WorkflowState::succeeded, WorkflowState::failed, WorkflowState::cancelled};
+        const WorkflowVerb verbs[] = {WorkflowVerb::pause, WorkflowVerb::resume, WorkflowVerb::retry, WorkflowVerb::cancel};
+        for (const WorkflowState st : states) {
+            for (const WorkflowVerb v : verbs) {
+                const bool expected = v == WorkflowVerb::pause ? st == WorkflowState::running
+                    : v == WorkflowVerb::resume ? (st == WorkflowState::paused || st == WorkflowState::cancelled)
+                    : v == WorkflowVerb::retry ? st != WorkflowState::running
+                    : (st == WorkflowState::running || st == WorkflowState::awaitingPlan || st == WorkflowState::paused);
+                CHECK_EQ(verbAllowed(st, v), expected);
+                const std::string refusal = verbRefusal("w-000001", st, v);
+                CHECK_EQ(refusal.empty(), expected);
+                if (!expected) CHECK(refusal.find(toString(st)) != std::string::npos);
+            }
+            // No state is a dead end: something acts on it.
+            CHECK(std::ranges::any_of(verbs, [&](WorkflowVerb v) { return verbAllowed(st, v); }));
+        }
+        CHECK(verbRefusal("w-000001", WorkflowState::succeeded, WorkflowVerb::resume).find("`project retry`") != std::string::npos);
+    }
+    { // A root step is retryable by node id: the watermark hides only the jobs of that step's role, so the step runs again and the others keep their jobs.
+        Sim s = startSim();
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        std::string stepName;
+        for (const auto& step : wf.spec.process.root) if (step.job.step == "planner") stepName = step.name;
+        CHECK(!stepName.empty());
+        auto acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "planner");
+        const auto planner = s.run(acts);
+        s.finishJob(planner[0], JobState::succeeded);
+        CHECK(s.step().size() == 1 && s.step()[0].kind == WorkflowAction::Kind::loadPlan);   // the plan step is done: the next action loads its plan
+        s.feed("workflowResumed", wfbody::resumed("w-000001", "", planner[0], {"root." + stepName}));
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "planner");   // the retried step starts again
+        // A node id that names no root step changes nothing for the root: it watermarks only its own item.
+        Sim t = startSim();
+        const auto first = t.run(t.step());
+        t.finishJob(first[0], JobState::succeeded);
+        t.feed("workflowResumed", wfbody::resumed("w-000001", "", first[0], {"root.no-such-step"}));
+        CHECK(t.step().size() == 1 && t.step()[0].kind == WorkflowAction::Kind::loadPlan);
+    }
     return finish();
 }

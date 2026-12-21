@@ -513,7 +513,7 @@ std::string Daemon::Impl::doWorkflowCancel(const std::string& id)
 {
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
-    if (wf->state != WorkflowState::running && wf->state != WorkflowState::awaitingPlan && wf->state != WorkflowState::paused) return errorReply("workflow " + id + " is already " + toString(wf->state));
+    if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::cancel); !refusal.empty()) return errorReply(refusal);
     if (wf->state == WorkflowState::awaitingPlan || wf->state == WorkflowState::paused) {
         record("workflowFinished", wfbody::finished(id, WorkflowState::cancelled, wf->state == WorkflowState::paused ? "cancelled while paused" : "cancelled while awaiting a plan"));
         json::Writer w;
@@ -531,7 +531,7 @@ std::string Daemon::Impl::doWorkflowPause(const std::string& id)
 {
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
-    if (wf->state != WorkflowState::running) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not running");
+    if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::pause); !refusal.empty()) return errorReply(refusal);
     record("workflowFinished", wfbody::finished(id, WorkflowState::paused, "paused by request (resume with `sub0squad project resume " + id + "`)"));
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("id", id).endObject();
@@ -542,7 +542,7 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
 {
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
-    if (wf->state != WorkflowState::paused) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not paused (use `project retry` for failed workflows)");
+    if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::resume); !refusal.empty()) return errorReply(refusal);
     std::string stopAfter;
     if (!specJson.empty()) {
         try {
@@ -562,7 +562,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
 {
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
-    if (wf->state == WorkflowState::running) return errorReply("workflow " + id + " is still running (pause or wait first)");
+    if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::retry); !refusal.empty()) return errorReply(refusal);
     std::vector<std::string> requested;
     std::map<std::string, std::string> guidance;
     bool downstream = true;
@@ -583,14 +583,34 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
             });
         } catch (const simdjson::simdjson_error&) { return errorReply("invalid retry specification"); }
     }
+    // The root's own steps are retryable by their node ids (`root.validate`): their jobs are reset by role, with the later steps when downstream is on.
+    std::vector<std::string> rootNodes;
+    for (const RootStep& step : wf->spec.process.root) rootNodes.push_back("root." + step.name);
+    const auto isRootNode = [&](const std::string& n) { return std::ranges::find(rootNodes, n) != rootNodes.end(); };
     std::set<std::string> resetSet;
     if (!requested.empty()) {
         for (const auto& n : requested) {
-            if (wf->plan && !wf->plan->find(n)) return errorReply("unknown node '" + n + "' in workflow " + id);
+            if (!isRootNode(n) && wf->plan && !wf->plan->find(n)) return errorReply("unknown node '" + n + "' in workflow " + id);
             resetSet.insert(n);
+        }
+        if (downstream) {
+            std::size_t first = rootNodes.size();
+            for (std::size_t k = 0; k < rootNodes.size(); ++k) if (resetSet.contains(rootNodes[k])) { first = k; break; }
+            for (std::size_t k = first; k < rootNodes.size(); ++k) resetSet.insert(rootNodes[k]);
         }
     } else {
         for (const auto& is : itemStatuses(*wf, store)) if (is.status == "failed") resetSet.insert(is.id);
+        // A failed root step (its latest job ended without succeeding) is a failed node too: it resets with the steps after it.
+        for (std::size_t k = 0; k < wf->spec.process.root.size(); ++k) {
+            const RootStep& step = wf->spec.process.root[k];
+            const JobRecord* latest = nullptr;
+            for (const auto& job : store.jobs())
+                if (job.spec.workflow == id && job.spec.item.empty() && job.spec.role == step.job.step) latest = &job;
+            if (!latest || !isTerminal(latest->state) || latest->state == JobState::succeeded) continue;
+            if (const auto mark = wf->nodeResetAfterJob.find("root." + step.name); mark != wf->nodeResetAfterJob.end() && !mark->second.empty() && latest->id <= mark->second) continue;
+            for (std::size_t m = k; m < wf->spec.process.root.size(); ++m) resetSet.insert("root." + wf->spec.process.root[m].name);
+            break;
+        }
     }
     if (resetSet.empty()) return errorReply("no failed nodes to retry in workflow " + id + " (pass explicit node IDs to retry specific nodes)");
     for (const auto& [node, text] : guidance) {
@@ -617,8 +637,13 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     // A paused workflow can still have queued work from the previous attempt. It must not
     // launch after the retry archives that attempt's files and resets its job watermark.
     std::vector<std::string> superseded;
+    const auto resetsJob = [&](const JobRecord& job) {
+        if (!job.spec.item.empty()) return resetSet.contains(job.spec.item);
+        const auto step = std::ranges::find_if(wf->spec.process.root, [&](const RootStep& r) { return r.job.step == job.spec.role; });
+        return step != wf->spec.process.root.end() && resetSet.contains("root." + step->name);
+    };
     for (const auto& job : store.jobs()) {
-        if (job.spec.workflow != id || !resetSet.contains(job.spec.item) || isTerminal(job.state)) continue;
+        if (job.spec.workflow != id || !resetsJob(job) || isTerminal(job.state)) continue;
         if (job.state != JobState::queued || running.contains(job.id))
             return errorReply("wait for active job " + job.id + " to finish before retrying " + job.spec.item);
         superseded.push_back(job.id);
@@ -627,6 +652,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     std::error_code ec;
     const WorkflowLayout layout{wf->spec.sandboxDir};
     for (const auto& n : resetSet) {
+        if (isRootNode(n)) continue;   // a root step keeps no node directory: its jobs are hidden by the watermark
         const auto nd = layout.nodeDir(n);
         std::filesystem::remove(nd / "accepted.json", ec);
         std::filesystem::remove(nd / "dispute.txt", ec);
