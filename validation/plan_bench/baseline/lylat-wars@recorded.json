@@ -1,0 +1,49 @@
+{
+ "schema": "plan-baseline-1",
+ "name": "lylat-wars@recorded",
+ "reason": "the two recorded historic samples of the same request (lylat run-1 and run-2, 2026-12): evidence of planner inconsistency, not a live baseline; run-1 is the pre-regression sample",
+ "samples": [
+  {
+   "schema": "plan-fingerprint-1",
+   "request": "lylat-wars",
+   "modules": 44,
+   "edges": 92,
+   "edges_per_item": 2.091,
+   "max_fan_in": 20,
+   "max_fan_in_share": 0.455,
+   "sinks": 1,
+   "review_rounds": 6,
+   "last_verdict": "revise",
+   "open_majors_at_acceptance": 2,
+   "open_blocking_at_acceptance": 0,
+   "observable_lines": 0,
+   "needs": [
+    "obligations (G2)",
+    "compose items (G4)",
+    "contract items (G4)",
+    "leaf size"
+   ]
+  },
+  {
+   "schema": "plan-fingerprint-1",
+   "request": "lylat-wars",
+   "modules": 234,
+   "edges": 875,
+   "edges_per_item": 3.739,
+   "max_fan_in": 36,
+   "max_fan_in_share": 0.154,
+   "sinks": 1,
+   "review_rounds": 2,
+   "last_verdict": "revise",
+   "open_majors_at_acceptance": 1,
+   "open_blocking_at_acceptance": 0,
+   "observable_lines": 36,
+   "needs": [
+    "obligations (G2)",
+    "compose items (G4)",
+    "contract items (G4)",
+    "leaf size"
+   ]
+  }
+ ]
+}

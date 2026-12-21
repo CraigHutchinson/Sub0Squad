@@ -190,14 +190,62 @@
     },
     {
       "id": "G1d",
-      "title": "First baselines cut before G2 to G5 change anything",
-      "base": "",
-      "files": [],
-      "goal": "The first plan_bench baselines and the milestone scorecard are recorded and pinned, so later increments are measured against them.",
-      "criteria": [
-        "to be fixed when the phase starts"
+      "title": "First baselines cut before G2 to G5 change anything (offline half)",
+      "base": "bb633741",
+      "files": [
+        "validation/plan_bench/bench.py",
+        "validation/plan_bench/requests.json",
+        "validation/plan_bench/requests/lylat-wars.txt",
+        "validation/plan_bench/baseline/lylat-wars@recorded.json",
+        "validation/scorecard/baseline/lylat-run-2-2026-12-21@mech.json",
+        "CMakeLists.txt",
+        "cmake/TestTiers.cmake"
       ],
-      "checks": []
+      "goal": "The planner consistency benchmark exists in its offline form (validation/plan_bench/bench.py: fingerprint, invariants, pin, check, selftest) and the baselines that can honestly be cut now are pinned: the milestone scorecard and the two recorded historic planner samples of the same request. Live small and medium baselines need an authorised real-model run and are NOT recorded; the tool and docs say so, and one sample is never reported as a band.",
+      "criteria": [
+        "`fingerprint` reads only plan.json, plan-review.json and design-vision.md, tolerates malformed input, and never writes inside a workflow directory.",
+        "`invariants` fails a single-sink plan and a plan that went on with open major/blocking findings in its last review round; it reports 'no plan items' for an empty plan.",
+        "`check` reports drift only on disjoint ranges, says 'unreliable' when either side has fewer than two samples and 'unknown' for a missing number; a pass is never reported from one sample.",
+        "The pinned baseline `lylat-wars@recorded` holds the two recorded samples (run-1 and run-2) with the reason stating it is recorded evidence, not a live baseline; its numbers match the audit (22 modules/44 items vs 117/234).",
+        "Nothing claims a live baseline exists: requests.json marks which requests are pending an authorised run and `baseline/` holds only recorded data.",
+        "The tool names no project in code; the lylat request appears only in data files.",
+        "The selftest is a smoke ctest (`test_plan_bench`) and passes on a clean checkout (it needs no out/ files).",
+        "The fingerprints that need later increments (obligations, compose and contract items, leaf size) are listed as `needs`, not faked."
+      ],
+      "checks": [
+        {
+          "id": "selftest",
+          "kind": "command",
+          "run": "python3 -I validation/plan_bench/bench.py selftest",
+          "what": "plan_bench selftest",
+          "timeout": 60
+        },
+        {
+          "id": "scorecard-selftest",
+          "kind": "command",
+          "run": "python3 -I validation/scorecard.py selftest",
+          "what": "scorecard selftest",
+          "timeout": 60
+        },
+        {
+          "id": "baseline",
+          "kind": "exists",
+          "file": "validation/plan_bench/baseline/lylat-wars@recorded.json",
+          "what": "recorded baseline pinned"
+        },
+        {
+          "id": "ctest",
+          "kind": "grep",
+          "file": "CMakeLists.txt",
+          "pattern": "test_plan_bench",
+          "min": 1,
+          "what": "registered as a test"
+        }
+      ],
+      "reviewerCommands": [
+        "python3 -I validation/plan_bench/bench.py selftest",
+        "python3 -I validation/plan_bench/bench.py check lylat-wars@recorded validation/plan_bench/baseline/lylat-wars@recorded.json"
+      ]
     }
   ]
 }

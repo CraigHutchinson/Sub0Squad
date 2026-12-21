@@ -1,0 +1,16 @@
+Build a hyper-realistic 3D Lylat Wars / Star Fox style space-and-canyon rail-shooter web game in the browser with an AI pilot mode (autonomous flying & evasive maneuvering) and player targeting/combat.
+
+Core gameplay & controls:
+- **AI Pilot + Player Gunner / Hybrid Flight:**
+  - **AI Pilot Mode (default on mobile / toggleable on PC):** An intelligent AI pilot flies the starfighter smoothly through the 3D canyon and asteroid corridor, banking around obstacles, performing evasive barrel rolls, and tracking enemy squadrons while the player focuses on targeting and firing.
+  - **PC Mouse & Keyboard Controls:** Smooth mouse-reticle aiming across the 3D viewport, left-click for twin/charged laser cannons, right-click or hold-to-lock for homing lock-on missiles, WASD/Arrow keys for manual flight steering, Space/Shift for boost/brake, Q/E for barrel roll (deflecting enemy plasma shots), and Esc for pause.
+  - **Mobile Touch Controls:** Tap or drag anywhere on the 3D viewport to move the targeting reticle, lock onto enemies, and fire rapid laser bursts; dedicated touch fire/missile/barrel-roll/AI-pilot toggle buttons that never obscure the central flight view.
+  - **AI vs AI Full Autopilot / Demo Mode:** Watch the AI pilot and AI gunner engage enemy waves autonomously from start to boss encounter.
+- **3D Visual Fidelity & Atmosphere:**
+  - Rich, hyper-realistic 3D sci-fi starfighter (articulated wings, glowing thruster exhaust, cockpit canopy, shield shimmer, dynamic banking and barrel-roll animation).
+  - Multi-stage 3D corridor environment: planetary atmosphere/nebula skybox, lit canyon walls, rocky arches, drifting asteroid field, enemy interceptor squadrons, heavy turrets, and a multi-part sector boss cruiser with destructible weak points.
+  - Dramatic lighting, real shadows/glow, volumetric-style laser bolts, homing missile smoke/glow trails, particle explosions, hit flashes, and camera micro-shake.
+- **HUD, Audio & Polish:**
+  - Crisp sci-fi cockpit HUD: dual reticle (inner + outer lead reticle with lock-on diamond & audio beep), shield/hull integrity bar, boost meter, missile counter, combo multiplier, score, sector progress, and wingman radio comms banner.
+  - Procedural Web Audio synthesizer: laser blasts, lock-on chime, missile whoosh, shield deflection, explosions, thruster hum, and dramatic synth ambience (muted cleanly until first user interaction).
+  - Start menu (Launch Mission, AI Autopilot Demo, Controls), pause menu (Resume, Restart Mission, Return to Menu), and mission-complete / game-over summary with high score persistence.

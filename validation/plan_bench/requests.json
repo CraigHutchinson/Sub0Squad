@@ -1,0 +1,38 @@
+{
+ "schema": "plan-bench-requests-1",
+ "note": "Pinned requests. `task` names a built-in request; `file` holds the full text. Live baselines (small, medium) need an authorised run and are not recorded yet.",
+ "requests": [
+  {
+   "name": "calculator-cpp",
+   "size": "small",
+   "task": "calculator-cpp",
+   "source": "validation/tiers/product_tiers.py REQUEST (the T3 calculator CLI)"
+  },
+  {
+   "name": "calculator-web",
+   "size": "small",
+   "task": "calculator-web"
+  },
+  {
+   "name": "text-stats-web",
+   "size": "medium",
+   "task": "text-stats-web"
+  },
+  {
+   "name": "os-mini-web",
+   "size": "large",
+   "task": "os-mini-web",
+   "on_request_only": true
+  },
+  {
+   "name": "lylat-wars",
+   "size": "historic",
+   "file": "requests/lylat-wars.txt",
+   "on_request_only": true,
+   "recorded": [
+    "lylat-run-1 (22 modules, 44 items)",
+    "lylat-run-2-2026-12-21 (117 modules, 234 items)"
+   ]
+  }
+ ]
+}
