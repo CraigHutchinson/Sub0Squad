@@ -92,6 +92,15 @@ int main(int, char** argv)
         CHECK(s.find("frontier mode is off") != std::string::npos);
         CHECK(s.find("frontier-stub") == std::string::npos);
         CHECK(s.find("\"id\":\"dev-engine\"") != std::string::npos && s.find("\"status\":\"failed\"") != std::string::npos);
+        const auto invalid = sq.cli({"project", "retry", wf, "dev-engine", "--no-downstream", "--guide", "test-engine", "wrong scope"});
+        CHECK(invalid.exitCode != 0);
+        CHECK(field(wfStatus(sq, wf), "state") == "failed");
+        const auto retry = sq.cli({"project", "retry", wf, "dev-engine", "--no-downstream", "--guide", "dev-engine", "Inspect the failing assertion before editing."});
+        CHECK_EQ(retry.exitCode, 0);
+        const auto node = sq.home() / "state" / "workflows" / wf / "nodes" / "dev-engine";
+        CHECK(slurp(node / "dispute.txt").find("Inspect the failing assertion before editing.") != std::string::npos);
+        CHECK(sq.cli({"request", "list", wf}).out.find("Inspect the failing assertion before editing.") != std::string::npos);
+        CHECK(waitWorkflow(sq, wf, "failed", 120000));
     }
 
     { // An unknown task name: no blueprint, so the workflow awaits a plan (the deferred architect) and can be cancelled while waiting.

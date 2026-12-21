@@ -564,6 +564,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     if (!wf) return errorReply("no such workflow: " + id);
     if (wf->state == WorkflowState::running) return errorReply("workflow " + id + " is still running (pause or wait first)");
     std::vector<std::string> requested;
+    std::map<std::string, std::string> guidance;
     bool downstream = true;
     std::string stopAfter;
     if (!specJson.empty()) {
@@ -574,9 +575,13 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
                     if (k == "nodes") { for (auto x : f.value().get_array()) requested.push_back(json::toString(x.value())); }
                     else if (k == "downstream") downstream = f.value().get_bool();
                     else if (k == "stopAfter") stopAfter = json::toString(f.value());
+                    else if (k == "guidance") {
+                        for (auto entry : f.value().get_object())
+                            guidance[std::string{json::keyOf(entry)}] = json::toString(entry.value());
+                    }
                 }
             });
-        } catch (const simdjson::simdjson_error&) {}
+        } catch (const simdjson::simdjson_error&) { return errorReply("invalid retry specification"); }
     }
     std::set<std::string> resetSet;
     if (!requested.empty()) {
@@ -588,6 +593,10 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
         for (const auto& is : itemStatuses(*wf, store)) if (is.status == "failed") resetSet.insert(is.id);
     }
     if (resetSet.empty()) return errorReply("no failed nodes to retry in workflow " + id + " (pass explicit node IDs to retry specific nodes)");
+    for (const auto& [node, text] : guidance) {
+        if (!resetSet.contains(node)) return errorReply("retry guidance must name an explicitly retried or failed node: " + node);
+        if (text.empty() || text.size() > 4000) return errorReply("retry guidance must contain 1 to 4000 characters: " + node);
+    }
     if (downstream && wf->plan) {
         bool changed = true;
         while (changed) {
@@ -637,6 +646,18 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     const std::string afterJobId = store.jobs().empty() ? std::string{} : store.jobs().back().id;
     const std::vector<std::string> resetVec(resetSet.begin(), resetSet.end());
     record("workflowResumed", wfbody::resumed(id, stopAfter, afterJobId, resetVec));
+    // Record scoped owner guidance after archiving the old passes and before any replacement job is admitted.
+    for (const auto& [node, text] : guidance) {
+        RequestRecord request;
+        request.kind = "requirement";
+        request.from = "user";
+        request.title = "Guidance for retry of " + node;
+        request.detail = text;
+        request.scope = {node};
+        const auto rid = raiseRequest(id, std::move(request));
+        if (const auto error = answerRequest(id, rid, text, "retry", "user"); !error.empty())
+            return errorReply(error);
+    }
     advanceWorkflows();
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("id", id).key("retried").beginArray();

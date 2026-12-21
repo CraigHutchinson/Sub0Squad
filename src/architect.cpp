@@ -359,6 +359,8 @@ int runLlmArchitect(const std::vector<std::string>& args)
         }
         const int selected = bestPass ? bestPass : latestDraft;
         if (selected > 0) {
+            if (selected != attempt)
+                appendEvidence("Gate for selected draft pass " + std::to_string(selected), slurp(layout.passDir(itemId, selected) / "gate.txt"));
             for (const auto& file : it.files) {
                 appendEvidence(std::string{bestPass ? "Best judged draft pass " : "Latest coherent draft pass "} + std::to_string(selected) + " (" + file + ")",
                                slurp(layout.passDir(itemId, selected) / "out" / file));

@@ -851,12 +851,17 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         if (argc < 2) { std::fputs(kUsage, stderr); return 2; }
         const std::string id = argv[1];
         std::vector<std::string> nodes;
+        std::map<std::string, std::string> guidance;
         bool downstream = true;
         std::string stopAfter;
         for (int i = 2; i < argc; ++i) {
             const std::string_view a{argv[i]};
             if (a == "--no-downstream") downstream = false;
             else if (a == "--stop-after" && i + 1 < argc) stopAfter = argv[++i];
+            else if (a == "--guide" && i + 2 < argc) {
+                const std::string node = argv[++i];
+                guidance[node] = argv[++i];
+            }
             else if (!a.starts_with("--")) nodes.push_back(std::string{a});
             else { std::fprintf(stderr, "project retry: unknown option '%s'\n", argv[i]); return 2; }
         }
@@ -865,7 +870,9 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         json::Writer sw;
         sw.beginObject().kvBool("downstream", downstream).kv("stopAfter", stopAfter).key("nodes").beginArray();
         for (const auto& n : nodes) sw.str(n);
-        sw.endArray().endObject();
+        sw.endArray().key("guidance").beginObject();
+        for (const auto& [node, text] : guidance) sw.kv(node, text);
+        sw.endObject().endObject();
         auto reply = client->request("workflowRetry", "\"id\":\"" + id + "\",\"spec\":" + sw.take());
         if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
         const Reply r = parseReply(*reply);
