@@ -16,7 +16,7 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  ]}
 
 ### 2. Scaffold file blocks
-Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a neutral stub that defines every symbol the tests import, returns a neutral value and never throws:
+Supply every scaffold file required by the kit's plan (never write files the kit itself supplies, such as `tests/helpers/` or build configs). Each file must be a header with declarations only, or a stub that {{> common/stub-rule}}:
 === FILE: <path> ===
 <declarations or neutral stub>
 === END FILE ===

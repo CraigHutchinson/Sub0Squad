@@ -1,0 +1,1 @@
+exports every name the tests import, with exported constants set to `undefined` (never final values) and functions returning `undefined` with no working logic, so tests of new behaviour fail on the stub; it never throws
