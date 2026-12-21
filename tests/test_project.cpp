@@ -247,7 +247,7 @@ int main(int, char** argv)
         // `retry` re-opens a succeeded workflow on a root step by its node id, and refuses an unknown one.
         const Result plan = sq.cli({"project", "retry", ended, "root.plan"}, true);   // done by the plan being present: refused, not silently ignored
         CHECK_EQ(plan.exitCode, 1);
-        CHECK(plan.out.find("plan being present") != std::string::npos);
+        CHECK(plan.out.find("plan or brief being present") != std::string::npos);
         const Result unknown = sq.cli({"project", "retry", ended, "root.no-such-step"}, true);
         CHECK_EQ(unknown.exitCode, 1);
         CHECK(unknown.out.find("unknown node") != std::string::npos);
@@ -255,6 +255,15 @@ int main(int, char** argv)
         CHECK_EQ(reopened.exitCode, 0);
         CHECK(reopened.out.find("\"retried\":[\"root.integrate\"]") != std::string::npos);
         CHECK(waitWorkflow(sq, ended, "succeeded"));
+        {   // an item retry with --no-downstream still re-runs the integrate step: the rebuilt item must be integrated again
+            const std::string before = sq.cli({"status", "--json"}).out;
+            const auto count = [](const std::string& text) { std::size_t n = 0; for (auto at = text.find("kit-integrate"); at != std::string::npos; at = text.find("kit-integrate", at + 1)) ++n; return n; };
+            const Result item = sq.cli({"project", "retry", ended, "dev-engine", "--no-downstream"}, true);
+            CHECK_EQ(item.exitCode, 0);
+            CHECK(item.out.find("root.integrate") != std::string::npos);
+            CHECK(waitWorkflow(sq, ended, "succeeded"));
+            CHECK(count(sq.cli({"status", "--json"}).out) > count(before));
+        }
         const Result running = sq.cli({"project", "resume", ended}, true);
         CHECK_EQ(running.exitCode, 1);
         CHECK(running.out.find("succeeded") != std::string::npos && running.out.find("`project retry`") != std::string::npos);

@@ -532,6 +532,7 @@ std::string Daemon::Impl::doWorkflowPause(const std::string& id)
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
     if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::pause); !refusal.empty()) return errorReply(refusal);
+    if (wf->cancelRequested) return errorReply("workflow " + id + " is being cancelled; it cannot be paused");
     record("workflowFinished", wfbody::finished(id, WorkflowState::paused, "paused by request (resume with `sub0squad project resume " + id + "`)"));
     json::Writer w;
     w.beginObject().kvBool("ok", true).kv("id", id).endObject();
@@ -591,20 +592,23 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     std::vector<std::string> rootNodes;
     for (const RootStep& step : wf->spec.process.root) rootNodes.push_back("root." + step.name);
     const auto isRootNode = [&](const std::string& n) { return std::ranges::find(rootNodes, n) != rootNodes.end(); };
+    // A step done by the plan or brief being present is not re-run by resetting its job; only its own named retry is refused, and the closure leaves it out.
+    const auto doneByState = [&](const std::string& n) {
+        for (const RootStep& step : wf->spec.process.root)
+            if ("root." + step.name == n) return step.done.find("plan.present") != std::string::npos || step.done.find("brief.present") != std::string::npos;
+        return false;
+    };
     std::set<std::string> resetSet;
     if (!requested.empty()) {
         for (const auto& n : requested) {
             if (!isRootNode(n) && wf->plan && !wf->plan->find(n)) return errorReply("unknown node '" + n + "' in workflow " + id);
-            if (isRootNode(n))   // a step done by the plan or brief being present is not re-run by resetting its job: the plan's items are what retry
-                for (const RootStep& step : wf->spec.process.root)
-                    if ("root." + step.name == n && (step.done == "plan.present" || step.done == "brief.present"))
-                        return errorReply(n + " is done by the " + (step.done == "plan.present" ? "plan" : "brief") + " being present, so a retry cannot run it again; retry the plan's items, or submit the workflow again");
+            if (doneByState(n)) return errorReply(n + " is done by the plan or brief being present, so a retry cannot run it again; retry the plan's items, or submit the workflow again");
             resetSet.insert(n);
         }
         if (downstream) {
             std::size_t first = rootNodes.size();
             for (std::size_t k = 0; k < rootNodes.size(); ++k) if (resetSet.contains(rootNodes[k])) { first = k; break; }
-            for (std::size_t k = first; k < rootNodes.size(); ++k) resetSet.insert(rootNodes[k]);
+            for (std::size_t k = first; k < rootNodes.size(); ++k) if (!doneByState(rootNodes[k])) resetSet.insert(rootNodes[k]);
         }
     } else {
         for (const auto& is : itemStatuses(*wf, store)) if (is.status == "failed") resetSet.insert(is.id);
@@ -616,7 +620,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
             const JobRecord* latest = nullptr;
             for (const JobRecord* job : mine.all) if (job->spec.item.empty() && job->spec.role == step.job.step) latest = job;
             if (!latest || !isTerminal(latest->state) || latest->state == JobState::succeeded || voidsTaskAttempt(*latest)) continue;
-            for (std::size_t m = k; m < wf->spec.process.root.size(); ++m) resetSet.insert("root." + wf->spec.process.root[m].name);
+            for (std::size_t m = k; m < wf->spec.process.root.size(); ++m) if (!doneByState("root." + wf->spec.process.root[m].name)) resetSet.insert("root." + wf->spec.process.root[m].name);
             break;
         }
     }
@@ -626,8 +630,8 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
         if (isRootNode(node)) return errorReply("retry guidance goes to a plan item's author: " + node + " is a root step, which reads no guidance");
         if (text.empty() || text.size() > 4000) return errorReply("retry guidance must contain 1 to 4000 characters: " + node);
     }
-    // Items rebuilt on a finished or failed run must be integrated again: the root steps of the integrate stage reset with them.
-    if (downstream && std::ranges::any_of(resetSet, [&](const std::string& n) { return !isRootNode(n); }))
+    // Items rebuilt on a finished or failed run must be integrated again, with or without --no-downstream (which only spares the items that depend on them).
+    if (std::ranges::any_of(resetSet, [&](const std::string& n) { return !isRootNode(n); }))
         for (const RootStep& step : wf->spec.process.root)
             if (step.stage == LoopStage::integrate) resetSet.insert("root." + step.name);
     if (downstream && wf->plan) {
@@ -683,6 +687,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
         }
     }
     const std::string afterJobId = store.jobs().empty() ? std::string{} : store.jobs().back().id;
+    if (stopAfter.empty() && wf->state == WorkflowState::paused && wf->note.starts_with("paused by request")) stopAfter = wf->spec.stopAfter;   // as in resume
     const std::vector<std::string> resetVec(resetSet.begin(), resetSet.end());
     record("workflowResumed", wfbody::resumed(id, stopAfter, afterJobId, resetVec));
     // Record scoped owner guidance after archiving the old passes and before any replacement job is admitted.

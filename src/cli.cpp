@@ -39,7 +39,7 @@ const char* const kUsage =
     "  FIRST USE:  doctor  |  up  |  do \"write a calculator in C++\"  |  project wait w-000001  |  down      (README.md, \"First use\")\n"
     "  doctor [--engine NAME=URL]           check what a first run needs (memory, tools, ports, the engine) and say what to fix\n"
     "  preflight [--engine NAME=URL] [--wait SEC]   doctor, then: is the machine free for a run? (this build's daemon, nothing running, an idle engine slot); exit 1 when something holds it\n"
-    "  up [--max-jobs N] [--frontier off|stub|owner_approved_run] [--approve-*] [--portal-port N] [--portal-host ADDR | --portal-lan] [--no-portal]   start the daemon and the portal in the background; `down` ends every running workflow and job, then stops them\n"
+    "  up [--max-jobs N] [--frontier off|stub|owner_approved_run] [--approve-*] [--portal-port N] [--portal-host ADDR | --portal-lan] [--no-portal]   start the daemon and the portal in the background; `down` pauses every running workflow (`down --cancel` ends it), ends the jobs, then stops them\n"
     "  process list | show NAME | tools | check FILE | add NAME [--from BASE] [--without STEP]... [--set PATH=VALUE]... | add NAME --file FILE\n"
     "                                       the workflows you can run (`do ... --process NAME`): a process (`process-2`) is the node loop as data, built-in or a file in <state>/processes/; `--process iterative` adds independent review, acceptance statements and stop rules\n"
     "  block list | run [--block N]         which building blocks are proven on this build (docs/proving/block-proving-grounds.md)\n"
