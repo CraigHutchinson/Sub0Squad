@@ -1,0 +1,59 @@
+# Prompt index
+
+One row per file under `registry/prompts/`: what it is for, where its remit ends, what renders it and what it is given. Use it to judge a wording change against the job the text has
+(criteria: [docs/proving/prompt-review.md](../docs/proving/prompt-review.md) section 1). `test_prompts_census` fails when a prompt has no row here, so add or edit the row with the file.
+Call sites are by file, not line. This index is not embedded in the binary.
+
+| Prompt | Purpose | Remit | Rendered by | Included by | Variables |
+|---|---|---|---|---|---|
+| `architect/accepted-modules` | List the modules already written so a card imports them exactly | states facts; sets no rules | `architect.cpp` | - | `imports` |
+| `architect/answer-system` | Answer a worker's request for something its card lacks | settles one card; does not redesign | `architect.cpp`; census | - | none |
+| `architect/arbitrate-system` | Settle a dispute a reviewer, author or loop rule cannot | decides from the evidence given; does not write code | `architect.cpp`; census | - | none |
+| `architect/decompose-system` | Divide a failing node into 2 to 4 test-first parts | parts, files, deps and cards; not the parent contract | `architect.cpp`; census | - | `kit`, `kitText`, `testSuffix`, `cardBudget` (via `common/plan-item-rules`) |
+| `architect/division-no-stub` | Repair turn: the division lacks stubs for new source files | names the problems only | `architect.cpp` | - | `problems` |
+| `architect/flexible-decompose-system` | Divide a node at responsibility boundaries with a free part count | as decompose-system, without the test-first pairing | `architect.cpp`; census | - | `kit`, `kitText`, `testSuffix`, `cardBudget` (via partials) |
+| `architect/rearchitect-system` | Rewrite a work card a small model keeps failing | the card and its examples; not the obligations | `architect.cpp`; census | - | none |
+| `architect/referee-system` | Work out an expected test value from the contract | one value per case; no code, no opinion | `architect.cpp` | - | none |
+| `architect/rejected-retry` | Re-prompt after an unreadable reply | quotes the error; changes nothing else | `architect.cpp`; census | - | `error` |
+| `architect/repair-review-system` | Choose one action for repeated failed passes | proposes among offered actions only | `architect.cpp`; census | - | none |
+| `architect/revise-system` | Rule on a node's request to change its contract | the parent contract; accept, reject or amend | `architect.cpp`; census | - | `fields` (list, joined with `, `) |
+| `architect/wrong-import` | Repair turn: cards import names the modules do not export | names the problems only | `architect.cpp` | - | `problems` |
+| `common/flexible-plan-item-form` | JSON shape of one plan item (flexible division) | format only; rules live in the matching rules file | - | `architect/flexible-decompose-system` | none (partial) |
+| `common/flexible-plan-item-rules` | Field rules for that shape | ids, files, deps, gate | - | `architect/flexible-decompose-system` | `cardBudget` (partial) |
+| `common/gap-polish-framework` | Shared quality checklist: gaps, observable verification, polish | shared by reviewer, polish and specialist workers; must stay Kit-neutral | - | `reviewer/system`, `reviewer/plan-polish-system`, `stance/specialist-piece` | none (partial) |
+| `common/plan-item-form` | JSON shape of one plan item (test-first) | format only | - | `architect/decompose-system`, `planner/system`, `planner/module-card-system`, `triage/needs-plan` | none (partial) |
+| `common/plan-item-rules` | Field rules for that shape | ids, files, deps, gate, card size | - | `architect/decompose-system`, `planner/system`, `triage/needs-plan` | `cardBudget` (partial) |
+| `designer/frame-system` | Think through subsystems and conventions before any module tree | design facts; writes no cards or code | `designer.cpp` | - | none |
+| `designer/ideate-converge-system` | Distil brainstorm rounds into a product vision | selects; does not widen | `designer.cpp` | - | none |
+| `designer/ideate-deepen-system` | Expansion brainstorm round over an earlier one | widens and fills gaps; does not converge | `designer.cpp` | - | none |
+| `designer/ideate-diverge-system` | First divergent brainstorm | widens ambition; no requirements yet | `designer.cpp` | - | none |
+| `designer/polish-system` | Polish pass over a converged design | gaps and depth; not a redesign | `designer.cpp` | - | none |
+| `designer/system` | Divide ONE module into its parts | module boundaries; writes no code | `designer.cpp`; census | - | none |
+| `planner/kit-index` | Kit list and catalogue rules for the planner | which Kit, and inspect before planning | `planner.cpp` | - | `index` |
+| `planner/module-card-system` | Write the test and dev cards for one leaf module | that leaf only; the design is fixed | `planner.cpp` | - | none (includes `common/plan-item-form`) |
+| `planner/prose` | Plan in plain prose before formatting | what to build and how to split; no JSON | `planner.cpp` | - | `discovery`, `kitIndex`, `oneSlot`, `projects`, `slots` |
+| `planner/system` | Turn a request into an executable plan-4 | the whole plan and its limitations | `planner.cpp` | - | `specialist`, `discovery`, `kits`, `kitIndex`, `slots`, `oneSlot` (+ partial tags). Note: `planner/prose.md` writes `{{!}}`, which the renderer reads as an empty authoring note, so it has no visible effect |
+| `reviewer/plan-polish-system` | Improvement pass on an already accepted plan | finish quality and blind spots; not correctness gating | `planner.cpp` | - | none (includes `common/gap-polish-framework`) |
+| `reviewer/plan-review-system` | Independent audit of a candidate plan before work starts | judges the plan only; never writes it | `planner.cpp` | - | none |
+| `reviewer/rejected-retry` | Re-prompt after an unreadable review reply | corrected lines only | `reviewer.cpp`; census | - | `error` |
+| `reviewer/system` | Review one node's files against its contract and evidence | findings only; does not edit | `reviewer.cpp`; test `tests/test_reviewer.cpp` | - | none (includes `common/gap-polish-framework`) |
+| `stance/concern-syntax` | CONCERN block form | format only | `stance.cpp` | `stance/push-back` | none |
+| `stance/plain-piece` | Minimal standing: developer of one piece (baseline stance) | identity and push-back | `stance.cpp` (dynamic `stance/plain-` + `piece`) | - | `closed`, `verb`, `who` (+ partials `push-back`, `role-sentence`) |
+| `stance/plain-section` | Minimal standing for one function of a file | identity and push-back | `stance.cpp` (dynamic) | - | `who` (+ partial `push-back`) |
+| `stance/push-back` | How to object to what one was given | CONCERN duty, incl. the tester duty; absent in the closed stance | - | `stance/plain-piece`, `stance/plain-section`, `stance/specialist-piece`, `stance/specialist-section` | `closed`, `tester` (+ partial `concern-syntax`) |
+| `stance/role-sentence` | Developer or tester duty in one or two sentences | role boundary (tests vs code) | - | `stance/plain-piece`, `stance/specialist-piece` | `specialist`, `tester` |
+| `stance/specialist-piece` | Standing for a specialist worker on one piece | identity, claims-not-orders, quality framework, push-back | `stance.cpp` (dynamic `stance/specialist-` + `piece`) | - | `verb`, `who` (+ partials `common/gap-polish-framework`, `push-back`, `role-sentence`) |
+| `stance/specialist-section` | Standing for a specialist on one function | as specialist-piece, one function | `stance.cpp` (dynamic) | - | `who` (+ partial `push-back`) |
+| `triage/needs-plan` | Packet asking a person or frontier model for a plan | whole plan authoring instructions | `triage.cpp` | - | `workflowId`, `task`, `triage`, `kitIndex` (+ partials `plan-item-form`, `plan-item-rules` with `cardBudget`) |
+| `validator/repair-system` | Repair integration defects in the merged product | product code; never the L1 tests | `validator.cpp` | - | none (includes `worker/canvas/fold-description`, `read-instruction`, `search-replace-syntax`, `worker/file-syntax`) |
+| `validator/test-audit-system` | Author integration and system tests for the merged product | tests and journeys; fixes nothing | `validator.cpp` | - | none |
+| `validator/visual-review-system` | Judge screenshots of the driven product | visual and UX findings only | `validator.cpp` | - | none |
+| `worker/canvas/fold-description` | Explains folded views | format only | `canvas_agent.cpp` (`foldDescription()`) | `validator/repair-system` | none |
+| `worker/canvas/read-instruction` | How to read folded or project files | format only | `canvas_agent.cpp` (`readInstruction()`) | `validator/repair-system` | none |
+| `worker/canvas/search-replace-syntax` | SEARCH/REPLACE edit form | the single copy of that form | - | `validator/repair-system`, `worker/canvas/syntax`, `worker/edit-syntax` | none (partial); also read by `validation/antigravity_sandbox/squad_adapter.py` |
+| `worker/canvas/symbol-syntax` | SYMBOL edit form | the single copy of that form | - | `worker/canvas/syntax`, `worker/edit-syntax` | none (partial) |
+| `worker/canvas/syntax` | Canvas edit-or-file protocol and which form to pick | all edit forms and the choice rule | - | `worker/canvas/system` | `foldDescription`, `readInstruction` (partial values) |
+| `worker/canvas/system` | System prompt of the canvas worker | protocol, brief, standing | `canvas_agent.cpp` | - | `brief`, `closed`, `stance`, `tester`, `foldDescription`, `readInstruction` |
+| `worker/edit-syntax` | Editing instructions for an earlier draft (LINES, SEARCH, SYMBOL) | used by repair turns and validator-style editing | `agent_card.cpp` (`editSyntax()`) | - | none (partials `search-replace-syntax`, `symbol-syntax`) |
+| `worker/file-syntax` | FILE block form | the single copy of that form | `agent_card.cpp` (`fileSyntax`) | `worker/system`, `worker/canvas/syntax`, `validator/repair-system` | none |
+| `worker/system` | System prompt of the whole-file worker | reply format, brief, standing | `agent_card.cpp` | - | `brief`, `closed`, `stance` (+ partial `file-syntax`) |

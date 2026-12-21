@@ -12,6 +12,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/registry_files.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/triage.hpp"
@@ -128,6 +129,20 @@ void checkNoNewProse()
 }
 
 }  // namespace
+
+/// Every prompt file has a row in registry/prompt-index.md (what it is for and where its remit ends), so a wording is reviewed against a stated job.
+void checkEveryPromptIsIndexed()
+{
+    const std::string index = slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "registry" / "prompt-index.md");
+    for (const EmbeddedFile& f : embeddedRegistryFiles()) {
+        const std::string path{f.path};
+        if (!path.starts_with("prompts/") || !path.ends_with(".md")) continue;
+        const std::string id = path.substr(8, path.size() - 11);
+        const bool listed = index.find("| `" + id + "` |") != std::string::npos;
+        if (!listed) std::fprintf(stderr, "registry/prompt-index.md has no row for %s\n", id.c_str());
+        CHECK(listed);
+    }
+}
 
 int main()
 {
@@ -265,6 +280,7 @@ int main()
     census("designer.system", "constant", renderPrompt("designer/system"));
 
     checkNoNewProse();
+    checkEveryPromptIsIndexed();
 
     // No census file may be left behind by a case that no longer exists.
     if (fs::exists(kDir)) for (const auto& entry : fs::directory_iterator(kDir)) {

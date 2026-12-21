@@ -38,6 +38,9 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/3d-modelling-kits.md](architecture/3d-modelling-kits.md) | 3D world, mesh, volume and character kit proposals, interchange and preview |
 | [architecture/prompt-sources.md](architecture/prompt-sources.md) | Every authored prompt as a file under `registry/prompts/`, the strict Mustache subset that renders it, `prompts list\|show`, and the byte-identity census |
 | [architecture/prompt-composer.md](architecture/prompt-composer.md) | Design only: fitting prompts to a context window (awaiting the owner) |
+| [proving/prompt-review-e2e-2026-12-21.md](proving/prompt-review-e2e-2026-12-21.md) | Ranked prompt changes against the failures of the end-to-end runs (reviewer proposals, not yet applied) |
+| [proving/prompt-remnants-2026-12-21.md](proving/prompt-remnants-2026-12-21.md) | Model-facing text still written in code, and where each prompt file is rendered |
+| [../registry/prompt-index.md](../registry/prompt-index.md) | Purpose, remit and call sites of every prompt file |
 | [architecture/kit-core.md](architecture/kit-core.md) | Build design for the kit core: types, gate flow, judgement and the ordered steps |
 | [architecture/iterative-workflow.md](architecture/iterative-workflow.md) | Design review of one iterative plan, spike, critique and delegate loop (next major planning session) |
 | [architecture/kit-designer.md](architecture/kit-designer.md) | Design of a kit for making kits (Kit-Kit), proof by fixtures, and `unity/project@1` as the first project |
