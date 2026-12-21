@@ -38,6 +38,8 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 
 ## Active Briefs
 
+> Run and review process for the delivery-assurance brief: [../proving/g1-delivery-assurance-process.md](../proving/g1-delivery-assurance-process.md).
+
 | Brief | Focus | Priority / Milestone |
 |---|---|---|
 | [canvas-backbone-adoption.md](canvas-backbone-adoption.md) | Backbone remainder: Sub0Fabric log, GW22, real-model runs (core backbone landed) | **Open follow-ons** |

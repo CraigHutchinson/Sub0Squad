@@ -1,0 +1,27 @@
+# Generalised delivery assurance: how the work is run and reviewed
+
+The design is [../sessions/generalised-delivery-assurance.md](../sessions/generalised-delivery-assurance.md) (G1 to G5 and the planner benchmark). The evidence it answers is [lylat-milestone-audit.md](lylat-milestone-audit.md) and [lylat-iteration-target.md](lylat-iteration-target.md). The milestone snapshot lives outside git in `out/milestones/lylat-run-2-2026-12-21/` (`MILESTONE.md`, `MANIFEST.sha256`); tag `milestone/lylat-run-2-2026-12-21` marks the audited commit.
+
+## The cycle for each phase
+
+1. **Define.** The phase is a row in `validation/g1_phases.json`: id, base commit, files, goal, numbered acceptance criteria, mechanical checks (`command`, `grep`, `exists`) and the commands a reviewer should run.
+2. **Implement.** One build at a time (`cmake --build out/build/dev -j$(nproc)`), then the tests under `ulimit -u` and a timeout (host rules: `docs/core/status.md` section 6). Every manual fix also gets a detector, a mend and a regression fixture, logged as a row in [interventions.md](interventions.md). Prove a new test bites by breaking the code and watching it fail.
+3. **Commit locally** (never push unless asked), one commit per phase.
+4. **Review in isolation.** `python3 -I validation/g1_review.py packet PHASE` writes `out/g1-review/PHASE/run-N/packet.md`: goal, criteria, mechanical results, the diff since the phase base, and the reviewer's rules. A fresh reviewer (agent or person) reads only the packet and the repository, does not edit sources, and writes `findings.txt` (`FINDING | blocking|major|minor | path:line | what | evidence`, or `NO FINDINGS | what was checked`).
+5. **Gate.** `g1_review.py verdict PHASE` exits 1 while a blocking or major finding is open. Fix, commit, then build a new packet: runs are numbered and never overwritten, so a phase can be reviewed again as often as needed. `g1_review.py status` lists every phase's latest run; `check PHASE` re-runs only the mechanical checks.
+6. **Close.** Record the outcome in the phase's row in the table below and move open points to [../core/backlog.md](../core/backlog.md).
+
+## Phases and state
+
+| Phase | Scope | State |
+|---|---|---|
+| G1a | `down` pauses (`--cancel` ends); `resume` re-opens cancelled; `retry` takes `root.STEP`; one state x verb table | implemented, committed; review pending |
+| G1b | report and deliverables written at finish from terminal state and open findings | not started |
+| G1c | `validation/scorecard.py`, rubric, pinned milestone oracle, `selftest` | not started |
+| G1d | first `plan_bench` baselines and milestone scorecard pinned | not started |
+
+Then G2 to G5 and the planner consistency benchmark, per the brief.
+
+## Standing rules this work keeps
+
+Generalised fixes only (nothing specific to one project); automate what can be codified; no legacy or shims; no fixed numeric limits where a structural guard exists; control verbs never strand work.

@@ -83,6 +83,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/lylat-product-review.md](proving/lylat-product-review.md) | Independent browser product review, diagnostic wiring repairs, and harness validation priorities |
 | [proving/lylat-iteration-target.md](proving/lylat-iteration-target.md) | Hand-repaired vertical slice of the run-2 product, remaining gaps, and the checks squad results are reviewed against |
 | [proving/lylat-milestone-audit.md](proving/lylat-milestone-audit.md) | Milestone audit of the lylat run-2 end to end: playtest matrix, defect catalogue, review-pass coverage, planner consistency check and scores |
+| [proving/g1-delivery-assurance-process.md](proving/g1-delivery-assurance-process.md) | How the generalised delivery-assurance work is run: phase definitions, isolated repeatable reviews (`validation/g1_review.py`), gates and state |
 | [proving/interventions.md](proving/interventions.md) | Self-mending rule, built mends/diagnostics, open/unverified rows (next row: `107`) |
 
 ## `sessions/` & `requests/` — Active Briefs & Reference

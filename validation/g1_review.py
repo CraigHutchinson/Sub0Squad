@@ -52,7 +52,7 @@ def mechanical(p):
             path = ROOT / chk["file"]
             text = path.read_text() if path.exists() else ""
             n = len(re.findall(chk["pattern"], text))
-            lo, hi = chk.get("min", 1), chk.get("max", 10**9)
+            lo, hi = chk.get("min", 0 if "max" in chk else 1), chk.get("max", 10**9)
             results.append({"id": chk["id"], "what": chk["what"], "ok": lo <= n <= hi, "detail": f"{n} match(es) of /{chk['pattern']}/ in {chk['file']} (want {lo}..{hi})"})
         elif kind == "exists":
             ok = (ROOT / chk["file"]).exists()
