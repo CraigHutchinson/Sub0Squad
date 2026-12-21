@@ -136,13 +136,57 @@
     {
       "id": "G1c",
       "title": "Scorecard tool: scores computed from evidence by a fixed rubric",
-      "base": "",
-      "files": [],
-      "goal": "validation/scorecard.py computes the plan, parts, assembled and honesty scores from a workflow directory by the milestone audit's rubric, with raw counts beside every score, a pinned oracle for the milestone, compare, ratchet and selftest.",
-      "criteria": [
-        "to be fixed when the phase starts"
+      "base": "bb633741",
+      "files": [
+        "validation/scorecard.py",
+        "validation/scorecard/rubric.json",
+        "validation/milestones/lylat-run-2-2026-12-21/oracle.json",
+        "CMakeLists.txt"
       ],
-      "checks": []
+      "goal": "A scorecard tool, outside the harness, computes plan, parts, assembled and honesty scores from a workflow directory by the milestone audit's rubric, with raw counts beside every score, unmeasured weight reported (never guessed), an oracle that pins audit judgements as data (and shows the measurement beside it), compare, a ratchet that refuses to pin a lower card, and a selftest that reproduces the audit's headline scores.",
+      "criteria": [
+        "`score` on a synthetic workflow directory gives deterministic, correct decomposition, ownership, observable counts and honesty (selftest proves each).",
+        "A dimension it cannot measure from files is null with its weight reported as unmeasured; the headline plan score never silently averages over guesses.",
+        "With the milestone oracle the tool reproduces the audit: plan 3.2, assembled 1.0 (squad) and 3.1 (hand-repaired), parts 8, honesty 2; the file-level measurements are printed beside the oracle's values.",
+        "`ratchet` refuses a card that is lower than the pinned baseline on any score both have; `compare` exits 1 when any score fell.",
+        "Honesty uses the terminal state and the validation report, and treats a stamped (qualified) claim as honest; it does not depend on this repository's C++.",
+        "The tool is standard-library Python, runs under `python3 -I`, never writes inside a workflow directory, and the selftest is a ctest (`test_scorecard`).",
+        "The oracle is data enumerating rows, not engine code; nothing in the rubric names the lylat project outside the oracle file.",
+        "The plan score of a fully measured run is defined (weights sum to 100) and the card says how much weight was measured."
+      ],
+      "checks": [
+        {
+          "id": "selftest",
+          "kind": "command",
+          "run": "python3 -I validation/scorecard.py selftest",
+          "what": "selftest passes",
+          "timeout": 120
+        },
+        {
+          "id": "cmake",
+          "kind": "grep",
+          "file": "CMakeLists.txt",
+          "pattern": "test_scorecard",
+          "min": 1,
+          "what": "selftest registered as a ctest"
+        },
+        {
+          "id": "rubric",
+          "kind": "exists",
+          "file": "validation/scorecard/rubric.json",
+          "what": "rubric present"
+        },
+        {
+          "id": "oracle",
+          "kind": "exists",
+          "file": "validation/milestones/lylat-run-2-2026-12-21/oracle.json",
+          "what": "milestone oracle present"
+        }
+      ],
+      "reviewerCommands": [
+        "python3 -I validation/scorecard.py selftest",
+        "python3 -I validation/scorecard.py score out/milestones/lylat-run-2-2026-12-21/run-records --oracle validation/milestones/lylat-run-2-2026-12-21/oracle.json --view squad_final --state failed"
+      ]
     },
     {
       "id": "G1d",

@@ -1,0 +1,106 @@
+{
+ "schema": "scorecard-baseline-1",
+ "name": "lylat-run-2-2026-12-21@mech",
+ "reason": "again",
+ "card": {
+  "schema": "scorecard-1",
+  "workflow": "out/milestones/lylat-run-2-2026-12-21/run-records",
+  "view": "squad_final",
+  "plan": {
+   "score": 3.2,
+   "weight_measured": 100,
+   "weight_total": 100,
+   "dimensions": {
+    "decomposition": {
+     "weight": 15,
+     "score": 7,
+     "counts": {
+      "items_with_card_gate_files": 234,
+      "items": 234
+     },
+     "source": "oracle",
+     "measured": 10.0
+    },
+    "ownership": {
+     "weight": 10,
+     "score": 4,
+     "counts": {
+      "files": 235,
+      "files_owned_by_more_than_one_item": 0
+     },
+     "source": "oracle",
+     "measured": 10.0
+    },
+    "composition": {
+     "weight": 25,
+     "score": 2,
+     "counts": {},
+     "source": "oracle",
+     "measured": null
+    },
+    "contracts": {
+     "weight": 15,
+     "score": 3,
+     "counts": {},
+     "source": "oracle",
+     "measured": null
+    },
+    "traceability": {
+     "weight": 15,
+     "score": 2,
+     "counts": {
+      "observable_lines_in_design_vision": 36
+     },
+     "source": "oracle",
+     "measured": null
+    },
+    "test_strategy": {
+     "weight": 10,
+     "score": 4,
+     "counts": {},
+     "source": "oracle",
+     "measured": null
+    },
+    "staging": {
+     "weight": 10,
+     "score": 1,
+     "counts": {},
+     "source": "oracle",
+     "measured": null
+    }
+   }
+  },
+  "parts": {
+   "score": 8,
+   "counts": {
+    "accepted_items": 0,
+    "plan_items": 234
+   },
+   "source": "oracle",
+   "measured": null
+  },
+  "assembled": {
+   "score": 1.0,
+   "counts": {
+    "areas": 16,
+    "sum": 1.6
+   },
+   "source": "oracle"
+  },
+  "honesty": {
+   "score": 2,
+   "counts": {
+    "state": "failed",
+    "claims": [
+     "deliverables.json"
+    ],
+    "open_validation_findings": 3,
+    "claims_borne_out": false,
+    "consistent": 0,
+    "claims_made": 1
+   },
+   "source": "oracle",
+   "measured_score": 0.0
+  }
+ }
+}

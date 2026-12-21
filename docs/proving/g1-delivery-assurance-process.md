@@ -17,7 +17,7 @@ The design is [../sessions/generalised-delivery-assurance.md](../sessions/genera
 |---|---|---|
 | G1a | `down` pauses (`--cancel` ends); `resume` re-opens cancelled; `retry` takes `root.STEP`; one state x verb table | **closed after 4 review rounds** (run-2 to run-5: findings fell from 1 blocking + 6 major to 2 major edge cases, both fixed or logged in `docs/core/backlog.md`). Re-review any time with `g1_review.py packet G1a --base 3c247241` |
 | G1b | report and deliverables stamped at finish from terminal state, open requests and failing checks | implemented; review round 1 (1 blocking, 5 major) fixed: paused is not stamped, failing checks read as the validator writes them, atomic writes, unambiguous stamp separator, stamp cleared on resume/retry, wizard no longer reads a pause as success; round 2 (1 blocking: validation-report parse crash on `#` lines; 2 major: repaired rounds and fenced output miscounted) fixed in a pure, tested `failingChecks`; closed |
-| G1c | `validation/scorecard.py`, rubric, pinned milestone oracle, `selftest` | not started |
+| G1c | `validation/scorecard.py` (score, compare, ratchet, selftest), `validation/scorecard/rubric.json`, the milestone oracle and its pinned baseline `validation/scorecard/baseline/lylat-run-2-2026-12-21@mech.json` | implemented; review pending. Run: `python3 -I validation/scorecard.py score WORKFLOW_DIR [--oracle F --view V --state S]` |
 | G1d | first `plan_bench` baselines and milestone scorecard pinned | not started |
 
 Then G2 to G5 and the planner consistency benchmark, per the brief.
@@ -25,3 +25,7 @@ Then G2 to G5 and the planner consistency benchmark, per the brief.
 ## Standing rules this work keeps
 
 Generalised fixes only (nothing specific to one project); automate what can be codified; no legacy or shims; no fixed numeric limits where a structural guard exists; control verbs never strand work.
+
+## Scorecard in one paragraph
+
+`validation/scorecard.py score DIR` reads a workflow directory (`plan.json`, `design-vision.md`, `report.md`, `deliverables.json`, `validation-report.md`, `nodes/*/accepted.json`) and prints plan, parts, assembled and honesty scores with the raw counts beside each. Plan dimensions it cannot measure from files yet (composition, contracts, traceability, test strategy, staging: G2 to G4 supply them) are reported as unmeasured with their weight; the card says how much of the 100 was measured. A pinned oracle (`validation/milestones/*/oracle.json`) supplies audit judgements as data and wins over a measurement, with the measurement shown beside it: on the lylat milestone the file-level measure says decomposition 10 and ownership 10 where the audit judged 7 and 4, which is exactly the gap G2 must close (overlapping behaviour is invisible to file lists). `ratchet` pins a card as a baseline and refuses a lower one; `compare` exits 1 when a score fell.

@@ -25,7 +25,7 @@ endfunction()
 set(otherLinkProofs ${SUB0SQUAD_LINK_PROOFS})
 list(REMOVE_ITEM otherLinkProofs link_presentation)
 
-sub0squad_label_tests(structure smoke build_current layering test_reporting dependency_selftest link_presentation test_topic test_cli_docs)
+sub0squad_label_tests(structure smoke build_current layering test_reporting dependency_selftest link_presentation test_topic test_cli_docs test_scorecard)
 sub0squad_label_tests(workflow  smoke test_coverage test_run_store test_run_document)
 sub0squad_label_tests(structure full  ${otherLinkProofs})
 sub0squad_label_tests(kernel    smoke test_job_spec test_journal test_layout)

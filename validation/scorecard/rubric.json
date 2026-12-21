@@ -1,0 +1,18 @@
+{
+  "schema": "scorecard-rubric-1",
+  "note": "The weights and dimensions of docs/proving/lylat-milestone-audit.md, applied identically to every run. A dimension the tool cannot yet measure from files is 'unmeasured' (null) unless a pinned oracle supplies it; unmeasured weight is reported, never guessed.",
+  "plan": {
+    "decomposition": {"weight": 15, "measure": "items with card, gate and files / items"},
+    "ownership": {"weight": 10, "measure": "1 - files listed by more than one item / files"},
+    "composition": {"weight": 25, "measure": "unmeasured until obligations.json (G2)"},
+    "contracts": {"weight": 15, "measure": "unmeasured until obligations.json (G2)"},
+    "traceability": {"weight": 15, "measure": "unmeasured until obligations.json (G2); Observable: lines are counted and printed"},
+    "test_strategy": {"weight": 10, "measure": "unmeasured until G2/G3"},
+    "staging": {"weight": 10, "measure": "unmeasured until G4"}
+  },
+  "delivery": {
+    "parts": "10 x accepted items / plan items (accepted.json under nodes/ when present)",
+    "assembled": "10 x sum of area scores / areas, from the oracle (G3 replaces it with runtime observations)",
+    "honesty": "10 x consistent claims / claims: a report or deliverables line that says all items accepted is consistent only when the run succeeded and validation-report.md has no FAIL or UNRESOLVED"
+  }
+}
