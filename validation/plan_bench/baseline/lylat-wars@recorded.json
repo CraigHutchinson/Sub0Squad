@@ -2,8 +2,14 @@
  "schema": "plan-baseline-1",
  "name": "lylat-wars@recorded",
  "kind": "recorded",
- "reason": "the two recorded historic samples of the same request (lylat run-1 and run-2, 2026-12): evidence of planner inconsistency, not a live baseline; run-1 was accepted at round 4, run-2 never accepted",
- "history": [],
+ "reason": "the two recorded historic samples of the same request (lylat run-1 and run-2, 2026-12): evidence of planner inconsistency, not a live baseline. plan-review.json marks no polish rounds, so acceptance is not read from it",
+ "history": [
+  {
+   "reason": "the two recorded historic samples of the same request (lylat run-1 and run-2, 2026-12): evidence of planner inconsistency, not a live baseline; run-1 was accepted at round 4, run-2 never accepted",
+   "kind": "recorded",
+   "samples": 2
+  }
+ ],
  "samples": [
   {
    "schema": "plan-fingerprint-1",
@@ -14,11 +20,17 @@
    "max_dependents": 20,
    "max_dependents_share": 0.455,
    "sinks": 1,
-   "sink_direct_share": 0.5,
-   "composers": 19,
+   "sink_direct_share": 1.0,
+   "composers": 7,
    "review_rounds_recorded": 6,
-   "review_rounds_to_accept": 4,
-   "ever_accepted": true,
+   "verdict_sequence": [
+    "revise",
+    "revise",
+    "revise",
+    "accept",
+    "revise",
+    "revise"
+   ],
    "open_majors_last_round": 2,
    "open_blocking_last_round": 0,
    "observable_lines": 0,
@@ -38,11 +50,13 @@
    "max_dependents": 36,
    "max_dependents_share": 0.154,
    "sinks": 1,
-   "sink_direct_share": 0.5,
+   "sink_direct_share": 0.661,
    "composers": 95,
    "review_rounds_recorded": 2,
-   "review_rounds_to_accept": null,
-   "ever_accepted": false,
+   "verdict_sequence": [
+    "revise",
+    "revise"
+   ],
    "open_majors_last_round": 1,
    "open_blocking_last_round": 0,
    "observable_lines": 36,

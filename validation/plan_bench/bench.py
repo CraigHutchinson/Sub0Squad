@@ -24,7 +24,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 BASELINES = HERE / "baseline"
 MAX_BYTES = 32 * 1024 * 1024
 # the numbers a band is judged on
-BANDED = ["items", "edges_per_item", "max_dependents_share", "sink_direct_share", "composers", "review_rounds_to_accept", "open_majors_last_round", "observable_lines"]
+BANDED = ["items", "edges_per_item", "max_dependents_share", "sink_direct_share", "composers", "review_rounds_recorded", "observable_lines"]
+VALUE_FLAGS = {"--reason", "--kind", "--request", "--out"}
 NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@+-]*$")
 
 
@@ -58,12 +59,15 @@ def fingerprint(wdir, request=None):
             dependents[d] += 1
     edges = sum(len(set(v)) for v in deps.values())
     sinks = [i for i in ids if dependents[i] == 0]
-    sink_deps = max((len(set(deps[i])) for i in sinks), default=0)
-    # an item other than a sink that gathers two or more others: a candidate composer (G4's compose items make this exact)
-    composers = sum(1 for i in ids if i not in sinks and len(set(deps[i])) >= 2)
+    # A private leaf is a dependency with no dependencies whose only dependent is one item: the test written for that item, in a test-first plan. It is not a
+    # module that something composes, so it is left out of the composition numbers. (G4's compose items make `composers` exact.)
+    private = {i for i in ids if not deps[i] and dependents[i] == 1}
+    substantive = ids - private
+    composers = sum(1 for i in substantive if i not in sinks and len(set(deps[i]) & substantive) >= 2)
+    sink_direct = max((len(set(deps[i]) & substantive) for i in sinks), default=0)
     rounds = [r for r in review.get("rounds", []) if isinstance(r, dict)] if isinstance(review.get("rounds"), list) else []
-    # plan-review.json mixes the review loop's rounds with later plan-polish rounds and does not say which is which: acceptance is the first `accept`
-    accepted = next((k for k, r in enumerate(rounds) if r.get("verdict") == "accept"), None)
+    # plan-review.json mixes the review loop's rounds with later plan-polish rounds (whose verdict defaults to `accept`) and does not say which is which, so
+    # neither acceptance nor the state at acceptance can be read from it: the numbers below are recorded as they are, and the engine's issue store is `needs`.
     last = rounds[-1] if rounds else {}
     findings = [f for f in last.get("findings", []) if isinstance(f, dict)] if isinstance(last.get("findings"), list) else []
     open_sev = lambda sv: sum(1 for f in findings if str(f.get("severity", "")).lower() == sv)
@@ -77,11 +81,10 @@ def fingerprint(wdir, request=None):
         "max_dependents": max(dependents.values(), default=0),
         "max_dependents_share": round(max(dependents.values(), default=0) / n, 3) if n else None,
         "sinks": len(sinks),
-        "sink_direct_share": round(sink_deps / n, 3) if n else None,
+        "sink_direct_share": round(sink_direct / (len(substantive) - 1), 3) if len(substantive) > 1 else None,   # 1.0 = the sink wires every module directly (the flat star)
         "composers": composers,
         "review_rounds_recorded": len(rounds),
-        "review_rounds_to_accept": accepted + 1 if accepted is not None else None,
-        "ever_accepted": accepted is not None,
+        "verdict_sequence": [str(r.get("verdict")) for r in rounds],   # the file marks no polish rounds, so no acceptance is read from it
         "open_majors_last_round": open_sev("major"),
         "open_blocking_last_round": open_sev("blocking"),
         "observable_lines": len(re.findall(r"\*?Observable:\*?", read(wdir / "design-vision.md"), re.I)),
@@ -90,14 +93,10 @@ def fingerprint(wdir, request=None):
 
 
 def invariants(fp):
-    """Failures that need no baseline. (No assembler or composer judgement yet: a single sink is usually the real top-level assembler, so it is NOT a failure;
-    `composers` and `sink_direct_share` are recorded for G4 to turn into one. Orphan obligations join with G2.)"""
-    out = []
-    if not num(fp.get("items")):
-        return ["no plan items"]
-    if not fp.get("ever_accepted") and ((num(fp.get("open_majors_last_round")) or 0) > 0 or (num(fp.get("open_blocking_last_round")) or 0) > 0):
-        out.append(f"the plan was never accepted by its review and went on with open findings in the last recorded round: {fp.get('open_majors_last_round')} major, {fp.get('open_blocking_last_round')} blocking")
-    return out
+    """Failures that need no baseline. Only an empty plan fails offline: a single sink is the normal top-level assembler, and whether a plan went on with
+    open majors cannot be read from plan-review.json (see `fingerprint`); that invariant, the flat star, orphan obligations and a branch without compose
+    join when the plan-review rounds are marked (backlog), G2 and G4 make them observable."""
+    return [] if num(fp.get("items")) else ["no plan items"]
 
 
 def band(samples, key):
@@ -136,7 +135,11 @@ def pin(name, fps, reason, kind, replace=False):
         if not replace:
             print(f"refused: {target.name} exists (pass --replace to supersede it; the old reason is kept in its history)")
             return 1
-        old = json.loads(target.read_text())
+        try:
+            old = json.loads(target.read_text())
+        except json.JSONDecodeError:
+            print("refused: the existing baseline is not readable JSON; remove it by hand if it is to be replaced")
+            return 1
         history = old.get("history", []) + [{"reason": old.get("reason"), "kind": old.get("kind"), "samples": len(old.get("samples", []))}]
     target.write_text(json.dumps({"schema": "plan-baseline-1", "name": name, "kind": kind, "reason": reason, "history": history, "samples": fps}, indent=1) + "\n")
     print(f"pinned {target} ({len(fps)} sample(s), {kind})")
@@ -158,15 +161,15 @@ def selftest():
         (w / "plan-review.json").write_text(json.dumps({"rounds": [{"verdict": "revise", "findings": [{"severity": "major"}]}, {"verdict": "revise", "findings": [{"severity": "Major"}, {"severity": "minor"}]}]}))
         (w / "design-vision.md").write_text("*Observable:* x\n*Observable:* y\n")
         fp = fingerprint(w)
-        chk(fp["items"] == 4 and fp["edges"] == 6 and fp["sinks"] == 1 and fp["max_dependents"] == 3 and fp["composers"] == 1 and fp["sink_direct_share"] == 0.75, "graph numbers (unknown dependencies ignored; one composer; the sink gathers 3 of 4)")
-        chk(fp["review_rounds_recorded"] == 2 and not fp["ever_accepted"] and fp["review_rounds_to_accept"] is None and fp["open_majors_last_round"] == 1 and fp["observable_lines"] == 2, "review and vision numbers; severity is case-insensitive")
-        inv = invariants(fp)
-        chk(len(inv) == 1 and "never accepted" in inv[0], "a plan that was never accepted and has open majors fails; a single sink alone does not")
-        (w / "plan-review.json").write_text(json.dumps({"rounds": [{"verdict": "revise", "findings": [{"severity": "major"}]}, {"verdict": "accept", "findings": []}, {"verdict": "revise", "findings": [{"severity": "major"}]}]}))
-        f2 = fingerprint(w)
-        chk(f2["review_rounds_to_accept"] == 2 and f2["ever_accepted"] and invariants(f2) == [], "acceptance is the first accept verdict; later polish rounds do not reopen it")
-        (w / "plan.json").write_text(json.dumps({"items": [{"id": "a"}, {"id": "b"}]}))
-        chk(invariants(fingerprint(w)) == [], "two independent items pass: disconnected plans are not judged here")
+        chk(fp["items"] == 4 and fp["edges"] == 6 and fp["sinks"] == 1 and fp["max_dependents"] == 3 and fp["composers"] == 1 and fp["sink_direct_share"] == 1.0, "graph numbers (unknown dependencies ignored; one composer; the sink gathers the other 3)")
+        chk(fp["review_rounds_recorded"] == 2 and fp["open_majors_last_round"] == 1 and fp["observable_lines"] == 2, "review and vision numbers; severity is case-insensitive")
+        chk(invariants(fp) == [], "a single sink, and open majors in an unmarked review file, are not judged offline")
+        chk(fp["verdict_sequence"] == ["revise", "revise"], "the verdict sequence is recorded as it is")
+        (w / "plan.json").write_text(json.dumps({"items": [{"id": "t1", "deps": []}, {"id": "m1", "deps": ["t1"]}, {"id": "t2", "deps": []}, {"id": "m2", "deps": ["t2", "m1"]},
+                                                           {"id": "t3", "deps": []}, {"id": "m3", "deps": ["t3", "m1", "m2"]}, {"id": "ts", "deps": []}, {"id": "top", "deps": ["ts", "m1", "m2", "m3"]}]}))
+        f3 = fingerprint(w)
+        chk(f3["composers"] == 1 and f3["sink_direct_share"] == 1.0, "private test leaves are not modules: one composer (m3), the sink wires every module (flat star 1.0)")
+        chk(invariants({"items": 0}) == ["no plan items"], "an empty plan fails")
         for bad in ("[]", "not json", json.dumps({"items": 3}), json.dumps({"task": 5, "items": [{"id": "a", "deps": 7}]})):
             (w / "plan.json").write_text(bad)
             try:
@@ -199,7 +202,7 @@ def main(argv):
             sys.exit(f"{name} needs a value")
         return rest[i + 1]
 
-    paths = [a for i, a in enumerate(rest) if not a.startswith("--") and (i == 0 or not rest[i - 1].startswith("--"))]
+    paths = [a for i, a in enumerate(rest) if not a.startswith("--") and (i == 0 or rest[i - 1] not in VALUE_FLAGS)]
     def sample(path):
         doc = json.loads(pathlib.Path(path).read_text())
         if not isinstance(doc, dict) or doc.get("schema") != "plan-fingerprint-1":
@@ -230,8 +233,16 @@ def main(argv):
         target = BASELINES / f"{paths[0]}.json" if NAME_OK.match(paths[0]) else None
         if not target or not target.exists():
             sys.exit(f"no baseline named {paths[0]!r}")
-        doc = json.loads(target.read_text())
-        base, cand = doc["samples"], [sample(p) for p in paths[1:]]
+        try:
+            doc = json.loads(target.read_text())
+            base = doc["samples"]
+        except (json.JSONDecodeError, KeyError, TypeError):
+            sys.exit(f"{target.name} is not a readable baseline")
+        cand = [sample(p) for p in paths[1:]]
+        wanted = {b.get("request") for b in base}
+        if any(c.get("request") not in wanted for c in cand):
+            print(f"no verdict: the candidate is for a different request ({sorted({str(c.get('request')) for c in cand})}) than the baseline ({sorted(map(str, wanted))})")
+            return 2
         print(f"baseline {doc['name']} ({doc.get('kind')}): {doc.get('reason')}")
         if doc.get("kind") != "live":
             print("note: this baseline is recorded evidence, not a live baseline; its range may include a known-bad run, so 'ok' here is not 'good'")
