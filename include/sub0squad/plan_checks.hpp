@@ -94,4 +94,11 @@ struct PlanReply
 /// for it (where that makes no cycle), and a name its owner's contract states but its stub does not export is added to the stub. Describes each mend.
 [[nodiscard]] std::vector<std::string> mendScaffoldImports(Plan& plan);
 
+/// Test-first: a tester item is built before the code it grades. A finding that asks `test-x` to wait for `dev-x` can only make a cycle, so it is no finding.
+[[nodiscard]] bool asksTesterToAwaitItsCode(const PlanFinding& finding);
+
+/// The items of a module author's reply with the tester's `deps` emptied: the harness knows them exactly and sets them itself, and a list that names the
+/// tester's own developer item would be refused as a cycle before it could be corrected.
+[[nodiscard]] std::string withoutTesterDeps(std::string items, const std::string& testId);
+
 }  // namespace sub0squad

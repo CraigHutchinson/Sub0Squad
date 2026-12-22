@@ -22,6 +22,14 @@
 
 int main()
 {
+    {   // test-first: a tester never waits for its own code, whatever a reviewer or an author says
+        CHECK(asksTesterToAwaitItsCode({"interface", "test-app-ui", "major", "deps omit `dev-app-ui`; add it"}));
+        CHECK(!asksTesterToAwaitItsCode({"interface", "test-app-ui", "major", "deps omit `dev-app-ui-theme`"}));
+        CHECK(!asksTesterToAwaitItsCode({"interface", "test-app-ui", "major", "deps omit `dev-app-theme`"}));
+        CHECK(!asksTesterToAwaitItsCode({"interface", "dev-app-ui", "major", "deps omit `dev-app-ui`"}));
+        CHECK_EQ(withoutTesterDeps(R"({"id":"test-a","deps":["dev-a","dev-b"]},{"id":"dev-a","deps":["test-a"]})", "test-a"),
+                 std::string{R"({"id":"test-a","deps":[]},{"id":"dev-a","deps":["test-a"]})"});
+    }
     {   // the verdict comes from the findings; a reply that was cut off judged nothing
         CHECK_EQ(readPlanReply("PASS 1\nFINDING | interface | dev-a | blocking | x\n").verdict, std::string{"revise"});
         CHECK_EQ(readPlanReply("FINDING | interface | dev-a | major | x\nVERDICT: accept\n").verdict, std::string{"revise"});

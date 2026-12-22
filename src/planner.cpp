@@ -732,7 +732,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     const std::string oSlug = slugOf(design->leaves[oi].id);
                     siblingPlaceholders += ",{\"id\":\"dev-" + oSlug + "\",\"title\":\"s\",\"goal\":\"s\",\"files\":[\"__sib_" + oSlug + ".js\"],\"deps\":[],\"complexity\":1,\"card\":{\"context\":\"s\",\"contract\":\"s\",\"acceptance\":[\"s\"],\"include\":[],\"notes\":[],\"examples\":[]},\"gate\":{\"tests\":[\"tests/__sib_" + oSlug + testSuffix + "\"],\"minTests\":1}}";
                 }
-                const std::string itemsBody = rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1);
+                const std::string itemsBody = withoutTesterDeps(rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1), testId);
                 const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":[" + itemsBody + siblingPlaceholders + "]}";
                 auto parsed = Plan::fromJson(wrapped);
                 if (!parsed) {
@@ -949,6 +949,10 @@ int runLlmPlanner(const std::vector<std::string>& args)
                                           agent::formatMessagesForStore(revMsgs), *revReply, revReply->finishReason, ""});
                 const PlanReply said = readPlanReply(revReply->content);   // the verdict is worked out from the findings, not taken on trust
                 PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings};
+                if (std::erase_if(rr.findings, asksTesterToAwaitItsCode) > 0) {   // test-first: what only makes a cycle is no finding
+                    std::fprintf(stderr, "llm-planner: plan-review round %d asked a tester to wait for its own code: dropped\n", r);
+                    if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
+                }
                 writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
                 planReviewRounds.push_back(rr);
                 json::Writer rw;

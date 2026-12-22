@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `163`.**
+**Next new row number: `164`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -97,6 +97,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 160 | H | Missing dependencies and stub exports went back to a model, five times in one round. | `mendScaffoldImports`. | `test_plan`. |
 | 161 | H | Enhancement retried accepted nodes destructively: an optional stage could turn a success into a failure. | It disputes them, so a failed improvement is restored. | `test_project`. |
 | 162 | H | A send-back reopened only the first test item of the node. | Every one is reopened. | `test_loop_engine`. |
+| 163 | H | The plan reviewer asked each tester to depend on the code it tests; obeying made a cycle, the revision was refused, and the finding came back every round. | The reviewer is told the build is test-first, such a finding is dropped, and a tester's listed dependencies are ignored in favour of the known ones. | `test_plan`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

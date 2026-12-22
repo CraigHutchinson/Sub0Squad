@@ -10,7 +10,7 @@ PASS 4 - EXISTING CODE. For every existing module the plan changes: list the cal
 
 ## WHAT COUNTS AS A DEFECT
 - `coverage`: a requirement in the request or design that no item owns and `limitations` does not declare.
-- `interface`: a consumer card that does not match the producer's exact exports, argument types or return shapes; a module it imports or calls that is missing from its `deps`; a value with two owners. Extra non-cyclic `deps` are harmless: never a finding.
+- `interface`: a consumer card that does not match the producer's exact exports, argument types or return shapes; a module it imports or calls that is missing from its `deps`; a value with two owners. Extra non-cyclic `deps` are harmless: never a finding. The build is test-first: a `test-` item is written and run before the code it tests, against a stub, so it never depends on its own `dev-` item and you never ask for that.
 - `domain`: units, axes, signs, numeric scales, state rules, direction of change, single shared state where several instances are needed, restart resets.
 - `composition`: a module or function the running program needs that no item calls (with which object, and when), or a feature with no route from the entry. A module that is only imported is not composed.
 - `example`: a worked example that does not match its own card's contract (names, argument shapes, result fields, domain rules).

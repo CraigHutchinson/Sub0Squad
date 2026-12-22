@@ -742,4 +742,26 @@ std::vector<std::string> mendScaffoldImports(Plan& plan)
     return made;
 }
 
+bool asksTesterToAwaitItsCode(const PlanFinding& finding)
+{
+    if (!finding.item.starts_with("test-")) return false;
+    const std::string dev = "dev-" + finding.item.substr(5);
+    const std::size_t at = finding.text.find(dev);
+    if (at == std::string::npos || (at + dev.size() < finding.text.size() && (std::isalnum(static_cast<unsigned char>(finding.text[at + dev.size()])) != 0 || finding.text[at + dev.size()] == '-')))
+        return false;
+    static const std::regex waits(R"(\bdeps?\b|depend)", std::regex::icase);
+    return std::regex_search(finding.text, waits);
+}
+
+std::string withoutTesterDeps(std::string items, const std::string& testId)
+{
+    const std::size_t at = items.find("\"" + testId + "\"");
+    if (at == std::string::npos) return items;
+    static const std::regex deps(R"("deps"\s*:\s*\[[^\]]*\])");
+    std::smatch found;
+    const std::string rest = items.substr(at);
+    if (std::regex_search(rest, found, deps)) items.replace(at + static_cast<std::size_t>(found.position()), static_cast<std::size_t>(found.length()), "\"deps\":[]");
+    return items;
+}
+
 }  // namespace sub0squad
