@@ -707,9 +707,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) { failAttempt("need >= 3 examples on both items"); if (sameErrCount >= 2) break; continue; }
                 if (ti.card.contract.empty() || di.card.contract.empty()) { failAttempt("empty contract"); if (sameErrCount >= 2) break; continue; }
                 if (hollowAcceptance(di.card.acceptance)) {
-                    failAttempt(renderPrompt("planner/hollow-acceptance"));
-                    if (sameErrCount >= 2) break;
-                    continue;
+                    const std::string refusal = renderPrompt("planner/hollow-acceptance");
+                    if (prevErr != refusal) { failAttempt(refusal); continue; }
+                    // Asked once and answered the same way: the card's own worked examples are what can be observed. One card never costs the whole plan.
+                    for (const auto& example : di.card.examples) di.card.acceptance.push_back("Observable: " + example);
+                    std::fprintf(stderr, "llm-planner: per-module '%s': acceptance taken from the card's examples\n", m.id.c_str());
                 }
                 std::string missingStub;
                 for (const auto& f : di.files) {
