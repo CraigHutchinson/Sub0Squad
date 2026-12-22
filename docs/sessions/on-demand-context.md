@@ -20,11 +20,11 @@ mechanism beside the ones that exist.
 - Can READ today: the session and canvas executors, the planner's prose and single-plan turns, validator repair (line ranges only). Cannot: per-module authors,
   every reviewer, the architect, the designer, forked sections, hosted command-line workers. No role can READ the plan, cards or contracts.
 - Sub0Canvas has `DocumentSource` (`source.hpp`), `foldView`/`foldProject` with shared budgets (`outline.hpp`), and the paged `query-1` protocol
-  (`docs/QUERY.md`). Squad still uses the older fold functions and none of these three for agents.
+  (its query document). Squad still uses the older fold functions and none of these three for agents.
 - Stored and addressable in principle: run-store layers `planning`, `issues`, `code`, `control`, `concerns`, `orchestration`.
-- Related notes: [prompt-composer.md](prompt-composer.md) (sections with rungs, a manifest of what was cut), [unified-workflow.md](unified-workflow.md)
+- Related notes: [prompt-composer.md](../architecture/prompt-composer.md) (sections with rungs, a manifest of what was cut), [unified-workflow.md](unified-workflow.md)
   ("any role may READ any canvas block"), [canvas-reasoning-workflow.md](canvas-reasoning-workflow.md), [../core/project.md](../core/project.md)
-  (the worker sees what it asks to see), Sub0Canvas `docs/FOLDING.md`.
+  (the worker sees what it asks to see), the folding design in Sub0Canvas.
 
 ## Gaps
 1. No address for a thing that is not a file (a card, a contract, a finding, a gate result, a decision, a trace).
