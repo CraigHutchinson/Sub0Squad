@@ -20,6 +20,8 @@ loses the same kind of signal. Evidence: the recorded prompts, verdicts and jour
 | Testers of a changed module did not see it | invented values for what must be kept | Its source is included on the tester's card |
 | A design that divided a slice into new modules only, so nothing called them; no rounds of review could fix it | run-7: "no item edits `src/app-loop.js`" in all seven rounds | The design is refused unless existing modules reach the new ones; a reviewer's `no item edits src/<file>` adds an owner |
 | The static check reported the project type's own files as missing, every round | run-7 log, the vendored ThreeJS | They count as present |
+| A sub-module refused its division twice and the whole run failed | run-8, first attempt | It is kept whole and recorded |
+| The unwired-module refusal did not say what was missing | run-8: the loop had a section and no `Needs:` line | The refusal names the sections without one, and is asked once |
 
 ## Open, in the order they are likely to matter
 

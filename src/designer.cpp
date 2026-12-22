@@ -404,8 +404,12 @@ int runLlmDesigner(const std::vector<std::string>& args)
                     std::string lost, choices;
                     for (const auto& id : uncalled) lost += (lost.empty() ? "" : ", ") + id;
                     for (const auto& id : existing) choices += (choices.empty() ? "" : ", ") + id;
+                    std::string silent;   // existing modules written here with no Needs: most often the caller, which forgot the line
+                    for (const auto& c : children)
+                        if (existing.contains(c.id) && c.needs.empty()) silent += (silent.empty() ? "" : ", ") + c.id;
                     const std::string said = lost + ": new, and no module of the existing product calls them, so they would never run. Give the existing module that "
-                                             "calls them a section of its own with the SAME id (" + choices + ") and list them in its Needs";
+                                             "calls them a section of its own with the SAME id (" + choices + ") and list them in its Needs" +
+                                             (silent.empty() ? std::string{} : ". These have a section and no Needs line: " + silent);
                     if (attempt == 0) problem = said;   // asked once; a design still unwired goes on, recorded, for the plan review to meet
                     else deficiencies.push_back(said);
                 }
@@ -436,6 +440,10 @@ int runLlmDesigner(const std::vector<std::string>& args)
         if (children.empty()) {
             if (maxCalls > 0 && calls >= maxCalls && parent.id != "app") {
                 deficiencies.push_back(std::format("{}: stopped-by-guard design.maxCalls {}", parent.id, maxCalls));
+                continue;
+            }
+            if (parent.id != "app") {   // it has a Check of its own: built whole, it is worse than divided and far better than no run
+                deficiencies.push_back(parent.id + ": not divided, its division was refused: " + problem);
                 continue;
             }
             std::fprintf(stderr, "llm-designer: %s: no usable division: %s\n", parent.id.c_str(), problem.c_str());
