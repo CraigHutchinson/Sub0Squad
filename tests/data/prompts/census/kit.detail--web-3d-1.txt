@@ -9,7 +9,7 @@
   3. Stub-test rule: tests of new behaviour must fail against stubs by assertion (not by crash/timeout); a test that rightly passes on a stub needs `// intent: guard: <reason>` on the line above it.
 
 3D Rendering & UX Invariants:
-- Use `THREE.WebGLRenderer` with antialiasing, pixel ratio capped at 2, viewport sizing, and `PCFSoftShadowMap` shadows. Handle `resize` events so `camera.aspect` and canvas backing size stay crisp.
+- Use `THREE.WebGLRenderer` with antialiasing, pixel ratio capped at 2, viewport sizing, and `PCFSoftShadowMap` shadows. On `resize` set `camera.aspect` and give the renderer the window size with `false` as the third argument of `setSize`: a size read back from the canvas never grows again.
 - Build rich 3D scenes with `THREE.Group` hierarchies, `MeshStandardMaterial`, directional sunlight (casting shadows) + `HemisphereLight`, a sky/environment backdrop (`scene.background`), and `side: THREE.DoubleSide` on thin planes so no faces vanish from backface culling.
 - Hide any full-screen menu/splash overlay (`display: none`) after Start/Play so `document.elementFromPoint(cx, cy)` reaches `<canvas>`.
 - Wire every authored module into the live application from `index.html` (no dead/orphaned modules), never swallow renderer/scene/UI initialization errors in silent empty `catch` blocks, and drive real visual/DOM updates in `requestAnimationFrame`.
@@ -27,7 +27,7 @@
   Specialist guidance: Interactive 3D browser applications, games, simulations, and visualizers built with vendored offline ThreeJS r170, PBR lighting and shadows, real headless Chrome E2E testing, and self-contained offline HTML delivery.
 
 runner: node-test
-content: 5cc3366437540000ba418293e6075988d17b13a4
+content: db2d311eea147a21f788468cfe7032da6bf7a4ab
 files:
   stub       index.html
   instrument package.json

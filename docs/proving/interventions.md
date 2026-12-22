@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `152`.**
+**Next new row number: `153`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -86,6 +86,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 149 | H | Resource exhaustion ended a run under an external driver, and later this proving's daemon: nothing watched what the jobs held, so neither was warned of. | The daemon samples every job's process tree and the host (`footprint`), warns in its log, `footprint.json` and `project status`, records each job's peak, and starts no job while permitted threads are short. | `test_footprint` (trees, each warning once, runaway, growth, left-behind). |
 | 150 | H | A module assigned `document.activeElement` to satisfy the kit's fake DOM; its tests passed, the browser threw (the property is read-only), and the failure was swallowed into a stub, so the game never started. | The fake DOM's `activeElement` is a getter set only by `focus()`, in every web kit. | `test_dom_stub` |
 | 151 | H | A validation job left 83 finished Chrome and helper processes unreaped under its shim (the new footprint monitor's first warning); they count against the user's process limit while the job runs. | The shim collects its orphans every two seconds while the job runs, not only at teardown. | `test_shim` orphan block (fails without the reaping). |
+| 152 | H | A delivered page kept a 390 px canvas after the window grew again: the renderer sized itself from `canvas.clientWidth`, which its own previous `setSize` had pinned, as the web Kit brief had suggested. | The `web/3d` and `web/app` briefs size from the window (and, for Three.js, leave the style alone). | `test_kit` (brief texts); the validator's narrow-viewport journey found it. |
 
 ## Unbuilt Self-Mending Infrastructure
 
