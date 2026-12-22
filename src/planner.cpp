@@ -457,7 +457,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     // A module design (--design, written by an earlier stage): the planner is told its leaves and the plan is held to them.
     std::optional<DesignProjection> design;
     if (std::find(args.begin(), args.end(), "--design") != args.end()) {
-        auto projected = projectDesign(designDocText);
+        auto projected = projectDesign(designDocText, {}, baseModules(dir));
         if (!projected) { std::fprintf(stderr, "llm-planner: design.md: %s\n", projected.error().c_str()); return 1; }
         design = std::move(*projected);
         if (!designBriefText.empty()) {

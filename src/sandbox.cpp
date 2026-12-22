@@ -1,3 +1,4 @@
+#include "sub0squad/base_product.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -153,7 +154,7 @@ int runMockDesigner(const std::vector<std::string>& args)
     const fs::path dir = jobArg(a, "workflow-dir"), file = jobArg(a, "design-file");
     if (dir.empty() || file.empty()) { std::println(stderr, "mock-designer: --workflow-dir and --design-file are required"); return 64; }
     const std::string text = sub0platform::readFileText(file);
-    const auto design = projectDesign(text);
+    const auto design = projectDesign(text, {}, baseModules(dir));
     if (!design) { std::println(stderr, "mock-designer: {}", design.error()); return 1; }
     if (!sub0platform::writeFileAtomic(dir / "design.md", text)) { std::println(stderr, "mock-designer: cannot write the design"); return 1; }
     for (const auto& d : design->deficiencies) std::println("deficiency: {}", d);

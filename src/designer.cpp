@@ -1,3 +1,4 @@
+#include "sub0squad/base_product.hpp"
 #include "sub0squad/designer.hpp"
 
 #include "sub0squad/design.hpp"
@@ -241,7 +242,8 @@ int runLlmDesigner(const std::vector<std::string>& args)
     std::string design = root.text + "\n";
     std::deque<Section> toDivide{root};
     std::vector<std::string> deficiencies;
-    std::set<std::string> known{root.id};
+    std::set<std::string> known = baseModules(dir);   // a run on an existing product may call what is already built
+    known.insert(root.id);
     int calls = 0;
     struct Spent   // said once on every way out: the daemon's ledger reads these when the job ends
     {
@@ -437,7 +439,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             else toDivide.push_back(c);
         }
     }
-    const auto projected = projectDesign(design, limits);
+    const auto projected = projectDesign(design, limits, baseModules(dir));
     if (!projected) { std::fprintf(stderr, "llm-designer: the design does not project: %s\n", projected.error().c_str()); return 1; }
     for (const auto& d : projected->deficiencies) deficiencies.push_back(d);
     if (!files::writeFile(dir / "design.md", design)) { std::fprintf(stderr, "llm-designer: cannot write the design\n"); return 1; }

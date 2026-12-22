@@ -43,7 +43,7 @@ std::expected<std::string, std::string> stageBase(const fs::path& from, const fs
         fs::create_directories((sandbox / "base" / path).parent_path(), ec);
         if (!sub0platform::writeFile(sandbox / "base" / path, text)) return std::unexpected("--base: cannot write " + (sandbox / "base" / path).string());
     }
-    std::string brief = "\n\n## The product that already exists\nThis request is built ON an existing, working product. Keep everything it does. Add new modules for new "
+    std::string brief = "\n\nTHE PRODUCT THAT ALREADY EXISTS (context, not a module; no markdown heading is meant here):\nThis request is built ON an existing, working product. Keep everything it does. Add new modules for new "
                         "behaviour; to change an existing module, plan a module with the SAME id as its file (src/<id>.js), so that it edits that file. The existing tests stay and must keep passing.\n";
     for (const auto& [path, text] : files) {
         if (!path.starts_with("src/")) continue;
@@ -63,6 +63,18 @@ void seedPlanFromBase(Plan& plan, const fs::path& sandbox)
         if (same != plan.scaffold.end()) same->content = std::move(text);
         else plan.scaffold.push_back({path, std::move(text)});
     }
+}
+
+std::set<std::string> baseModules(const fs::path& sandbox)
+{
+    std::set<std::string> out;
+    for (const auto& [path, text] : staged(sandbox)) {
+        if (!path.starts_with("src/")) continue;
+        std::string id = fs::path{path}.stem().string();
+        if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
+        out.insert(std::move(id));
+    }
+    return out;
 }
 
 std::string baseSource(const fs::path& sandbox, const std::string& path)

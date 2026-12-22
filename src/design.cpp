@@ -127,7 +127,7 @@ std::string scriptSkeleton(const DesignProjection& design)
     return out + "</script>\n</body>\n";
 }
 
-std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits)
+std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits, const std::set<std::string>& existing)
 {
     const std::vector<DesignModule> modules = parseModules(markdown);
     if (modules.empty()) return std::unexpected("no module: a design has one `## <id>` section per module");
@@ -174,6 +174,7 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
         if (leaf.size > limits.divideAt) out.deficiencies.push_back(std::format("{}: {} tokens is over design.divideAt {} and was not divided", leaf.id, leaf.size, limits.divideAt));
         for (std::string at = leaf.id; !at.empty(); at = parentOf(at)) {
             for (const std::string& need : modules[byId.at(at)].needs) {
+                if (!byId.contains(need) && existing.contains(need)) continue;
                 if (!byId.contains(need)) return std::unexpected(std::format("{}: needs '{}', which no module is", at, need));
                 for (std::size_t j = 0; j < leaves.size(); ++j)
                     if (j != i && (leaves[j]->id == need || under(leaves[j]->id, need) || under(need, leaves[j]->id))) waits[i].insert(j);

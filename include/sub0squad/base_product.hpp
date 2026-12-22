@@ -8,6 +8,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <set>
 #include <string>
 
 namespace sub0squad {
@@ -18,6 +19,9 @@ namespace sub0squad {
 
 /// Makes the staged base files the plan's starting files (replacing a planner's stub of the same path). Nothing when the run has no base.
 void seedPlanFromBase(Plan& plan, const std::filesystem::path& sandbox);
+
+/// The module ids of the staged sources, as a design names them ("src/app-movement.js" is `app.movement`).
+[[nodiscard]] std::set<std::string> baseModules(const std::filesystem::path& sandbox);
 
 /// The staged source of `path` ("src/app-loop.js"), "" when the base has none.
 [[nodiscard]] std::string baseSource(const std::filesystem::path& sandbox, const std::string& path);

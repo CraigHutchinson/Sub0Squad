@@ -5,6 +5,7 @@
 #include "e2e.hpp"
 #include "fake_engine.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0squad/design.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/loop_process.hpp"
@@ -45,6 +46,11 @@ int main(int, char** argv)
 {
     const std::string exe = argv[1];
 
+    {   // a design on an existing product may need what is already built
+        const std::string md = "## app\n## app.loop\nNeeds: app.movement\nCheck: it runs\n";
+        CHECK(!sub0squad::projectDesign(md).has_value());
+        CHECK(sub0squad::projectDesign(md, {}, {"app.movement"}).has_value());
+    }
     {   // a call that no dependency exports is found; a declared one, and a library's, are not
         sub0squad::Plan p;
         sub0squad::WorkItem ai, flow;
