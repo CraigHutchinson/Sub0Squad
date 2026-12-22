@@ -25,6 +25,12 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
         const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(id) / "dispute.txt";
         archiveExistingFile(disputePath, "dispute-prev-");
         (void)sub0platform::writeFile(disputePath, source + " about your work:\n" + text + "\nTake it into account and keep what already works.\n");
+        // What the owner said holds for every later pass, not only the next one: the dispute is consumed once, this stays on the node's card.
+        if (source.ends_with("the owner")) {
+            const std::filesystem::path kept = WorkflowLayout{sandbox}.nodeDir(id) / "owner-requirements.txt";
+            const std::string before = sub0platform::readFileText(kept);
+            if (before.find(text) == std::string::npos) (void)sub0platform::writeFile(kept, before + text + "\n");
+        }
         if (voidAccepted && std::filesystem::exists(WorkflowLayout{sandbox}.nodeDir(id) / "accepted.json")) {
             int attempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wf.id && j.spec.item == id) attempt = std::max<int>(attempt, static_cast<int>(j.spec.attempt));

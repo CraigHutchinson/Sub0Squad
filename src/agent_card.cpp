@@ -135,6 +135,8 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         else card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << clip(content, 7000) << "\n=== END FILE ===\n";
     }
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
+    if (const std::string said = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "owner-requirements.txt"); !said.empty())
+        card << "\nThe owner requires, over the contract above:\n" << said;
     return card.str();
 }
 

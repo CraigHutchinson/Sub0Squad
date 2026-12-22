@@ -302,6 +302,14 @@ int main(int argc, char** argv)
             CHECK(out.has_value() && !out->ok && out->failureClass == FailureClass::quotaExhausted);
         }
 
+        // What was said about the node reaches a hosted worker: the dispute once, the owner's requirement on the card.
+        CHECK(sub0platform::writeFile(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],)"
+                  R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},)"
+                  R"("gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})").has_value());
+        fs::create_directories(wfDir / "nodes" / "core");
+        CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "dispute.txt", "DISPUTED-LINE").has_value());
+        CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "owner-requirements.txt", "OWNER-LINE").has_value());
+
         {
             sub0platform::ProcessSpec sp;
             sp.argv = {
@@ -322,6 +330,8 @@ int main(int argc, char** argv)
             const auto out = WorkerOutcome::fromJson(sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-2" / "outcome.json"));
             CHECK(out.has_value() && out->ok && !out->failureClass.has_value());
             CHECK(!fs::exists(wfDir / "nodes" / "core" / "pass-2" / "failure.json"));
+            const std::string sent = sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-2" / "task.json");
+            CHECK(sent.find("DISPUTED-LINE") != std::string::npos && sent.find("OWNER-LINE") != std::string::npos);
         }
 
         fs::remove_all(wfDir);

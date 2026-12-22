@@ -303,6 +303,38 @@ void sweep(const fs::path& itemDir)
     return lines;
 }
 
+/// A test-first run on a module that already exists: the names its tests import that the contract promises and the module does not export yet are stubbed,
+/// as a new module's scaffold stubs them, so the tests run and fail instead of the file failing to load. A name the contract never states is left missing.
+void stubPromisedNames(const Plan& plan, const WorkItem& item, const fs::path& ws, const std::vector<std::string>& tests)
+{
+    static const std::regex named(R"(import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"])");
+    static const std::regex word(R"([A-Za-z_$][\w$]*)"), entry("[^,]+");
+    const auto mentions = [](const std::string& text, const std::string& name) {
+        const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '$'; };
+        for (std::size_t at = text.find(name); at != std::string::npos; at = text.find(name, at + 1))
+            if ((at == 0 || !part(text[at - 1])) && (at + name.size() == text.size() || !part(text[at + name.size()]))) return true;
+        return false;
+    };
+    for (const auto& t : tests) {
+        const std::string text = slurp(ws / t);
+        for (std::sregex_iterator it(text.begin(), text.end(), named), end; it != end; ++it) {
+            const std::string path = (fs::path{t}.parent_path() / (*it)[2].str()).lexically_normal().generic_string();
+            if (std::ranges::find(plan.base, path, &PlanFile::path) == plan.base.end()) continue;
+            std::string source = slurp(ws / path), added;
+            const std::string list = (*it)[1].str();
+            for (std::sregex_iterator spec(list.begin(), list.end(), entry), last; spec != last; ++spec) {
+                const std::string one = spec->str();
+                std::smatch first;
+                if (!std::regex_search(one, first, word)) continue;   // the name before any `as`
+                const std::string name = first.str();
+                const std::regex declared("export\\s+(async\\s+)?(function\\*?|const|let|var|class)\\s+" + name + "\\b|export\\s*\\{[^}]*\\b" + name + "\\b[^}]*\\}");
+                if (name.find('$') == std::string::npos && !std::regex_search(source, declared) && mentions(item.card.contract, name)) added += "export function " + name + "() {}\n";
+            }
+            if (!added.empty()) (void)writeFile(ws / path, source + "\n" + added);
+        }
+    }
+}
+
 /// `deliverables.json` (`deliverables-1`).
 [[nodiscard]] std::string deliverablesJson(const std::string& summary, const std::vector<DeliverableEntry>& items)
 {
@@ -395,6 +427,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         return done();
     }
     if (!coordinator) copyTree(mine, ws.root);
+    if (seen.role == Role::tests) stubPromisedNames(l->plan, item, ws.root, seen.ownTests);
     const ScratchDir scratch{ws};
 
     if (std::vector<Diagnostic> missing = l->runner->probe(l->kit); !missing.empty()) {

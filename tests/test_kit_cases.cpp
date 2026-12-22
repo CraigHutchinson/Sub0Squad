@@ -249,6 +249,21 @@ void cases(Sequences& out)
     }
 }
 
+/// A test-first gate on a module that already exists: a new name the contract promises is stubbed, so the tests run and fail; one it never states is not.
+void changedModule()
+{
+    const std::string plan = R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],)"
+        R"("base":[{"path":"src/sum.js","content":"export function add(a, b) { return a + b; }\n"}],)"
+        R"("items":[{"id":"test-sum","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"add(a, b) stays; LIMIT is 3.","acceptance":["a"]},)"
+        R"("gate":{"tests":["tests/sum.test.mjs"],"minTests":1},"files":["tests/sum.test.mjs"],"deps":[],"rev":1}]})";
+    const std::string head = "import test from 'node:test';\nimport assert from 'node:assert/strict';\n";
+    Case one("web/app@1", plan);
+    one.attempt("test-sum", 1, {{"tests/sum.test.mjs", head + "import { add, LIMIT } from '../src/sum.js';\ntest('limit', () => assert.equal(LIMIT, add(1, 2)));\n"}});
+    one.gate("test-sum", 1, "pass", "a promised name the module does not export yet");
+    one.attempt("test-sum", 2, {{"tests/sum.test.mjs", head + "import { add, other } from '../src/sum.js';\ntest('other', () => assert.equal(other, add(1, 2)));\n"}});
+    one.gate("test-sum", 2, "interface_gap", "a name the contract never states");
+}
+
 /// The library kit from plan to delivered module, with scripted workers only: a web/app@1 project whose counting module is a web/library@1 part of it.
 /// The part's items are gated by the library's instruments, a planted defect is repaired, and the delivered project holds the module the page imports.
 void library(const std::string& exe)
@@ -304,6 +319,7 @@ int main(int argc, char** argv)
     registerBuiltinRunners();
     defects(fs::absolute(argv[1]).string());
     library(fs::absolute(argv[1]).string());
+    changedModule();
     Sequences said;
     cases(said);
     CHECK_EQ(said.size(), std::size_t{17});

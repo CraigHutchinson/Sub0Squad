@@ -697,6 +697,8 @@ int runCliAgent(const std::vector<std::string>& args)
                 const ItemChecks checks{workflowDir, *plan, item};
                 long testCount = 0;
                 task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount);
+                for (const std::string& said : {agent::takeDispute(workflowDir, item, attempt), agent::reviewFindingsFor(workflowDir, item, attempt)})
+                    if (!said.empty()) task.promptText += "\n" + said + "\n";
                 const auto project = agent::projectFiles(checks.startingFiles(), *plan, workflowDir);
                 for (const auto& file : work->files)
                     if (const auto now = project.find(file); now != project.end() && !now->second.text.empty())
