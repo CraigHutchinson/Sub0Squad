@@ -468,9 +468,9 @@ int main()
                 }
                 CHECK_EQ(reviews, 1);
                 CHECK_EQ(count(s, "decompose") + count(s, "rearchitect") + count(s, "reviseTests"), 0);
-                CHECK_EQ(count(s, "retry"), owned ? 2 : 1);
-                CHECK(s.wfs.find("w-000001")->state == (owned ? WorkflowState::succeeded : WorkflowState::running));
-                CHECK_EQ(count(s, "pause"), owned ? 0 : 1);
+                CHECK_EQ(count(s, "retry"), 2);   // the ladder's own retry follows advice that could not be used
+                CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
+                CHECK_EQ(count(s, "pause"), 0);   // nobody is asked, so advice that cannot be used is set aside and the ladder goes on
             }
         }
         {   // An explicitly routed off-machine reviewer cannot consume a repair review under local-only policy.

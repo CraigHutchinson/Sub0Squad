@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `174`.**
+**Next new row number: `175`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -108,6 +108,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 171 | H | The node reviewer saw 7,000 characters of each file: it reported what it could not see, the engine made that required work, and an accepted test was rewritten eleven times. | Files are shown whole while they fit the reviewer's window. | `run`: calc-5. |
 | 172 | H | Planning held a run although an earlier round had nothing blocking and its plan was kept. | That plan is used. | `run`: calc-5. |
 | 173 | P | A page was divided into markup, styles and behaviour modules; CSS became a JavaScript string that tests took apart with patterns no correct stylesheet could pass. | The designer keeps markup and styling with the page; testers test behaviour, not source. | `run`: calc-5. |
+| 174 | H | A repair review's explanation was 13 characters over a limit: the proposal was thrown away and an unattended run paused for an owner nobody had asked for. | The explanation is clipped; advice that cannot be used pauses only a run that asks its owner. | `test_workflow`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

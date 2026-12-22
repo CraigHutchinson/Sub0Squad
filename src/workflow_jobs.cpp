@@ -1256,6 +1256,17 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         out.push_back(start(std::move(job)));
                         return;
                     }
+                    // Advice that cannot be used stops the run only where someone is there to answer: otherwise the ladder goes on without it.
+                    const auto unusable = [&](const std::string& why) {
+                        const auto retry = std::ranges::find_if(options, [](const auto& option) { return option.first == "retry"; });
+                        if (!wf.spec.ask && !options.empty()) {
+                            dec = retry != options.end() ? retry->second : options.front().second;
+                            dec.reasons.push_back(why + ": ignored, the ladder goes on");
+                        } else {
+                            dec.action = Action::pause;
+                            dec.reasons.push_back(why + "; owner guidance is required");
+                        }
+                    };
                     if (!v.repairReview && !options.empty() && !reviewAvailable) {
                         dec.action = Action::pause;
                         dec.reasons.push_back("adaptive repair review has no healthy authorized local completion reviewer; owner guidance is required");
@@ -1274,22 +1285,19 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                                 }
                             });
                         } catch (const simdjson::simdjson_error&) { proposed.clear(); }
+                        if (evidence.size() > 4000) evidence.resize(4000);   // a long explanation is clipped, never a reason to stop the run
                         const auto accepted = std::ranges::find_if(options, [&](const auto& option) { return option.first == proposed; });
-                        if (subject == v.item->id && !evidence.empty() && evidence.size() <= 4000 && accepted != options.end()) {
+                        if (subject == v.item->id && !evidence.empty() && accepted != options.end()) {
                             dec = accepted->second;
                             dec.reasons.push_back("adaptive repair review selected " + proposed + ": " + evidence);
                             repairGuidance = evidence;
-                        } else if (!ctx.nearPass && !ctx.mostlyPasses && subject == v.item->id && !evidence.empty() && evidence.size() <= 4000 && !proposed.empty() && !options.empty()) {
+                        } else if (!ctx.nearPass && !ctx.mostlyPasses && subject == v.item->id && !evidence.empty() && !proposed.empty() && !options.empty()) {
                             dec = options.front().second;
                             dec.reasons.push_back("adaptive repair review proposed '" + proposed + "' (not enabled in this process): falling back to eligible option '" + options.front().first + "' with guidance: " + evidence);
                             repairGuidance = evidence;
-                        } else {
-                            dec.action = Action::pause;
-                            dec.reasons.push_back("adaptive repair review proposed an ineligible or unscoped action; owner guidance is required");
-                        }
+                        } else unusable("adaptive repair review proposed an ineligible or unscoped action");
                     } else if (v.repairReview && v.repairReview->spec.attempt == n) {
-                        dec.action = Action::pause;
-                        dec.reasons.push_back("adaptive repair review yielded no decision; owner guidance is required");
+                        unusable("adaptive repair review yielded no decision");
                     }
                 }
             }
