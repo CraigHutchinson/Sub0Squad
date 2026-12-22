@@ -1,0 +1,13 @@
+Add combat to the existing flight game: the second slice of a 3D rail shooter. Only this slice; no bosses, sectors, levels, upgrades, or audio.
+
+When a person opens the page, keeping everything the flight game does now:
+1. Enemy ships appear ahead in the corridor, fly towards the player, and are clearly visible. New ones keep coming for as long as the game runs.
+2. Enemies fire bolts at the player. A bolt is visible, travels, and can be dodged by moving.
+3. The player fires with Space, a mouse click, or an on-screen fire button on touch; holding fires repeatedly. Each shot is a visible bolt that travels forward from the ship.
+4. Aiming: the player's bolts go where the mouse pointer or the touch points, as well as straight ahead with the keyboard.
+5. A player bolt that reaches an enemy damages it; an enemy that loses all health disappears with a visible burst and the score goes up.
+6. An enemy bolt that hits the ship takes health away, with a visible flash. At zero health the game shows a game-over screen with the score and a restart that resets everything.
+7. The heads-up display adds health and score, readable on a 390 px wide screen without clipping. Pausing also freezes enemies and bolts.
+8. The starfield is visible behind the corridor and the ship's wings stay inside the walls.
+
+No console errors, and the loop keeps running if any one part fails.

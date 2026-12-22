@@ -7,6 +7,7 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/base_product.hpp"
 #include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
@@ -607,6 +608,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
             if (!designBriefText.empty()) mUser += "\n# Design Brief\n" + designBriefText + "\n";
             mUser += "\n# All Modules\n" + moduleIndex;
             mUser += "\n# Target Module: " + m.id + "\n";
+            if (const std::string existing = baseSource(dir, canonicalSrc(slugOf(m.id))); !existing.empty())
+                mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing.substr(0, 12000)}}) + "\n";
             if (!m.prose.empty()) mUser += m.prose + "\n";
             if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
             for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
@@ -767,6 +770,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 for (const auto& s : mc.stubs)
                     if (seenStubs.insert(s.path).second) p.scaffold.push_back(s);
             }
+            seedPlanFromBase(p, dir);   // a run on an existing product starts every workspace from it
             for (const auto& m : mendPlan(p, rootKit(p))) mendsMade.push_back({totalCalls, m});
             return p;
         };

@@ -2,6 +2,7 @@
 #include "cli_impl.hpp"
 #include "first_use.hpp"
 
+#include "sub0squad/base_product.hpp"
 #include "sub0squad/client.hpp"
 #include "cmd_archive.hpp"
 #include "cmd_process.hpp"
@@ -311,6 +312,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         auto val = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--task") spec.task = val();
         else if (a == "--sandbox") spec.sandboxDir = val();
+        else if (a == "--base") (void)val();   // read at submit, where the sandbox is known
         else if (a == "--inject") spec.inject.push_back(val());
         else if (a == "--max-local") spec.maxLocalAttempts = std::atoi(val().c_str());
         else if (a == "--agent") spec.agent = val();
@@ -384,6 +386,19 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
     return 0;
 }
 
+/// `--base DIR`: build on an existing product (base_product.hpp). Its files go into the sandbox, and the request says what is there.
+int applyBase(int argc, char** argv, WorkflowSpec& spec)
+{
+    std::string base;
+    for (int i = 1; i + 1 < argc; ++i) if (std::string_view{argv[i]} == "--base") base = argv[i + 1];
+    if (base.empty()) return 0;
+    if (spec.sandboxDir.empty()) { std::fprintf(stderr, "--base needs --sandbox: the existing files are copied there\n"); return 2; }
+    const auto brief = stageBase(base, spec.sandboxDir);
+    if (!brief) { std::fprintf(stderr, "%s\n", brief.error().c_str()); return 2; }
+    spec.taskText += *brief;
+    return 0;
+}
+
 /// `sub0squad do TEXT [flags]`. With `replyOut` set (the portal's start control) nothing is printed and the daemon's reply is returned there instead.
 int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* replyOut)
 {
@@ -407,6 +422,7 @@ int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* rep
         for (const auto& r : t.reasons) std::printf("  - %s\n", r.c_str());
     }
     if (!spec.sandboxDir.empty() && std::filesystem::path(spec.sandboxDir).is_relative()) { std::error_code cwdErr; spec.sandboxDir = (std::filesystem::current_path(cwdErr) / spec.sandboxDir).string(); }
+    if (const int rc = applyBase(argc, argv, spec)) return rc;
     auto client = ControlClient::connect(paths);
     if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
     auto reply = client->request("workflowSubmit", submitFields(allowMismatch) + "\"spec\":" + spec.toJson());
@@ -811,6 +827,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         WorkflowSpec spec;
         if (int rc = parseWorkflowFlags(argc, argv, 1, spec)) return rc;
         if (!spec.sandboxDir.empty() && std::filesystem::path(spec.sandboxDir).is_relative()) { std::error_code cwdErr; spec.sandboxDir = (std::filesystem::current_path(cwdErr) / spec.sandboxDir).string(); }
+        if (const int rc = applyBase(argc, argv, spec)) return rc;
         auto client = ControlClient::connect(paths);
         if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
         auto reply = client->request("workflowSubmit", submitFields(allowMismatch) + "\"spec\":" + spec.toJson());

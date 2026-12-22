@@ -1,4 +1,5 @@
 #include "sub0squad/cli_backend.hpp"
+#include "agent_impl.hpp"
 #include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
@@ -689,11 +690,23 @@ int runCliAgent(const std::vector<std::string>& args)
     task.workspaceDir = workspace;
     task.artifactsDir = artifacts;
     task.promptText = prompt;
-    // The worker is told what the project type provides (tests, helpers, limits), as the built-in agent's workers are.
+    // The worker gets what the built-in agent's workers get: its card, the files it edits as they are now, why the pass before failed, and the project type.
     if (!workflowDir.empty())
         if (const auto plan = Plan::fromJson(sub0platform::readFileText(fs::path{workflowDir} / "plan.json")))
-            if (const std::string brief = ItemChecks{workflowDir, *plan, item}.brief(); !brief.empty())
-                task.promptText += "\n\nThe project type:\n" + brief;
+            if (const WorkItem* work = plan->find(item)) {
+                const ItemChecks checks{workflowDir, *plan, item};
+                long testCount = 0;
+                task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount);
+                const auto project = agent::projectFiles(checks.startingFiles(), *plan, workflowDir);
+                for (const auto& file : work->files)
+                    if (const auto now = project.find(file); now != project.end() && !now->second.text.empty())
+                        task.promptText += "\nThe current content of " + file + " (reply with the whole file, changed as the contract says):\n=== FILE: " + file + " ===\n" +
+                                           now->second.text + "\n=== END FILE ===\n";
+                if (attempt > 1 && !attemptDir.empty())
+                    if (const std::string why = sub0platform::readFileText(WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt - 1) / "gate.txt"); !why.empty())
+                        task.promptText += "\nYour last attempt failed its check:\n" + why.substr(0, 3000) + "\n";
+                if (const std::string brief = checks.brief(); !brief.empty()) task.promptText += "\n\nThe project type:\n" + brief;
+            }
     if (!attemptDir.empty()) task.promptText += "\n\n" + concernSyntax("baseline");
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
