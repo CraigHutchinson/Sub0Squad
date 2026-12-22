@@ -12,6 +12,12 @@ canvas now offers one: a view over any of the project, unfolded around an area o
 Every stage's view is an agent, work item or job view on the canvas. Its area of interest is unfolded within a token budget; a turn may expand it, and the
 expansion persists into later work on the same thing. Project files are canvas blocks, file-backed; the canvas manages the files.
 
+**Every view is a view into the project** (owner). There is no single-file or multi-file view, only scopes: whether code is one file or many is abstracted away.
+Sub0Canvas provides persistent views and levels of folding and unfolding; Squad should use them and not rebuild them.
+
+**Blocks carry delegation** (owner). Virtual blocks may be file-backed, or live inside a single file as areas handed to parallel agents. One agent may write a
+skeleton and others each take a view into one of its function folds, working on that area with the rest folded around it.
+
 **The budget is a band** (owner): everything starts as one line, or a short context, except the areas of interest; the view then grows to at least a minimum
 useful size and never past a maximum. Small work gets what it needs at once and pays no turns to unfold; large work starts focused and unfolds what it was not
 given. Canvas work for this, and counting in the model's own tokens, is on the Sub0Canvas backlog.
