@@ -1280,7 +1280,7 @@ Parent-wide gate, reserved for integration:
 - tests/whole.test.mjs
 
 Pinned reusable test evidence:
-{"parent":"work","kit":"web/app@1","kitHash":"07a5104098c490a673cb88ac9f8f4480b5130b1a","contractRev":1,"tests":{}}
+{"parent":"work","kit":"web/app@1","kitHash":"618125ca07d1ad5a90cad4bb197fc224a161e0ed","contractRev":1,"tests":{}}
 
 Divide this item.
 === MESSAGE user ===

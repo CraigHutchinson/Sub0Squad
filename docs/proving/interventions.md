@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `167`.**
+**Next new row number: `169`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -101,6 +101,8 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 164 | H | An author added a `package.json` the project type supplies, and the whole plan was refused after 30 minutes. | The file is dropped from the scaffold, and reviewers and authors are told what is already supplied. | `test_plan`. |
 | 165 | H | Six design-polish rounds were appended whole to the brief: 96 points, about 27 distinct; the brief was 72 % of all text sent to the planner. | Only points not already said are added, and a round that adds none ends the polish. | `test_design`; a run has yet to measure it. |
 | 166 | H | The design made a `tests` module: its tester and developer claimed one test file, every rewrite of it was refused, and the finding about it could never be applied. | The developer's files never hold the test file, and a `tests` module is sent back once. | `run`: calc-3. |
+| 167 | H | The web kits' browser helper sent a character code as the key code: a typed `.` was Delete and `-` Insert, so a test typing a decimal failed a correct page. | Only letters and digits carry a key code. | `test_browser_keys`. |
+| 168 | H | The helper's server adds `charset=utf-8`, hiding a page that declares no character set; tests through the helper cannot see it. | Usage tests of a delivered product run on their own driver and server (`validation/plan_bench/requests/calculator-tiny.accept.mjs`, C0). The kit briefs do not yet require the declaration. | the usage test. |
 
 ## Unbuilt Self-Mending Infrastructure
 

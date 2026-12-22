@@ -320,7 +320,8 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.wheel = async (at, deltaY, deltaX = 0) => { const p = await point(at); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX, deltaY }); };
   const keyEvent = (type, key, modifiers) => {
     const code = key === ' ' ? 'Space' : /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key : key;
-    const vk = KEYS[key] ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0);
+    // Only letters and digits have a virtual key code equal to their character code: '.' is Delete's and '-' is Insert's, so punctuation sends its text alone.
+    const vk = KEYS[key] ?? (/^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
     const text = type === 'keyDown' && !(modifiers & 6) ? (key === 'Enter' ? '\r' : key.length === 1 ? key : undefined) : undefined;
     return send('Input.dispatchKeyEvent', { type, key, code, modifiers, windowsVirtualKeyCode: vk, text });
   };

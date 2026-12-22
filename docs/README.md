@@ -44,6 +44,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/slice-review.md](proving/slice-review.md) | Scoring by workstream: the slices, their milestone baselines and how a slice run is compared |
 | [proving/lylat-combat-plan-review-2026-12-22.md](proving/lylat-combat-plan-review-2026-12-22.md) | Review of the combat slice's plan: not to be built, and why |
 | [proving/session-review-2026-12-22.md](proving/session-review-2026-12-22.md) | Independent review of the session's fixes: findings, themes, extensibility, priorities |
+| [proving/calculator-clean-run-bar.md](proving/calculator-clean-run-bar.md) | What a clean end-to-end calculator run must pass: the run, a usage test, hands-on use and review |
 | [proving/harness-gap-review-2026-12-22.md](proving/harness-gap-review-2026-12-22.md) | Why no agent found the plan faults: the gaps fixed and those still open |
 | [proving/lylat-full-plan-audit-2026-12-22.md](proving/lylat-full-plan-audit-2026-12-22.md) | Independent score of the re-planned whole game: 3.9 against the milestone's 3.2 |
 | [proving/lylat-flight-slice-audit-2026-12-22.md](proving/lylat-flight-slice-audit-2026-12-22.md) | Independent score of the flight-slice run against the milestone |
