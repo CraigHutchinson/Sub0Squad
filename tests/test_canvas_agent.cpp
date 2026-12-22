@@ -33,7 +33,7 @@ static std::vector<std::string> canvasArgsCtx(const fs::path& d, const fake::Eng
 }
 // The room the kit and fixture briefs of a plan with no scaffold take beyond their size before the prompt review (docs/proving/prompt-review.md): the py/app
 // brief now states the test-intent rule and the calculator's stubs come from the fixture's own brief. It comes out of the view, character for character.
-static constexpr int kBriefRoom = 160;
+static constexpr int kBriefRoom = 220;   // and the push-back line that asks a worker to check what it was given
 // A window sized so that a test's point is about what is shown and what is folded: 8,192 tokens, and the room the system block's push-back text takes
 // (it comes out of the view, character for character).
 static constexpr int kSmallWindow = 8192 + 300 + kBriefRoom;

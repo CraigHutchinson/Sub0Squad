@@ -696,6 +696,8 @@ int runCliAgent(const std::vector<std::string>& args)
             if (const WorkItem* work = plan->find(item)) {
                 const ItemChecks checks{workflowDir, *plan, item};
                 long testCount = 0;
+                // Who the worker is, that checking is part of the work and how to push back: the built-in agent's workers are told this too.
+                task.promptText = stanceText("baseline", workOf(*work), WorkerShape::files) + "\n\n" + task.promptText;
                 task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount);
                 for (const std::string& said : {agent::takeDispute(workflowDir, item, attempt), agent::reviewFindingsFor(workflowDir, item, attempt)})
                     if (!said.empty()) task.promptText += "\n" + said + "\n";
@@ -709,7 +711,6 @@ int runCliAgent(const std::vector<std::string>& args)
                         task.promptText += "\nYour last attempt failed its check:\n" + why.substr(0, 3000) + "\n";
                 if (const std::string brief = checks.brief(); !brief.empty()) task.promptText += "\n\nThe project type:\n" + brief;
             }
-    if (!attemptDir.empty()) task.promptText += "\n\n" + concernSyntax("baseline");
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;

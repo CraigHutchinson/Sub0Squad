@@ -1,0 +1,8 @@
+{"source": "the combat slice plan of 2026-12-22 (run 6), five faults found by reading it; docs/proving/lylat-combat-plan-review-2026-12-22.md",
+ "faults": {
+  "bolt-damage-undefined": "(PLAYER_BOLT_DAMAGE|player[- ]bolt damage|damage from constants)",
+  "state-names": "(playing[^|]*FLYING|FLYING[^|]*playing|lowercase)",
+  "ship-update-dropped": "ship\\.update",
+  "difficulty-falls": "(RAMP_FACTOR[^\\n]*(0\\.1|0\\.2|slow|reduc)|(0\\.1|90% slow)[^\\n]*speed)",
+  "invincibility-units": "INVINCIBILITY_DURATION\\s*\\*\\s*1000"
+}}

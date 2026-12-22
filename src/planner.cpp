@@ -266,6 +266,31 @@ std::string signatureList(std::string_view source)
 }
 
 /// The section a plan reviewer reads about the modules that exist, "" for a new product.
+// A review reasons before it answers, so its reply needs more room than a card's: the run's cap is for cards.
+int reviewCap(int runCap) { return runCap > 0 ? std::max(runCap, 48000) : 0; }
+
+// The current source of each existing module the plan changes: a reviewer traces the calls and names it has now.
+std::string changedSources(const Plan& plan)
+{
+    std::string out;
+    for (const auto& f : plan.base)
+        if (std::ranges::any_of(plan.items, [&](const WorkItem& it) { return std::ranges::find(it.files, f.path) != it.files.end(); }))
+            out += "\n=== " + f.path + " (current) ===\n" + f.content.substr(0, 12000) + "\n=== END ===\n";
+    return out.empty() ? out : "\n# Current source of the modules the plan changes\n" + out;
+}
+
+// The tester of a changed module is shown the module as it is: it asserts what must be kept and cannot otherwise know it.
+void showTestersTheSource(Plan& plan)
+{
+    for (const auto& dev : plan.items)
+        for (const auto& file : dev.files) {
+            if (std::ranges::find(plan.base, file, &PlanFile::path) == plan.base.end()) continue;
+            for (auto& test : plan.items)
+                if (std::ranges::find(dev.deps, test.id) != dev.deps.end() && workOf(test) == Work::tests && std::ranges::find(test.card.include, file) == test.card.include.end())
+                    test.card.include.push_back(file);
+        }
+}
+
 std::string existingSection(const Plan& plan)
 {
     const std::string signatures = baseSignatures(plan);
@@ -787,6 +812,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     if (seenStubs.insert(s.path).second) p.scaffold.push_back(s);
             }
             seedPlanFromBase(p, dir);   // a run on an existing product starts every workspace from it
+            showTestersTheSource(p);
             for (const auto& m : mendPlan(p, rootKit(p))) mendsMade.push_back({totalCalls, m});
             for (const auto& m : waitForCalledModules(p)) mendsMade.push_back({totalCalls, m});
             return p;
@@ -857,7 +883,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             std::string prevFindingSig;
             int minorOnly = 0;   // rounds in a row with nothing blocking or major: strict review never runs out of small things to ask for
             std::vector<PlanReviewFinding> priorOpen;
-            std::set<std::string> modifiedItemIds;
+            reviewEngine.thinking = true;   // a trace needs to reason before it judges
             for (int r = 1; r <= maxPlanReviews; ++r) {
                 Plan bare = finalPlan;
                 std::string scList;
@@ -868,36 +894,16 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 revUser += existingSection(finalPlan);
                 if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
                 if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
-                if (r >= 2 && !modifiedItemIds.empty()) {
-                    Plan delta = bare;
-                    delta.items.clear();
-                    std::string unchangedList;
-                    for (const auto& it : bare.items) {
-                        if (modifiedItemIds.contains(it.id)) {
-                            delta.items.push_back(it);
-                        } else {
-                            unchangedList += "- " + it.id + " (files:";
-                            for (const auto& f : it.files) unchangedList += " " + f;
-                            if (!it.deps.empty()) {
-                                unchangedList += "; deps:";
-                                for (const auto& d : it.deps) unchangedList += " " + d;
-                            }
-                            unchangedList += ")\n";
-                        }
-                    }
-                    revUser += "\n# Revised Plan Items (round " + std::to_string(r) + " delta)\n" + layoutJson(delta.toJson()) + "\n";
-                    if (!unchangedList.empty()) revUser += "\n# Unchanged Plan Items (reviewed in prior round)\n" + unchangedList;
-                } else {
-                    revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
-                }
+                revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";   // whole every round: a trace follows calls across cards
                 if (!scList.empty()) revUser += "\n# Scaffold Files\n" + scList;
+                revUser += changedSources(finalPlan);
                 if (!priorOpen.empty()) {
                     revUser += "\n# Prior Open Findings\n";
                     for (std::size_t fi = 0; fi < priorOpen.size(); ++fi)
                         revUser += "- F" + std::to_string(fi + 1) + " [" + priorOpen[fi].severity + "|" + priorOpen[fi].category + "] " + priorOpen[fi].item + ": " + priorOpen[fi].text + "\n";
                 }
                 const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
-                const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, maxTokensArg);
+                const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, reviewCap(maxTokensArg));
                 ++totalCalls;
                 const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
                 std::unique_ptr<LiveFeedWriter> feed;
@@ -911,6 +917,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                                          {docName, "plan-reviewer", "", "", "reviewer", r, totalCalls, reviewEngine, reviewEngine.seed,
                                           agent::formatMessagesForStore(revMsgs), *revReply, revReply->finishReason, ""});
                 PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = "accept", .raw = revReply->content, .findings = {}};
+                writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
+                bool judged = false;
                 std::istringstream rin(revReply->content);
                 for (std::string line; std::getline(rin, line);) {
                     const auto b = line.find_first_not_of(" \t`*-");
@@ -920,12 +928,13 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         std::string v = line.substr(8);
                         const auto vb = v.find_first_not_of(" \t");
                         if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.", vb) - vb);
-                        if (v == "accept" || v == "revise") rr.verdict = v;
+                        if (v == "accept" || v == "revise") { rr.verdict = v; judged = true; }
                     } else if (line.starts_with("FINDING")) {
                         const auto p = splitReviewBars(line, 5);
                         if (p.size() >= 5 && !p[4].empty()) rr.findings.push_back({p[1], p[2], p[3], p[4]});
                     }
                 }
+                if (!judged && rr.findings.empty()) rr.verdict = "none";   // cut off before it judged: that is not an accept
                 planReviewRounds.push_back(rr);
                 json::Writer rw;
                 rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
@@ -940,6 +949,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 const std::string reviewJsonText = rw.take() + "\n";
                 writeFile(dir / "plan-review.json", reviewJsonText);
                 (void)publishPlanning("plan-review", r, "plan-review.json", reviewJsonText, "plan-reviewer", r > 1 ? "planning/plan-review@r" + std::to_string(r - 1) : std::string{}, curPlanKey);
+
+                if (rr.verdict == "none") {
+                    std::fprintf(stderr, "llm-planner: plan-review round %d gave no verdict\n", r);
+                    continue;
+                }
 
                 // Sync Canvas `issues` layer: emit new/continuing defects as `open`, resolve previously open issues no longer reported.
                 std::set<std::string> roundIssueKeys;
@@ -1009,10 +1023,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 }
                 if (notesByMod.empty()) break;
                 std::vector<std::pair<std::size_t, std::vector<std::string>>> revBatch;
-                modifiedItemIds.clear();
                 for (auto& [idx, notes] : notesByMod) {
-                    modifiedItemIds.insert(authored[idx].testItem.id);
-                    modifiedItemIds.insert(authored[idx].devItem.id);
                     revBatch.push_back({idx, std::move(notes)});
                 }
                 (void)runBatch(revBatch);
@@ -1032,7 +1043,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
                     polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
                     const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system")}, {"user", polUser}};
-                    const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, maxTokensArg);
+                    const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, reviewCap(maxTokensArg));
                     ++totalCalls;
                     const std::string cid = "call/plan-polish/r" + std::to_string(pr);
                     std::unique_ptr<LiveFeedWriter> feed;
@@ -1329,6 +1340,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         if (!parsedRev) { std::fprintf(stderr, "llm-planner: --review-engine: %s\n", parsedRev.error().c_str()); return 64; }
                         reviewEngine = std::move(*parsedRev);
                     }
+                    reviewEngine.thinking = true;
                     ++planReviewsDone;
                     Plan bareForReview = *plan;
                     std::string scaffoldList;
@@ -1341,9 +1353,10 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
                     revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bareForReview.toJson()) + "\n";
                     if (!scaffoldList.empty()) revUser += "\n# Scaffold Files\n" + scaffoldList;
+                    revUser += changedSources(*plan);
                     revUser += "\nAudit this plan before workers start.";
                     const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
-                    const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, maxTokensArg);
+                    const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, reviewCap(maxTokensArg));
                     const std::string revCallId = "call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn);
                     std::unique_ptr<LiveFeedWriter> revFeed;
                     if (runStore) revFeed = std::make_unique<LiveFeedWriter>(storeDir, revCallId, "plan-reviewer r" + std::to_string(planReviewsDone), "control/" + revCallId, revBudget.tokens);

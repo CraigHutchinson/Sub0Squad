@@ -489,7 +489,7 @@ The pass limit is `envelope.passes`, or `envelope.ceiling` once an arbitrator's 
 |---|---|---|---|
 | 1 | done | floor met and no `now` finding after the guard | `accept` |
 | 2 | budget spent | passes ≥ `budget.passes` (with `ceiling`: an arbitrator's `continue` lets it reach the ceiling once), or tokens, cost or wall at 100 % of the envelope | `accept` with `budget-spent` and the open findings registered; a node whose gate never passed fails (the moves' `budget-spent`) |
-| 3 | converged without done | `stop.converged` passes in a row with the same count of met statements and no `now` finding resolved | `arbitrate` (`converged`) |
+| 3 | converged without done | the pass's artefact is the one the pass before was reviewed on (it changed nothing), or `stop.converged` passes in a row with the same count of met statements and no `now` finding resolved | `arbitrate` (`converged`) |
 | 4 | oscillation | a fingerprint resolved at pass k is raised again by pass k + `stop.oscillation`; or the pass's artefact content id equals an earlier pass's other than the one before | `arbitrate` (`oscillation`), both sides recorded |
 | 5 | diminishing returns | `stop.diminishing` and the last pass resolved only value-1 findings, or spent more than twice the tokens of the pass before for fewer resolved findings | `accept` unless the review asked `continue` with a reason; one `continue` per node |
 | 6 | held | an open blocking request in scope | wait; wall time is the sum of job durations, so it pauses by itself |

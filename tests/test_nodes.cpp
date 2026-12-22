@@ -455,6 +455,15 @@ static void termination()
     CHECK(actionOf(ruled({pass(1, 1, 2), pass(2, 1, 2)}, all, {}), false) == StopAction::acceptWithDeficiency);
     CHECK_EQ(std::string(deficiencyOf(StopKind::converged)), std::string("converged"));
 
+    {   // converged: the pass handed back what the pass before was reviewed on, so new findings do not buy another
+        PassRecord same1 = pass(1, 1, 1), same2 = pass(2, 1, 1, 1, 2);
+        same1.artefact = same2.artefact = "tree-9";
+        CHECK(ruled({same1, same2}, all, {}).kind == StopKind::converged);
+        CHECK(ruled({same1, same2}, off, {}).kind == StopKind::none);
+        same2.artefact = "tree-10";
+        CHECK(ruled({same1, same2}, all, {}).kind == StopKind::none);
+    }
+
     // rule 4: oscillation by fingerprint (resolved at pass k, raised again by pass k + window) and by output
     PassRecord p1 = pass(1, 1, 1), p2 = pass(2, 1, 1, 1, 2), p3 = pass(3, 2, 1);
     p1.raised = {"f3"};
