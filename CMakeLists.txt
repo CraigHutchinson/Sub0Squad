@@ -345,6 +345,8 @@ endif()
 
 # Codified CLI docs/links check + Antigravity Sub0Canvas agent workflow and concurrency sandboxes (docs/proving/block-proving-grounds.md).
 find_package(Python3 COMPONENTS Interpreter QUIET)
+add_test(NAME test_dom_stub COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/dom_stub_browser_rules.mjs)
+set_tests_properties(test_dom_stub PROPERTIES TIMEOUT 30)
 if(Python3_Interpreter_FOUND)
   add_test(NAME test_cli_docs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/check_cli_docs.py)
   set_tests_properties(test_cli_docs PROPERTIES TIMEOUT 30)

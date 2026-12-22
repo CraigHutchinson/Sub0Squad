@@ -36,6 +36,8 @@ class Element {
   }
   dispatchEvent(event) { return !this.dispatch(event.type, event).defaultPrevented; }
   click() { this.dispatch('click'); }
+  focus() { Element.focused = this; }
+  blur() { if (Element.focused === this) Element.focused = null; }
   querySelectorAll(selector) { const found = []; const walk = (e) => { for (const c of e.children) { if (matches(c, selector)) found.push(c); walk(c); } }; walk(this); return found; }
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
 }
@@ -95,8 +97,10 @@ export function createDom() {
     Object.assign(element.dataset, dataset);
     return parent.appendChild(element);
   };
+  Element.focused = null;
   const document = {
     body, documentElement: root,
+    get activeElement() { return Element.focused ?? body; },   // read-only, as in a browser: assigning it throws
     createElement: (tag) => new Element(tag),
     getElementById: (id) => root.querySelector('#' + id) ?? add('div', { id }),
     querySelector: (selector) => root.querySelector(selector),
