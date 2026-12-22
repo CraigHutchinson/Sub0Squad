@@ -284,7 +284,7 @@ std::string badPlaceholder(const std::string& arg)
     for (std::size_t at = arg.find("${"); at != std::string::npos; at = arg.find("${", at + 2)) {
         const std::size_t close = arg.find('}', at);
         const std::string name = close == std::string::npos ? arg.substr(at) : arg.substr(at, close - at + 1);
-        if (name != "${task}" && name != "${sandbox}" && name != "${workflow}" && name != "${engine}" && name != "${request}" && name != "${maxTokens}") return "'" + name + "' is not a placeholder (${task}, ${sandbox}, ${workflow}, ${engine}, ${request} and ${maxTokens} are)";
+        if (name != "${task}" && name != "${sandbox}" && name != "${workflow}" && name != "${engine}" && name != "${request}" && name != "${maxTokens}" && name != "${scope}") return "'" + name + "' is not a placeholder (${task}, ${sandbox}, ${workflow}, ${engine}, ${request}, ${maxTokens} and ${scope} are)";
     }
     return {};
 }

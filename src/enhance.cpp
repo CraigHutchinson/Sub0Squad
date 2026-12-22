@@ -1,5 +1,6 @@
 #include "sub0squad/enhance.hpp"
 
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/review.hpp"
 
 #include "file_util.hpp"
@@ -136,7 +137,7 @@ int runEnhance(const std::vector<std::string>& args)
     };
     const fs::path sandbox = option("workflow-dir", "");
     if (sandbox.empty()) { std::fprintf(stderr, "usage: enhance --workflow-dir DIR [--rounds N] [--min-value N]\n"); return 64; }
-    const int rounds = std::max(0, std::atoi(option("rounds", "1").c_str()));
+    const int rounds = std::min(scopeLevel(option("scope-level", "")).enhanceRounds, std::max(0, std::atoi(option("rounds", "1").c_str())));
     const int minValue = std::max(1, std::atoi(option("min-value", "1").c_str()));
     const Enhancement next = nextRound(Enhancement::fromJson(files::slurp(sandbox / "enhancement.json")), registeredFindings(sandbox), rounds, minValue);
     files::writeFile(sandbox / "enhancement.json", next.toJson());

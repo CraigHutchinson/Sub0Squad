@@ -1,4 +1,5 @@
 // The plan and its divisions: validation, plan-4 (derived work, cards, gates), tolerant reading, amendment by a division, the completion of a division.
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/fixtures.hpp"
@@ -22,6 +23,15 @@
 
 int main()
 {
+    {   // the scope lever: relevant unless said, and each level widens at least as far as the one before
+        CHECK_EQ(scopeLevel("").name, std::string{"relevant"});
+        CHECK_EQ(scopeLevel("nonsense").name, std::string{"relevant"});
+        CHECK(!knownScope("full") && knownScope("asked"));
+        const ScopeLevel a = scopeLevel("asked"), r = scopeLevel("relevant"), m = scopeLevel("ambitious");
+        CHECK(a.ideationRounds == 0 && a.ideationRounds < r.ideationRounds && r.ideationRounds < m.ideationRounds);
+        CHECK(a.enhanceRounds < r.enhanceRounds && r.designPolishRounds < m.designPolishRounds);
+        CHECK(a.wording != r.wording && r.wording != m.wording && !m.wording.empty());
+    }
     {   // a file the project type ships is dropped from the scaffold rather than refusing the whole plan
         Plan plan;
         plan.kit = "web/app@1";

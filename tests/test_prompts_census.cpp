@@ -156,7 +156,11 @@ void censusStaticPrompts()
         try {
             text = renderPrompt(id);
         } catch (const PromptError&) {
-            continue;   // it names values, so a case above renders it
+            try {   // the prompts the scope lever words name only that
+                text = renderPrompt(id, {{"scope", std::string{"SCOPE."}}});
+            } catch (const PromptError&) {
+                continue;   // it names values, so a case above renders it
+            }
         }
         std::string dotted = id;
         std::replace(dotted.begin(), dotted.end(), '/', '.');

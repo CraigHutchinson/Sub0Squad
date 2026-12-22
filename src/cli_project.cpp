@@ -352,6 +352,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--treatment") spec.treatment = val();
         else if (a == "--stance") spec.stance = val();
         else if (a == "--executor") spec.executor = val();
+        else if (a == "--scope") spec.scope = val();
         else if (a == "--loop-script") {
             const std::string file = val();
             const std::string text = slurpFile(file);

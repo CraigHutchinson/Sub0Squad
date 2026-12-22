@@ -229,7 +229,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
     std::vector<std::string> directives;
     const bool coreFirst = std::ranges::find(args, "--core") != args.end();
     const bool frameFirst = std::ranges::find(args, "--frame") != args.end();
-    const int ideationRounds = std::max(0, std::atoi(arg(args, "ideation-rounds", "0").c_str()));
+    const ScopeLevel scope = scopeLevel(arg(args, "scope-level"));   // how far beyond the request this run may go
+    const PromptValues scoped{{"scope", scope.wording}};
+    const int ideationRounds = std::min(scope.ideationRounds, std::max(0, std::atoi(arg(args, "ideation-rounds", "0").c_str())));
     const int maxCalls = std::atoi(arg(args, "max-calls", "0").c_str());   // 0 = unlimited (no hardcoded scope cap)
     const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
     const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
@@ -264,7 +266,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             ++calls;
             std::string ask = "# Request\n" + request;
             if (round > 1) ask += "\n\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
-            const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system")}, {"user", ask}};
+            const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped)}, {"user", ask}};
             const std::string callKey = std::format("call/designer/ideate/r{}", round);
             std::unique_ptr<LiveFeedWriter> feed;
             if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, std::format("designer ideate r{}", round), "control/" + callKey, maxTokens);
@@ -296,7 +298,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             events::progress(calls, calls + 1, "synthesizing design vision");
             ++calls;
             const std::vector<ChatMessage> synthMsgs{
-                {"system", renderPrompt("designer/ideate-converge-system")},
+                {"system", renderPrompt("designer/ideate-converge-system", scoped)},
                 {"user", "# Request\n" + request + "\n\n# Brainstorm\n" + accumulated}};
             const std::string callKey = "call/designer/ideate/converge";
             std::unique_ptr<LiveFeedWriter> feed;
@@ -329,7 +331,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
         if (!vision.empty()) frameUser += "\n# Feature Vision\n" + vision + "\n";
         frameUser += "\nProduce the design brief (including ## Kit Selection).";
         const std::vector<ChatMessage> frameMsgs{
-            {"system", renderPrompt("designer/frame-system")},
+            {"system", renderPrompt("designer/frame-system", scoped)},
             {"user", frameUser}
         };
         const std::string callKey = "call/designer/a1/t" + std::to_string(calls);
@@ -474,7 +476,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
         if (!brief.empty()) (void)runStore->link("planning/design@r1", "derived-from", "planning/design-brief@r1", "designer");
     }
     const bool designPolishFlag = std::ranges::find(args, std::string{"--design-polish"}) != args.end();
-    const int designPolishRounds = std::max(designPolishFlag ? 1 : 0, std::atoi(arg(args, "design-polish-rounds", "0").c_str()));
+    const int designPolishRounds = std::min(scope.designPolishRounds, std::max(designPolishFlag ? 1 : 0, std::atoi(arg(args, "design-polish-rounds", "0").c_str())));
     if (designPolishRounds > 0) {
         std::string allReviews;
         int briefRev = 1;
@@ -485,7 +487,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             if (!vision.empty()) pUser += "\n# Feature Vision\n" + vision + "\n";
             if (!brief.empty()) pUser += "\n# Design Brief\n" + brief + "\n";
             pUser += "\n# Module Design (design.md)\n" + design + "\n";
-            const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system")}, {"user", pUser}};
+            const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
             const std::string pKey = std::format("call/designer/polish/r{}", pr);
             std::unique_ptr<LiveFeedWriter> pFeed;
             if (runStore) pFeed = std::make_unique<LiveFeedWriter>(storeDir, pKey, std::format("designer polish r{}", pr), "control/" + pKey, maxTokens);

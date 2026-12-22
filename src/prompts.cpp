@@ -271,4 +271,17 @@ std::vector<PromptInfo> listPrompts(std::span<const EmbeddedFile> files)
 
 std::vector<PromptInfo> listPrompts() { return listPrompts(embeddedRegistryFiles()); }
 
+bool knownScope(std::string_view name) { return name == "asked" || name == "relevant" || name == "ambitious"; }
+
+ScopeLevel scopeLevel(std::string_view name)
+{
+    const std::string_view level = knownScope(name) ? name : kDefaultScope;
+    constexpr int kAll = 1 << 20;   // ambitious leaves the process's own round counts as they are
+    const int ideation = level == "asked" ? 0 : level == "relevant" ? 2 : kAll;
+    const int design = level == "asked" ? 1 : level == "relevant" ? 3 : kAll;
+    const int plan = level == "asked" ? 1 : level == "relevant" ? 2 : kAll;
+    const int enhance = level == "asked" ? 0 : level == "relevant" ? 1 : kAll;
+    return {std::string{level}, renderPrompt("scope/" + std::string{level}), ideation, design, plan, enhance};
+}
+
 }  // namespace sub0squad

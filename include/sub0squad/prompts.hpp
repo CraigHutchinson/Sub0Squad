@@ -52,4 +52,16 @@ struct PromptInfo
 [[nodiscard]] std::vector<PromptInfo> listPrompts();
 [[nodiscard]] std::vector<PromptInfo> listPrompts(std::span<const EmbeddedFile> files);
 
+/// The scope lever: how far a run may go beyond its request. It words every prompt that can widen a request and caps the rounds that do the widening, so the
+/// two cannot disagree. `asked`, `relevant` (the default) or `ambitious`.
+struct ScopeLevel
+{
+    std::string name, wording;
+    int ideationRounds = 0, designPolishRounds = 0, planPolishRounds = 0, enhanceRounds = 0;   ///< the most each may run
+};
+inline constexpr std::string_view kDefaultScope = "relevant";
+[[nodiscard]] bool knownScope(std::string_view name);
+/// The level of that name; the default for "" or an unknown one.
+[[nodiscard]] ScopeLevel scopeLevel(std::string_view name);
+
 }  // namespace sub0squad

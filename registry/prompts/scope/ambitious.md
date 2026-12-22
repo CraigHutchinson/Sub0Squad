@@ -1,0 +1,1 @@
+SCOPE: ambitious. Go beyond the expected: propose and build what would make this product rich and memorable, while the request stays fully and first met and everything proposed can actually be built and checked here.

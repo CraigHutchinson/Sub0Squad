@@ -55,6 +55,7 @@ struct WorkflowSpec
     int maxTokens = 3000;                         ///< completion budget of one llm attempt
     /// The owner set `--max-tokens`. Only then does it also cap the planner's reply (`${maxTokens}`): the default above is a worker attempt's budget.
     bool maxTokensGiven = false;
+    std::string scope = "relevant";               ///< the scope lever (`--scope`): asked, relevant or ambitious (`` in a process)
     bool defaults = false;                        ///< the owner asked for the defaults: a planning stage asks nothing (clarify.hpp)
     bool useBlueprint = false;                    ///< `--blueprint`: a real-model run may use a hand-written blueprint (a machinery test); by default it plans from the request alone
     bool ask = false;                             ///< governance on: an item the ladder cannot finish is deferred to the owner (a blocking request) instead of failing the workflow

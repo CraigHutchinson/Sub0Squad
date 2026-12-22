@@ -487,7 +487,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
     const std::string planReviewStrictness = arg(args, "plan-review-strictness", "standard");   // standard | strict
     const bool planReviewStrict = (planReviewStrictness == "strict");
     const bool planPolishFlag = std::find(args.begin(), args.end(), "--plan-polish") != args.end();
-    const int planPolishRounds = std::max(0, std::atoi(arg(args, "plan-polish-rounds", planPolishFlag ? "2" : "0").c_str()));
+    const ScopeLevel scope = scopeLevel(arg(args, "scope-level"));
+    const int planPolishRounds = std::min(scope.planPolishRounds, std::max(0, std::atoi(arg(args, "plan-polish-rounds", planPolishFlag ? "2" : "0").c_str())));
     const bool planPolishEnabled = planPolishRounds > 0;
     const int maxPlanReviews = std::max(1, std::atoi(arg(args, "max-plan-reviews", "6").c_str()));   // runaway failsafe; stops early on accept or repeated findings
     const std::string reviewEngineArg = arg(args, "review-engine");
@@ -1149,7 +1150,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     polUser += existingSection(finalPlan);
                     if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
                     polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
-                    const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system")}, {"user", polUser}};
+                    const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system", {{"scope", scope.wording}})}, {"user", polUser}};
                     const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, reviewCap(maxTokensArg));
                     ++totalCalls;
                     const std::string cid = "call/plan-polish/r" + std::to_string(pr);

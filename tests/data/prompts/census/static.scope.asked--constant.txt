@@ -1,0 +1,1 @@
+SCOPE: asked. Build what the request says and what it needs in order to work: nothing more. A feature nobody asked for is a fault here, however good. Spend the effort on doing the asked things correctly, robustly and clearly. This governs anything else said here about how far to go.

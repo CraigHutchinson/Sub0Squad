@@ -1,4 +1,5 @@
 #include "sub0squad/workflow.hpp"
+#include "sub0squad/prompts.hpp"
 
 #include "sub0squad/loop_engine.hpp"
 #include "sub0squad/review.hpp"
@@ -66,6 +67,7 @@ std::string WorkflowSpec::toJson() const
     if (!mends.empty()) w.kvRaw("mends", mends);
     if (defaults) w.kvBool("defaults", true);   // written only when set, like `mends`
     if (maxTokensGiven) w.kvBool("maxTokensGiven", true);
+    if (scope != "relevant") w.kv("scope", scope);
     if (stance != "baseline") w.kv("stance", stance);   // the same: a baseline spec reads exactly as before stances existed
     if (dataClass != "private") w.kv("dataClass", dataClass);
     if (ladder) w.kvRaw("ladder", ladder->toJson());
@@ -124,6 +126,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                     }
                 }
                 else if (k == "maxTokensGiven") s.maxTokensGiven = v.get_bool();
+                else if (k == "scope") s.scope = json::toString(v);
                 else if (k == "loopScript") {
                     std::string_view r = v.raw_json();
                     s.loopScript.assign(r);
@@ -180,6 +183,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
     if (!isKnownStance(s.stance)) return std::unexpected("stance must be baseline, specialist or closed");
     if (!s.executor.empty() && s.executor != "session" && s.executor != "canvas" && s.executor != "fork") return std::unexpected("executor must be session, canvas or fork");
     if (s.maxTokens < 256 || s.maxTokens > 32768) return std::unexpected("maxTokens must be 256..32768");
+    if (!knownScope(s.scope)) return std::unexpected("scope must be asked, relevant or ambitious");
     return s;
 }
 
