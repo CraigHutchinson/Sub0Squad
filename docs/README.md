@@ -96,12 +96,12 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/lylat-iteration-target.md](proving/lylat-iteration-target.md) | Hand-repaired vertical slice of the run-2 product, remaining gaps, and the checks squad results are reviewed against |
 | [proving/lylat-milestone-audit.md](proving/lylat-milestone-audit.md) | Milestone audit of the lylat run-2 end to end: playtest matrix, defect catalogue, review-pass coverage, planner consistency check and scores |
 | [proving/g1-delivery-assurance-process.md](proving/g1-delivery-assurance-process.md) | How the generalised delivery-assurance work is run: phase definitions, isolated repeatable reviews (`validation/g1_review.py`), gates and state |
-| [proving/interventions.md](proving/interventions.md) | Self-mending rule, built mends/diagnostics, open/unverified rows (next row: `107`) |
+| [proving/interventions.md](proving/interventions.md) | Self-mending rule, built mends/diagnostics, open/unverified rows |
 
 ## `sessions/` & `requests/` — Active Briefs & Reference
 
 | Document | Holds |
 |---|---|
-| [sessions/README.md](sessions/README.md) | Index of 15 active follow-up session briefs |
+| [sessions/README.md](sessions/README.md) | Index of active follow-up session briefs |
 | [requests/README.md](requests/README.md) | Prompt index, starter specs (`calculator-*.txt`, [browser-os.txt](requests/browser-os.txt)), and `plans/*.plan.json` |
 | [archive.md](archive.md) | Retired documents and historical sections, by git permalink |

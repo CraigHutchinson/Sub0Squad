@@ -158,6 +158,23 @@ applies it, with the full tier green after:
   has its design doc, a reference entry (CLI card and reference), a place in the components map and a line in the docs index; list each gap found
   and fill it.
 
+## Harness review follow-ups (2026-12-22)
+
+Reasoning and evidence: [session-review](../proving/session-review-2026-12-22.md) and [harness-gap-review](../proving/harness-gap-review-2026-12-22.md).
+
+- **Carry what a slice learned into the next one** (registered findings, decisions, concerns, limitations, owner requirements with expiry); `--base` carries files only.
+- **On-demand context:** [brief](../sessions/on-demand-context.md). Includes one labelled context composer in place of the fixed cuts (12000, 7000, 3000 characters).
+- **Language adapter per kit:** signatures, imports, path and module-id mapping and stubs are JavaScript only, in the planner, the plan checks, `--base` and the
+  test gate. Until then `--base` should refuse a kit without one.
+- **Checks as data, measured:** each check records what it raised, what changed for it and its cost, and is retired when it does not earn it.
+- **Benchmark:** a clean plan, a second project type and library plan, precision and routing as well as recall; cases for the node reviewer, test audit and visual review.
+- **Fixed phrase** `no item edits src/<file>` ties the reviewer prompt to a regex: make it a finding category.
+- **Signature kept by appending to the contract:** let a request or an approved finding change or remove one.
+- **Concerns on a passing attempt** are recorded and read by nobody.
+- **Unwired-module check** assumes an application root; a library, CLI or plugin kit needs its own roots.
+- **Design brief carries the design review raw** (13,000 to 73,000 characters, with open questions): condense into decisions and measure.
+- **Skips are silent:** a check that does not apply should say so.
+
 ## Next (Unified Workflow, CLI Tooling & Design-First)
 
 - **Unified workflow phases U0–U8:** plan as canvas docs, kept work, generic sizing/parallelism ceiling, telemetry, micro-delegation: [../sessions/unified-workflow.md](../sessions/unified-workflow.md). U4 (one cycle) and U7's stale marking are absorbed by the loop core (Now, item 0).
@@ -284,7 +301,6 @@ The kit core is the only path: kits are data over built-in runners, a plan names
 - **The fake DOM is still more lenient than a browser (2026-12-21):** `getElementById` creates a missing element instead of returning null, so code that looks up an id nothing creates passes its tests. Return null and let a test add what it needs.
 - **Journeys assert change, not magnitude (2026-12-22):** a 70 degree bank and a touch drag moving the ship 0.1 units passed every test and journey. The audit prompt should ask for a measured bound (how far, how much) per movement obligation, and the visual rubric should name it.
 - **Owner guidance that contradicts a card loses silently (2026-12-22):** guidance on a node asked for a different touch scale than its contract wrote; tester and developer followed the contract and passed. Guidance that changes behaviour should amend the card (as a plan-review finding now does), or be refused as contradicting it.
-- **Generated system tests misuse the browser helper's wait (2026-12-22):** `page.waitFor(() => new Promise(r => setTimeout(r, n)))` never becomes true and failed a validation; the audit prompt or the helper should make a delay explicit (`page.sleep`) and reject a condition that returns nothing.
 - **Visual evidence (2026-12-22, owner direction):** replace the colour-count gate; see [sessions/visual-evidence.md](../sessions/visual-evidence.md).
 - **The report says no agent built anything and no prompt left the machine on hosted runs (2026-12-22, audit):** `src/gate_records.cpp` counts neither the cli-adapter jobs nor the off-machine engine.
 - **No enhancement phase after build (2026-12-22, checked on run-4):** node review ran 107 times (40 `revise`; 151 findings acted on as `now`), but its 68 `register` findings are consumed by nothing and do not appear in `report.md`; integration has audit and repair only. Design has no independent reviewer (design polish is the designer revising itself). Add: registered findings listed in the report, then an `enhance` root stage after validation that turns registered findings, measurement findings and unbuilt vision expansions into reviewed work items, stopping when nothing new is found; and an independent design review before polish.

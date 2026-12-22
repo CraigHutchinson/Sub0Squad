@@ -640,25 +640,33 @@ void sendBack(const PassCtx& c, const NodeView& v)
         }
         return;
     }
-    // Revised. Tests written from the old contract are rewritten first; this node waits for them like any dependency.
-    if (!hasAction(wf, id, pass, "sendBackTests"))
-        for (const auto& dep : item.deps) {
-            const WorkItem* tests = wf.plan->find(dep);
-            if (!tests || workOf(*tests) != Work::tests) continue;
+    // Revised. Every test written from the old contract is rewritten first, and this node waits for them like any dependency. Each is a dispute, so one that
+    // cannot be made to work again keeps its accepted version. What depends on this node has not run, as it was never accepted: it reads the new contract.
+    if (!hasAction(wf, id, pass, "sendBackTests")) {
+        const auto reopen = [&](const WorkItem& other, const std::string& why) {
             WorkflowAction dispute;
-            dispute.kind = WorkflowAction::Kind::writeDispute; dispute.item = tests->id; dispute.fromItem = id; dispute.attempt = pass;
-            dispute.note = "The contract these tests check was revised. Rewrite them to it:\n" + item.card.contract;
+            dispute.kind = WorkflowAction::Kind::writeDispute; dispute.item = other.id; dispute.fromItem = id; dispute.attempt = pass;
+            dispute.note = why + "\n" + item.card.contract;
             c.out.push_back(std::move(dispute));
             json::Writer w;
-            w.beginObject().kv("action", "disputed").kv("item", tests->id).key("reasons").beginArray().str("the contract of '" + id + "' was revised").endArray().endObject();
-            int testsPass = 1;
-            for (const JobRecord* j : c.mine.of(tests->id)) if (j->spec.role == "agent") testsPass = std::max(testsPass, static_cast<int>(j->spec.attempt));
-            c.out.push_back(record(tests->id, testsPass, "disputed", "local", w.take()));
+            w.beginObject().kv("action", "disputed").kv("item", other.id).key("reasons").beginArray().str("the contract of '" + id + "' was revised").endArray().endObject();
+            int last = 1;
+            for (const JobRecord* j : c.mine.of(other.id)) if (j->spec.role == "agent") last = std::max(last, static_cast<int>(j->spec.attempt));
+            c.out.push_back(record(other.id, last, "disputed", "local", w.take()));
+        };
+        bool reopened = false;
+        for (const auto& dep : item.deps)
+            if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
+                reopen(*tests, "The contract these tests check was revised. Rewrite them to it:");
+                reopened = true;
+            }
+        if (reopened) {
             json::Writer mark;
             mark.beginObject().kv("action", "sendBackTests").kv("node", id).kv("pass", pass).endObject();
             c.out.push_back(record(id, pass, "sendBackTests", "local", mark.take()));
             return;
         }
+    }
     c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall)));
 }
 

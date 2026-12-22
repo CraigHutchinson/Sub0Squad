@@ -22,6 +22,35 @@
 
 int main()
 {
+    {   // the verdict comes from the findings; a reply that was cut off judged nothing
+        CHECK_EQ(readPlanReply("PASS 1\nFINDING | interface | dev-a | blocking | x\n").verdict, std::string{"revise"});
+        CHECK_EQ(readPlanReply("FINDING | interface | dev-a | major | x\nVERDICT: accept\n").verdict, std::string{"revise"});
+        CHECK_EQ(readPlanReply("FINDING | interface | dev-a | minor | x\n").verdict, std::string{"none"});
+        CHECK_EQ(readPlanReply("PASS 1: the request").verdict, std::string{"none"});
+        CHECK_EQ(readPlanReply("**VERDICT:** accept\n").findings.size(), std::size_t{0});
+        CHECK_EQ(readPlanReply("VERDICT: accept\n").verdict, std::string{"accept"});
+        const auto read = readPlanReply("- FINDING | domain | dev-a | blocking | `x` | `y`\nVERDICT: revise");
+        CHECK(read.findings.size() == 1 && read.findings[0].item == "dev-a" && read.findings[0].text == "`x` | `y`");
+    }
+    {   // the same disagreement, told twice in other words
+        const auto first = findingNames("`SPAWN_Z` is negative and `fireEnemyBolt(slot, at)` aims at `+Z` from `app.bolts`");
+        CHECK(sameTopic(first, findingNames("the card of `fireEnemyBolt` puts `SPAWN_Z` ahead")));
+        CHECK(!sameTopic(first, findingNames("`createHUD` has no `togglePause`")));
+        CHECK(!sameTopic(first, findingNames("`SPAWN_Z` alone")));
+    }
+    {   // a fault with one right answer is put right without a model: the importer waits, and the stub exports what its contract states
+        Plan plan;
+        WorkItem a, b;
+        a.id = "dev-a"; a.files = {"src/a.js"};
+        b.id = "dev-b"; b.files = {"src/b.js"}; b.card.contract = "fire() and LIMIT";
+        plan.items = {a, b};
+        plan.scaffold = {{"src/a.js", "import { fire, other } from './b.js';\n"}, {"src/b.js", "export const LIMIT = 0;\n"}};
+        const auto made = mendScaffoldImports(plan);
+        CHECK_EQ(made.size(), std::size_t{2});
+        CHECK_EQ(plan.items[0].deps, (std::vector<std::string>{"dev-b"}));
+        CHECK(plan.scaffold[1].content.find("export function fire()") != std::string::npos && plan.scaffold[1].content.find("other") == std::string::npos);
+        CHECK(mendScaffoldImports(plan).empty());
+    }
     {   // an import of a file the project type ships is not a missing scaffold file
         Plan plan;
         plan.kit = "web/3d@1";

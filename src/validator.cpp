@@ -89,14 +89,19 @@ struct ParsedFile
     std::error_code ec;
     for (std::string line; std::getline(in, line);) {
         if (!line.starts_with("=== READ: ")) continue;
-        const std::size_t linesPos = line.find(" LINES ");
-        if (linesPos == std::string::npos) continue;
-        std::string path = line.substr(10, linesPos - 10);
+        // The prompt offers LINES, SYMBOL and a bare path; only line ranges are read here, so anything else is shown from the top, and said so: never dropped.
+        std::string path = line.substr(10);
+        if (const auto close = path.find(" ==="); close != std::string::npos) path.erase(close);
+        const std::size_t linesPos = path.find(" LINES "), symbolPos = path.find(" SYMBOL ");
+        const std::string range = linesPos == std::string::npos ? std::string{} : path.substr(linesPos + 7);
+        path.erase(std::min({linesPos, symbolPos, path.size()}));
         while (!path.empty() && path.back() == ' ') path.pop_back();
-        if (!safeRelPath(path) || !fs::exists(project / path, ec)) continue;
-        int from = 1, to = 1;
-        const std::string range = line.substr(linesPos + 7);
-        if (std::sscanf(range.c_str(), "%d-%d", &from, &to) != 2) continue;
+        if (!safeRelPath(path) || !fs::exists(project / path, ec)) {
+            if (seenReads.insert("missing:" + path).second) out << "=== READ RESULT: " << path << ": no such file ===\n\n";
+            continue;
+        }
+        int from = 1, to = 241;
+        if (!range.empty() && std::sscanf(range.c_str(), "%d-%d", &from, &to) != 2) { from = 1; to = 241; }
         from = std::max(1, from);
         to = std::min(from + 240, std::max(from, to));
         const std::string key = std::format("{}:{}-{}", path, from, to);

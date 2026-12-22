@@ -711,6 +711,7 @@ int bundleProject(const RuntimePaths& paths, int argc, char** argv)
     if (wantPlan) {
         appendFile("Design Brief (`design-brief.md`)", wfDir / "design-brief.md", "");
         appendFile("Design (`design.md`)", wfDir / "design.md", "");
+        appendFile("Held plan: the best one reviewed (`plan.candidate.json`)", wfDir / "plan.candidate.json", "json");
         appendFile("Plan Review (`plan-review.json`)", wfDir / "plan-review.json", "json");
         if (loaded) {
             sub0canvas::Query pq;

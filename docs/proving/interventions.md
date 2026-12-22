@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `156`.**
+**Next new row number: `163`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -92,6 +92,11 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 155 | H | A required starfield was invisible and a ship passed through walls; every test, journey and the colour-count check passed, the visual review rated the missing stars minor. | The validation drive measures the running scene (`measure.mjs`): invisible drawables, reach through surfaces, unfilled canvas are defects. | `test_measure`; proven on the flight-slice product. |
 | 156 | H | What was said about a node (a retry's guidance, the planner's answer, review findings) reached only the built-in agent: hosted command-line workers never saw it, and a correction to a contract was dropped after one pass. | The hosted prompt carries the dispute and the review findings; what the owner requires stays on the node's card for every later pass. | `test_cli_backend`. |
 | 157 | H | Changing an existing module test-first failed by construction: the tests import the new names, the unchanged module does not export them, and the file cannot load. | A test-first gate stubs the names the tests import that the contract states, in the files the run builds on. | `test_kit_cases` (changed module). |
+| 158 | H | A plan review cut off after its findings counted as an accept; an engine failure left a plan unreviewed and built. | The verdict is worked out from the findings; a round that judged nothing is retried once without thinking, then the plan is held. | `test_plan`. |
+| 159 | H | Contradictions between cards returned for ten rounds: one side heard of each, and authors could not see the other. | Findings go to every card they name, with the connected contracts; what keeps coming back is settled by one call; the best plan is kept. | `test_plan` (topics); a run has yet to measure it. |
+| 160 | H | Missing dependencies and stub exports went back to a model, five times in one round. | `mendScaffoldImports`. | `test_plan`. |
+| 161 | H | Enhancement retried accepted nodes destructively: an optional stage could turn a success into a failure. | It disputes them, so a failed improvement is restored. | `test_project`. |
+| 162 | H | A send-back reopened only the first test item of the node. | Every one is reopened. | `test_loop_engine`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

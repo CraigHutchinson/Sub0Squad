@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <regex>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -307,6 +308,24 @@ bool hollowAcceptance(const std::vector<std::string>& acceptance)
     });
 }
 
+std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds);
+
+// Every module whose items a text names (`dev-app-loop`, `test-app-hud`).
+std::set<std::size_t> leavesNamed(const std::string& text, const std::vector<std::string>& leafIds)
+{
+    static const std::regex item(R"(\b(?:dev|test)-[a-z0-9_-]*[a-z0-9])", std::regex::icase);
+    std::set<std::size_t> out;
+    for (std::sregex_iterator it(text.begin(), text.end(), item), end; it != end; ++it) {
+        const std::string said = it->str();
+        for (std::size_t i = 0; i < leafIds.size(); ++i) {
+            std::string slug = leafIds[i];
+            std::ranges::replace(slug, '.', '-');
+            if (said == "dev-" + slug || said == "test-" + slug) out.insert(i);
+        }
+    }
+    return out;
+}
+
 std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds)
 {
     const auto slug = [](const std::string& id) {
@@ -466,25 +485,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     const bool planPolishEnabled = planPolishRounds > 0;
     const int maxPlanReviews = std::max(1, std::atoi(arg(args, "max-plan-reviews", "6").c_str()));   // runaway failsafe; stops early on accept or repeated findings
     const std::string reviewEngineArg = arg(args, "review-engine");
-    const auto splitReviewBars = [](const std::string& line, std::size_t most) {
-        std::vector<std::string> parts;
-        std::size_t from = 0;
-        while (parts.size() + 1 < most) {
-            const auto bar = line.find('|', from);
-            if (bar == std::string::npos) break;
-            parts.push_back(line.substr(from, bar - from));
-            from = bar + 1;
-        }
-        parts.push_back(line.substr(from));
-        for (auto& p : parts) {
-            const auto b = p.find_first_not_of(" \t");
-            if (b == std::string::npos) { p.clear(); continue; }
-            p.erase(0, b);
-            while (!p.empty() && (p.back() == ' ' || p.back() == '\t' || p.back() == '\r')) p.pop_back();
-        }
-        return parts;
-    };
-    struct PlanReviewFinding { std::string category, item, severity, text; };
+    using PlanReviewFinding = PlanFinding;
     struct PlanReviewRound { int round = 0, turn = 0; std::string verdict, raw; std::vector<PlanReviewFinding> findings; };
     std::vector<PlanReviewRound> planReviewRounds;
     int planReviewsDone = 0;
@@ -668,6 +669,23 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     }
                 }
                 for (const auto& note : reviewNotes) findings += "- " + note + "\n";
+                // The author is answerable for agreeing with the cards around it, so it is shown them: what it calls, what calls it and what the findings name.
+                std::vector<std::string> leafIds;
+                for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+                std::set<std::size_t> around = leavesNamed(findings, leafIds);
+                for (std::size_t j = 0; j < design->leaves.size(); ++j)
+                    if (std::ranges::find(m.needs, design->leaves[j].id) != m.needs.end() || std::ranges::find(design->leaves[j].needs, m.id) != design->leaves[j].needs.end()) around.insert(j);
+                around.erase(idx);
+                {
+                    std::scoped_lock lk(sharedMu);
+                    std::string others;
+                    for (const std::size_t j : around) {
+                        const WorkItem& other = authored[j].devItem;
+                        if (other.id.empty()) continue;
+                        others += "## " + other.id + "\n" + other.card.contract.substr(0, 3000) + (other.card.contract.size() > 3000 ? " [cut: " + std::to_string(other.card.contract.size() - 3000) + " more characters not shown]" : "") + "\n";
+                    }
+                    if (!others.empty()) mUser += "\n# Contracts you must agree with\n" + others;
+                }
                 mUser += "\n" + renderPrompt("planner/revision", {{"previous", previous}, {"findings", findings}}) + "\n";
             }
             std::string err, prevErr;
@@ -816,6 +834,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             showTestersTheSource(p);
             for (const auto& m : mendPlan(p, rootKit(p))) mendsMade.push_back({totalCalls, m});
             for (const auto& m : waitForCalledModules(p)) mendsMade.push_back({totalCalls, m});
+            for (const auto& m : mendScaffoldImports(p)) mendsMade.push_back({totalCalls, m});
             return p;
         };
 
@@ -882,7 +901,14 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 reviewEngine = std::move(*parsedRev);
             }
             std::string prevFindingSig;
-            int minorOnly = 0;   // rounds in a row with nothing blocking or major: strict review never runs out of small things to ask for
+            // A round that judged nothing (the engine failed, or the reply was cut off) is retried once, without thinking; twice running holds the plan.
+            int unjudged = 0;
+            bool everJudged = false;
+            struct Topic { std::set<std::string> names; std::vector<PlanFinding> said; int rounds = 0, last = 0; bool decided = false; };
+            std::vector<Topic> topics;
+            std::size_t fewest = 0;
+            int fewestAt = 0;
+            Plan best;
             std::vector<PlanReviewFinding> priorOpen;
             reviewEngine.thinking = true;   // a trace needs to reason before it judges
             for (int r = 1; r <= maxPlanReviews; ++r) {
@@ -911,31 +937,19 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "plan-reviewer r" + std::to_string(r), "control/" + cid, rb.tokens);
                 const auto revReply = chatCompleteMessages(reviewEngine, revMsgs, rb.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
                 if (feed) feed->finish(docName, "control", cid, revReply ? revReply->promptTokens + revReply->completionTokens : 0);
-                if (!revReply) break;
+                if (!revReply) {
+                    std::fprintf(stderr, "llm-planner: plan-review round %d failed: %s\n", r, revReply.error().c_str());
+                    if (++unjudged > 1) break;
+                    continue;
+                }
                 promptTokens += revReply->promptTokens;
                 completionTokens += revReply->completionTokens;
                 agent::recordTurnInStore(runStore.get(), storeDir,
                                          {docName, "plan-reviewer", "", "", "reviewer", r, totalCalls, reviewEngine, reviewEngine.seed,
                                           agent::formatMessagesForStore(revMsgs), *revReply, revReply->finishReason, ""});
-                PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = "accept", .raw = revReply->content, .findings = {}};
+                const PlanReply said = readPlanReply(revReply->content);   // the verdict is worked out from the findings, not taken on trust
+                PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings};
                 writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
-                bool judged = false;
-                std::istringstream rin(revReply->content);
-                for (std::string line; std::getline(rin, line);) {
-                    const auto b = line.find_first_not_of(" \t`*-");
-                    if (b == std::string::npos) continue;
-                    line.erase(0, b);
-                    if (line.starts_with("VERDICT:")) {
-                        std::string v = line.substr(8);
-                        const auto vb = v.find_first_not_of(" \t");
-                        if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.", vb) - vb);
-                        if (v == "accept" || v == "revise") { rr.verdict = v; judged = true; }
-                    } else if (line.starts_with("FINDING")) {
-                        const auto p = splitReviewBars(line, 5);
-                        if (p.size() >= 5 && !p[4].empty()) rr.findings.push_back({p[1], p[2], p[3], p[4]});
-                    }
-                }
-                if (!judged && rr.findings.empty()) rr.verdict = "none";   // cut off before it judged: that is not an accept
                 planReviewRounds.push_back(rr);
                 json::Writer rw;
                 rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
@@ -953,8 +967,13 @@ int runLlmPlanner(const std::vector<std::string>& args)
 
                 if (rr.verdict == "none") {
                     std::fprintf(stderr, "llm-planner: plan-review round %d gave no verdict\n", r);
+                    if (++unjudged > 1) break;
+                    reviewEngine.thinking = false;   // the reply did not fit: the same request again would be cut off the same way
                     continue;
                 }
+                unjudged = 0;
+                everJudged = true;
+                reviewEngine.thinking = true;
 
                 // Sync Canvas `issues` layer: emit new/continuing defects as `open`, resolve previously open issues no longer reported.
                 std::set<std::string> roundIssueKeys;
@@ -992,25 +1011,79 @@ int runLlmPlanner(const std::vector<std::string>& args)
 
                 priorOpen.clear();
                 std::string curSig;
-                bool hasBlocking = false;
+                std::size_t blocking = 0;
                 for (const auto& f : rr.findings) {
-                    if (f.severity == "blocking") hasBlocking = true;
-                    if (f.severity == "blocking" || f.severity == "major" || planReviewStrict) {
+                    if (f.blocks()) ++blocking;
+                    if (f.needsWork() || planReviewStrict) {
                         priorOpen.push_back(f);
                         curSig += f.category + "|" + f.item + "|" + f.severity + "\n";
                     }
                 }
-                unresolvedBlocking = (rr.verdict == "revise" && hasBlocking);
+                unresolvedBlocking = blocking > 0;
+                if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; best = finalPlan; }
                 if (rr.verdict != "revise" || r == maxPlanReviews) break;
                 if (!curSig.empty() && curSig == prevFindingSig) {
                     std::fprintf(stderr, "llm-planner: plan-review stagnated at round %d\n", r);
                     break;
                 }
                 prevFindingSig = curSig;
-                minorOnly = std::ranges::any_of(rr.findings, [](const auto& f) { return f.severity == "blocking" || f.severity == "major"; }) ? 0 : minorOnly + 1;
-                if (minorOnly > 1) {
-                    std::fprintf(stderr, "llm-planner: plan-review converged at round %d: only minor findings for two rounds\n", r);
+                if (r - fewestAt >= 4) {
+                    std::fprintf(stderr, "llm-planner: plan-review: no fewer blocking findings in four rounds (fewest %zu at round %d)\n", fewest, fewestAt);
                     break;
+                }
+                // What keeps coming back is settled once, by one call that sees every side; a settled one that still comes back ends the rounds.
+                std::vector<Topic*> due;
+                bool settledAndBack = false;
+                for (const auto& f : rr.findings) {
+                    if (!f.blocks()) continue;
+                    const auto names = findingNames(f.text);
+                    auto at = std::ranges::find_if(topics, [&](const Topic& t) { return sameTopic(t.names, names); });
+                    if (at == topics.end()) { topics.push_back({names, {}, 0, 0, false}); at = std::prev(topics.end()); }
+                    if (at->last != r) { ++at->rounds; at->last = r; }
+                    at->said.push_back(f);
+                }
+                for (auto& t : topics) {
+                    if (t.last != r) continue;
+                    if (t.decided) settledAndBack = settledAndBack || ++t.rounds >= 6;
+                    else if (t.rounds >= 3) due.push_back(&t);
+                }
+                if (settledAndBack) {
+                    std::fprintf(stderr, "llm-planner: plan-review: a settled disagreement is still open; the plan is held\n");
+                    break;
+                }
+                if (!due.empty()) {
+                    std::string ask = "# Request\n" + request + "\n" + existingSection(finalPlan) + "\n# Disagreements that keep coming back\n";
+                    for (std::size_t i = 0; i < due.size(); ++i) {
+                        ask += "\n## " + std::to_string(i + 1) + "\n";
+                        for (std::size_t k = due[i]->said.size() > 3 ? due[i]->said.size() - 3 : 0; k < due[i]->said.size(); ++k) ask += "- " + due[i]->said[k].item + ": " + due[i]->said[k].text + "\n";
+                    }
+                    const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-decide-system")}, {"user", ask}};
+                    const ReplyBudget db = replyBudget(reviewEngine, msgs, reviewCap(maxTokensArg));
+                    ++totalCalls;
+                    const std::string did = "call/plan-decide/r" + std::to_string(r);
+                    std::unique_ptr<LiveFeedWriter> dfeed;
+                    if (runStore) dfeed = std::make_unique<LiveFeedWriter>(storeDir, did, "plan-decide r" + std::to_string(r), "control/" + did, db.tokens);
+                    const auto decided = chatCompleteMessages(reviewEngine, msgs, db.tokens, timeoutSec, dfeed ? dfeed->deltaSink() : DeltaSink{});
+                    if (dfeed) dfeed->finish(docName, "control", did, decided ? decided->promptTokens + decided->completionTokens : 0);
+                    if (decided)
+                        agent::recordTurnInStore(runStore.get(), storeDir,
+                                                 {docName, "plan-reviewer", "", "", "reviewer", r, totalCalls, reviewEngine, reviewEngine.seed,
+                                                  agent::formatMessagesForStore(msgs), *decided, decided->finishReason, ""});
+                    if (decided) {
+                        promptTokens += decided->promptTokens;
+                        completionTokens += decided->completionTokens;
+                        std::string rules;
+                        std::istringstream in(decided->content);
+                        for (std::string line; std::getline(in, line);)
+                            if (const auto at = line.find("DECISION |"); at != std::string::npos) rules += "- " + line.substr(at + 10) + "\n";
+                        if (!rules.empty()) {
+                            designBriefText += "\n## Decisions (binding: they settle what cards disagreed on)\n" + rules;
+                            writeFile(dir / "design-brief.md", designBriefText + "\n");
+                            curBriefKey = publishPlanning("design-brief", ++briefRevNum, "design-brief.md", designBriefText + "\n", "plan-reviewer", curBriefKey);
+                            for (Topic* t : due) t->decided = true;
+                            std::fprintf(stderr, "llm-planner: plan-review: settled %zu recurring disagreement(s)\n%s", due.size(), rules.c_str());
+                        }
+                    }
                 }
 
                 std::map<std::size_t, std::vector<std::string>> notesByMod;
@@ -1030,12 +1103,14 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         std::fprintf(stderr, "llm-planner: %s had no owner: module %s added\n", path.c_str(), id.c_str());
                     }
                 }
-                for (const auto& f : rr.findings) {
-                    if (f.severity != "blocking" && f.severity != "major" && !planReviewStrict) continue;
+                for (const auto& f : rr.findings) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
+                    if (!f.needsWork()) continue;
                     std::vector<std::string> leafIds;
                     for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
-                    std::vector<std::size_t> hit = leavesForFinding(f.item, leafIds);
-                    if (f.category == "brief-errata") { hit.resize(leafIds.size()); for (std::size_t i = 0; i < hit.size(); ++i) hit[i] = i; }
+                    std::set<std::size_t> hit = leavesNamed(f.item + " " + f.text, leafIds);   // both sides of a disagreement hear of it
+                    for (const std::size_t i : leavesForFinding(f.item, leafIds)) hit.insert(i);
+                    if (f.category == "brief-errata" && hit.empty())
+                        for (std::size_t i = 0; i < leafIds.size(); ++i) hit.insert(i);
                     for (const std::size_t i : hit) notesByMod[i].push_back("[" + f.category + "] " + f.text);
                 }
                 if (notesByMod.empty()) break;
@@ -1049,6 +1124,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 const std::string prevPlan = curPlanKey;
                 curPlanKey = publishPlanning("plan", ++planRevNum, "plan.json", finalPlan.toJson(), "planner", prevPlan);
             }
+            if (!everJudged || unjudged > 0) {
+                unresolvedBlocking = true;
+                std::fprintf(stderr, "llm-planner: the plan as it stands was not reviewed: it is held\n");
+            }
+            if (unresolvedBlocking && fewestAt > 0) writeFile(dir / "plan.candidate.json", best.toJson());   // the best that was reviewed, for whoever decides
             if (!unresolvedBlocking && planPolishEnabled) {
                 std::string prevPolSig;
                 for (int pr = 1; pr <= planPolishRounds; ++pr) {
@@ -1070,22 +1150,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     if (!polReply) break;
                     promptTokens += polReply->promptTokens;
                     completionTokens += polReply->completionTokens;
-                    PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = "accept", .raw = polReply->content, .findings = {}};
-                    std::istringstream pin(polReply->content);
-                    for (std::string line; std::getline(pin, line);) {
-                        const auto b = line.find_first_not_of(" \t`*-");
-                        if (b == std::string::npos) continue;
-                        line.erase(0, b);
-                        if (line.starts_with("VERDICT:")) {
-                            std::string v = line.substr(8);
-                            const auto vb = v.find_first_not_of(" \t");
-                            if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.", vb) - vb);
-                            if (v == "accept" || v == "revise") prr.verdict = v;
-                        } else if (line.starts_with("FINDING")) {
-                            const auto p = splitReviewBars(line, 5);
-                            if (p.size() >= 5 && !p[4].empty()) prr.findings.push_back({p[1], p[2], p[3], p[4]});
-                        }
-                    }
+                    const PlanReply polished = readPlanReply(polReply->content);
+                    PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.verdict, .raw = polReply->content, .findings = polished.findings};
                     planReviewRounds.push_back(prr);
                     json::Writer rw;
                     rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
@@ -1154,6 +1220,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         for (const ChangedSignature& changed : changedSignatures(finalPlan)) {   // what the authors would not keep is written into the contract
             for (auto& item : finalPlan.items)
                 if (item.id == changed.item) item.card.contract += " Kept unchanged, whatever is said above: " + changed.signature + ".";
+            mendsMade.push_back({totalCalls, "kept in the contract of '" + changed.item + "': " + changed.signature});
             std::fprintf(stderr, "llm-planner: kept in the contract of '%s': %s\n", changed.item.c_str(), changed.signature.c_str());
         }
         for (const UnmetCall& call : unmetCalls(finalPlan)) std::fprintf(stderr, "llm-planner: warning: %s\n", call.toText().c_str());
@@ -1387,25 +1454,12 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         agent::recordTurnInStore(runStore.get(), storeDir,
                                                  {docName, "plan-reviewer", "", "", "reviewer", planReviewsDone, turn, reviewEngine, reviewEngine.seed,
                                                   agent::formatMessagesForStore(revMsgs), *revReply, revReply->finishReason, ""});
-                        PlanReviewRound rr{.round = planReviewsDone, .turn = turn, .verdict = "accept", .raw = revReply->content, .findings = {}};
-                        std::istringstream rin(revReply->content);
-                        for (std::string line; std::getline(rin, line);) {
-                            const auto b = line.find_first_not_of(" \t`*-");
-                            if (b == std::string::npos) continue;
-                            line.erase(0, b);
-                            if (line.starts_with("VERDICT:")) {
-                                std::string v = line.substr(8);
-                                const auto vb = v.find_first_not_of(" \t");
-                                if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.", vb) - vb);
-                                if (v == "accept" || v == "revise") rr.verdict = v;
-                            } else if (line.starts_with("FINDING")) {
-                                const auto p = splitReviewBars(line, 5);
-                                if (p.size() >= 5 && !p[4].empty()) rr.findings.push_back({p[1], p[2], p[3], p[4]});
-                            }
-                        }
+                        const PlanReply said = readPlanReply(revReply->content);
+                        PlanReviewRound rr{.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings};
+                        if (rr.verdict == "none") problems.push_back("[plan-review] the review gave no verdict: reply with the plan again, unchanged");
                         if (rr.verdict == "revise") {
                             for (const auto& f : rr.findings)
-                                if (f.severity == "blocking" || f.severity == "major" || rr.findings.size() <= 3)
+                                if (f.needsWork() || rr.findings.size() <= 3)
                                     problems.push_back("[plan-review:" + f.category + "] " + f.item + ": " + f.text);
                         }
                         planReviewRounds.push_back(rr);

@@ -27,6 +27,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `designer/ideate-converge-system` | Distil brainstorm rounds into a product vision | selects; does not widen | `designer.cpp` | - | none |
 | `designer/ideate-deepen-system` | Expansion brainstorm round over an earlier one | widens and fills gaps; does not converge | `designer.cpp` | - | none |
 | `designer/ideate-diverge-system` | First divergent brainstorm | widens ambition; no requirements yet | `designer.cpp` | - | none |
+| `reviewer/plan-decide-system` | Settle disagreements between cards that keep coming back | one rule each; not a review | `planner.cpp` | - | none |
 | `designer/polish-system` | Polish pass over a converged design | gaps and depth; not a redesign | `designer.cpp` | - | none |
 | `designer/system` | Divide ONE module into its parts | module boundaries; writes no code | `designer.cpp`; census | - | none |
 | `planner/kit-index` | Kit list and catalogue rules for the planner | which Kit, and inspect before planning | `planner.cpp` | - | `index` |

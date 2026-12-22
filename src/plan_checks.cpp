@@ -7,6 +7,7 @@
 #include <map>
 #include <regex>
 #include <set>
+#include <sstream>
 
 namespace sub0squad {
 
@@ -639,6 +640,106 @@ std::vector<std::string> unownedExistingFiles(const Plan& plan, std::string_view
         if (exists && !owned && std::ranges::find(out, path) == out.end()) out.push_back(path);
     }
     return out;
+}
+
+PlanReply readPlanReply(std::string_view reply)
+{
+    PlanReply out;
+    std::string said;
+    std::istringstream in{std::string{reply}};
+    for (std::string line; std::getline(in, line);) {
+        const auto b = line.find_first_not_of(" \t`*-");
+        if (b == std::string::npos) continue;
+        line.erase(0, b);
+        if (line.starts_with("VERDICT:")) {
+            std::string v = line.substr(8);
+            const auto vb = v.find_first_not_of(" \t*");
+            if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.*", vb) - vb);
+            if (v == "accept" || v == "revise") said = v;
+        } else if (line.starts_with("FINDING")) {
+            std::vector<std::string> parts;
+            std::size_t from = 0;
+            while (parts.size() < 4) {
+                const std::size_t bar = line.find('|', from);
+                if (bar == std::string::npos) break;
+                parts.push_back(line.substr(from, bar - from));
+                from = bar + 1;
+            }
+            parts.push_back(line.substr(from));
+            for (auto& p : parts) {
+                const auto first = p.find_first_not_of(" \t\r");
+                p = first == std::string::npos ? std::string{} : p.substr(first, p.find_last_not_of(" \t\r") - first + 1);
+            }
+            if (parts.size() == 5 && !parts[4].empty()) out.findings.push_back({parts[1], parts[2], parts[3], parts[4]});
+        }
+    }
+    if (std::ranges::any_of(out.findings, [](const PlanFinding& f) { return f.needsWork(); })) out.verdict = "revise";
+    else if (!said.empty()) out.verdict = said;
+    return out;
+}
+
+std::set<std::string> findingNames(std::string_view text)
+{
+    std::set<std::string> out;
+    for (std::size_t open = text.find('`'); open != std::string_view::npos;) {
+        const std::size_t close = text.find('`', open + 1);
+        if (close == std::string_view::npos) break;
+        std::string name;
+        for (const char c : text.substr(open + 1, close - open - 1)) {
+            if (c == '(' || c == ' ' || c == '=') break;
+            name += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        if (name.size() > 2) out.insert(std::move(name));
+        open = text.find('`', close + 1);
+    }
+    return out;
+}
+
+bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b)
+{
+    std::size_t shared = 0;
+    for (const auto& name : a) shared += b.count(name);
+    return shared >= 2 && shared * 2 >= std::min(a.size(), b.size()) && shared * 3 >= std::max(a.size(), b.size());
+}
+
+std::vector<std::string> mendScaffoldImports(Plan& plan)
+{
+    static const std::regex named(R"(import\s*\{([^}]*)\}\s*from\s*['"](\.[^'"]+)['"])"), word(R"([A-Za-z_$][\w$]*)"), entry("[^,]+");
+    const auto owner = [&](const std::string& path) -> const WorkItem* {
+        for (const auto& item : plan.items)
+            if (writesCode(workOf(item)) && std::ranges::find(item.files, path) != item.files.end()) return &item;
+        return nullptr;
+    };
+    std::vector<std::string> made;
+    for (const PlanFile& file : plan.scaffold) {
+        const WorkItem* from = owner(file.path);
+        if (!from) continue;
+        const std::string fromId = from->id, content = file.content;
+        for (std::sregex_iterator it(content.begin(), content.end(), named), end; it != end; ++it) {
+            const std::string path = (std::filesystem::path{file.path}.parent_path() / (*it)[2].str()).lexically_normal().generic_string();
+            const WorkItem* to = owner(path);
+            if (!to || to->id == fromId) continue;
+            const std::string toId = to->id, contract = to->card.contract;
+            const auto waits = plan.dependencyClosure(fromId), back = plan.dependencyClosure(toId);
+            if (std::ranges::find(waits, toId) == waits.end() && std::ranges::find(back, fromId) == back.end())
+                for (auto& item : plan.items)
+                    if (item.id == fromId) { item.deps.push_back(toId); made.push_back("'" + fromId + "' imports " + path + ": it waits for '" + toId + "'"); }
+            const auto stub = std::ranges::find(plan.scaffold, path, &PlanFile::path);
+            if (stub == plan.scaffold.end()) continue;
+            const std::string list = (*it)[1].str();
+            for (std::sregex_iterator spec(list.begin(), list.end(), entry), last; spec != last; ++spec) {
+                const std::string one = spec->str();
+                std::smatch first;
+                if (!std::regex_search(one, first, word)) continue;
+                const std::string name = first.str();
+                if (name.find('$') != std::string::npos || !std::regex_search(contract, std::regex("\\b" + name + "\\b"))) continue;
+                if (std::regex_search(stub->content, std::regex("export[^\\n]*\\b" + name + "\\b"))) continue;
+                stub->content += "export function " + name + "() {}\n";
+                made.push_back("the stub " + path + " exports '" + name + "', which its contract states");
+            }
+        }
+    }
+    return made;
 }
 
 }  // namespace sub0squad

@@ -153,7 +153,8 @@ int main(int, char** argv)
         const sub0squad::Enhancement record = sub0squad::Enhancement::fromJson(slurp(dir / "enhancement.json"));
         CHECK_EQ(record.round, 1);
         CHECK(record.pending.empty() && record.taken.size() == 1);
-        CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "prior-retry-1"));   // the node was built again
+        CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "pass-2"));   // the node was built again
+        CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "pass-1") && !std::filesystem::exists(dir / "nodes" / "dev-engine" / "prior-retry-1"));   // beside the accepted pass, not in its place
         CHECK(slurp(dir / "report.md").find("[taken up] dev-engine") != std::string::npos);
     }
 

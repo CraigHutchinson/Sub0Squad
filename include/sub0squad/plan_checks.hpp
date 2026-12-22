@@ -10,6 +10,7 @@
 #include "sub0squad/plan.hpp"
 
 #include <cstddef>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -66,5 +67,31 @@ struct UnmetCall
 
 /// The existing sources a reviewer says must change and no item writes ("no item edits `src/x.js`", the phrase the reviewer is told to use): each needs an owner.
 [[nodiscard]] std::vector<std::string> unownedExistingFiles(const Plan& plan, std::string_view finding);
+
+/// One FINDING line of a plan review.
+struct PlanFinding
+{
+    std::string category, item, severity, text;
+    [[nodiscard]] bool blocks() const { return severity == "blocking"; }
+    [[nodiscard]] bool needsWork() const { return severity == "blocking" || severity == "major"; }
+};
+
+/// What a plan reviewer's reply says. `verdict` is worked out from the findings, not taken on trust: any blocking or major finding is "revise" whatever the
+/// reply ends with; a reply without a VERDICT line and without such a finding was cut off before it judged and is "none".
+struct PlanReply
+{
+    std::string verdict = "none";
+    std::vector<PlanFinding> findings;
+};
+[[nodiscard]] PlanReply readPlanReply(std::string_view reply);
+
+/// The names a finding is about (what it quotes in backticks, without argument lists), lower case.
+[[nodiscard]] std::set<std::string> findingNames(std::string_view text);
+/// Two findings are about the same disagreement: they quote mostly the same names, at least two of them.
+[[nodiscard]] bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b);
+
+/// Faults of a scaffold that have only one right answer, put right without asking a model: a code item that imports a file another code item writes waits
+/// for it (where that makes no cycle), and a name its owner's contract states but its stub does not export is added to the stub. Describes each mend.
+[[nodiscard]] std::vector<std::string> mendScaffoldImports(Plan& plan);
 
 }  // namespace sub0squad

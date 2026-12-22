@@ -355,14 +355,18 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     if (pending.empty()) return;
     record.pending.clear();
     files::writeFile(file, record.toJson());   // taken before the reset, so it cannot be applied twice
+    // An enhancement is a dispute, not a retry: the accepted version stays where it is, and a node whose improved pass cannot be made to work is restored to it.
+    // Only the steps over the whole are run again.
     json::Writer w;
     w.beginObject().kvBool("downstream", false).key("nodes").beginArray();
-    for (const auto& [node, guidance] : pending) w.str(node);
-    w.endArray().key("guidance").beginObject();
-    for (const auto& [node, guidance] : pending) w.kv(node, guidance);
-    w.endObject().endObject();
+    for (auto s = step; s != wf->spec.process.root.begin(); --s)
+        if (std::prev(s)->stage == LoopStage::integrate) w.str("root." + std::prev(s)->name);
+    for (auto s = step; s != wf->spec.process.root.end(); ++s) w.str("root." + s->name);
+    w.endArray().endObject();
+    for (const auto& [node, guidance] : pending)   // disputed first: the reset moves the workflow on at once, and it must not find the node still accepted
+        applyGuidance(*wfStore.find(id), {node}, guidance, true, "The harness's enhancement request");
     const std::string reply = doWorkflowRetry(id, w.take(), true);
-    logf("workflow %s: enhancement round %d re-opens %zu node(s): %s", id.c_str(), record.round, pending.size(), reply.c_str());
+    logf("workflow %s: enhancement round %d disputes %zu node(s): %s", id.c_str(), record.round, pending.size(), reply.c_str());
 }
 
 std::string Daemon::Impl::recheckEngine(const Request& req)
