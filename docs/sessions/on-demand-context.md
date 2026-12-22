@@ -7,6 +7,15 @@ In many situations an agent should be able to read and unfold the plan, or code 
 relying only on what was pushed into its prompt. Plan the gap in Sub0Canvas and Squad so it extends to any kind of layered data. Do not add a second reading
 mechanism beside the ones that exist.
 
+## The target (owner, 2026-12-22)
+Every stage and every view onto the project is an agent-centric view on the canvas, identified by who is looking (agent, work item, job), with its area of
+interest unfolded within a token budget. A turn may expand the view, and the expansion persists into later work on the same thing.
+
+Towards it today (to re-verify): the canvas executor keeps what was read unfolded on later turns of one attempt when the window has room (`test_canvas_agent`,
+"canvas-readfocus"); Sub0Canvas folds views and projects to a shared budget. Not there: a view with an identity that outlives the job, the same for every stage
+(design, planning, review and hosted workers build their own prompts from pushed text), expansion recorded per work item, and what happens to a kept expansion
+when the contract or the file it shows is revised.
+
 ## First: project files are canvas blocks (owner, 2026-12-22)
 The intent ([project.md](../core/project.md)) is that project files are handled as canvas blocks, file-backed, with Sub0Canvas managing the files; paths still
 apply and the whole project is visible through the canvas. Today this holds only in part:
@@ -55,6 +64,7 @@ The plan should cover the write path as well as reading, and move these onto can
 8. First slice: module authors read sibling contracts and existing source (replacing the clipped pushes), then the plan reviewer, then workers.
 
 ## Open questions for the owner
+- What is a view's identity, and what persists: per agent, per work item or per job? When does a kept expansion expire?
 - Must plan and cards become real canvas documents first, or are read-only projections of `plan.json` enough?
 - May an agent read accepted work only, or siblings' drafts too?
 - Is reading ever restricted to keep a reviewer or tester independent?
