@@ -27,7 +27,7 @@
   Specialist guidance: Interactive 3D browser applications, games, simulations, and visualizers built with vendored offline ThreeJS r170, PBR lighting and shadows, real headless Chrome E2E testing, and self-contained offline HTML delivery.
 
 runner: node-test
-content: db2d311eea147a21f788468cfe7032da6bf7a4ab
+content: 9a01409157f654ba86e0b13a4511d636489473d9
 files:
   stub       index.html
   instrument package.json

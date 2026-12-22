@@ -40,5 +40,6 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 Rules:
 - NEVER modify or overwrite any existing L1 test file.
 - Every test must be deterministic, self-contained, fast (under 15s per file), and await closure of each browser page it opens with per-test `t.after(() => page.close())` or `try/finally`. `page.pixels(selector)` returns `{width, height, data}`; compare the pixel bytes in `.data`.
+- To pause, `await new Promise((r) => setTimeout(r, ms))`: `page.waitFor` takes a condition that returns true and fails when it never does, so it is not a delay. A value that keeps changing while the program runs (distance, position, time) is compared with a bound, never an exact number.
 - Assert real observable behaviour (DOM text, pixel colour diversity, frame-to-frame pixel changes, canvas dimensions, real module state progression), never private internal fields.
 - Never reach the internet or import third-party packages.

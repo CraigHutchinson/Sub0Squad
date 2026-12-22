@@ -226,7 +226,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     for (const until = Date.now() + timeout; ; await wait(25)) {
       const value = await page.eval(code, ...args).catch((e) => (Date.now() < until ? false : Promise.reject(e)));
       if (value) return value;
-      if (Date.now() >= until) throw new Error(`not true within ${timeout} ms: ${code}` + (errors.length ? `\npage errors: ${errors.slice(0, 3).join(' | ')}` : ''));
+      if (Date.now() >= until) throw new Error(`not true within ${timeout} ms: ${code}` + (value === undefined ? '\n(it returned nothing: waitFor takes a condition that returns true, not a delay)' : '') + (errors.length ? `\npage errors: ${errors.slice(0, 3).join(' | ')}` : ''));
     }
   };
   const loaded = async (go) => {
