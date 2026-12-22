@@ -64,4 +64,7 @@ struct UnmetCall
 /// item id means a division). One sentence per leaf that lacks one.
 [[nodiscard]] std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design);
 
+/// The existing sources a reviewer says must change and no item writes ("no item edits `src/x.js`", the phrase the reviewer is told to use): each needs an owner.
+[[nodiscard]] std::vector<std::string> unownedExistingFiles(const Plan& plan, std::string_view finding);
+
 }  // namespace sub0squad

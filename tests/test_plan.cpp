@@ -22,6 +22,23 @@
 
 int main()
 {
+    {   // an import of a file the project type ships is not a missing scaffold file
+        Plan plan;
+        plan.kit = "web/3d@1";
+        plan.scaffold = {{"src/a.js", "import * as THREE from '../vendor/three.module.min.js';\nexport function a() {}\n"}};
+        CHECK(checkWebScaffoldImports(plan).empty());
+    }
+    {   // a finding that says nobody edits an existing file names it for an owner; an owned or unknown file is not named
+        Plan plan;
+        plan.base = {{"src/app-loop.js", ""}, {"src/app-state.js", ""}};
+        WorkItem owns;
+        owns.id = "dev-app-state";
+        owns.files = {"src/app-state.js"};
+        plan.items = {owns};
+        CHECK_EQ(unownedExistingFiles(plan, "No item edits `src/app-loop.js`, so nothing runs; and no item edits src/app-state.js, and no item edits `src/new.js`"),
+                 (std::vector<std::string>{"src/app-loop.js"}));
+        CHECK(unownedExistingFiles(plan, "reads CORRIDOR_BOUNDS from src/app-loop.js").empty());
+    }
     sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     {   // Every plan names an installed kit: one that names none, or no kit id, is not a plan; an unknown kit cannot be worked.
         Plan none = makePlan();

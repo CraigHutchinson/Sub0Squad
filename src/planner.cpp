@@ -601,6 +601,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
         std::vector<ModuleCards> authored(design->leaves.size());
+        const std::size_t entryLeaf = design->leaves.size() - 1;   // the design's last module assembles the rest; one added later for an unowned file does not
         std::mutex sharedMu;
         int totalCalls = 0;
 
@@ -611,7 +612,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             const std::string devId = "dev-" + slug;
             const std::string testFile = "tests/" + slug + testSuffix;
             const std::string srcFile = canonicalSrc(slug);
-            const bool isEntry = isWebApp && (idx + 1 == design->leaves.size());
+            const bool isEntry = isWebApp && (idx == entryLeaf);
             std::vector<std::string> testDeps;
             std::vector<std::string> reqDeps{testId};
             for (const auto& n : m.needs) {
@@ -832,7 +833,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     for (std::size_t i = 0; i < design->leaves.size(); ++i) {
                         const std::string slug = slugOf(design->leaves[i].id);
                         if (prob.find(canonicalSrc(slug)) != std::string::npos || prob.find("dev-" + slug) != std::string::npos ||
-                            (isWebApp && i + 1 == design->leaves.size() && prob.find("index.html") != std::string::npos))
+                            (isWebApp && i == entryLeaf && prob.find("index.html") != std::string::npos))
                             fixMap[i].push_back("[static-check] " + prob);
                     }
                 }
@@ -1013,6 +1014,22 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 }
 
                 std::map<std::size_t, std::vector<std::string>> notesByMod;
+                for (const auto& f : rr.findings) {   // no round of revision can fix what no module owns: an existing file a finding says nobody edits gets one
+                    if (f.severity != "blocking") continue;
+                    for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
+                        std::string id = fs::path{path}.stem().string();
+                        if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
+                        if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design->leaves, [&](const auto& m) { return m.id == id; })) continue;
+                        DesignModule owner;
+                        owner.id = id;
+                        owner.prose = "This module exists and must change: " + f.text;
+                        design->leaves.push_back(std::move(owner));
+                        authored.resize(design->leaves.size());
+                        moduleIndex += "- " + id + " (`dev-" + slugOf(id) + "`, file: `" + path + "`)\n";
+                        notesByMod[design->leaves.size() - 1].push_back("[unowned] " + f.text);
+                        std::fprintf(stderr, "llm-planner: %s had no owner: module %s added\n", path.c_str(), id.c_str());
+                    }
+                }
                 for (const auto& f : rr.findings) {
                     if (f.severity != "blocking" && f.severity != "major" && !planReviewStrict) continue;
                     std::vector<std::string> leafIds;

@@ -396,6 +396,18 @@ int runLlmDesigner(const std::vector<std::string>& args)
                     problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
             if (problem.empty() && coreFirst) problem = coreSlips(parent.id, children);
             if (problem.empty()) problem = slipsIn(reply->content, parent, children, known);
+            if (problem.empty() && parent.id == "app") {
+                const std::set<std::string> existing = baseModules(dir);
+                std::vector<std::pair<std::string, std::vector<std::string>>> wiring;
+                for (const auto& c : children) wiring.emplace_back(c.id, c.needs);
+                if (const auto uncalled = uncalledNewModules(wiring, existing); !uncalled.empty()) {
+                    std::string lost, choices;
+                    for (const auto& id : uncalled) lost += (lost.empty() ? "" : ", ") + id;
+                    for (const auto& id : existing) choices += (choices.empty() ? "" : ", ") + id;
+                    problem = lost + ": new, and no module of the existing product calls them, so they would never run. Give the existing module that calls them a "
+                              "section of its own with the SAME id (" + choices + ") and list them in its Needs";
+                }
+            }
             std::vector<std::string> said;
             if (problem.empty() && sortClauses && parent.id == "app") {
                 said = directivesIn(reply->content);

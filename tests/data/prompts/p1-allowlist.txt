@@ -184,3 +184,4 @@ triage|mentions a web page or browser: the kit web/app@
 triage|no blueprint: an architect must write the plan; 
 planner|llm-planner: plan-review converged at round %d: 
 planner|llm-planner: per-module '%s': acceptance taken f
+designer|: new, and no module of the existing product cal

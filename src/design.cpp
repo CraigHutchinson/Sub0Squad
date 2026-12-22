@@ -199,4 +199,22 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
     return out;
 }
 
+std::vector<std::string> uncalledNewModules(const std::vector<std::pair<std::string, std::vector<std::string>>>& idAndNeeds, const std::set<std::string>& existing)
+{
+    if (existing.empty()) return {};
+    std::set<std::string> reached;
+    for (const auto& [id, needs] : idAndNeeds)
+        if (existing.contains(id)) reached.insert(id);
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& [id, needs] : idAndNeeds)
+            if (reached.contains(id))
+                for (const auto& need : needs) grew = reached.insert(need).second || grew;
+    }
+    std::vector<std::string> out;
+    for (const auto& [id, needs] : idAndNeeds)
+        if (!reached.contains(id)) out.push_back(id);
+    return out;
+}
+
 }  // namespace sub0squad

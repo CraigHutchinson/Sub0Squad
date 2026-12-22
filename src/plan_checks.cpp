@@ -472,6 +472,8 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
     for (const auto& f : plan.scaffold) scaffoldByPath[f.path] = f.content;
     std::set<std::string> built;   // the existing product's files: there to be imported, not stubs to be judged (and a changed one gains its exports later)
     for (const auto& f : plan.base) { scaffoldByPath[f.path] = f.content; built.insert(f.path); }
+    if (const KitManifest* kit = rootKitOf(plan, nullptr))   // the project type's own files (a vendored library) are there in every workspace
+        for (const auto& f : kit->files) { scaffoldByPath.emplace(f.path, f.content); built.insert(f.path); }
     std::map<std::string, std::string> ownerByPath;
     for (const auto& it : plan.items)
         if (writesCode(workOf(it)))
@@ -623,6 +625,20 @@ std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignPro
         if (!missing.empty()) problems.push_back("the design's module " + leaf.id + " has no item " + missing + ": write a tester item and a developer item for it");
     }
     return problems;
+}
+
+std::vector<std::string> unownedExistingFiles(const Plan& plan, std::string_view finding)
+{
+    static const std::regex said(R"(no (?:plan )?(?:item|card) (?:edits|owns|writes|modifies|changes) [`'"]?(src/[\w.-]*\w))", std::regex::icase);
+    std::vector<std::string> out;
+    const std::string text{finding};
+    for (std::sregex_iterator it(text.begin(), text.end(), said), end; it != end; ++it) {
+        const std::string path = (*it)[1].str();
+        const bool exists = std::ranges::find(plan.base, path, &PlanFile::path) != plan.base.end();
+        const bool owned = std::ranges::any_of(plan.items, [&](const WorkItem& item) { return std::ranges::find(item.files, path) != item.files.end(); });
+        if (exists && !owned && std::ranges::find(out, path) == out.end()) out.push_back(path);
+    }
+    return out;
 }
 
 }  // namespace sub0squad

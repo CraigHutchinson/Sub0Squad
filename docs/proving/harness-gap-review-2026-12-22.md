@@ -18,6 +18,8 @@ loses the same kind of signal. Evidence: the recorded prompts, verdicts and jour
 | Every stop rule was off; only the pass budget ended a node | one test item took 21 passes | `converged` 2, `oscillation` 2, `diminishing`; an unchanged file is converged whatever new finding arrives |
 | Module authors were not told they own agreement between cards | the five faults | Stated in the authoring rules |
 | Testers of a changed module did not see it | invented values for what must be kept | Its source is included on the tester's card |
+| A design that divided a slice into new modules only, so nothing called them; no rounds of review could fix it | run-7: "no item edits `src/app-loop.js`" in all seven rounds | The design is refused unless existing modules reach the new ones; a reviewer's `no item edits src/<file>` adds an owner |
+| The static check reported the project type's own files as missing, every round | run-7 log, the vendored ThreeJS | They count as present |
 
 ## Open, in the order they are likely to matter
 
@@ -28,7 +30,9 @@ loses the same kind of signal. Evidence: the recorded prompts, verdicts and jour
 3. **A concern on a passing attempt is recorded and read by nobody.** Only a tester's request or a failing attempt reaches the planner.
 4. **Worker prompts carry waste:** the task is stated twice, and every writer gets the whole project-type brief (14 % of the characters in run 6), including rendering
    rules for a constants test. Measure before trimming.
-5. **Ten passes per leaf** is the ceiling. With the stop rules on, record the passes actually used and lower it.
+5. **The design brief carries the design review raw.** Run-7: 13,000 characters became 73,000, with questions left open ("decide which"), sent with every authoring
+   call. Condense it into settled decisions, and measure that nothing needed is lost.
+6. **Ten passes per leaf** is the ceiling. With the stop rules on, record the passes actually used and lower it.
 
 ## Limits of this evidence
 

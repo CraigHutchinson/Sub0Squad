@@ -28,8 +28,18 @@ std::string errorOf(const std::string& markdown)
 
 }  // namespace
 
+// A slice on a product that exists: new modules must be reached from a module that exists, or nothing runs them.
+static void uncalled()
+{
+    const std::set<std::string> existing{"app.loop", "app.state"};
+    CHECK_EQ(uncalledNewModules({{"app.combat-bolts", {}}, {"app.combat-loop", {"app.combat-bolts"}}}, existing), (std::vector<std::string>{"app.combat-bolts", "app.combat-loop"}));
+    CHECK(uncalledNewModules({{"app.bolts", {}}, {"app.combat", {"app.bolts"}}, {"app.loop", {"app.combat"}}}, existing).empty());
+    CHECK(uncalledNewModules({{"app.bolts", {}}}, {}).empty());
+}
+
 int main()
 {
+    uncalled();
     {   // racer-tree-projects-leaves
         std::ifstream in(SUB0SQUAD_TEST_DATA "/design/browser-os.design.md", std::ios::binary);
         std::stringstream text;

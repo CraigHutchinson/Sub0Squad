@@ -41,4 +41,8 @@ struct DesignProjection
 /// in the leaves' dependency order (a module's leaves kept together), and one `@@ function name(args)` stub per name a leaf `Provides`.
 [[nodiscard]] std::string scriptSkeleton(const DesignProjection& design);
 
+/// On a product that already exists, the new modules of a division that no changed existing module reaches by `Needs:`: nothing would ever call them.
+/// Empty when the run has no existing modules.
+[[nodiscard]] std::vector<std::string> uncalledNewModules(const std::vector<std::pair<std::string, std::vector<std::string>>>& idAndNeeds, const std::set<std::string>& existing);
+
 }  // namespace sub0squad
