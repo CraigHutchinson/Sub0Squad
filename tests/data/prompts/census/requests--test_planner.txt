@@ -1043,6 +1043,7 @@ DIVIDING RULES
 - Give every part that has a responsibility of its own its own module — as many children as the domain genuinely requires, with no arbitrary cap.
 - When dividing a non-root module, never recreate or duplicate responsibilities already owned by existing sibling modules listed under `Needs:` or shown as already owned: call them via `Needs:` and divide only this module's own unique work.
 - Tests are never a module: every module you write is tested by its own card.
+- A page's markup and styling are never modules of their own: they belong to the module that owns the page, and are judged by what a person sees.
 - A module that already exists and must change, to call new work or to support it, is written as a section with its own existing id (and its `Needs:`). New work that no changed module calls never runs.
 - A module is a unit of WORK and of testing, not a file. How the result is delivered (one script, one page) is done by assembling the modules at the end, and is never a reason not to divide.
 - A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world, a vehicle, a camera, rendering, input, a head-up display and a loop, each its own module.

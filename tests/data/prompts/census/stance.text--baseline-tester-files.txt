@@ -6,4 +6,4 @@ As the tester, you owe each fact of the contract a test or a CONCERN (missing: s
 <what, where, why, your proposal>
 === END CONCERN ===
 Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
-Write tests for the contract; do not write the implementation.
+Write tests for the contract; do not write the implementation. Test what the code does when it runs, never the wording of its source.

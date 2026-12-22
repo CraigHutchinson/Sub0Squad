@@ -1146,6 +1146,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 unresolvedBlocking = true;
                 std::fprintf(stderr, "llm-planner: the plan as it stands was not reviewed: it is held\n");
             }
+            if (unresolvedBlocking && fewestAt > 0 && fewest == 0) {   // a plan was reviewed with nothing blocking: later revisions only made it worse
+                std::fprintf(stderr, "llm-planner: taking the plan of review round %d, which had nothing blocking\n", fewestAt);
+                finalPlan = best;
+                unresolvedBlocking = false;
+            }
             if (unresolvedBlocking && fewestAt > 0) writeFile(dir / "plan.candidate.json", best.toJson());   // the best that was reviewed, for whoever decides
             if (!unresolvedBlocking && planPolishEnabled) {
                 std::string prevPolSig;

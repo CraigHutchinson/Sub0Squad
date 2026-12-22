@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `171`.**
+**Next new row number: `174`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -105,6 +105,9 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 168 | H | The helper's server adds `charset=utf-8`, hiding a page that declares no character set; tests through the helper cannot see it. | Usage tests of a delivered product run on their own driver and server (`validation/plan_bench/requests/calculator-tiny.accept.mjs`, C0). The kit briefs do not yet require the declaration. | the usage test. |
 | 169 | H | A leaf sent back to its parent and then failed left the workflow `running` for ever: the engine read only the first decision of the attempt. | The decision that ends the attempt is the one acted on. | `test_loop_engine`. |
 | 170 | H | Every module was forced to write `src/<name>.js`; a page-only module wrote a script nothing imports, which the drive refuses, so it could never pass. | A module that owns `index.html` and writes no script stub has no script. | `run`: calc-4. |
+| 171 | H | The node reviewer saw 7,000 characters of each file: it reported what it could not see, the engine made that required work, and an accepted test was rewritten eleven times. | Files are shown whole while they fit the reviewer's window. | `run`: calc-5. |
+| 172 | H | Planning held a run although an earlier round had nothing blocking and its plan was kept. | That plan is used. | `run`: calc-5. |
+| 173 | P | A page was divided into markup, styles and behaviour modules; CSS became a JavaScript string that tests took apart with patterns no correct stylesheet could pass. | The designer keeps markup and styling with the page; testers test behaviour, not source. | `run`: calc-5. |
 
 ## Unbuilt Self-Mending Infrastructure
 

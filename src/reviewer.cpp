@@ -30,7 +30,7 @@ namespace {
 
 using files::slurp;
 
-constexpr std::size_t kFileClip = 7000, kTotalClip = 28000, kGateClip = 2500, kMaxPassing = 60;
+constexpr std::size_t kGateClip = 2500, kMaxPassing = 60;
 
 std::string clipped(const std::string& s, std::size_t most)
 {
@@ -40,7 +40,7 @@ std::string clipped(const std::string& s, std::size_t most)
 }
 
 /// Everything the reviewer is shown. Nothing here comes from the author's conversation: the card, the files, the verdict and the scope the author wrote down.
-std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode)
+std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode, std::size_t room)
 {
     const fs::path passDir = passDirectory(dir, item.id, pass);
     std::ostringstream o;
@@ -63,8 +63,9 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     std::ranges::sort(names);
     for (const auto& name : names) {
         const std::string text = slurp(passDir / "out" / name);
-        if (total >= kTotalClip) { o << "(" << name << " not shown: the files are over the size shown)\n"; continue; }
-        const std::string shown = clipped(text, std::min(kFileClip, kTotalClip - total));
+        // Whole files while they fit the reviewer's window: a file shown in part draws findings about the part it cannot see, which no author can answer.
+        if (total >= room) { o << "(" << name << " not shown: the files are over the size shown)\n"; continue; }
+        const std::string shown = clipped(text, room - total);
         total += shown.size();
         o << "=== FILE: " << name << " ===\n" << shown << "\n=== END FILE ===\n";
     }
@@ -214,7 +215,7 @@ int runLlmReviewer(const std::vector<std::string>& args)
     std::unique_ptr<RunStoreWriter> runStore;
     const std::string writerName = "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel);
     runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
-    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode)}};
+    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 2)}};   // about half the window, at three characters a token
     constexpr int kTurns = 2;
     double tokensIn = 0, tokensOut = 0;
     std::string lastError = "no reply";
