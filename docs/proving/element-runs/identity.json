@@ -5,16 +5,16 @@
     "kit/designer@1": "3d74f4c1b85681bbdc0eac397b0361ddea2cf00f",
     "py/app@1": "e51da25f4caa480c5fd1983a8a69085dd348a04f",
     "web/3d@1": "c272fa94ad7697eabfc86563c30b666eb544d782",
-    "web/app@1": "fe57a568cf53938c8bdbdc4ff3ff0a5e52e94779",
+    "web/app@1": "0272a90639e2f1d77608be69041546a6d1074789",
     "web/library@1": "92d50179aa0e18aaab68b3f53fc75971fb4cf5c3"
   },
-  "kits_hash": "a01beddb08185e523d04133f4fb0a529e55f74fb0c45aa0c628debfea5f623d6",
-  "pinned_at": "da387bfb0f54c52f0c17247143d22599b7234260",
+  "kits_hash": "7854ef5214de6a6296b57e70ac92fa1c1b0b295b01c58cbdc9b556aab583808c",
+  "pinned_at": "d68e94d26fe6daeb0261fe00f55474a8f2ef3bef",
   "process_hashes": {
     "iterative": "11c245e21aa6a453b3158f310cd552282c6d8576e3e059fe94d62f9c084b84a5",
     "planned": "a859eb97a1314a330838b87fcf91c94644173498cdefae73917411495a5eff5d",
     "standard": "3a087f68826cd4848f0b147d32f46b4914a11453998421f7d41f7a5cbec9f275"
   },
-  "prompt_census_sha256": "09cc6d8b5f318ab024e479992f7f49e095a244d4d1da4d596e3cc6002a472b4c",
+  "prompt_census_sha256": "be37d10180b8f1924d4c3e36a183b50c50791c4d961662d87fe2a18c8b20a7ac",
   "schema": "element-identity-1"
 }

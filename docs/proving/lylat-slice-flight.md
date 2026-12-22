@@ -52,3 +52,6 @@ Build (run-3): 15 of 18 items accepted before `dev-app-ship` failed after 7 atte
 object, `getShipState()` returns the module's own), which plan review did not see; the reviewer prompt now asks for one owner per value. Also found on the way: a retry leaves the node's
 blocker requests open, a browser that could not start was judged as a failed test, and failing developer attempts sent test authors round up to eleven times (all in the backlog).
 The node was retried with one sentence of owner guidance.
+The retried nodes passed (17 of 18); the entry node then failed its gate because the delivered one-file page rendered nothing: the design gave `app.core` the composing job while its `Needs` listed
+only the config module, so `core` loaded its parts with `import()` of paths at run time (and swallowed the failure), which the one-file page cannot do. The designer prompt now requires `Needs` to list
+everything a module creates or calls, and the web Kit brief forbids loading product modules by path. Served as separate files the same build renders the corridor, stars, ship, start screen and HUD.

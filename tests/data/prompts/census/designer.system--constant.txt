@@ -18,7 +18,7 @@ FIELD RULES
 - Heading: every id is the parent's id, a dot, and ONE short name without dots or spaces. Each id is written once.
 - Design lines: one or more plain lines before `Provides:`: the data the module holds, the risks, the reasoning.
 - `Provides:` exactly one line. The exported names and signatures, each as `name(arguments)`, separated by `; `. Each exported name is provided by one child only, and a child never repeats its parent's Provides and Observable.
-- `Needs:` one line, only when the module calls another module; leave the line out when it calls none (never write `(none)`). Name full ids only, each starting `app.`, of modules written here or shown to you, comma separated: a short name or a note is dropped, not read. A module never needs itself, and needs must not form a loop: two modules never need each other, directly or through others.
+- `Needs:` one line, only when the module creates, calls or imports another module. A module that assembles others (creates them, or runs them each step) lists every one of them: a module not listed cannot be imported, and it is never loaded by a path at run time. Leave the line out when it has none (never write `(none)`). Name full ids only, each starting `app.`, of modules written here or shown to you, comma separated: a short name or a note is dropped, not read. A module never needs itself, and needs must not form a loop: two modules never need each other, directly or through others.
 - `Observable:` one line for each thing a person or a test can see; repeat the line for more than one. Never an internal formula.
 - `Check:` exactly one line: how this module alone is judged.
 - `Size:` exactly one line, a plain number only, as in `Size: 600`: the estimated tokens of its code.
