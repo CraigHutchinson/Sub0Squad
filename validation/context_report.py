@@ -25,7 +25,7 @@ def role_of(system):
 
 
 def calls_of(run):
-    """One (role, sent characters, tokens in or None, cut off, marked) per model call and per hosted worker prompt."""
+    """One (role, sent characters, tokens in or None, cut off, marked, tokens served from cache, prompt milliseconds) per model call and hosted worker prompt."""
     for log in sorted(run.glob("home/state/jobs/*/run-*/model-calls.ndjson")):
         for line in log.read_text(errors="replace").splitlines():
             try:
@@ -35,33 +35,36 @@ def calls_of(run):
                 continue
             sent = "".join(m.get("content") or "" for m in messages)
             system = messages[0].get("content") or "" if messages else ""
-            yield role_of(system), len(sent), call.get("tokensIn"), call.get("finish") == "length", bool(CUT.search(sent))
+            yield (role_of(system), len(sent), call.get("tokensIn"), call.get("finish") == "length", bool(CUT.search(sent)),
+                   call.get("cachedTokens") or 0, call.get("promptMs") or 0)
     for task in sorted(run.glob("sandbox/nodes/*/pass-*/task.json")):
         try:
             prompt = json.loads(task.read_text(errors="replace"))["promptText"]
         except (ValueError, KeyError, TypeError):
             continue
         kind = "hosted tester" if task.parts[-3].startswith("test-") else "hosted developer"
-        yield kind, len(prompt), None, False, bool(CUT.search(prompt))
+        yield kind, len(prompt), None, False, bool(CUT.search(prompt)), 0, 0
 
 
 def report(run):
     rows = {}
-    for role, size, tokens, cut_off, marked in calls_of(run):
-        rows.setdefault(role, []).append((size, tokens, cut_off, marked))
+    for role, *seen_call in calls_of(run):
+        rows.setdefault(role, []).append(seen_call)
     out = []
     for role, seen in rows.items():
-        sizes = [s for s, _, _, _ in seen]
+        sizes = [c[0] for c in seen]
+        counted = sum(c[1] or 0 for c in seen)
         out.append({"role": role, "calls": len(seen), "median": int(statistics.median(sizes)), "largest": max(sizes), "total": sum(sizes),
-                    "tokensIn": sum(t or 0 for _, t, _, _ in seen), "cutOff": sum(c for _, _, c, _ in seen), "marked": sum(m for _, _, _, m in seen)})
+                    "tokensIn": counted, "cutOff": sum(c[2] for c in seen), "marked": sum(c[3] for c in seen),
+                    "cachedShare": sum(c[4] for c in seen) * 100 // counted if counted else None, "promptSeconds": round(sum(c[5] for c in seen) / 1000)})
     return sorted(out, key=lambda r: -r["total"])
 
 
 def render(rows):
     total = sum(r["total"] for r in rows) or 1
-    lines = ["| role | calls | median chars | largest | all chars | share | tokens counted | replies cut off | sent with a cut |", "|---|---|---|---|---|---|---|---|---|"]
+    lines = ["| role | calls | median chars | largest | all chars | share | tokens counted | from cache | prompt s | replies cut off | sent with a cut |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
-        lines.append(f"| {r['role']} | {r['calls']} | {r['median']} | {r['largest']} | {r['total']} | {r['total'] * 100 // total}% | {r['tokensIn'] or '-'} | {r['cutOff']} | {r['marked']} |")
+        lines.append(f"| {r['role']} | {r['calls']} | {r['median']} | {r['largest']} | {r['total']} | {r['total'] * 100 // total}% | {r['tokensIn'] or '-'} | {'-' if r['cachedShare'] is None else str(r['cachedShare']) + '%'} | {r['promptSeconds'] or '-'} | {r['cutOff']} | {r['marked']} |")
     return "\n".join(lines)
 
 
@@ -70,14 +73,14 @@ def selftest():
         run = pathlib.Path(d)
         log = run / "home/state/jobs/j-1/run-1"
         log.mkdir(parents=True)
-        call = {"request": {"messages": [{"content": "## ROLE\nYou are the PLAN REVIEWER of a squad."}, {"content": "x\n... (cut)"}]}, "tokensIn": 7, "finish": "length"}
+        call = {"request": {"messages": [{"content": "## ROLE\nYou are the PLAN REVIEWER of a squad."}, {"content": "x\n... (cut)"}]}, "tokensIn": 8, "finish": "length", "cachedTokens": 2, "promptMs": 3000}
         (log / "model-calls.ndjson").write_text(json.dumps(call) + "\nnot json\n")
         node = run / "sandbox/nodes/test-a/pass-1"
         node.mkdir(parents=True)
         (node / "task.json").write_text(json.dumps({"promptText": "abc"}))
         rows = {r["role"]: r for r in report(run)}
         assert set(rows) == {"plan reviewer", "hosted tester"}, rows
-        assert rows["plan reviewer"]["cutOff"] == 1 and rows["plan reviewer"]["marked"] == 1 and rows["plan reviewer"]["tokensIn"] == 7
+        assert rows["plan reviewer"]["cutOff"] == 1 and rows["plan reviewer"]["marked"] == 1 and rows["plan reviewer"]["tokensIn"] == 8 and rows["plan reviewer"]["cachedShare"] == 25 and rows["plan reviewer"]["promptSeconds"] == 3
         assert rows["hosted tester"]["total"] == 3 and rows["hosted tester"]["marked"] == 0
         assert "| plan reviewer | 1 |" in render(report(run))
     print("context_report selftest: ok")
