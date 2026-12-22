@@ -43,6 +43,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [proving/lylat-slice-flight.md](proving/lylat-slice-flight.md) | The first proving workstream (flight core): request, fixed review criteria, plan gate, record |
 | [proving/slice-review.md](proving/slice-review.md) | Scoring by workstream: the slices, their milestone baselines and how a slice run is compared |
 | [proving/lylat-combat-plan-review-2026-12-22.md](proving/lylat-combat-plan-review-2026-12-22.md) | Review of the combat slice's plan: not to be built, and why |
+| [proving/harness-gap-review-2026-12-22.md](proving/harness-gap-review-2026-12-22.md) | Why no agent found the plan faults: the gaps fixed and those still open |
 | [proving/lylat-full-plan-audit-2026-12-22.md](proving/lylat-full-plan-audit-2026-12-22.md) | Independent score of the re-planned whole game: 3.9 against the milestone's 3.2 |
 | [proving/lylat-flight-slice-audit-2026-12-22.md](proving/lylat-flight-slice-audit-2026-12-22.md) | Independent score of the flight-slice run against the milestone |
 | [sessions/visual-evidence.md](sessions/visual-evidence.md) | Design: visual checks with meaning, and a seeing reviewer to keep them honest |
