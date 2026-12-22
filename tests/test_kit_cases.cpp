@@ -258,7 +258,7 @@ void changedModule()
         R"("gate":{"tests":["tests/sum.test.mjs"],"minTests":1},"files":["tests/sum.test.mjs"],"deps":[],"rev":1}]})";
     const std::string head = "import test from 'node:test';\nimport assert from 'node:assert/strict';\n";
     Case one("web/app@1", plan);
-    one.attempt("test-sum", 1, {{"tests/sum.test.mjs", head + "import { add, LIMIT } from '../src/sum.js';\ntest('limit', () => assert.equal(LIMIT, add(1, 2)));\n"}});
+    one.attempt("test-sum", 1, {{"tests/sum.test.mjs", head + "import {\n  // Kept from before\n  add,\n  /* New limit */ LIMIT,\n} from '../src/sum.js';\ntest('limit', () => assert.equal(LIMIT, add(1, 2)));\n"}});
     one.gate("test-sum", 1, "pass", "a promised name the module does not export yet");
     one.attempt("test-sum", 2, {{"tests/sum.test.mjs", head + "import { add, other } from '../src/sum.js';\ntest('other', () => assert.equal(other, add(1, 2)));\n"}});
     one.gate("test-sum", 2, "interface_gap", "a name the contract never states");
