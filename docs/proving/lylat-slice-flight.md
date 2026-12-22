@@ -47,3 +47,8 @@ Open: the default real-model process (`planned`) reviews no plan (backlog).
 ### 2026-12-21: build (run-3, resumed from its accepted plan)
 
 The daemon ended part way (a runner thread refused under a process cap set too tight; intervention 146), was fixed, restarted and recovered the run.
+
+Build (run-3): 15 of 18 items accepted before `dev-app-ship` failed after 7 attempts. Cause: the accepted plan gave the ship state two owners (`update(shipState, ...)` changes the caller's
+object, `getShipState()` returns the module's own), which plan review did not see; the reviewer prompt now asks for one owner per value. Also found on the way: a retry leaves the node's
+blocker requests open, a browser that could not start was judged as a failed test, and failing developer attempts sent test authors round up to eleven times (all in the backlog).
+The node was retried with one sentence of owner guidance.
