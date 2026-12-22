@@ -321,7 +321,8 @@ void stubPromisedNames(const Plan& plan, const WorkItem& item, const fs::path& w
             const std::string path = (fs::path{t}.parent_path() / (*it)[2].str()).lexically_normal().generic_string();
             if (std::ranges::find(plan.base, path, &PlanFile::path) == plan.base.end()) continue;
             std::string source = slurp(ws / path), added;
-            const std::string list = (*it)[1].str();
+            static const std::regex comment(R"(//[^\n]*|/\*[\s\S]*?\*/)");
+            const std::string list = std::regex_replace((*it)[1].str(), comment, " ");
             for (std::sregex_iterator spec(list.begin(), list.end(), entry), last; spec != last; ++spec) {
                 const std::string one = spec->str();
                 std::smatch first;
