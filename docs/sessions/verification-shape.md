@@ -1,6 +1,6 @@
 # Follow-up Session: how work is verified, at each level
 
-Status: open (2026-12-22, owner). Backlog: [../core/backlog.md](../core/backlog.md). Owner: test-first is not a hard requirement; a root change is open if a review finds value in it.
+Status: open (2026-12-22, owner). Backlog: [../core/backlog.md](../core/backlog.md). Run it after the small calculator gets through cleanly (owner). Test-first is not a hard requirement; a root change is open if a review finds value in it.
 
 ## Goal
 Decide how work is proven at each level (task, module, whole product, iteration), and whether one worker per test and one per code is the right default.
