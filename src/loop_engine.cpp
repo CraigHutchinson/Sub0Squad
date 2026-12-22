@@ -607,6 +607,61 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
     return Ask::waiting;
 }
 
+/// A leaf whose ladder is spent asks its parent once to revise the contract (`decide.sendBack`). A revision first reopens the tests written from the old
+/// contract, then starts a fresh pass; a refusal ends the node as the ladder would have (the owner is asked when the run has one).
+void sendBack(const PassCtx& c, const NodeView& v)
+{
+    const WorkflowRecord& wf = c.wf;
+    const WorkItem& item = *v.item;
+    const std::string& id = item.id;
+    const int pass = v.maxAttempt;
+    const std::string failure = v.latest ? std::string{toString(v.latest->state)} + (v.latest->note.empty() ? "" : ": " + v.latest->note) : std::string{};
+    const std::string gate = readText(passDir(wf, id, pass) / "gate.txt");
+    std::string rid;
+    const Ask asked = askParentFlow(c, item, pass, "failed",
+        "Every attempt at this item failed. Its last check: " + failure + (gate.empty() ? "" : "\n" + gate.substr(0, 3000)) +
+        "\nWhere the contract is the cause (it contradicts itself, names or shapes something differently from what it depends on, or asks for what cannot be done), "
+        "revise it. Decline when the contract is right.", rid);
+    if (asked == Ask::waiting) return;
+    if (asked == Ask::declined) {
+        const bool owner = wf.spec.ask;
+        const std::string action = owner ? "deferred" : "fail";
+        json::Writer w;
+        w.beginObject().kv("action", action).kv("node", id).kv("pass", pass).key("reasons").beginArray().str("the parent left the contract as it is").endArray().endObject();
+        c.out.push_back(record(id, pass, action, "local", w.take()));
+        if (owner) {
+            WorkflowAction rq;
+            rq.kind = WorkflowAction::Kind::raiseRequest;
+            rq.request.kind = "escalation"; rq.request.from = "engine"; rq.request.attempt = pass; rq.request.blocking = true; rq.request.scope = {id};
+            rq.request.title = "'" + id + "' could not be completed";
+            rq.request.detail = "Every rung of the ladder was tried and the parent left the contract as it is. Last failure: " + failure;
+            rq.request.options = {"retry with my guidance", "stop the workflow"};
+            c.out.push_back(std::move(rq));
+        }
+        return;
+    }
+    // Revised. Tests written from the old contract are rewritten first; this node waits for them like any dependency.
+    if (!hasAction(wf, id, pass, "sendBackTests"))
+        for (const auto& dep : item.deps) {
+            const WorkItem* tests = wf.plan->find(dep);
+            if (!tests || workOf(*tests) != Work::tests) continue;
+            WorkflowAction dispute;
+            dispute.kind = WorkflowAction::Kind::writeDispute; dispute.item = tests->id; dispute.fromItem = id; dispute.attempt = pass;
+            dispute.note = "The contract these tests check was revised. Rewrite them to it:\n" + item.card.contract;
+            c.out.push_back(std::move(dispute));
+            json::Writer w;
+            w.beginObject().kv("action", "disputed").kv("item", tests->id).key("reasons").beginArray().str("the contract of '" + id + "' was revised").endArray().endObject();
+            int testsPass = 1;
+            for (const JobRecord* j : c.mine.of(tests->id)) if (j->spec.role == "agent") testsPass = std::max(testsPass, static_cast<int>(j->spec.attempt));
+            c.out.push_back(record(tests->id, testsPass, "disputed", "local", w.take()));
+            json::Writer mark;
+            mark.beginObject().kv("action", "sendBackTests").kv("node", id).kv("pass", pass).endObject();
+            c.out.push_back(record(id, pass, "sendBackTests", "local", mark.take()));
+            return;
+        }
+    c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall)));
+}
+
 /// "" or what the budget check says: the card's estimate times `budget.estimateFactor` is over the node's token envelope.
 std::string estimateProblem(const WorkflowRecord& wf, const LoopProcess& process, const WorkItem& item)
 {
@@ -1138,6 +1193,9 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
             const long lost = lostCount(c.mine, "agent", v.item->id, attempt);
             const auto again = [&] { return start(agentJob(wf, c.st, *v.item, attempt, v.latest->spec.tier, c.rules.author, c.rules.wall)); };
             if (!retryLost(wf, v.item->id, attempt, lost, "The author of '" + v.item->id + "' cannot run", "Pass " + std::to_string(attempt) + " was lost twice. Repair the cause, then answer retry; no attempt is spent.", again, c.out)) failedNode = v.item->id;
+        } else if (v.maxAttempt && hasAction(wf, v.item->id, v.maxAttempt, "sendBack") && !hasAction(wf, v.item->id, v.maxAttempt, "fail") &&
+                   !hasAction(wf, v.item->id, v.maxAttempt, "deferred")) {
+            sendBack(c, v);
         } else advanceLeaf(nc, v, c.out, failedNode);
     }
     return closeFailed(wf, failedNode, anyActive, c.out);

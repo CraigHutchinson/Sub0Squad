@@ -307,6 +307,95 @@ int main()
             CHECK(accept && accept->decisionJson.find("contract-request-declined:r-1") != std::string::npos);
         }
     }
+    for (const bool revised : {true, false}) {   // decide.sendBack: a leaf the ladder would fail asks its parent once; a revision gets fresh passes
+        SCENARIO(revised ? "loop-send-back-revised" : "loop-send-back-declined");
+        Sandbox sb;
+        LoopProcess spent = process;
+        spent.decide.moves = {Move::pauseHarness, Move::failoverProvider, Move::budgetSpent, Move::retry};
+        CHECK_EQ(spent.validate(), std::string{});
+        spent.decide.strategies = {};
+        spent.decide.sendBack = true;
+        spent.budget.leafPasses = 2;
+        Sim s = startLoop(sb, spent, planOf());
+        const auto kindsOf = [](const std::vector<WorkflowAction>& acts) {
+            std::string out;
+            for (const auto& a : acts) out += a.kind == WorkflowAction::Kind::startJob ? a.job.role + std::to_string(a.job.attempt) + " " : a.kind == WorkflowAction::Kind::recordDecision ? a.decisionAction + " " : "other ";
+            return out;
+        };
+        const auto failPass = [&](std::vector<WorkflowAction> acts) {
+            auto ids = s.run(acts);
+            s.finishJob(ids.back(), JobState::succeeded);
+            ids = s.run(s.step());
+            s.finishJob(ids.back(), JobState::failed);
+            return s.step();
+        };
+        auto acts = failPass(s.step());
+        CHECK_EQ(kindsOf(acts), std::string{"retry agent2 "});
+        acts = failPass(acts);
+        CHECK_EQ(kindsOf(acts), std::string{"sendBack "});
+        s.run(acts);
+        acts = s.step();
+        CHECK_EQ(kindsOf(acts), std::string{"askParent other "});
+        s.run(acts);
+        acts = s.step();
+        CHECK_EQ(kindsOf(acts), std::string{"revise2 "});
+        const auto ids = s.run(acts);
+        ContractChange change;
+        change.node = "a"; change.pass = 2; change.decision = revised ? "revised" : "declined"; change.answer = revised ? "the grid is 10 wide" : "the contract stands";
+        if (revised) change.changes["goal"] = FieldChange{{"goal a: a 10 wide grid"}, false};
+        sb.write("a", 2, "contract.json", toJson(change));
+        s.finishJob(ids[0], JobState::succeeded, "{\"code\":0,\"result\":{\"decision\":\"" + change.decision + "\",\"answer\":\"" + change.answer + "\"}}");
+        s.run(s.step());   // the revision applied, the request answered
+        acts = s.step();
+        if (!revised) {
+            CHECK_EQ(kindsOf(acts), std::string{"fail "});
+        } else {
+            CHECK_EQ(kindsOf(acts), std::string{"agent3 "});
+            acts = failPass(acts);
+            CHECK_EQ(kindsOf(acts), std::string{"retry agent4 "});   // the new contract has its own passes
+            acts = failPass(acts);
+            CHECK(!hasDecision(acts, "sendBack") && hasDecision(acts, "fail"));   // once per node
+        }
+    }
+    {   // decide.sendBack with tests of the old contract: a revision reopens the tests, and the code waits for them
+        SCENARIO("loop-send-back-tests-reopened");
+        Sandbox sb;
+        LoopProcess spent = process;
+        spent.decide.moves = {Move::pauseHarness, Move::failoverProvider, Move::budgetSpent, Move::retry};
+        spent.decide.strategies = {};
+        spent.decide.sendBack = true;
+        spent.budget.leafPasses = 1;
+        Plan plan = simPlan({{"t", "T", "tests of a", {"tests/a.test.mjs"}, {}, 1}, {"a", "A", "goal a", {"src/a.js"}, {"t"}, 2}});
+        Sim s = startLoop(sb, spent, plan);
+        auto acts = authorAndGate(s, "t", 1);
+        for (int i = 0; i < 3 && std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob; }); ++i) { s.run(acts); acts = s.step(); }
+        auto ids = s.run(acts);
+        CHECK(!ids.empty() && s.job(ids.back())->spec.item == "a");
+        s.finishJob(ids.back(), JobState::succeeded);
+        ids = s.run(s.step());
+        s.finishJob(ids.back(), JobState::failed);
+        acts = s.step();
+        CHECK(hasDecision(acts, "sendBack"));
+        s.run(acts);
+        s.run(s.step());   // the parent is asked
+        ids = s.run(s.step());
+        ContractChange change;
+        change.node = "a"; change.pass = 1; change.decision = "revised"; change.answer = "renamed";
+        change.changes["goal"] = FieldChange{{"goal a, renamed"}, false};
+        sb.write("a", 1, "contract.json", toJson(change));
+        s.finishJob(ids[0], JobState::succeeded, "{\"code\":0,\"result\":{\"decision\":\"revised\",\"answer\":\"renamed\"}}");
+        s.run(s.step());
+        acts = s.step();
+        CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::writeDispute && a.item == "t"; }));
+        CHECK(hasDecision(acts, "disputed") && hasDecision(acts, "sendBackTests"));
+        CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.item == "a"; }));
+        s.run(acts);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].job.item == "t" && acts[0].job.attempt == 2);   // the tests are rewritten first
+        acts = authorAndGate(s, "t", 2, s.run(acts));
+        for (int i = 0; i < 3 && std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob; }); ++i) { s.run(acts); acts = s.step(); }
+        CHECK(!acts.empty() && std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.item == "a" && a.job.attempt == 2; }));
+    }
     {   // 12.12: a card the envelope cannot hold (estimate times the factor over the node's tokens) is asked of the parent before any author job
         SCENARIO("loop-budget-too-small");
         Sandbox sb;

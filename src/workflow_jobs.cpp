@@ -33,6 +33,7 @@ NodeRules rulesOf(const LoopProcess& process)
     r.moves = process.decide.moves;
     r.lacks = lacksOf(process.decide.moves);
     r.requests = process.decide.requests;
+    r.sendBack = process.decide.sendBack;
     r.strategies = !process.decide.strategies.empty();
     r.maxDepth = process.delegate ? process.delegate->maxDepth : 2;
     r.maxRoundTrips = process.budget.branchPasses - 1;
@@ -90,6 +91,13 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     int disputedAt = 0;
     std::set<int> taskPasses, localPasses, frontierPasses;
     for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "disputed") disputedAt = std::max(disputedAt, d.attempt);
+    // Passes made against a contract that the parent has since revised (the send-back of a failing leaf) count against no budget of the new one.
+    int oldContract = 0;
+    for (const auto& d : wf.decisions) {
+        if (d.item != it.id || d.action != "askParent" || d.json.find("\"why\":\"failed\"") == std::string::npos) continue;
+        const auto at = d.json.find("\"rev\":");
+        if (at != std::string::npos && it.rev > std::atoi(d.json.c_str() + at + 6)) oldContract = std::max(oldContract, d.attempt);
+    }
     for (const JobRecord* j : mine.of(it.id)) {
         if (!terminalJob(j)) v.active = true;
         const std::string& role = j->spec.role;
@@ -97,7 +105,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
             v.attempts.push_back(j);
             v.maxAttempt = std::max<int>(v.maxAttempt, static_cast<int>(j->spec.attempt));
             if (voidsTaskAttempt(*j)) ++v.voidedAttempts;
-            else {
+            else if (static_cast<int>(j->spec.attempt) > oldContract) {
                 taskPasses.insert(static_cast<int>(j->spec.attempt));
                 if (role == "agent") {
                     if (j->spec.tier == "frontier-stub") frontierPasses.insert(static_cast<int>(j->spec.attempt));
@@ -1292,7 +1300,9 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const bool thinkFirst = dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy
             const bool strategy = thinkFirst || (dec.action == Action::fail && !restore && usedStrategies < static_cast<int>(order.size()));  // the manager acts before anyone is asked
             const std::string strategyName = thinkFirst ? "think" : strategy ? order[static_cast<std::size_t>(usedStrategies)] : std::string{};
-            const bool defer = dec.action == Action::fail && !restore && !strategy && wf.spec.ask;  // governance on and every strategy tried: ask the owner instead of failing
+            const bool sendBack = dec.action == Action::fail && !restore && !strategy && rules.sendBack &&
+                std::ranges::none_of(wf.decisions, [&](const DecisionRecord& r) { return r.item == v.item->id && r.action == "sendBack"; });
+            const bool defer = dec.action == Action::fail && !restore && !strategy && !sendBack && wf.spec.ask;  // governance on and every strategy tried: ask the owner instead of failing
             // Nothing left to try on code that nearly passes: a process that says so takes it, with the tests it fails declared as gaps, rather than losing the run.
             if (dec.action == Action::fail && !restore && !strategy && !defer && ctx.mostlyPasses && writesCode(workOf(*v.item)) && std::ranges::find(rules.moves, Move::acceptNearPass) != rules.moves.end()) {
                 for (const auto& dep : v.item->deps)
@@ -1307,9 +1317,10 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             }
             WorkflowAction rec;
             rec.kind = WorkflowAction::Kind::recordDecision;
-            rec.item = v.item->id; rec.attempt = n; rec.decisionAction = restore ? "restored" : strategy ? "strategy" : defer ? "deferred" : toString(dec.action); rec.decisionTier = strategy ? strategyName : dec.tier;
+            rec.item = v.item->id; rec.attempt = n; rec.decisionAction = restore ? "restored" : strategy ? "strategy" : sendBack ? "sendBack" : defer ? "deferred" : toString(dec.action); rec.decisionTier = strategy ? strategyName : dec.tier;
             if (restore) dec.reasons.push_back("the re-run could not pass: the version accepted before the dispute is restored and the work continues with it");
             if (strategy && !thinkFirst) dec.reasons.push_back("the ladder is spent: the manager applies strategy '" + strategyName + "' (" + std::to_string(usedStrategies + 1) + " of " + std::to_string(order.size()) + ") and tries again");
+            if (sendBack) dec.reasons.push_back("the ladder is spent: the contract goes back to the parent before the item fails");
             if (defer) dec.reasons.push_back("the ladder is exhausted: deferred to the owner (a blocking request), who can guide another attempt or stop");
             rec.decisionJson = toJson(ctx, dec);
             rec.note = repairGuidance;
@@ -1335,7 +1346,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         rq.request.detail = "Every rung of the ladder was tried (" + std::to_string(ctx.totalAttempts) + " attempts). Last failure: " + ctx.failure + ". " + (dec.reasons.empty() ? std::string{} : dec.reasons.front() + ".");
                         rq.request.options = {"retry with my guidance", "stop the workflow"};
                         out.push_back(std::move(rq));
-                    } else if (!restore) failedNode = v.item->id;
+                    } else if (!restore && !sendBack) failedNode = v.item->id;
                     break;
                 case Action::retry: case Action::escalate: case Action::failover: out.push_back(start(agentJob(wf, st, *v.item, n + 1, dec.tier.empty() ? "local" : dec.tier, rules.author, rules.wall))); break;
                 case Action::pause: {
@@ -1373,6 +1384,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         if (!d) return;
         // A decision is recorded; act on it if its follow-up job has not been submitted yet.
         if (d->action == "fail") failedNode = v.item->id;
+        else if (d->action == "sendBack" || d->action == "askParent") return;   // the parent is being asked: the loop drives that
         else if (d->action == "strategy" || d->action == "mend") out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local", rules.author, rules.wall)));
         else if (d->action == "deferred" || d->action == "pause") {
             const RequestRecord* rq = escalationFor(wf, v.item->id, n);

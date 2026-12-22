@@ -225,6 +225,7 @@ Cross rules the validator adds, because each names a review or a rule that could
 | `decide.strategies` | ordered subset of `think`, `engine` | The manager's strategies when the moves are spent (today's `allow.strategies`; empty list = off). |
 | `decide.requests` | bool | Today's `allow.requests`, and under the loop core also contract requests to the parent (section 5.3). |
 | `decide.arbitrator` | bool | The termination rules 3 and 4, review conflicts, disputed findings and failed children go to an `arbitrate` job. |
+| `decide.sendBack` | bool | A leaf the ladder would fail first asks its parent, once, to revise its contract; a revision rewrites the tests of the old one and gets fresh passes. |
 | `budget.passes` | `leaf` 1 to 20, `branch` 1 to 11, `root` 1 (only), `ceiling` 0 to 20 | Passes per node kind; `branch` counts integration rounds (`ascent.maxRoundTrips + 1`); `ceiling` > `leaf`: passes beyond `leaf` up to `ceiling` need an arbitrator's `continue`. |
 | `budget.tokens`, `costUnits`, `wallSeconds` | 0 = unlimited | The root's envelope; overridden by `do --budget-tokens N --budget-cost C --budget-wall S`; divided among children (section 5.9). |
 | `budget.reservePercent` | 0 to 50 | What a parent keeps for its own integration and critique. |

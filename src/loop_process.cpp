@@ -95,6 +95,7 @@ std::vector<Field> settingFields(LoopProcess& p)
     f.list("decide.strategies", p.decide.strategies);
     f.flag("decide.requests", p.decide.requests);
     f.flag("decide.arbitrator", p.decide.arbitrator);
+    f.flag("decide.sendBack", p.decide.sendBack);
     f.num("budget.passes.leaf", p.budget.leafPasses);
     f.num("budget.passes.branch", p.budget.branchPasses);
     f.num("budget.passes.root", p.budget.rootPasses);

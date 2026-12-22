@@ -102,6 +102,7 @@ struct DecideParams
     std::vector<Move> moves = allMoves();       ///< the ladder on a failing gate, in order
     std::vector<std::string> strategies = {"think", "engine"};   ///< the manager's strategies when the moves are spent
     bool requests = false, arbitrator = false;
+    bool sendBack = false;   ///< a leaf the ladder would fail first asks its parent, once, to revise its contract
     bool operator==(const DecideParams&) const = default;
 };
 

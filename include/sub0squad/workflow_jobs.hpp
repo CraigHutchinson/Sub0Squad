@@ -34,6 +34,7 @@ struct NodeRules
     std::vector<Move> moves = allMoves();     ///< the ladder on a failing gate, in order (`decide.moves`)
     std::vector<std::string> lacks;           ///< the rungs `moves` lacks (`lacksOf`), written into every decision
     bool requests = false, strategies = true;
+    bool sendBack = false;    ///< `decide.sendBack`
     int maxDepth = 2, maxRoundTrips = 3;
     int leafPasses = 10;   ///< the attempts a leaf may spend in all (`budget.passes.leaf`): the ladder's `budget-spent` move
 };
