@@ -404,8 +404,10 @@ int runLlmDesigner(const std::vector<std::string>& args)
                     std::string lost, choices;
                     for (const auto& id : uncalled) lost += (lost.empty() ? "" : ", ") + id;
                     for (const auto& id : existing) choices += (choices.empty() ? "" : ", ") + id;
-                    problem = lost + ": new, and no module of the existing product calls them, so they would never run. Give the existing module that calls them a "
-                              "section of its own with the SAME id (" + choices + ") and list them in its Needs";
+                    const std::string said = lost + ": new, and no module of the existing product calls them, so they would never run. Give the existing module that "
+                                             "calls them a section of its own with the SAME id (" + choices + ") and list them in its Needs";
+                    if (attempt == 0) problem = said;   // asked once; a design still unwired goes on, recorded, for the plan review to meet
+                    else deficiencies.push_back(said);
                 }
             }
             std::vector<std::string> said;
