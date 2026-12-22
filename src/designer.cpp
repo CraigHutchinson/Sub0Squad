@@ -402,6 +402,12 @@ int runLlmDesigner(const std::vector<std::string>& args)
                 for (const auto& c : children)
                     if (const std::string name = leafNameOf(c.id); name == "test" || name == "tests")
                         problem = c.id + ": tests are not a module. Every module is tested by its own card: leave it out";
+            // A page cut into its markup, its styles and its behaviour has parts nothing can test as a page: asked once, and below the root refused until the
+            // page is kept whole (a refused division is built whole).
+            if (problem.empty() && (attempt == 0 || parent.id != "app"))
+                for (const auto& c : children)
+                    if (const std::string name = leafNameOf(c.id); name == "markup" || name == "styles" || name == "style" || name == "css" || name == "html" || name == "template")
+                        problem = c.id + ": a page's markup and styling are not modules. Keep them in the module that owns the page";
             if (problem.empty() && parent.id == "app") {
                 const std::set<std::string> existing = baseModules(dir);
                 std::vector<std::pair<std::string, std::vector<std::string>>> wiring;
