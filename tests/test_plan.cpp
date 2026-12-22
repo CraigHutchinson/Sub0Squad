@@ -23,6 +23,16 @@
 
 int main()
 {
+    {   // fitting text: unchanged if it fits, then tidied, then whole lines leave from the middle and are counted; nothing ends part-way
+        CHECK_EQ(fitText("a\nb\n", 10), std::string{"a\nb\n"});
+        CHECK_EQ(fitText("one   \n\n\n\ntwo  \n", 12), std::string{"one\n\ntwo\n"});
+        std::string many;
+        for (int i = 0; i < 40; ++i) many += "line " + std::to_string(i) + "\n";
+        const std::string fitted = fitText(many, 80);
+        CHECK(fitted.starts_with("line 0\n") && fitted.ends_with("line 39\n") && fitted.find("lines left out") != std::string::npos);
+        CHECK(fitted.size() < 140 && fitted.find("line 2\n") != std::string::npos);
+        CHECK_EQ(fitText("alpha beta gamma delta", 12), std::string{"alpha beta [... the rest of a long line left out]"});
+    }
     {   // the scope lever: relevant unless said, and each level widens at least as far as the one before
         CHECK_EQ(scopeLevel("").name, std::string{"relevant"});
         CHECK_EQ(scopeLevel("nonsense").name, std::string{"relevant"});

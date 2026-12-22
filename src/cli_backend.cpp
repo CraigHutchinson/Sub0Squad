@@ -1,3 +1,4 @@
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/cli_backend.hpp"
 #include "agent_impl.hpp"
 #include "sub0squad/paths.hpp"
@@ -708,7 +709,7 @@ int runCliAgent(const std::vector<std::string>& args)
                                            now->second.text + "\n=== END FILE ===\n";
                 if (attempt > 1 && !attemptDir.empty())
                     if (const std::string why = sub0platform::readFileText(WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt - 1) / "gate.txt"); !why.empty())
-                        task.promptText += "\nYour last attempt failed its check:\n" + why.substr(0, 3000) + "\n";
+                        task.promptText += "\nYour last attempt failed its check:\n" + fitText(why, 12000) + "\n";
                 if (const std::string brief = checks.brief(); !brief.empty()) task.promptText += "\n\nThe project type:\n" + brief;
             }
     task.allowedWritePaths = std::move(allowed);

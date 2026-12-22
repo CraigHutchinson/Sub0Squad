@@ -1,3 +1,4 @@
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/loop_engine.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -619,7 +620,7 @@ void sendBack(const PassCtx& c, const NodeView& v)
     const std::string gate = readText(passDir(wf, id, pass) / "gate.txt");
     std::string rid;
     const Ask asked = askParentFlow(c, item, pass, "failed",
-        "Every attempt at this item failed. Its last check: " + failure + (gate.empty() ? "" : "\n" + gate.substr(0, 3000)) +
+        "Every attempt at this item failed. Its last check: " + failure + (gate.empty() ? "" : "\n" + fitText(gate, 3000)) +
         "\nWhere the contract is the cause (it contradicts itself, names or shapes something differently from what it depends on, or asks for what cannot be done), "
         "revise it. Decline when the contract is right.", rid);
     if (asked == Ask::waiting) return;

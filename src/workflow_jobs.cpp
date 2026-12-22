@@ -1285,7 +1285,6 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                                 }
                             });
                         } catch (const simdjson::simdjson_error&) { proposed.clear(); }
-                        if (evidence.size() > 4000) evidence.resize(4000);   // a long explanation is clipped, never a reason to stop the run
                         const auto accepted = std::ranges::find_if(options, [&](const auto& option) { return option.first == proposed; });
                         if (subject == v.item->id && !evidence.empty() && accepted != options.end()) {
                             dec = accepted->second;

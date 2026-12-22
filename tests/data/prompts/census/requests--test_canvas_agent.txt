@@ -3164,18 +3164,17 @@ GATE FAIL: 16 of 16 tests failed
  10. test EvalTests.test_multiplication_and_division: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
  11. test EvalTests.test_power_is_right_associative: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
  12. test EvalTests.test_precedence: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
- 13. test EvalTests.test_radians: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
- 14. test EvalTests.test_roots_and_rounding: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
- 15. test EvalTests.test_two_argument_functions: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
- 16. test EvalTests.test_unary_minus_binds_looser_than_power: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
-The first 3 in full:
+[... 5 lines left out ...]
 === ISSUE 1 (test) ===
 FAIL 1 - EvalTests.test_addition_and_subtraction: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
 === ISSUE 2 (test) ===
 FAIL 2 - EvalTests.test_constants: TypeError: unsupported operand type(s) for -: 'NoneType' and 'float'
 === ISSUE 3 (test) ===
-FAIL 3 - EvalTests.test_decimals: TypeError: unsupported operand type(s) for -: 'NoneType' and '
-... (truncated)
+FAIL 3 - EvalTests.test_decimals: TypeError: unsupported operand type(s) for -: 'NoneType' and 'int'
+The rest (4-16) are listed above: `=== READ: ISSUE n ===` shows one in full.
+
+RESTRUCTURE ALLOWED: the starting implementation fails at least three quarters of the owner tests, so the approach itself may be wrong (its structure, its grammar, how data flows through it). You may now replace a file whole: FILE, the complete new file, written in steps when it is long (FILE with its first part, then one SYMBOL edit for each function still to add). Edits remain allowed.
+
 
 === CANVAS: calc/engine.py (revision 1, 6 lines) ===
 <view>

@@ -276,7 +276,7 @@ std::string changedSources(const Plan& plan)
     std::string out;
     for (const auto& f : plan.base)
         if (std::ranges::any_of(plan.items, [&](const WorkItem& it) { return std::ranges::find(it.files, f.path) != it.files.end(); }))
-            out += "\n=== " + f.path + " (current) ===\n" + f.content.substr(0, 12000) + "\n=== END ===\n";
+            out += "\n=== " + f.path + " (current) ===\n" + f.content + "\n=== END ===\n";
     return out.empty() ? out : "\n# Current source of the modules the plan changes\n" + out;
 }
 
@@ -657,7 +657,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             mUser += "\n# All Modules\n" + moduleIndex;
             mUser += "\n# Target Module: " + m.id + "\n";
             if (const std::string existing = baseSource(dir, canonicalSrc(slugOf(m.id))); !existing.empty())
-                mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing.substr(0, 12000)}, {"signatures", signatureList(existing)}}) + "\n";
+                mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing}, {"signatures", signatureList(existing)}}) + "\n";
             if (!m.prose.empty()) mUser += m.prose + "\n";
             if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
             for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
@@ -689,7 +689,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     for (const std::size_t j : around) {
                         const WorkItem& other = authored[j].devItem;
                         if (other.id.empty()) continue;
-                        others += "## " + other.id + "\n" + other.card.contract.substr(0, 3000) + (other.card.contract.size() > 3000 ? " [cut: " + std::to_string(other.card.contract.size() - 3000) + " more characters not shown]" : "") + "\n";
+                        others += "## " + other.id + "\n" + other.card.contract + "\n";
                     }
                     if (!others.empty()) mUser += "\n# Contracts you must agree with\n" + others;
                 }

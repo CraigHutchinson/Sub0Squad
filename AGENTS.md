@@ -2,6 +2,9 @@
 
 Everything needed to work here is in this repository. Keep context lean: read only the folder/doc your task needs ([docs/README.md](docs/README.md)). `CLAUDE.md` is a deliberate one-line shim pointing here — keep the rules in this file, not duplicated there.
 
+**Before you plan or design:** read what already exists, then check the code before calling anything missing: [docs/core/status.md](docs/core/status.md#1-proven-without-a-model)
+(Squad) and Sub0Canvas's feature list ([FEATURES](https://github.com/CraigHutchinson/Sub0Canvas/blob/main/docs/FEATURES.md)). A change that adds or removes a capability updates that list in the same commit.
+
 0. **Direction & method:** [docs/core/project.md](docs/core/project.md) — read first; changes working against it need the owner's say.
 1. **Standing rules & host safety:** [docs/core/status.md](docs/core/status.md#5-standing-rules) (complete, binding: style, commits/pushes, clean-up, CI, shared engine, stop-and-ask).
 2. **Current state & open work:** [docs/core/resume.md](docs/core/resume.md), [docs/core/backlog.md](docs/core/backlog.md), and [docs/sessions/unified-workflow.md](docs/sessions/unified-workflow.md) (phase order).

@@ -1,11 +1,12 @@
 #include "sub0squad/briefing.hpp"
+#include "sub0squad/prompts.hpp"
 
 #include <algorithm>
 
 namespace sub0squad {
 
 namespace {
-std::string clip(const std::string& s, std::size_t n) { return s.size() <= n ? s : s.substr(0, n) + "\n[... cut]"; }
+std::string clip(const std::string& s, std::size_t n) { return fitText(s, n); }
 }  // namespace
 
 std::string buildBriefing(const BriefingInput& in)

@@ -31,7 +31,7 @@ std::string arg(const std::vector<std::string>& a, const std::string& key, const
     for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + key) return a[i + 1];
     return d;
 }
-std::string clip(const std::string& s, std::size_t n) { return s.size() <= n ? s : s.substr(0, n) + "\n... (truncated)"; }
+std::string clip(const std::string& s, std::size_t n) { return fitText(s, n); }
 
 double deliverableTokens(const EngineProfile& engine, const fs::path& out, double tokensOut)
 {

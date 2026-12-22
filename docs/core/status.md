@@ -22,6 +22,9 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Portal, archive, model-free blocks, scenarios, coverage, topic guard, design, ladder, single-file | `test_portal`, `test_portal_page` (node), `test_archive`, `test_blocks`, `test_scenarios`, `test_coverage`, `test_topic`, `test_design`, `test_ladder`, `test_single_file` |
 | Unified run store (`runs`/`orchestration`/`control`/`bench`/`issues`/`concerns`, `.bodies/`, `feeds/`), scheduler inbox (`B4`), daemon `run_document` & section claims (`B3`, `K2`–`K4`, `R1`, `M1`), Sub0Canvas front door (`F1`–`F5`: controls, scoping, `presence@1`, `resolve`, `?archive=1`), opt-in `designed` process, legacy side-file retirement (`B5`) | `test_run_store`, `test_backbone`, `test_run_document`, `test_process`, `test_coverage`, `test_portal`, `test_portal_page`, `test_single_file` |
 | Codified CLI docs parity, doc-hygiene/link guard, and MCP multi-agent sandbox/replay | `test_cli_docs`, `test_agent_sandbox`, `test_agent_multi_sandbox` |
+| Delegation inside one file: the fork executor (skeleton, one worker per function), `run_document` section claims; the canvas library's sessions are not yet used | `test_fork`, `test_run_document` |
+| Plan review that traces and derives its verdict, shared findings, settled disagreements, best plan kept; a scope lever (`--scope`) | `test_plan`, `test_planner`, `validation/plan_bench/review_bench.py` |
+| Text fitted to a reader without ending part-way (`fitText`); what each role of a run was sent | `test_plan`, `test_context_report` |
 | Strict downward layering + OS isolation (`Sub0Platform` only) | `layering`, `link_kernel` … `link_presentation` |
 | `Sub0Platform` (process, `/proc`, host, files, sockets/locks, waits) | `Sub0Platform` tests (`test_platform_*`) |
 

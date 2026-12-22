@@ -30,14 +30,7 @@ namespace {
 
 using files::slurp;
 
-constexpr std::size_t kGateClip = 2500, kMaxPassing = 60;
-
-std::string clipped(const std::string& s, std::size_t most)
-{
-    std::size_t n = std::min(s.size(), most);
-    while (n > 0 && n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;
-    return n == s.size() ? s : s.substr(0, n) + "\n... (cut)";
-}
+constexpr std::size_t kGateRoom = 12000, kMaxPassing = 60;
 
 /// Everything the reviewer is shown. Nothing here comes from the author's conversation: the card, the files, the verdict and the scope the author wrote down.
 std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode, std::size_t room)
@@ -50,7 +43,7 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     if (const auto constraints = constraintsOf(plan, item.id); !constraints.empty()) { o << "\nConstraints:\n"; for (const auto& c : constraints) o << "- " << c << "\n"; }
     o << "\n# The node `" << item.id << "` (contract revision " << item.rev << ")\n" << item.title << ": " << item.goal << "\n";
     if (!item.card.context.empty()) o << "\nContext: " << item.card.context << "\n";
-    o << "\nContract:\n" << clipped(item.card.contract, 2500) << "\n";
+    o << "\nContract:\n" << item.card.contract << "\n";
     const auto ids = statementIds(item);
     if (!ids.empty()) { o << "\nStatements it must meet:\n"; for (std::size_t i = 0; i < ids.size(); ++i) o << "- " << ids[i] << ": " << item.card.acceptance[i] << "\n"; }
     if (!item.card.examples.empty()) { o << "\nWorked examples:\n"; for (const auto& e : item.card.examples) o << "- " << e << "\n"; }
@@ -65,13 +58,13 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
         const std::string text = slurp(passDir / "out" / name);
         // Whole files while they fit the reviewer's window: a file shown in part draws findings about the part it cannot see, which no author can answer.
         if (total >= room) { o << "(" << name << " not shown: the files are over the size shown)\n"; continue; }
-        const std::string shown = clipped(text, room - total);
+        const std::string shown = fitText(text, room - total);
         total += shown.size();
         o << "=== FILE: " << name << " ===\n" << shown << "\n=== END FILE ===\n";
     }
     if (names.empty()) o << "(the pass wrote no files)\n";
 
-    o << "\n# What the harness found\n" << clipped(slurp(passDir / "gate.txt"), kGateClip) << "\n";
+    o << "\n# What the harness found\n" << fitText(slurp(passDir / "gate.txt"), kGateRoom) << "\n";
     if (const auto verdict = verdictFromJson(slurp(passDir / "verdict.json"))) {
         o << "The harness ran " << verdict->tests << " test(s); " << verdict->failed << " failed.\n";
         if (!verdict->passing.empty()) {

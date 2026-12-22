@@ -284,4 +284,35 @@ ScopeLevel scopeLevel(std::string_view name)
     return {std::string{level}, renderPrompt("scope/" + std::string{level}), ideation, design, plan, enhance};
 }
 
+std::string fitText(std::string_view text, std::size_t room)
+{
+    if (text.size() <= room) return std::string{text};
+    std::vector<std::string> lines;
+    for (std::size_t at = 0; at < text.size();) {
+        const std::size_t end = std::min(text.find('\n', at), text.size());
+        std::string_view line = text.substr(at, end - at);
+        while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r')) line.remove_suffix(1);
+        if (!line.empty() || (!lines.empty() && !lines.back().empty())) lines.emplace_back(line);
+        at = end + 1;
+    }
+    std::size_t size = 0;
+    for (const auto& line : lines) size += line.size() + 1;
+    const auto joined = [&](std::size_t from, std::size_t to) {
+        std::string out;
+        for (std::size_t i = from; i < to; ++i) out += lines[i] + "\n";
+        return out;
+    };
+    if (size <= room) return joined(0, lines.size());
+    std::size_t head = 0, used = 0;
+    while (head < lines.size() && used + lines[head].size() + 1 <= room * 2 / 3) used += lines[head++].size() + 1;
+    std::size_t tail = lines.size();
+    while (tail > head && used + lines[tail - 1].size() + 1 <= room) used += lines[--tail].size() + 1;
+    if (head == 0 && tail == lines.size()) {   // one line, longer than the room
+        std::size_t cut = lines.front().rfind(' ', room);
+        if (cut == std::string::npos || cut == 0) for (cut = std::min(room, lines.front().size()); cut > 0 && (static_cast<unsigned char>(lines.front()[cut]) & 0xC0) == 0x80;) --cut;
+        return lines.front().substr(0, cut) + " [... the rest of a long line left out]";
+    }
+    return joined(0, head) + "[... " + std::to_string(tail - head) + " lines left out ...]\n" + joined(tail, lines.size());
+}
+
 }  // namespace sub0squad

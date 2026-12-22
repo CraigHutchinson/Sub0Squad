@@ -64,4 +64,9 @@ inline constexpr std::string_view kDefaultScope = "relevant";
 /// The level of that name; the default for "" or an unknown one.
 [[nodiscard]] ScopeLevel scopeLevel(std::string_view name);
 
+/// `text` as it can be shown in about `room` bytes without ending anything part-way. It is returned unchanged if it fits; else trailing space and runs of
+/// blank lines go; else whole lines leave from the middle, so what began and what ended it (a command's error is at either end) stay, and the number left out
+/// is said. A single line longer than the room is cut at a space. The room is a target: the note about what was left out is extra.
+[[nodiscard]] std::string fitText(std::string_view text, std::size_t room);
+
 }  // namespace sub0squad
