@@ -835,6 +835,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 reviewEngine = std::move(*parsedRev);
             }
             std::string prevFindingSig;
+            int minorOnly = 0;   // rounds in a row with nothing blocking or major: strict review never runs out of small things to ask for
             std::vector<PlanReviewFinding> priorOpen;
             std::set<std::string> modifiedItemIds;
             for (int r = 1; r <= maxPlanReviews; ++r) {
@@ -842,6 +843,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 std::string scList;
                 for (const auto& f : bare.scaffold) scList += "- " + f.path + "\n";
                 bare.scaffold.clear();
+                bare.base.clear();
                 std::string revUser = "# Request\n" + request + "\n";
                 if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
                 if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
@@ -969,6 +971,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     break;
                 }
                 prevFindingSig = curSig;
+                minorOnly = std::ranges::any_of(rr.findings, [](const auto& f) { return f.severity == "blocking" || f.severity == "major"; }) ? 0 : minorOnly + 1;
+                if (minorOnly > 1) {
+                    std::fprintf(stderr, "llm-planner: plan-review converged at round %d: only minor findings for two rounds\n", r);
+                    break;
+                }
 
                 std::map<std::size_t, std::vector<std::string>> notesByMod;
                 for (const auto& f : rr.findings) {
@@ -998,6 +1005,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 for (int pr = 1; pr <= planPolishRounds; ++pr) {
                     Plan bare = finalPlan;
                     bare.scaffold.clear();
+                    bare.base.clear();
                     std::string polUser = "# Request\n" + request + "\n";
                     if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
                     polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
@@ -1294,6 +1302,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     std::string scaffoldList;
                     for (const auto& f : bareForReview.scaffold) scaffoldList += "- " + f.path + "\n";
                     bareForReview.scaffold.clear();
+                    bareForReview.base.clear();
                     std::string revUser = "# Request\n" + request + "\n";
                     if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
                     if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
@@ -1371,6 +1380,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 }
                 Plan bare = *plan;   // the mended plan is the document to repair: its JSON laid out, its scaffold as files
                 bare.scaffold.clear();
+                bare.base.clear();
                 doc.clear();
                 doc["plan.json"] = layoutJson(bare.toJson()) + "\n";
                 for (const auto& f : plan->scaffold) doc[f.path] = f.content;

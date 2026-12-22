@@ -46,6 +46,17 @@ int main(int, char** argv)
 {
     const std::string exe = argv[1];
 
+    {   // an existing product's files are there to be imported; no stub rule judges them, and its tests are not the owner's eight given ones
+        sub0squad::Plan p;
+        sub0squad::WorkItem dev;
+        dev.id = "dev-app-combat";
+        dev.files = {"src/app-combat.js"};
+        p.items = {dev};
+        p.scaffold = {{"src/app-combat.js", "import { later } from './app-loop.js';\nexport const fire = () => {};\n"}};
+        p.base = {{"src/app-loop.js", "export function start() { for (;;) {} }\n"}, {"tests/base-app-loop.test.mjs", "import './helpers/dom-stub.mjs';\n"}};
+        CHECK(sub0squad::checkWebScaffoldImports(p).empty());
+        CHECK(p.toJson().find("\"base\":[") != std::string::npos);
+    }
     {   // a design on an existing product may need what is already built
         const std::string md = "## app\n## app.loop\nNeeds: app.movement\nCheck: it runs\n";
         CHECK(!sub0squad::projectDesign(md).has_value());

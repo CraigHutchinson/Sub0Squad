@@ -75,6 +75,11 @@ std::string Plan::toJson() const
         for (const auto& f : given) w.beginObject().kv("path", f.path).kv("content", f.content).endObject();
         w.endArray();
     }
+    if (!base.empty()) {
+        w.key("base").beginArray();
+        for (const auto& f : base) w.beginObject().kv("path", f.path).kv("content", f.content).endObject();
+        w.endArray();
+    }
     if (!limitations.empty()) {
         w.key("limitations").beginArray();
         for (const auto& l : limitations) {
@@ -227,9 +232,9 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
                         plan.limitations.push_back(std::move(limit));
                     }
                 }
-                else if (k == "scaffold" || k == "given") {
+                else if (k == "scaffold" || k == "given" || k == "base") {
                     where = std::string{"the plan: "} + std::string{k};
-                    auto& list = k == "scaffold" ? plan.scaffold : plan.given;
+                    auto& list = k == "scaffold" ? plan.scaffold : k == "given" ? plan.given : plan.base;
                     for (auto fv : v.get_array()) {
                         PlanFile pf;
                         for (auto ff : fv.get_object()) {
@@ -391,6 +396,14 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
                     return std::unexpected(both + " and region '" + it.region + "' overlaps region '" + other->region + "'");
             }
             owners.push_back(&it);
+        }
+    }
+    {
+        std::set<std::string> seen;
+        for (const auto& f : plan.base) {
+            if (!validPath(f.path)) return std::unexpected("base: bad path '" + f.path + "'");
+            if (f.content.size() > 262144) return std::unexpected("base: '" + f.path + "' is over 262144 bytes");
+            if (!seen.insert(f.path).second) return std::unexpected("base: '" + f.path + "' is listed twice");
         }
     }
     {   // the author's acceptance tests: under tests/ (never the kit's helpers), and no item may edit what grades it

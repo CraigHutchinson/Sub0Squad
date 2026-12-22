@@ -104,6 +104,7 @@ struct Plan
     /// written into every workspace and the integrated project, editable by no item, graded like a tester's. A model planner may not supply them: the
     /// squad's own tests come from tester items, never from the plan that is judged by them.
     std::vector<PlanFile> given;
+    std::vector<PlanFile> base;   ///< the files of the product this run builds on (`--base`): every workspace starts from them; no stub rule judges them
     std::vector<PlanLimitation> limitations;  ///< put to the owner before the items run
     std::vector<std::string> acceptance{};  ///< what the whole request must satisfy, as observable statements (root clauses R1, R2, ...)
     std::vector<std::string> constraints{};  ///< what every node must respect

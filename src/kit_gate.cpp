@@ -653,18 +653,18 @@ std::map<std::string, std::string> startingFiles(const KitManifest& kit, const P
 {
     std::map<std::string, std::string> files;
     for (const KitFile& f : kit.files) files[f.path] = f.content;
-    if (plan.scaffold.empty())
+    if (plan.scaffold.empty() && plan.base.empty())
         for (const KitFixture& fixture : builtinFixtures())
             if (fixture.isDefault && fixture.kit == kit.id)
                 for (const auto& [path, content] : fixture.stubs) files[path] = content;
-    for (const auto* list : {&plan.scaffold, &plan.given})
+    for (const auto* list : {&plan.scaffold, &plan.given, &plan.base})
         for (const auto& f : *list) files[f.path] = f.content;
     return files;
 }
 
 std::string workerBrief(const KitManifest& kit, const Plan& plan)
 {
-    if (!plan.scaffold.empty()) return kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief;
+    if (!plan.scaffold.empty() || !plan.base.empty()) return kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief;
     for (const KitFixture& fixture : builtinFixtures())
         if (fixture.isDefault && fixture.kit == kit.id && !fixture.brief.empty()) return kit.brief + "\n" + fixture.brief;
     return kit.brief;

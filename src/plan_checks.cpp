@@ -171,6 +171,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         std::set<std::string> known;
         for (const auto& f : plan.scaffold) known.insert(f.path);
         for (const auto& f : plan.given) known.insert(f.path);
+        for (const auto& f : plan.base) known.insert(f.path);
         for (const auto& it : plan.items) for (const auto& f : it.files) known.insert(f);
         std::vector<std::string> headers;
         for (const auto& f : plan.scaffold) if (f.path.rfind("include/", 0) == 0 && (endsWith(f.path, ".hpp") || endsWith(f.path, ".h"))) headers.push_back(f.path);
@@ -282,6 +283,9 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
             from = to;
         }
     }
+    std::set<std::string> existing;   // what the product being built on already defines
+    for (const auto& f : plan.base)
+        if (f.path.starts_with("src/")) existing.merge(contractNames(f.content).declared);
     std::vector<UnmetCall> out;
     for (const auto& it : plan.items) {
         if (workOf(it) == Work::tests) continue;
@@ -295,6 +299,7 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
             for (const auto& dep : byId[id]->deps)
                 if (byId.contains(dep) && seen.insert(dep).second) open.push_back(dep);
         }
+        have.insert(existing.begin(), existing.end());
         for (const auto& [module, name] : names[it.id].called)
             if (modules.contains(module) && !common.contains(name) && !have.contains(name)) out.push_back({it.id, module, name});
     }
@@ -400,13 +405,14 @@ std::string checkWebModules(const Plan& plan)
         if (!writesCode(workOf(item))) continue;
         for (const auto& file : item.files) {
             if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
-            if (std::none_of(plan.scaffold.begin(), plan.scaffold.end(), [&](const PlanFile& f) { return f.path == file; }))
+            const auto holds = [&](const std::vector<PlanFile>& list) { return std::any_of(list.begin(), list.end(), [&](const PlanFile& f) { return f.path == file; }); };
+            if (!holds(plan.scaffold) && !holds(plan.base))
                 missing += "the plan has no stub for '" + file + "' (item '" + item.id + "'): add a scaffold file block for it that exports every name the tests import, with bodies that do nothing and never throw\n";
         }
     }
     const bool page = std::any_of(plan.items.begin(), plan.items.end(), [](const WorkItem& i) {
         return writesCode(workOf(i)) && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
-    if (!page)
+    if (!page && std::none_of(plan.base.begin(), plan.base.end(), [](const PlanFile& f) { return f.path == "index.html"; }))
         missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
                    "tester item; the tests read index.html as text) that depends on the modules it loads; when the request asks for a single file, one item writes "
                    "all of index.html with its CSS and script embedded, and it loads no module\n";
@@ -447,6 +453,8 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
     std::vector<std::string> problems;
     std::map<std::string, std::string> scaffoldByPath;
     for (const auto& f : plan.scaffold) scaffoldByPath[f.path] = f.content;
+    std::set<std::string> built;   // the existing product's files: there to be imported, not stubs to be judged (and a changed one gains its exports later)
+    for (const auto& f : plan.base) { scaffoldByPath[f.path] = f.content; built.insert(f.path); }
     std::map<std::string, std::string> ownerByPath;
     for (const auto& it : plan.items)
         if (writesCode(workOf(it)))
@@ -544,7 +552,7 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
                     const auto exports = exportedNames(found->second);
                     if (!exports.empty()) {
                         for (const auto& sym : named) {
-                            if (!exports.contains(sym) && checkedSpecs.insert("sym:" + resolved + ":" + sym).second)
+                            if (!exports.contains(sym) && !built.contains(resolved) && checkedSpecs.insert("sym:" + resolved + ":" + sym).second)
                                 problems.push_back("scaffold '" + f.path + "' imports '" + sym + "' from '" + resolved + "', which does not export '" + sym + "'");
                         }
                     }

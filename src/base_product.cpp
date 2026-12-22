@@ -58,10 +58,10 @@ std::expected<std::string, std::string> stageBase(const fs::path& from, const fs
 
 void seedPlanFromBase(Plan& plan, const fs::path& sandbox)
 {
+    plan.base.clear();
     for (auto& [path, text] : staged(sandbox)) {
-        const auto same = std::find_if(plan.scaffold.begin(), plan.scaffold.end(), [&](const PlanFile& f) { return f.path == path; });
-        if (same != plan.scaffold.end()) same->content = std::move(text);
-        else plan.scaffold.push_back({path, std::move(text)});
+        std::erase_if(plan.scaffold, [&](const PlanFile& f) { return f.path == path; });   // the real file replaces a planner's stub of it
+        plan.base.push_back({path, std::move(text)});
     }
 }
 

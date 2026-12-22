@@ -125,7 +125,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         std::string content;
         for (const auto& dep : plan.dependencyClosure(itemId)) { const fs::path f = WorkflowLayout{dir}.acceptedDir(dep) / inc; if (fs::exists(f)) { content = slurp(f); break; } }
         if (content.empty())   // a file of the plan's own scaffold (the project's header) or a test its author gave: shown as it was planned
-            for (const auto* list : {&plan.scaffold, &plan.given})
+            for (const auto* list : {&plan.scaffold, &plan.given, &plan.base})
                 for (const auto& f : *list) if (content.empty() && f.path == inc) content = f.content;
         if (content.empty()) continue;
         const std::string allNames = testNames(content);
