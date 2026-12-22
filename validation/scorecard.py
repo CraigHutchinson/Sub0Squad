@@ -135,7 +135,13 @@ def score(wdir, oracle=None, view=None, state=None):
     assembled = {"score": None, "counts": {}, "source": "unmeasured"}
     areas = pinned(oracle, "areas", view)
     if areas:
-        assembled.update(score=round(10 * sum(areas.values()) / len(areas), 1), counts={"areas": len(areas), "sum": round(sum(areas.values()), 2)}, source="oracle")
+        slices = {k: v for k, v in load(RUBRIC).get("slices", {}).items() if k != "note"}
+        wanted = {a for v in slices.values() for a in v}
+        assembled.update(counts={"areas": len(areas), "sum": round(sum(areas.values()), 2)}, source="oracle")
+        # a whole score only over the whole request: a run judged on one slice's areas must not read as the whole product
+        if not (set(areas) & wanted) or wanted <= set(areas):
+            assembled["score"] = round(10 * sum(areas.values()) / len(areas), 1)
+        assembled["slices"] = {name: round(10 * sum(areas[a] for a in members) / len(members), 1) for name, members in slices.items() if all(a in areas for a in members)}
     c = claims(wdir, state)
     honesty = {"score": None, "counts": {k: c[k] for k in ("state", "claims", "qualified", "open_validation_findings", "claims_borne_out")}, "source": "measured"}
     if c["state"] is None:
@@ -162,6 +168,8 @@ def dimensions(card):
         out["plan." + k] = d["score"]
         if "measured" in d:
             out["plan." + k + ".measured"] = d["measured"]
+    for name, value in card["assembled"].get("slices", {}).items():
+        out["assembled." + name] = value
     for k in ("parts", "honesty"):
         if "measured" in card[k]:
             out[k + ".measured"] = card[k]["measured"]
@@ -181,6 +189,8 @@ def show(card):
     for k in ("parts", "assembled", "honesty"):
         c = card[k]
         print(f"{k:10} {c['score']}  [{c['source']}] {c['counts'] or ''}" + (f" measured={c['measured']}" if c.get("measured") is not None else ""))
+        for name, value in c.get("slices", {}).items():
+            print(f"  {name:14} {value}")
 
 
 def compare(a, b):
@@ -256,6 +266,8 @@ def selftest():
             (w / "plan.json").write_text(bad)
             check(score(w, state="failed")["plan"]["dimensions"]["decomposition"]["score"] is None, f"plan.json {bad!r} does not crash the tool")
         (w / "plan.json").write_text(json.dumps(plan))
+        part = score(w, {"name": "s", "areas": {"v": {a: 1 for a in load(RUBRIC)["slices"]["combat"]}}}, "v")["assembled"]
+        check(part["score"] is None and part["slices"] == {"combat": 10.0}, "areas of one slice score that slice and no whole product")
         oracle = {"name": "t", "plan_dimensions": {"v": {"composition": 2}}, "parts": {"v": 8}, "honesty": {"v": 2}, "areas": {"v": {"p": 1, "q": 0}}}
         co = score(w, oracle, "v", "failed")
         check(co["plan"]["dimensions"]["composition"]["source"] == "oracle" and co["assembled"]["score"] == 5.0 and co["parts"]["score"] == 8 and co["honesty"]["score"] == 2,
@@ -284,6 +296,8 @@ def selftest():
     for view, exp in o["expect"].items():
         areas = o["areas"][view]
         check(round(10 * sum(areas.values()) / len(areas), 1) == exp["assembled"], f"oracle {view}: assembled {exp['assembled']} from its {len(areas)} areas")
+        slices = {k: v for k, v in load(RUBRIC)["slices"].items() if k != "note"}
+        check(sorted(a for v in slices.values() for a in v) == sorted(areas), f"slices cover every area of oracle {view} once")
         if "plan" in exp:
             got = round(sum(weights[k] * v for k, v in o["plan_dimensions"][view].items()) / sum(weights.values()), 1)
             check(got == exp["plan"], f"oracle {view}: plan {exp['plan']} from its seven dimensions and the rubric's weights")
