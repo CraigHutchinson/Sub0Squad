@@ -756,8 +756,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (workOf(ti) != Work::tests && workOf(di) == Work::tests) std::swap(ti, di);
                 ti.id = testId;
                 di.id = devId;
-                if (ti.files.empty()) ti.files = {testFile};
-                else ti.files[0] = testFile;
+                ti.files = {testFile};   // the tester writes its test file and nothing else; the developer never writes it
+                std::erase(di.files, testFile);
                 if (std::ranges::find(ti.card.include, srcFile) == ti.card.include.end()) ti.card.include.push_back(srcFile);
                 if (di.files.empty()) di.files = {srcFile};
                 else if (std::ranges::find(di.files, srcFile) == di.files.end()) di.files.insert(di.files.begin(), srcFile);

@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `166`.**
+**Next new row number: `167`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -100,6 +100,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 163 | H | The plan reviewer asked each tester to depend on the code it tests; obeying made a cycle, the revision was refused, and the finding came back every round. | The reviewer is told the build is test-first, such a finding is dropped, and a tester's listed dependencies are ignored in favour of the known ones. | `test_plan`. |
 | 164 | H | An author added a `package.json` the project type supplies, and the whole plan was refused after 30 minutes. | The file is dropped from the scaffold, and reviewers and authors are told what is already supplied. | `test_plan`. |
 | 165 | H | Six design-polish rounds were appended whole to the brief: 96 points, about 27 distinct; the brief was 72 % of all text sent to the planner. | Only points not already said are added, and a round that adds none ends the polish. | `test_design`; a run has yet to measure it. |
+| 166 | H | The design made a `tests` module: its tester and developer claimed one test file, every rewrite of it was refused, and the finding about it could never be applied. | The developer's files never hold the test file, and a `tests` module is sent back once. | `run`: calc-3. |
 
 ## Unbuilt Self-Mending Infrastructure
 

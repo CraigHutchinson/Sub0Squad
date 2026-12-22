@@ -398,6 +398,10 @@ int runLlmDesigner(const std::vector<std::string>& args)
                     problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
             if (problem.empty() && coreFirst) problem = coreSlips(parent.id, children);
             if (problem.empty()) problem = slipsIn(reply->content, parent, children, known);
+            if (problem.empty() && attempt == 0)
+                for (const auto& c : children)
+                    if (const std::string name = leafNameOf(c.id); name == "test" || name == "tests")
+                        problem = c.id + ": tests are not a module. Every module is tested by its own card: leave it out";
             if (problem.empty() && parent.id == "app") {
                 const std::set<std::string> existing = baseModules(dir);
                 std::vector<std::pair<std::string, std::vector<std::string>>> wiring;
