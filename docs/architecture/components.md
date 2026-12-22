@@ -10,7 +10,7 @@ Below layer 0 sits **[Sub0Platform](https://github.com/CraigHutchinson/Sub0Platf
 
 | Layer | Library | Responsibility | Units (`cmake/Layers.cmake`) |
 |---|---|---|---|
-| 0 | `sub0squad_kernel` | Durable events, jobs, framing, host guards | `build_id`, `paths`, `frame`, `journal`, `job_spec`, `job_store`, `progress`, `event_channel`, `host_guard` |
+| 0 | `sub0squad_kernel` | Durable events, jobs, framing, host guards and footprint monitoring | `build_id`, `paths`, `frame`, `journal`, `job_spec`, `job_store`, `progress`, `event_channel`, `host_guard`, `footprint` |
 | 1 | `sub0squad_runtime` | Running one job safely (session leader, subreaper, resume); offline status | `shim`, `supervisor`, `status`, `mock_worker` |
 | 2 | `sub0squad_domain` | Pure rules over data: plans, design, policy, predicates, `process-2` loop processes, mends, the blind check of a disputed test value, failure classes, engine ladders & health, workflow `advance()`, unified run store & shared document, orchestration/event logs, coverage, Sub0Canvas forwarding headers, the kit core (embedded registry, prompt renderer, kit manifest and catalogue, TAP report, verdict; [kit-core.md](kit-core.md)) | `attempt_failure`, `failure_class`, `clarify`, `stance`, `engine`, `engine_ladder`, `engine_health`, `plan`, `design`, `shared_page`, `division`, `policy`, `predicate`, `mends`, `contract`, `scenario_compare`, `moves`, `loop_process`, `node`, `budget`, `review`, `termination`, `plan_lint`, `plan_checks`, `ledger`, `workflow`, `workflow_jobs`, `loop_engine`, `workflow_status`, `orchestration_layer`, `event_log`, `run_store`, `run_document`, `coverage`, `overseer`, `briefing`, `recall`, `triage`, `edits`, `outline`, `canvas`, `doc_layers`, `throughput`, `qa`, `registry_files`, `prompts`, `kit`, `fixtures`, `kit_snapshot`, `test_report`, `verdict`, `gate_records`, `referee` |
 | 3 | `sub0squad_harnesses` | Running kits: the runners, the one gate and integrator, replay, the check of a plan's own scaffold ([kit-core.md](kit-core.md)) | `kit_process`, `runner`, `runner_node`, `runner_ctest`, `runner_unittest`, `runner_mesh`, `kit_gate`, `kit_replay`, `plan_scaffold`, `item_checks`, `sandbox` |
@@ -36,3 +36,11 @@ Below layer 0 sits **[Sub0Platform](https://github.com/CraigHutchinson/Sub0Platf
 
 - `fork.cpp` (1,270 lines) and `workflow.cpp` (628 lines) combine multiple concerns.
 - L5 (`sub0squad_orchestration`) has no direct unit test (exercised only via binary/e2e tests).
+
+## Footprint monitoring
+
+While jobs run, the daemon samples (`footprint`, over `sub0platform/proc.hpp`) each job's process tree (children and everything left in its sessions), its own process and the host: processes, threads,
+resident memory, permitted threads and free memory. Sampling is every 30 s, every 5 s while something is short or warned about, and once before admitting a queued job. Warnings are raised once and stand
+until their cause goes, each a share of this host or a change against the subject's own history: `threads-low` (under a tenth of the permitted threads free; no job starts), `memory-low`, `large-share`
+(a job holds a quarter of memory or threads), `runaway` (a tree's processes keep doubling), `daemon-growth`, `left-behind` (processes alive after their job ended). They go to the daemon log,
+`<state>/footprint.json` (`footprint-1`, with peaks) and `project status`; each job's peak is kept in its run directory. Not covered: processes the daemon did not start (an engine or bridge run by hand).

@@ -86,6 +86,7 @@ void Daemon::Impl::handle(Client& c, const std::string& text)
         // Run the watchers NOW (what the timer does every 1 to 5 seconds: the memory watcher's shed decision, then admission) and answer after them, so
         // their decisions can be observed without waiting on a clock (catalogue row 22: the shed test waited up to 12 s for a 5 s timer on a loaded host).
         const int before = activeCount();
+        sampleFootprint();
         shedIfPressured();
         scheduleQueued();
         json::Writer w;
@@ -261,6 +262,7 @@ int Daemon::Impl::loop()
         if (!polledShims.empty()) checkPolledShims();
         if (const auto now = std::chrono::steady_clock::now(); now - lastMemCheck >= std::chrono::milliseconds(watchMs) && hasWorkToWatch()) {
             lastMemCheck = now;
+            if (sampleDue()) sampleFootprint();
             shedIfPressured();
             scheduleQueued();  // memory recovered: admit what was held back
         }

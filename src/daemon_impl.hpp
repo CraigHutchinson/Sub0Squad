@@ -8,6 +8,7 @@
 #include "json_util.hpp"
 #include "sub0squad/frame.hpp"
 #include "sub0squad/job_store.hpp"
+#include "sub0squad/footprint.hpp"
 #include "sub0squad/host_guard.hpp"
 #include "sub0squad/journal.hpp"
 #include "sub0squad/ledger.hpp"
@@ -198,13 +199,25 @@ struct Daemon::Impl
     // Jobs and servers run with a high oom_score_adj (shim), so the kernel's last resort picks them before the owner's session; this is the
     // controlled first line: cancel the newest job when available memory falls below the reserve, servers only after every job, and admit nothing new.
     std::int64_t availableMiB() const;
-    bool underPressure() const { return opts.memShedMiB > 0 && availableMiB() < opts.memShedMiB + 512; }  // admission stops 512 MiB before shedding starts
+    /// Sample the daemon's and every job's footprint, log new warnings and write `footprint.json` in the state directory.
+    void sampleFootprint();
+    bool underPressure() const { return room.threadsShort() || (opts.memShedMiB > 0 && availableMiB() < opts.memShedMiB + 512); }  // admission stops 512 MiB before shedding starts
     bool hasWorkToWatch() const;
     void shedIfPressured();
     std::map<std::string, int> lastSlot;  ///< "workflow/item" -> the lease slot its latest job took (slot affinity for the server-side prompt cache)
     std::map<std::string, std::string> shedNote;  ///< jobs cancelled by the memory guard: the reason recorded when they finish
     std::chrono::steady_clock::time_point lastMemCheck{};
     int watchMs = 5000;
+    FootprintMonitor footprint;                                  ///< processes, threads and memory of the daemon and every job; warnings go to the log and `footprint.json`
+    std::map<std::string, std::set<sub0platform::ProcessId>> jobSessions;   ///< the sessions each job's processes lead, kept after it ends until none of them is left alive
+    HostRoom room;                                               ///< the host's room at the last sample
+    std::chrono::steady_clock::time_point lastSample{};
+    /// Reading every process costs more than an idle daemon may spend: often only while something is short or warned about.
+    bool sampleDue() const
+    {
+        const bool watchful = !footprint.standing().empty() || (room.threadLimit > 0 && room.threadLimit - room.userThreads < room.threadLimit / 5) || (room.totalMiB > 0 && room.availableMiB < room.totalMiB / 5);
+        return std::chrono::steady_clock::now() - lastSample >= std::chrono::seconds(watchful ? 5 : 30);
+    }
     void scheduleQueued();
     void startRun(const JobRecord& job, int leaseIndex = -1);
     void onShimStart(const std::string& id, int run, sub0pipeline::Completion done);

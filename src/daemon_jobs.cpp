@@ -8,6 +8,7 @@
 #include "sub0squad/workflow_jobs.hpp"
 #include "sub0platform/file.hpp"
 
+#include <format>
 #include <system_error>
 #include <limits>
 
@@ -82,9 +83,41 @@ std::int64_t Daemon::Impl::availableMiB() const
 
 bool Daemon::Impl::hasWorkToWatch() const
 {
-    if (opts.memShedMiB > 0 && activeCount() > 0) return true;
+    if (activeCount() > 0 || !jobSessions.empty()) return true;   // running jobs to watch, or processes a finished job left behind
     for (const auto& j : store.jobs()) if (j.state == JobState::queued) return true;
     return false;
+}
+
+void Daemon::Impl::sampleFootprint()
+{
+    lastSample = std::chrono::steady_clock::now();
+    const std::vector<ProcessRow> all = readProcesses();
+    if (all.empty()) { jobSessions.clear(); return; }
+    room = readHostRoom(all);
+    std::map<std::string, Usage> subjects;
+    const auto self = sub0platform::currentProcess();
+    std::vector<ProcessRow> own;
+    for (const ProcessRow& p : all) if (p.id == self) own.push_back(p);
+    subjects[FootprintMonitor::kDaemon] = usageOf(own);
+    for (const auto& [id, r] : running) {
+        if (r->finalized || r->shimPid == 0) continue;
+        const std::vector<ProcessRow> tree = processTree(all, static_cast<std::int64_t>(r->shimPid));
+        subjects[id] = usageOf(tree);
+        for (const ProcessRow& p : tree)
+            if (p.session == p.id) jobSessions[id].insert(p.id);
+    }
+    for (auto it = jobSessions.begin(); it != jobSessions.end();) {
+        const auto live = running.find(it->first);
+        if (live != running.end() && !live->second->finalized) { ++it; continue; }
+        std::vector<ProcessRow> left;
+        for (const ProcessRow& p : all) if (it->second.contains(p.session)) left.push_back(p);
+        if (left.empty()) { it = jobSessions.erase(it); continue; }
+        subjects["left:" + it->first] = usageOf(left);
+        ++it;
+    }
+    for (const FootprintWarning& warning : footprint.observe(room, subjects))
+        logf("WARNING footprint [%s] %s: %s", warning.kind.c_str(), warning.subject.c_str(), warning.message.c_str());
+    (void)sub0platform::writeFileAtomic(opts.paths.stateDir / "footprint.json", footprint.json(room, subjects) + "\n");
 }
 
 void Daemon::Impl::shedIfPressured()
@@ -112,7 +145,9 @@ void Daemon::Impl::shedIfPressured()
 void Daemon::Impl::scheduleQueued()
 {
     if (stopping || !journalOk) return;
-    if (underPressure()) return;  // admit nothing while memory is short; the periodic check retries
+    if (std::chrono::steady_clock::now() - lastSample >= std::chrono::seconds(5) && std::ranges::any_of(store.jobs(), [](const JobRecord& q) { return q.state == JobState::queued; }))
+        sampleFootprint();   // admit on a current picture of the host
+    if (underPressure()) return;  // admit nothing while memory or threads are short; the periodic check retries
     // An engine can trip after the scheduler has queued several authors. Re-route unlaunched
     // ladder jobs if another eligible engine exists; otherwise keep them held for the half-open trial.
     // No provider call was made, so this is a voided infrastructure job, not another engine fault.
@@ -414,6 +449,8 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
     auto it = running.find(id);
     if (it != running.end()) {
         it->second->finalized = true;
+        if (const Usage peak = footprint.peak(id); peak.processes > 0)
+            (void)sub0platform::writeFile(opts.paths.runDir(id, it->second->run) / "footprint.json", std::format(R"({{"schema":"job-footprint-1","peakProcesses":{},"peakThreads":{},"peakRssMiB":{}}})", peak.processes, peak.threads, peak.rssMiB) + "\n");
         if (it->second->hasPipeline) it->second->done.succeed();  // ends the one-node graph; onRunnerDone erases the entry
         else running.erase(it);
     }

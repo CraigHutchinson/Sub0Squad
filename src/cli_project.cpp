@@ -56,6 +56,31 @@ std::string workflowStatusAnyway(const RuntimePaths& paths, const std::string& i
     return workflowStatusJson(paths, wfs, jobs, id, "journal");
 }
 
+/// The warnings standing in the daemon's last footprint sample (processes, threads, memory); nothing when there are none or no sample was taken.
+void printFootprintWarnings(const RuntimePaths& paths)
+{
+    std::ifstream in(paths.stateDir / "footprint.json");
+    if (!in) return;
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    try {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "warnings") continue;
+                for (auto w : f.value().get_array()) {
+                    std::string kind, subject, message;
+                    for (auto part : w.get_object()) {
+                        const std::string key{json::keyOf(part)};
+                        if (key == "kind") kind = json::toString(part.value());
+                        else if (key == "subject") subject = json::toString(part.value());
+                        else if (key == "message") message = json::toString(part.value());
+                    }
+                    std::printf("warning [%s] %s: %s\n", kind.c_str(), subject.c_str(), message.c_str());
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}   // a torn or foreign file says nothing
+}
+
 /// `detail` false (the default): per workflow a header, one line of counts and spend, and the last problem; true: the items, decisions and ledger too.
 void printWorkflows(const std::string& text, bool detail)
 {
@@ -804,7 +829,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         const std::string text = workflowStatusAnyway(paths, id, offline);
         if (text.empty()) { std::fprintf(stderr, "cannot read workflow status\n"); return 1; }
         if (jsonOut) std::printf("%s\n", text.c_str());
-        else { if (offline) std::fprintf(stderr, "daemon not running: showing the journal (as of now)\n"); printWorkflows(text, detail); }
+        else { if (offline) std::fprintf(stderr, "daemon not running: showing the journal (as of now)\n"); printWorkflows(text, detail); printFootprintWarnings(paths); }
         return 0;
     }
     if (sub == "cancel") {
