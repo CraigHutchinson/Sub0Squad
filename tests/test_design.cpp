@@ -29,6 +29,17 @@ std::string errorOf(const std::string& markdown)
 }  // namespace
 
 // A slice on a product that exists: new modules must be reached from a module that exists, or nothing runs them.
+// A polish round adds only what has not been said; a distinct point about the same thing is kept.
+static void repeated()
+{
+    const std::string said = "## Design Polish\n- **Theme picker placement is unspecified**: the theme select sits below the card with a label\n";
+    CHECK(unsaidPoints(said, "- **Theme picker placement is unspecified**: the theme select sits below the card with a visible label\n").empty());
+    const std::string flash = "- **The inline head script is unowned**: set the class before first paint so the page does not flash\n  from storage\n";
+    CHECK_EQ(unsaidPoints(said, flash), flash);
+    CHECK_EQ(unsaidPoints("", flash + flash), flash);
+    CHECK_EQ(unsaidPoints(said, "prose only"), std::string{"prose only"});
+}
+
 static void uncalled()
 {
     const std::set<std::string> existing{"app.loop", "app.state"};
@@ -40,6 +51,7 @@ static void uncalled()
 int main()
 {
     uncalled();
+    repeated();
     {   // racer-tree-projects-leaves
         std::ifstream in(SUB0SQUAD_TEST_DATA "/design/browser-os.design.md", std::ios::binary);
         std::stringstream text;

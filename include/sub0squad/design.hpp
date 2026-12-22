@@ -45,4 +45,8 @@ struct DesignProjection
 /// Empty when the run has no existing modules.
 [[nodiscard]] std::vector<std::string> uncalledNewModules(const std::vector<std::pair<std::string, std::vector<std::string>>>& idAndNeeds, const std::set<std::string>& existing);
 
+/// The points of a polish round that say something `already` does not: a list entry whose words mostly repeat an earlier entry's is dropped, so a round that
+/// restates the last one adds nothing. Every distinct point is kept whole. A reply with no list entries is returned as it is.
+[[nodiscard]] std::string unsaidPoints(std::string_view already, std::string_view round);
+
 }  // namespace sub0squad

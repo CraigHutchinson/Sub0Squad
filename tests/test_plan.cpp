@@ -22,6 +22,13 @@
 
 int main()
 {
+    {   // a file the project type ships is dropped from the scaffold rather than refusing the whole plan
+        Plan plan;
+        plan.kit = "web/app@1";
+        plan.scaffold = {{"package.json", "{}"}, {"src/a.js", "export function a() {}\n"}};
+        (void)mendPlan(plan);
+        CHECK(plan.scaffold.size() == 1 && plan.scaffold[0].path == "src/a.js");
+    }
     {   // test-first: a tester never waits for its own code, whatever a reviewer or an author says
         CHECK(asksTesterToAwaitItsCode({"interface", "test-app-ui", "major", "deps omit `dev-app-ui`; add it"}));
         CHECK(!asksTesterToAwaitItsCode({"interface", "test-app-ui", "major", "deps omit `dev-app-ui-theme`"}));

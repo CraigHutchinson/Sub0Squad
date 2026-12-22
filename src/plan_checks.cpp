@@ -131,6 +131,13 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
     const KitManifest* root = rootKitOf(plan, kit);
     const std::string suffix = root ? root->testSuffix : std::string{};
     const bool cppInterface = root && root->planRules == "cpp-interface";
+    if (root)   // a scaffold that writes a file the project type ships is dropped, not a reason to refuse the plan: the type's own is in every workspace
+        std::erase_if(plan.scaffold, [&](const PlanFile& f) {
+            const KitFile* shipped = root->file(f.path);
+            if (!shipped || shipped->role != KitFile::Role::instrument) return false;
+            mends.push_back("scaffold '" + f.path + "' dropped: the project type supplies it");
+            return true;
+        });
     for (auto& it : plan.items) {
         if (workOf(it) == Work::compose) continue;
         const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));

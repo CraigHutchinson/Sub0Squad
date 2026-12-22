@@ -295,7 +295,13 @@ void showTestersTheSource(Plan& plan)
 std::string existingSection(const Plan& plan)
 {
     const std::string signatures = baseSignatures(plan);
-    return signatures.empty() ? std::string{} : "\n# Existing modules (keep these signatures)\n" + signatures;
+    std::string out = signatures.empty() ? std::string{} : "\n# Existing modules (keep these signatures)\n" + signatures;
+    if (const KitManifest* kit = builtinKits().find(plan.kit)) {   // or a review asks for a file that is already there, and a card writes it
+        std::string supplied;
+        for (const KitFile& f : kit->files) supplied += (supplied.empty() ? "" : ", ") + f.path;
+        if (!supplied.empty()) out += "\n# Files already supplied (no card writes them)\n" + supplied + "\n";
+    }
+    return out;
 }
 
 bool hollowAcceptance(const std::vector<std::string>& acceptance)

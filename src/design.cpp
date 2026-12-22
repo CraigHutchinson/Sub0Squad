@@ -1,6 +1,7 @@
 #include "sub0squad/design.hpp"
 
 #include <algorithm>
+#include <sstream>
 #include <cctype>
 #include <cstdlib>
 #include <format>
@@ -214,6 +215,49 @@ std::vector<std::string> uncalledNewModules(const std::vector<std::pair<std::str
     std::vector<std::string> out;
     for (const auto& [id, needs] : idAndNeeds)
         if (!reached.contains(id)) out.push_back(id);
+    return out;
+}
+
+std::string unsaidPoints(std::string_view already, std::string_view round)
+{
+    const auto entries = [](std::string_view text) {   // each list entry with its continuation lines
+        std::vector<std::string> out;
+        bool in = false;
+        std::istringstream lines{std::string{text}};
+        for (std::string line; std::getline(lines, line);) {
+            std::size_t i = 0;
+            while (i < line.size() && std::isdigit(static_cast<unsigned char>(line[i])) != 0) ++i;
+            if (line.starts_with("- ") || line.starts_with("* ") || (i > 0 && line.substr(i).starts_with(". "))) { out.push_back(line + "\n"); in = true; }
+            else if (line.starts_with("#") || line.starts_with("---")) in = false;
+            else if (in && !line.empty()) out.back() += line + "\n";
+        }
+        return out;
+    };
+    const auto words = [](const std::string& text) {
+        std::set<std::string> out;
+        std::string word;
+        for (const char c : text + " ") {
+            if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_') word += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            else { if (word.size() > 2) out.insert(word); word.clear(); }
+        }
+        return out;
+    };
+    const auto said = entries(round);
+    if (said.empty()) return std::string{round};
+    std::vector<std::set<std::string>> seen;
+    for (const auto& e : entries(already)) seen.push_back(words(e));
+    std::string out;
+    for (const auto& e : said) {
+        const auto mine = words(e);
+        const bool repeat = std::ranges::any_of(seen, [&](const std::set<std::string>& other) {
+            std::size_t shared = 0;
+            for (const auto& w : mine) shared += other.count(w);
+            return shared * 100 >= 45 * std::max<std::size_t>(1, mine.size() + other.size() - shared);
+        });
+        if (repeat) continue;
+        seen.push_back(mine);
+        out += e;
+    }
     return out;
 }
 

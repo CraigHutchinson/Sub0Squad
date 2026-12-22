@@ -174,8 +174,10 @@ Reasoning and evidence: [session-review](../proving/session-review-2026-12-22.md
 - **Unwired-module check** assumes an application root; a library, CLI or plugin kit needs its own roots.
 - **Design brief carries the design review raw** (13,000 to 73,000 characters, with open questions): condense into decisions and measure.
 - **Skips are silent:** a check that does not apply should say so.
-- **Polish levers default to medium** (owner, 2026-12-22), once the small end-to-end run is clean: full polish split a tiny calculator into five modules with a
-  56,000-character brief. Full stays on for now, to stress the harness on a small job.
+- **One scope lever** (owner, 2026-12-22): how far a run may go beyond the request. `asked` (only the request and what it needs to work), `relevant` (also the
+  expected qualities of that kind of product, such as theming and keyboard use; the proposed default), `ambitious` (today's full ideation). It sets the wording of
+  ideation, vision, polish and review, and the round counts, from one place (project settings). Full stays for now, to stress the harness on a small job.
+- **The framed brief and the harness disagree on file names** (the brief said `arithmetic.js`, the cards write `src/app-arithmetic.js`): tell the framer the naming.
 
 ## Next (Unified Workflow, CLI Tooling & Design-First)
 
