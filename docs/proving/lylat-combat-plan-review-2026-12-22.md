@@ -22,3 +22,16 @@ Why the faults got through:
 Fix before the next run: a mechanical check that each function an existing module defines is still in its contract with the same parameters, sent back to that module's author; and give the reviewers the signatures of the changed modules.
 
 Cost of the five runs: $0.43 of the $1.50 window. Runs 1 to 4 failed on harness faults (a heading read as a module; existing modules refused as needs; stub rules applied to real files; one hollow acceptance ending the whole plan).
+
+## Run 6: replanned with the fixes
+
+Verdict: **buildable after three corrections.** 20 items: four new modules (difficulty, projectiles, enemies, combat) and six changed ones. No existing function lost or changed its parameters, no call is unmet, and the display, input and camera keep what they had.
+
+| Fault left | Effect if built as written |
+|---|---|
+| No constant or contract gives a player bolt its damage ("damage from constants", and there is none) | enemies cannot be destroyed |
+| `app.loop` names the states `'playing'`, `'paused'`, `'gameover'`; the state machine's are `FLYING`, `PAUSED`, `GAMEOVER` | nothing updates if followed |
+| `app.loop` lists its per-frame steps without `ship.update` | the ship may stop being drawn where it is |
+| `app.difficulty`: the speed and fire-rate multipliers run from 1.0 to 0.1 and 0.2 | enemies slow almost to a stop over a minute |
+
+None of these is a kind the new checks look for. Two are candidates for the next check: a changed composing module keeps the calls its source makes, and a value a contract reads is one some contract defines. Cost to date: $0.52 of the $1.50 window.
