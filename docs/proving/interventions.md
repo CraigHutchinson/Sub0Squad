@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `148`.**
+**Next new row number: `149`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -82,6 +82,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 145 | H | `report.md` and `deliverables.json` were written when the build integrated and never revisited: lylat run-2 ended `failed` (validation failed twice) while its report said all 234 items accepted and 1764 tests pass (2026-12). **Detector:** `test_workflow` G1b cases (block, idempotent restamp, outcome-stamped deliverables) and `test_project` (report says `cancelled`, then `succeeded`). **Mend:** the daemon stamps a status block and a `NOT DELIVERED` summary at every terminal finish, from state, item counts, open blocking requests and the failing lines of `validation-report.md`. **Fixture:** those tests. | G1b |
 | 146 | H | The daemon ended (`std::system_error: Resource temporarily unavailable`) when a runner thread could not start under a process cap set too tight for six hosted jobs; every running job went with it. | A refused thread now fails that job as a harness defect (`startRun` in `src/daemon_jobs.cpp`); the proving run script leaves a margin of 4000 threads. | No automated fixture yet: a thread-creation failure cannot be forced from a test without a seam (backlog). |
 | 147 | H | A hosted flight-slice build paused two nodes with "no healthy authorized local completion reviewer": an unrouted reviewer resolved to the command-line worker, which cannot complete a review, so adaptive repair never ran. | The reviewer takes the planner's completion engine when unrouted, as the architect and arbitrator do (`WorkflowSpec::engineFor`). | `test_workflow` engine-routing block. |
+| 148 | H | A hosted tester wrote its file starting with a Markdown fence that it never closed; the adapter kept it, the file did not parse, and seven attempts repeated the slip. | The worker adapter drops a leading fence from any non-Markdown file block (`squad_adapter.py`). | `test_qwen_smoke` `test_a_fence_opened_and_never_closed_is_not_part_of_the_file`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

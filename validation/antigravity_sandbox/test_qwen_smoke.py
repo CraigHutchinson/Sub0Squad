@@ -482,6 +482,15 @@ class Smoke(unittest.TestCase):
         self.assertNotIn("unowned", prompt)
         self.assertEqual(adapter.latest_drafts(node / "pass-3", files), {path: f"best: {path}" for path in files})
 
+    def test_a_fence_opened_and_never_closed_is_not_part_of_the_file(self):
+        import squad_adapter as adapter
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reply = "=== FILE: tests/a.test.mjs ===\n```javascript\nimport x from './x.js';\n=== END ===\n=== FILE: notes.md ===\n```js\nkept\n=== END ===\n"
+            self.assertEqual(adapter.write_files(reply, ["tests/a.test.mjs", "notes.md"], root), ["tests/a.test.mjs", "notes.md"])
+            self.assertEqual((root / "tests" / "a.test.mjs").read_text(), "import x from './x.js';\n")
+            self.assertTrue((root / "notes.md").read_text().startswith("```js"))
+
     def test_adapter_rejects_whitespace_only_file(self):
         import squad_adapter as adapter
         root = self.path.parent / "out"

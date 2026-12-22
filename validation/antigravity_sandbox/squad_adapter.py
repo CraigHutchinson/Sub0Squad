@@ -34,6 +34,7 @@ FILE = re.compile(r"^=== (FILE|EDIT): (\S+) ===\n", re.M)
 FOOTER = re.compile(r"^=== END(?: (?:FILE|EDIT))? ===$", re.M)
 HUNK = re.compile(r"^<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE$", re.M | re.S)
 FENCE = re.compile(r"\A```[\w.+-]*\n(.*?)^```\s*\Z", re.S | re.M)
+OPEN_FENCE = re.compile(r"\A```[\w.+-]*\n")
 CONCERN = re.compile(r"^=== CONCERN: ([a-z-]+) ===\n(.*?)^=== END CONCERN ===\s*", re.M | re.S)
 
 
@@ -363,6 +364,8 @@ def write_files(reply, allowed, root, base_contents=None):
             content = fenced[1]
         elif not footer:
             continue   # a raw or unclosed reply may have been cut off
+        elif not name.endswith((".md", ".markdown")):
+            content = OPEN_FENCE.sub("", content, count=1)   # a fence opened and never closed: no source file starts with one
         if not content.strip():
             continue
         path = root / name
