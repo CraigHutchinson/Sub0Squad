@@ -182,3 +182,4 @@ triage|mentions Python: the kit py/app@1 (standard libr
 triage|mentions a native or command-line program: the k
 triage|mentions a web page or browser: the kit web/app@
 triage|no blueprint: an architect must write the plan; 
+planner|llm-planner: plan-review converged at round %d: 
