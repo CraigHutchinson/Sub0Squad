@@ -1,0 +1,44 @@
+# Follow-up Session: adopt the canvas's layered views and budgets across the harness
+
+Status: open (2026-12-22, owner). Backlog: [../core/backlog.md](../core/backlog.md). A planning session of its own, targeted at adoption. Companion:
+[on-demand-context.md](on-demand-context.md) (what an agent may ask for).
+
+## Why
+Squad was written before Sub0Canvas had layers and multi-file folding views. Each stage grew its own way of choosing, cutting and pasting what an agent sees. The
+canvas now offers one: a view over any of the project, unfolded around an area of interest within a token budget.
+
+## Target (owner)
+Every stage's view is an agent, work item or job view on the canvas. Its area of interest is unfolded within a token budget; a turn may expand it, and the
+expansion persists into later work on the same thing. Project files are canvas blocks, file-backed; the canvas manages the files.
+
+## Where the harness stands (counted in `src/`, 2026-12-22; re-count before planning)
+| Builds what an agent sees | Canvas folding today | Fixed cuts (characters) |
+|---|---|---|
+| canvas worker, session worker, forked sections | older single-file fold presets | many, 120 to 4000 |
+| work card (all local workers) | older presets | 7000 per included file |
+| planner: authors, reviewer, polish, decisions | older presets in two places | 3000, 12000 |
+| hosted command-line workers | none: whole files pasted | 3000 |
+| node reviewer | none | gate and contract 2500 (files now whole, sized to the window) |
+| architect (divide, revise, answer, repair review) | none | 300 to 4000 |
+| designer | none | none: the whole brief every time |
+| validator (audit, repair, visual) | none; its own line-range READ | 400 |
+| briefings, overseer | none | 160 to 2500 |
+
+Sub0Canvas offers `DocumentSource` (`source.hpp`), `foldView` and `foldProject` with budgets (`outline.hpp`, `fold_budget.hpp`), layers (`layer.hpp`,
+`doc_layers.hpp`), saved views (`view_catalog.hpp`, `view_definition.hpp`) and visibility (`visibility.hpp`). No Squad source calls `foldView`, `foldProject` or
+`DocumentSource`.
+
+## What to plan
+1. **One view builder.** A single harness entry: who is looking, the area of interest, the budget; it returns the folded view and records what was shown and cut.
+2. **Everything as layers.** Request, brief, design, plan, cards, contracts, findings, decisions, gate results and source: which become canvas documents, which
+   projections, and who writes each.
+3. **Budget from the model's window,** shared across sources by the canvas, replacing the fixed cuts.
+4. **View identity and persistence:** keyed by agent, work item or job; what expires when a shown file or contract is revised.
+5. **The write path:** edits and whole-file replies applied as block operations; harness mends as block edits, not string edits.
+6. **What Sub0Canvas lacks** for this, listed and built there first.
+7. **Order of migration,** one stage at a time, each measured (tokens sent, what had to be asked for, pass rate) against the run before. Candidates: the node
+   reviewer and hosted workers first (no folding today, most calls), then the planner, then the rest.
+
+## Open questions
+- Does the older preset folding get removed as each stage moves, leaving one path?
+- Is a view saved in the run store, so a person can see exactly what an agent saw?
