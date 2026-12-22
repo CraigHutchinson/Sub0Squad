@@ -56,6 +56,10 @@ struct UnmetCall
 };
 [[nodiscard]] std::vector<UnmetCall> unmetCalls(const Plan& plan);
 
+/// A call a developer's contract makes on a module it does not depend on, where exactly one item of that module declares it: the dependency is added, where
+/// it makes no cycle. Describes each one added.
+[[nodiscard]] std::vector<std::string> waitForCalledModules(Plan& plan);
+
 /// A plan made from a module design (design.hpp) has, for every leaf, the items `test-<leaf>` and `dev-<leaf>`, the leaf's dots written as `-` (a dot in an
 /// item id means a division). One sentence per leaf that lacks one.
 [[nodiscard]] std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design);

@@ -134,7 +134,8 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
 
     std::map<std::string, std::size_t> byId;
     for (std::size_t i = 0; i < modules.size(); ++i)
-        if (!byId.emplace(modules[i].id, i).second) return std::unexpected(modules[i].id + ": twice");
+        if (modules[i].id.find(' ') != std::string::npos) return std::unexpected("'## " + modules[i].id + "' is not a module id: a heading of the design names one module, with no spaces");
+        else if (!byId.emplace(modules[i].id, i).second) return std::unexpected(modules[i].id + ": twice");
     std::map<std::string, std::vector<std::string>> children;
     for (const auto& m : modules) {
         const std::string parent = parentOf(m.id);

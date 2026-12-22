@@ -258,6 +258,20 @@ ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessa
     return b;
 }
 
+std::string signatureList(std::string_view source)
+{
+    std::string out;
+    for (const auto& one : publicSignatures(source)) out += (out.empty() ? "`" : ", `") + one + "`";
+    return out;
+}
+
+/// The section a plan reviewer reads about the modules that exist, "" for a new product.
+std::string existingSection(const Plan& plan)
+{
+    const std::string signatures = baseSignatures(plan);
+    return signatures.empty() ? std::string{} : "\n# Existing modules (keep these signatures)\n" + signatures;
+}
+
 bool hollowAcceptance(const std::vector<std::string>& acceptance)
 {
     return std::ranges::all_of(acceptance, [](const std::string& line) {
@@ -609,7 +623,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             mUser += "\n# All Modules\n" + moduleIndex;
             mUser += "\n# Target Module: " + m.id + "\n";
             if (const std::string existing = baseSource(dir, canonicalSrc(slugOf(m.id))); !existing.empty())
-                mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing.substr(0, 12000)}}) + "\n";
+                mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing.substr(0, 12000)}, {"signatures", signatureList(existing)}}) + "\n";
             if (!m.prose.empty()) mUser += m.prose + "\n";
             if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
             for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
@@ -774,10 +788,12 @@ int runLlmPlanner(const std::vector<std::string>& args)
             }
             seedPlanFromBase(p, dir);   // a run on an existing product starts every workspace from it
             for (const auto& m : mendPlan(p, rootKit(p))) mendsMade.push_back({totalCalls, m});
+            for (const auto& m : waitForCalledModules(p)) mendsMade.push_back({totalCalls, m});
             return p;
         };
 
         Plan finalPlan = assemble();
+        std::set<std::string> sentStatic;   // a fault already sent back and unchanged is not sent again: it is logged once
         const auto fixStaticScaffolds = [&]() {
             if (!kitId.starts_with("web/")) return;
             for (int sp = 0; sp < 2; ++sp) {
@@ -785,6 +801,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (staticProbs.empty()) break;
                 std::map<std::size_t, std::vector<std::string>> fixMap;
                 for (const auto& prob : staticProbs) {
+                    if (!sentStatic.insert(prob).second) continue;
+                    std::fprintf(stderr, "llm-planner: static check: %s\n", prob.c_str());
                     for (std::size_t i = 0; i < design->leaves.size(); ++i) {
                         const std::string slug = slugOf(design->leaves[i].id);
                         if (prob.find(canonicalSrc(slug)) != std::string::npos || prob.find("dev-" + slug) != std::string::npos ||
@@ -847,6 +865,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 bare.scaffold.clear();
                 bare.base.clear();
                 std::string revUser = "# Request\n" + request + "\n";
+                revUser += existingSection(finalPlan);
                 if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
                 if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
                 if (r >= 2 && !modifiedItemIds.empty()) {
@@ -1009,6 +1028,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     bare.scaffold.clear();
                     bare.base.clear();
                     std::string polUser = "# Request\n" + request + "\n";
+                    polUser += existingSection(finalPlan);
                     if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
                     polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
                     const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system")}, {"user", polUser}};
@@ -1073,30 +1093,40 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 }
             }
         }
-        // Calls that no dependency exports go back to the authors of both sides, while there is a new set to show them (docs/sessions/vertical-slices-roadmap.md).
-        std::string prevCalls;
-        for (int round = 0; round < 2 && !unresolvedBlocking; ++round) {
+        // Calls no dependency exports, and existing functions a contract no longer keeps, go back to the authors (docs/sessions/vertical-slices-roadmap.md).
+        std::string prevFaults;
+        for (int round = 0; round < 3 && !unresolvedBlocking; ++round) {
             std::string sig;
-            std::map<std::size_t, std::vector<std::string>> notesByMod;
+            std::map<std::size_t, std::set<std::string>> notesByMod;
             std::vector<std::string> leafIds;
             for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+            const auto send = [&](const std::string& item, const std::string& note) {
+                for (const std::size_t i : leavesForFinding(item, leafIds)) notesByMod[i].insert(note);
+            };
             for (const UnmetCall& call : unmetCalls(finalPlan)) {
                 sig += call.item + " " + call.module + "." + call.name + "\n";
-                std::set<std::size_t> hit;
-                for (const std::size_t i : leavesForFinding(call.item, leafIds)) hit.insert(i);
+                send(call.item, "[unmet-call] " + call.toText());
                 for (std::size_t i = 0; i < leafIds.size(); ++i)   // and the module called: its contract may be what has to change
-                    if (("." + leafIds[i] + ".").find("." + call.module + ".") != std::string::npos) hit.insert(i);
-                for (const std::size_t i : hit) notesByMod[i].push_back("[unmet-call] " + call.toText());
+                    if (("." + leafIds[i] + ".").find("." + call.module + ".") != std::string::npos) notesByMod[i].insert("[unmet-call] " + call.toText());
             }
-            if (notesByMod.empty() || sig == prevCalls) break;
-            prevCalls = sig;
-            std::fprintf(stderr, "llm-planner: calls nothing exports:\n%s", sig.c_str());
+            for (const ChangedSignature& changed : changedSignatures(finalPlan)) {
+                sig += changed.item + " " + changed.signature + "\n";
+                send(changed.item, "[signature] " + changed.toText());
+            }
+            if (notesByMod.empty() || sig == prevFaults) break;
+            prevFaults = sig;
+            std::fprintf(stderr, "llm-planner: calls and signatures to put right:\n%s", sig.c_str());
             std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
-            for (auto& [idx, notes] : notesByMod) batch.push_back({idx, std::move(notes)});
+            for (auto& [idx, notes] : notesByMod) batch.push_back({idx, {notes.begin(), notes.end()}});
             (void)runBatch(batch);
             finalPlan = assemble();
             fixStaticScaffolds();
             curPlanKey = publishPlanning("plan", ++planRevNum, "plan.json", finalPlan.toJson(), "planner", curPlanKey);
+        }
+        for (const ChangedSignature& changed : changedSignatures(finalPlan)) {   // what the authors would not keep is written into the contract
+            for (auto& item : finalPlan.items)
+                if (item.id == changed.item) item.card.contract += " Kept unchanged, whatever is said above: " + changed.signature + ".";
+            std::fprintf(stderr, "llm-planner: kept in the contract of '%s': %s\n", changed.item.c_str(), changed.signature.c_str());
         }
         for (const UnmetCall& call : unmetCalls(finalPlan)) std::fprintf(stderr, "llm-planner: warning: %s\n", call.toText().c_str());
         if (unresolvedBlocking) {
@@ -1306,6 +1336,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     bareForReview.scaffold.clear();
                     bareForReview.base.clear();
                     std::string revUser = "# Request\n" + request + "\n";
+                    revUser += existingSection(*plan);
                     if (!designBriefText.empty()) revUser += "\n# Design Brief\n" + designBriefText + "\n";
                     if (!designDocText.empty()) revUser += "\n# Module Design (design.md)\n" + designDocText + "\n";
                     revUser += "\n# Candidate Plan (plan-4)\n" + layoutJson(bareForReview.toJson()) + "\n";

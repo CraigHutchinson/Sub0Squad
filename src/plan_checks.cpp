@@ -306,6 +306,23 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
     return out;
 }
 
+std::vector<std::string> waitForCalledModules(Plan& plan)
+{
+    std::vector<std::string> added;
+    for (const UnmetCall& call : unmetCalls(plan)) {
+        std::vector<std::string> owners;
+        for (const auto& it : plan.items)
+            if (writesCode(workOf(it)) && it.id != call.item && (it.id + "-").find("-" + call.module + "-") != std::string::npos && contractNames(it.card.contract).declared.contains(call.name))
+                owners.push_back(it.id);
+        if (owners.size() != 1) continue;
+        const auto caller = std::ranges::find_if(plan.items, [&](const WorkItem& it) { return it.id == call.item; });
+        if (std::ranges::find(caller->deps, owners[0]) != caller->deps.end() || plan.dependencyClosure(owners[0]).contains(call.item)) continue;
+        caller->deps.push_back(owners[0]);
+        added.push_back("item '" + call.item + "': depends on '" + owners[0] + "' (it calls " + call.module + "." + call.name + ")");
+    }
+    return added;
+}
+
 std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
 {
     std::vector<std::string> problems;

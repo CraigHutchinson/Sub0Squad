@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace sub0squad {
 
@@ -22,6 +24,20 @@ void seedPlanFromBase(Plan& plan, const std::filesystem::path& sandbox);
 
 /// The module ids of the staged sources, as a design names them ("src/app-movement.js" is `app.movement`).
 [[nodiscard]] std::set<std::string> baseModules(const std::filesystem::path& sandbox);
+
+/// The functions a script offers, as `name(a, b)`: its exported functions and the methods of the objects its top-level factories return.
+[[nodiscard]] std::vector<std::string> publicSignatures(std::string_view source);
+
+/// A function an existing module offers that a plan's contract for that module no longer states with the same parameters (more may be added after them).
+struct ChangedSignature
+{
+    std::string item, file, signature;
+    [[nodiscard]] std::string toText() const;
+};
+[[nodiscard]] std::vector<ChangedSignature> changedSignatures(const Plan& plan);
+
+/// What a reviewer is shown of the existing modules: each file's signatures, "" when the plan builds on nothing.
+[[nodiscard]] std::string baseSignatures(const Plan& plan);
 
 /// The staged source of `path` ("src/app-loop.js"), "" when the base has none.
 [[nodiscard]] std::string baseSource(const std::filesystem::path& sandbox, const std::string& path);

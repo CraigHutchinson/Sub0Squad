@@ -5,6 +5,7 @@
 #include "e2e.hpp"
 #include "fake_engine.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0squad/base_product.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/plan_checks.hpp"
@@ -56,6 +57,28 @@ int main(int, char** argv)
         p.base = {{"src/app-loop.js", "export function start() { for (;;) {} }\n"}, {"tests/base-app-loop.test.mjs", "import './helpers/dom-stub.mjs';\n"}};
         CHECK(sub0squad::checkWebScaffoldImports(p).empty());
         CHECK(p.toJson().find("\"base\":[") != std::string::npos);
+    }
+    {   // what an existing module offers is read from its source, and a contract that changes it is found
+        const std::string ship = "// { not code }\nexport function createShip(scene) {\n  function update(dt, shipState) { return `}`; }\n  function helper() {}\n"
+                                 "  return { update, reset() { helper(); }, group };\n}\n";
+        CHECK(sub0squad::publicSignatures(ship) == (std::vector<std::string>{"createShip(scene)", "update(dt, shipState)", "reset()"}));
+        sub0squad::Plan p;
+        sub0squad::WorkItem dev, combat, camera;
+        dev.id = "dev-app-ship";
+        dev.files = {"src/app-ship.js"};
+        dev.card.contract = "createShip(scene) returns { update(dt), reset() }; setInvulnerable(on) blinks.";
+        combat.id = "dev-app-combat";
+        combat.files = {"src/app-combat.js"};
+        combat.card.contract = "on a hit calls ship.setInvulnerable(true)";
+        p.items = {dev, combat};
+        p.base = {{"src/app-ship.js", ship}};
+        auto changed = sub0squad::changedSignatures(p);
+        CHECK(changed.size() == 1 && changed.front().signature == "update(dt, shipState)");
+        p.items[0].card.contract = "createShip(scene) returns { update(dt, shipState, health), reset() }; setInvulnerable(on) blinks.";
+        CHECK(sub0squad::changedSignatures(p).empty());
+        CHECK_EQ(sub0squad::waitForCalledModules(p).size(), std::size_t{1});   // the one module that declares what combat calls
+        CHECK(p.items[1].deps == std::vector<std::string>{"dev-app-ship"});
+        CHECK(!sub0squad::projectDesign("## app\n## The product that exists\nCheck: x\n").has_value());
     }
     {   // a design on an existing product may need what is already built
         const std::string md = "## app\n## app.loop\nNeeds: app.movement\nCheck: it runs\n";
