@@ -260,13 +260,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
             events::progress(calls, calls + ideationRounds - round + 2,
                              round == 1 ? "ideating feature axes (round 1)" : std::format("expanding ideation gaps & depth (round {})", round));
             ++calls;
-            const std::vector<ChatMessage> msgs = (round == 1)
-                ? std::vector<ChatMessage>{
-                      {"system", renderPrompt("designer/ideate-diverge-system")},
-                      {"user", "# Request\n" + request}}
-                : std::vector<ChatMessage>{
-                      {"system", renderPrompt("designer/ideate-deepen-system")},
-                      {"user", "# Request\n" + request + "\n\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round)}};
+            std::string ask = "# Request\n" + request;
+            if (round > 1) ask += "\n\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
+            const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system")}, {"user", ask}};
             const std::string callKey = std::format("call/designer/ideate/r{}", round);
             std::unique_ptr<LiveFeedWriter> feed;
             if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, std::format("designer ideate r{}", round), "control/" + callKey, maxTokens);
