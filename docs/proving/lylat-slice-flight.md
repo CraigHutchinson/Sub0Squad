@@ -80,3 +80,12 @@ those waits replaced by plain delays on a copy, 14 of 16 pass; the two left expe
 
 Cost: about $0.94 of one $1.50 window, over four planning runs and two builds. Manual steers on the last run: 9 guided retries, one kit copy refreshed. Each was either turned into a harness fix or recorded
 in the backlog; a clean run with none has not been done yet.
+
+### 2026-12-22: the harness's own verdict is "succeeded"
+
+The remaining validation failures were the harness's instruments: the browser helper could not send touch, so no generated phone test could pass a page that listens for touch (intervention 154), and
+generated tests used `waitFor` as a delay (153). With both fixed, and one more guided retry on the camera (it clipped the walls when banking), run-4 finished `succeeded`: all nodes accepted,
+integration, validation (round 2: repaired on the first attempt, drive and visual review pass) and review passed, and the acceptance drive passes 15 of 15.
+
+The verdict carries `accepted with deficiencies`: several tester nodes spent their whole pass budget (the dispute loop in the backlog). Manual steers on this run in total: 10 guided retries and two
+refreshes of the run's kit copy. A clean run with none is the next proof.
