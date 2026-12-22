@@ -2,6 +2,8 @@
 
 Status: open (2026-12-22, owner). Backlog: [../core/backlog.md](../core/backlog.md). Planning session first: no code until the needs below are confirmed.
 
+Part of the programme in [canvas-view-adoption.md](canvas-view-adoption.md) (steps 3 and 4).
+
 ## Goal
 In many situations an agent should be able to read and unfold the plan, or code from other areas, when it needs it, through the canvas and the CLI/API, instead of
 relying only on what was pushed into its prompt. Plan the gap in Sub0Canvas and Squad so it extends to any kind of layered data. Do not add a second reading

@@ -1,6 +1,7 @@
-# Follow-up Session: adopt the canvas's layered views and budgets across the harness
+# Programme: the canvas's layered views and budgets as the backbone of Squad (Sub0Canvas and Sub0Squad together)
 
-Status: open (2026-12-22, owner). Backlog: [../core/backlog.md](../core/backlog.md). A planning session of its own, targeted at adoption. Companion:
+Status: open (2026-12-22, owner). Backlog: [../core/backlog.md](../core/backlog.md). Both repositories are
+ours: this is one set of work, planned together, with each change made where it belongs. A planning session of its own. Part of it:
 [on-demand-context.md](on-demand-context.md) (what an agent may ask for).
 
 ## Why
@@ -42,6 +43,22 @@ Sub0Canvas offers `DocumentSource` (`source.hpp`), `foldView` and `foldProject` 
 6. **What Sub0Canvas lacks** for this, listed and built there first.
 7. **Order of migration,** one stage at a time, each measured (tokens sent, what had to be asked for, pass rate) against the run before. Candidates: the node
    reviewer and hosted workers first (no folding today, most calls), then the planner, then the rest.
+
+## The work, as one programme
+Each step ends in something measurable. A step that needs a canvas capability builds it in Sub0Canvas first, then adopts it, and removes what it replaces.
+Canvas item names are from its `docs/FOLDING.md` and `docs/BACKLOG.md`; re-read their state before planning.
+
+| Step | In Sub0Canvas | In Sub0Squad | Done when |
+|---|---|---|---|
+| 0. Baseline | — | record what each stage sends today: size, cuts, what the agent then lacked | a table per stage from real runs |
+| 1. Budget | the band (minimum and maximum) from focus; a token-counting seam; what is left of the budget picker (F4) | pick each stage's band from the model's window | the same view fits, and small work needs no unfold |
+| 2. One view builder | `DocumentSource` and `foldProject` serve a harness consumer; gaps found are fixed there | one entry: viewer, areas of interest, band; node reviewer and hosted workers first | two stages on it, their old builders deleted |
+| 3. Everything is a layer | layers as fold targets (O2), addresses for things that are not files | request, brief, design, cards, findings, decisions and gate results as sources | authors and reviewers read cards and findings through views |
+| 4. Unfold and keep | saved views and their identity | one READ dispatcher; expansions kept per work item, expiring on revision; a record of what was shown | a second attempt opens with what the first unfolded |
+| 5. Write through blocks | scratch blocks, claims, volatile regions and edit routing (F6, F8) | replies and harness mends applied as block operations | no harness code edits project text as strings |
+| 6. Remove the old | the older fold presets | fixed cuts and per-stage prompt assembly | one path remains |
+
+Views in the portal and the run's coverage follow from steps 2 to 4: what a person sees is what the agent saw.
 
 ## Open questions
 - Does the older preset folding get removed as each stage moves, leaving one path?
