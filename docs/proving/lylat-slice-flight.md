@@ -68,3 +68,15 @@ how much. Both were magnitude slips (roll = 0.4 x velocity unclamped; touch scal
 Harness changes this slice led to: plan revisions amend their cards and outrank the design; hollow acceptance refused; composers list what they wire (and no loading by path); a reviewer is found when
 hosted; plan review asks for one owner per value; a fence opened and never closed is stripped; a refused thread fails one job, not the daemon; footprint monitoring and orphan reaping; the fake DOM
 refuses what a browser refuses. See interventions 146 to 151.
+
+### 2026-12-22: run-4 product, all fixed criteria pass
+
+After targeted retries (roll clamp, touch scale, corridor behind the camera, renderer sized from the window) the delivered one-file page passes 15 of 15 checks of
+[flight-corridor.accept.mjs](../../validation/plan_bench/requests/flight-corridor.accept.mjs) (run it from the product folder: `node accept.mjs`), covering F1 to F3 and F5 to F9; F4 (nose forward, readable bank)
+and the corridor filling the view were judged from screenshots and pass.
+
+The harness's own verdict is still "failed: validation failed twice": the validator's generated integration tests wait with `page.waitFor(() => new Promise(...))`, which never becomes true (backlog). With
+those waits replaced by plain delays on a copy, 14 of 16 pass; the two left expect a distance of exactly 0 after a restart while the game is already flying again.
+
+Cost: about $0.94 of one $1.50 window, over four planning runs and two builds. Manual steers on the last run: 9 guided retries, one kit copy refreshed. Each was either turned into a harness fix or recorded
+in the backlog; a clean run with none has not been done yet.
