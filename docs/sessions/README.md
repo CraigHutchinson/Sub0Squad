@@ -42,6 +42,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 
 | Brief | Focus | Priority / Milestone |
 |---|---|---|
+| [verification-shape.md](verification-shape.md) | How work is verified at each level; whether test-first pairs are the right default | open (2026-12-22) |
 | [on-demand-context.md](on-demand-context.md) | Agents ask for plan, code and other layered data when they need it: a planning session first | open (2026-12-22) |
 | [canvas-backbone-adoption.md](canvas-backbone-adoption.md) | Backbone remainder: Sub0Fabric log, GW22, real-model runs (core backbone landed) | **Open follow-ons** |
 | [canvas-front-door.md](canvas-front-door.md) | Sub0Canvas viewer front door F1–F5 (`SQ0`–`SQ7` landed on Squad; shell-side enhancements in Sub0Canvas) | **Landed (Squad)** |

@@ -163,6 +163,7 @@ applies it, with the full tier green after:
 Reasoning and evidence: [session-review](../proving/session-review-2026-12-22.md) and [harness-gap-review](../proving/harness-gap-review-2026-12-22.md).
 
 - **Carry what a slice learned into the next one** (registered findings, decisions, concerns, limitations, owner requirements with expiry); `--base` carries files only.
+- **Verification shape:** [brief](../sessions/verification-shape.md); test-first is not a hard requirement.
 - **On-demand context:** [brief](../sessions/on-demand-context.md). Includes one labelled context composer in place of the fixed cuts (12000, 7000, 3000 characters).
 - **Language adapter per kit:** signatures, imports, path and module-id mapping and stubs are JavaScript only, in the planner, the plan checks, `--base` and the
   test gate. Until then `--base` should refuse a kit without one.
