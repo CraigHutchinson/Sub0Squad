@@ -22,6 +22,19 @@
     },
     {
       "schema": "view-spec-1",
+      "id": "settings",
+      "label": "Settings",
+      "layer": "settings",
+      "renderer": "table@1",
+      "title": "title",
+      "columns": [
+        { "label": "Run", "field": "data.workflow" },
+        { "label": "Setting", "field": "title" },
+        { "label": "Value", "field": "data.value" }
+      ]
+    },
+    {
+      "schema": "view-spec-1",
       "id": "stages",
       "label": "Stages",
       "layer": "stages",
@@ -127,7 +140,7 @@
     {
       "id": "runs",
       "title": "Overview",
-      "views": ["runs", "stages"]
+      "views": ["runs", "stages", "settings"]
     },
     {
       "id": "work",

@@ -395,10 +395,10 @@ int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* rep
     // A user's kits can claim the request too; a kit that cannot be read is the daemon's to report at submit.
     const auto userKits = KitCatalogue::load(paths.stateDir / "kits");
     const TriageResult t = triage(text, userKits ? *userKits : builtinKits());
-    // A real-model run plans from the request alone (docs/proving/experiments.md): no blueprint, the `planned` process, unless the owner asks for a blueprint
+    // A real-model run plans from the request alone (docs/proving/experiments.md): no blueprint, the `full-polish` process, unless the owner asks for a blueprint
     // (`--blueprint`, a machinery test) or names a process of their own.
     const bool modelPlans = spec.agent == "llm" && !spec.useBlueprint && spec.process.name == "standard";
-    if (modelPlans) spec.process = builtinProcess("planned");
+    if (modelPlans) spec.process = builtinProcess("full-polish");   // every polish, review and gap lever on: the loops stop when they converge
     spec.task = t.blueprint.empty() || modelPlans ? "custom" : t.blueprint;
     spec.taskText = text;
     spec.triage = t.toJson();

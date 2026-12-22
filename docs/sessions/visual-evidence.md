@@ -1,6 +1,6 @@
 # Visual evidence: cheap checks that mean something, confirmed by a model that can see
 
-Status: design *(2026-12-22, owner direction)*; nothing built. Replaces "the canvas has more than two colours".
+Status *(2026-12-22, owner direction)*: the measurement library is built (`registry/kits/web/3d@1/files/tests/helpers/measure.mjs`, `tests/measure_analysis.mjs`) and runs in the validation drive; see "Built" below. Replaces "the canvas has more than two colours".
 
 ## Why
 
@@ -34,3 +34,13 @@ helpers or used by the harness's runner only. Adopting one means a download, whi
 
 `presence` and `coverage` in the browser helper; the drive warns on an unused region instead of judging colour count; the visual review is asked per obligation. Acceptance: the run-4 product fails
 for the missing starfield, the pre-fix run-4 page fails for the unused 70%, and the recorded good products pass.
+
+## Built: measuring the running scene
+
+The library observes a Three.js page through Three's own `__THREE_DEVTOOLS__` announcements, so a product needs no hooks. It gives: transforms per frame; speed, turn, settling and level of
+anything that moves; which thing input controls (the one whose movement differs from an idle run); what each thing contributes to the picture (hide it and compare); how the surface is filled; how far
+something reaches through a surface; how much of it is in view. `inspect` runs a default check that needs no project knowledge, `expect` checks declared bounds. On the flight-slice product it found
+both invisible starfields and the wings 1.7 units through a wall, which unit tests, journeys and the visual review had passed.
+
+Not yet: per-obligation expectations written by the test auditor; a measurement-driven replacement of the colour-count gate at node level; the DOM-only equivalent for pages without a scene; the
+record of disagreements between measurements and the visual review.

@@ -1,0 +1,148 @@
+#include "sub0squad/enhance.hpp"
+
+#include "sub0squad/review.hpp"
+
+#include "file_util.hpp"
+#include "json_util.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <format>
+
+namespace sub0squad {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr std::string_view kBegin = "<!-- sub0squad:enhancements -->";
+constexpr std::string_view kEnd = "<!-- /sub0squad:enhancements -->";
+constexpr std::string_view kAsk = "Improve what the review registered for later, keeping the contract and every passing behaviour:";
+
+}  // namespace
+
+std::string Enhancement::toJson() const
+{
+    json::Writer w;
+    w.beginObject().kv("schema", "enhancement-1").kv("round", static_cast<std::int64_t>(round));
+    w.key("registered").beginArray();
+    for (const RegisteredFinding& f : registered)
+        w.beginObject().kv("node", f.node).kv("key", f.key).kv("value", static_cast<std::int64_t>(f.value)).kv("text", f.text).kv("anchor", f.anchor).endObject();
+    w.endArray().key("taken").beginArray();
+    for (const std::string& k : taken) w.str(k);
+    w.endArray().key("pending").beginObject();
+    for (const auto& [node, guidance] : pending) w.kv(node, guidance);
+    w.endObject().endObject();
+    return w.take() + "\n";
+}
+
+Enhancement Enhancement::fromJson(const std::string& text)
+{
+    Enhancement out;
+    try {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view key = json::keyOf(f);
+                if (key == "round") out.round = static_cast<int>(static_cast<std::int64_t>(f.value().get_int64()));
+                else if (key == "taken") { for (auto k : f.value().get_array()) out.taken.insert(json::toString(k.value())); }
+                else if (key == "pending") { for (auto entry : f.value().get_object()) out.pending[std::string{json::keyOf(entry)}] = json::toString(entry.value()); }
+                else if (key == "registered") {
+                    for (auto row : f.value().get_array()) {
+                        RegisteredFinding r;
+                        for (auto part : row.get_object()) {
+                            const std::string_view k = json::keyOf(part);
+                            if (k == "node") r.node = json::toString(part.value());
+                            else if (k == "key") r.key = json::toString(part.value());
+                            else if (k == "text") r.text = json::toString(part.value());
+                            else if (k == "anchor") r.anchor = json::toString(part.value());
+                            else if (k == "value") r.value = static_cast<int>(static_cast<std::int64_t>(part.value().get_int64()));
+                        }
+                        out.registered.push_back(std::move(r));
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    return out;
+}
+
+std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
+{
+    std::vector<RegisteredFinding> out;
+    std::set<std::string> seen;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(sandbox / "nodes", ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().filename() != "review.json") continue;
+        const auto review = reviewFromJson(files::slurp(it->path()));
+        if (!review) continue;
+        if (!fs::exists(sandbox / "nodes" / review->node / "accepted.json", ec)) continue;
+        for (const Finding& f : review->findings) {
+            if (f.proposed != Disposition::registered) continue;
+            const std::string key = review->node + "|" + (f.fingerprint.empty() ? f.text : f.fingerprint);
+            if (seen.insert(key).second) out.push_back({review->node, key, f.text, f.anchor, f.value});
+        }
+    }
+    std::ranges::sort(out, [](const RegisteredFinding& a, const RegisteredFinding& b) { return a.value != b.value ? a.value > b.value : a.key < b.key; });
+    return out;
+}
+
+Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredFinding>& found, int rounds, int minValue, std::size_t limit)
+{
+    Enhancement next;
+    next.round = previous.round;
+    next.taken = previous.taken;
+    next.registered = found;
+    for (const RegisteredFinding& f : previous.registered)   // what a rebuilt node's fresh reviews no longer repeat is still on record
+        if (std::ranges::none_of(found, [&](const RegisteredFinding& g) { return g.key == f.key; })) next.registered.push_back(f);
+    if (previous.round >= rounds) return next;
+    for (const RegisteredFinding& f : found) {
+        if (f.value < minValue || next.taken.contains(f.key)) continue;
+        std::string& guidance = next.pending[f.node];
+        const std::string line = "\n- " + f.text + (f.anchor.empty() ? std::string{} : " (" + f.anchor + ")");
+        const std::size_t head = guidance.empty() ? kAsk.size() : guidance.size();
+        if (head + line.size() > limit) continue;
+        if (guidance.empty()) guidance = kAsk;
+        guidance += line;
+        next.taken.insert(f.key);
+    }
+    std::erase_if(next.pending, [](const auto& entry) { return entry.second.empty(); });
+    if (!next.pending.empty()) ++next.round;
+    return next;
+}
+
+std::string withEnhancementSection(const std::string& report, const Enhancement& record)
+{
+    std::string out = report;
+    const auto from = out.find(kBegin);
+    if (from != std::string::npos) {
+        const auto to = out.find(kEnd, from);
+        out.erase(from, to == std::string::npos ? std::string::npos : to + kEnd.size() + 1 - from);
+    }
+    if (record.registered.empty()) return out;
+    if (!out.empty() && out.back() != '\n') out += '\n';
+    out += std::string{kBegin} + "\n## Registered findings\n\nWhat reviews kept for later, and whether the enhancement stage took it up (" + std::to_string(record.round) + " round(s)).\n\n";
+    for (const RegisteredFinding& f : record.registered)
+        out += std::format("- [{}] {} (value {}): {}\n", record.taken.contains(f.key) ? "taken up" : "open", f.node, f.value, f.text);
+    out += std::string{kEnd} + "\n";
+    return out;
+}
+
+int runEnhance(const std::vector<std::string>& args)
+{
+    const auto option = [&](const std::string& name, const std::string& fallback) {
+        for (std::size_t i = 0; i + 1 < args.size(); ++i) if (args[i] == "--" + name) return args[i + 1];
+        return fallback;
+    };
+    const fs::path sandbox = option("workflow-dir", "");
+    if (sandbox.empty()) { std::fprintf(stderr, "usage: enhance --workflow-dir DIR [--rounds N] [--min-value N]\n"); return 64; }
+    const int rounds = std::max(0, std::atoi(option("rounds", "1").c_str()));
+    const int minValue = std::max(1, std::atoi(option("min-value", "1").c_str()));
+    const Enhancement next = nextRound(Enhancement::fromJson(files::slurp(sandbox / "enhancement.json")), registeredFindings(sandbox), rounds, minValue);
+    files::writeFile(sandbox / "enhancement.json", next.toJson());
+    if (std::error_code ec; fs::exists(sandbox / "report.md", ec)) files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), next));
+    std::printf("enhance: %zu registered, %zu node(s) to improve (round %d of %d)\n", next.registered.size(), next.pending.size(), next.round, rounds);
+    return 0;
+}
+
+}  // namespace sub0squad

@@ -181,6 +181,7 @@ struct LiveWorkflowInfo
     std::vector<LiveStageInfo> stages;
     std::vector<LiveNodeInfo> nodes;
     std::vector<LiveItemInfo> items;
+    std::vector<std::pair<std::string, std::string>> settings;   ///< what the run was told to do: process, the levers of each step, limits, engines
 };
 
 struct LiveJobInfo
@@ -228,6 +229,17 @@ LiveStateSummary parseLiveStateSummary(std::string_view stateJson)
                                 else if (fk == "task") wf.task = json::toString(fv);
                                 else if (fk == "taskText") wf.taskText = json::toString(fv);
                                 else if (fk == "process") wf.process = json::toString(fv);
+                                else if (fk == "settings") {
+                                    for (auto entry : fv.get_array()) {
+                                        std::string name, value;
+                                        for (auto part : entry.get_object()) {
+                                            const std::string_view key = json::keyOf(part);
+                                            if (key == "name") name = json::toString(part.value());
+                                            else if (key == "value") value = json::toString(part.value());
+                                        }
+                                        wf.settings.emplace_back(std::move(name), std::move(value));
+                                    }
+                                }
                                 else if (fk == "note") wf.note = json::toString(fv);
                                 else if (fk == "firstCause") wf.firstCause = json::toString(fv);
                                 else if (fk == "jobsActive") wf.jobsActive = fv.get_int64();
@@ -614,6 +626,21 @@ std::string overviewTurn(const sub0canvas::Store& merged, std::string_view state
                     }
                 }
             }
+        }
+
+        // Settings layer: what this run was told to do, one row per setting.
+        for (const auto& [name, value] : wf.settings) {
+            OverviewItem row;
+            row.id = wf.id + "/setting/" + name;
+            row.kind = "setting";
+            row.title = name;
+            row.detail = value;
+            row.state = "done";
+            row.links.emplace_back("partOf", wf.id);
+            json::Writer dw;
+            dw.beginObject().kv("workflow", wf.id).kv("value", value).endObject();
+            row.data = dw.take();
+            layers["settings"].push_back(std::move(row));
         }
 
         // Stages layer: live workflow-level stage progression.
@@ -1122,7 +1149,7 @@ std::string presenceReply(const RpcRequest& req)
 
 std::string pageForLayer(std::string_view layer)
 {
-    if (layer == "runs") return "sub0squad/runs";
+    if (layer == "runs" || layer == "settings") return "sub0squad/runs";
     if (layer == "orchestration") return "sub0squad/work";
     if (layer == "concerns" || layer == "issues") return "sub0squad/attention";
     return "sub0squad/workers";

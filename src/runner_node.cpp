@@ -251,7 +251,7 @@ console.log('assembled ' + Object.keys(map).length + ' module(s)');
 // Drives the built page in headless Chrome and says what was seen. Report only: it never fails the delivery.
 // When `project-checks.json` (project-checks-1) exists in the product or parent workflow directory, executes its
 // scriptable UI interaction journeys, assertions, and named screenshots; otherwise runs the generic interaction probe.
-constexpr const char* kDrive = R"JS(import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+constexpr const char* kDrive = R"JS(import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findChrome, openPage } from './tests/helpers/browser.mjs';
@@ -294,7 +294,8 @@ const findDeadModules = () => {
 const deadModules = findDeadModules();
 if (!existsSync('standalone.html')) notChecked('there is no one-file page');
 if (!findChrome()) notChecked('no Chrome was found (SUB0SQUAD_CHROME names one)');
-setTimeout(() => notChecked('it did not finish in 55 s'), 55000).unref();
+const watchdog = setTimeout(() => notChecked('it did not finish in 55 s'), 55000);
+watchdog.unref();
 const page = await openPage({ url: pathToFileURL(resolve('standalone.html')).href });
 page.dialogAnswer = { accept: false };
 await new Promise((r) => setTimeout(r, 900));
@@ -521,8 +522,35 @@ before.forEach((b, i) => {
 for (const jl of journeyLines) lines.push(jl);
 if (deadModules.length) lines.push('WARNING: unreachable/dead modules: ' + deadModules.join(', '));
 for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
-console.log(lines.join('\n'));
 await page.close();
+// Measurements of the running scene (the kit's measure helper, where it ships one): what is in the scene and never drawn, what passes through what,
+// whether the surface is filled. `measured major:` lines are defects; the visual review is asked to confirm each against the screenshots.
+if (before.length && existsSync('tests/helpers/measure.mjs')) {
+  clearTimeout(watchdog);
+  try {
+    const { openMeasured, inspect } = await import('./tests/helpers/measure.mjs');
+    const measuredPage = await openMeasured({ url: pathToFileURL(resolve('standalone.html')).href });
+    const start = async (p) => {
+      const at = await p.eval(() => {
+        const b = [...document.querySelectorAll('button, [role=button]')].find((e) => /start|play|launch|begin/i.test(e.textContent || e.id) && e.getBoundingClientRect().width > 0);
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      });
+      if (at) await p.click(at);
+      else { await p.keyDown('Enter'); await p.keyUp('Enter'); }
+    };
+    let late;
+    const report = await Promise.race([inspect(measuredPage, { start }), new Promise((_, no) => { late = setTimeout(() => no(new Error('it did not finish in 90 s')), 90000); })]);
+    clearTimeout(late);
+    writeFileSync('measure.json', JSON.stringify(report, null, 1));
+    for (const f of report.findings) lines.push('measured ' + f.severity + ': ' + f.message);
+    await measuredPage.close();
+  } catch (e) {
+    lines.push('measured: not checked: ' + String(e.message || e).split('\n')[0]);
+  }
+}
+console.log(lines.join('\n'));
 process.exit(0);
 )JS";
 

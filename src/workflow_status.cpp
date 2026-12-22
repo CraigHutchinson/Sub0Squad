@@ -161,6 +161,29 @@ const LadderRung* activeRung(const LadderSpec& ladder, std::string_view role, st
 
 }  // namespace
 
+/// The settings a run was given, one name and value each: its process, the levers each step's tool is passed (rounds, strictness, polish), the review of passing
+/// work and the pass limits. Read by the portal's Settings table.
+void writeSettings(json::Writer& w, const WorkflowSpec& spec)
+{
+    w.key("settings").beginArray();
+    const auto row = [&](const std::string& name, const std::string& value) { w.beginObject().kv("name", name).kv("value", value).endObject(); };
+    row("process", spec.processName() + "@" + std::to_string(spec.processVersion()));
+    for (const RootStep& step : spec.process.root) {
+        std::string levers;
+        const std::vector<std::string>& args = step.job.args;
+        for (std::size_t k = 0; k < args.size(); ++k) {
+            if (!args[k].starts_with("--")) continue;
+            const bool valued = k + 1 < args.size() && !args[k + 1].starts_with("--");
+            if (valued && args[k + 1].starts_with("$")) continue;   // the run's own inputs, not a setting
+            levers += (levers.empty() ? "" : ", ") + args[k].substr(2) + (valued ? "=" + args[k + 1] : std::string{});
+        }
+        if (!levers.empty()) row(step.name, levers);
+    }
+    row("review of passing work", spec.process.critique.reviewer);
+    row("passes (leaf, branch, root)", std::to_string(spec.process.budget.leafPasses) + ", " + std::to_string(spec.process.budget.branchPasses) + ", " + std::to_string(spec.process.budget.rootPasses));
+    w.endArray();
+}
+
 std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs,
                                const std::string& onlyId, const char* source, const EngineHealthStore* engineHealth,
                                const OffMachineAuthorization* authorization,
@@ -197,6 +220,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
         w.key("engines").beginArray();
         for (const auto& e : wf.spec.engines) w.str(e);
         w.endArray();
+        writeSettings(w, wf.spec);
         if (engineHealth) writeEngineHealth(w, wf.spec, *engineHealth, now);
         w.key("requests").beginArray();
         for (const auto& r : wf.requests) {

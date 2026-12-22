@@ -3,6 +3,8 @@
 
 #include "sub0squad/workflow_status.hpp"
 #include "daemon_impl.hpp"
+#include "file_util.hpp"
+#include "sub0squad/enhance.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/plan_scaffold.hpp"
@@ -318,6 +320,7 @@ void Daemon::Impl::advanceWorkflows()
         std::erase_if(wfLedgers, [&](const auto& entry) { return std::find(ids.begin(), ids.end(), entry.first) == ids.end(); });   // a ledger is kept only while its workflow runs
         for (const auto& id : ids) {
             consumeWorkflowInbox(id);
+            applyEnhancement(id);
             const WorkflowRecord* wf = wfStore.find(id);
             if (!wf || wf->state != WorkflowState::running) continue;
             const auto scope = mockScopes.find(id);
@@ -333,6 +336,33 @@ void Daemon::Impl::advanceWorkflows()
         if (wfStores.contains(wf.id)) consumeWorkflowInbox(wf.id);
     inAdvance = false;
     scheduleQueued();
+}
+
+void Daemon::Impl::applyEnhancement(const std::string& id)
+{
+    const WorkflowRecord* wf = wfStore.find(id);
+    if (!wf || wf->state != WorkflowState::running || !wf->plan) return;
+    const auto step = std::ranges::find_if(wf->spec.process.root, [](const RootStep& s) { return s.job.accept == "enhance"; });
+    if (step == wf->spec.process.root.end()) return;
+    const JobRecord* latest = nullptr;
+    for (const auto& job : store.jobs())
+        if (job.spec.workflow == id && job.spec.item.empty() && job.spec.role == step->job.step) latest = &job;
+    if (!latest || latest->state != JobState::succeeded) return;
+    const std::filesystem::path file = std::filesystem::path{wf->spec.sandboxDir} / "enhancement.json";
+    Enhancement record = Enhancement::fromJson(files::slurp(file));
+    std::map<std::string, std::string> pending = std::move(record.pending);
+    std::erase_if(pending, [&](const auto& entry) { return !wf->plan->find(entry.first); });   // a node the plan no longer has
+    if (pending.empty()) return;
+    record.pending.clear();
+    files::writeFile(file, record.toJson());   // taken before the reset, so it cannot be applied twice
+    json::Writer w;
+    w.beginObject().kvBool("downstream", false).key("nodes").beginArray();
+    for (const auto& [node, guidance] : pending) w.str(node);
+    w.endArray().key("guidance").beginObject();
+    for (const auto& [node, guidance] : pending) w.kv(node, guidance);
+    w.endObject().endObject();
+    const std::string reply = doWorkflowRetry(id, w.take(), true);
+    logf("workflow %s: enhancement round %d re-opens %zu node(s): %s", id.c_str(), record.round, pending.size(), reply.c_str());
 }
 
 std::string Daemon::Impl::recheckEngine(const Request& req)
@@ -573,11 +603,11 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
     return w.take();
 }
 
-std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::string& specJson)
+std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::string& specJson, bool harness)
 {
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
-    if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::retry); !refusal.empty()) return errorReply(refusal);
+    if (const auto refusal = harness ? std::string{} : verbRefusal(id, wf->state, WorkflowVerb::retry); !refusal.empty()) return errorReply(refusal);
     if (wf->awaitedPlan && !wf->plan) return errorReply("workflow " + id + " was waiting for a plan that never came; submit it again with its plan");
     std::vector<std::string> requested;
     std::map<std::string, std::string> guidance;
@@ -709,12 +739,12 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     for (const auto& [node, text] : guidance) {
         RequestRecord request;
         request.kind = "requirement";
-        request.from = "user";
-        request.title = "Guidance for retry of " + node;
+        request.from = harness ? "harness" : "user";
+        request.title = (harness ? "Enhancement of " : "Guidance for retry of ") + node;
         request.detail = text;
         request.scope = {node};
         const auto rid = raiseRequest(id, std::move(request));
-        if (const auto error = answerRequest(id, rid, text, "retry", "user"); !error.empty())
+        if (const auto error = answerRequest(id, rid, text, "retry", harness ? "harness" : "user"); !error.empty())
             return errorReply(error);
     }
     advanceWorkflows();

@@ -5,7 +5,9 @@
 #include "e2e.hpp"
 #include "fake_engine.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0squad/enhance.hpp"
 #include "sub0squad/loop_process.hpp"
+#include "sub0squad/review.hpp"
 
 using namespace e2e;
 
@@ -41,6 +43,65 @@ static bool waitWorkflow(Squad& sq, const std::string& id, const std::string& wa
 int main(int, char** argv)
 {
     const std::string exe = argv[1];
+
+    {   // the enhancement rounds: each registered finding is taken once, the most valuable first, one guidance per node, and a spent round count takes nothing
+        using namespace sub0squad;
+        const std::vector<RegisteredFinding> found{{"dev-a", "dev-a|1", "handle the empty case", "a.js:3", 2}, {"dev-a", "dev-a|2", "name the axis", "", 1}, {"dev-b", "dev-b|1", "show the total", "", 3}};
+        const Enhancement first = nextRound({}, found, 2, 1);
+        CHECK_EQ(first.round, 1);
+        CHECK_EQ(first.pending.size(), std::size_t{2});
+        CHECK(first.pending.at("dev-a").find("handle the empty case (a.js:3)") != std::string::npos);
+        CHECK_EQ(first.taken.size(), std::size_t{3});
+        Enhancement applied = Enhancement::fromJson(first.toJson());
+        CHECK_EQ(applied.pending.size(), std::size_t{2});
+        applied.pending.clear();
+        CHECK(nextRound(applied, found, 2, 1).pending.empty());                       // nothing new
+        CHECK(nextRound({}, found, 0, 1).pending.empty());                            // no rounds
+        CHECK_EQ(nextRound({}, found, 2, 3).pending.size(), std::size_t{1});          // only what is worth at least 3
+        CHECK_EQ(nextRound({}, found, 2, 1, 135).taken.size(), std::size_t{2});      // what does not fit waits
+        const std::string report = withEnhancementSection("# report\n", first);
+        CHECK(report.find("[taken up] dev-b (value 3): show the total") != std::string::npos);
+        CHECK_EQ(withEnhancementSection(report, first), report);                      // replaced, not appended twice
+    }
+    {   // after the build, a finding a reviewer registered re-opens its node once; integration runs again and the workflow succeeds
+        Squad sq(exe, "projenhance");
+        sub0squad::LoopProcess p = sub0squad::builtinProcess("standard");
+        p.name = "mock-enhanced";
+        sub0squad::RootStep enhance = p.root.back();
+        enhance.name = "enhance";
+        enhance.stage = sub0squad::LoopStage::integrate;
+        enhance.when = "stage.integrate.done";
+        enhance.done = "job(enhancer).succeeded";
+        enhance.job = {"enhancer", "enhancement", "enhance", {"--workflow-dir", "${sandbox}", "--rounds", "2"}, "stub", 60, 0, "enhance"};
+        p.root.push_back(enhance);
+        std::filesystem::create_directories(sq.home() / "state" / "processes");
+        { std::ofstream f(sq.home() / "state" / "processes" / "mock-enhanced.json", std::ios::binary); f << p.toJson(); }
+        sq.startDaemon(4);
+        const Result sent = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "mock-enhanced", "--stop-after", "build"}, true);
+        CHECK_EQ(sent.exitCode, 0);
+        const std::string wf = sent.out.substr(0, 8);
+        CHECK(waitWorkflow(sq, wf, "paused", 120000));
+        const auto dir = sq.home() / "state" / "workflows" / wf;
+        sub0squad::Review review;
+        review.node = "dev-engine";
+        review.reviewer = "reviewer:test";
+        review.scripted = true;
+        sub0squad::Finding finding;
+        finding.id = "f1";
+        finding.text = "say what an empty expression returns";
+        finding.trace = "extra";
+        finding.value = 2;
+        finding.proposed = sub0squad::Disposition::registered;
+        review.findings.push_back(finding);
+        { std::ofstream f(dir / "nodes" / "dev-engine" / "review.json", std::ios::binary); f << sub0squad::toJson(review); }
+        CHECK_EQ(sq.cli({"project", "resume", wf}, true).exitCode, 0);
+        CHECK(waitWorkflow(sq, wf, "succeeded", 240000));
+        const sub0squad::Enhancement record = sub0squad::Enhancement::fromJson(slurp(dir / "enhancement.json"));
+        CHECK_EQ(record.round, 1);
+        CHECK(record.pending.empty() && record.taken.size() == 1);
+        CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "prior-retry-1"));   // the node was built again
+        CHECK(slurp(dir / "report.md").find("[taken up] dev-engine") != std::string::npos);
+    }
 
     { // The headline scenario, started by TASK NAME with no plan supplied: a blueprint of a registered harness loads itself. Parallel fan-out, a retry
       // that succeeds, an escalation, integration, a working calculator.

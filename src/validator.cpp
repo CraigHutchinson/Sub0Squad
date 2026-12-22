@@ -275,6 +275,8 @@ struct ParsedFile
         for (std::string line; std::getline(din, line);) {
             if (line.starts_with("check ") && line.find(": FAIL") != std::string::npos)
                 defects.push_back("project check failed: " + line);
+            if (line.starts_with("measured major: "))
+                defects.push_back(line);
         }
     }
     const bool anyChanged = driven.find(": changed") != std::string::npos;

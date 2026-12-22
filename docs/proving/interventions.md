@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `155`.**
+**Next new row number: `156`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -89,6 +89,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 152 | H | A delivered page kept a 390 px canvas after the window grew again: the renderer sized itself from `canvas.clientWidth`, which its own previous `setSize` had pinned, as the web Kit brief had suggested. | The `web/3d` and `web/app` briefs size from the window (and, for Three.js, leave the style alone). | `test_kit` (brief texts); the validator's narrow-viewport journey found it. |
 | 153 | H | Generated system tests used `page.waitFor` as a delay (it never becomes true) and demanded exact values from a running program; validation failed a product that passed every fixed check. | The test-audit prompt states both rules; the helper's timeout says the condition returned nothing. | census of `test-audit-system`; `test_kit`. |
 | 154 | H | Every generated phone test dragged with the mouse: the browser helper could not send touch, so a product that correctly listens for touch could not pass. | The helper has `page.tap` and `page.touchDrag` (CDP touch events); the test-audit prompt names them. | census; `test_kit`. |
+| 155 | H | A required starfield was invisible and a ship passed through walls; every test, journey and the colour-count check passed, the visual review rated the missing stars minor. | The validation drive measures the running scene (`measure.mjs`): invisible drawables, reach through surfaces, unfilled canvas are defects. | `test_measure`; proven on the flight-slice product. |
 
 ## Unbuilt Self-Mending Infrastructure
 

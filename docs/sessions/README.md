@@ -70,5 +70,6 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [multi-engine-backbone.md](multi-engine-backbone.md) | Multi-engine ladder proof and owner-only portal controls | M5 owner-gated, M6 open |
 | [portal-access.md](portal-access.md) | Single authenticated remote Squad portal, responsive web app and optional ChatGPT view | After F1–F2 |
 | [visual-evidence.md](visual-evidence.md) | Meaningful programmatic visual checks, confirmed by the multimodal review (design) |
+| [vertical-slices-roadmap.md](vertical-slices-roadmap.md) | Plan feedback from later stages, then the game slice by slice with a review at each |
 
 Closed and superseded briefs are in git history and indexed in [../archive.md](../archive.md).

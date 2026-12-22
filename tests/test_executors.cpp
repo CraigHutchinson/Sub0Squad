@@ -245,7 +245,7 @@ static void runDataOnlyKit(const std::string& exe)
         if (all.find("write double") != std::string::npos) return {"=== FILE: src/double.js ===\nexport function double(n) { return n * 2; }\n=== END FILE ===\n"};
         return {"=== FILE: tests/double.test.mjs ===\n" + tests + "=== END FILE ===\n"};
     });
-    const Result sub = sq.cli({"do", "write an es module library that doubles", "--agent", "llm", "--engine", engine.profile(8192),
+    const Result sub = sq.cli({"do", "write an es module library that doubles", "--agent", "llm", "--process", "planned", "--engine", engine.profile(8192),
                                "--max-tokens", "3000", "--size-budget", "0", "--defaults"}, true);
     CHECK_EQ(sub.exitCode, 0);
     const std::string wf = "w-000001";

@@ -7,6 +7,8 @@ Inspect every attached screenshot carefully with fresh user eyes:
 2. **Overlays & Interactivity:** After start/mode interactions, are splash screens and menus properly dismissed so the primary workspace/canvas is unobstructed? Are HUD/controls readable and non-overlapping?
 3. **Visual Fidelity & Completeness:** Does the rendered frame show the key visual elements promised by the Request, Design Vision, and `visualRubric` (geometry, colours, layout, HUD/controls, no broken clipping or stretched low-res artifacts)?
 
+`measured` lines in the drive telemetry come from instruments reading the running scene. Check each against the screenshots and report what you see; a thing the request names that you cannot see is `major`, whatever else is true. If a measurement is wrong, say so in a `minor` finding that starts `measurement:`.
+
 ## OUTPUT FORMAT
 Reply with ONLY these structured lines (no markdown fences, no extra prose):
 

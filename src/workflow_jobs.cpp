@@ -476,7 +476,8 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
         for (const auto& file : it.files) prompt += "\n" + file;
         s.argv = {st.exe, s.tool, "--backend", claude ? "claude" : "adapter", claude ? "--claude-exe" : "--adapter-cmd",
                   engine->endpoint, "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt),
-                  "--model", engine->model, "--prompt", prompt};
+                  "--model", engine->model, "--prompt", prompt, "--engine-name", engine->name};
+        if (engine->leavesMachine()) s.argv.push_back("--off-machine");
         for (const auto& file : it.files) s.argv.insert(s.argv.end(), {"--allow-write", file});
         return s;
     }

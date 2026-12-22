@@ -82,7 +82,7 @@ static void helloCostsWhatItDoes(const std::string& exe)
             const char* file = all.find("Implement greeting") != std::string::npos ? "src/hello.cpp" : "tests/hello.test.cpp";
             return {std::string{"=== FILE: "} + file + " ===\n" + fixture->file(file, false) + "=== END FILE ===\n"};
         });
-        std::vector<std::string> a{"do", "write a hello world program in C++", "--agent", "llm", "--engine", engine.profile(8192), "--max-tokens", "3000", "--size-budget", "0", "--defaults"};
+        std::vector<std::string> a{"do", "write a hello world program in C++", "--agent", "llm", "--process", "planned", "--engine", engine.profile(8192), "--max-tokens", "3000", "--size-budget", "0", "--defaults"};
         if (loop) { a.push_back("--process"); a.push_back("iterative"); }
         CHECK_EQ(sq.cli(a, true).exitCode, 0);
         const std::string wf = "w-000001";

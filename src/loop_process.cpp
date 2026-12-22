@@ -370,7 +370,7 @@ std::string validateJob(const JobParams& j, const std::string& where)
         if (const std::string bad = badPlaceholder(a); !bad.empty()) return where + "job.args: " + bad;
     }
     if (j.tier != "stub" && j.tier != "local") return where + "job.tier '" + j.tier + "' must be stub or local";
-    if (j.accept != "" && j.accept != "plan" && j.accept != "brief") return where + "job.accept '" + j.accept + "' must be \"\", \"plan\" or \"brief\"";
+    if (j.accept != "" && j.accept != "plan" && j.accept != "brief" && j.accept != "enhance") return where + "job.accept '" + j.accept + "' must be \"\", \"plan\", \"brief\" or \"enhance\"";
     for (const std::string& bad : {range(j.wallSeconds, 10, 86400, where + "job.wallSeconds"), range(j.retries, 0, 5, where + "job.retries")}) if (!bad.empty()) return bad;
     return {};
 }
@@ -384,6 +384,7 @@ const std::vector<StageTool>& stageTools()
         {"llm-planner", "a model plans from the request alone: plan-4 JSON written to <sandbox>/plan.json, refused plans repaired from the validator's messages", false},
         {"kit:integrate", "the integrator of the plan's kit: merge the accepted items into <sandbox>/product and run the whole suite", true},
         {"llm-validate", "post-build integration & system test auditor and repair loop over <sandbox>/product: authors L2/L3 sys-* tests, repairs real integration defects while protecting L1 unit tests, and re-delivers", false},
+        {"enhance", "after validation: take up what reviews registered for later, one guidance per node, into <sandbox>/enhancement.json (accept \"enhance\" re-opens those nodes)", false},
         {"qa", "quality findings over a source tree: duplicated code, the same helper declared twice, very long functions", false},
         {"plan-lint", "audit a plan file: width, critical path, rough time, serial tails", false},
         {"plan-questions", "the planning questions: what the request leaves open (platform, executor), written to <sandbox>/questions.json for a stage that accepts a brief", false},

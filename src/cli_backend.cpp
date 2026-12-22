@@ -605,7 +605,8 @@ int runCliAgent(const std::vector<std::string>& args)
     int attempt = 1;
     std::string workspace;
     std::string artifacts;
-    std::string model;
+    std::string model, engineName;
+    bool offMachine = false;
     std::string prompt;
     std::string promptFile;
     std::vector<std::string> allowed;
@@ -630,6 +631,8 @@ int runCliAgent(const std::vector<std::string>& args)
         else if (flag == "--workspace") { if (!need(workspace)) return 64; }
         else if (flag == "--artifacts") { if (!need(artifacts)) return 64; }
         else if (flag == "--model") { if (!need(model)) return 64; }
+        else if (flag == "--engine-name") { if (!need(engineName)) return 64; }
+        else if (flag == "--off-machine") offMachine = true;   // the daemon says so when the engine's prompts leave this machine
         else if (flag == "--prompt") { if (!need(prompt)) return 64; }
         else if (flag == "--allow-write") { if (!need(allowed.emplace_back())) return 64; }
         else if (flag == "--prompt-file") { if (!need(promptFile)) return 64; }
@@ -705,6 +708,12 @@ int runCliAgent(const std::vector<std::string>& args)
     if (outcome.usage.promptTokens) events::metric("tokens.in", static_cast<double>(*outcome.usage.promptTokens));
     if (outcome.usage.completionTokens) events::metric("tokens.out", static_cast<double>(*outcome.usage.completionTokens));
     (void)sub0platform::writeFile(fs::path{artifacts} / "outcome.json", outcome.toJson() + "\n");
+    if (!attemptDir.empty() && !engineName.empty()) {   // who built it and where its prompts went: the report's provenance reads this
+        json::Writer record;
+        record.beginObject().kv("schema", "cli-agent-record-1").kv("engine", engineName).kv("model", model).kvBool("offMachine", offMachine)
+            .kv("concerns", static_cast<std::int64_t>(outcome.concerns.size())).endObject();
+        (void)sub0platform::writeFile(attemptDir / "agent.json", record.take() + "\n");
+    }
 
     if (!attemptDir.empty()) {
         if (outcome.ok) {
