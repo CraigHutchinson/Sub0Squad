@@ -108,6 +108,31 @@ int main(int, char** argv)
         CHECK(ex && ex->outcome == "cancelled" && ex->teardown == "verified");
         CHECK_EQ(countByTag(tag), 0);
     }
+    { // a process the job orphaned and that then ends is collected while the job still runs, not left as a zombie until teardown (intervention 151)
+        auto r = startRun("z1", {"--steps", "1000", "--step-ms", "20", "--escape"});
+        CHECK(waitForFile(r.dir / "shim.json"));
+        for (int i = 0; i < 300 && countByTag("z1") < 2; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        const auto childrenOfShim = [&](char state) {
+            std::vector<sub0platform::ProcessId> found;
+            for (const sub0platform::ProcessId id : sub0platform::descendants(r.shim)) {
+                const auto stat = sub0platform::parseProcStat(slurp("/proc/" + std::to_string(id) + "/stat"));
+                if (stat && stat->parent == r.shim && (state == 0 || stat->state == state)) found.push_back(id);
+            }
+            return found;
+        };
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));   // the escapee's parent has gone: it is the shim's child now
+        int killed = 0;
+        for (const sub0platform::ProcessId id : childrenOfShim(0)) {
+            const auto argv = sub0platform::commandLine(id);
+            if (argv && std::ranges::find(*argv, std::string{"--idle"}) != argv->end()) killed += sub0platform::killProcess(id) ? 1 : 0;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(4500));   // two of the shim's two-second reaping turns
+        CHECK(killed >= 1);
+        CHECK(childrenOfShim('Z').empty());
+        CHECK(sub0platform::terminateProcess(r.shim));
+        waitShim(r);
+        CHECK_EQ(countByTag("z1"), 0);
+    }
     { // wall timeout
         auto r = startRun("t1", {"--steps", "5", "--stall-at", "1"}, /*wall*/ 1, /*grace*/ 1);
         waitShim(r);

@@ -45,11 +45,13 @@ int main()
     {   // a tree that keeps multiplying; the daemon that only ever grows; a process left after its job
         FootprintMonitor monitor;
         std::vector<FootprintWarning> seen;
-        for (std::int64_t n = 64; n <= 1024; n *= 2) {
+        for (std::int64_t n = 1024; n <= 16384; n *= 2) {
             const auto raised = monitor.observe(healthy, {{"j2", {.processes = n, .threads = n, .rssMiB = 10}}});
             seen.insert(seen.end(), raised.begin(), raised.end());
         }
         CHECK(has(seen, "runaway", "j2"));
+        FootprintMonitor startup;
+        for (const std::int64_t n : {2, 40, 106, 106, 106}) CHECK(!has(startup.observe(healthy, {{"j4", {.processes = n, .threads = n, .rssMiB = 10}}}), "runaway", "j4"));
         FootprintMonitor growth;
         std::vector<FootprintWarning> grown;
         for (std::int64_t n = 0; n < 14; ++n) {

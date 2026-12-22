@@ -83,8 +83,9 @@ std::vector<FootprintWarning> FootprintMonitor::observe(const HostRoom& host, co
             warn("large-share", name, std::format("holds {} of the {} permitted threads", use.threads, host.threadLimit));
         if (past.size() >= kRunawaySamples) {
             const auto first = past.end() - static_cast<std::ptrdiff_t>(kRunawaySamples);
-            const bool climbing = std::is_sorted(first, past.end(), [](const Usage& a, const Usage& b) { return a.processes < b.processes; });
-            if (climbing && use.processes >= cores && use.processes >= 2 * std::max<std::int64_t>(1, first->processes))
+            // already large when the window began and larger at every sample since: a program starting up (a browser's tree) climbs from almost nothing and then holds
+            const bool climbing = std::adjacent_find(first, past.end(), [](const Usage& a, const Usage& b) { return b.processes <= a.processes; }) == past.end();
+            if (climbing && first->processes >= cores && use.processes >= 2 * first->processes)
                 warn("runaway", name, std::format("its processes keep multiplying: {} to {} over {} samples", first->processes, use.processes, kRunawaySamples));
         }
         if (name == kDaemon && past.size() == kGrowthSamples) {

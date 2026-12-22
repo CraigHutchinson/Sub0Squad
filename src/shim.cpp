@@ -240,8 +240,9 @@ void Shim::loop()
     const auto wall = spec_.wallSeconds > 0 ? std::optional{began_ + std::chrono::seconds(spec_.wallSeconds)} : std::nullopt;
     bool ended = !watched;   // not watched: it is already gone
     while (!ended) {
-        std::optional<std::chrono::milliseconds> left;
-        if (wall) left = std::max(std::chrono::milliseconds(0), std::chrono::duration_cast<std::chrono::milliseconds>(*wall - Clock::now()));
+        // Orphans of the job are this shim's to collect (it is their subreaper): left until teardown, a browser suite leaves dozens of finished processes counting against the user's limit.
+        std::chrono::milliseconds left{2000};
+        if (wall) left = std::min(left, std::max(std::chrono::milliseconds(0), std::chrono::duration_cast<std::chrono::milliseconds>(*wall - Clock::now())));
         auto events = waiter_.wait(left);
         if (!events) break;
         if (events->empty() && wall && Clock::now() >= *wall) { outcome_ = "timeout"; break; }
@@ -252,6 +253,8 @@ void Shim::loop()
         }
         if (ended) break;  // the main command ended first: the outcome stays "exited"
         if (cancel) { outcome_ = "cancelled"; break; }
+        child_.reapOrphans();
+        if (auto done = child_.wait(std::chrono::milliseconds(0))) { status_ = *done; break; }   // the reaping may have collected the main command itself
     }
     teardown(outcome_ == "exited" ? std::min<std::int64_t>(spec_.graceSeconds, 2) : spec_.graceSeconds);
     if (!status_) status_ = child_.wait(std::chrono::milliseconds(0));
