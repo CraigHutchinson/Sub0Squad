@@ -55,3 +55,16 @@ The node was retried with one sentence of owner guidance.
 The retried nodes passed (17 of 18); the entry node then failed its gate because the delivered one-file page rendered nothing: the design gave `app.core` the composing job while its `Needs` listed
 only the config module, so `core` loaded its parts with `import()` of paths at run time (and swallowed the failure), which the one-file page cannot do. The designer prompt now requires `Needs` to list
 everything a module creates or calls, and the web Kit brief forbids loading product modules by path. Served as separate files the same build renders the corridor, stars, ship, start screen and HUD.
+
+### 2026-12-22: run-4, all 24 items accepted
+
+The same request after the composer fix. Build and integration completed; the harness's own final browser drive passed its eight journeys (start by button and Enter, live HUD, pause, resume, restart,
+touch drag, 390 px HUD). The one failing generated test passed mouse points in a form the browser helper does not take.
+
+Checked independently against F1 to F9 by driving the delivered one-file page: 13 of 14 checks passed (F5 failed: a 120 px drag moved the ship 0.1), and the screenshots showed F4 failing as well
+(the ship rolled to about 70 degrees and the camera with it, far enough to see outside the corridor). Neither was caught by the unit tests or the journeys, which assert that something changes, not
+how much. Both were magnitude slips (roll = 0.4 x velocity unclamped; touch scaled by 0.03) and were fed back as one line of guidance each on the two nodes.
+
+Harness changes this slice led to: plan revisions amend their cards and outrank the design; hollow acceptance refused; composers list what they wire (and no loading by path); a reviewer is found when
+hosted; plan review asks for one owner per value; a fence opened and never closed is stripped; a refused thread fails one job, not the daemon; footprint monitoring and orphan reaping; the fake DOM
+refuses what a browser refuses. See interventions 146 to 151.
