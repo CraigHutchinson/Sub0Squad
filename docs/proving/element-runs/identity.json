@@ -4,17 +4,17 @@
     "cpp/app@1": "11ba145dd2b9b9eecfaf694e9a1be77b667671fa",
     "kit/designer@1": "3d74f4c1b85681bbdc0eac397b0361ddea2cf00f",
     "py/app@1": "e51da25f4caa480c5fd1983a8a69085dd348a04f",
-    "web/3d@1": "da9dca998bc2f685a3188b573b3ea70536a93e89",
-    "web/app@1": "07a5104098c490a673cb88ac9f8f4480b5130b1a",
+    "web/3d@1": "9b6ffdfb334e9428c94692d420034c651b8a0c89",
+    "web/app@1": "618125ca07d1ad5a90cad4bb197fc224a161e0ed",
     "web/library@1": "9cb5e79b8c7dbc3f353ed3f397f5522a648a72ba"
   },
-  "kits_hash": "80a444e64b0b343f94427caa38968c1670ee39b9ff1793db33dc0af27a959772",
-  "pinned_at": "a2f95d6e511fb5b2f4b33d0e21578846e8ffd7be",
+  "kits_hash": "9e3ebf4bd71e66d40727bd77dd112c5b63eb31c686f5afe0c1459699ed2c0c8a",
+  "pinned_at": "eda6c91eb67038659ab3356e3a2a56d82be01181",
   "process_hashes": {
     "iterative": "d8d5d637b44f9b359d8c18d25dc779fb1955a0735c3f20e2a0a9c9f8efeba8fa",
     "planned": "efe6034111aa40e2c0680b2572f8cc6f94d02e367e6afd402cf93aca752a8f6b",
     "standard": "88777038ffafc95340b7e6e7c5d23b7cf486a1d59915347b8b6091040f61fef2"
   },
-  "prompt_census_sha256": "f46c0a864b90a3b2a4d680791de1a13a25d4ea15f3228c685105734c40c82372",
+  "prompt_census_sha256": "75e9ec997f88785515931a85ad195b66ccbfe3cdf885cf5bd97e5fe6c3213b13",
   "schema": "element-identity-1"
 }
