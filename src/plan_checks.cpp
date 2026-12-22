@@ -223,6 +223,84 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
     return mends;
 }
 
+std::string UnmetCall::toText() const
+{
+    return "`" + item + "` calls `" + module + "." + name + "()`, which no item it depends on exports: use the name and arguments the module's contract declares, or add it to that contract (and the dependency).";
+}
+
+namespace {
+
+/// What one contract says about functions: the names it declares (`name(`) and the calls it makes on something else (`a.b(`, "calls a.b").
+struct ContractNames
+{
+    std::set<std::string> declared;
+    std::set<std::pair<std::string, std::string>> called;
+};
+
+ContractNames contractNames(std::string_view text)
+{
+    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+    ContractNames out;
+    std::string previous;
+    for (std::size_t i = 0; i < text.size();) {
+        if (!word(text[i])) { ++i; continue; }
+        std::vector<std::string> chain;
+        while (true) {
+            const std::size_t from = i;
+            while (i < text.size() && word(text[i])) ++i;
+            chain.emplace_back(text.substr(from, i - from));
+            if (i + 1 < text.size() && text[i] == '.' && word(text[i + 1])) { ++i; continue; }
+            break;
+        }
+        std::size_t next = i;
+        while (next < text.size() && text[next] == ' ') ++next;
+        const bool applied = next < text.size() && text[next] == '(';
+        const bool said = previous == "call" || previous == "calls" || previous == "Calls";
+        if (chain.size() == 1 && applied) out.declared.insert(chain[0]);
+        if (chain.size() > 1 && (applied || said)) out.called.insert({chain.front(), chain.back()});
+        previous = chain.back();
+    }
+    return out;
+}
+
+}  // namespace
+
+std::vector<UnmetCall> unmetCalls(const Plan& plan)
+{
+    // Names every JavaScript object or library has: a receiver that happens to share a module's name (`camera.lookAt`) is not a call on that module.
+    static const std::set<std::string> common{"push", "forEach", "map", "filter", "find", "set", "get", "has", "add", "delete", "clone", "copy", "normalize",
+                                              "lerp", "length", "addEventListener", "removeEventListener", "lookAt", "setSize", "render", "dispose", "update"};
+    std::set<std::string> modules;
+    std::map<std::string, const WorkItem*> byId;
+    std::map<std::string, ContractNames> names;
+    for (const auto& it : plan.items) {
+        byId[it.id] = &it;
+        names[it.id] = contractNames(it.card.contract);
+        for (std::size_t from = it.id.find('-'); from != std::string::npos;) {   // "dev-app-game-flow" names app, game and flow
+            const std::size_t to = it.id.find('-', from + 1);
+            modules.insert(it.id.substr(from + 1, to == std::string::npos ? std::string::npos : to - from - 1));
+            from = to;
+        }
+    }
+    std::vector<UnmetCall> out;
+    for (const auto& it : plan.items) {
+        if (workOf(it) == Work::tests) continue;
+        std::set<std::string> seen{it.id};
+        std::vector<std::string> open{it.id};
+        std::set<std::string> have;
+        while (!open.empty()) {
+            const std::string id = open.back();
+            open.pop_back();
+            have.insert(names[id].declared.begin(), names[id].declared.end());
+            for (const auto& dep : byId[id]->deps)
+                if (byId.contains(dep) && seen.insert(dep).second) open.push_back(dep);
+        }
+        for (const auto& [module, name] : names[it.id].called)
+            if (modules.contains(module) && !common.contains(name) && !have.contains(name)) out.push_back({it.id, module, name});
+    }
+    return out;
+}
+
 std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
 {
     std::vector<std::string> problems;

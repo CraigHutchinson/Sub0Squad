@@ -6,6 +6,7 @@
 #include "fake_engine.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0squad/enhance.hpp"
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/review.hpp"
 
@@ -44,6 +45,19 @@ int main(int, char** argv)
 {
     const std::string exe = argv[1];
 
+    {   // a call that no dependency exports is found; a declared one, and a library's, are not
+        sub0squad::Plan p;
+        sub0squad::WorkItem ai, flow;
+        ai.id = "dev-ai";
+        ai.card.contract = "Exports getStates() and applyDamage(id, amount).";
+        flow.id = "dev-game-flow";
+        flow.deps = {"dev-ai"};
+        flow.card.contract = "update(dt) reads ai.getStates() each frame, calls ai.applyWingmanDamage and calls camera.lookAt(x); Math.max(1, dt).";
+        p.items = {ai, flow};
+        const auto unmet = sub0squad::unmetCalls(p);
+        CHECK_EQ(unmet.size(), std::size_t{1});
+        CHECK(!unmet.empty() && unmet.front().item == "dev-game-flow" && unmet.front().name == "applyWingmanDamage");
+    }
     {   // the enhancement rounds: each registered finding is taken once, the most valuable first, one guidance per node, and a spent round count takes nothing
         using namespace sub0squad;
         const std::vector<RegisteredFinding> found{{"dev-a", "dev-a|1", "handle the empty case", "a.js:3", 2}, {"dev-a", "dev-a|2", "name the axis", "", 1}, {"dev-b", "dev-b|1", "show the total", "", 3}};

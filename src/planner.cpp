@@ -448,6 +448,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     struct PlanReviewRound { int round = 0, turn = 0; std::string verdict, raw; std::vector<PlanReviewFinding> findings; };
     std::vector<PlanReviewRound> planReviewRounds;
     int planReviewsDone = 0;
+    bool unmetCallsShown = false;
     std::string designBriefText;
     if (fs::exists(dir / "design-brief.md")) designBriefText = slurp(dir / "design-brief.md");
     std::string designDocText;
@@ -1058,6 +1059,32 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 }
             }
         }
+        // Calls that no dependency exports go back to the authors of both sides, while there is a new set to show them (docs/sessions/vertical-slices-roadmap.md).
+        std::string prevCalls;
+        for (int round = 0; round < 2 && !unresolvedBlocking; ++round) {
+            std::string sig;
+            std::map<std::size_t, std::vector<std::string>> notesByMod;
+            std::vector<std::string> leafIds;
+            for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+            for (const UnmetCall& call : unmetCalls(finalPlan)) {
+                sig += call.item + " " + call.module + "." + call.name + "\n";
+                std::set<std::size_t> hit;
+                for (const std::size_t i : leavesForFinding(call.item, leafIds)) hit.insert(i);
+                for (std::size_t i = 0; i < leafIds.size(); ++i)   // and the module called: its contract may be what has to change
+                    if (("." + leafIds[i] + ".").find("." + call.module + ".") != std::string::npos) hit.insert(i);
+                for (const std::size_t i : hit) notesByMod[i].push_back("[unmet-call] " + call.toText());
+            }
+            if (notesByMod.empty() || sig == prevCalls) break;
+            prevCalls = sig;
+            std::fprintf(stderr, "llm-planner: calls nothing exports:\n%s", sig.c_str());
+            std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
+            for (auto& [idx, notes] : notesByMod) batch.push_back({idx, std::move(notes)});
+            (void)runBatch(batch);
+            finalPlan = assemble();
+            fixStaticScaffolds();
+            curPlanKey = publishPlanning("plan", ++planRevNum, "plan.json", finalPlan.toJson(), "planner", curPlanKey);
+        }
+        for (const UnmetCall& call : unmetCalls(finalPlan)) std::fprintf(stderr, "llm-planner: warning: %s\n", call.toText().c_str());
         if (unresolvedBlocking) {
             std::fprintf(stderr, "llm-planner: per-module plan held with unresolved blocking findings (see plan-review.json)\n");
             record(false, totalCalls);
@@ -1229,6 +1256,10 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 if (!plan->given.empty()) problems.push_back("the plan is refused: 'given' is for the owner's acceptance tests; the squad's tests come from tester items (leave 'given' out)");
                 if (problems.empty()) problems = checkPlan(*plan, rootKit(*plan));
                 if (problems.empty() && design) problems = checkPlanCoversDesign(*plan, *design);
+                if (problems.empty() && !unmetCallsShown) {   // asked for once: a wrong guess about prose must not spend every repair turn
+                    for (const UnmetCall& call : unmetCalls(*plan)) problems.push_back(call.toText());
+                    unmetCallsShown = !problems.empty();
+                }
                 if (problems.empty())
                     if (const std::string bad = scaffoldProblems(*plan); !bad.empty()) problems.push_back(bad);
                 PlanLint barLint;

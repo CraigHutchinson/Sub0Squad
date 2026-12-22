@@ -47,6 +47,15 @@ inline constexpr int kMinWorkedExamples = 3;
 /// scaffold, the importing developer item depends on the target's owner, and local HTML `<script type="module" src="...">` paths resolve to scaffold files.
 [[nodiscard]] std::vector<std::string> checkWebScaffoldImports(const Plan& plan);
 
+/// Calls a developer's contract makes on another module (`boss.activate()`, "calls ai.getStates") that neither the item nor anything it depends on names:
+/// the two sides disagree about the name, or nobody writes it. Only receivers that name a module of the plan count, so library calls are not reported.
+struct UnmetCall
+{
+    std::string item, module, name;
+    [[nodiscard]] std::string toText() const;
+};
+[[nodiscard]] std::vector<UnmetCall> unmetCalls(const Plan& plan);
+
 /// A plan made from a module design (design.hpp) has, for every leaf, the items `test-<leaf>` and `dev-<leaf>`, the leaf's dots written as `-` (a dot in an
 /// item id means a division). One sentence per leaf that lacks one.
 [[nodiscard]] std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design);
