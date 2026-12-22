@@ -71,3 +71,4 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [portal-access.md](portal-access.md) | Single authenticated remote Squad portal, responsive web app and optional ChatGPT view | After F1–F2 |
 
 Closed and superseded briefs are in git history and indexed in [../archive.md](../archive.md).
+| [visual-evidence.md](visual-evidence.md) | Meaningful programmatic visual checks, confirmed by the multimodal review (design) |
