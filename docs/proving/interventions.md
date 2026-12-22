@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `154`.**
+**Next new row number: `155`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -88,6 +88,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 151 | H | A validation job left 83 finished Chrome and helper processes unreaped under its shim (the new footprint monitor's first warning); they count against the user's process limit while the job runs. | The shim collects its orphans every two seconds while the job runs, not only at teardown. | `test_shim` orphan block (fails without the reaping). |
 | 152 | H | A delivered page kept a 390 px canvas after the window grew again: the renderer sized itself from `canvas.clientWidth`, which its own previous `setSize` had pinned, as the web Kit brief had suggested. | The `web/3d` and `web/app` briefs size from the window (and, for Three.js, leave the style alone). | `test_kit` (brief texts); the validator's narrow-viewport journey found it. |
 | 153 | H | Generated system tests used `page.waitFor` as a delay (it never becomes true) and demanded exact values from a running program; validation failed a product that passed every fixed check. | The test-audit prompt states both rules; the helper's timeout says the condition returned nothing. | census of `test-audit-system`; `test_kit`. |
+| 154 | H | Every generated phone test dragged with the mouse: the browser helper could not send touch, so a product that correctly listens for touch could not pass. | The helper has `page.tap` and `page.touchDrag` (CDP touch events); the test-audit prompt names them. | census; `test_kit`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

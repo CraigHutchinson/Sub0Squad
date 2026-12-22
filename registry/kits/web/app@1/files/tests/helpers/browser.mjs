@@ -307,6 +307,16 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     for (let i = 1; i <= steps; i++) await mouse('mouseMoved', { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }, 'left');
     await mouse('mouseReleased', b, 'left', 1);
   };
+  // Touch input, for a page that listens for touch: a mouse drag never reaches a touch handler.
+  const touch = (type, p) => send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y }] : [] });
+  page.tap = async (at) => { await touch('touchStart', await point(at)); await touch('touchEnd'); };
+  page.touchDrag = async (from, to, { steps = 8, holdMs = 300 } = {}) => {
+    const a = await point(from), b = await point(to);
+    await touch('touchStart', a);
+    for (let i = 1; i <= steps; i++) { await touch('touchMove', { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }); await wait(16); }
+    await wait(holdMs);
+    await touch('touchEnd');
+  };
   page.wheel = async (at, deltaY, deltaX = 0) => { const p = await point(at); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX, deltaY }); };
   const keyEvent = (type, key, modifiers) => {
     const code = key === ' ' ? 'Space' : /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key : key;
