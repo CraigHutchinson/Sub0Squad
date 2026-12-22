@@ -349,6 +349,11 @@ int main()
         acts = s.step();
         if (!revised) {
             CHECK_EQ(kindsOf(acts), std::string{"fail "});
+            for (int k = 0; k < 4 && std::ranges::none_of(acts, [](const WorkflowAction& x) { return x.kind == WorkflowAction::Kind::finish; }); ++k) {
+                s.run(acts);
+                acts = s.step();   // and the workflow ends: it must not go on waiting for a parent that has answered
+            }
+            CHECK(std::ranges::any_of(acts, [](const WorkflowAction& x) { return x.kind == WorkflowAction::Kind::finish; }));
         } else {
             CHECK_EQ(kindsOf(acts), std::string{"agent3 "});
             acts = failPass(acts);

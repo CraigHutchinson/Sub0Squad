@@ -7,6 +7,14 @@ In many situations an agent should be able to read and unfold the plan, or code 
 relying only on what was pushed into its prompt. Plan the gap in Sub0Canvas and Squad so it extends to any kind of layered data. Do not add a second reading
 mechanism beside the ones that exist.
 
+## First: project files are canvas blocks (owner, 2026-12-22)
+The intent ([project.md](../core/project.md)) is that project files are handled as canvas blocks, file-backed, with Sub0Canvas managing the files; paths still
+apply and the whole project is visible through the canvas. Today this holds only in part:
+- Hosted command-line workers get file text pasted into the prompt, reply with whole files, and those are written to disk (`src/cli_backend.cpp`).
+- Gate workspaces are assembled by copying files (`src/kit_gate.cpp`).
+- Some harness mends edit source as strings (the promised-name stubs in `src/kit_gate.cpp`, `mendScaffoldImports` in `src/plan_checks.cpp`).
+The plan should cover the write path as well as reading, and move these onto canvas blocks.
+
 ## Needs seen in real runs (2026-12-22)
 | Who | Needed and did not have | What was done instead (a push, each with a limit) |
 |---|---|---|

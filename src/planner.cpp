@@ -664,7 +664,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
             mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " + srcFile + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
             if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
-            if (isEntry) mUser += "Entry: include index.html in files and stub it.\n";
+            if (isEntry) mUser += "Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.\n";
             if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
                 std::string previous, findings;
                 {
@@ -758,9 +758,16 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 di.id = devId;
                 ti.files = {testFile};   // the tester writes its test file and nothing else; the developer never writes it
                 std::erase(di.files, testFile);
-                if (std::ranges::find(ti.card.include, srcFile) == ti.card.include.end()) ti.card.include.push_back(srcFile);
                 if (di.files.empty()) di.files = {srcFile};
-                else if (std::ranges::find(di.files, srcFile) == di.files.end()) di.files.insert(di.files.begin(), srcFile);
+                else if (std::ranges::find(di.files, srcFile) == di.files.end()) {
+                    // A module that is only the page has no script of its own: forced to write one, it writes a file nothing imports, which the drive refuses.
+                    const bool pageOnly = isWebApp && std::ranges::find(di.files, "index.html") != di.files.end() &&
+                                          std::ranges::none_of(stubs, [&](const PlanFile& s) { return s.path == srcFile; });
+                    if (!pageOnly) di.files.insert(di.files.begin(), srcFile);
+                }
+                if (const std::string& shown = std::ranges::find(di.files, srcFile) != di.files.end() ? srcFile : std::string{"index.html"};
+                    std::ranges::find(ti.card.include, shown) == ti.card.include.end())
+                    ti.card.include.push_back(shown);
                 ti.gate.tests = {testFile};
                 di.gate.tests = {testFile};
                 if (std::ranges::find(di.card.include, testFile) == di.card.include.end()) di.card.include.push_back(testFile);

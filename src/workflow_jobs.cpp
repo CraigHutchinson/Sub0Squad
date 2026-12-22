@@ -1382,6 +1382,9 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             return;
         }
         if (!d) return;
+        // An attempt sent back to its parent records more decisions after the first: the one that ends it (failed, or left to the owner) is the one to act on.
+        for (const auto& later : wf.decisions)
+            if (later.item == v.item->id && later.attempt == n && (later.action == "fail" || later.action == "deferred")) d = &later;
         // A decision is recorded; act on it if its follow-up job has not been submitted yet.
         if (d->action == "fail") failedNode = v.item->id;
         else if (d->action == "sendBack" || d->action == "askParent") return;   // the parent is being asked: the loop drives that
