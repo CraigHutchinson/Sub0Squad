@@ -46,7 +46,7 @@ Sub0Canvas offers `DocumentSource` (`source.hpp`), `foldView` and `foldProject` 
 
 ## The work, as one programme
 Each step ends in something measurable. A step that needs a canvas capability builds it in Sub0Canvas first, then adopts it, and removes what it replaces.
-Canvas item names are from its `docs/FOLDING.md` and `docs/BACKLOG.md`; re-read their state before planning.
+Canvas item names are from its folding design and backlog; re-read their state before planning.
 
 | Step | In Sub0Canvas | In Sub0Squad | Done when |
 |---|---|---|---|
