@@ -271,6 +271,17 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(has(text(dir / "report.md"), "## Verification") && has(text(dir / "report.md"), "## How each item was built"));
     CHECK(has(text(dir / "deliverables.json"), "all 4 items accepted"));
     CHECK(fs::exists(dir / "product/calc/engine.py"));
+    // an enhancement whose whole does not integrate is taken back: what had passed is put back and integrated
+    fs::create_directories(dir / "enhancement-base");
+    fs::copy(dir / "nodes/dev-app/accepted", dir / "enhancement-base/dev-app", fs::copy_options::recursive);
+    std::string broken;
+    for (const auto& entry : fs::recursive_directory_iterator(dir / "nodes/dev-app/accepted"))
+        if (entry.is_regular_file()) {
+            broken = entry.path().string();
+            put(entry.path(), "raise SystemExit('the improved version is broken')\n");
+        }
+    CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
+    CHECK(!has(text(broken), "broken") && !fs::exists(dir / "enhancement-base"));
     fs::remove_all(dir / "nodes/dev-app/accepted");
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 1);
 

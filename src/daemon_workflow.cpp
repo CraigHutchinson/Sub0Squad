@@ -355,6 +355,25 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     if (pending.empty()) return;
     record.pending.clear();
     files::writeFile(file, record.toJson());   // taken before the reset, so it cannot be applied twice
+    // Rewritten tests change what the code built against them must do: those items are redone with them.
+    std::map<std::string, std::string> consumers;
+    for (const WorkItem& it : wf->plan->items) {
+        if (pending.contains(it.id) || workOf(it) == Work::compose) continue;
+        for (const std::string& dep : it.deps)
+            if (const WorkItem* on = wf->plan->find(dep); on && pending.contains(dep) && workOf(*on) == Work::tests) {
+                consumers[it.id] = "\n- The tests you are built against ('" + dep + "') are being rewritten: make them pass.";
+                break;
+            }
+    }
+    pending.merge(consumers);
+    // What passed so far is kept: an enhancement whose whole does not integrate is taken back (runIntegrate).
+    const WorkflowLayout layout{wf->spec.sandboxDir};
+    const std::filesystem::path base = std::filesystem::path{wf->spec.sandboxDir} / kEnhancementBase;
+    std::error_code ec;
+    std::filesystem::remove_all(base, ec);
+    std::filesystem::create_directories(base, ec);
+    for (const auto& [node, guidance] : pending)
+        std::filesystem::copy(layout.acceptedDir(node), base / node, std::filesystem::copy_options::recursive, ec);
     // An enhancement is a dispute, not a retry: the accepted version stays where it is, and a node whose improved pass cannot be made to work is restored to it.
     // Only the steps over the whole are run again.
     json::Writer w;

@@ -121,6 +121,7 @@ FINDING | question | trace | value | cost | proposed | anchor | text
 - `proposed`: `now` (fix it in the next pass), `register` (worth keeping for later) or `decline`.
 - `anchor`: where it is, as `file:line`; leave it empty when there is no one place.
 - `text`: what is wrong, in one line; never empty.
+- A finding asks for a change, whatever it is proposed as: work may be spent on it later. A remark that something is as expected, or is to be confirmed later, is not a finding.
 - Trace honestly: a finding traced to a statement, a clause or `contract` is work the squad must do or settle with the parent, whatever you propose; `extra` is for what nothing asked for, and is normally registered for later. Never trace to `contract` or a statement to get an extra taken now, and never trace to `extra` to bury a gap.
 - Flag hollow or unwired implementations as `gap` (`value` 3, `proposed` `now`): e.g. an output function that produces nothing, a display module that never updates what it shows, or an entry module that builds subsystems without calling them.
 - Apply the squad's shared quality framework to BOTH test and code nodes:

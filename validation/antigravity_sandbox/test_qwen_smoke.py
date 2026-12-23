@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sqlite3
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -236,6 +237,12 @@ class Smoke(unittest.TestCase):
                 with urllib.request.urlopen(request, timeout=5) as response:
                     return json.load(response)
 
+            def released():
+                # The bridge frees its slot just after it has sent the reply: wait for that, not for the reply.
+                deadline = time.monotonic() + 5
+                while meter.report()["budget"]["active"] and time.monotonic() < deadline:
+                    time.sleep(0.01)
+
             try:
                 with ThreadPoolExecutor(max_workers=1) as client:
                     pending = client.submit(post)
@@ -253,9 +260,11 @@ class Smoke(unittest.TestCase):
                                 self.assertEqual(json.load(response)["calls"], 1)
                             release.set()
                             self.assertEqual(pending.result(timeout=5), {"choices": []})
+                            released()
                             self.assertEqual(post(), {"choices": []})
                     finally:
                         release.set()
+                released()
                 self.assertEqual((meter.report()["calls"], meter.report()["budget"]["active"]), (2, 0))
             finally:
                 server.shutdown()

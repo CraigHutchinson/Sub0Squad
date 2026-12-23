@@ -83,7 +83,11 @@ struct Observed
 /// runPrecheck as the worker reads it, in the runner's own words (IRunner::checkText): "" when the candidate files pass.
 [[nodiscard]] std::string runPrecheckText(const GateRequest& req);
 
+/// Under a workflow directory: what each item an enhancement redoes had accepted before it (`<this>/<item>/...`).
+inline constexpr const char* kEnhancementBase = "enhancement-base";
+
 /// The integrator: every accepted output merged over the root kit's files into `<workflow>/product/`, delivered by the runner, then the report.
+/// When the whole does not pass and an enhancement kept its base, the base is put back and integrated instead: an improvement never costs a working product.
 /// Prints "INTEGRATION PASS: ..." or "INTEGRATION FAIL: ..." and returns 0 or 1.
 [[nodiscard]] int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::milliseconds budget, bool drive = false, bool driveStrict = false);
 

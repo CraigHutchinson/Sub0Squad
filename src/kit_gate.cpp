@@ -836,6 +836,20 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     req.drive = drive;
     req.onPhase = [](std::string_view phase) { events::progress(phase == "build" || phase == "test" ? 1 : 2, 3, phase); };
     const Delivery done = l.runner->deliver(req);
+    const fs::path base = workflowDir / kEnhancementBase;
+    if (!done.ok && fs::exists(base, ec)) {
+        // An improvement never costs a working product: put back what each redone item had accepted and integrate that.
+        for (fs::directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
+            const fs::path accepted = WorkflowLayout{workflowDir}.acceptedDir(it->path().filename().string());
+            fs::remove_all(accepted, ec);
+            copyTree(it->path(), accepted);
+        }
+        fs::remove_all(base, ec);
+        std::println("ENHANCEMENT ROLLED BACK: the improved whole did not integrate ({}): {}", done.failed,
+                     done.problems.empty() ? std::string{} : done.problems.front().message);
+        return runIntegrate(workflowDir, budget, drive, driveStrict);
+    }
+    fs::remove_all(base, ec);
     if (!done.ok) {
         if (done.failed == "build") return fail("the merged project does not build:\n" + done.buildLog);
         std::string why = done.failed + ": " + (done.problems.empty() ? std::string{"the delivery checks did not finish"} : done.problems.front().message);
