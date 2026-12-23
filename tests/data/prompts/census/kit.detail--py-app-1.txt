@@ -6,7 +6,7 @@
   Its plan must supply: The PLAN carries the project's own package as scaffold FILE blocks: its __init__.py, its __main__.py when there is a program, and a STUB of every module a developer writes. A stub defines every name the tests import and returns a neutral value such as None, 0 or an empty string; it never raises, so a test that expects an error cannot pass against it. The harness supplies tests/helpers/; do not write it.
   Needs: python3
 runner: unittest
-content: ddeb8653bbbdf32e90b5de0444d6b1dd8993a007
+content: 72fd38c5c83d68690db5e25fe5cee771edd137d1
 files:
   instrument tests/helpers/cli.py
   instrument tests/helpers/tap.py

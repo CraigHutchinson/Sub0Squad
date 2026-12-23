@@ -1,4 +1,5 @@
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/stubs.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -283,28 +284,21 @@ void sweep(const fs::path& itemDir)
     }
 }
 
-/// The names the test files import from the project, one line per import ("tests/a.test.mjs imports { x, y } from ../src/f.js"), for JavaScript and
-/// Python tests (a Python module is the project's when the workspace holds it). Handed to the developer so the names to provide are exact, not guessed.
-[[nodiscard]] std::vector<std::string> importedLines(const fs::path& ws, const std::vector<std::string>& tests)
+/// The names the test files import from the project, one line per import ("tests/a.test.mjs imports { x, y } from ../src/f.js"), by the kit's import form (a
+/// dotted module is the project's when the workspace holds it). Handed to the developer so the names to provide are exact, not guessed.
+[[nodiscard]] std::vector<std::string> importedLines(const KitManifest& kit, const fs::path& ws, const std::vector<std::string>& tests)
 {
-    static const std::regex js(R"(import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"])");
-    static const std::regex py(R"(from\s+([\w.]+)\s+import\s+([\w, ]+))");
-    const auto ofProject = [&](std::string module) {
-        std::ranges::replace(module, '.', '/');
-        std::error_code ec;
-        return fs::exists(ws / (module + ".py"), ec) || fs::is_directory(ws / module, ec);
-    };
+    const bool dotted = !kit.moduleFiles.empty();
     std::vector<std::string> lines;
-    for (const auto& t : tests) {
-        const std::string text = slurp(ws / t);
-        for (std::sregex_iterator it(text.begin(), text.end(), js), end; it != end; ++it) {
-            std::string names = (*it)[1].str();
-            std::erase_if(names, [](char c) { return c == '\n' || c == '\r'; });
-            lines.push_back(t + " imports {" + names + "} from " + (*it)[2].str());
+    for (const auto& t : tests)
+        for (const ImportLine& line : importsOf(kit, t, slurp(ws / t))) {
+            std::error_code ec;
+            if (dotted && !std::ranges::any_of(line.paths, [&](const std::string& path) { return fs::exists(ws / path, ec) || fs::is_directory((ws / path).parent_path() / fs::path{path}.stem(), ec); }))
+                continue;
+            std::string names;
+            for (const auto& name : line.names) names += (names.empty() ? "" : ", ") + name;
+            lines.push_back(t + " imports " + (dotted ? names : "{ " + names + " }") + " from " + line.module);
         }
-        for (std::sregex_iterator it(text.begin(), text.end(), py), end; it != end; ++it)
-            if (ofProject((*it)[1].str())) lines.push_back(t + " imports " + (*it)[2].str() + " from " + (*it)[1].str());
-    }
     return lines;
 }
 
@@ -319,37 +313,18 @@ void sweep(const fs::path& itemDir)
     return {};
 }
 
-/// A test-first run on a module that already exists: the names its tests import that the contract promises and the module does not export yet are stubbed,
+/// A test-first run on a module that already exists: the names its tests import that the contract promises and the module does not have yet are stubbed,
 /// as a new module's scaffold stubs them, so the tests run and fail instead of the file failing to load. A name the contract never states is left missing.
-void stubPromisedNames(const Plan& plan, const WorkItem& item, const fs::path& ws, const std::vector<std::string>& tests)
+void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem& item, const fs::path& ws, const std::vector<std::string>& tests)
 {
-    static const std::regex named(R"(import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"])");
-    static const std::regex word(R"([A-Za-z_$][\w$]*)"), entry("[^,]+");
-    const auto mentions = [](const std::string& text, const std::string& name) {
-        const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '$'; };
-        for (std::size_t at = text.find(name); at != std::string::npos; at = text.find(name, at + 1))
-            if ((at == 0 || !part(text[at - 1])) && (at + name.size() == text.size() || !part(text[at + name.size()]))) return true;
-        return false;
-    };
-    for (const auto& t : tests) {
-        const std::string text = slurp(ws / t);
-        for (std::sregex_iterator it(text.begin(), text.end(), named), end; it != end; ++it) {
-            const std::string path = (fs::path{t}.parent_path() / (*it)[2].str()).lexically_normal().generic_string();
-            if (std::ranges::find(plan.base, path, &PlanFile::path) == plan.base.end()) continue;
-            std::string source = slurp(ws / path), added;
-            static const std::regex comment(R"(//[^\n]*|/\*[\s\S]*?\*/)");
-            const std::string list = std::regex_replace((*it)[1].str(), comment, " ");
-            for (std::sregex_iterator spec(list.begin(), list.end(), entry), last; spec != last; ++spec) {
-                const std::string one = spec->str();
-                std::smatch first;
-                if (!std::regex_search(one, first, word)) continue;   // the name before any `as`
-                const std::string name = first.str();
-                const std::regex declared("export\\s+(async\\s+)?(function\\*?|const|let|var|class)\\s+" + name + "\\b|export\\s*\\{[^}]*\\b" + name + "\\b[^}]*\\}");
-                if (name.find('$') == std::string::npos && !std::regex_search(source, declared) && mentions(item.card.contract, name)) added += "export function " + name + "() {}\n";
-            }
-            if (!added.empty()) (void)writeFile(ws / path, source + "\n" + added);
+    for (const auto& t : tests)
+        for (const ImportLine& line : importsOf(kit, t, slurp(ws / t))) {
+            const auto path = std::ranges::find_if(line.paths, [&](const std::string& p) { return std::ranges::find(plan.base, p, &PlanFile::path) != plan.base.end(); });
+            if (path == line.paths.end()) continue;
+            const std::string source = slurp(ws / *path);
+            std::vector<std::string> added;
+            if (const std::string stubs = promisedStubs(kit, *path, source, item.card.contract, line.names, added); !stubs.empty()) (void)writeFile(ws / *path, source + "\n" + stubs);
         }
-    }
 }
 
 /// `deliverables.json` (`deliverables-1`).
@@ -458,7 +433,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
                 return done();
             }
         }
-    if (seen.role == Role::tests) stubPromisedNames(l->plan, item, ws.root, seen.ownTests);
+    if (seen.role == Role::tests) stubPromisedNames(l->kit, l->plan, item, ws.root, seen.ownTests);
     const ScratchDir scratch{ws};
 
     if (std::vector<Diagnostic> missing = l->runner->probe(l->kit); !missing.empty()) {
@@ -542,7 +517,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         writeFile(attemptDir / "observation.json", text);
         if (l->runner->reusesObservations() && !out.reused && keepable(observed)) writeFile(kept, text);
     }
-    describeSources(seen, ws.root, item.gate.tests);
+    describeSources(l->kit, seen, ws.root, item.gate.tests);
     // Shift-left per-node Chrome drive gate for web app entry nodes (owning index.html):
     // catches runtime JS errors (with stack locations) and dead/unreachable modules right at the authoring node instead of deferring to final validate.
     const bool isEntryNode = seen.role != Role::tests && std::ranges::find(item.files, "index.html") != item.files.end();
@@ -599,9 +574,9 @@ GateObservation observationOf(const WorkItem& item, int attempt, const std::file
     return seen;
 }
 
-void describeSources(GateObservation& seen, const std::filesystem::path& ws, const std::vector<std::string>& tests)
+void describeSources(const KitManifest& kit, GateObservation& seen, const std::filesystem::path& ws, const std::vector<std::string>& tests)
 {
-    if (seen.role != Role::tests) seen.importedNames = importedLines(ws, tests);
+    if (seen.role != Role::tests) seen.importedNames = importedLines(kit, ws, tests);
     if (seen.role == Role::tests || !seen.ownTests.empty() || !seen.statementIds.empty())
         for (const auto& t : tests) seen.testSources.push_back(slurp(ws / t));
 }

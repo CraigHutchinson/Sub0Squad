@@ -9,6 +9,8 @@
   "cannot": ["reach the internet", "use external CDN packages", "run a server-side component"],
   "modulePath": "src/{module}.js",
   "hostCalls": ["push", "forEach", "map", "filter", "find", "set", "get", "has", "add", "delete", "clone", "copy", "normalize", "lerp", "length", "addEventListener", "removeEventListener", "lookAt", "setSize", "render", "dispose", "update"],
+  "importPattern": "import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]([^'\"]+)['\"]",
+  "stubFunction": "export function {name}() {}\n",
   "testSuffix": ".test.mjs",
   "sourceGlob": "**/*.{js,mjs,html,css}",
   "deliverableStyle": "ES modules with vendored offline Three.js (r170) and optional GLB assets",

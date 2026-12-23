@@ -98,6 +98,10 @@ struct KitManifest
     std::string planRules{};
     std::string modulePath{};               ///< where a planned module's source goes, `{module}` standing for its name ("" = `src/{module}.js`)
     std::vector<std::string> hostCalls{};   ///< method names the platform's own objects have: `camera.lookAt()` is no call on a module `camera`
+    // How this kit's language imports from the project and stubs a function (stubs.hpp); "" or empty: nothing is stubbed.
+    std::string importPattern{};            ///< a regular expression with two groups: the names and the module (module first when `moduleFiles` is given)
+    std::vector<std::string> moduleFiles{}; ///< for a dotted module, the files it may be, `{module}` standing for its path; empty: the module is a relative path
+    std::string stubFunction{};             ///< a function that exists and does nothing right, `{name}` standing for its name
     std::string planBrief{};                ///< what a plan for this kit must supply, as a planner is told; "" : nothing beyond every plan's
     std::vector<std::string> requestWords;  ///< detection hints for triage
     std::vector<std::string> tasks{};       ///< positive discovery facets, independent of requestWords

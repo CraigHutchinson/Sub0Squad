@@ -88,12 +88,25 @@ int main()
         a.id = "dev-a"; a.files = {"src/a.js"};
         b.id = "dev-b"; b.files = {"src/b.js"}; b.card.contract = "fire() and LIMIT";
         plan.items = {a, b};
+        plan.kit = "web/app@1";
         plan.scaffold = {{"src/a.js", "import { fire, other } from './b.js';\n"}, {"src/b.js", "export const LIMIT = 0;\n"}};
         const auto made = mendScaffoldImports(plan);
         CHECK_EQ(made.size(), std::size_t{2});
         CHECK_EQ(plan.items[0].deps, (std::vector<std::string>{"dev-b"}));
         CHECK(plan.scaffold[1].content.find("export function fire()") != std::string::npos && plan.scaffold[1].content.find("other") == std::string::npos);
         CHECK(mendScaffoldImports(plan).empty());
+    }
+    {   // ... and in Python by the same code: the kit says how an import is written and what a stub is; a name the file declares or re-exports is not stubbed
+        Plan plan;
+        plan.kit = "py/app@1";
+        WorkItem a, b;
+        a.id = "dev-a"; a.files = {"calc/app.py"};
+        b.id = "dev-b"; b.files = {"calc/engine.py"}; b.card.contract = "evaluate(text), parse(text) and tidy(text)";
+        plan.items = {a, b};
+        plan.scaffold = {{"calc/app.py", "from calc.engine import evaluate, parse, tidy\n"}, {"calc/engine.py", "def parse(text):\n    return text\nfrom calc.words import tidy\n"}};
+        const auto made = mendScaffoldImports(plan);
+        CHECK_EQ(made.size(), std::size_t{2});
+        CHECK(plan.scaffold[1].content.ends_with("from calc.words import tidy\ndef evaluate(*args, **kwargs):\n    raise NotImplementedError\n"));
     }
     {   // an import of a file the project type ships is not a missing scaffold file
         Plan plan;

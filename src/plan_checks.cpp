@@ -1,4 +1,5 @@
 #include "sub0squad/plan_checks.hpp"
+#include "sub0squad/stubs.hpp"
 #include "sub0squad/node.hpp"
 
 #include <algorithm>
@@ -798,7 +799,6 @@ bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b)
 
 std::vector<std::string> mendScaffoldImports(Plan& plan)
 {
-    static const std::regex named(R"(import\s*\{([^}]*)\}\s*from\s*['"](\.[^'"]+)['"])"), word(R"([A-Za-z_$][\w$]*)"), entry("[^,]+");
     const auto owner = [&](const std::string& path) -> const WorkItem* {
         for (const auto& item : plan.items)
             if (writesCode(workOf(item)) && std::ranges::find(item.files, path) != item.files.end()) return &item;
@@ -808,29 +808,24 @@ std::vector<std::string> mendScaffoldImports(Plan& plan)
     for (const PlanFile& file : plan.scaffold) {
         const WorkItem* from = owner(file.path);
         if (!from) continue;
+        const KitManifest* kit = builtinKits().find(from->kit.empty() ? plan.kit : from->kit);
+        if (!kit) continue;
         const std::string fromId = from->id, content = file.content;
-        for (std::sregex_iterator it(content.begin(), content.end(), named), end; it != end; ++it) {
-            const std::string path = (std::filesystem::path{file.path}.parent_path() / (*it)[2].str()).lexically_normal().generic_string();
-            const WorkItem* to = owner(path);
-            if (!to || to->id == fromId) continue;
+        for (const ImportLine& line : importsOf(*kit, file.path, content)) {
+            const auto path = std::ranges::find_if(line.paths, [&](const std::string& p) { return owner(p) != nullptr; });
+            if (path == line.paths.end()) continue;
+            const WorkItem* to = owner(*path);
+            if (to->id == fromId) continue;
             const std::string toId = to->id, contract = to->card.contract;
             const auto waits = plan.dependencyClosure(fromId), back = plan.dependencyClosure(toId);
             if (std::ranges::find(waits, toId) == waits.end() && std::ranges::find(back, fromId) == back.end())
                 for (auto& item : plan.items)
-                    if (item.id == fromId) { item.deps.push_back(toId); made.push_back("'" + fromId + "' imports " + path + ": it waits for '" + toId + "'"); }
-            const auto stub = std::ranges::find(plan.scaffold, path, &PlanFile::path);
+                    if (item.id == fromId) { item.deps.push_back(toId); made.push_back("'" + fromId + "' imports " + *path + ": it waits for '" + toId + "'"); }
+            const auto stub = std::ranges::find(plan.scaffold, *path, &PlanFile::path);
             if (stub == plan.scaffold.end()) continue;
-            const std::string list = (*it)[1].str();
-            for (std::sregex_iterator spec(list.begin(), list.end(), entry), last; spec != last; ++spec) {
-                const std::string one = spec->str();
-                std::smatch first;
-                if (!std::regex_search(one, first, word)) continue;
-                const std::string name = first.str();
-                if (name.find('$') != std::string::npos || !std::regex_search(contract, std::regex("\\b" + name + "\\b"))) continue;
-                if (std::regex_search(stub->content, std::regex("export[^\\n]*\\b" + name + "\\b"))) continue;
-                stub->content += "export function " + name + "() {}\n";
-                made.push_back("the stub " + path + " exports '" + name + "', which its contract states");
-            }
+            std::vector<std::string> added;
+            stub->content += promisedStubs(*kit, *path, stub->content, contract, line.names, added);
+            for (const auto& name : added) made.push_back("the stub " + *path + " exports '" + name + "', which its contract states");
         }
     }
     return made;

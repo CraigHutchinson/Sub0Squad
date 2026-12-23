@@ -52,7 +52,7 @@ struct GateOutcome
 
 /// What the judge reads beside a run: the test sources (the intents and reasons they give) when the item writes tests, is a tester or has statements, and, for
 /// anyone but a tester, the names the tests import.
-void describeSources(GateObservation& seen, const std::filesystem::path& ws, const std::vector<std::string>& tests);
+void describeSources(const KitManifest& kit, GateObservation& seen, const std::filesystem::path& ws, const std::vector<std::string>& tests);
 
 /// What checking and running a built workspace gave.
 struct Observed

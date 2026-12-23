@@ -137,7 +137,7 @@ struct Command
     seen.precheck = std::move(now.precheck);
     seen.scope = std::move(now.missing);
     seen.run = std::move(now.run);
-    describeSources(seen, root, item.gate.tests);
+    describeSources(kit, seen, root, item.gate.tests);
     (void)fs::remove_all(root, ec);
     return {};
 }
@@ -236,7 +236,7 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
         if (!runner) row.note = "no built-in kit is called '" + plan.kitOf(item) + "'";
         else if (options.observe) row.note = observedObservation(dir, scratch, *kit, *runner, item, scratch / "kept" / std::to_string(report.workflows) / item.id, seen, row.ms);
         else if (!recordedObservation(workflow, item, attempt, seen)) row.note = "no output was kept (--observe runs the workspace again)";
-        else describeSources(seen, dir / "ws", item.gate.tests);
+        else describeSources(*kit, seen, dir / "ws", item.gate.tests);
         row.judged = row.note.empty();
 
         if (row.judged) {

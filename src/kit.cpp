@@ -195,6 +195,13 @@ std::string toJson(const KitManifest& kit)
         .kv("facts", kit.facts).kv("ownScaffoldBrief", kit.ownScaffoldBrief).kvBool("divideBySections", kit.divideBySections).kv("planRules", kit.planRules)
         .kv("planBrief", kit.planBrief);
     if (!kit.modulePath.empty()) w.kv("modulePath", kit.modulePath);
+    if (!kit.importPattern.empty()) w.kv("importPattern", kit.importPattern);
+    if (!kit.moduleFiles.empty()) {
+        w.key("moduleFiles").beginArray();
+        for (const auto& file : kit.moduleFiles) w.str(file);
+        w.endArray();
+    }
+    if (!kit.stubFunction.empty()) w.kv("stubFunction", kit.stubFunction);
     if (!kit.hostCalls.empty()) writeStrings(w, "hostCalls", kit.hostCalls);
     writeStrings(w, "requestWords", kit.requestWords);
     if (!kit.tasks.empty()) writeStrings(w, "tasks", kit.tasks);
@@ -269,6 +276,9 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 else if (key == "divideBySections") kit.divideBySections = v.get_bool();
                 else if (key == "planRules") kit.planRules = json::toString(v);
                 else if (key == "modulePath") kit.modulePath = json::toString(v);
+                else if (key == "importPattern") kit.importPattern = json::toString(v);
+                else if (key == "moduleFiles") strings(v, kit.moduleFiles);
+                else if (key == "stubFunction") kit.stubFunction = json::toString(v);
                 else if (key == "hostCalls") strings(v, kit.hostCalls);
                 else if (key == "planBrief") kit.planBrief = longText(v);
                 else if (key == "requestWords") strings(v, kit.requestWords);
