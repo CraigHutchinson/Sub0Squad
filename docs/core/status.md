@@ -24,7 +24,10 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Codified CLI docs parity, doc-hygiene/link guard, and MCP multi-agent sandbox/replay | `test_cli_docs`, `test_agent_sandbox`, `test_agent_multi_sandbox` |
 | Delegation inside one file: the fork executor (skeleton, one worker per function), `run_document` section claims; the canvas library's sessions are not yet used | `test_fork`, `test_run_document` |
 | Plan review that traces and derives its verdict, shared findings, settled disagreements, best plan kept; a scope lever (`--scope`) | `test_plan`, `test_planner`, `validation/plan_bench/review_bench.py` |
-| Text fitted to a reader without ending part-way (`fitText`); what each role of a run was sent | `test_plan`, `test_context_report` |
+| Text fitted to a reader without ending part-way (`fitText`); what each role of a run was sent, its reads, blind failures and doubly accepted paths | `test_plan`, `test_context_report` |
+| The canvas worker's one project view under a token band, a composed turn with its record, reads kept per role and item and free while they show something new | `test_view`, `test_canvas_agent`, `test_executors` |
+| Acceptance landed over what others had accepted since the attempt began (rebased, or refused naming them); reviewers shown whole files or one change view they can READ | `test_canvas_agent`, `test_reviewer` |
+| Test-first and scaffold stubs from the kit's import form and stub (JavaScript and Python); a hosted worker's canvas MCP locked to its attempt | `test_plan`, `test_kit_gate`, `test_cli_backend` |
 | Strict downward layering + OS isolation (`Sub0Platform` only) | `layering`, `link_kernel` … `link_presentation` |
 | `Sub0Platform` (process, `/proc`, host, files, sockets/locks, waits) | `Sub0Platform` tests (`test_platform_*`) |
 

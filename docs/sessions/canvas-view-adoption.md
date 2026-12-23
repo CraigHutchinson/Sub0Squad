@@ -1,6 +1,7 @@
 # Programme: the canvas as the backbone of what Squad's agents see and write (Sub0Canvas and Sub0Squad together)
 
-Status: in progress (2026-12-22, owner goal: complete, merged to main in both repositories). Backlog: [../core/backlog.md](../core/backlog.md). Both
+Status: in progress (2026-12-22, owner goal: complete, merged to main in both repositories). Every step has landed something (2026-12-23); what each still
+lacks is under its "Left". Nothing here has been run on a model. Backlog: [../core/backlog.md](../core/backlog.md). Both
 repositories are ours: one set of work, planned together, each change made where it belongs. Companions: [on-demand-context.md](on-demand-context.md) (what an
 agent may ask for) and [verification-shape.md](verification-shape.md) (who checks what).
 
@@ -261,6 +262,12 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Squad:** delete leftover fixed cuts. The composer is the only fit. Close this brief and on-demand-context.md with an outcome. Move open points to the
   backlog.
 - **Proof:** grep finds no caller of the old presets in either repository. The quick tiers are green in both.
+- **Partly done** (2026-12-23): Canvas's string views are gone; in Squad the canvas executor's clamps, reserves and gate clips, the architect's and fork's
+  part-way clips, the 7,000 and 1,500 character card clips and the reviewer's "not shown" rule are gone, and a design polish revises the brief (kept only if
+  it loses no heading, name or number) instead of appending to it.
+- **Left:** `draftView` in the session executor, the validator and project reads; the character estimates (`* 3`, `* 3.2`, `/ 3.5`) in the session
+  executor, planner and architect; the validator's `fitText` sizes and 1,600-character source views; the briefing file's 2,500/900/400 fits. The brief stays
+  open until those move. **Unproven on a model:** the revised design brief.
 
 ## Failure and recovery
 | case | behaviour |
