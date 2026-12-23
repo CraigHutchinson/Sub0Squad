@@ -30,7 +30,8 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// A file of the project as any worker may READ it: the `starting` files (the platform's, the plan's stubs and given tests) with each item's accepted files over
 /// them. `origin` says whose text it is. What a worker may WRITE is unchanged: its item's own files.
 struct ProjectFile { std::string text, origin; };
-[[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const std::filesystem::path& dir);
+[[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const std::filesystem::path& dir,
+                                                                       const std::string& forItem = {});
 /// The characters one project read may show whole: what a model with this window and reply budget can take in, and never under 6,000.
 [[nodiscard]] std::size_t projectReadRoom(int contextTokens, int maxTokens);
 /// The answer to a read of a file that is not the worker's own: the project's text, marked read only (whole when it fits `room`, else folded), or the list of the

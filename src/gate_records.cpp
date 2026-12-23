@@ -203,4 +203,18 @@ std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkIte
     return {};
 }
 
+std::map<std::string, AcceptedFile> acceptedFiles(const Plan& plan, const std::filesystem::path& workflowDir, const std::set<std::string>* only)
+{
+    namespace fs = std::filesystem;
+    std::map<std::string, AcceptedFile> out;
+    for (const auto& item : plan.items) {
+        if (only && !only->contains(item.id)) continue;
+        const fs::path accepted = WorkflowLayout{workflowDir}.acceptedDir(item.id);
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(accepted, ec), last; !ec && it != last; it.increment(ec))
+            if (it->is_regular_file(ec)) out[it->path().lexically_relative(accepted).generic_string()] = {it->path(), item.id};
+    }
+    return out;
+}
+
 }  // namespace sub0squad

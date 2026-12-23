@@ -3,6 +3,7 @@
 // a reply is a transaction; the cheap check gates the commit; the conversation never carries files; a worse revision is undone; reads are bounded and a
 // path-only read gives the outline; a runaway reply is cancelled while it streams; a cut-off edit is continued by appending with the overlap trimmed.
 #include "agent_bench.hpp"
+#include "sub0squad/gate_records.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/outline.hpp"
@@ -323,6 +324,27 @@ int main()
         bool found = false;
         const std::string answer = agent::answerProjectRead({"@plan/" + plan.items.front().id + ".md", 0, 0, {}}, project, 20000, found);
         CHECK(found && answer.find("evaluate(expr) -> float") != std::string::npos && answer.find("read only") != std::string::npos);
+    }
+    {   // Accepted work is one project, unioned in plan order; what an item's gate never builds with is shown by its names only.
+        const auto dir = fs::temp_directory_path() / "s0q-accepted-union";
+        fs::remove_all(dir);
+        Plan plan;
+        for (const char* id : {"z-first", "a-later", "dev-me"}) { plan.items.emplace_back(); plan.items.back().id = id; }
+        plan.items.back().deps = {"z-first"};
+        const auto put = [&](const char* id, const char* path, const char* text) {
+            fs::create_directories((dir / "nodes" / id / "accepted" / path).parent_path());
+            std::ofstream(dir / "nodes" / id / "accepted" / path) << text;
+        };
+        put("z-first", "src/shared.js", "export function first() { return 1; }\n");
+        put("a-later", "src/shared.js", "export function later(x) { return x * 41; }\n");
+        put("a-later", "src/other.js", "export function other(y) { return y * 41; }\n");
+        CHECK_EQ(std::string{acceptedFiles(plan, dir)["src/shared.js"].item}, std::string{"a-later"});   // plan order, not the alphabet's
+        const std::set<std::string> mine{"z-first"};
+        CHECK_EQ(std::string{acceptedFiles(plan, dir, &mine)["src/shared.js"].item}, std::string{"z-first"});
+        const auto seen = agent::projectFiles({}, plan, dir, "dev-me");
+        CHECK(seen.at("src/other.js").text.find("other(y)") != std::string::npos && seen.at("src/other.js").text.find("41") == std::string::npos);
+        CHECK(seen.at("src/other.js").origin.find("not built with you") != std::string::npos);
+        fs::remove_all(dir);
     }
     {   // A project read is as large as the model can take, not a fixed cut: a long file is whole in a wide window and folded in a narrow one.
         std::string body = "def long_one():\n";

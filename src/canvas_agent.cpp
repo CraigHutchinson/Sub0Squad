@@ -922,7 +922,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 std::string answer;
                 int readEarlier = -1;   // every region read before, on the same revision: the turn it was first read in; -1 when any region is new
                 std::size_t notFound = 0;
-                const auto project = projectFiles(checks.startingFiles(), *a.plan, a.dir);   // read now: another item's work may have landed since the last turn
+                const auto project = projectFiles(checks.startingFiles(), *a.plan, a.dir, a.itemId);   // read now: another item's work may have landed since the last turn
                 for (const auto& rq : parsed.reads) {
                     if (!canvas.has(rq.path)) {
                         bool found = false;

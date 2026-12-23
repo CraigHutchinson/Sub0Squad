@@ -2,6 +2,8 @@
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "job_args.hpp"
 #include "agent_impl.hpp"
+#include "sub0squad/gate_records.hpp"
+#include "sub0squad/base_product.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/briefing.hpp"
@@ -169,15 +171,21 @@ std::string planCard(const WorkItem& item)
 }
 }  // namespace
 
-std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir)
+std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir, const std::string& forItem)
 {
     std::map<std::string, ProjectFile> files;
     for (const auto& [path, text] : starting) files[path] = {text, "the project's starting file"};
-    for (const auto& item : plan.items) {   // plan order, so the answer is the same on every machine
-        const fs::path accepted = WorkflowLayout{dir}.acceptedDir(item.id);
-        std::error_code ec;
-        for (fs::recursive_directory_iterator it(accepted, ec), last; !ec && it != last; it.increment(ec))
-            if (it->is_regular_file(ec)) files[it->path().lexically_relative(accepted).generic_string()] = {slurp(it->path()), "accepted from " + item.id};
+    std::set<std::string> built = plan.dependencyClosure(forItem);
+    built.insert(forItem);
+    for (const auto& [path, file] : acceptedFiles(plan, dir)) {
+        if (!plan.find(forItem) || built.contains(file.item)) {
+            files[path] = {slurp(file.source), "accepted from " + file.item};
+            continue;
+        }
+        // Accepted, but not part of this item's build (its gate never sees it): its names only, so nothing is written against its insides.
+        std::string names;
+        for (const auto& signature : publicSignatures(slurp(file.source))) names += signature + "\n";
+        files[path] = {names.empty() ? std::string{"(it declares no function)\n"} : names, "accepted from " + file.item + ", which is not built with you: its functions only"};
     }
     // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, by the same READ that reads a file.
     for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};

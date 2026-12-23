@@ -308,6 +308,17 @@ void sweep(const fs::path& itemDir)
     return lines;
 }
 
+[[nodiscard]] std::expected<void, std::string> copyAccepted(const std::map<std::string, AcceptedFile>& files, const fs::path& to)
+{
+    for (const auto& [path, file] : files) {
+        std::error_code ec;
+        fs::create_directories((to / path).parent_path(), ec);
+        fs::copy_file(file.source, to / path, fs::copy_options::overwrite_existing, ec);
+        if (ec) return std::unexpected("cannot copy '" + path + "' of item '" + file.item + "': " + ec.message());
+    }
+    return {};
+}
+
 /// A test-first run on a module that already exists: the names its tests import that the contract promises and the module does not export yet are stubbed,
 /// as a new module's scaffold stubs them, so the tests run and fail instead of the file failing to load. A name the contract never states is left missing.
 void stubPromisedNames(const Plan& plan, const WorkItem& item, const fs::path& ws, const std::vector<std::string>& tests)
@@ -722,9 +733,8 @@ std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Pl
                                                 const Workspace& ws)
 {
     if (auto written = writeFiles(startingFiles(kit, plan), ws.root); !written) return written;
-    for (const auto& dep : plan.dependencyClosure(itemId))
-        if (auto copied = copyTree(WorkflowLayout{workflowDir}.acceptedDir(dep), ws.root); !copied) return copied;
-    return {};
+    const auto closure = plan.dependencyClosure(itemId);
+    return copyAccepted(acceptedFiles(plan, workflowDir, &closure), ws.root);
 }
 
 void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& delivery, const std::filesystem::path& workflowDir)
@@ -826,11 +836,9 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     fs::remove_all(project, ec);
     events::progress(0, 3, "merge");
     if (auto written = writeFiles(startingFiles(l.kit, l.plan), project); !written) return fail(written.error());
-    for (const auto& it : l.plan.items) {
-        const fs::path accepted = WorkflowLayout{workflowDir}.acceptedDir(it.id);
-        if (!fs::exists(accepted, ec)) return fail("item '" + it.id + "' has no accepted output");
-        if (const auto copied = copyTree(accepted, project); !copied) return fail(copied.error());
-    }
+    for (const auto& it : l.plan.items)
+        if (!fs::exists(WorkflowLayout{workflowDir}.acceptedDir(it.id), ec)) return fail("item '" + it.id + "' has no accepted output");
+    if (const auto copied = copyAccepted(acceptedFiles(l.plan, workflowDir), project); !copied) return fail(copied.error());
     if (const std::vector<Diagnostic> missing = l.runner->probe(l.kit); !missing.empty()) return fail(missing.front().message);
 
     RunRequest req;

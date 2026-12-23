@@ -283,7 +283,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             if (!requests.empty()) {
                 std::string answer;
                 std::size_t notFound = 0;
-                const auto project = projectFiles(checks.startingFiles(), *plan, dir);
+                const auto project = projectFiles(checks.startingFiles(), *plan, dir, itemId);
                 for (const auto& rq : requests) {
                     if (const auto f = currentFiles.find(rq.path); f != currentFiles.end()) { answer += answerRead(rq, f->second); continue; }
                     bool found = false;

@@ -10,12 +10,25 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace sub0squad {
+
+/// One file of the project as accepted: where it is, and whose work it is.
+struct AcceptedFile
+{
+    std::filesystem::path source;
+    std::string item;
+};
+
+/// The accepted work of a workflow as ONE project: what the items of `only` (nullptr: every item) have had accepted, by project path. Items are taken in plan
+/// order, so a later item's file wins the same way for every reader: a gate's workspace, the product and what a worker reads.
+[[nodiscard]] std::map<std::string, AcceptedFile> acceptedFiles(const Plan& plan, const std::filesystem::path& workflowDir, const std::set<std::string>* only = nullptr);
 
 /// A markdown section "How each item was built" for the final report: one row per item and a sentence that says how much of the project a model wrote.
 /// Who built an accepted item is read from the accepted attempt's `agent.json`, so it is a fact of the files, not of the workflow's settings: "model",
