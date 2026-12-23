@@ -279,6 +279,10 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
     (void)node;
     // A host out of threads (a process limit, too many workers) must fail this job, not end the daemon and every other job with it.
     try {
+        // A test forces the refusal for a job whose command holds the variable's text (row 146): no test can bring it about on a healthy host.
+        if (const char* refused = std::getenv("SUB0SQUAD_TEST_REFUSE_RUNNER");
+            refused != nullptr && std::ranges::any_of(job.spec.argv, [&](const std::string& word) { return word.find(refused) != std::string::npos; }))
+            throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
         entry->runner = std::jthread([this, pipe, id = job.id] {
             try {
                 (void)pipe->run(executor);

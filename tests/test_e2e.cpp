@@ -91,6 +91,17 @@ int main(int argc, char** argv)
         CHECK(completedStatus.contains("\"activeLadderRung\":null") && !completedStatus.contains(readyRung));
     }
 #endif
+    {   // Row 146: a host that refuses a runner thread fails that job as a harness defect; the daemon and its other jobs go on.
+        sub0platform::setEnvironment("SUB0SQUAD_TEST_REFUSE_RUNNER", "refused-thread");
+        Squad sq(exe, "thread-refused");
+        sq.startDaemon();
+        const std::string refused = sq.submitWorker("refused-thread", {"--steps", "1"});
+        CHECK(sq.waitState(refused, "failed"));
+        const std::string other = sq.submitWorker("beside-it", {"--steps", "1"});
+        CHECK(sq.waitState(other, "succeeded"));
+        CHECK(sq.cli({"status", refused, "--json"}).out.find("harness_defect") != std::string::npos);
+        sub0platform::unsetEnvironment("SUB0SQUAD_TEST_REFUSE_RUNNER");
+    }
     { // Gate: cancel leaves no child (worker + stubborn server + setsid escapee), released, cancelled not failed. Repeated.
         Squad sq(exe, "cancel");
         sq.startDaemon();
