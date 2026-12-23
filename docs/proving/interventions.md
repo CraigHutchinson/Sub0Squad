@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `187`.**
+**Next new row number: `188`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -121,6 +121,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 184 | H | Enhancement rewrote two test items and left the items built against them accepted; the new tests disagreed with unchanged code and turned a fully validated product into a failed run. | A redone test item redoes the items built against it, and an enhancement whose whole does not integrate is taken back to what had passed. | `test_kit_gate`; calc-9. |
 | 185 | H | An item's pass had passed its gate and was accepted; the reviewer asked for one more, it could not pass, and the whole run failed with the good version on disk. Restoring covered only disputes. | Any earlier pass that passed its gate under the current contract is restored when the ladder is spent. | `test_loop_engine` (`loop-revise-fails-restored`). |
 | 186 | H | A test imported `tests/helpers/serve.mjs`, which does not exist: the kit brief did not say where `serve.mjs` is, and the gate's message was cut at 160 characters, before the reader could see which file. | The briefs say where it is and that no test imports it; the message is whole and says to import only what exists. | calc-10. |
+| 187 | H | A tester read `index.html`, built its own document, clicked before the async `init()` had loaded the arithmetic module, and failed a correct page; the kit brief's 'never for index.html' was ignored, as in calc-6. | The gate refuses a test that reads the page's HTML and installs its own global document. | `test_plan`; calc-11. |
 
 ## Unbuilt Self-Mending Infrastructure
 

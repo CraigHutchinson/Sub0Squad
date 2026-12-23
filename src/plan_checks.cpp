@@ -98,6 +98,11 @@ std::vector<std::string> waitForNamedModules(Plan& plan)
 std::string unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source)
 {
     static const std::regex opensThePage{R"(\bopenPage\s*\(\s*\))"};
+    static const std::regex installsDocument{R"(\b(?:globalThis|global)\.document\s*=[^=])"};
+    static const std::regex readsMarkup{R"(\breadFile(?:Sync)?\b)"};
+    if (std::regex_search(source.begin(), source.end(), installsDocument) && std::regex_search(source.begin(), source.end(), readsMarkup) && source.contains(".html"))
+        return testFile + " reads the page's HTML and installs a document of its own as the global one: that tests a copy of the page, which fails a correct "
+                          "page wherever the copy differs. Test the page in the real browser (openPage()); keep hand-built documents for a module that needs no page.";
     if (!std::regex_search(source.begin(), source.end(), opensThePage)) return {};
     for (const auto& dev : plan.items) {
         if (!writesCode(workOf(dev)) || std::ranges::find(dev.gate.tests, testFile) == dev.gate.tests.end()) continue;

@@ -343,6 +343,10 @@ int main()
         CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "page = await openPage({ html });").empty());
         plan.items[2].deps.clear();   // the page does not wait for the module: the module can wait for it
         CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "openPage()").empty());
+        // a test that reads the page and fakes the document tests its own copy of the page
+        CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "const h = readFileSync('index.html'); globalThis.document = root;").contains("copy of the page"));
+        CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "const h = readFileSync('index.html'); if (globalThis.document === undefined) {}").empty());
+        CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "globalThis.document = createDom().document;").empty());
     }
     { // Tests are written after the plan: the parser's imported the tokenizer, which its item did not wait for, so every pass ran against the stub.
         Plan plan;
