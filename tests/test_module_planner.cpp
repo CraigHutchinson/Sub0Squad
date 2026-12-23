@@ -125,5 +125,42 @@ int main()
         CHECK_EQ(reviews.load(), 2);
         removeTree(d);
     }
+    {   // every prompt of the path, for the census (cmake/CheckCensus.cmake): an existing product, a brief, refused and hollow cards, revisions from review
+        // findings, a recurring disagreement settled once, the existing file nobody edits, unmet calls, and a polish round
+        const fs::path d = makeTempDir("module-cards-census");
+        put(d / "base/src/app-alpha.js", "export function alpha(n) { return n; }\n");
+        put(d / "base/src/app-gamma.js", "export function gamma() { return 0; }\n");
+        put(d / "base/index.html", "<!doctype html><meta charset=\"utf-8\"><body></body>\n");
+        put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");
+        std::string hollow = beta;
+        for (auto at = hollow.find("the value is observed"); at != std::string::npos; at = hollow.find("the value is observed"))
+            hollow.replace(at, 21, "all tests pass");
+        const std::string calling = cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2 and calls app.alpha.missing()");
+        std::atomic<int> alphaAsked{0}, betaAsked{0}, reviews{0}, polishes{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alphaAsked++ == 0 ? "no cards" : alpha};
+            if (about(r, "app.beta")) return fake::Reply{betaAsked++ == 0 ? hollow : calling};
+            if (about(r, "app.gamma")) return fake::Reply{cards("app-gamma", "dev-app-gamma", "[]", "gamma() returns 0")};
+            const std::string system = r.messages.front().second;
+            if (system.find("DECISION |") != std::string::npos) return fake::Reply{"DECISION | `value` is a whole number and `count` starts at 0\n"};
+            if (system.find("VERDICT:") == std::string::npos || r.all().find("# Accepted Plan") != std::string::npos)
+                return fake::Reply{polishes++ == 0 ? "FINDING | testability | dev-app-alpha | major | the example names no result\nVERDICT: revise\n" : "VERDICT: accept\n"};
+            const int n = reviews++;
+            if (n == 0)
+                return fake::Reply{"FINDING | interface | dev-app-beta | blocking | `value` and `count` differ between `dev-app-alpha` and `dev-app-beta`\n"
+                                   "FINDING | coverage | dev-app-alpha | blocking | the gamma module must change and no item edits src/app-gamma.js\n"
+                                   "FINDING | brief-errata | brief | major | negative numbers are numbers too\n"
+                                   "FINDING | testability | test-app-beta | minor | name the case\nVERDICT: revise\n"};
+            if (n == 1)
+                return fake::Reply{"FINDING | interface | dev-app-alpha | blocking | `value` and `count` differ still\nFINDING | domain | dev-app-beta | blocking | units\nVERDICT: revise\n"};
+            if (n == 2) return fake::Reply{"FINDING | domain | dev-app-beta | blocking | `value` or `count` again\nVERDICT: revise\n"};
+            return fake::Reply{"VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--plan-polish"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(reviews.load(), 4);
+        removeTree(d);
+    }
     return finish();
 }

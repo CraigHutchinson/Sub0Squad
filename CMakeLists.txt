@@ -290,7 +290,7 @@ sub0squad_add_test(test_prompts_census agents)
 target_include_directories(test_prompts_census PRIVATE src)
 target_compile_definitions(test_prompts_census PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 # What the executors send to a fake engine, over the scenarios of the tests that already run them: every distinct message, compared with the census.
-foreach(t test_agent test_canvas_agent test_fork test_planner test_reviewer)
+foreach(t test_agent test_canvas_agent test_fork test_planner test_module_planner test_reviewer)
   set(census_roles "")
   if(t STREQUAL "test_fork")
     set(census_roles system)   # the user turns of concurrent sections depend on which sibling was written first
