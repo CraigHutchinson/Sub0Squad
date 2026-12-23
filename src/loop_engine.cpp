@@ -131,10 +131,7 @@ std::vector<LoopNode> nodesOf(const WorkflowRecord& wf, const Mine& mine, bool a
         n.view = viewOf(it, mine, wf);
         NodeView& v = n.view;
         if (strict && workOf(it) != Work::compose) {
-            int disputedAt = 0;
-            bool restored = false;
-            for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "disputed") disputedAt = std::max(disputedAt, d.attempt);
-            for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "restored" && d.attempt > disputedAt) restored = true;
+            const auto [disputedAt, restored] = disputedOf(wf, it.id);
             const int latest = v.maxAttempt;
             const JobRecord* gate = nullptr;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == latest) gate = g;

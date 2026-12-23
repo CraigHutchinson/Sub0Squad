@@ -21,6 +21,7 @@
 #include "json_util.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/contract.hpp"
+#include "text_util.hpp"
 #include "sub0squad/doc_layers.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/mends.hpp"
@@ -52,6 +53,10 @@ using namespace agent;
 
 namespace {
 
+using text::linesOf;
+using text::trimmed;
+using text::leafName;
+
 using Clock = std::chrono::steady_clock;
 
 /// The reply budget of a call with thinking on (the manager's `think` strategy, a section's think turn): the reasoning counts against max_tokens, so a
@@ -60,13 +65,6 @@ constexpr int kThinkingMaxTokens = 6000;
 
 double since(Clock::time_point t0) { return std::chrono::duration<double>(Clock::now() - t0).count(); }
 
-std::vector<std::string> linesOf(const std::string& text)
-{
-    std::vector<std::string> v;
-    std::istringstream in(text);
-    for (std::string l; std::getline(in, l);) { if (!l.empty() && l.back() == '\r') l.pop_back(); v.push_back(l); }
-    return v;
-}
 
 /// Whether `text` holds `word` as a whole identifier (a test failure that names a function).
 bool namesWord(const std::string& text, const std::string& word)
@@ -77,8 +75,6 @@ bool namesWord(const std::string& text, const std::string& word)
     return false;
 }
 
-std::string leaf(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
-std::string trimmed(const std::string& l) { const auto a = l.find_first_not_of(" \t"); return a == std::string::npos ? std::string{} : l.substr(a, l.find_last_not_of(" \t") - a + 1); }
 
 /// The uniquely named function of `outline`, by the rule a SYMBOL edit uses (the library's `symbolTargets`).
 const OutlineNode* functionOf(const Outline& outline, const std::string& path, const std::string& symbol)
@@ -220,7 +216,7 @@ std::string applySectionSignature(const std::string& textIn, const std::string& 
         const auto sigParen = signature.find('(');
         const std::string qualifiedName = sigParen == std::string::npos ? std::string{} : signature.substr(0, sigParen);
         const auto sep = qualifiedName.rfind("::");
-        const bool constructor = sep != std::string::npos && sep >= 1 && qualifiedName.substr(sep + 2) == leaf(qualifiedName.substr(0, sep)) && qualifiedName.find(' ') == std::string::npos;
+        const bool constructor = sep != std::string::npos && sep >= 1 && qualifiedName.substr(sep + 2) == leafName(qualifiedName.substr(0, sep)) && qualifiedName.find(' ') == std::string::npos;
         if (constructor && next != std::string::npos && text[next] == ':' && (next + 1 >= text.size() || text[next + 1] != ':')) return indent + signature + "\n" + indent + "    " + text.substr(next) + "\n";
     }
     std::string body = declared ? text.substr(brace) : (brace != std::string::npos && trimmed(text.substr(0, brace)).empty() ? text.substr(brace) : "{\n" + text + "\n" + indent + "}");
@@ -559,7 +555,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const Earlier e = readEarlier(before / "fork.json");
         for (const auto& f : item.files) if (const std::string text = slurp(before / "out" / f); !text.empty()) canvas.addFile(f, text);
         const std::string path = canvas.has(o.mendFile) ? o.mendFile : canvas.paths().empty() ? std::string{} : canvas.paths().front();
-        std::string name = leaf(o.mendSection);
+        std::string name = leafName(o.mendSection);
         std::string signature, scope;
         bool member = false;
         if (!path.empty()) {
@@ -852,9 +848,9 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 for (const auto& t : cr.transactions) for (const auto& op : t.ops) {
                     if (!refusal.empty()) break;
                     ++ops;
-                    if (t.path != s.file || op.kind != CanvasOp::Kind::replaceSymbol || leaf(op.symbol) != leaf(s.symbol)) {
+                    if (t.path != s.file || op.kind != CanvasOp::Kind::replaceSymbol || leafName(op.symbol) != leafName(s.symbol)) {
                         std::string holder;
-                        for (const auto& other : res.sections) if (other.file == t.path && op.kind == CanvasOp::Kind::replaceSymbol && leaf(other.symbol) == leaf(op.symbol)) holder = other.name;
+                        for (const auto& other : res.sections) if (other.file == t.path && op.kind == CanvasOp::Kind::replaceSymbol && leafName(other.symbol) == leafName(op.symbol)) holder = other.name;
                         if (holder.empty() && secStore && op.kind == CanvasOp::Kind::replaceSymbol) {
                             if (const auto held = sub0canvas::holderOf(secStore->store(), claimPolicy, sub0canvas::TargetKind::region,
                                                                        t.path + "#" + op.symbol, "write", nowEpochSec());
@@ -862,7 +858,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                                 holder = held->holder.writer;
                             }
                         }
-                        refusal = "you own only `" + s.symbol + "` in " + s.file + (holder.empty() ? std::string{": that edit is outside it"} : ": `" + leaf(op.symbol) + "` is held by the worker writing " + holder) + ". Reply with your own function only";
+                        refusal = "you own only `" + s.symbol + "` in " + s.file + (holder.empty() ? std::string{": that edit is outside it"} : ": `" + leafName(op.symbol) + "` is held by the worker writing " + holder) + ". Reply with your own function only";
                     } else written = op.text;
                 }
                 if (refusal.empty() && ops != 1) refusal = "reply with exactly one block for `" + s.symbol + "`";
@@ -1162,7 +1158,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const std::map<std::string, std::string> byMessage = sectionsOwningFailure(gateText, texts);
         const std::string named = withoutAdvice(gateText);
         std::vector<ForkSection*> implicated;
-        for (auto& s : res.sections) if (!s.removed && (byMessage.count(s.name) || (round == 0 && namesWord(named, leaf(s.symbol))))) implicated.push_back(&s);
+        for (auto& s : res.sections) if (!s.removed && (byMessage.count(s.name) || (round == 0 && namesWord(named, leafName(s.symbol))))) implicated.push_back(&s);
         res.routedByMessage += static_cast<int>(byMessage.size());
         if (implicated.empty()) for (auto& s : res.sections) if (!s.removed) implicated.push_back(&s);
         res.targeted += static_cast<int>(implicated.size());

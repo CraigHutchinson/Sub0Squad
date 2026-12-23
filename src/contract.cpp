@@ -1,4 +1,5 @@
 #include "sub0squad/contract.hpp"
+#include "text_util.hpp"
 
 #include "sub0squad/outline.hpp"
 
@@ -10,21 +11,16 @@ namespace sub0squad {
 
 namespace {
 
-std::vector<std::string> linesOf(const std::string& text)
-{
-    std::vector<std::string> v;
-    std::istringstream in(text);
-    for (std::string l; std::getline(in, l);) { if (!l.empty() && l.back() == '\r') l.pop_back(); v.push_back(l); }
-    return v;
-}
+using text::linesOf;
+using text::trimmed;
+using text::leafName;
+
 std::string joined(const std::vector<std::string>& v) { std::string out; for (const auto& l : v) out += l + "\n"; return out; }
-std::string trimmed(const std::string& l) { const auto a = l.find_first_not_of(" \t"); return a == std::string::npos ? std::string{} : l.substr(a, l.find_last_not_of(" \t") - a + 1); }
 bool isIdent(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
 
 std::string extensionOf(const std::string& path) { const auto dot = path.rfind('.'); return dot == std::string::npos ? std::string{} : path.substr(dot); }
 bool isCppPath(const std::string& path) { const auto e = extensionOf(path); return e == ".cpp" || e == ".cc" || e == ".cxx" || e == ".hpp" || e == ".h" || e == ".c"; }
 bool isScriptPath(const std::string& path) { const auto e = extensionOf(path); return e == ".js" || e == ".mjs" || e == ".cjs" || e == ".html" || e == ".htm"; }
-std::string leaf(const std::string& name) { const auto c = name.find_last_of(":."); return c == std::string::npos ? name : name.substr(c + 1); }
 
 /// Where `name(` stands in `line` as a whole identifier, or npos.
 std::size_t callAt(const std::string& line, const std::string& name)
@@ -126,7 +122,7 @@ std::vector<ContractFunction> contractFunctions(const std::string& path, const s
         const std::string& decl = v[static_cast<std::size_t>(r.first) - 1];
         const std::string line = trimmed(decl);
         ContractFunction f;
-        f.name = leaf(r.name);
+        f.name = leafName(r.name);
         if (python) { if (decl.find_first_not_of(" \t") != 0 || f.name[0] == '_' || line.rfind("class ", 0) == 0) continue; }
         else if (line.rfind("static ", 0) == 0 || f.name == "main" || line.rfind("class ", 0) == 0 || line.rfind("struct ", 0) == 0 || line.rfind("namespace", 0) == 0) continue;
         if (std::any_of(out.begin(), out.end(), [&](const ContractFunction& e) { return e.name == f.name; })) continue;
@@ -148,7 +144,7 @@ std::string withContractDeclarations(const std::string& declared, const std::str
     auto v = linesOf(declared);
     const bool python = pythonFile(path);
     std::vector<std::string> written;   // functions the skeleton writes out itself, body and all: they are defined, and stay as written
-    for (const auto& r : foldRegionsFor(path, declared, true)) if (!r.name.empty()) written.push_back(leaf(r.name));
+    for (const auto& r : foldRegionsFor(path, declared, true)) if (!r.name.empty()) written.push_back(leafName(r.name));
     for (const auto& f : contract) {
         bool found = std::find(written.begin(), written.end(), f.name) != written.end();
         if (found) continue;
@@ -170,7 +166,7 @@ std::string withContractDeclarations(const std::string& declared, const std::str
 std::vector<ContractFunction> undefinedContract(const std::string& text, const std::string& path, const std::vector<ContractFunction>& contract)
 {
     std::vector<std::string> defined;
-    for (const auto& r : foldRegionsFor(path, text, true)) if (!r.name.empty()) defined.push_back(leaf(r.name));
+    for (const auto& r : foldRegionsFor(path, text, true)) if (!r.name.empty()) defined.push_back(leafName(r.name));
     std::vector<ContractFunction> missing;
     for (const auto& f : contract) if (std::find(defined.begin(), defined.end(), f.name) == defined.end()) missing.push_back(f);
     return missing;

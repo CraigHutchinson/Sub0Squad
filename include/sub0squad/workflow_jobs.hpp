@@ -76,6 +76,10 @@ struct NodeView
     std::string latestTier;
     const JobRecord* latest = nullptr;              ///< the attempt-like job with the highest attempt number
 };
+/// What the decisions say of a node's disputes: the pass up to which earlier gate passes were voided (0: none), and whether the version that had passed was
+/// restored since. The one reading of the two, for the node's view and for the loop's stricter one.
+struct Disputed { int at = 0; bool restored = false; };
+[[nodiscard]] Disputed disputedOf(const WorkflowRecord& wf, const std::string& item);
 [[nodiscard]] NodeView viewOf(const WorkItem& item, const Mine& mine, const WorkflowRecord& wf);
 /// A node's state as the status output and the predicates read it: accepted | running | failed | pending.
 [[nodiscard]] const char* stateOf(const NodeView& view, const WorkflowRecord& wf);

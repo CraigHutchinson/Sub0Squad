@@ -85,13 +85,20 @@ JobSpec baseJob(const WorkflowRecord& wf, const WorkflowSettings& st, const std:
 }
 
 bool terminalJob(const JobRecord* j) { return isTerminal(j->state); }
+Disputed disputedOf(const WorkflowRecord& wf, const std::string& item)
+{
+    Disputed out;
+    for (const auto& d : wf.decisions) if (d.item == item && d.action == "disputed") out.at = std::max(out.at, d.attempt);
+    for (const auto& d : wf.decisions) if (d.item == item && d.action == "restored" && d.attempt > out.at) out.restored = true;
+    return out;
+}
+
 NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
 {
     NodeView v;
     v.item = &it;
-    int disputedAt = 0;
+    const Disputed disputed = disputedOf(wf, it.id);
     std::set<int> taskPasses, localPasses, frontierPasses;
-    for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "disputed") disputedAt = std::max(disputedAt, d.attempt);
     // Passes made against a contract that the parent has since revised (the send-back of a failing leaf) count against no budget of the new one.
     int oldContract = 0;
     for (const auto& d : wf.decisions) {
@@ -125,7 +132,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
         } else if (role == "gate") {
             v.gates.push_back(j);
             if (voidsTaskAttempt(*j)) ++v.voidedAttempts;
-            if (j->state == JobState::succeeded && j->spec.attempt > disputedAt) v.accepted = true;  // a dispute voids earlier acceptances
+            if (j->state == JobState::succeeded && j->spec.attempt > disputed.at) v.accepted = true;  // a dispute voids earlier acceptances
             else if (j->state == JobState::succeeded) v.restorable = true;
         }
     }
@@ -133,8 +140,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     for (const JobRecord* g : v.gates)
         if (g->state == JobState::succeeded && static_cast<int>(g->spec.attempt) < v.maxAttempt && static_cast<int>(g->spec.attempt) > oldContract) v.restorable = true;
     // A disputed item whose re-run could not pass keeps its earlier accepted version: the dispute ended with the decision "restored".
-    if (!v.accepted && v.restorable)
-        for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "restored" && d.attempt > disputedAt) v.accepted = true;
+    if (v.restorable && disputed.restored) v.accepted = true;
     v.gatePassed = v.accepted;
     v.taskAttempts = static_cast<int>(taskPasses.size());
     v.localAttempts = static_cast<int>(localPasses.size());
