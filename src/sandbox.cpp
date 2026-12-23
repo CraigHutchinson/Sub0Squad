@@ -206,6 +206,9 @@ int runMockAgent(const std::vector<std::string>& args)
     long done = 0;
     const long total = static_cast<long>(item->files.size());
     events::progress(0, total, "writing");
+    // A test that must find an author job running holds it here while the named file exists, however fast the machine is (the daemon's job timeout bounds it).
+    if (const char* hold = std::getenv("SUB0SQUAD_TEST_AUTHOR_HOLD"))
+        while (fs::exists(hold, ec)) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     for (const auto& f : item->files) {
         std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
         const bool useBug = buggy && f == bugFile;

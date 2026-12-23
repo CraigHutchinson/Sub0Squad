@@ -3,8 +3,28 @@
 // is lost and rebuilt, and each time the workflow must reach what an undisturbed one reaches: the same jobs, the same decisions, none twice, spend equal to the ledger's.
 // argv[1] is the program.
 #include "daemon_cases.hpp"
+#include "sub0platform/proc.hpp"
+
+#include <fstream>
 
 using namespace looprun;
+
+namespace {
+/// Keeps scripted authors waiting (`SUB0SQUAD_TEST_AUTHOR_HOLD`, sandbox.cpp) until released; declared before the daemon that is to inherit it.
+struct AuthorHold
+{
+    fs::path file;
+    explicit AuthorHold(const std::string& name) : file(fs::temp_directory_path() / ("s0q-hold-" + name + "-" + std::to_string(sub0platform::currentProcess())))
+    {
+        std::ofstream{file} << "hold";
+        sub0platform::setEnvironment("SUB0SQUAD_TEST_AUTHOR_HOLD", file.string());
+    }
+    AuthorHold(const AuthorHold&) = delete;
+    AuthorHold& operator=(const AuthorHold&) = delete;
+    void release() const { std::error_code ec; fs::remove(file, ec); }
+    ~AuthorHold() { release(); sub0platform::unsetEnvironment("SUB0SQUAD_TEST_AUTHOR_HOLD"); }
+};
+}  // namespace
 
 int main(int, char** argv)
 {
@@ -79,11 +99,13 @@ int main(int, char** argv)
     }
 
     {   // 12.11: a lost author job runs again at the same pass and spends nothing: no retry, no failure, the pass number stays 1.
+        AuthorHold hold("loop-lost");   // the author is still running when it is killed, however fast the machine
         Squad sq(exe, "loop-lost");
         installProcess(sq);
         sq.startDaemon(4);
         const std::string wf = submit(sq, writeScript(sq, scriptOf("revise-once")));
         CHECK(loseAuthor(sq, wf, "test-engine"));
+        hold.release();
         CHECK(waitState(sq, wf, "succeeded"));
         const Status s = statusOf(sq, wf);
         const auto jobs = jobsOf(sq, wf);
@@ -96,6 +118,7 @@ int main(int, char** argv)
     }
 
     {   // 12.11: lost twice at the same pass: nothing more is run on its own, a blocking request from the harness asks the owner, and the workflow waits for the answer.
+        AuthorHold hold("loop-lost-twice");
         Squad sq(exe, "loop-lost-twice");
         installProcess(sq);
         sq.startDaemon(4);
