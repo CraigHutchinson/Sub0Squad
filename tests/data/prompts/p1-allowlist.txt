@@ -191,7 +191,7 @@ planner|\n## Decisions (binding: they settle what cards
 planner|llm-planner: the plan as it stands was not revie
 planner|[plan-review] the review gave no verdict: reply 
 planner|llm-planner: plan-review round %d asked a tester
-designer|: tests are not a module. Every module is tested
 planner|Entry: include index.html in files and stub it. 
 planner|llm-planner: taking the plan of review round %d,
 designer|: a page's markup and styling are not modules. K
+designer|\nSend all of it again, changing only what the r

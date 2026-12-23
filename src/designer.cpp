@@ -358,7 +358,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
     while (!toDivide.empty()) {
         const Section parent = std::move(toDivide.front());
         toDivide.pop_front();
-        std::string problem;
+        std::string problem, refused;
         std::vector<Section> children;
         for (int attempt = 0; attempt < 2 && children.empty() && (maxCalls <= 0 || calls < maxCalls); ++attempt) {
             events::progress(calls, maxCalls > 0 ? maxCalls : calls + static_cast<int>(toDivide.size()) + 1, "designing " + parent.id);
@@ -377,7 +377,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
                 user += "\nDecided for the whole deliverable; never a reason to divide or not to divide:\n";
                 for (const auto& d : directives) user += "- " + d + "\n";
             }
-            if (!problem.empty()) user += "\nYour last reply was refused: " + problem + "\n";
+            // The retry is shown what it wrote: asked blind, it starts again and can lose the parts that were right (calc-11: the page).
+            if (!problem.empty()) user += "\nYour last reply was refused: " + problem + "\nIt was:\n" + refused +
+                                         "\nSend all of it again, changing only what the refusal names: every other section stays.\n";
             ++calls;
             const std::vector<ChatMessage> msgs{{"system", renderPrompt("designer/system")}, {"user", user}};
             const std::string callKey = "call/designer/a1/t" + std::to_string(calls);
@@ -392,16 +394,21 @@ int runLlmDesigner(const std::vector<std::string>& args)
                                       agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
             files::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
             children = childrenIn(reply->content, parent.id);
+            // Tests are not a module (every module is tested by its own card). A part that only tests is dropped where it stands: nothing has to be
+            // asked again, unless a sibling needs it, which makes it something other than tests.
+            std::erase_if(children, [&](const Section& c) {
+                const std::string name = leafNameOf(c.id);
+                if (name != "test" && name != "tests") return false;
+                if (std::ranges::any_of(children, [&](const Section& o) { return std::ranges::find(o.needs, c.id) != o.needs.end(); })) return false;
+                deficiencies.push_back(c.id + ": left out, tests are not a module");
+                return true;
+            });
             problem = children.empty() ? "it has no `## " + parent.id + ".<name>` section" : "";
             for (const auto& c : children)
                 if (!parent.provides.empty() && c.provides == parent.provides && c.observable == parent.observable)
                     problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
             if (problem.empty() && coreFirst) problem = coreSlips(parent.id, children);
             if (problem.empty()) problem = slipsIn(reply->content, parent, children, known);
-            if (problem.empty() && attempt == 0)
-                for (const auto& c : children)
-                    if (const std::string name = leafNameOf(c.id); name == "test" || name == "tests")
-                        problem = c.id + ": tests are not a module. Every module is tested by its own card: leave it out";
             // A page cut into its markup, its styles and its behaviour has parts nothing can test as a page: asked once, and below the root refused until the
             // page is kept whole (a refused division is built whole).
             if (problem.empty() && (attempt == 0 || parent.id != "app"))
@@ -438,6 +445,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
                 }
             }
             if (!problem.empty()) {
+                refused = reply->content;
                 agent::recordRefusalInStore(runStore.get(), storeDir, docName, "designer", parent.id, 1, calls,
                                             "design-refused", problem, reply->content);
                 children.clear();

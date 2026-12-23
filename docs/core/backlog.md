@@ -160,6 +160,8 @@ applies it, with the full tier green after:
 
 ## Harness review follow-ups (2026-12-22)
 
+- **A plan review can require a module that revision cannot add** (calc-11). Weigh letting a revision add a module against refusing such a finding at the review.
+
 Reasoning and evidence: [session-review](../proving/session-review-2026-12-22.md) and [harness-gap-review](../proving/harness-gap-review-2026-12-22.md).
 
 - **Carry what a slice learned into the next one** (registered findings, decisions, concerns, limitations, owner requirements with expiry); `--base` carries files only.

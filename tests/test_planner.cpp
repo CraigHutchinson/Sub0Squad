@@ -335,6 +335,21 @@ Split: write
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", unknown.profile(), "--request", "x", "--timeout", "30"}), 0);
         CHECK_EQ(unknown.requestCount(), static_cast<std::size_t>(2));
     }
+    {   // A part that only tests is left out without asking again; a refusal is answered from the reply it refused, so its good parts are not lost.
+        const auto part = [](const std::string& id, const std::string& needs) {
+            return "## " + id + "\nProvides: " + id + "()\n" + (needs.empty() ? std::string{} : "Needs: " + needs + "\n") + "Check: unit tests\nSplit: write\n\n";
+        };
+        const fs::path d = makeTempDir("designer-tests-part");
+        fake::Engine engine({{part("app.arithmetic", "") + part("app.test", "app.arithmetic") + part("app.page", "app.arithmetic")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "a calculator page", "--timeout", "30"}), 0);
+        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
+        const std::string written = slurp(d / "design.md");
+        CHECK(written.find("## app.test") == std::string::npos && written.find("## app.page") != std::string::npos);
+        const fs::path d2 = makeTempDir("designer-retry-sees");
+        fake::Engine again({{part("app.page", "app.nothing")}, {part("app.page", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", again.profile(), "--request", "x", "--timeout", "30"}), 0);
+        CHECK(again.requestCount() == 2 && again.requests()[1].last().find("It was:\n## app.page") != std::string::npos);
+    }
     {   // single-script-is-a-directive: a delivery clause is adopted by the root, shown to later calls as decided, and is never a reason not to divide.
         const std::string root = "Directive: delivery - \"contained within a single script\"\n\n## app.games\nCheck: both play\nSplit: write - the result must be one script\n\n"
                                  "## app.clock\nCheck: it ticks\nSplit: write - one file is enough; a single widget\n";

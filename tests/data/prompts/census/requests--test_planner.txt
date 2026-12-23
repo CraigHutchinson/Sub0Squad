@@ -1309,6 +1309,14 @@ write it before the first section as one line each, with ONE kind (delivery, sta
 Directive: delivery - "the words of the request"
 Everything a person can check as behaviour goes down into the modules.
 Your last reply was refused: the directive `stack - "must use WebGL"` quotes no clause of the request: quote the request's own words, or leave the line out
+It was:
+Directive: stack - "must use WebGL"
+
+## app.one
+Check: x
+Split: write
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 Request: A browser desktop with games and a clock. The result must be contained within a single script.
@@ -1324,6 +1332,14 @@ Already owned by other modules in this design (call them via Needs; NEVER recrea
 
 Decided for the whole deliverable; never a reason to divide or not to divide:
 - delivery - "contained within a single script"
+
+=== MESSAGE user ===
+Request: a calculator page
+
+Divide this module into its children:
+## app
+a calculator page
+Check: every clause of the request is met in the assembled project
 
 === MESSAGE user ===
 Request: make a single script
@@ -1350,6 +1366,20 @@ write it before the first section as one line each, with ONE kind (delivery, sta
 Directive: delivery - "the words of the request"
 Everything a person can check as behaviour goes down into the modules.
 Your last reply was refused: the directive `delivery|stack - "a single script"` needs one kind: delivery, stack, target or licence, then ` - ` and the quoted words
+It was:
+Directive: delivery|stack - "a single script"
+
+## app.a
+Needs: (omitted - standalone, app embeds it)
+Check: x
+Split: write
+
+## app.b
+Needs: app.a, (none)
+Check: x
+Split: write
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 Request: write a browser desktop with a racing game
@@ -1412,6 +1442,14 @@ Already owned by other modules in this design (call them via Needs; NEVER recrea
 - app.shell
 
 Your last reply was refused: app.games.racer.all restates its parent: its Provides and Observable lines are the same. Give each child a part of the work
+It was:
+## app.games.racer.all
+Provides: app.games.racer()
+Observable: app.games.racer works
+Check: unit tests
+Split: write
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -2720,6 +2758,20 @@ Name the shared core first: a section `## app.core` whose Provides are the inter
 A function is offered by one module only: what two modules need belongs in their parent's core. The core never needs a feature.
 If nothing at all is shared, write `## app.core` with `Split: write - no shared service` and why.
 Your last reply was refused: app.core needs app.racer: the core never needs a feature
+It was:
+## app.core
+Provides: events()
+Needs: app.racer
+Check: unit tests
+Split: write
+
+## app.racer
+Provides: drive()
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 Request: x
@@ -2733,6 +2785,24 @@ Name the shared core first: a section `## app.core` whose Provides are the inter
 A function is offered by one module only: what two modules need belongs in their parent's core. The core never needs a feature.
 If nothing at all is shared, write `## app.core` with `Split: write - no shared service` and why.
 Your last reply was refused: startLoop is provided by both app.racer and app.second: offer it once, from app.core
+It was:
+## app.core
+Provides: events()
+Check: unit tests
+Split: write
+
+## app.racer
+Provides: startLoop(f)
+Check: unit tests
+Split: write
+
+## app.second
+Provides: startLoop(g), play()
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 Request: x
@@ -2746,6 +2816,19 @@ Name the shared core first: a section `## app.core` whose Provides are the inter
 A function is offered by one module only: what two modules need belongs in their parent's core. The core never needs a feature.
 If nothing at all is shared, write `## app.core` with `Split: write - no shared service` and why.
 Your last reply was refused: there is no `## app.core` section with a Provides line: name the shared interfaces first, or say `Split: write - no shared service`
+It was:
+## app.racer
+Provides: drive()
+Check: unit tests
+Split: write
+
+## app.second
+Provides: play()
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 Request: x
@@ -2756,6 +2839,38 @@ x
 Check: every clause of the request is met in the assembled project
 
 Your last reply was refused: app.games.core is not a child of app: every id is exactly one level below it (app.<name>, no further dots)
+It was:
+## app.shell
+Provides: app.shell()
+Check: unit tests
+Split: write
+
+## app.games.core
+Provides: app.games.core()
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
+
+=== MESSAGE user ===
+Request: x
+
+Divide this module into its children:
+## app
+x
+Check: every clause of the request is met in the assembled project
+
+Your last reply was refused: app.page needs app.nothing, which is no module: name an id written here, or leave the line out
+It was:
+## app.page
+Provides: app.page()
+Needs: app.nothing
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 Request: x
@@ -2766,6 +2881,15 @@ x
 Check: every clause of the request is met in the assembled project
 
 Your last reply was refused: app.shell needs app.nothing, which is no module: name an id written here, or leave the line out
+It was:
+## app.shell
+Provides: app.shell()
+Needs: app.nothing
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 Request: x
@@ -2776,6 +2900,21 @@ x
 Check: every clause of the request is met in the assembled project
 
 Your last reply was refused: these modules need each other in a loop: app.core, app.shell. Needs names only what a module calls
+It was:
+## app.shell
+Provides: app.shell()
+Needs: app.core
+Check: unit tests
+Split: write
+
+## app.core
+Provides: app.core()
+Needs: app.shell
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
 
 === MESSAGE user ===
 The request of the whole project: Browser-based OS in a single HTML file: desktop, start menu, taskbar with live clock/date, right-click menu, draggable/resizable windows (min/max/close), >=5 apps (calculator, notes, file manager, paint, settings), >=1 playable game, and one original special feature documented in the README.
