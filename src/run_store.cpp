@@ -1,9 +1,11 @@
 #include "sub0squad/run_store.hpp"
+#include "text_util.hpp"
 
 #include "json_util.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/file.hpp"
 
+#include <cstdio>
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -313,39 +315,86 @@ sub0canvas::Store& RunStoreWriter::store() { return impl_->store; }
 const sub0canvas::Store& RunStoreWriter::store() const { return impl_->store; }
 const sub0canvas::WriterId& RunStoreWriter::writer() const { return impl_->store.writer(); }
 
+// Everything that enters the store does so here: its text is made valid first (one bad byte of a compiler's or a model's must not cost the record), and what
+// the store still refuses is said, since most callers carry on whatever the answer.
+namespace {
+
+sub0canvas::LayerItem readable(sub0canvas::LayerItem item)
+{
+    for (std::string* field : {&item.layer, &item.kind, &item.title, &item.detail, &item.key}) *field = text::validUtf8(*field);
+    for (auto& anchor : item.anchors) { anchor.blockId = text::validUtf8(anchor.blockId); anchor.path = text::validUtf8(anchor.path); }
+    return item;
+}
+
+sub0canvas::ItemInput readable(sub0canvas::ItemInput in)
+{
+    in.item = readable(std::move(in.item));
+    in.data = text::validUtf8(in.data);
+    in.detailFormat = text::validUtf8(in.detailFormat);
+    return in;
+}
+
+template <class Item>
+std::vector<Item> readable(const std::vector<Item>& items)
+{
+    std::vector<Item> out;
+    out.reserve(items.size());
+    for (const Item& item : items) out.push_back(readable(item));
+    return out;
+}
+
+sub0canvas::PutResult said(sub0canvas::PutResult result, const std::string& layer)
+{
+    if (result.rejected != 0) std::fprintf(stderr, "run store: %zu item(s) of layer '%s' were refused\n", result.rejected, layer.c_str());
+    return result;
+}
+
+template <class T>
+std::expected<T, std::string> said(std::expected<T, std::string> result, const char* what, const std::string& key)
+{
+    if (!result) std::fprintf(stderr, "run store: %s of '%s' was refused: %s\n", what, key.c_str(), result.error().c_str());
+    return result;
+}
+
+}  // namespace
+
 std::expected<sub0canvas::PutOutcome, std::string> RunStoreWriter::putItem(const std::string& layer, const std::string& source,
                                                                            const sub0canvas::ItemInput& item)
 {
-    return impl_->store.putItem(layer, source, item);
+    return said(impl_->store.putItem(layer, text::validUtf8(source), readable(item)), "an item", item.item.key);
 }
 
 sub0canvas::PutResult RunStoreWriter::putLayer(const std::string& layer, const std::string& source,
                                                const std::vector<sub0canvas::ItemInput>& items)
 {
-    return impl_->store.putLayer(layer, source, items);
+    return said(impl_->store.putLayer(layer, text::validUtf8(source), readable(items)), layer);
 }
 
 sub0canvas::PutResult RunStoreWriter::putLayer(const std::string& layer, const std::string& source,
                                                const std::vector<sub0canvas::LayerItem>& items)
 {
-    return impl_->store.putLayer(layer, source, items);
+    return said(impl_->store.putLayer(layer, text::validUtf8(source), readable(items)), layer);
 }
 
 std::expected<bool, std::string> RunStoreWriter::setState(const std::string& key, sub0canvas::ItemState state,
                                                           const std::string& actor, const std::string& reason)
 {
-    return impl_->store.setState(key, state, actor, reason);
+    return said(impl_->store.setState(text::validUtf8(key), state, text::validUtf8(actor), text::validUtf8(reason)), "a state change", key);
 }
 
 std::expected<bool, std::string> RunStoreWriter::link(const std::string& key, const std::string& kind,
                                                       const std::string& target, const std::string& actor)
 {
-    return impl_->store.link(key, kind, target, actor);
+    return said(impl_->store.link(text::validUtf8(key), kind, text::validUtf8(target), text::validUtf8(actor)), "a link", key);
 }
 
 std::expected<void, std::string> RunStoreWriter::emitActivity(const sub0canvas::ActivityTouch& touch)
 {
-    auto ev = sub0canvas::makeActivityEvent(impl_->store.writer(), impl_->store.head() + 1, isoUtcNow(), touch);
+    sub0canvas::ActivityTouch clean = touch;
+    for (std::string* field : {&clean.because, &clean.reason}) *field = text::validUtf8(*field);
+    for (auto& target : clean.targets)
+        for (std::string* field : {&target.path, &target.item}) *field = text::validUtf8(*field);
+    auto ev = sub0canvas::makeActivityEvent(impl_->store.writer(), impl_->store.head() + 1, isoUtcNow(), clean);
     if (!ev) return std::unexpected(ev.error());
     (void)impl_->store.append(*ev);
     return {};

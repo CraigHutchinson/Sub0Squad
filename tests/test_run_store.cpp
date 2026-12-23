@@ -119,6 +119,22 @@ int main()
         CHECK(readAll(storeDir / "feeds" / "call-dev-a-1-answer") == "answer body");
     }
 
+    // 5. Bytes that are not UTF-8 (a compiler's, a model's) cost the bytes, never the record: the item is there when the store is read back.
+    {
+        const auto dir = root / "utf8";
+        {
+            sub0squad::RunStoreWriter writer(sub0squad::RunStoreWriter::segmentPath(dir, "bytes"), "w-1", "bytes");
+            sub0canvas::ItemInput in;
+            in.item = {"issues", 0, "error", "bad \xff title", "cut \xe2\x82", {}, "issues/bytes"};
+            in.data = "{\"said\":\"\xc0\xaf\"}";
+            CHECK(writer.putItem("issues", "squad-gate", in).has_value());
+            CHECK(writer.setState("issues/bytes", sub0canvas::ItemState::held, "squad", "because \x80").has_value());
+        }
+        const auto loaded = sub0squad::loadRunStore(dir);
+        const auto* held = loaded.store.item("issues/bytes");
+        CHECK(held && held->item.title == "bad \xEF\xBF\xBD title" && held->state == sub0canvas::ItemState::held);
+    }
+
     std::error_code ec;
     fs::remove_all(root, ec);
     return finish();
