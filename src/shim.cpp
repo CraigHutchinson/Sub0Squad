@@ -16,6 +16,7 @@
 #include <optional>
 #include <thread>
 #include <utility>
+#include <print>
 
 namespace sub0squad {
 
@@ -75,14 +76,14 @@ private:
 bool Shim::start()
 {
     auto spec = JobSpec::fromJson(sub0platform::readFileText(dir_ / "spec.json"));
-    if (!spec) { std::fprintf(stderr, "exec-shim: bad spec: %s\n", spec.error().c_str()); outcome_ = "startFailed"; return false; }
+    if (!spec) { std::println(stderr, "exec-shim: bad spec: {}", spec.error()); outcome_ = "startFailed"; return false; }
     spec_ = std::move(*spec);
 
     sub0platform::setEnvironment("SUB0SQUAD_IN_SHIM", "1");  // recursion guard for spawnShim (the job's environment is rebuilt below, so it is not inherited)
     sub0platform::becomeSubreaper();
     // Stop requests are taken before any thread starts, so on POSIX every thread inherits SIGTERM and SIGINT blocked and they reach the waiter.
     auto waiter = sub0platform::Waiter::create();
-    if (!waiter || !waiter->watchStopRequests(kStop)) { std::fprintf(stderr, "exec-shim: cannot wait for the job\n"); outcome_ = "startFailed"; return false; }
+    if (!waiter || !waiter->watchStopRequests(kStop)) { std::println(stderr, "exec-shim: cannot wait for the job"); outcome_ = "startFailed"; return false; }
     waiter_ = std::move(*waiter);
 
     auto openOut = [&](const char* name) {

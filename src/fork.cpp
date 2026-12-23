@@ -47,6 +47,7 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <print>
 
 namespace sub0squad {
 
@@ -501,7 +502,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         for (std::size_t i = 0; i < res.sections.size() && i < best->removed.size(); ++i) res.sections[i].removed = best->removed[i];
         persistCanvas(canvas, attemptDir);
         ++res.reverted;
-        std::printf("assembly: %s: back to the best state (%d of %d tests failing)\n", why.c_str(), best->failed, best->total);
+        std::println("assembly: {}: back to the best state ({} of {} tests failing)", why, best->failed, best->total);
         events::note("assembly: back to the best state (" + std::to_string(best->failed) + " of " + std::to_string(best->total) + " failing)");
     };
     const auto finish = [&](int code, const std::string& failure) {
@@ -541,7 +542,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         res.sections.erase(std::remove_if(res.sections.begin(), res.sections.end(), [&](const ForkSection& e) { return e.file == path && (e.symbol == s.symbol || e.name == name); }), res.sections.end());
         res.sections.push_back(std::move(s));
         ++(member ? res.memberSections : res.contractSections);
-        std::printf("%s: `%s` was not in %s: added by the harness as a section\n", member ? "class member" : "contract", name.c_str(), path.c_str());
+        std::println("{}: `{}` was not in {}: added by the harness as a section", member ? "class member" : "contract", name, path);
         events::note("the harness added the missing function " + name + " as a section");
         return true;
     };
@@ -593,7 +594,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 if (fn.empty() || fn.find("not implemented: " + s.name) != std::string::npos) continue;
                 restored.push_back(fn);
                 s.removed = false;
-                std::printf("mend: `%s` (removed earlier as uncalled) is put back\n", s.symbol.c_str());
+                std::println("mend: `{}` (removed earlier as uncalled) is put back", s.symbol);
                 break;
             }
         }
@@ -605,7 +606,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const std::string brief = "This function was MISSING from the file: the harness added its declaration. The build failed without it:\n" + firstErrorLine(slurp(before / "gate.txt"));
         if (!addSection(path, name, signature, scope, brief, restored, member)) { res.error = "mend add-section: the canvas refused the new section"; return finish(2, "skeleton"); }
         ensureMembers("This member function is DECLARED by its class in the file and nothing defined it, so the build failed. The harness added its definition as a stub.");   // one mend covers every such member
-        std::printf("mend add-section: `%s` in %s; %zu earlier section(s) kept\n", name.c_str(), path.c_str(), res.sections.size() - 1);
+        std::println("mend add-section: `{}` in {}; {} earlier section(s) kept", name, path, res.sections.size() - 1);
     } else if (!o.fresh && o.attempt > 1) {
         // The BEST earlier attempt first (row 70): the one whose file passed the largest share of its tests, when that is at least half. Whatever came
         // between (a rewritten card, revised tests, a strategy), this attempt starts from it and never from a worse state. Failing that, the attempt
@@ -632,7 +633,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 res.sections = e.sections;
                 res.resumedFrom = from;
                 const std::string why = byTests ? "the best so far: " + std::to_string(e.testsTotal - e.testsFailed) + " of " + std::to_string(e.testsTotal) + " tests passed" : e.failure;
-                std::printf("fork: resuming the canvas of attempt %d (%s): %zu section(s)\n", from, why.c_str(), res.sections.size());
+                std::println("fork: resuming the canvas of attempt {} ({}): {} section(s)", from, why, res.sections.size());
                 events::note("fork resumes attempt " + std::to_string(from) + " (" + why + ")");
                 if (o.contractSections) ensureContract("This function was MISSING from the file: the tests call it and nothing defined it. The harness added its declaration.");
                 if (o.memberSections) ensureMembers("This member function is DECLARED by its class in the file and nothing defined it. The harness added its definition as a stub.");
@@ -683,8 +684,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     // Then the members (row 71): a class that declares a member function owes its definition, so each one gets a `@@` line of its own.
                     const std::string text = o.memberSections ? withMemberDeclarations(withContract, path) : withContract;
                     const auto marks = [](const std::string& t) { int n = 0; for (std::size_t at = t.find("@@"); at != std::string::npos; at = t.find("@@", at + 2)) ++n; return n; };
-                    if (marks(withContract) > marks(modelText)) { res.contractSections += marks(withContract) - marks(modelText); std::printf("contract: the skeleton of %s left %d contract function(s) out; the harness declared them\n", path.c_str(), marks(withContract) - marks(modelText)); }
-                    if (marks(text) > marks(withContract)) { res.memberSections += marks(text) - marks(withContract); std::printf("class members: the skeleton of %s declares %d member function(s) with no section; the harness made each one a section\n", path.c_str(), marks(text) - marks(withContract)); }
+                    if (marks(withContract) > marks(modelText)) { res.contractSections += marks(withContract) - marks(modelText); std::println("contract: the skeleton of {} left {} contract function(s) out; the harness declared them", path, marks(withContract) - marks(modelText)); }
+                    if (marks(text) > marks(withContract)) { res.memberSections += marks(text) - marks(withContract); std::println("class members: the skeleton of {} declares {} member function(s) with no section; the harness made each one a section", path, marks(text) - marks(withContract)); }
                     if (const auto twice = o.memberSections ? overloadedMembers(text, path) : std::vector<std::string>{}; !twice.empty()) { bad = path + ": the class member `" + twice.front() + "` is declared more than once (overloads); every function is written by one worker under its own name, so give each a different name"; break; }
                     if (text.find("@@") == std::string::npos) { candidate.addFile(path, text); continue; }   // a file with no function to delegate is taken as written
                     const Skeleton sk = expandSkeleton(text, path);
@@ -700,7 +701,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (bad.empty()) { canvas = std::move(candidate); break; }
             recordRefusalInStore(primerStore.get(), storeDir, docName, o.itemId, "primer", o.attempt, tryNo, "skeleton-refused", bad, r->content);
             recordVerdictInStore(primerStore.get(), storeDir, o.itemId, "primer", o.attempt, tryNo, "the skeleton was refused: " + bad);
-            std::printf("fork skeleton refused: %s\n", bad.substr(0, 200).c_str());
+            std::println("fork skeleton refused: {}", bad.substr(0, 200));
             events::note("skeleton refused: " + bad.substr(0, 120));
             if (tryNo == 1) { res.error = "no usable skeleton: " + bad; return finish(2, "skeleton"); }
             primer.push_back({"assistant", "[your previous reply is not repeated here]"});
@@ -719,7 +720,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 name = name.substr(0, name.find_first_of("'\"` )"));
                 const FoldRegion* reg = nullptr;
                 for (const auto& r : regions) if (static_cast<int>(i) + 1 >= r.first && static_cast<int>(i) + 1 <= r.bodyTo) reg = &r;
-                if (name.empty() || !reg || reg->name.empty()) { std::printf("note: the stub at %s:%zu is not inside a named function; it stays as written\n", path.c_str(), i + 1); continue; }
+                if (name.empty() || !reg || reg->name.empty()) { std::println("note: the stub at {}:{} is not inside a named function; it stays as written", path, i + 1); continue; }
                 if (std::any_of(res.sections.begin(), res.sections.end(), [&](const ForkSection& s) { return s.file == path && s.symbol == reg->name; })) continue;
                 ForkSection s;
                 s.name = name; s.file = path; s.symbol = reg->name;
@@ -732,10 +733,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
     }
     persistCanvas(canvas, attemptDir);
     if (o.wallBudgetSec > 0) budget = o.wallBudgetSec + o.wallPerSectionSec * static_cast<int>(res.sections.size());
-    std::printf("fork document: %zu file(s), %zu section(s), wall budget %d s%s\n", canvas.paths().size(), res.sections.size(), budget.load(), res.resumedFrom ? " (resumed)" : "");
+    std::println("fork document: {} file(s), {} section(s), wall budget {} s{}", canvas.paths().size(), res.sections.size(), budget.load(), res.resumedFrom ? " (resumed)" : "");
 
     std::string gateText;
-    if (res.sections.empty()) { std::printf("no stubs in the skeleton: nothing to delegate\n"); const bool ok = gate(gateText); return finish(ok ? 0 : 1, ok ? "" : "tests"); }
+    if (res.sections.empty()) { std::println("no stubs in the skeleton: nothing to delegate"); const bool ok = gate(gateText); return finish(ok ? 0 : 1, ok ? "" : "tests"); }
 
     // ---- 2. the width: side by side up to the idle slots ----
     const auto idleSlots = [&]() -> int {
@@ -748,7 +749,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     res.width = width.parallel;
     res.widthReason = width.reason;
     res.shed = width.shed;
-    std::printf("fork width: %d of %zu section(s) at once (%s)\n", res.width, res.sections.size(), width.reason.c_str());
+    std::println("fork width: {} of {} section(s) at once ({})", res.width, res.sections.size(), width.reason);
     events::note("forked sections: " + std::to_string(res.sections.size()) + ", " + std::to_string(res.width) + " at once (" + width.reason + ")");
 
     const std::string system = forkSystemBlock(workOf(item), checks.brief(), o.stance);
@@ -823,7 +824,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (thinking) {
                 profile.thinking = true;
                 s.thought = true;
-                std::printf("section %s: three refusals: one turn under the think strategy\n", s.name.c_str());
+                std::println("section {}: three refusals: one turn under the think strategy", s.name);
                 events::note("section " + s.name + " handed to think");
             }
             auto r = chat(profile, convo, thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens, remainingSec(), {});
@@ -943,7 +944,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                         if (tryCommit(*edited, " after the harness applied the known fix `" + known->name + "` (" + known->edit + ")")) {
                             s.mended.push_back(known->name);
                             ++res.mechanicalMends;
-                            std::printf("section %s: known diagnostic %s: the harness applied %s and the function passes\n", s.name.c_str(), known->name.c_str(), known->edit.c_str());
+                            std::println("section {}: known diagnostic {}: the harness applied {} and the function passes", s.name, known->name, known->edit);
                             events::note("section " + s.name + " mended: " + known->name);
                             return;
                         }
@@ -965,7 +966,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (identical) ++s.identicalReplies;
             previousReply = replyText; previousKind = kind;
             recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, std::string{"refused"} + (identical ? " (thrash: the identical reply again)" : repeated ? " (thrash: the same first error again)" : tryNo > 0 ? " (progress: the first error changed)" : "") + ": " + refusal);
-            std::printf("section %s: refused%s: %s\n", s.name.c_str(), identical ? " (identical reply)" : "", refusal.substr(0, 160).c_str());
+            std::println("section {}: refused{}: {}", s.name, identical ? " (identical reply)" : "", refusal.substr(0, 160));
             std::string hint;
             if (known) { hint = "What this error means and how to fix it: " + known->hint + "\n"; if (std::find(s.hinted.begin(), s.hinted.end(), known->name) == s.hinted.end()) s.hinted.push_back(known->name); }
             // An identical reply is not answered by the same refusal (it produced the same reply): it is told that it repeated itself, and what to change.
@@ -1056,10 +1057,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 if (!s.committed || s.removed) continue;
                 if (!committedTextPresent(canvas.text(s.file), committedText[s.name])) {
                     ++res.lostEdits;
-                    std::printf("section %s: LOST: its committed function is not in %s after the merge\n", s.name.c_str(), s.file.c_str());   // named, so it is told from a false alarm
+                    std::println("section {}: LOST: its committed function is not in {} after the merge", s.name, s.file);   // named, so it is told from a false alarm
                 }
             }
-            for (const auto& s : res.sections) std::printf("section %s: %ld prompt, %ld completion tokens, %d call(s), %s\n", s.name.c_str(), s.promptTokens, s.completionTokens, s.calls, unwritten(s) ? "NOT written" : "committed");
+            for (const auto& s : res.sections) std::println("section {}: {} prompt, {} completion tokens, {} call(s), {}", s.name, s.promptTokens, s.completionTokens, s.calls, unwritten(s) ? "NOT written" : "committed");
         }
         std::string still;
         for (const auto& s : res.sections) if (unwritten(s)) still += (still.empty() ? "" : ", ") + s.name;
@@ -1092,7 +1093,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     if (owner) owner->removed = true;
                     ++res.mechanicalMends;
                     removedOne = true;
-                    std::printf("assembly: `%s` is called by nobody: removed by the harness\n", reg->name.c_str());
+                    std::println("assembly: `{}` is called by nobody: removed by the harness", reg->name);
                     events::note("assembly: removed the uncalled function " + reg->name);
                     break;
                 }
@@ -1110,7 +1111,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (!mended || !canvas.replaceText(m->file, *mended, "harness", canvas.revision(m->file)).ok) break;
             ++res.mechanicalMends;
             persistCanvas(canvas, attemptDir);
-            std::printf("assembly: `%s` at %s:%d is unused: marked [[maybe_unused]] by the harness\n", m->symbol.c_str(), m->file.c_str(), m->line);
+            std::println("assembly: `{}` at {}:{} is unused: marked [[maybe_unused]] by the harness", m->symbol, m->file, m->line);
             events::note("assembly: marked the unused name " + m->symbol + " [[maybe_unused]]");
             strict = precheckCanvas(canvas, checks, o.attempt, attemptDir, false);
         }
@@ -1136,7 +1137,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             std::vector<ForkSection*> owners;
             for (auto& [s, text] : findings) owners.push_back(s);
             res.targeted += static_cast<int>(owners.size());
-            std::printf("assembly round %d: %zu function(s) hold compile errors; each goes to its owner\n", round + 1, owners.size());
+            std::println("assembly round {}: {} function(s) hold compile errors; each goes to its owner", round + 1, owners.size());
             runPool(owners, [&](ForkSection& s) -> std::vector<ChatMessage> {
                 const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(s.file, canvas.text(s.file), s.symbol) + "=== END CANVAS ===\n";
                 return {{"system", system}, {"user", "The file was assembled from functions written separately. It does not compile yet, and these errors are inside YOUR function `" + s.symbol + "`:\n" + fitText(findings[&s], windowRoom(o.engine.contextTokens, 16)) + "\n" + view +
@@ -1149,7 +1150,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (gate(gateText)) {
                 res.testsFailed = 0;
                 res.testsTotal = gateTestCounts(gateText).second;
-                std::printf("RESULT: PASS after %d assembly round(s); width %d, %d refused, %d removed by the harness\n", round, res.width, res.refused, res.mechanicalMends);
+                std::println("RESULT: PASS after {} assembly round(s); width {}, {} refused, {} removed by the harness", round, res.width, res.refused, res.mechanicalMends);
                 return finish(0, "");
             }
             const auto [failed, total] = gateTestCounts(gateText);
@@ -1179,7 +1180,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         std::vector<std::pair<std::string, std::string>> testFiles;
         for (const auto& t : item.gate.tests) if (const std::string text = slurp(attemptDir / "ws" / t); !text.empty()) testFiles.emplace_back(t, text);
         const std::string quotedTests = failingTestSources(gateText, testFiles);
-        std::printf("assembly round %d: the tests failed; %zu section(s) go back\n", round + 1, implicated.size());
+        std::println("assembly round {}: the tests failed; {} section(s) go back", round + 1, implicated.size());
         runPool(implicated, [&](ForkSection& s) -> std::vector<ChatMessage> {
             const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(s.file, canvas.text(s.file), s.symbol) + "=== END CANVAS ===\n";
             return {{"system", system}, {"user", card + "\nThe functions were written separately and merged. The merged file was checked by running the tests and failed:\n" + fitText(gateText, windowRoom(o.engine.contextTokens, 16)) + "\n" + quotedTests + view +
@@ -1211,9 +1212,9 @@ int runLlmFork(const std::vector<std::string>& args)
     o.mendSection = jobArg(args, "mend-section");
     o.mendFile = jobArg(args, "mend-file");
     o.stance = jobArg(args, "stance", "baseline");
-    if (!isKnownStance(o.stance)) { std::fprintf(stderr, "llm-fork: --stance must be baseline or specialist\n"); return 64; }
+    if (!isKnownStance(o.stance)) { std::println(stderr, "llm-fork: --stance must be baseline or specialist"); return 64; }
     auto profile = EngineProfile::parse(jobArg(args, "engine"));
-    if (!profile) { std::fprintf(stderr, "llm-fork: %s\n", profile.error().c_str()); return 64; }
+    if (!profile) { std::println(stderr, "llm-fork: {}", profile.error()); return 64; }
     o.engine = *profile;
     // The manager's `think` strategy for this item (strategy.json, written by the daemon): reasoning on and room for it. Without this a fork after the
     // strategy was the same fork again (catalogue row 73).
@@ -1221,7 +1222,7 @@ int runLlmFork(const std::vector<std::string>& args)
         o.engine.thinking = true;
         o.maxTokens = std::max(o.maxTokens, kThinkingMaxTokens);
         o.timeoutSec = std::max(o.timeoutSec, 3600);
-        std::printf("manager strategy: thinking on, %d token budget\n", o.maxTokens);
+        std::println("manager strategy: thinking on, {} token budget", o.maxTokens);
     }
     // The decode speed of the attempt, for the ledger (GW26 item 8: a fork attempt's decode speed read 0 while a plain attempt's was read): the completion tokens of
     // every call that reported its decode time, over that time.
@@ -1244,7 +1245,7 @@ int runLlmFork(const std::vector<std::string>& args)
     const ForkResult r = runCanvasFork(o);
     if (o.engine.leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (decode->micros.load() > 0) events::metric("engine.decode_tps", static_cast<double>(decode->tokens.load()) / (static_cast<double>(decode->micros.load()) / 1e6));
-    if (!r.error.empty()) std::fprintf(stderr, "llm-fork: %s (%s)\n", r.error.c_str(), r.failure.c_str());
+    if (!r.error.empty()) std::println(stderr, "llm-fork: {} ({})", r.error, r.failure);
     // What the attempt cost and what it handed on, for the ledger (the daemon reads these metrics when the job ends; without them a fork counted 0 tokens).
     const double tokensOut = static_cast<double>(r.completionTokens);
     events::metric("tokens.in", static_cast<double>(r.promptTokens));

@@ -20,6 +20,7 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <print>
 
 namespace sub0squad::planning {
 
@@ -237,7 +238,7 @@ int planPerModule(PlanningRun& run)
             if (std::ranges::find(di.card.include, testFile) == di.card.include.end()) di.card.include.push_back(testFile);
             if (auto said = di.deps; !said.empty()) {
                 std::erase_if(said, [&](const std::string& d) { return std::ranges::find(reqDeps, d) != reqDeps.end(); });
-                for (const auto& d : said) std::fprintf(stderr, "llm-planner: per-module '%s': the dependency on '%s' is not in the design: left out\n", m.id.c_str(), d.c_str());
+                for (const auto& d : said) std::println(stderr, "llm-planner: per-module '{}': the dependency on '{}' is not in the design: left out", m.id, d);
             }
             ti.deps = testDeps;
             di.deps = reqDeps;
@@ -248,7 +249,7 @@ int planPerModule(PlanningRun& run)
                 if (!hollowAsked) return std::unexpected(renderPrompt("planner/hollow-acceptance"));
                 // Asked once and answered the same way: the card's own worked examples are what can be observed. One card never costs the whole plan.
                 for (const auto& example : di.card.examples) di.card.acceptance.push_back("Observable: " + example);
-                std::fprintf(stderr, "llm-planner: per-module '%s': acceptance taken from the card's examples\n", m.id.c_str());
+                std::println(stderr, "llm-planner: per-module '{}': acceptance taken from the card's examples", m.id);
             }
             for (const auto& f : di.files) {
                 const auto itS = std::ranges::find_if(stubs, [&](const PlanFile& s) { return s.path == f; });
@@ -305,7 +306,7 @@ int planPerModule(PlanningRun& run)
             if (err == prevErr) ++sameErrCount; else { prevErr = err; sameErrCount = 1; }
             if (sameErrCount >= 2 && !(hollowAsked && sameErrCount == 2 && err == renderPrompt("planner/hollow-acceptance"))) break;
         }
-        std::fprintf(stderr, "llm-planner: per-module '%s' failed: %s\n", m.id.c_str(), err.c_str());
+        std::println(stderr, "llm-planner: per-module '{}' failed: {}", m.id, err);
         return false;
     };
 
@@ -384,11 +385,11 @@ int planPerModule(PlanningRun& run)
             std::map<std::size_t, std::vector<std::string>> fixMap;
             for (const auto& prob : staticProbs) {
                 if (!sentStatic.insert(prob).second) continue;
-                std::fprintf(stderr, "llm-planner: static check: %s\n", prob.c_str());
+                std::println(stderr, "llm-planner: static check: {}", prob);
                 for (const std::size_t i : modulesNaming(prob)) fixMap[i].push_back("[static-check] " + prob);
             }
             if (fixMap.empty()) break;
-            std::fprintf(stderr, "llm-planner: pre-review static check found %zu issue(s), fixing %zu module(s)\n", staticProbs.size(), fixMap.size());
+            std::println(stderr, "llm-planner: pre-review static check found {} issue(s), fixing {} module(s)", staticProbs.size(), fixMap.size());
             std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
             for (auto& [idx, notes] : fixMap) batch.push_back({idx, std::move(notes)});
             (void)runBatch(batch);
@@ -442,7 +443,7 @@ int planPerModule(PlanningRun& run)
         }
         if (notesByMod.empty() || sig == prevFaults) break;
         prevFaults = sig;
-        std::fprintf(stderr, "llm-planner: calls and signatures to put right:\n%s", sig.c_str());
+        std::print(stderr, "llm-planner: calls and signatures to put right:\n{}", sig);
         std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
         for (auto& [idx, notes] : notesByMod) batch.push_back({idx, {notes.begin(), notes.end()}});
         (void)runBatch(batch);
@@ -454,34 +455,34 @@ int planPerModule(PlanningRun& run)
         for (auto& item : finalPlan.items)
             if (item.id == changed.item) item.card.contract += " Kept unchanged, whatever is said above: " + changed.signature + ".";
         mendsMade.push_back({totalCalls, "kept in the contract of '" + changed.item + "': " + changed.signature});
-        std::fprintf(stderr, "llm-planner: kept in the contract of '%s': %s\n", changed.item.c_str(), changed.signature.c_str());
+        std::println(stderr, "llm-planner: kept in the contract of '{}': {}", changed.item, changed.signature);
     }
-    for (const UnmetCall& call : unmetCalls(finalPlan)) std::fprintf(stderr, "llm-planner: warning: %s\n", call.toText().c_str());
+    for (const UnmetCall& call : unmetCalls(finalPlan)) std::println(stderr, "llm-planner: warning: {}", call.toText());
     // What the authors could not put right is said and recorded. It does not hold the plan: the gates judge the same faults on the work itself.
     if (std::vector<std::string> left = planProblems(finalPlan); !left.empty()) {
-        for (const std::string& problem : left) std::fprintf(stderr, "llm-planner: warning: %s\n", problem.c_str());
+        for (const std::string& problem : left) std::println(stderr, "llm-planner: warning: {}", problem);
         problemsByTurn.push_back(std::move(left));
     }
     if (unresolvedBlocking) {
-        std::fprintf(stderr, "llm-planner: per-module plan held with unresolved blocking findings (see plan-review.json)\n");
+        std::println(stderr, "llm-planner: per-module plan held with unresolved blocking findings (see plan-review.json)");
         record(false, totalCalls);
         return 1;
     }
     auto ok = finalPlan.validate();
     if (ok) ok = runnable(finalPlan);
-    if (!ok) { std::fprintf(stderr, "llm-planner: per-module plan refused: %s\n", ok.error().c_str()); record(false, totalCalls); return 1; }
+    if (!ok) { std::println(stderr, "llm-planner: per-module plan refused: {}", ok.error()); record(false, totalCalls); return 1; }
     const PlanLint lint = lintPlan(finalPlan, 5.0, slots);
     lastSpeedup = lint.expectedSpeedup;
     barMet = true;
     lintText = lint.toText();
-    if (!writeFile(dir / "plan.json", finalPlan.toJson())) { std::fprintf(stderr, "llm-planner: cannot write plan.json\n"); return 1; }
+    if (!writeFile(dir / "plan.json", finalPlan.toJson())) { std::println(stderr, "llm-planner: cannot write plan.json"); return 1; }
     model.verdict({"", "", "planner", "", "planner", 1, totalCalls},
                                 "accepted: planned " + std::to_string(finalPlan.items.size()) + " item(s) per-module in " + std::to_string(totalCalls) + " call(s)");
     events::metric("plan.items", static_cast<double>(finalPlan.items.size()));
     events::metric("plan.turns", static_cast<double>(totalCalls));
     record(true, totalCalls);
-    std::printf("%s", lintText.c_str());
-    std::printf("planned %zu item(s) per-module for '%s' on kit %s in %d call(s)\n", finalPlan.items.size(), request.c_str(), finalPlan.kit.c_str(), totalCalls);
+    std::print("{}", lintText);
+    std::println("planned {} item(s) per-module for '{}' on kit {} in {} call(s)", finalPlan.items.size(), request, finalPlan.kit, totalCalls);
     return 0;
 }
 

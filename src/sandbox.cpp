@@ -320,21 +320,21 @@ int runMendApply(const std::vector<std::string>& args)
     const fs::path dir = jobArg(args, "workflow-dir");
     const std::string itemId = jobArg(args, "item"), action = jobArg(args, "action"), file = jobArg(args, "file"), symbol = jobArg(args, "symbol");
     const int attempt = std::atoi(jobArg(args, "attempt", "0").c_str()), line = std::atoi(jobArg(args, "line", "0").c_str()), column = std::atoi(jobArg(args, "column", "0").c_str());
-    if (dir.empty() || itemId.empty() || attempt < 2 || file.empty() || std::filesystem::path{file}.has_root_path() || file.find("..") != std::string::npos) { std::fprintf(stderr, "mend-apply: --workflow-dir D --item I --attempt N (2 or more) --action A --file F --line L --column C --symbol S\n"); return 64; }
-    if (action != "silence-unused") { std::fprintf(stderr, "mend-apply: '%s' is not an action the harness applies without a model (silence-unused is)\n", action.c_str()); return 64; }
+    if (dir.empty() || itemId.empty() || attempt < 2 || file.empty() || std::filesystem::path{file}.has_root_path() || file.find("..") != std::string::npos) { std::println(stderr, "mend-apply: --workflow-dir D --item I --attempt N (2 or more) --action A --file F --line L --column C --symbol S"); return 64; }
+    if (action != "silence-unused") { std::println(stderr, "mend-apply: '{}' is not an action the harness applies without a model (silence-unused is)", action); return 64; }
     const fs::path itemDir = WorkflowLayout{dir}.nodeDir(itemId), before = itemDir / WorkflowLayout::passDirName(attempt - 1), now = itemDir / WorkflowLayout::passDirName(attempt);
     const std::string text = files::slurp(before / "out" / file);
-    if (text.empty()) { std::fprintf(stderr, "mend-apply: attempt %d left no %s\n", attempt - 1, file.c_str()); return 1; }
+    if (text.empty()) { std::println(stderr, "mend-apply: attempt {} left no {}", attempt - 1, file); return 1; }
     const auto mended = silenceUnused(text, file, line, column, symbol);
-    if (!mended) { std::fprintf(stderr, "mend-apply: `%s` is not declared at %s:%d in a way the harness can mark unused\n", symbol.c_str(), file.c_str(), line); return 1; }
+    if (!mended) { std::println(stderr, "mend-apply: `{}` is not declared at {}:{} in a way the harness can mark unused", symbol, file, line); return 1; }
     std::error_code ec;
     fs::remove_all(now / "out", ec);
     fs::create_directories(now / "out", ec);
     fs::copy(before / "out", now / "out", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);   // everything the attempt before wrote is kept
-    if (ec || !files::writeFile(now / "out" / file, *mended)) { std::fprintf(stderr, "mend-apply: cannot write attempt %d\n", attempt); return 1; }
+    if (ec || !files::writeFile(now / "out" / file, *mended)) { std::println(stderr, "mend-apply: cannot write attempt {}", attempt); return 1; }
     if (fs::exists(before / "fork.json")) fs::copy_file(before / "fork.json", now / "fork.json", fs::copy_options::overwrite_existing, ec);   // a later fork attempt resumes from here as from the attempt before
     (void)files::writeFile(now / "mend.txt", "silence-unused: `" + symbol + "` at " + file + ":" + std::to_string(line) + " marked [[maybe_unused]] by the harness; nothing else was changed\n");
-    std::printf("mend silence-unused: `%s` at %s:%d marked [[maybe_unused]]\n", symbol.c_str(), file.c_str(), line);
+    std::println("mend silence-unused: `{}` at {}:{} marked [[maybe_unused]]", symbol, file, line);
     return 0;
 }
 

@@ -37,6 +37,7 @@
 #include <iostream>
 #include <sstream>
 #include <thread>
+#include <print>
 
 namespace sub0squad::cli {
 
@@ -75,7 +76,7 @@ void printFootprintWarnings(const RuntimePaths& paths)
                         else if (key == "subject") subject = json::toString(part.value());
                         else if (key == "message") message = json::toString(part.value());
                     }
-                    std::printf("warning [%s] %s: %s\n", kind.c_str(), subject.c_str(), message.c_str());
+                    std::println("warning [{}] {}: {}", kind, subject, message);
                 }
             }
         });
@@ -225,38 +226,36 @@ void printWorkflows(const std::string& text, bool detail)
                             }
                         }
                     }
-                    std::printf("%s  %s  %s%s%s\n  sandbox %s   jobs %lld (%lld active)\n", id.c_str(), task.c_str(), state.c_str(), note.empty() ? "" : "  - ", note.c_str(), sandbox.c_str(),
-                                static_cast<long long>(jobs), static_cast<long long>(active));
-                    for (const auto& r : reasons) std::printf("  plan: %s\n", r.c_str());
+                    std::println("{}  {}  {}{}{}\n  sandbox {}   jobs {} ({} active)", id, task, state, note.empty() ? "" : "  - ", note, sandbox, static_cast<long long>(jobs), static_cast<long long>(active));
+                    for (const auto& r : reasons) std::println("  plan: {}", r);
                     if (!detail) {
                         std::string counts;
                         for (const auto& [st, n] : itemCounts) counts += (counts.empty() ? "" : ", ") + std::to_string(n) + " " + st;
-                        std::printf("  items: %s   tokens %.0f   (--detail for the items, decisions and ledger)\n", counts.empty() ? "none yet" : counts.c_str(), totalTok);
-                        if (stubBuilt) std::printf("  [NOT model-built: frontier stub] on %d item(s)\n", stubBuilt);
-                        if (uncheckedAccepted) std::printf("  %d of %d accepted item(s) had no test run behind their acceptance\n", uncheckedAccepted, acceptedWithRecord);
-                        if (concernTotal) std::printf("  workers raised %lld concern(s) in the latest attempts; nothing answers a concern yet (GW25)\n", static_cast<long long>(concernTotal));
-                        if (mockBuilt) std::printf("  [mock agent] on %d item(s)\n", mockBuilt);
+                        std::println("  items: {}   tokens {:.0f}   (--detail for the items, decisions and ledger)", counts.empty() ? "none yet" : counts, totalTok);
+                        if (stubBuilt) std::println("  [NOT model-built: frontier stub] on {} item(s)", stubBuilt);
+                        if (uncheckedAccepted) std::println("  {} of {} accepted item(s) had no test run behind their acceptance", uncheckedAccepted, acceptedWithRecord);
+                        if (concernTotal) std::println("  workers raised {} concern(s) in the latest attempts; nothing answers a concern yet (GW25)", static_cast<long long>(concernTotal));
+                        if (mockBuilt) std::println("  [mock agent] on {} item(s)", mockBuilt);
                         if (nodesStale || nodesDeficient || nodesHeld)   // the loop core: a node that is not simply accepted or on its way is worth a line (the list is --detail's)
-                            std::printf("  nodes: %d (%d stale, %d with deficiencies, %d held)\n", nodeCount, nodesStale, nodesDeficient, nodesHeld);
-                        if (!lastProblem.empty()) std::printf("  last problem: %s\n", lastProblem.c_str());
+                            std::println("  nodes: {} ({} stale, {} with deficiencies, {} held)", nodeCount, nodesStale, nodesDeficient, nodesHeld);
+                        if (!lastProblem.empty()) std::println("  last problem: {}", lastProblem);
                         continue;
                     }
-                    if (!nodes.empty()) std::printf("nodes:\n");
-                    for (const auto& n : nodes) std::printf("%s\n", n.c_str());
-                    if (!items.empty()) std::printf("items:\n");
-                    for (const auto& i : items) std::printf("%s\n", i.c_str());
-                    if (!decisions.empty()) std::printf("decisions:\n");
-                    for (const auto& d : decisions) std::printf("%s\n", d.c_str());
-                    if (!tiers.empty()) std::printf("ledger (notional, nothing was sent anywhere): frontier token share %.1f %%\n", share * 100.0);
-                    for (const auto& t : tiers) std::printf("%s\n", t.c_str());
-                    for (const auto& e : engines) std::printf("%s\n", e.c_str());
+                    if (!nodes.empty()) std::println("nodes:");
+                    for (const auto& n : nodes) std::println("{}", n);
+                    if (!items.empty()) std::println("items:");
+                    for (const auto& i : items) std::println("{}", i);
+                    if (!decisions.empty()) std::println("decisions:");
+                    for (const auto& d : decisions) std::println("{}", d);
+                    if (!tiers.empty()) std::println("ledger (notional, nothing was sent anywhere): frontier token share {:.1f} %", share * 100.0);
+                    for (const auto& t : tiers) std::println("{}", t);
+                    for (const auto& e : engines) std::println("{}", e);
                     if (totalTok > 0)
-                        std::printf("work vs harness (estimates): work ratio %.1f %% (accepted deliverable tokens %.0f of %.0f total), rework %.0f, prompt overhead %.0f, harness supplied %.0f bytes\n",
-                                    workRatio * 100.0, acceptedWork, totalTok, rework, overhead, harnessBytes);
+                        std::println("work vs harness (estimates): work ratio {:.1f} % (accepted deliverable tokens {:.0f} of {:.0f} total), rework {:.0f}, prompt overhead {:.0f}, harness supplied {:.0f} bytes", workRatio * 100.0, acceptedWork, totalTok, rework, overhead, harnessBytes);
                 }
             }
         });
-    } catch (const simdjson::simdjson_error& e) { std::fprintf(stderr, "cannot read workflow status: %s\n", e.what()); }
+    } catch (const simdjson::simdjson_error& e) { std::println(stderr, "cannot read workflow status: {}", e.what()); }
 }
 
 bool workflowTerminal(const std::string& statusText, const std::string& id, std::string& state)
@@ -324,13 +323,13 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--engine") {
             std::string why;
             const std::string text = resolveEngineArg(val(), RuntimePaths::fromEnvironment().stateDir, why);
-            if (text.empty()) { std::fprintf(stderr, "--engine: %s\n", why.c_str()); return 2; }
+            if (text.empty()) { std::println(stderr, "--engine: {}", why); return 2; }
             auto p = EngineProfile::parse(text);
-            if (!p) { std::fprintf(stderr, "--engine: %s\n", p.error().c_str()); return 2; }
+            if (!p) { std::println(stderr, "--engine: {}", p.error()); return 2; }
             if (p->leavesMachine()) offMachine.push_back(p->name);
             spec.engines.push_back(p->toArg());
-        } else if (a == "--engine-for") { std::string kv = val(); const auto eq = kv.find('='); if (eq == std::string::npos) { std::fprintf(stderr, "--engine-for takes ROLE=ENGINE (roles: author, test-author, reviewer, arbitrator, planner, architect, designer)\n"); return 2; }
-            if (const std::string retired = retiredRoleProblem(kv.substr(0, eq)); !retired.empty()) { std::fprintf(stderr, "--engine-for %s\n", retired.c_str()); return 2; }
+        } else if (a == "--engine-for") { std::string kv = val(); const auto eq = kv.find('='); if (eq == std::string::npos) { std::println(stderr, "--engine-for takes ROLE=ENGINE (roles: author, test-author, reviewer, arbitrator, planner, architect, designer)"); return 2; }
+            if (const std::string retired = retiredRoleProblem(kv.substr(0, eq)); !retired.empty()) { std::println(stderr, "--engine-for {}", retired); return 2; }
             spec.route[kv.substr(0, eq)] = kv.substr(eq + 1); }
         else if (a == "--size-budget") spec.sizeBudget = std::atoi(val().c_str());
         else if (a == "--ask") spec.ask = true;
@@ -346,7 +345,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             const std::string file = val();
             std::string text = slurpFile(file);
             while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
-            if (auto t = parseMends(text); !t) { std::fprintf(stderr, "--mends %s: %s\n", file.c_str(), text.empty() ? "cannot read the file" : t.error().c_str()); return 2; }
+            if (auto t = parseMends(text); !t) { std::println(stderr, "--mends {}: {}", file, text.empty() ? "cannot read the file" : t.error()); return 2; }
             spec.mends = text;
         }
         else if (a == "--treatment") spec.treatment = val();
@@ -357,31 +356,31 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             const std::string file = val();
             const std::string text = slurpFile(file);
             const auto script = text.empty() ? std::expected<LoopScript, std::string>{std::unexpected(std::string{"cannot read the file"})} : loopScriptFromJson(text);
-            if (!script) { std::fprintf(stderr, "--loop-script %s: %s\n", file.c_str(), script.error().c_str()); return 2; }
+            if (!script) { std::println(stderr, "--loop-script {}: {}", file, script.error()); return 2; }
             spec.loopScript = text;
         }
         else if (a == "--budget-tokens" || a == "--budget-cost" || a == "--budget-wall") {
             const std::string v = val();
             char* end = nullptr;
             const double n = std::strtod(v.c_str(), &end);
-            if (v.empty() || *end != '\0' || n < 0) { std::fprintf(stderr, "%s takes a number of 0 or more (0: the process's own)\n", a.c_str()); return 2; }
+            if (v.empty() || *end != '\0' || n < 0) { std::println(stderr, "{} takes a number of 0 or more (0: the process's own)", a); return 2; }
             (a == "--budget-tokens" ? spec.rootBudget.tokens : a == "--budget-cost" ? spec.rootBudget.costUnits : spec.rootBudget.wallSeconds) = n;
         }
         else if (a == "--stop-after") spec.stopAfter = val();
         else if (a == "--start-from") spec.startFrom = val();
         else if (a == "--process") {
             auto p = findProcess(val(), RuntimePaths::fromEnvironment().stateDir / "processes");
-            if (!p) { std::fprintf(stderr, "--process: %s\n", p.error().c_str()); return 2; }
+            if (!p) { std::println(stderr, "--process: {}", p.error()); return 2; }
             spec.process = std::move(*p);
         }
         else if (a == "--repair-turns") spec.repairTurns = std::atoi(val().c_str());
         else if (a == "--allow-off-machine") {}   // read above, before the engines
-        else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
+        else { std::println(stderr, "unknown option {}", a); return 2; }
     }
     if (!offMachine.empty() && !allowOffMachine) {
         std::string names;
         for (const auto& n : offMachine) names += (names.empty() ? "" : ", ") + n;
-        std::fprintf(stderr, "--engine %s: its prompts would leave this machine (a hosted model, or an address that is not loopback). Nothing leaves the machine unless you say so: add --allow-off-machine\n", names.c_str());
+        std::println(stderr, "--engine {}: its prompts would leave this machine (a hosted model, or an address that is not loopback). Nothing leaves the machine unless you say so: add --allow-off-machine", names);
         return 2;
     }
     return 0;
@@ -393,9 +392,9 @@ int applyBase(int argc, char** argv, WorkflowSpec& spec)
     std::string base;
     for (int i = 1; i + 1 < argc; ++i) if (std::string_view{argv[i]} == "--base") base = argv[i + 1];
     if (base.empty()) return 0;
-    if (spec.sandboxDir.empty()) { std::fprintf(stderr, "--base needs --sandbox: the existing files are copied there\n"); return 2; }
+    if (spec.sandboxDir.empty()) { std::println(stderr, "--base needs --sandbox: the existing files are copied there"); return 2; }
     const auto brief = stageBase(base, spec.sandboxDir);
-    if (!brief) { std::fprintf(stderr, "%s\n", brief.error().c_str()); return 2; }
+    if (!brief) { std::println(stderr, "{}", brief.error()); return 2; }
     spec.taskText += *brief;
     return 0;
 }
@@ -419,23 +418,23 @@ int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* rep
     spec.taskText = text;
     spec.triage = t.toJson();
     if (!replyOut) {
-        std::printf("triage: %s project, complexity %d, %s, architect: %s\n", t.projectType.c_str(), t.complexity, t.split ? "split into items" : "one item", t.architect.c_str());
-        for (const auto& r : t.reasons) std::printf("  - %s\n", r.c_str());
+        std::println("triage: {} project, complexity {}, {}, architect: {}", t.projectType, t.complexity, t.split ? "split into items" : "one item", t.architect);
+        for (const auto& r : t.reasons) std::println("  - {}", r);
     }
     if (!spec.sandboxDir.empty() && std::filesystem::path(spec.sandboxDir).is_relative()) { std::error_code cwdErr; spec.sandboxDir = (std::filesystem::current_path(cwdErr) / spec.sandboxDir).string(); }
     if (const int rc = applyBase(argc, argv, spec)) return rc;
     auto client = ControlClient::connect(paths);
-    if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
+    if (!client) { std::println(stderr, "{}{}", client.error().message, client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
     auto reply = client->request("workflowSubmit", submitFields(allowMismatch) + "\"spec\":" + spec.toJson());
-    if (!reply) { if (replyOut) { *replyOut = "{\"ok\":false,\"error\":\"" + reply.error() + "\"}"; return 1; } std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+    if (!reply) { if (replyOut) { *replyOut = "{\"ok\":false,\"error\":\"" + reply.error() + "\"}"; return 1; } std::println(stderr, "{}", reply.error()); return 1; }
     if (replyOut) { *replyOut = *reply; return parseReply(*reply).ok ? 0 : 1; }
     const Reply r = parseReply(*reply);
-    if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
-    try { json::withObject(*reply, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "id") std::printf("workflow %s\n", json::toString(f.value()).c_str()); }); }
+    if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
+    try { json::withObject(*reply, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "id") std::println("workflow {}", json::toString(f.value())); }); }
     catch (const simdjson::simdjson_error&) { return 1; }
     const RootStep* planStep = spec.process.step("plan");
-    if (planStep && planStep->job.tool == "llm-planner") std::printf("planning: a model writes the plan from the request (no blueprint); see <sandbox>/planner.json and planner/ for how it went\n");
-    else if (t.blueprint.empty()) std::printf("awaiting a plan: see needs-plan.md in the workflow sandbox, then `sub0squad project plan <id> --file plan.json`\n");
+    if (planStep && planStep->job.tool == "llm-planner") std::println("planning: a model writes the plan from the request (no blueprint); see <sandbox>/planner.json and planner/ for how it went");
+    else if (t.blueprint.empty()) std::println("awaiting a plan: see needs-plan.md in the workflow sandbox, then `sub0squad project plan <id> --file plan.json`");
     return 0;
 }
 
@@ -469,13 +468,13 @@ int cmdRequest(const RuntimePaths& paths, int argc, char** argv)
                                     else if (k == "answer") answer = json::toString(rf.value());
                                     else if (k == "blocking") blocking = rf.value().get_bool();
                                 }
-                                std::printf("%-5s %-8s %-13s %-8s%s  %s%s\n", id.c_str(), status.c_str(), kind.c_str(), from.c_str(), blocking ? " (blocking)" : "", title.c_str(), answer.empty() ? "" : ("  => " + answer).c_str());
+                                std::println("{:<5} {:<8} {:<13} {:<8}{}  {}{}", id, status, kind, from, blocking ? " (blocking)" : "", title, answer.empty() ? "" : ("  => " + answer));
                             }
                         }
                     }
                 }
             });
-        } catch (const simdjson::simdjson_error&) { std::fprintf(stderr, "cannot read requests\n"); return 1; }
+        } catch (const simdjson::simdjson_error&) { std::println(stderr, "cannot read requests"); return 1; }
         return 0;
     }
     if ((sub == "raise" && argc >= 2) || (sub == "answer" && argc >= 3)) {
@@ -504,12 +503,12 @@ int cmdRequest(const RuntimePaths& paths, int argc, char** argv)
         } else w.kv("rid", argv[2]).kv("answer", answer).kv("resolution", resolution).kv("by", "user");
         w.endObject();
         auto client = ControlClient::connect(paths);
-        if (!client) { std::fprintf(stderr, "%s\n", client.error().message.c_str()); return 3; }
+        if (!client) { std::println(stderr, "{}", client.error().message); return 3; }
         auto reply = client->request(sub == "raise" ? "requestRaise" : "requestAnswer", "\"id\":\"" + wf + "\",\"spec\":" + w.take());
-        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
         const Reply r = parseReply(*reply);
-        if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
-        std::printf("%s\n", reply->c_str());
+        if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
+        std::println("{}", reply->c_str());
         return 0;
     }
     std::fputs(kUsage, stderr);
@@ -626,7 +625,7 @@ int watchProject(const RuntimePaths& paths, int argc, char** argv)
         std::string state;
         const std::vector<Milestone> now = milestonesOf(text, id, state);
         if (!text.empty() && state.empty() && text.find("\"id\":\"" + id + "\"") == std::string::npos) {
-            std::fprintf(stderr, "unknown workflow '%s'\n", id.c_str());
+            std::println(stderr, "unknown workflow '{}'", id);
             return 2;
         }
         std::vector<Milestone> fresh;
@@ -639,7 +638,7 @@ int watchProject(const RuntimePaths& paths, int argc, char** argv)
         if (ended) code = 1;
         else if (!fresh.empty()) code = 0;
         else if (downSince && at - *downSince >= std::chrono::seconds(grace)) {
-            std::fprintf(stderr, "the daemon is not running: workflow %s cannot move until `sub0squad up`\n", id.c_str());
+            std::println(stderr, "the daemon is not running: workflow {} cannot move until `sub0squad up`", id);
             code = 3;
         } else if (timeout > 0 && at - start >= std::chrono::seconds(timeout)) code = 124;
         if (code >= 0) {
@@ -651,10 +650,10 @@ int watchProject(const RuntimePaths& paths, int argc, char** argv)
                 w.beginObject().kv("id", id).kv("state", state).key("milestones").beginArray();
                 for (const auto& m : fresh) w.str(m.text);
                 w.endArray().kv("cursor", cursor).endObject();
-                std::printf("%s\n", w.take().c_str());
+                std::println("{}", w.take());
             } else {
-                for (const auto& m : fresh) std::printf("%s\n", m.text.c_str());
-                std::printf("cursor: %s\n", cursor.c_str());
+                for (const auto& m : fresh) std::println("{}", m.text);
+                std::println("cursor: {}", cursor);
             }
             return code;
         }
@@ -670,16 +669,16 @@ int bundleProject(const RuntimePaths& paths, int argc, char** argv)
         if (a == "--scope" && i + 1 < argc) scope = argv[++i];
         else if (a == "--out" && i + 1 < argc) outFile = argv[++i];
         else if (!a.starts_with("--") && target.empty()) target = std::string{a};
-        else { std::fprintf(stderr, "project bundle: unknown option '%s'\n", argv[i]); return 2; }
+        else { std::println(stderr, "project bundle: unknown option '{}'", argv[i]); return 2; }
     }
-    if (target.empty()) { std::fprintf(stderr, "usage: sub0squad project bundle WF [--scope plan|node:ID|product|all] [--out FILE]\n"); return 2; }
+    if (target.empty()) { std::println(stderr, "usage: sub0squad project bundle WF [--scope plan|node:ID|product|all] [--out FILE]"); return 2; }
 
     namespace fs = std::filesystem;
     std::error_code ec;
     fs::path wfDir = paths.workflowsDir() / target;
     if (!fs::is_directory(wfDir, ec)) {
         if (fs::is_directory(target, ec)) wfDir = fs::path(target);
-        else { std::fprintf(stderr, "project bundle: workflow '%s' not found\n", target.c_str()); return 2; }
+        else { std::println(stderr, "project bundle: workflow '{}' not found", target); return 2; }
     }
     const WorkflowLayout layout{wfDir};
     const bool wantPlan = (scope == "plan" || scope == "all");
@@ -687,7 +686,7 @@ int bundleProject(const RuntimePaths& paths, int argc, char** argv)
     const bool wantNode = scope.starts_with("node:");
     const std::string nodeId = wantNode ? scope.substr(5) : "";
     if (!wantPlan && !wantProduct && !wantNode) {
-        std::fprintf(stderr, "project bundle: invalid --scope '%s' (expected plan, node:<id>, product, or all)\n", scope.c_str());
+        std::println(stderr, "project bundle: invalid --scope '{}' (expected plan, node:<id>, product, or all)", scope);
         return 2;
     }
 
@@ -797,9 +796,9 @@ int bundleProject(const RuntimePaths& paths, int argc, char** argv)
     const std::string result = out.str();
     if (!outFile.empty()) {
         std::ofstream ofs(outFile, std::ios::binary | std::ios::trunc);
-        if (!ofs) { std::fprintf(stderr, "project bundle: cannot write '%s'\n", outFile.c_str()); return 1; }
+        if (!ofs) { std::println(stderr, "project bundle: cannot write '{}'", outFile); return 1; }
         ofs.write(result.data(), static_cast<std::streamsize>(result.size()));
-        std::printf("wrote bundle (%zu bytes) to %s\n", result.size(), outFile.c_str());
+        std::println("wrote bundle ({} bytes) to {}", result.size(), outFile);
     } else {
         std::fwrite(result.data(), 1, result.size(), stdout);
     }
@@ -821,7 +820,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         }
         const auto answers = parseProjectAnswers(slurpFile(paths.projectAnswersFile().string()));
         if (answers.empty()) std::puts("no answers are remembered");
-        for (const auto& [k, v] : answers) std::printf("%s=%s\n", k.c_str(), v.c_str());
+        for (const auto& [k, v] : answers) std::println("{}={}", k, v);
         return 0;
     }
     if (sub == "submit") {
@@ -831,12 +830,12 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         if (!spec.sandboxDir.empty() && std::filesystem::path(spec.sandboxDir).is_relative()) { std::error_code cwdErr; spec.sandboxDir = (std::filesystem::current_path(cwdErr) / spec.sandboxDir).string(); }
         if (const int rc = applyBase(argc, argv, spec)) return rc;
         auto client = ControlClient::connect(paths);
-        if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
+        if (!client) { std::println(stderr, "{}{}", client.error().message, client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
         auto reply = client->request("workflowSubmit", submitFields(allowMismatch) + "\"spec\":" + spec.toJson());
-        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
         const Reply r = parseReply(*reply);
-        if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
-        try { json::withObject(*reply, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "id") std::printf("%s\n", json::toString(f.value()).c_str()); }); }
+        if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
+        try { json::withObject(*reply, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "id") std::println("{}", json::toString(f.value())); }); }
         catch (const simdjson::simdjson_error&) { return 1; }
         return 0;
     }
@@ -846,9 +845,9 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         for (int i = 1; i < argc; ++i) { if (std::string_view{argv[i]} == "--json") jsonOut = true; else if (std::string_view{argv[i]} == "--detail") detail = true; else id = argv[i]; }
         bool offline = false;
         const std::string text = workflowStatusAnyway(paths, id, offline);
-        if (text.empty()) { std::fprintf(stderr, "cannot read workflow status\n"); return 1; }
-        if (jsonOut) std::printf("%s\n", text.c_str());
-        else { if (offline) std::fprintf(stderr, "daemon not running: showing the journal (as of now)\n"); printWorkflows(text, detail); printFootprintWarnings(paths); }
+        if (text.empty()) { std::println(stderr, "cannot read workflow status"); return 1; }
+        if (jsonOut) std::println("{}", text);
+        else { if (offline) std::println(stderr, "daemon not running: showing the journal (as of now)"); printWorkflows(text, detail); printFootprintWarnings(paths); }
         return 0;
     }
     if (sub == "cancel") {
@@ -865,30 +864,30 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         std::string stopAfter;
         for (int i = 2; i < argc; ++i) {
             if (std::string_view{argv[i]} == "--stop-after" && i + 1 < argc) stopAfter = argv[++i];
-            else { std::fprintf(stderr, "project resume: unknown option '%s'\n", argv[i]); return 2; }
+            else { std::println(stderr, "project resume: unknown option '{}'", argv[i]); return 2; }
         }
         auto client = ControlClient::connect(paths);
-        if (!client) { std::fprintf(stderr, "%s\n", client.error().message.c_str()); return 3; }
+        if (!client) { std::println(stderr, "{}", client.error().message); return 3; }
         json::Writer sw;
         sw.beginObject().kv("stopAfter", stopAfter).endObject();
         auto reply = client->request("workflowResume", "\"id\":\"" + id + "\",\"spec\":" + sw.take());
-        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
         const Reply r = parseReply(*reply);
-        if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
-        std::printf("workflow %s resumed%s\n", id.c_str(), stopAfter.empty() ? "" : (" (stop-after: " + stopAfter + ")").c_str());
+        if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
+        std::println("workflow {} resumed{}", id, stopAfter.empty() ? "" : (" (stop-after: " + stopAfter + ")"));
         return 0;
     }
     if (sub == "recheck-engine") {
         if (argc != 3) { std::fputs("usage: project recheck-engine ID ENGINE\n", stderr); return 2; }
         auto client = ControlClient::connect(paths);
-        if (!client) { std::fprintf(stderr, "%s\n", client.error().message.c_str()); return 3; }
+        if (!client) { std::println(stderr, "{}", client.error().message); return 3; }
         json::Writer spec;
         spec.beginObject().kv("engine", argv[2]).endObject();
         auto reply = client->request("engine.recheck", "\"id\":\"" + std::string{argv[1]} + "\",\"spec\":" + spec.take());
-        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
         const Reply result = parseReply(*reply);
-        if (!result.ok) { std::fprintf(stderr, "error: %s\n", result.error.c_str()); return 1; }
-        std::printf("%s\n", reply->c_str());
+        if (!result.ok) { std::println(stderr, "error: {}", result.error); return 1; }
+        std::println("{}", reply->c_str());
         return 0;
     }
     if (sub == "retry") {
@@ -907,10 +906,10 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
                 guidance[node] = argv[++i];
             }
             else if (!a.starts_with("--")) nodes.push_back(std::string{a});
-            else { std::fprintf(stderr, "project retry: unknown option '%s'\n", argv[i]); return 2; }
+            else { std::println(stderr, "project retry: unknown option '{}'", argv[i]); return 2; }
         }
         auto client = ControlClient::connect(paths);
-        if (!client) { std::fprintf(stderr, "%s\n", client.error().message.c_str()); return 3; }
+        if (!client) { std::println(stderr, "{}", client.error().message); return 3; }
         json::Writer sw;
         sw.beginObject().kvBool("downstream", downstream).kv("stopAfter", stopAfter).key("nodes").beginArray();
         for (const auto& n : nodes) sw.str(n);
@@ -918,10 +917,10 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         for (const auto& [node, text] : guidance) sw.kv(node, text);
         sw.endObject().endObject();
         auto reply = client->request("workflowRetry", "\"id\":\"" + id + "\",\"spec\":" + sw.take());
-        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
         const Reply r = parseReply(*reply);
-        if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
-        std::printf("%s\n", reply->c_str());
+        if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
+        std::println("{}", reply->c_str());
         return 0;
     }
     if (sub == "bundle") return bundleProject(paths, argc, argv);
@@ -930,14 +929,14 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         for (int i = 1; i < argc; ++i) { if (std::string_view{argv[i]} == "--file" && i + 1 < argc) file = argv[++i]; else id = argv[i]; }
         if (id.empty() || file.empty()) { std::fputs(kUsage, stderr); return 2; }
         const std::string planText = slurpFile(file);
-        if (planText.empty()) { std::fprintf(stderr, "cannot read %s\n", file.c_str()); return 2; }
+        if (planText.empty()) { std::println(stderr, "cannot read {}", file); return 2; }
         auto client = ControlClient::connect(paths);
-        if (!client) { std::fprintf(stderr, "%s\n", client.error().message.c_str()); return 3; }
+        if (!client) { std::println(stderr, "{}", client.error().message); return 3; }
         auto reply = client->request("workflowPlan", "\"id\":\"" + id + "\",\"spec\":" + planText);
-        if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+        if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
         const Reply r = parseReply(*reply);
-        if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
-        std::printf("plan accepted\n");
+        if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
+        std::println("plan accepted");
         return 0;
     }
     if (sub == "watch") return watchProject(paths, argc, argv);
@@ -957,16 +956,16 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
                 std::string known;
                 bool allOffline = false;
                 for (const auto& k : knownWorkflowIds(workflowStatusAnyway(paths, "", allOffline))) known += (known.empty() ? "" : ", ") + k;
-                std::fprintf(stderr, "unknown workflow '%s': the known ones are %s\n", id.c_str(), known.empty() ? "none" : known.c_str());
+                std::println(stderr, "unknown workflow '{}': the known ones are {}", id, known.empty() ? "none" : known);
                 return 2;
             }
             // Without a daemon nothing moves it. A few polls first, so a daemon being restarted is not reported as gone.
             offlinePolls = offline ? offlinePolls + 1 : 0;
             if (offlinePolls >= 10) {
-                std::fprintf(stderr, "the daemon is not running: workflow %s cannot move until `sub0squad up` (its last state is in `project status %s`)\n", id.c_str(), id.c_str());
+                std::println(stderr, "the daemon is not running: workflow {} cannot move until `sub0squad up` (its last state is in `project status {}`)", id, id);
                 return 3;
             }
-            if (std::chrono::steady_clock::now() >= deadline) { std::fprintf(stderr, "timed out waiting for the workflow (it keeps running)\n"); return 124; }
+            if (std::chrono::steady_clock::now() >= deadline) { std::println(stderr, "timed out waiting for the workflow (it keeps running)"); return 124; }
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
         }
     }

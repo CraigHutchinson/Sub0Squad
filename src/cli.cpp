@@ -28,6 +28,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <print>
 
 namespace sub0squad {
 
@@ -100,7 +101,7 @@ int runCli(int argc, char** argv)
     const RuntimePaths paths = RuntimePaths::fromEnvironment();
     for (const char* readsState : {"serve", "submit", "status", "portal", "do", "archive", "project", "request", "replay", "recall", "logs", "wait", "cancel", "resume", "ping", "check", "stop"})
         if (cmd == readsState)
-            if (const std::string refused = paths.checkFormat(); !refused.empty()) { std::fprintf(stderr, "%s: %s\n", cmd.c_str(), refused.c_str()); return 1; }
+            if (const std::string refused = paths.checkFormat(); !refused.empty()) { std::println(stderr, "{}: {}", cmd, refused); return 1; }
     if (cmd == "serve") return cmdServe(paths, argc, argv);
     if (cmd == "submit") return cmdSubmit(paths, argc - 2, argv + 2);
     if (cmd == "status") return cmdStatus(paths, argc, argv);
@@ -113,8 +114,8 @@ int runCli(int argc, char** argv)
         if (argc < 3) { std::fputs(kUsage, stderr); return 2; }
         const KitFixture* fixture = findFixture(argv[2]);
         const auto plan = fixture ? Plan::fromJson(fixture->plan) : std::unexpected(std::string{"there is none"});
-        if (!plan) { std::fprintf(stderr, "no blueprint '%s': %s\n", argv[2], plan.error().c_str()); return 1; }
-        std::printf("%s", plan->toJson().c_str());
+        if (!plan) { std::println(stderr, "no blueprint '{}': {}", argv[2], plan.error()); return 1; }
+        std::print("{}", plan->toJson());
         return 0;
     }
     if (cmd == "project") return cmdProject(paths, argc - 2, argv + 2);

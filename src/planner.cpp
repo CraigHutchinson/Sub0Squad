@@ -35,6 +35,7 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <print>
 
 namespace sub0squad {
 
@@ -374,12 +375,12 @@ int runLlmPlanner(const std::vector<std::string>& args)
     double bestSpeedup = -1, lastSpeedup = 0;
     bool barMet = minSpeedup <= 0;           // the whole job: no turn is started that cannot finish inside it
     const auto started = std::chrono::steady_clock::now();
-    if (dir.empty() || request.empty()) { std::fprintf(stderr, "llm-planner: --workflow-dir and --request are required\n"); return 64; }
+    if (dir.empty() || request.empty()) { std::println(stderr, "llm-planner: --workflow-dir and --request are required"); return 64; }
     const std::string stance = jobArg(args, "stance", "baseline");   // stance.hpp: an arm of docs/proving/experiments.md E1 for the planner
-    if (!isKnownStance(stance)) { std::fprintf(stderr, "llm-planner: --stance must be baseline or specialist\n"); return 64; }
+    if (!isKnownStance(stance)) { std::println(stderr, "llm-planner: --stance must be baseline or specialist"); return 64; }
     // The planner offers, and the plan is held to, the kits of the workflow's snapshot.
     const auto read = KitCatalogue::readSnapshot(kitSnapshotDir(dir));
-    if (!read) { std::fprintf(stderr, "llm-planner: %s\n", read.error().c_str()); return 1; }
+    if (!read) { std::println(stderr, "llm-planner: {}", read.error()); return 1; }
     const KitCatalogue& kits = *read;
     const auto rootKit = [&](const Plan& plan) { return kits.find(plan.kit); };   // nullptr: the checks take the built-in kit
     // Whether the snapshot's kits can gate the plan at all.
@@ -391,14 +392,14 @@ int runLlmPlanner(const std::vector<std::string>& args)
     // A plan the owner supplied (`do --plan-file`): not re-planned. It still goes through the mends and the plan's checks, so a plan from any source is held to the same bar.
     if (fs::exists(dir / "plan.supplied")) {
         auto supplied = Plan::fromJson(slurp(dir / "plan.json"));
-        if (!supplied) { std::fprintf(stderr, "llm-planner: the supplied plan is refused: %s\n", supplied.error().c_str()); return 1; }
+        if (!supplied) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", supplied.error()); return 1; }
         const std::vector<std::string> suppliedMends = mendPlan(*supplied, rootKit(*supplied));
-        for (const auto& m : suppliedMends) std::fprintf(stderr, "llm-planner: supplied plan mended: %s\n", m.c_str());
-        for (const auto& problem : checkPlan(*supplied, rootKit(*supplied))) std::fprintf(stderr, "llm-planner: supplied plan: %s\n", problem.c_str());
+        for (const auto& m : suppliedMends) std::println(stderr, "llm-planner: supplied plan mended: {}", m);
+        for (const auto& problem : checkPlan(*supplied, rootKit(*supplied))) std::println(stderr, "llm-planner: supplied plan: {}", problem);
         auto ok = supplied->validate();
         if (ok) ok = runnable(*supplied);
-        if (!ok) { std::fprintf(stderr, "llm-planner: the supplied plan is refused: %s\n", ok.error().c_str()); return 1; }
-        if (const std::string bad = scaffoldProblems(*supplied); !bad.empty()) { std::fprintf(stderr, "llm-planner: the supplied plan is refused: %s\n", bad.c_str()); return 1; }
+        if (!ok) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", ok.error()); return 1; }
+        if (const std::string bad = scaffoldProblems(*supplied); !bad.empty()) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", bad); return 1; }
         if (!writeFile(dir / "plan.json", supplied->toJson())) return 1;
         {   // the record the portal reads: no turns, and what was mended on the way in
             json::Writer w;
@@ -407,11 +408,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
             w.endArray().endObject();
             writeFile(dir / "planner.json", w.take() + "\n");
         }
-        std::printf("using the supplied plan: %zu item(s)\n", supplied->items.size());
+        std::println("using the supplied plan: {} item(s)", supplied->items.size());
         return 0;
     }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
-    if (!engine) { std::fprintf(stderr, "llm-planner: %s\n", engine.error().c_str()); return 64; }
+    if (!engine) { std::println(stderr, "llm-planner: {}", engine.error()); return 64; }
     agent::ModelCalls model(dir, "planner");
     const fs::path& storeDir = model.storeDir();
     RunStoreWriter* const runStore = model.store();
@@ -453,7 +454,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const std::string proseSystem = prosePlannerPrompt(std::max(1, available), kits, discoveryRequest);
         for (int call = 0; ; ++call) {
             const int left = wallSec - static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count());
-            if (left <= 0) { std::fprintf(stderr, "llm-planner: wall budget spent during the prose step\n"); return 1; }
+            if (left <= 0) { std::println(stderr, "llm-planner: wall budget spent during the prose step"); return 1; }
             std::string prompt = user + "\nWrite the plan in prose.\n" + proseReads;
             if (!discoveryRequest.empty() && freeReads >= maxTurns)
                 prompt += "\nThe catalogue read allowance is spent. Return the prose plan now.\n";
@@ -461,7 +462,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
             const int proseBudget = budgetFor(0, proseMessages);
             const std::string key = "call/planner/a1/prose/t" + std::to_string(call);
             auto lead = model.ask(*engine, proseMessages, {key, "planner prose", "planner", "prose", "planner", 1, call}, proseBudget, std::min(timeoutSec, left));
-            if (!lead) { std::fprintf(stderr, "llm-planner: the prose step failed: %s\n", lead.error().c_str()); return 2; }
+            if (!lead) { std::println(stderr, "llm-planner: the prose step failed: {}", lead.error()); return 2; }
             if (!discoveryRequest.empty()) recordCall(dir / "planner", 0, engine->name, *lead);
             auto reads = discoveryRequest.empty() ? std::vector<ReadRequest>{} : parseReadRequests(lead->content);
             if (reads.empty() || lead->content.contains("PROJECT:") ||
@@ -469,13 +470,13 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 prose = std::move(lead->content);
                 break;
             }
-            if (freeReads >= maxTurns) { std::fprintf(stderr, "llm-planner: catalogue read allowance spent during the prose step\n"); return 1; }
+            if (freeReads >= maxTurns) { std::println(stderr, "llm-planner: catalogue read allowance spent during the prose step"); return 1; }
             ++freeReads;
             for (const auto& read : reads)
                 if (!appendReadAnswer(read, readKitCatalogue(kits, read), proseReads)) break;
         }
         writeFile(dir / "planner" / "prose.md", prose + "\n");
-        if (prose.size() < 200) { std::fprintf(stderr, "llm-planner: the prose plan is too short (%zu characters)\n", prose.size()); return 1; }
+        if (prose.size() < 200) { std::println(stderr, "llm-planner: the prose plan is too short ({} characters)", prose.size()); return 1; }
         user += "\nThe planning lead has decided the split, the contracts and the examples, in prose, below. Turn them into the plan form: keep every decision, example and name, and invent nothing.\n\n--- the lead's plan ---\n" + prose + "\n--- end ---\n";
         if (!proseReads.empty()) user += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
     }
@@ -492,7 +493,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     EngineProfile reviewEngineBase = *engine;
     if (!reviewEngineArg.empty()) {
         auto parsed = EngineProfile::parse(reviewEngineArg);
-        if (!parsed) { std::fprintf(stderr, "llm-planner: --review-engine: %s\n", parsed.error().c_str()); return 64; }
+        if (!parsed) { std::println(stderr, "llm-planner: --review-engine: {}", parsed.error()); return 64; }
         reviewEngineBase = std::move(*parsed);
     }
     /// `plan-review.json`: every round so far, as the portal and the plan benchmark read it.
@@ -515,7 +516,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         }
         rw.endArray().endObject();
         for (const auto& line : planReviewRounds.empty() ? std::vector<std::string>{} : planReviewRounds.back().dropped)
-            std::fprintf(stderr, "llm-planner: plan-review: a finding line could not be read and is not judged: %s\n", line.c_str());
+            std::println(stderr, "llm-planner: plan-review: a finding line could not be read and is not judged: {}", line);
         const std::string text = rw.take() + "\n";
         writeFile(dir / "plan-review.json", text);
         return text;
@@ -530,7 +531,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     std::optional<DesignProjection> design;
     if (std::find(args.begin(), args.end(), "--design") != args.end()) {
         auto projected = projectDesign(designDocText, {}, baseModules(dir));
-        if (!projected) { std::fprintf(stderr, "llm-planner: design.md: %s\n", projected.error().c_str()); return 1; }
+        if (!projected) { std::println(stderr, "llm-planner: design.md: {}", projected.error()); return 1; }
         design = std::move(*projected);
         if (!designBriefText.empty()) {
             user += "\nDesign brief (obligations, end-to-end flows, shared conventions and premortem risks — every contract and example must honour these):\n" + designBriefText + "\n";

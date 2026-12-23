@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <print>
 
 namespace sub0squad {
 
@@ -43,7 +44,7 @@ int runOptimizeJob(const std::vector<std::string>& args)
         std::string t;
         while (std::getline(ss, t, ',')) if (!t.empty()) treatments.push_back(t);
     }
-    if (dir.empty() || item.empty() || engine.empty()) { std::fprintf(stderr, "optimize-job: --workflow-dir, --item and --engine are required\n"); return 64; }
+    if (dir.empty() || item.empty() || engine.empty()) { std::println(stderr, "optimize-job: --workflow-dir, --item and --engine are required"); return 64; }
     std::vector<Row> rows;
     int attempt = 200;  // far from real attempts; stepping by 2 keeps attempts from reading each other's gate output as feedback
     for (const auto& t : treatments) {
@@ -66,8 +67,7 @@ int runOptimizeJob(const std::vector<std::string>& args)
             row.tokensIn = numberAfter(metrics, "\"tokensIn\":");
             row.tokensOut = numberAfter(metrics, "\"tokensOut\":");
             row.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-            std::printf("RESULT treatment=%s attempt=%d generated=%d passed=%d failing=%d/%d tokens_in=%.0f tokens_out=%.0f seconds=%.0f\n", t.c_str(), attempt, row.generated, row.passed, row.failing, row.tests,
-                        row.tokensIn, row.tokensOut, row.seconds);
+            std::println("RESULT treatment={} attempt={} generated={} passed={} failing={}/{} tokens_in={:.0f} tokens_out={:.0f} seconds={:.0f}", t, attempt, row.generated, row.passed, row.failing, row.tests, row.tokensIn, row.tokensOut, row.seconds);
             std::fflush(stdout);
             rows.push_back(row);
         }
@@ -79,11 +79,11 @@ int runOptimizeJob(const std::vector<std::string>& args)
             .kv("tokensIn", r.tokensIn).kv("tokensOut", r.tokensOut).kv("seconds", r.seconds).endObject();
     w.endArray().endObject();
     (void)sub0platform::writeFile(WorkflowLayout{dir}.nodeDir(item) / "optimization.json", w.take());
-    std::printf("\n%-10s %7s %7s %12s %10s %10s %8s\n", "treatment", "rounds", "passed", "fail(avg)", "tokens in", "tokens out", "seconds");
+    std::println("\n{:<10} {:>7} {:>7} {:>12} {:>10} {:>10} {:>8}", "treatment", "rounds", "passed", "fail(avg)", "tokens in", "tokens out", "seconds");
     for (const auto& t : treatments) {
         int n = 0, ok = 0, failN = 0; double fail = 0, tin = 0, tout = 0, secs = 0;
         for (const auto& r : rows) if (r.treatment == t) { ++n; ok += r.passed; if (r.failing >= 0) { fail += r.failing; ++failN; } tin += r.tokensIn; tout += r.tokensOut; secs += r.seconds; }
-        std::printf("%-10s %7d %7d %12.1f %10.0f %10.0f %8.0f\n", t.c_str(), n, ok, failN ? fail / failN : -1.0, n ? tin / n : 0.0, n ? tout / n : 0.0, n ? secs / n : 0.0);
+        std::println("{:<10} {:7} {:7} {:12.1f} {:10.0f} {:10.0f} {:8.0f}", t, n, ok, failN ? fail / failN : -1.0, n ? tin / n : 0.0, n ? tout / n : 0.0, n ? secs / n : 0.0);
     }
     return 0;
 }

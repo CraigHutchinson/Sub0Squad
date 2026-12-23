@@ -11,6 +11,7 @@
 #include <fstream>
 #include <sstream>
 #include <utility>
+#include <print>
 
 namespace sub0squad {
 
@@ -73,13 +74,13 @@ Run run(const std::vector<std::string>& argv, bool capture)
     Run r;
     if (capture) {
         const auto ran = sub0platform::runCaptured({.argv = argv, .stdinFrom = sub0platform::Inherit{}, .stderrTo = sub0platform::Inherit{}}, {.maxBytes = 1024 * 1024});
-        if (!ran) { std::fprintf(stderr, "%s\n", ran.error().message.c_str()); return r; }
+        if (!ran) { std::println(stderr, "{}", ran.error().message); return r; }
         r.code = ran->status.exited() ? ran->status.code : -1;
         r.out = ran->output;
         return r;
     }
     auto child = sub0platform::spawn({.argv = argv, .stdinFrom = sub0platform::Inherit{}});
-    if (!child) { std::fprintf(stderr, "%s\n", child.error().message.c_str()); return r; }
+    if (!child) { std::println(stderr, "{}", child.error().message); return r; }
     const auto status = child->wait().value_or(sub0platform::ExitStatus{});
     r.code = status.exited() ? status.code : -1;
     return r;
@@ -89,18 +90,18 @@ Run run(const std::vector<std::string>& argv, bool capture)
 int runGuard(const std::vector<std::string>& args)
 {
     const HostMemory m = readHostMemory();
-    std::printf("memory: %lld MiB available of %lld MiB\n", static_cast<long long>(m.availableMiB), static_cast<long long>(m.totalMiB));
+    std::println("memory: {} MiB available of {} MiB", static_cast<long long>(m.availableMiB), static_cast<long long>(m.totalMiB));
     int rc = 0;
     if (const std::string need = jobArg(args, "memory-mib"); !need.empty()) {
         auto ok = requireMemory(std::atoll(need.c_str()), std::atoll(jobArg(args, "reserve-mib", "2048").c_str()));
-        std::printf("memory guard: %s\n", ok ? "ok" : ok.error().c_str());
+        std::println("memory guard: {}", ok ? "ok" : ok.error());
         if (!ok) rc = 1;
     }
     if (const std::string path = jobArg(args, "disk-path"); !path.empty()) {
-        std::printf("disk at %s: %lld MiB free\n", path.c_str(), static_cast<long long>(freeDiskMiB(path)));
+        std::println("disk at {}: {} MiB free", path, static_cast<long long>(freeDiskMiB(path)));
         if (const std::string need = jobArg(args, "disk-mib"); !need.empty()) {
             auto ok = requireDisk(path, std::atoll(need.c_str()));
-            std::printf("disk guard: %s\n", ok ? "ok" : ok.error().c_str());
+            std::println("disk guard: {}", ok ? "ok" : ok.error());
             if (!ok) rc = 1;
         }
     }
@@ -111,9 +112,9 @@ int runFetchModel(const std::vector<std::string>& args)
 {
     const std::string url = jobArg(args, "url"), out = jobArg(args, "out");
     std::string sha = jobArg(args, "sha256");
-    if (url.rfind("https://", 0) != 0 || out.empty()) { std::fprintf(stderr, "fetch-model: --url https://... and --out FILE are required\n"); return 64; }
-    if (url.find("huggingface.co/") == std::string::npos && jobArg(args, "any-host").empty()) { std::fprintf(stderr, "fetch-model: only huggingface.co is allowed (pass --any-host 1 to override)\n"); return 64; }
-    if (const char* token = std::getenv("HF_TOKEN"); token && *token) std::fprintf(stderr, "fetch-model: HF_TOKEN is set but this stopgap does not send it (gated models are not supported yet)\n");
+    if (url.rfind("https://", 0) != 0 || out.empty()) { std::println(stderr, "fetch-model: --url https://... and --out FILE are required"); return 64; }
+    if (url.find("huggingface.co/") == std::string::npos && jobArg(args, "any-host").empty()) { std::println(stderr, "fetch-model: only huggingface.co is allowed (pass --any-host 1 to override)"); return 64; }
+    if (const char* token = std::getenv("HF_TOKEN"); token && *token) std::println(stderr, "fetch-model: HF_TOKEN is set but this stopgap does not send it (gated models are not supported yet)");
     events::progress(0, 4, "inspecting");
     // 1. what are we about to download: size and checksum from the response headers (Hugging Face LFS files expose both).
     const Run head = run({"curl", "-sIL", "--max-time", "60", url}, true);
@@ -132,37 +133,37 @@ int runFetchModel(const std::vector<std::string>& args)
             }
         }
     }
-    if (size <= 0) { std::fprintf(stderr, "fetch-model: could not determine the file size from the server\n"); return 2; }
-    std::printf("file: %s\nsize: %lld bytes (%.2f GiB)\nsha256: %s\n", out.c_str(), size, static_cast<double>(size) / (1024.0 * 1024.0 * 1024.0), sha.empty() ? "(unknown, not verified)" : sha.c_str());
+    if (size <= 0) { std::println(stderr, "fetch-model: could not determine the file size from the server"); return 2; }
+    std::println("file: {}\nsize: {} bytes ({:.2f} GiB)\nsha256: {}", out, size, static_cast<double>(size) / (1024.0 * 1024.0 * 1024.0), sha.empty() ? "(unknown, not verified)" : sha);
     std::fflush(stdout);
     // 2. guards: disk first, explicitly (a partial file already on disk counts toward what is needed)
     const fs::path outPath{out}, part = out + ".part";
     std::error_code ec;
     const long long have = fs::exists(part, ec) ? static_cast<long long>(fs::file_size(part, ec)) : 0;
-    if (auto ok = requireDisk(outPath, (size - have) / (1024 * 1024) + 1); !ok) { std::fprintf(stderr, "fetch-model: %s\n", ok.error().c_str()); return 1; }
-    if (fs::exists(outPath) && static_cast<long long>(fs::file_size(outPath, ec)) == size) std::printf("already complete: %s\n", out.c_str());
+    if (auto ok = requireDisk(outPath, (size - have) / (1024 * 1024) + 1); !ok) { std::println(stderr, "fetch-model: {}", ok.error()); return 1; }
+    if (fs::exists(outPath) && static_cast<long long>(fs::file_size(outPath, ec)) == size) std::println("already complete: {}", out);
     else {
         fs::create_directories(outPath.parent_path(), ec);
         events::progress(1, 4, "downloading");
         events::metric("download.bytes_total", static_cast<double>(size));
-        std::printf("downloading (resumable) from byte %lld\n", have);
+        std::println("downloading (resumable) from byte {}", have);
         std::fflush(stdout);
         const Run dl = run({"curl", "-fL", "-C", "-", "--retry", "5", "--retry-delay", "5", "-sS", "-o", part.string(), url}, false);
-        if (dl.code != 0) { std::fprintf(stderr, "fetch-model: download failed (curl exit %d); the partial file is kept for resume\n", dl.code); return 2; }
-        if (static_cast<long long>(fs::file_size(part, ec)) != size) { std::fprintf(stderr, "fetch-model: size mismatch after download\n"); return 2; }
+        if (dl.code != 0) { std::println(stderr, "fetch-model: download failed (curl exit {}); the partial file is kept for resume", dl.code); return 2; }
+        if (static_cast<long long>(fs::file_size(part, ec)) != size) { std::println(stderr, "fetch-model: size mismatch after download"); return 2; }
         fs::rename(part, outPath, ec);
-        if (ec) { std::fprintf(stderr, "fetch-model: cannot move the file into place: %s\n", ec.message().c_str()); return 1; }
+        if (ec) { std::println(stderr, "fetch-model: cannot move the file into place: {}", ec.message()); return 1; }
     }
     // 3. verify
     events::progress(3, 4, "verifying");
     if (!sha.empty()) {
         const Run sum = run({"sha256sum", out}, true);
         const std::string got = sum.out.substr(0, 64);
-        if (got != sha) { std::fprintf(stderr, "fetch-model: CHECKSUM MISMATCH (expected %s, got %s); removing the file\n", sha.c_str(), got.c_str()); fs::remove(outPath, ec); return 2; }
-        std::printf("sha256 verified\n");
+        if (got != sha) { std::println(stderr, "fetch-model: CHECKSUM MISMATCH (expected {}, got {}); removing the file", sha, got); fs::remove(outPath, ec); return 2; }
+        std::println("sha256 verified");
     }
     events::progress(4, 4, "done");
-    std::printf("fetched %s\n", out.c_str());
+    std::println("fetched {}", out);
     return 0;
 }
 

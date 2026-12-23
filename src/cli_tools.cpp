@@ -30,6 +30,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <print>
 
 namespace sub0squad::cli {
 
@@ -47,10 +48,10 @@ int cmdServe(const RuntimePaths& paths, int argc, char** argv)
         if (std::string_view{argv[i]} == "--exit-with") opts.exitWith = std::atoll(argv[i + 1]);
     }
     const auto consent = parseOffMachineConsent({argv + 2, argv + argc});
-    if (!consent) { std::fprintf(stderr, "serve: %s\n", consent.error().c_str()); return 2; }
+    if (!consent) { std::println(stderr, "serve: {}", consent.error()); return 2; }
     opts.offMachine = *consent;
     auto daemon = Daemon::create(std::move(opts));
-    if (!daemon) { std::fprintf(stderr, "sub0squad serve: %s\n", daemon.error().c_str()); return 1; }
+    if (!daemon) { std::println(stderr, "sub0squad serve: {}", daemon.error()); return 1; }
     return (*daemon)->run();
 }
 
@@ -67,7 +68,7 @@ int cmdPlanLint(const RuntimePaths& /*paths*/, int argc, char** argv)
     }
     const std::string text = slurpFile(argv[2]);
     auto plan = Plan::fromJson(text);
-    if (!plan) { std::fprintf(stderr, "plan rejected: %s\n", plan.error().c_str()); return 1; }
+    if (!plan) { std::println(stderr, "plan rejected: {}", plan.error()); return 1; }
     std::fputs(lintPlan(*plan, tps, slots, sigma).toText().c_str(), stdout);
     return 0;
 }
@@ -84,19 +85,19 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
         const std::string_view arg = argv[i];
         auto needValue = [&](const char* name) -> const char* {
             if (i + 1 >= argc || std::string_view{argv[i + 1]}.empty()) {
-                std::fprintf(stderr, "portal: %s requires a non-empty value\n", name);
+                std::println(stderr, "portal: {} requires a non-empty value", name);
                 return nullptr;
             }
             return argv[++i];
         };
         if (arg == "--lan") {
-            if (sawHost && bindHost != "0.0.0.0") { std::fprintf(stderr, "portal: pass either --lan or --host, not both\n"); return 2; }
+            if (sawHost && bindHost != "0.0.0.0") { std::println(stderr, "portal: pass either --lan or --host, not both"); return 2; }
             sawLan = true;
             bindHost = "0.0.0.0";
         } else if (arg == "--host" || arg == "--bind") {
             const char* v = needValue(arg == "--host" ? "--host" : "--bind");
             if (!v) return 2;
-            if (sawLan && std::string_view{v} != "0.0.0.0") { std::fprintf(stderr, "portal: pass either --lan or --host, not both\n"); return 2; }
+            if (sawLan && std::string_view{v} != "0.0.0.0") { std::println(stderr, "portal: pass either --lan or --host, not both"); return 2; }
             sawHost = true;
             bindHost = v;
         } else if (arg == "--port") {
@@ -105,7 +106,7 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
             char* end = nullptr;
             const long p = std::strtol(v, &end, 10);
             if (!end || *end != '\0' || p < 0 || p >= 65535) {
-                std::fprintf(stderr, "portal: invalid --port '%s' (must be 0 or 1..65534)\n", v);
+                std::println(stderr, "portal: invalid --port '{}' (must be 0 or 1..65534)", v);
                 return 2;
             }
             port = static_cast<int>(p);
@@ -122,7 +123,7 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
             if (!v) return 2;
             workRegistry = std::filesystem::absolute(v);
         } else {
-            std::fprintf(stderr, "portal: unknown option '%.*s'\n", static_cast<int>(arg.size()), arg.data());
+            std::println(stderr, "portal: unknown option '{}'", arg);
             return 2;
         }
     }
@@ -189,11 +190,11 @@ int cmdReplay(const RuntimePaths& paths, int argc, char** argv)
         else if (a == "--treatment") ro.treatment = val();
         else if (a == "--stance") {
             ro.stance = val();
-            if (!sub0squad::isKnownStance(ro.stance)) { std::fprintf(stderr, "--stance must be baseline or specialist\n"); return 2; }
+            if (!sub0squad::isKnownStance(ro.stance)) { std::println(stderr, "--stance must be baseline or specialist"); return 2; }
         }
         else if (a == "--accepted") {
             auto ov = sub0squad::parseAcceptedOverride(val());
-            if (ov.item.empty()) { std::fprintf(stderr, "--accepted takes ITEM:FILE=PATH (a dependency, a file inside its accepted/, the file to put there)\n"); return 2; }
+            if (ov.item.empty()) { std::println(stderr, "--accepted takes ITEM:FILE=PATH (a dependency, a file inside its accepted/, the file to put there)"); return 2; }
             ro.accepted.push_back(std::move(ov));
         }
     }
@@ -213,8 +214,8 @@ int cmdReplay(const RuntimePaths& paths, int argc, char** argv)
             }
         });
     } catch (const simdjson::simdjson_error&) {}
-    if (ro.sandbox.empty()) { std::fprintf(stderr, "no such workflow: %s\n", argv[2]); return 2; }
-    if (const std::string refused = WorkflowLayout{ro.sandbox}.checkFormat(); !refused.empty()) { std::fprintf(stderr, "replay: %s\n", refused.c_str()); return 1; }
+    if (ro.sandbox.empty()) { std::println(stderr, "no such workflow: {}", argv[2]); return 2; }
+    if (const std::string refused = WorkflowLayout{ro.sandbox}.checkFormat(); !refused.empty()) { std::println(stderr, "replay: {}", refused); return 1; }
     if (ro.engineProfile.empty()) ro.engineProfile = firstEngine;
     {
         const auto self = sub0platform::selfExecutable();
@@ -234,7 +235,7 @@ int cmdQa(const RuntimePaths& paths, int argc, char** argv)
         const std::string text = workflowStatusAnyway(paths, argv[2], offline);
         std::string sandbox;
         try { json::withObject(text, [&](simdjson::ondemand::object& obj) { for (auto f : obj) { if (json::keyOf(f) != "workflows") continue; for (auto w : f.value().get_array()) for (auto wf : w.get_object()) if (json::keyOf(wf) == "sandbox") sandbox = json::toString(wf.value()); } }); } catch (const simdjson::simdjson_error&) {}
-        if (sandbox.empty()) { std::fprintf(stderr, "no such directory or workflow: %s\n", argv[2]); return 2; }
+        if (sandbox.empty()) { std::println(stderr, "no such directory or workflow: {}", argv[2]); return 2; }
         root = qaCollect(sandbox, std::filesystem::path(sandbox) / "qa-tree");
     }
     const auto findings = qaScan(root);
@@ -265,11 +266,11 @@ int cmdRecall(const RuntimePaths& paths, int argc, char** argv)
             }
         });
     } catch (const simdjson::simdjson_error&) {}
-    if (sandbox.empty()) { std::fprintf(stderr, "no such workflow: %s\n", argv[2]); return 1; }
-    if (const std::string refused = WorkflowLayout{sandbox}.checkFormat(); !refused.empty()) { std::fprintf(stderr, "recall: %s\n", refused.c_str()); return 1; }
+    if (sandbox.empty()) { std::println(stderr, "no such workflow: {}", argv[2]); return 1; }
+    if (const std::string refused = WorkflowLayout{sandbox}.checkFormat(); !refused.empty()) { std::println(stderr, "recall: {}", refused); return 1; }
     const auto hits = recallSearch(sandbox, query, limit, item);
-    for (const auto& h : hits) std::printf("%-12s %s:%d  %s\n", h.kind.c_str(), h.path.c_str(), h.line, h.text.c_str());
-    if (hits.empty()) std::printf("nothing matched\n");
+    for (const auto& h : hits) std::println("{:<12} {}:{}  {}", h.kind, h.path, h.line, h.text);
+    if (hits.empty()) std::println("nothing matched");
     return 0;
 }
 

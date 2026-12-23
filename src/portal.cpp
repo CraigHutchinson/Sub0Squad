@@ -7,6 +7,7 @@
 #include "sub0platform/net.hpp"
 
 #include <optional>
+#include <print>
 
 namespace sub0squad {
 
@@ -160,7 +161,7 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                 const std::string& bindHost)
 {
     if (port < 0 || port >= 65535) {
-        std::fprintf(stderr, "portal: invalid port %d (must be 0 or 1..65534; port + 1 serves generated sites)\n", port);
+        std::println(stderr, "portal: invalid port {} (must be 0 or 1..65534; port + 1 serves generated sites)", port);
         return 1;
     }
     const std::string host = bindHost.empty() ? std::string{"127.0.0.1"} : bindHost;
@@ -171,25 +172,25 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
     if (port == 0) {
         for (int attempt = 0; attempt < 32 && !siteSrv; ++attempt) {
             auto first = sub0platform::listenTcp(host, 0);
-            if (!first) { std::fprintf(stderr, "portal: %s\n", first.error().message.c_str()); return 1; }
+            if (!first) { std::println(stderr, "portal: {}", first.error().message); return 1; }
             if (first->port() == 65535) continue;
             if (auto next = sub0platform::listenTcp(host, static_cast<std::uint16_t>(first->port() + 1))) {
                 srv = std::move(*first);
                 siteSrv = std::move(*next);
             }
         }
-        if (!siteSrv) { std::fprintf(stderr, "portal: no two adjacent free ports on %s after 32 tries\n", host.c_str()); return 1; }
+        if (!siteSrv) { std::println(stderr, "portal: no two adjacent free ports on {} after 32 tries", host); return 1; }
         port = srv->port();
     } else {
         auto main = sub0platform::listenTcp(host, static_cast<std::uint16_t>(port));
-        if (!main) { std::fprintf(stderr, "portal: %s\n", main.error().message.c_str()); return 1; }
+        if (!main) { std::println(stderr, "portal: {}", main.error().message); return 1; }
         auto site = sub0platform::listenTcp(host, static_cast<std::uint16_t>(port + 1));
-        if (!site) { std::fprintf(stderr, "portal: site port: %s\n", site.error().message.c_str()); return 1; }
+        if (!site) { std::println(stderr, "portal: site port: {}", site.error().message); return 1; }
         srv = std::move(*main);
         siteSrv = std::move(*site);
     }
     if (!portFile.empty() && !sub0platform::writeFileAtomic(portFile, std::to_string(port) + "\n")) {
-        std::fprintf(stderr, "portal: cannot write the port file %s\n", portFile.string().c_str());
+        std::println(stderr, "portal: cannot write the port file {}", portFile.string());
         return 1;
     }
 
@@ -326,11 +327,11 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
     };
 
     if (loopbackOnly)
-        std::fprintf(stderr, "portal: http://%s:%d/  (Sub0Canvas Front Door, loopback only; Ctrl-C to stop)\n", urlHost(host).c_str(), port);
+        std::println(stderr, "portal: http://{}:{}/  (Sub0Canvas Front Door, loopback only; Ctrl-C to stop)", urlHost(host), port);
     else if (host == "0.0.0.0" || host == "::" || host == "[::]")
-        std::fprintf(stderr, "portal: http://127.0.0.1:%d/  (Sub0Canvas Front Door, bound to %s, LAN-accessible; Ctrl-C to stop)\n", port, host.c_str());
+        std::println(stderr, "portal: http://127.0.0.1:{}/  (Sub0Canvas Front Door, bound to {}, LAN-accessible; Ctrl-C to stop)", port, host);
     else
-        std::fprintf(stderr, "portal: http://%s:%d/  (Sub0Canvas Front Door, LAN-accessible; Ctrl-C to stop)\n", urlHost(host).c_str(), port);
+        std::println(stderr, "portal: http://{}:{}/  (Sub0Canvas Front Door, LAN-accessible; Ctrl-C to stop)", urlHost(host), port);
     for (;;) {
         const auto ready = sub0platform::waitForConnection(listeners);
         if (!ready) continue;

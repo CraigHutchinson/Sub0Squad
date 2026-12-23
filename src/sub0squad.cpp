@@ -80,7 +80,7 @@ int selftest()
     const auto result = pipe.run(executor);
     pipe.joinOrphans();
     if (!result.has_value()) {
-        std::fprintf(stderr, "selftest: pipeline failed\n");
+        std::println(stderr, "selftest: pipeline failed");
         return 1;
     }
 
@@ -90,7 +90,7 @@ int selftest()
     for (int bit = 0; bit < 3; ++bit)
         if (finishedMask.load() & (1 << bit)) source.emit(bit + 1);
     if (finishedMask.load() != 7 || counter.count != 3 || counter.sum != 6) {
-        std::fprintf(stderr, "selftest: mask %d, events %d, sum %d\n", finishedMask.load(), counter.count, counter.sum);
+        std::println(stderr, "selftest: mask {}, events {}, sum {}", finishedMask.load(), counter.count, counter.sum);
         return 1;
     }
 
@@ -102,12 +102,12 @@ int selftest()
     out.append_key_value<"done">(3);
     out.end_object();
     std::string text;
-    if (out.move_to(text) != simdjson::SUCCESS) { std::fprintf(stderr, "selftest: json write failed\n"); return 1; }
+    if (out.move_to(text) != simdjson::SUCCESS) { std::println(stderr, "selftest: json write failed"); return 1; }
     simdjson::ondemand::parser parser;
     simdjson::padded_string padded{text};
     auto doc = parser.iterate(padded);
     int64_t done = 0;
-    if (doc["done"].get(done) != simdjson::SUCCESS || done != 3) { std::fprintf(stderr, "selftest: json read failed: %s\n", text.c_str()); return 1; }
+    if (doc["done"].get(done) != simdjson::SUCCESS || done != 3) { std::println(stderr, "selftest: json read failed: {}", text); return 1; }
     std::puts("selftest ok: 3 jobs ran in dependency order, one completed from another thread, 3 typed events delivered, JSON written and read");
     return 0;
 }
@@ -266,6 +266,6 @@ int main(int argc, char** argv)
         return sub0squad::runDoctor(rest, exe, std::string(sub0squad::version::version_full));
     }
     if (argc > 1 && std::strcmp(argv[1], "--selftest") == 0) return selftest();
-    if (argc > 1 && std::strcmp(argv[1], "--version") == 0) { std::printf("sub0squad %s (working title)\n", std::string(sub0squad::version::version_full).c_str()); return 0; }
+    if (argc > 1 && std::strcmp(argv[1], "--version") == 0) { std::println("sub0squad {} (working title)", std::string(sub0squad::version::version_full)); return 0; }
     return sub0squad::runCli(argc, argv);
 }

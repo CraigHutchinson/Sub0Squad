@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <print>
 
 namespace sub0squad::planning {
 
@@ -120,14 +121,14 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
             const auto revReply = model.ask(reviewEngine, revMsgs, {cid, "plan-reviewer r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls}, rb.tokens, timeoutSec);
             if (!revReply) {
-                std::fprintf(stderr, "llm-planner: plan-review round %d failed: %s\n", r, revReply.error().c_str());
+                std::println(stderr, "llm-planner: plan-review round {} failed: {}", r, revReply.error());
                 if (++unjudged > 1) break;
                 continue;
             }
             const PlanReply said = readPlanReply(revReply->content);   // the verdict is worked out from the findings, not taken on trust
             PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped};
             if (std::erase_if(rr.findings, asksTesterToAwaitItsCode) > 0) {   // test-first: what only makes a cycle is no finding
-                std::fprintf(stderr, "llm-planner: plan-review round %d asked a tester to wait for its own code: dropped\n", r);
+                std::println(stderr, "llm-planner: plan-review round {} asked a tester to wait for its own code: dropped", r);
                 if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
             }
             writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
@@ -136,7 +137,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             (void)publisher.publish("plan-review", r, "plan-review.json", reviewJsonText, "plan-reviewer", r > 1 ? "planning/plan-review@r" + std::to_string(r - 1) : std::string{}, publisher.planKey);
 
             if (rr.verdict == "none") {
-                std::fprintf(stderr, "llm-planner: plan-review round %d gave no verdict\n", r);
+                std::println(stderr, "llm-planner: plan-review round {} gave no verdict", r);
                 if (++unjudged > 1) break;
                 reviewEngine.thinking = false;   // the reply did not fit: the same request again would be cut off the same way
                 continue;
@@ -166,7 +167,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 }
                 openIssueKeys = roundIssueKeys;
             }
-            std::fprintf(stderr, "llm-planner: per-module plan-review round %d: %s (%zu finding(s))\n", r, rr.verdict.c_str(), rr.findings.size());
+            std::println(stderr, "llm-planner: per-module plan-review round {}: {} ({} finding(s))", r, rr.verdict, rr.findings.size());
 
             // Apply any brief-errata findings directly to design-brief.md so future rounds don't oscillate against a poisoned brief.
             std::string errataBlock;
@@ -199,12 +200,12 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
             if (fewestAt > 0 && fewest == 0 && r > fewestAt) break;
             if (!curSig.empty() && curSig == prevFindingSig) {
-                std::fprintf(stderr, "llm-planner: plan-review stagnated at round %d\n", r);
+                std::println(stderr, "llm-planner: plan-review stagnated at round {}", r);
                 break;
             }
             prevFindingSig = curSig;
             if (r - fewestAt >= 4) {
-                std::fprintf(stderr, "llm-planner: plan-review: no fewer blocking findings in four rounds (fewest %zu at round %d)\n", fewest, fewestAt);
+                std::println(stderr, "llm-planner: plan-review: no fewer blocking findings in four rounds (fewest {} at round {})", fewest, fewestAt);
                 break;
             }
             // What keeps coming back is settled once, by one call that sees every side; a settled one that still comes back ends the rounds.
@@ -224,7 +225,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 else if (t.rounds >= 3) due.push_back(&t);
             }
             if (settledAndBack) {
-                std::fprintf(stderr, "llm-planner: plan-review: a settled disagreement is still open; the plan is held\n");
+                std::println(stderr, "llm-planner: plan-review: a settled disagreement is still open; the plan is held");
                 break;
             }
             if (!due.empty()) {
@@ -248,7 +249,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                         writeFile(dir / "design-brief.md", designBriefText + "\n");
                         publisher.briefKey = publisher.publish("design-brief", ++publisher.briefRev, "design-brief.md", designBriefText + "\n", "plan-reviewer", publisher.briefKey);
                         for (Topic* t : due) t->decided = true;
-                        std::fprintf(stderr, "llm-planner: plan-review: settled %zu recurring disagreement(s)\n%s", due.size(), rules.c_str());
+                        std::print(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)\n{}", due.size(), rules);
                     }
                 }
             }
@@ -262,7 +263,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 const std::string path = canonicalSrc(slugOf(id));
                 modules.addModule(id, path, "No module owned this, so this one is added: " + f.text);
                 notesByMod[design.leaves.size() - 1];   // authored this round, with the finding (the routing below names it)
-                std::fprintf(stderr, "llm-planner: the review asks for a module no card had: %s added\n", id.c_str());
+                std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
             }
             for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
                     std::string id = fs::path{path}.stem().string();
@@ -270,7 +271,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                     if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design.leaves, [&](const auto& m) { return m.id == id; })) continue;
                     modules.addModule(id, path, "This module exists and must change: " + f.text);
                     notesByMod[design.leaves.size() - 1].push_back("[unowned] " + f.text);
-                    std::fprintf(stderr, "llm-planner: %s had no owner: module %s added\n", path.c_str(), id.c_str());
+                    std::println(stderr, "llm-planner: {} had no owner: module {} added", path, id);
                 }
             }
             for (const auto& f : rr.findings) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
@@ -296,10 +297,10 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         }
         if (!everJudged || unjudged > 0) {
             unresolvedBlocking = true;
-            std::fprintf(stderr, "llm-planner: the plan as it stands was not reviewed: it is held\n");
+            std::println(stderr, "llm-planner: the plan as it stands was not reviewed: it is held");
         }
         if (unresolvedBlocking && fewestAt > 0 && fewest == 0) {   // a plan was reviewed with nothing blocking: later revisions only made it worse
-            std::fprintf(stderr, "llm-planner: taking the plan of review round %d, which had nothing blocking\n", fewestAt);
+            std::println(stderr, "llm-planner: taking the plan of review round {}, which had nothing blocking", fewestAt);
             finalPlan = best;
             unresolvedBlocking = false;
         }
@@ -361,8 +362,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                     (void)publisher.publish("plan-review", round, "plan-review.json", writePlanReview(), "plan-reviewer", "planning/plan-review@r" + std::to_string(round - 1), publisher.planKey);
                 }
                 if (!reply || said.verdict == "none" || std::ranges::any_of(said.findings, &PlanFinding::blocks)) {
-                    std::fprintf(stderr, "llm-planner: the polished plan %s: the plan as it stood before polish is kept\n",
-                                 !reply || said.verdict == "none" ? "was not judged" : "has blocking findings");
+                    std::println(stderr, "llm-planner: the polished plan {}: the plan as it stood before polish is kept", !reply || said.verdict == "none" ? "was not judged" : "has blocking findings");
                     finalPlan = unpolished;
                     publisher.planKey = publisher.publish("plan", ++publisher.planRev, "plan.json", finalPlan.toJson(), "planner", publisher.planKey);
                 }

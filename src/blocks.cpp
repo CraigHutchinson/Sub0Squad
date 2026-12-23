@@ -457,9 +457,9 @@ std::vector<BlockState> runBlocks(const BlockOptions& o)
 
 int runBlockCommand(const std::vector<std::string>& args, const std::string& build)
 {
-    if (args.empty() || (args[0] != "list" && args[0] != "run")) { std::fprintf(stderr, "block: list | run [--block N] [--fixtures DIR] [--out DIR] [--cases N] [--exe PATH-OF-SUB0SQUAD]\n"); return 64; }
+    if (args.empty() || (args[0] != "list" && args[0] != "run")) { std::println(stderr, "block: list | run [--block N] [--fixtures DIR] [--out DIR] [--cases N] [--exe PATH-OF-SUB0SQUAD]"); return 64; }
     if (args[0] == "list") {
-        for (const auto& b : kBlocks) std::printf("%2d  %-32s %-12s %s\n", b.id, b.name, std::string(b.how) == "here" || std::string(b.how) == "gates" ? "block run" : b.how, b.command);
+        for (const auto& b : kBlocks) std::println("{:2}  {:<32} {:<12} {}", b.id, b.name, std::string(b.how) == "here" || std::string(b.how) == "gates" ? "block run" : b.how, b.command);
         return 0;
     }
     BlockOptions o;
@@ -473,9 +473,9 @@ int runBlockCommand(const std::vector<std::string>& args, const std::string& bui
     json::Writer w;
     w.beginObject().kv("schema", "block-results-1").kv("build", build).key("blocks").beginArray();
     int failed = 0;
-    std::printf("%-3s %-32s %-12s %s\n", "#", "block", "state", "evidence");
+    std::println("{:<3} {:<32} {:<12} {}", "#", "block", "state", "evidence");
     for (const auto& s : states) {
-        std::printf("%-3d %-32s %-12s %s\n", s.id, s.name.c_str(), s.state.c_str(), s.evidence.empty() ? s.command.c_str() : s.evidence.c_str());
+        std::println("{:<3} {:<32} {:<12} {}", s.id, s.name, s.state, s.evidence.empty() ? s.command.c_str() : s.evidence);
         w.beginObject().kv("id", s.id).kv("name", s.name).kv("state", s.state).kv("evidence", s.evidence).kv("command", s.command).endObject();
         if (s.state == "failed") ++failed;
     }

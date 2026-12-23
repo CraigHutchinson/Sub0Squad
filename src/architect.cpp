@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <print>
 
 namespace sub0squad {
 
@@ -206,17 +207,17 @@ int runMockArchitect(const std::vector<std::string>& args)
     const int attempt = std::atoi(jobArg(args, "attempt", "1").c_str());
     if (mode == "arbitrate") return runMockArbitrator(args);   // one scripted arbitrator, whoever the job is run as
     auto plan = Plan::fromJson(slurp(dir / "plan.json"));
-    if (!plan || !plan->find(itemId)) { std::fprintf(stderr, "mock-architect: cannot load the plan or item\n"); return 1; }
+    if (!plan || !plan->find(itemId)) { std::println(stderr, "mock-architect: cannot load the plan or item"); return 1; }
     const WorkItem& it = *plan->find(itemId);
     events::progress(0, 1, mode);
     if (mode == "revise") {   // the loop script's revision for this node and pass, else a decline
         const auto script = readLoopScript(dir);
-        if (!script) { std::fprintf(stderr, "mock-architect: %s\n", script.error().c_str()); return 1; }
+        if (!script) { std::println(stderr, "mock-architect: {}", script.error()); return 1; }
         ContractChange change;
         change.node = itemId;
         change.pass = attempt;
         if (const auto* scripted = script->revision(itemId, attempt)) {
-            if (const std::string problem = revisionProblem(*plan, dir, itemId, *scripted); !problem.empty()) { std::fprintf(stderr, "mock-architect: the scripted revision is no revision: %s\n", problem.c_str()); return 1; }
+            if (const std::string problem = revisionProblem(*plan, dir, itemId, *scripted); !problem.empty()) { std::println(stderr, "mock-architect: the scripted revision is no revision: {}", problem); return 1; }
             change.decision = "revised";
             change.changes = *scripted;
             change.answer = "(mock parent) the contract is revised";
@@ -226,7 +227,7 @@ int runMockArchitect(const std::vector<std::string>& args)
         }
         if (!writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(change))) return 1;
         if (!publishDecision(change.decision, change.answer)) return 1;
-        std::printf("mock parent %s the request of '%s'\n", change.decision.c_str(), itemId.c_str());
+        std::println("mock parent {} the request of '{}'", change.decision, itemId);
         return 0;
     }
     if (mode == "repair-review") {
@@ -238,7 +239,7 @@ int runMockArchitect(const std::vector<std::string>& args)
         return publishResult(w.take()) ? 0 : 1;
     }
     if (mode == "decompose") {  // deterministic stand-in: it cannot divide (a real division needs tests per part), so the ladder moves on
-        std::printf("mock architect declines to divide '%s'\n", itemId.c_str());
+        std::println("mock architect declines to divide '{}'", itemId);
         return 3;
     }
     if (mode == "answer") {
@@ -246,7 +247,7 @@ int runMockArchitect(const std::vector<std::string>& args)
         std::error_code ec;
         fs::create_directories(attemptDir, ec);
         if (!publishAnswer(attemptDir, "declined", "(mock planner) do what the card says and test only what it states")) return 1;
-        std::printf("mock planner answered '%s'\n", itemId.c_str());
+        std::println("mock planner answered '{}'", itemId);
         return 0;
     }
     if (mode == "rearchitect") {
@@ -255,10 +256,10 @@ int runMockArchitect(const std::vector<std::string>& args)
         c.notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + fitText(failure, 300)});
         if (!writeCardRevision(dir, itemId, attempt, c, "(mock architect) the card is rewritten")) return 1;
         events::progress(1, 1, "rewritten");
-        std::printf("rewrote the card of '%s'\n", itemId.c_str());
+        std::println("rewrote the card of '{}'", itemId);
         return 0;
     }
-    std::fprintf(stderr, "mock-architect: unknown mode '%s'\n", mode.c_str());
+    std::println(stderr, "mock-architect: unknown mode '{}'", mode);
     return 64;
 }
 
@@ -272,11 +273,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const std::string question = jobArg(args, "question");
     const bool flexible = mode == "decompose" && jobArg(args, "flexible-division") == "1";
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
-    if (!engine) { std::fprintf(stderr, "llm-architect: %s\n", engine.error().c_str()); return 64; }
-    if (engine->isCli()) { std::fprintf(stderr, "llm-architect: engine '%s' is a command-line worker: " "route the architect to a completion engine\n", engine->name.c_str()); return 64; }
+    if (!engine) { std::println(stderr, "llm-architect: {}", engine.error()); return 64; }
+    if (engine->isCli()) { std::println(stderr, "llm-architect: engine '{}' is a command-line worker: route the architect to a completion engine", engine->name); return 64; }
     auto plan = Plan::fromJson(slurp(dir / "plan.json"));
     const bool ofRoot = mode == "arbitrate" && itemId.empty();   // the root has no item, no kit and no card
-    if (!plan || (!ofRoot && !plan->find(itemId))) { std::fprintf(stderr, "llm-architect: cannot load the plan or item\n"); return 1; }
+    if (!plan || (!ofRoot && !plan->find(itemId))) { std::println(stderr, "llm-architect: cannot load the plan or item"); return 1; }
     const WorkItem noItem;
     const WorkItem* found = plan->find(itemId);
     const WorkItem& it = found ? *found : noItem;
@@ -285,7 +286,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         ? slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "repair-guidance.txt") : std::string{};
     std::expected<KitManifest, std::string> kit = std::unexpected(std::string{"the root has no kit of its own"});
     if (!ofRoot) kit = kitOfItem(dir, *plan, itemId);   // from the workflow's snapshot
-    if (!ofRoot && !kit) { std::fprintf(stderr, "llm-architect: %s\n", kit.error().c_str()); return 1; }
+    if (!ofRoot && !kit) { std::println(stderr, "llm-architect: {}", kit.error()); return 1; }
     const std::string tsuffix = ofRoot ? std::string{} : kit->testSuffix;
     // The accepted modules this item builds on, as they are on disk: the architect sees only cards, and a card's guess at an import is what the worker writes.
     ModuleMap built;
@@ -389,10 +390,10 @@ int runLlmArchitect(const std::vector<std::string>& args)
         if (disputed.empty() && !rounded.empty()) {   // nothing to ask
             const fs::path pass = WorkflowLayout{dir}.passDir(itemId, attempt);
             if (!writeFile(pass / "referee.json", setAsideJson(rounded))) return 1;
-            std::printf("rounding=%zu\n", rounded.size());
+            std::println("rounding={}", rounded.size());
             return 0;
         }
-        if (disputed.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' disputes no value\n", attempt, itemId.c_str()); return 1; }
+        if (disputed.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' disputes no value", attempt, itemId); return 1; }
         system = renderPrompt("architect/referee-system");
         user = cardText(it) + examplesText(it.card) + cases;
     } else if (mode == "decompose") {
@@ -400,7 +401,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText;
         if (flexible) {
             const auto evidence = divisionTestEvidence(*plan, itemId, dir);
-            if (!evidence) { std::fprintf(stderr, "llm-architect: %s\n", evidence.error().c_str()); return 1; }
+            if (!evidence) { std::println(stderr, "llm-architect: {}", evidence.error()); return 1; }
             divisionEvidence = *evidence;
             user += examplesText(it.card) + "\nParent-wide gate, reserved for integration:\n";
             for (const auto& path : it.gate.tests) user += "- " + path + "\n";
@@ -417,22 +418,22 @@ int runLlmArchitect(const std::vector<std::string>& args)
         system = renderPrompt("architect/answer-system");
         const WorkItem& shown = it;   // an earlier answer already revised the contract: the plan holds it
         const std::string asked = slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "concerns.md");
-        if (asked.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' asked nothing\n", attempt - 1, itemId.c_str()); return 1; }
+        if (asked.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' asked nothing", attempt - 1, itemId); return 1; }
         user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "revise") {
         system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}});
         const std::string asked = requestText(args, dir, itemId, attempt);
-        if (asked.empty()) { std::fprintf(stderr, "llm-architect: pass %d of '%s' asked nothing\n", attempt, itemId.c_str()); return 1; }
+        if (asked.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' asked nothing", attempt, itemId); return 1; }
         std::string constraints;
         for (const auto& c : constraintsOf(*plan, itemId)) constraints += "- " + c + "\n";
         user = "The request of the whole project: " + plan->task + "\n" + (constraints.empty() ? "" : "Constraints:\n" + constraints) + cardText(it) + examplesText(it.card) +
                "\nThe node asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "arbitrate") {
-        if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) { std::fprintf(stderr, "llm-architect: --question must name what is to be decided\n"); return 64; }
+        if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) { std::println(stderr, "llm-architect: --question must name what is to be decided"); return 64; }
         system = renderPrompt("architect/arbitrate-system");
         user = "Question: " + question + "\n" + (ofRoot ? "The whole project: " + plan->task + "\n" : cardText(it)) + "\n" + arbitrationEvidence(dir, itemId, attempt, windowRoom(engine->contextTokens, 8)) + "\nDecide it.";
     } else {
-        std::fprintf(stderr, "llm-architect: unknown mode '%s'\n", mode.c_str());
+        std::println(stderr, "llm-architect: unknown mode '{}'", mode);
         return 64;
     }
     if (!repairGuidance.empty()) user += "\nAdaptive repair review guidance:\n" + repairGuidance;
@@ -453,7 +454,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn), itemId + " " + mode + " t" + std::to_string(turn),
                                     itemId, "architect-" + mode, "architect", attempt, turn};
         auto reply = calls.ask(ep, convo, call, replyTokens, timeoutSec);
-        if (!reply) { std::fprintf(stderr, "llm-architect: engine call failed: %s\n", reply.error().c_str()); return 2; }
+        if (!reply) { std::println(stderr, "llm-architect: engine call failed: {}", reply.error()); return 2; }
         const std::string json = extractJson(reply->content);
         std::string error;
         if (json.empty()) error = "the reply contained no JSON object";
@@ -484,7 +485,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 }
                 calls.verdict(call, said);
                 if (!writeFile(attemptDir / "referee.json", setAsideJson(aside))) return 1;
-                std::printf("%s", said.c_str());
+                std::print("{}", said);
                 return 0;
             }
         }
@@ -492,9 +493,9 @@ int runLlmArchitect(const std::vector<std::string>& args)
             auto fragment = Plan::fromJson(json);
             if (fragment && !flexible) {
                 const auto completed = completeDivision(*fragment, it, &*kit);
-                for (const auto& c : completed) { calls.verdict(call, "the harness completed the division: it forgot " + c); std::printf("completed the division: added a part for %s\n", c.c_str()); }
+                for (const auto& c : completed) { calls.verdict(call, "the harness completed the division: it forgot " + c); std::println("completed the division: added a part for {}", c); }
                 if (!completed.empty()) { auto again = Plan::fromJson(fragment->toJson()); if (again) fragment = std::move(again); }   // re-validate with the added parts
-                for (const auto& wait : waitForNamedModules(*fragment)) std::printf("mended the division: %s\n", wait.c_str());
+                for (const auto& wait : waitForNamedModules(*fragment)) std::println("mended the division: {}", wait);
             }
             if (!fragment) error = "the proposed division is invalid: " + fragment.error();
             else if (auto merged = flexible ? amendFlexibleDivision(*plan, itemId, *fragment, dir, divisionEvidence) : Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
@@ -508,7 +509,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 calls.verdict(call, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
                 if (flexible && !writeFile(attemptDir / "division-evidence.json", divisionEvidence)) return 1;
                 if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;
-                std::printf("proposed a division of '%s' into %zu items%s\n", itemId.c_str(), fragment->items.size(), turn ? (" (after " + std::to_string(turn) + " correction" + (turn > 1 ? "s" : "") + ")").c_str() : "");
+                std::println("proposed a division of '{}' into {} items{}", itemId, fragment->items.size(), turn ? (" (after " + std::to_string(turn) + " correction" + (turn > 1 ? "s" : "") + ")").c_str() : "");
                 return 0;
             }
         } else if (mode == "answer") {
@@ -538,7 +539,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 calls.verdict(call, "accepted: the request is " + decision);
                 if (!publishAnswer(attemptDir, decision, reply)) return 1;
                 events::progress(kTurns, kTurns, "answered");
-                std::printf("answered '%s': %s\n", itemId.c_str(), decision.c_str());
+                std::println("answered '{}': {}", itemId, decision);
                 return 0;
             }
         } else if (mode == "revise") {
@@ -551,7 +552,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 calls.verdict(call, "accepted: the request is " + change->decision);
                 if (!writeFile(attemptDir / "contract.json", toJson(*change)) || !publishDecision(change->decision, change->answer)) return 1;
                 events::progress(kTurns, kTurns, "answered");
-                std::printf("answered '%s': %s\n", itemId.c_str(), change->decision.c_str());
+                std::println("answered '{}': {}", itemId, change->decision);
                 return 0;
             }
         } else if (mode == "arbitrate") {
@@ -564,7 +565,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
                 calls.verdict(call, "accepted: " + decided->decision);
                 if (!writeFile(attemptDir / "arbitration.json", toJson(*decided)) || !publishResult(arbitrationSummary(*decided))) return 1;
                 events::progress(kTurns, kTurns, "arbitrated");
-                std::printf("arbitrated '%s': %s\n", ofRoot ? "root" : itemId.c_str(), decided->decision.c_str());
+                std::println("arbitrated '{}': {}", ofRoot ? "root" : itemId, decided->decision);
                 return 0;
             }
         } else {
@@ -583,12 +584,12 @@ int runLlmArchitect(const std::vector<std::string>& args)
                     if (!writeFile(attemptDir / "card-changes.txt", report)) return 1;
                     calls.verdict(call, report);
                     events::note("the rewritten card of " + itemId + " does not keep every acceptance line as written");
-                    std::printf("%s", report.c_str());
+                    std::print("{}", report);
                 }
                 calls.verdict(call, "accepted: the card was rewritten");
                 if (!writeCardRevision(dir, itemId, attempt, card, "the card was rewritten after failed attempts")) return 1;
                 events::progress(kTurns, kTurns, "rewritten");
-                std::printf("rewrote the card of '%s' (about %d tokens)\n", itemId.c_str(), card.estimatedTokens());
+                std::println("rewrote the card of '{}' (about {} tokens)", itemId, card.estimatedTokens());
                 return 0;
             }
         }
@@ -596,11 +597,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
         calls.refused(call, "architect-refused", error, reply->content);
         lastError = error;
         calls.verdict(call, "rejected: " + error + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
-        std::printf("turn %d rejected: %s\n", turn, error.c_str());
+        std::println("turn {} rejected: {}", turn, error);
         convo.push_back({"assistant", reply->content});
         convo.push_back({"user", renderPrompt("architect/rejected-retry", {{"error", error}})});
     }
-    std::printf("DECLINED: %s\n", lastError.c_str());
+    std::println("DECLINED: {}", lastError);
     return 3;
 }
 

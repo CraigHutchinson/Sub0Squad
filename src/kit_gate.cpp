@@ -408,7 +408,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
                 if (std::ranges::find(item.files, rel) == item.files.end()) dropped += rel + "\n";
             if (!dropped.empty()) {
                 writeFile(attemptDir / "dropped.txt", dropped);
-                std::printf("gate: left out, not the item's files:\n%s", dropped.c_str());
+                std::print("gate: left out, not the item's files:\n{}", dropped);
             }
             for (const auto& f : item.files)
                 if (!fs::exists(mine / f, ec) || fs::file_size(mine / f, ec) == 0)

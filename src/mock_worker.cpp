@@ -13,6 +13,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <print>
 
 namespace sub0squad {
 
@@ -95,7 +96,7 @@ int runMockWorker(int argc, char** argv)
         else if (a == "--idle") { nameSelf(next(), ""); idleForever(true); }
         else if (a == "--escape-hop") { spawnSelf({"--idle", "s0q-esc-" + std::string{next()}}, true); return 0; }
         else if (a == "--metric") { std::string kv = next(); auto eq = kv.find('='); if (eq != std::string::npos) metrics.emplace_back(kv.substr(0, eq), std::atof(kv.c_str() + eq + 1)); }
-        else { std::fprintf(stderr, "mock-worker: unknown option %s\n", a.c_str()); return 64; }
+        else { std::println(stderr, "mock-worker: unknown option {}", a); return 64; }
     }
     if (ignoreTerm) sub0platform::ignoreStopRequests();
     nameSelf("s0q-wrk-", tag);
@@ -103,9 +104,9 @@ int runMockWorker(int argc, char** argv)
     if (memMiB > 0) { ballast.assign(static_cast<std::size_t>(memMiB) << 20, 1); }
     if (server) spawnServer(tag);
     if (escape) spawnEscapee(tag);
-    std::printf("mock-worker %s: %d steps\n", tag.c_str(), steps);
+    std::println("mock-worker {}: {} steps", tag, steps);
     std::fflush(stdout);
-    std::fprintf(stderr, "mock-worker %s: stderr line\n", tag.c_str());
+    std::println(stderr, "mock-worker {}: stderr line", tag);
     int firstStep = 1;
     if (resume && !stateFile.empty()) {  // continue after the attempts already recorded, like the harness's --resume
         std::FILE* f = std::fopen(stateFile.c_str(), "r");
@@ -122,7 +123,7 @@ int runMockWorker(int argc, char** argv)
         if (step == stallAt) { emit("{\"schema\":\"sub0squad-event-1\",\"type\":\"note\",\"text\":\"stalling\"}"); idleForever(ignoreTerm); }
         sleepMs(stepMs);
         if (step == crashAt) sub0platform::crash();
-        if (step == failAt) { std::fprintf(stderr, "mock-worker: failing at step %d\n", step); return 3; }
+        if (step == failAt) { std::println(stderr, "mock-worker: failing at step {}", step); return 3; }
         json::Writer w;
         w.beginObject().kv("schema", "sub0squad-event-1").kv("type", "progress").kv("done", step).kv("total", steps).kv("phase", "work").endObject();
         emit(std::string{w.view()});

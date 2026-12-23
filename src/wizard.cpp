@@ -18,6 +18,7 @@
 #include <optional>
 #include <sstream>
 #include <thread>
+#include <print>
 
 namespace sub0squad {
 
@@ -67,12 +68,12 @@ struct Wizard
 
     void show(const char* heading)
     {
-        std::printf("\n%s\n", heading);
+        std::println("\n{}", heading);
         bool nextShown = false;
         for (const auto& i : items) {
             const bool next = !nextShown && i.state == "todo";
             nextShown = nextShown || next;
-            std::printf("  [%s] %-28s %s\n", i.state == "ok" ? "ok" : i.state == "fix" ? "!!" : i.state == "skipped" ? "--" : next ? ">>" : "  ", i.title, i.detail.c_str());
+            std::println("  [{}] {:<28} {}", i.state == "ok" ? "ok" : i.state == "fix" ? "!!" : i.state == "skipped" ? "--" : next ? ">>" : "  ", i.title, i.detail);
         }
         std::fflush(stdout);
     }
@@ -80,13 +81,13 @@ struct Wizard
     /// One answer: nullopt when there is none left (a script that ended, a closed terminal). `--yes` answers with the default.
     std::optional<std::string> ask(const std::string& question, const std::string& def)
     {
-        std::printf("\n? %s [%s] ", question.c_str(), def.c_str());
+        std::print("\n? {} [{}] ", question, def);
         std::fflush(stdout);
-        if (yes) { std::printf("%s   (--yes: the default)\n", def.c_str()); return def; }
+        if (yes) { std::println("{}   (--yes: the default)", def); return def; }
         std::string line;
-        if (!std::getline(*answers, line)) { std::printf("\nno answer is left%s: the wizard stops here and changes nothing further.\n", scripted ? " in the script" : ""); return std::nullopt; }
+        if (!std::getline(*answers, line)) { std::println("\nno answer is left{}: the wizard stops here and changes nothing further.", scripted ? " in the script" : ""); return std::nullopt; }
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-        if (scripted) std::printf("%s\n", line.c_str());   // a recorded keystroke is echoed, so the transcript reads as the session did
+        if (scripted) std::println("{}", line);   // a recorded keystroke is echoed, so the transcript reads as the session did
         return line.empty() ? def : line;
     }
     /// A yes/no question: nullopt as for `ask`.
@@ -114,12 +115,12 @@ bool isLoopbackEndpoint(const std::string& url)
 
 int runWizard(const std::vector<std::string>& args, const std::string& exe, const std::string& version)
 {
-    if (exe.empty()) { std::fprintf(stderr, "wizard: cannot find this program's own path; run it by its full path\n"); return 64; }
+    if (exe.empty()) { std::println(stderr, "wizard: cannot find this program's own path; run it by its full path"); return 64; }
     Wizard w;
     w.exe = exe; w.version = version; w.yes = jobFlag(args, "yes");
     if (const std::string file = jobArg(args, "script"); !file.empty()) {
         w.script.open(file);
-        if (!w.script) { std::fprintf(stderr, "wizard: cannot read the script %s\n", file.c_str()); return 64; }
+        if (!w.script) { std::println(stderr, "wizard: cannot read the script {}", file); return 64; }
         w.answers = &w.script; w.scripted = true;
     }
     const std::string portalPort = jobArg(args, "portal-port", "8780");
@@ -134,8 +135,7 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
         if (!ec) sub0platform::setEnvironment("SUB0SQUAD_RUN_DIR", wizDir.string());
     }
 
-    std::printf("sub0squad wizard: from here to a first finished project. Nothing is started, stopped or sent without your yes;\n"
-                "nothing is downloaded or installed; the frontier tier stays off.\n");
+    std::println("sub0squad wizard: from here to a first finished project. Nothing is started, stopped or sent without your yes;\nnothing is downloaded or installed; the frontier tier stays off.");
 
     // ---- the checklist, from the doctor's checks ----
     // The engine is asked only once its address is accepted (below): an address that is not this machine is never contacted without a yes.
@@ -163,7 +163,7 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     };
     if (apply(check(false)) > 0) {
         w.show("What a first project needs:");
-        std::printf("\nFix the items marked [!!] first, then run the wizard again. Nothing was changed.\n");
+        std::println("\nFix the items marked [!!] first, then run the wizard again. Nothing was changed.");
         return 1;
     }
     w.show("What a first project needs:");
@@ -176,16 +176,16 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     }
     if (!engine.empty()) {
         const auto profile = EngineProfile::parse(engine.find('=') == std::string::npos ? "engine=" + engine : engine);
-        if (!profile) { std::printf("that is not an engine (%s): using the mock agent.\n", profile.error().c_str()); engine.clear(); }
+        if (!profile) { std::println("that is not an engine ({}): using the mock agent.", profile.error()); engine.clear(); }
         else if (!isLoopbackEndpoint(profile->endpoint)) {
             const auto go = w.confirm(profile->endpoint + " is NOT this machine: prompts and code would be sent to it. Use it anyway?", false);
             if (!go) return 0;
-            if (!*go) { std::printf("not used: nothing is sent off this machine. Using the mock agent.\n"); engine.clear(); }
+            if (!*go) { std::println("not used: nothing is sent off this machine. Using the mock agent."); engine.clear(); }
         }
     }
     if (!engine.empty()) {
         apply(check(true));
-        if (w.item("model").state != "ok") { std::printf("%s\nusing the mock agent instead.\n", w.item("model").detail.c_str()); engine.clear(); }
+        if (w.item("model").state != "ok") { std::println("{}\nusing the mock agent instead.", w.item("model").detail); engine.clear(); }
     }
     if (engine.empty()) w.set("model", "ok", "the mock agent: reference deliverables, no model, nothing leaves the machine");
 
@@ -198,8 +198,8 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
             for (const auto& n : notes) text += "- " + n + "\n";
             const auto profile = EngineProfile::parse(engine.find('=') == std::string::npos ? "engine=" + engine : engine);
             const auto reply = chatCompleteMessages(*profile, {{"system", "You explain the notes of a setup checklist to its owner in at most four short sentences. You do not give commands to run."}, {"user", "Explain these notes:\n" + text}}, 300, 60);
-            if (reply) std::printf("the model says (advice only; the wizard runs nothing from it):\n%s\n", reply->content.c_str());
-            else std::printf("the model did not answer (%s); carrying on without its explanation.\n", reply.error().c_str());
+            if (reply) std::println("the model says (advice only; the wizard runs nothing from it):\n{}", reply->content);
+            else std::println("the model did not answer ({}); carrying on without its explanation.", reply.error());
         }
     }
 
@@ -212,7 +212,7 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
         if (noPortal) up.push_back("--no-portal");
         const Ran r = runCommand(exe, up);
         std::istringstream lines(r.out);
-        for (std::string l; std::getline(lines, l);) { if (l.empty()) break; std::printf("  %s\n", l.c_str()); if (l.rfind("portal:", 0) == 0) w.set("portal", noPortal ? "skipped" : "ok", l.substr(8)); }
+        for (std::string l; std::getline(lines, l);) { if (l.empty()) break; std::println("  {}", l); if (l.rfind("portal:", 0) == 0) w.set("portal", noPortal ? "skipped" : "ok", l.substr(8)); }
         if (r.code != 0) { w.set("daemon", "fix", "`up` failed"); w.show("The daemon did not start:"); return 1; }
         w.set("daemon", "ok", "started by the wizard, frontier off");
         w.set("ports", "ok", "the portal's port is the portal's");
@@ -228,7 +228,7 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     std::vector<std::string> submit = {"do", *text, "--process", "clarified"};
     if (!engine.empty()) { submit.insert(submit.end(), {"--agent", "llm", "--engine", engine}); }
     const Ran d = runCommand(exe, submit);
-    std::printf("%s", d.out.c_str());
+    std::print("{}", d.out);
     std::string wf;
     if (const auto at = d.out.find("workflow w-"); at != std::string::npos) wf = d.out.substr(at + 9, d.out.find('\n', at) - at - 9);
     if (d.code != 0 || wf.empty()) { w.set("project", "fix", "`do` failed"); w.show("The project was not started:"); return 1; }
@@ -240,12 +240,12 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
         const Ran inbox = runCommand(exe, {"request", "list", wf});
         if (inbox.out.find("planner") != std::string::npos && inbox.out.find("open") != std::string::npos) {
             const auto questions = ClarifyPlan::fromJson(sub0platform::readFileText(sandbox / "questions.json"));
-            if (questions) std::printf("\n%s", questions->requestDetail().c_str());
+            if (questions) std::print("\n{}", questions->requestDetail());
             for (int tries = 0; tries < 3 && !settled; ++tries) {
                 const auto answer = w.ask("Your answer", "go");
                 if (!answer) return 0;
                 const Ran a = runCommand(exe, {"request", "answer", wf, "r-1", "--answer", *answer});
-                if (a.code == 0) settled = true; else std::printf("%s", a.out.c_str());
+                if (a.code == 0) settled = true; else std::print("{}", a.out);
             }
             if (!settled) { w.set("project", "fix", wf + " waits for an answer: `sub0squad request answer " + wf + " r-1 --answer go`"); w.show("The question is still open:"); return 1; }
         }
@@ -254,14 +254,14 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     for (int i = 0; i < 100 && !fs::exists(sandbox / "brief.json"); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     if (const auto brief = sub0platform::readFileText(sandbox / "brief.json"); !brief.empty()) {
         const auto at = brief.find("\"task\":\"");
-        std::printf("planned as: %s\n", at == std::string::npos ? "?" : brief.substr(at + 8, brief.find('"', at + 8) - at - 8).c_str());
+        std::println("planned as: {}", at == std::string::npos ? "?" : brief.substr(at + 8, brief.find('"', at + 8) - at - 8));
     }
     w.set("project", "todo", wf + " is running");
     const auto wait = w.confirm("Wait here until " + wf + " ends?", true);
     if (!wait) return 0;
     if (*wait) {
         const Ran done = runCommand(exe, {"project", "wait", wf, "--timeout", "900"});
-        std::printf("%s", done.out.c_str());
+        std::print("{}", done.out);
         const bool built = done.code == 0 && done.out.find("  succeeded  ") != std::string::npos;   // `project wait` also exits 0 at a checkpoint pause
         w.set("project", built ? "ok" : "fix", built ? wf + " finished: " + (WorkflowLayout{sandbox}.productDir()).string() + " and report.md beside it" : wf + " did not succeed: `sub0squad project status " + wf + "`");
     } else w.set("project", "ok", wf + " runs on: `sub0squad project status " + wf + "`; results in " + (WorkflowLayout{sandbox}.productDir()).string());
@@ -270,7 +270,7 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     const auto stop = w.confirm("Stop the daemon and the portal now (`sub0squad down`)?", false);
     if (stop && *stop) {
         const Ran down = runCommand(exe, {"down"});
-        std::printf("%s", down.out.c_str());
+        std::print("{}", down.out);
         w.set("daemon", "skipped", "stopped by the wizard");
         if (!noPortal) w.set("portal", "skipped", "stopped by the wizard");
     }

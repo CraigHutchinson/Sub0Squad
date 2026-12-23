@@ -14,6 +14,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <print>
 
 namespace sub0squad::planning {
 
@@ -138,7 +139,7 @@ int planAsDocument(PlanningRun& run)
 
     for (int turn = 1; turn <= maxTurns; ++turn) {
         const int left = wallSec - static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count());
-        if (left < 300) { std::fprintf(stderr, "llm-planner: %d s of the wall budget left, too little for another turn\n", left); break; }
+        if (left < 300) { std::println(stderr, "llm-planner: {} s of the wall budget left, too little for another turn", left); break; }
         events::progress(turn - 1, maxTurns, turn == 1 ? "planning" : "repairing the plan");
         if (haveDocument) {   // a repair turn: the document and the problems only, answered with edits (small replies)
             std::string fix = "Request: " + request + "\n\nYou wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:\n";
@@ -157,7 +158,7 @@ int planAsDocument(PlanningRun& run)
         const std::string callKey = "call/planner/a1/t" + std::to_string(callId);
         const agent::ModelCall call{callKey, "planner turn " + std::to_string(turn), "planner", "", "planner", 1, callId};
         auto reply = model.ask(*engine, askedMessages, call, turnBudget, std::min(timeoutSec, left));
-        if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
+        if (!reply) { std::println(stderr, "llm-planner: engine call failed: {}", reply.error()); record(false, turn - 1); return 2; }
         auto asked = haveDocument || !discoveryRequest.empty() ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
         if (!haveDocument) std::erase_if(asked, [](const ReadRequest& read) { return !isKitRead(read); });
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
@@ -176,7 +177,7 @@ int planAsDocument(PlanningRun& run)
         if (freeRead) {
             ++freeReads;
             answerReads(doc);
-            std::fprintf(stderr, "llm-planner: turn %d: answered %zu read request(s) (read %d of %d)\n", turn, asked.size(), freeReads, maxTurns);
+            std::println(stderr, "llm-planner: turn {}: answered {} read request(s) (read {} of {})", turn, asked.size(), freeReads, maxTurns);
             --turn;   // the same turn is asked again, with the answers
             continue;
         }
@@ -200,7 +201,7 @@ int planAsDocument(PlanningRun& run)
             if (next.changed) {
                 doc = next.files;
                 edited = true;
-                for (const auto& part : next.problems) std::fprintf(stderr, "llm-planner: turn %d: not applied: %s\n", turn, part.c_str());
+                for (const auto& part : next.problems) std::println(stderr, "llm-planner: turn {}: not applied: {}", turn, part);
             } else {
                 problems = lastProblems;   // the edits changed nothing, so the original problems stand
                 problems.insert(problems.begin(), "your edits were not applied (nothing changed): " + (next.problems.empty() ? std::string{"the reply holds no edit blocks"} : next.problems.front()));
@@ -221,7 +222,7 @@ int planAsDocument(PlanningRun& run)
                 if (const std::string fixed = repairJson(withoutBlocks); !fixed.empty())
                     if (auto again = Plan::fromJson(fixed)) {
                         plan = std::move(again);
-                        std::fprintf(stderr, "llm-planner: turn %d: the JSON was mended (quotes escaped, brackets closed)\n", turn);
+                        std::println(stderr, "llm-planner: turn {}: the JSON was mended (quotes escaped, brackets closed)", turn);
                     }
             if (!plan) problems.push_back("the plan is refused: " + plan.error() + (plan.error().find("not valid JSON") != std::string::npos
                     ? ". Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list" : ""));
@@ -232,7 +233,7 @@ int planAsDocument(PlanningRun& run)
                     auto same = std::find_if(plan->scaffold.begin(), plan->scaffold.end(), [&](const PlanFile& f) { return f.path == b.path; });
                     if (same != plan->scaffold.end()) same->content = b.content; else plan->scaffold.push_back(b);
                 }
-                for (const auto& m : mendPlan(*plan, rootKit(*plan))) { std::fprintf(stderr, "llm-planner: turn %d: mended: %s\n", turn, m.c_str()); mendsMade.push_back({turn, m}); }
+                for (const auto& m : mendPlan(*plan, rootKit(*plan))) { std::println(stderr, "llm-planner: turn {}: mended: {}", turn, m); mendsMade.push_back({turn, m}); }
                 {
                     auto ok = plan->validate();
                     if (ok) ok = runnable(*plan);
@@ -265,7 +266,7 @@ int planAsDocument(PlanningRun& run)
                         std::string why = num;
                         why += ". Raise it by splitting the work into more INDEPENDENT deliverables: modules that share no files and depend on nothing but their own tester item, each with its own tester item and developer item, so that several items can start at once and a slot that frees finds work waiting. Do not pad with invented parts; do not split one file's internals into items. Keep every card complete";
                         problems.push_back(why);
-                        std::fprintf(stderr, "llm-planner: turn %d: valid, but %.2fx is below the %.2fx bar\n", turn, barLint.expectedSpeedup, bar);
+                        std::println(stderr, "llm-planner: turn {}: valid, but {:.2f}x is below the {:.2f}x bar", turn, barLint.expectedSpeedup, bar);
                     }
                 }
                 if (problems.empty() && planReviewEnabled && planReviewsDone < maxPlanReviews) {
@@ -286,11 +287,11 @@ int planAsDocument(PlanningRun& run)
                         ++planReviewsDone;
                         const auto revReply = model.ask(reviewEngine, revMsgs, {"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
                                                                                 "plan-reviewer", "", "reviewer", planReviewsDone, turn}, revBudget.tokens, timeoutSec);
-                        if (!revReply) { std::fprintf(stderr, "llm-planner: plan-review round %d failed: %s\n", planReviewsDone, revReply.error().c_str()); continue; }
+                        if (!revReply) { std::println(stderr, "llm-planner: plan-review round {} failed: {}", planReviewsDone, revReply.error()); continue; }
                         const PlanReply said = readPlanReply(revReply->content);
                         planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped});
                         (void)writePlanReview();
-                        std::fprintf(stderr, "llm-planner: plan-review round %d: %s (%zu finding(s))\n", planReviewsDone, said.verdict.c_str(), said.findings.size());
+                        std::println(stderr, "llm-planner: plan-review round {}: {} ({} finding(s))", planReviewsDone, said.verdict, said.findings.size());
                         if (said.verdict == "none") { reviewEngine.thinking = false; continue; }   // the reply did not fit: the same request again would be cut off the same way
                         judged = true;
                         if (said.verdict == "revise")
@@ -298,7 +299,7 @@ int planAsDocument(PlanningRun& run)
                                 if (f.needsWork()) problems.push_back("[plan-review:" + f.category + "] " + f.item + ": " + f.text);
                     }
                     if (!judged) {
-                        std::fprintf(stderr, "llm-planner: the plan as it stands was not reviewed: it is held\n");
+                        std::println(stderr, "llm-planner: the plan as it stands was not reviewed: it is held");
                         writeFile(dir / "plan.candidate.json", plan->toJson());
                         record(false, turn);
                         return 1;
@@ -310,16 +311,16 @@ int planAsDocument(PlanningRun& run)
                     barMet = !below;
                     const PlanLint& lint = barLint;
                     lintText = lint.toText();
-                    if (!barWaived.empty()) std::fprintf(stderr, "llm-planner: turn %d: the %.2fx bar is waived: %s\n", turn, bar, barWaived.c_str());
-                    if (!writeFile(dir / "plan.json", plan->toJson())) { std::fprintf(stderr, "llm-planner: cannot write plan.json\n"); return 1; }
+                    if (!barWaived.empty()) std::println(stderr, "llm-planner: turn {}: the {:.2f}x bar is waived: {}", turn, bar, barWaived);
+                    if (!writeFile(dir / "plan.json", plan->toJson())) { std::println(stderr, "llm-planner: cannot write plan.json"); return 1; }
                     model.verdict(call,
                                                 "accepted: planned " + std::to_string(plan->items.size()) + " item(s) in " + std::to_string(turn) + " turn(s)");
                     events::metric("plan.items", static_cast<double>(plan->items.size()));
                     events::metric("plan.turns", static_cast<double>(turn));
                     events::progress(maxTurns, maxTurns, "planned");
                     record(true, turn);
-                    std::printf("%s", lintText.c_str());
-                    std::printf("planned %zu item(s) for '%s' on kit %s in %d turn(s)\n", plan->items.size(), request.c_str(), plan->kit.c_str(), turn);
+                    std::print("{}", lintText);
+                    std::println("planned {} item(s) for '{}' on kit {} in {} turn(s)", plan->items.size(), request, plan->kit, turn);
                     return 0;
                 }
                 Plan bare = *plan;   // the mended plan is the document to repair: its JSON laid out, its scaffold as files
@@ -348,19 +349,19 @@ int planAsDocument(PlanningRun& run)
         lastProblems = problems;
         kindByTurn.push_back(edited ? "edit" : json.empty() ? "unreadable" : "plan");
         problemsByTurn.push_back(problems);
-        std::fprintf(stderr, "llm-planner: turn %d refused: %zu problem(s); first: %s\n", turn, problems.size(), problems.front().substr(0, 200).c_str());
+        std::println(stderr, "llm-planner: turn {} refused: {} problem(s); first: {}", turn, problems.size(), problems.front().substr(0, 200));
     }
     if (!bestPlanJson.empty()) {   // valid plans exist but none reached the bar: the best one stands, and the record says the bar was not met
         if (!writeFile(dir / "plan.json", bestPlanJson)) return 1;
         lintText = bestLintText;
         lastSpeedup = bestSpeedup;
         record(true, static_cast<int>(problemsByTurn.size()));
-        std::printf("%s", lintText.c_str());
-        std::printf("planned with the BAR NOT MET: best expected speedup %.2fx, bar %.2fx, after %zu turn(s)\n", bestSpeedup, bar, problemsByTurn.size());
+        std::print("{}", lintText);
+        std::println("planned with the BAR NOT MET: best expected speedup {:.2f}x, bar {:.2f}x, after {} turn(s)", bestSpeedup, bar, problemsByTurn.size());
         return 0;
     }
     record(false, static_cast<int>(problemsByTurn.size()));
-    std::fprintf(stderr, "llm-planner: no valid plan in %zu turn(s)\n", problemsByTurn.size());
+    std::println(stderr, "llm-planner: no valid plan in {} turn(s)", problemsByTurn.size());
     return 1;
 }
 

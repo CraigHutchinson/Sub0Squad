@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <format>
+#include <print>
 
 namespace sub0squad {
 
@@ -133,13 +134,13 @@ std::string withEnhancementSection(const std::string& report, const Enhancement&
 int runEnhance(const std::vector<std::string>& args)
 {
     const fs::path sandbox = jobArg(args, "workflow-dir", "");
-    if (sandbox.empty()) { std::fprintf(stderr, "usage: enhance --workflow-dir DIR [--rounds N] [--min-value N]\n"); return 64; }
+    if (sandbox.empty()) { std::println(stderr, "usage: enhance --workflow-dir DIR [--rounds N] [--min-value N]"); return 64; }
     const int rounds = std::min(scopeLevel(jobArg(args, "scope-level", "")).enhanceRounds, std::max(0, std::atoi(jobArg(args, "rounds", "1").c_str())));
     const int minValue = std::max(1, std::atoi(jobArg(args, "min-value", "1").c_str()));
     const Enhancement next = nextRound(Enhancement::fromJson(files::slurp(sandbox / "enhancement.json")), registeredFindings(sandbox), rounds, minValue);
     files::writeFile(sandbox / "enhancement.json", next.toJson());
     if (std::error_code ec; fs::exists(sandbox / "report.md", ec)) files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), next));
-    std::printf("enhance: %zu registered, %zu node(s) to improve (round %d of %d)\n", next.registered.size(), next.pending.size(), next.round, rounds);
+    std::println("enhance: {} registered, {} node(s) to improve (round {} of {})", next.registered.size(), next.pending.size(), next.round, rounds);
     return 0;
 }
 

@@ -36,6 +36,7 @@
 #include <thread>
 #include <utility>
 #include <vector>
+#include <print>
 
 namespace sub0squad {
 
@@ -345,12 +346,12 @@ int runLlmValidator(const std::vector<std::string>& args)
     const fs::path dir = jobArg(args, "workflow-dir");
     const std::string request = jobArg(args, "request");
     if (dir.empty() || request.empty()) {
-        std::fprintf(stderr, "llm-validate: --workflow-dir and --request are required\n");
+        std::println(stderr, "llm-validate: --workflow-dir and --request are required");
         return 64;
     }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) {
-        std::fprintf(stderr, "llm-validate: %s\n", engine.error().c_str());
+        std::println(stderr, "llm-validate: {}", engine.error());
         return 64;
     }
     const int validationRounds = std::max(0, std::atoi(jobArg(args, "validation-rounds", "2").c_str()));
@@ -360,27 +361,27 @@ int runLlmValidator(const std::vector<std::string>& args)
     const bool driveStrict = jobArg(args, "drive-strict", "1") == "1";
 
     if (validationRounds == 0) {
-        std::printf("llm-validate: validation-rounds=0, skipped\n");
+        std::println("llm-validate: validation-rounds=0, skipped");
         return 0;
     }
 
     const fs::path project = WorkflowLayout{dir}.productDir();
     std::error_code ec;
     if (!fs::exists(project, ec)) {
-        std::fprintf(stderr, "llm-validate: %s does not exist (run kit:integrate first)\n", project.string().c_str());
+        std::println(stderr, "llm-validate: {} does not exist (run kit:integrate first)", project.string());
         return 1;
     }
 
     const std::string planText = files::slurp(dir / "plan.json");
     const auto plan = Plan::fromJson(planText);
     if (!plan) {
-        std::fprintf(stderr, "llm-validate: cannot load plan.json: %s\n", plan.error().c_str());
+        std::println(stderr, "llm-validate: cannot load plan.json: {}", plan.error());
         return 1;
     }
     const KitManifest kit = builtinKit(plan->kit);
     const IRunner* runner = findRunner(kit.runner);
     if (!runner) {
-        std::fprintf(stderr, "llm-validate: no runner registered for '%s'\n", kit.runner.c_str());
+        std::println(stderr, "llm-validate: no runner registered for '{}'", kit.runner);
         return 1;
     }
 
@@ -475,7 +476,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         };
         const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls}, 2048, std::min(timeoutSec, 180));
         if (!reply) {
-            std::fprintf(stderr, "llm-validate: visual review (%s) skipped: %s\n", tag.c_str(), reply.error().c_str());
+            std::println(stderr, "llm-validate: visual review ({}) skipped: {}", tag, reply.error());
             out.notRun = reply.error();
             return out;
         }
@@ -531,7 +532,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         const auto reply = model.ask(judge, msgs, {std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator",
                                                    std::format("checks-r{}", round), "validator", 1, calls}, maxTokens, timeoutSec);
         if (!reply) {
-            std::fprintf(stderr, "llm-validate: check judge r%d: %s\n", round, reply.error().c_str());
+            std::println(stderr, "llm-validate: check judge r{}: {}", round, reply.error());
             return {};
         }
 
@@ -603,7 +604,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (auditReply) break;
             }
             if (!auditReply) {
-                std::fprintf(stderr, "llm-validate: audit round %d: %s\n", round, auditReply.error().c_str());
+                std::println(stderr, "llm-validate: audit round {}: {}", round, auditReply.error());
                 return 2;
             }
 
@@ -782,7 +783,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (repReply) break;
             }
             if (!repReply) {
-                std::fprintf(stderr, "llm-validate: repair r%d a%d: %s\n", round, attempt, repReply.error().c_str());
+                std::println(stderr, "llm-validate: repair r{} a{}: {}", round, attempt, repReply.error());
                 for (const auto& [path, body] : bestSources) files::writeFile(project / path, body);
                 return 2;
             }
@@ -972,16 +973,15 @@ int runLlmValidator(const std::vector<std::string>& args)
     }
 
     if (noBrowser) {
-        std::fprintf(stderr, "VALIDATION NOT VERIFIED: the browser could not start (see validation-report.md)\n");
+        std::println(stderr, "VALIDATION NOT VERIFIED: the browser could not start (see validation-report.md)");
         (void)publishResult(R"({"failureClass":"harness_defect"})");
         return 1;
     }
     if (!done.ok || unresolvedCount > 0) {
-        std::fprintf(stderr, "VALIDATION FAIL: %d unresolved integration/system issue(s) (see validation-report.md)\n", unresolvedCount + (done.ok ? 0 : 1));
+        std::println(stderr, "VALIDATION FAIL: {} unresolved integration/system issue(s) (see validation-report.md)", unresolvedCount + (done.ok ? 0 : 1));
         return 1;
     }
-    std::printf("VALIDATION PASS: %zu sys-* test file(s) added, %d total tests passed, %d model call(s)\n",
-                sysTestsCreated.size(), done.passed, calls);
+    std::println("VALIDATION PASS: {} sys-* test file(s) added, {} total tests passed, {} model call(s)", sysTestsCreated.size(), done.passed, calls);
     return 0;
 }
 

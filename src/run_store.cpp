@@ -15,6 +15,7 @@
 #include <map>
 #include <mutex>
 #include <sstream>
+#include <print>
 
 namespace sub0squad {
 
@@ -345,14 +346,14 @@ std::vector<Item> readable(const std::vector<Item>& items)
 
 sub0canvas::PutResult said(sub0canvas::PutResult result, const std::string& layer)
 {
-    if (result.rejected != 0) std::fprintf(stderr, "run store: %zu item(s) of layer '%s' were refused\n", result.rejected, layer.c_str());
+    if (result.rejected != 0) std::println(stderr, "run store: {} item(s) of layer '{}' were refused", result.rejected, layer);
     return result;
 }
 
 template <class T>
 std::expected<T, std::string> said(std::expected<T, std::string> result, const char* what, const std::string& key)
 {
-    if (!result) std::fprintf(stderr, "run store: %s of '%s' was refused: %s\n", what, key.c_str(), result.error().c_str());
+    if (!result) std::println(stderr, "run store: {} of '{}' was refused: {}", what, key, result.error());
     return result;
 }
 

@@ -24,6 +24,7 @@
 #include <set>
 #include <sstream>
 #include <utility>
+#include <print>
 
 namespace sub0squad {
 
@@ -219,9 +220,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const fs::path dir = jobArg(args, "workflow-dir");
     const std::string request = jobArg(args, "request");
-    if (dir.empty() || request.empty()) { std::fprintf(stderr, "llm-designer: --workflow-dir and --request are required\n"); return 64; }
+    if (dir.empty() || request.empty()) { std::println(stderr, "llm-designer: --workflow-dir and --request are required"); return 64; }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
-    if (!engine) { std::fprintf(stderr, "llm-designer: %s\n", engine.error().c_str()); return 64; }
+    if (!engine) { std::println(stderr, "llm-designer: {}", engine.error()); return 64; }
     const DesignLimits limits;
     const bool sortClauses = std::ranges::find(args, "--directives") != args.end();
     std::vector<std::string> directives;
@@ -257,7 +258,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped)}, {"user", ask}};
             const auto reply = model.ask(*engine, msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
                                                          std::format("ideate-r{}", round), "designer", 1, calls}, maxTokens, timeoutSec);
-            if (!reply) { std::fprintf(stderr, "llm-designer: ideate round %d: %s\n", round, reply.error().c_str()); return 2; }
+            if (!reply) { std::println(stderr, "llm-designer: ideate round {}: {}", round, reply.error()); return 2; }
             const std::string text = reply->content;
             if (round > 1 && text.find("CONVERGED") == 0) break;
             const std::string relPath = std::format("designer/ideation-r{}.md", round);
@@ -282,7 +283,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
                 {"system", renderPrompt("designer/ideate-converge-system", scoped)},
                 {"user", "# Request\n" + request + "\n\n# Brainstorm\n" + accumulated}};
             const auto reply = model.ask(*engine, synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls}, maxTokens, timeoutSec);
-            if (!reply) { std::fprintf(stderr, "llm-designer: vision: %s\n", reply.error().c_str()); return 2; }
+            if (!reply) { std::println(stderr, "llm-designer: vision: {}", reply.error()); return 2; }
             vision = reply->content;
             files::writeFile(dir / "design-vision.md", vision + "\n");
             if (runStore) {
@@ -308,7 +309,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             {"user", frameUser}
         };
         const auto reply = model.ask(*engine, frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls}, maxTokens, timeoutSec);
-        if (!reply) { std::fprintf(stderr, "llm-designer: frame: %s\n", reply.error().c_str()); return 2; }
+        if (!reply) { std::println(stderr, "llm-designer: frame: {}", reply.error()); return 2; }
         brief = reply->content;
         files::writeFile(dir / "design-brief.md", brief + "\n");
         if (runStore) {
@@ -352,7 +353,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             const std::vector<ChatMessage> msgs{{"system", renderPrompt("designer/system")}, {"user", user}};
             const agent::ModelCall call{"call/designer/a1/t" + std::to_string(calls), "designer " + parent.id, "designer", parent.id, "designer", 1, calls};
             const auto reply = model.ask(*engine, msgs, call, maxTokens, timeoutSec);
-            if (!reply) { std::fprintf(stderr, "llm-designer: %s: %s\n", parent.id.c_str(), reply.error().c_str()); return 2; }
+            if (!reply) { std::println(stderr, "llm-designer: {}: {}", parent.id, reply.error()); return 2; }
             files::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
             children = childrenIn(reply->content, parent.id);
             // Tests are not a module (every module is tested by its own card). A part that only tests is dropped where it stands: nothing has to be
@@ -426,7 +427,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
                 deficiencies.push_back(parent.id + ": not divided, its division was refused: " + problem);
                 continue;
             }
-            std::fprintf(stderr, "llm-designer: %s: no usable division: %s\n", parent.id.c_str(), problem.c_str());
+            std::println(stderr, "llm-designer: {}: no usable division: {}", parent.id, problem);
             return 1;
         }
         if (coreFirst) std::ranges::stable_partition(children, [&](const Section& c) { return c.id == parent.id + ".core"; });
@@ -442,9 +443,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
         }
     }
     const auto projected = projectDesign(design, limits, baseModules(dir));
-    if (!projected) { std::fprintf(stderr, "llm-designer: the design does not project: %s\n", projected.error().c_str()); return 1; }
+    if (!projected) { std::println(stderr, "llm-designer: the design does not project: {}", projected.error()); return 1; }
     for (const auto& d : projected->deficiencies) deficiencies.push_back(d);
-    if (!files::writeFile(dir / "design.md", design)) { std::fprintf(stderr, "llm-designer: cannot write the design\n"); return 1; }
+    if (!files::writeFile(dir / "design.md", design)) { std::println(stderr, "llm-designer: cannot write the design"); return 1; }
     if (runStore) {
         const std::string bodyId = storeBody(storeDir, design);
         sub0canvas::ItemInput in;
@@ -484,7 +485,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             if (trimmed.find("NONE") == 0 || trimmed.find("CONVERGED") == 0 || trimmed.size() <= 16) break;
             // The brief is revised, not appended to: it goes whole to every author. A revision that loses a heading, a name or a number is not used.
             if (const auto lost = lostByRevision(brief, trimmed); !lost.empty()) {
-                std::fprintf(stderr, "llm-designer: polish %d: lost %zu (%s)\n", pr, lost.size(), lost.front().c_str());
+                std::println(stderr, "llm-designer: polish {}: lost {} ({})", pr, lost.size(), lost.front());
                 break;
             }
             if (trimmed == brief) break;
@@ -506,7 +507,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
     std::string notes;
     for (const auto& d : deficiencies) notes += d + "\n";
     if (!notes.empty()) files::writeFile(dir / "design-deficiencies.txt", notes);
-    std::printf("designed %zu leaf module(s) in %d call(s)\n%s", projected->leaves.size(), calls, notes.c_str());
+    std::print("designed {} leaf module(s) in {} call(s)\n{}", projected->leaves.size(), calls, notes);
     return 0;
 }
 

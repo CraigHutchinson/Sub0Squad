@@ -32,6 +32,7 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <print>
 
 namespace sub0squad {
 
@@ -50,7 +51,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     const long sizeBudget = std::atol(jobArg(args, "size-budget", "0").c_str());  // plan phase: above this estimate an item with tests is handed back to be divided
     const std::string treatment = jobArg(args, "treatment", "baseline");  // baseline | index | planfirst (the card's shape)
     const std::string stance = jobArg(args, "stance", "baseline");        // baseline | specialist (who the worker is told it is: stance.hpp, docs/proving/experiments.md E1)
-    if (!isKnownStance(stance)) { std::fprintf(stderr, "llm-agent: --stance must be baseline or specialist\n"); return 64; }
+    if (!isKnownStance(stance)) { std::println(stderr, "llm-agent: --stance must be baseline or specialist"); return 64; }
     bool strategyThink = false;  // the manager's strategy for this item (written by the daemon): reasoning on and a bigger budget
     { std::ifstream sf(WorkflowLayout{fs::path(jobArg(args, "workflow-dir"))}.nodeDir(jobArg(args, "item")) / "strategy.json"); std::stringstream sss; sss << sf.rdbuf(); strategyThink = sss.str().find("\"think\":true") != std::string::npos; }
     const auto began = std::chrono::steady_clock::now();
@@ -60,19 +61,19 @@ int runLlmAgent(const std::vector<std::string>& args)
         return runMockAgent(a);
     }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
-    if (!engine) { std::fprintf(stderr, "llm-agent: %s\n", engine.error().c_str()); return 64; }
+    if (!engine) { std::println(stderr, "llm-agent: {}", engine.error()); return 64; }
     if (strategyThink) {  // the manager chose to think harder about this item: reasoning on, room for it, and time for the longer reply
         engine->thinking = true;
         maxTokens = std::max(maxTokens, 6000);
         timeoutSec = std::max(timeoutSec, 3600);
-        std::printf("manager strategy: thinking on, %d token budget\n", maxTokens);
+        std::println("manager strategy: thinking on, {} token budget", maxTokens);
     }
     auto plan = Plan::fromJson(slurp(dir / "plan.json"));
-    if (!plan) { std::fprintf(stderr, "llm-agent: %s\n", plan.error().c_str()); return 1; }
+    if (!plan) { std::println(stderr, "llm-agent: {}", plan.error()); return 1; }
     WorkItem effective;
     if (const WorkItem* found = plan->find(itemId)) effective = *found;
     const WorkItem* item = plan->find(itemId) ? &effective : nullptr;
-    if (!item) { std::fprintf(stderr, "llm-agent: no item '%s'\n", itemId.c_str()); return 1; }
+    if (!item) { std::println(stderr, "llm-agent: no item '{}'", itemId); return 1; }
 
     // ---- the prompt: a fixed system block, the work card, included files from accepted dependencies, and the previous failure only ----
     const ItemChecks checks{dir, *plan, itemId};
@@ -130,7 +131,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     const std::string findings = reviewFindingsFor(dir, itemId, attempt);
     if (!findings.empty()) feedback += (feedback.empty() ? "" : "\n") + findings;
     const std::string scopeMode = jobArg(args, "scope", "off");
-    if (scopeMode != "off" && scopeMode != "echo" && scopeMode != "reviewed") { std::fprintf(stderr, "llm-agent: --scope must be off, echo or reviewed\n"); return 64; }
+    if (scopeMode != "off" && scopeMode != "echo" && scopeMode != "reviewed") { std::println(stderr, "llm-agent: --scope must be off, echo or reviewed"); return 64; }
     const bool askScope = scopeMode != "off" && [&] { const auto had = latestScope(dir, itemId, attempt - 1); return !had || had->contractRev != item->rev; }();
     if (askScope) feedback += (feedback.empty() ? "" : "\n") + scopeSyntax(*item);
     // ---- plan phase: size the work before writing any of it. Calibrated on the first real run: about 350 tokens plus 30 per test
@@ -149,12 +150,12 @@ int runLlmAgent(const std::vector<std::string>& args)
         writeFile(WorkflowLayout{dir}.nodeDir(itemId) / "size.json", "{\"estimateTokens\":" + std::to_string(estimate) + ",\"budget\":" + std::to_string(budget) + ",\"configuredBudget\":" + std::to_string(sizeBudget) + ",\"capacity\":\"" + capacity + "\",\"tests\":" + std::to_string(testCount) + ",\"verdict\":\"split\"}\n");
         writeFile(WorkflowLayout{dir}.passDir(itemId, 1) / "gate.txt", "PLAN PHASE: not attempted. Estimated " + std::to_string(estimate) + " completion tokens for " + std::to_string(testCount) + " tests, over the budget of " + std::to_string(sizeBudget) + ". Divide the item so each part is small.\n");
         events::note("plan phase: estimated " + std::to_string(estimate) + " tokens against a budget of " + std::to_string(budget) + (capacity.empty() ? std::string{} : " (" + capacity + ")") + ": split before implementing");
-        std::printf("size verdict: split (estimate %ld tokens for %ld tests, budget %ld; %s)\n", estimate, testCount, budget, capacity.empty() ? "capacity unknown" : capacity.c_str());
+        std::println("size verdict: split (estimate {} tokens for {} tests, budget {}; {})", estimate, testCount, budget, capacity.empty() ? "capacity unknown" : capacity);
         recordAttemptFailure(WorkflowLayout{dir}.passDir(itemId, 1), "agent", FailureClass::oversize, "plan phase: not attempted; estimated " + std::to_string(estimate) + " completion tokens against a budget of " + std::to_string(budget));
         return 4;
     }
     const std::string executor = jobArg(args, "executor", "session");
-    if (executor != "session" && executor != "canvas") { std::fprintf(stderr, "llm-agent: --executor must be session or canvas (forked sections are the llm-fork command)\n"); return 64; }
+    if (executor != "session" && executor != "canvas") { std::println(stderr, "llm-agent: --executor must be session or canvas (forked sections are the llm-fork command)"); return 64; }
     if (executor == "canvas") {   // docs/architecture/canvas.md slice 0: the attempt runs on a revisioned canvas
         AttemptContext ctx;
         ctx.dir = dir; ctx.itemId = itemId; ctx.tier = tier; ctx.treatment = treatment; ctx.stance = stance;
@@ -220,7 +221,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             std::uint64_t h = 1469598103934665603ull ^ static_cast<std::uint64_t>(engine->seed);
             for (const char c : itemId + "#" + std::to_string(attempt) + "#" + std::to_string(turn)) { h ^= static_cast<unsigned char>(c); h *= 1099511628211ull; }
             turnEngine.seed = static_cast<long long>(h & 0x7fffffffull);
-            std::printf("seed for turn %d: %lld (run seed %lld)\n", turn, turnEngine.seed, engine->seed);
+            std::println("seed for turn {}: {} (run seed {})", turn, turnEngine.seed, engine->seed);
         }
         const std::string callKey = "call/" + itemId + "/a" + std::to_string(attempt) + "/t" + std::to_string(turn);
         // Early abort (row 34): the reply is judged while it streams and cancelled when it is going wrong in a known way (twice at most per attempt).
@@ -231,7 +232,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         if (!reply) {
             recordActivityTouch(runStore, "agent", itemId, std::string{toString(workOf(*item))}, itemId, "", attempt, callKey,
                                 "shown", "refused", "", "", 0, 0, itemId, reply.error());
-            std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
+            std::println(stderr, "llm-agent: engine call failed: {}", reply.error());
             if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", FailureClass::engineUnavailable, "the engine call of turn " + std::to_string(turn) + " failed: " + reply.error()); return 2; }
             break;  // keep the files of the earlier turn
         }
@@ -242,7 +243,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             ++turnLimit;   // nothing was applied: the re-prompt is not a repair turn
             partialReply.clear();
             recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "cancelled while streaming (" + runaway.kind + ") after " + std::to_string(reply->content.size()) + " characters");
-            std::printf("turn %d: cancelled early (%s)\n", turn, runaway.kind.c_str());
+            std::println("turn {}: cancelled early ({})", turn, runaway.kind);
             events::note("reply cancelled early: " + runaway.kind);
             continueWith("[your previous reply was stopped and is not repeated here]", false, runaway.instruction);
             continue;
@@ -257,7 +258,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             publishConcerns(raised);
             recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             events::note("worker raised " + std::to_string(concerns.size()) + " concern(s)");
-            std::printf("turn %d: %zu concern(s) recorded\n", turn, concerns.size());
+            std::println("turn {}: {} concern(s) recorded", turn, concerns.size());
             if (reply->content.find("=== ") == std::string::npos) {   // concerns and no work: acknowledged; the first such reply costs no repair turn
                 if (++concernOnly == 1) ++turnLimit;
                 if (turn == turnLimit) break;
@@ -297,7 +298,7 @@ int runLlmAgent(const std::vector<std::string>& args)
                 const bool freeRead = reads <= 2;
                 if (freeRead) ++turnLimit;
                 recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "read request: " + std::to_string(requests.size() - notFound) + " region(s) shown" + (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + (freeRead ? ", no repair turn used" : ", counted as a turn (reads are used up)"));
-                std::printf("turn %d: read request answered (%zu region(s))%s\n", turn, requests.size(), freeRead ? "" : ", turn spent");
+                std::println("turn {}: read request answered ({} region(s)){}", turn, requests.size(), freeRead ? "" : ", turn spent");
                 if (turn == turnLimit) break;
                 continueWith(reply->content, false, answer + (reads >= 2 ? "You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a complete file, not another read." : "Now reply with your edits (or complete files)."));
                 continue;
@@ -318,7 +319,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             if (!applied) {
                 recordRefusalInStore(runStore, storeDir, model.document(), itemId, "", attempt, turn, "apply-failed", applied.error(), reply->content);
                 recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "the reply could not be applied: " + applied.error());
-                std::printf("turn %d: reply rejected: %s\n", turn, applied.error().c_str());
+                std::println("turn {}: reply rejected: {}", turn, applied.error());
                 if (turn == turnLimit) break;
                 continueWith(reply->content, reply->finishReason == "length", "Your reply could not be applied: " + applied.error() + ". " + fileSyntax());
                 continue;
@@ -336,8 +337,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         if (reply->predictedMs > 0) decodeTps = static_cast<double>(reply->completionTokens) / (reply->predictedMs / 1000.0);
         if (reply->promptMs > 0) prefillTps = static_cast<double>(reply->promptTokens) / (reply->promptMs / 1000.0);
         lastFinish = reply->finishReason; lastFiles = files.size(); lastRejected = 0;
-        std::printf("turn %d, engine %s: %ld prompt tokens (system %ld, card %ld, feedback %ld), %ld completion tokens, finish=%s, %zu file(s), %zu rejected chars\n",
-                    turn, engine->name.c_str(), reply->promptTokens, tSystem, tCard, tFeedback, reply->completionTokens, reply->finishReason.c_str(), files.size(), lastRejected);
+        std::println("turn {}, engine {}: {} prompt tokens (system {}, card {}, feedback {}), {} completion tokens, finish={}, {} file(s), {} rejected chars", turn, engine->name, reply->promptTokens, tSystem, tCard, tFeedback, reply->completionTokens, reply->finishReason, files.size(), lastRejected);
         if (files.empty()) {
             recordRefusalInStore(runStore, storeDir, model.document(), itemId, "", attempt, turn, "empty-files", "no usable files in reply", reply->content);
             recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "no usable files in the reply (finish " + reply->finishReason + ")");
@@ -351,13 +351,13 @@ int runLlmAgent(const std::vector<std::string>& args)
             stagnated = true;
             recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "stagnated: the repair turn returned identical files, so the self-check loop stopped");
             events::note("stagnated: the repair turn returned identical files");
-            std::printf("turn %d returned files identical to the previous turn: stopping the self-check loop (stagnated)\n", turn);
+            std::println("turn {} returned files identical to the previous turn: stopping the self-check loop (stagnated)", turn);
             break;
         }
         previousFiles = filesKey;
         fs::remove_all(out, ec);
         fs::create_directories(out, ec);
-        for (const auto& [path, text] : files) if (!writeFile(out / path, text)) { std::fprintf(stderr, "llm-agent: cannot write %s\n", path.c_str()); return 1; }
+        for (const auto& [path, text] : files) if (!writeFile(out / path, text)) { std::println(stderr, "llm-agent: cannot write {}", path); return 1; }
         for (const auto& [path, text] : files)
             recordActivityTouch(runStore, "agent", itemId, std::string{toString(workOf(*item))}, itemId, "", attempt,
                                 "call/" + itemId + "/a" + std::to_string(attempt) + "/t" + std::to_string(turn),
@@ -394,9 +394,9 @@ int runLlmAgent(const std::vector<std::string>& args)
     if (engine->leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (prefillTps > 0) events::metric("engine.prefill_tps", prefillTps);
     if (const std::size_t supplied = checks.scaffoldBytes()) events::metric("harness.bytes", static_cast<double>(supplied));
-    std::printf("done after %d turn(s): %sself-check %s, finish=%s, %zu file(s), %zu rejected chars\n", turns, stagnated ? "stagnated, " : "", verified ? "passed" : "not passed", lastFinish.c_str(), lastFiles, lastRejected);
+    std::println("done after {} turn(s): {}self-check {}, finish={}, {} file(s), {} rejected chars", turns, stagnated ? "stagnated, " : "", verified ? "passed" : "not passed", lastFinish, lastFiles, lastRejected);
     if (!haveFiles) {
-        std::fprintf(stderr, "llm-agent: no turn produced the requested files\n");
+        std::println(stderr, "llm-agent: no turn produced the requested files");
         recordAttemptFailure(attemptDir, "agent", FailureClass::formatError, "no reply held the requested files in the reply format: " + std::to_string(turns) + " turn(s), last finish " + lastFinish);
         return 3;
     }
@@ -410,7 +410,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     }
     if (!verified && lastFinish == "length") {   // cut off at the token limit and not passing: it does not fit one attempt, so hand it back to be divided at once
         events::note("reply cut off at the token limit: the item is too big for one attempt");
-        std::printf("size verdict: split (the reply was cut off at the %d token limit)\n", maxTokens);
+        std::println("size verdict: split (the reply was cut off at the {} token limit)", maxTokens);
         recordAttemptFailure(attemptDir, "agent", FailureClass::oversize, "the reply was cut off at the " + std::to_string(maxTokens) + " token limit and the item's tests do not pass: it does not fit one attempt");
         return 4;
     }

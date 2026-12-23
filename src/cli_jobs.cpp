@@ -67,7 +67,7 @@ std::string fmtDuration(double sec)
 
 void printJobs(const std::string& text)
 {
-    std::printf("%-9s %-10s %-5s %-14s %-8s %s\n", "ID", "STATE", "RUN", "PROGRESS", "ELAPSED", "NOTE");
+    std::println("{:<9} {:<10} {:<5} {:<14} {:<8} {}", "ID", "STATE", "RUN", "PROGRESS", "ELAPSED", "NOTE");
     try {
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
@@ -95,11 +95,11 @@ void printJobs(const std::string& text)
                         }
                     }
                     const std::string prog = done >= 0 ? std::to_string(done) + "/" + std::to_string(total) + (phase.empty() ? "" : " " + phase) : "-";
-                    std::printf("%-9s %-10s %-5lld %-14s %-8s %s\n", id.c_str(), state.c_str(), static_cast<long long>(run), prog.c_str(), fmtDuration(elapsed).c_str(), note.c_str());
+                    std::println("{:<9} {:<10} {:<5} {:<14} {:<8} {}", id, state, static_cast<long long>(run), prog, fmtDuration(elapsed), note);
                 }
             }
         });
-    } catch (const simdjson::simdjson_error& e) { std::fprintf(stderr, "cannot read status reply: %s\n", e.what()); }
+    } catch (const simdjson::simdjson_error& e) { std::println(stderr, "cannot read status reply: {}", e.what()); }
 }
 
 // A reply for status either from the daemon or, when none runs, from the journal and the files the shims left.
@@ -148,10 +148,10 @@ int cmdLogs(const RuntimePaths& paths, int argc, char** argv)
         if (a == "--stderr") err = true;
         else if (a == "--follow" || a == "-f") follow = true;
         else if (a == "--run" && i + 1 < argc) runOverride = std::atoi(argv[++i]);
-        else { std::fprintf(stderr, "logs: unknown option %s\n", a.c_str()); return 2; }
+        else { std::println(stderr, "logs: unknown option {}", a); return 2; }
     }
     JobSnapshot snap = lookup(paths, id);
-    if (!snap.found) { std::fprintf(stderr, "no such job: %s\n", id.c_str()); return 1; }
+    if (!snap.found) { std::println(stderr, "no such job: {}", id); return 1; }
     const int run = runOverride ? runOverride : snap.run;
     const std::string path = (paths.runDir(id, run) / (err ? "stderr.log" : "stdout.log")).string();
     std::streamoff offset = 0;
@@ -202,16 +202,16 @@ bool takeAllowMismatch(int& argc, char** argv)
 int simpleCommand(const RuntimePaths& paths, const char* cmd, const std::string& id, bool printJson)
 {
     auto client = ControlClient::connect(paths);
-    if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
+    if (!client) { std::println(stderr, "{}{}", client.error().message, client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
     // A resume runs the job's own resume command on the daemon: another build's daemon would run the wrong program (GW26 item 7), so it says its build too.
     std::string fields = id.empty() ? "" : "\"id\":\"" + id + "\"";
     if (std::string_view{cmd} == "resume") fields = submitFields(false) + fields;
     auto reply = client->request(cmd, fields);
-    if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+    if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
     const Reply r = parseReply(*reply);
-    if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
-    if (printJson || std::string_view{cmd} == "ping") std::printf("%s\n", reply->c_str());
-    else std::printf("%s: ok\n", cmd);
+    if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
+    if (printJson || std::string_view{cmd} == "ping") std::println("{}", reply->c_str());
+    else std::println("{}: ok", cmd);
     return 0;
 }
 
@@ -236,7 +236,7 @@ int cmdSubmit(const RuntimePaths& paths, int argc, char** argv)
                 return 2;
             }
         }
-        else if (a == "--lease") { const std::string v = val(); const auto eq = v.rfind('='); if (eq == std::string::npos || eq == 0) { std::fprintf(stderr, "--lease wants RESOURCE=CAP\n"); return 2; } spec.leaseResource = v.substr(0, eq); spec.leaseCap = std::max(1, std::atoi(v.c_str() + eq + 1)); }
+        else if (a == "--lease") { const std::string v = val(); const auto eq = v.rfind('='); if (eq == std::string::npos || eq == 0) { std::println(stderr, "--lease wants RESOURCE=CAP"); return 2; } spec.leaseResource = v.substr(0, eq); spec.leaseCap = std::max(1, std::atoi(v.c_str() + eq + 1)); }
         else if (a == "--grace") spec.graceSeconds = std::atoll(val().c_str());
         else if (a == "--tool") spec.tool = val();
         else if (a == "--tier") spec.tier = val();
@@ -246,7 +246,7 @@ int cmdSubmit(const RuntimePaths& paths, int argc, char** argv)
         else if (a == "--state-schema") spec.adapter.schema = val();
         else if (a == "--spec") specFile = val();
         else if (a == "--allow-build-mismatch") allowMismatch = true;
-        else { std::fprintf(stderr, "submit: unknown option %s (put the command after --)\n", a.c_str()); return 2; }
+        else { std::println(stderr, "submit: unknown option {} (put the command after --)", a); return 2; }
     }
     if (!specFile.empty()) {
         if (spec.machineLease) {
@@ -254,21 +254,21 @@ int cmdSubmit(const RuntimePaths& paths, int argc, char** argv)
             return 2;
         }
         auto parsed = JobSpec::fromJson(slurpFile(specFile));
-        if (!parsed) { std::fprintf(stderr, "submit: %s\n", parsed.error().c_str()); return 2; }
+        if (!parsed) { std::println(stderr, "submit: {}", parsed.error()); return 2; }
         spec = *parsed;
     } else {
         for (; i < argc; ++i) spec.argv.emplace_back(argv[i]);
     }
     if (spec.cwd.empty()) { std::error_code ec; spec.cwd = std::filesystem::current_path(ec).string(); }
     auto client = ControlClient::connect(paths);
-    if (!client) { std::fprintf(stderr, "%s%s\n", client.error().message.c_str(), client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
+    if (!client) { std::println(stderr, "{}{}", client.error().message, client.error().noDaemon ? " (is `sub0squad serve` running?)" : ""); return 3; }
     auto reply = client->request("submit", submitFields(allowMismatch) + "\"spec\":" + spec.toJson());
-    if (!reply) { std::fprintf(stderr, "%s\n", reply.error().c_str()); return 1; }
+    if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
     const Reply r = parseReply(*reply);
-    if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
+    if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
     try {
         json::withObject(*reply, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj) if (json::keyOf(f) == "id") std::printf("%s\n", json::toString(f.value()).c_str());
+            for (auto f : obj) if (json::keyOf(f) == "id") std::println("{}", json::toString(f.value()));
         });
     } catch (const simdjson::simdjson_error&) { return 1; }
     return 0;
@@ -285,18 +285,18 @@ int cmdWait(const RuntimePaths& paths, int argc, char** argv)
         bool offline = false;
         auto st = statusAnyway(paths, id, offline);
         if (st) printJobs(*st);
-        std::fprintf(stderr, "daemon not running: cannot wait\n");
+        std::println(stderr, "daemon not running: cannot wait");
         return 3;
     }
     client->setReceiveTimeout(timeout);   // 0: wait as long as the job runs (the daemon answers `wait` only when it ends)
     auto reply = client->request("wait", "\"id\":\"" + id + "\"");
     if (!reply) {
         const bool timedOut = timeout > 0 && reply.error().starts_with("timed out");   // ControlClient's word for a receive timeout, on every system
-        std::fprintf(stderr, "%s\n", timedOut ? "timed out waiting for the job to finish (it keeps running)" : reply.error().c_str());
+        std::println(stderr, "{}", timedOut ? "timed out waiting for the job to finish (it keeps running)" : reply.error());
         return timedOut ? 124 : 1;
     }
     const Reply r = parseReply(*reply);
-    if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
+    if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
     printJobs("{\"jobs\":[" + [&] {
         std::string out;
         try { json::withObject(*reply, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "job") { std::string_view raw = f.value().raw_json(); out.assign(raw); } }); }
@@ -313,9 +313,9 @@ int cmdStatus(const RuntimePaths& paths, int argc, char** argv)
     for (int i = 2; i < argc; ++i) { if (std::string_view{argv[i]} == "--json") jsonOut = true; else id = argv[i]; }
     bool offline = false;
     auto st = statusAnyway(paths, id, offline);
-    if (!st) { std::fprintf(stderr, "%s\n", st.error().c_str()); return 1; }
-    if (jsonOut) std::printf("%s\n", st->c_str());
-    else { if (offline) std::fprintf(stderr, "daemon not running: showing the journal and shim records (as of now)\n"); printJobs(*st); }
+    if (!st) { std::println(stderr, "{}", st.error()); return 1; }
+    if (jsonOut) std::println("{}", st->c_str());
+    else { if (offline) std::println(stderr, "daemon not running: showing the journal and shim records (as of now)"); printJobs(*st); }
     return 0;
 }
 

@@ -33,6 +33,7 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <print>
 
 namespace sub0squad::agent {
 
@@ -290,7 +291,7 @@ int runCanvasAttempt(const AttemptContext& a)
                       "now replace a file whole: FILE, the complete new file, written in steps when it is long (FILE with its first part, then one SYMBOL edit "
                       "for each function still to add). Edits remain allowed.";
         recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "scope widened: restructure allowed: " + why);
-        std::printf("canvas turn %d: restructure allowed (%s)\n", call, why.c_str());
+        std::println("canvas turn {}: restructure allowed ({})", call, why);
         events::note("restructure allowed: " + why);
     };
     const auto noteProgress = [&](bool improved, int call, std::string& verdictOut) {
@@ -339,7 +340,7 @@ int runCanvasAttempt(const AttemptContext& a)
         fs::remove_all(out, ec);
         fs::create_directories(out, ec);
         for (const auto& [path, textNow] : canvas.files())
-            if (!writeFile(out / path, textNow)) { std::fprintf(stderr, "llm-agent: cannot write %s\n", path.c_str()); return false; }
+            if (!writeFile(out / path, textNow)) { std::println(stderr, "llm-agent: cannot write {}", path); return false; }
         return true;
     };
     const auto selfCheck = [&] {   // the item's gate over out/, not published; afterwards gate.txt (and lastGate) describe out/
@@ -756,7 +757,7 @@ int runCanvasAttempt(const AttemptContext& a)
         if (!reply) {
             recordActivityTouch(runStore, "agent", a.itemId, std::string{toString(workOf(*a.item))}, a.itemId, "", a.attempt, callKey,
                                 "shown", "refused", "", "", 0, 0, a.itemId, reply.error());
-            std::fprintf(stderr, "llm-agent: engine call failed: %s\n", reply.error().c_str());
+            std::println(stderr, "llm-agent: engine call failed: {}", reply.error());
             if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", FailureClass::engineUnavailable, "the engine call of turn " + std::to_string(call) + " failed: " + reply.error()); return 2; }
             break;
         }
@@ -766,7 +767,7 @@ int runCanvasAttempt(const AttemptContext& a)
         if (reply->predictedMs > 0) decodeTps = static_cast<double>(reply->completionTokens) / (reply->predictedMs / 1000.0);
         if (reply->promptMs > 0) prefillTps = static_cast<double>(reply->promptTokens) / (reply->promptMs / 1000.0);
         lastFinish = reply->finishReason;
-        std::printf("canvas turn %d: %ld prompt tokens, %ld completion tokens, finish=%s\n", call, reply->promptTokens, reply->completionTokens, reply->finishReason.c_str());
+        std::println("canvas turn {}: {} prompt tokens, {} completion tokens, finish={}", call, reply->promptTokens, reply->completionTokens, reply->finishReason);
 
         if (reply->finishReason == "aborted" && runaway.kind == "thinking-loop") {   // a loop in the thinking: rolled back to where it began, then decided
             if (++thinkingStops > 1) ++spent;
@@ -775,7 +776,7 @@ int runCanvasAttempt(const AttemptContext& a)
             carriedLoop = runaway.detail;
             decideNext = true;
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "thinking stopped in a loop (" + runaway.detail + "): rolled back to where it began and carried into the next turn, which runs with thinking off");
-            std::printf("canvas turn %d: thinking loop (%s), carried over\n", call, runaway.detail.c_str());
+            std::println("canvas turn {}: thinking loop ({}), carried over", call, runaway.detail);
             events::note("thinking loop stopped and carried over");
             continue;
         }
@@ -784,7 +785,7 @@ int runCanvasAttempt(const AttemptContext& a)
             carriedReasoning = tailAtLine(reply->reasoning, kCarriedReasoningChars);
             decideNext = true;
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "thinking stopped after " + std::to_string(reasoningChars) + " characters with no edit begun: the reasoning is carried into the next turn, which runs with thinking off");
-            std::printf("canvas turn %d: thinking stopped (%zu chars), carried over\n", call, reasoningChars);
+            std::println("canvas turn {}: thinking stopped ({} chars), carried over", call, reasoningChars);
             events::note("thinking stopped and carried over");
             continue;
         }
@@ -808,7 +809,7 @@ int runCanvasAttempt(const AttemptContext& a)
             loopKept.clear();
             if (runaway.kind == "scope" || runaway.kind == "rewrite-search") noteScopeStop(call, verdict);
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "cancelled while streaming (" + runaway.kind + ") after " + std::to_string(reply->content.size()) + " characters");
-            std::printf("canvas turn %d: cancelled early (%s)\n", call, runaway.kind.c_str());
+            std::println("canvas turn {}: cancelled early ({})", call, runaway.kind);
             events::note("reply cancelled early: " + runaway.kind);
             continue;
         }
@@ -841,7 +842,7 @@ int runCanvasAttempt(const AttemptContext& a)
                     carriedPlan = std::move(plan);
                     decideNext = true;
                     recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "plan written (" + std::to_string(carriedPlan.size()) + " characters): carried into the next turn, which runs with thinking off; no turn used");
-                    std::printf("canvas turn %d: plan written\n", call);
+                    std::println("canvas turn {}: plan written", call);
                     continue;
                 }
             }
@@ -858,7 +859,7 @@ int runCanvasAttempt(const AttemptContext& a)
             ++continuations;
             partial = text;
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "cut off at the token limit after " + std::to_string(text.size()) + " characters: asked to continue (continuation " + std::to_string(continuations) + ")");
-            std::printf("canvas turn %d: cut off, continuing (%d)\n", call, continuations);
+            std::println("canvas turn {}: cut off, continuing ({})", call, continuations);
             continue;
         }
         partial.clear();
@@ -932,7 +933,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "read request: " + std::to_string(parsed.reads.size() + issueAsks.size() - notFound) + " region(s) or issue(s) shown" +
                                                   (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) +
                                                   (showsNew ? "" : ", all of them shown before") + (costs ? ", a turn used" : ", no turn used"));
-                std::printf("canvas turn %d: read answered (%zu region(s))\n", call, parsed.reads.size() + issueAsks.size());
+                std::println("canvas turn {}: read answered ({} region(s))", call, parsed.reads.size() + issueAsks.size());
                 continue;
             }
             ++spent;
@@ -973,10 +974,10 @@ int runCanvasAttempt(const AttemptContext& a)
             sameRefusals = key == lastRefusalKey ? sameRefusals + 1 : 1;
             lastRefusalKey = key;
             lastRefusal = refusal;
-            if (sameRefusals >= 3) { stagnated = true; recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "stopped: the same refusal three times running: " + refusal); std::printf("canvas turn %d: the same refusal three times running: the attempt stops\n", call); break; }
+            if (sameRefusals >= 3) { stagnated = true; recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "stopped: the same refusal three times running: " + refusal); std::println("canvas turn {}: the same refusal three times running: the attempt stops", call); break; }
             verdict = "Your transaction was REFUSED and nothing changed: " + refusal + "\nThe files are as shown below. Reply with a corrected transaction.";
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "transaction refused: " + refusal);
-            std::printf("canvas turn %d: transaction refused: %s\n", call, refusal.substr(0, 200).c_str());
+            std::println("canvas turn {}: transaction refused: {}", call, refusal.substr(0, 200));
             continue;
         }
         for (std::size_t i = canvas.log().size(); i < scratch.log().size(); ++i) { const auto& e = scratch.log()[i]; changedLines += std::max(e.to - e.from + 1, e.to - e.from + 1 + e.delta); }
@@ -999,14 +1000,14 @@ int runCanvasAttempt(const AttemptContext& a)
             if (sameStaged >= 3) {
                 stagnated = true;
                 recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "stopped: the same compile error three times running (the revisions are kept): " + clip(bad, 600));
-                std::printf("canvas turn %d: the same compile error three times running: the attempt stops\n", call);
+                std::println("canvas turn {}: the same compile error three times running: the attempt stops", call);
                 break;
             }
             verdict = skippedNote + "Your edits were KEPT (" + revisionList(canvas) + "; nothing was thrown away), but the files do not compile yet:\n" + badVerdict +
                       (fixSite ? "\n" + causeNote + "The line numbers are those of the files shown below. Edit; do not rewrite the file."
                                : std::string{"\nThe line numbers are those of the files shown below. Fix just those lines with edits; do not rewrite the file."});
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "staged (does not compile yet): " + clip(bad, 600));
-            std::printf("canvas turn %d: staged, does not compile yet\n", call);
+            std::println("canvas turn {}: staged, does not compile yet", call);
             continue;
         }
         headCompiles = true;
@@ -1032,7 +1033,7 @@ int runCanvasAttempt(const AttemptContext& a)
         evidenceNeedsPlan = rc != 0 && (priorBehaviorKey != errorKey(lastGate));
         recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, rc == 0 ? "committed (revision log in canvas.json); self-check passed: the item's tests pass" : "committed; " + lastGate);
         events::note(rc == 0 ? "self-check passed" : "self-check failed");
-        std::printf("canvas turn %d: committed, self-check %s\n", call, rc == 0 ? "passed" : "failed");
+        std::println("canvas turn {}: committed, self-check {}", call, rc == 0 ? "passed" : "failed");
         if (rc == 0) { verified = true; break; }
         // Keep the best measured revision when more tests fail or a crashing program cannot report results.
         const auto [failing, total] = gateTestCounts(lastGate);
@@ -1047,7 +1048,7 @@ int runCanvasAttempt(const AttemptContext& a)
             verdict = skippedNote + regression + ", so the files below are back at the better revision (yours stays in the history as " + undone +
                       "). What your change broke:\n" + broke;
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "reverted to the best revision (" + std::to_string(bestFailing) + " failing)");
-            std::printf("canvas turn %d: reverted (%d failing, best %d)\n", call, failing, bestFailing);
+            std::println("canvas turn {}: reverted ({} failing, best {})", call, failing, bestFailing);
             (void)selfCheck();   // gate.txt describes what is in out/
             noteProgress(false, call, verdict);
         } else {
@@ -1095,7 +1096,7 @@ int runCanvasAttempt(const AttemptContext& a)
     if (decodeTps > 0) events::metric("engine.decode_tps", decodeTps);
     if (a.engine.leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (prefillTps > 0) events::metric("engine.prefill_tps", prefillTps);
-    std::printf("done after %d call(s): canvas, %d commit(s), %d refused, %d read(s), %d cancelled, %d reverted, self-check %s, finish=%s\n", calls, commits, rejects, readReplies, aborts, reverts, verified ? "passed" : "not passed", lastFinish.c_str());
+    std::println("done after {} call(s): canvas, {} commit(s), {} refused, {} read(s), {} cancelled, {} reverted, self-check {}, finish={}", calls, commits, rejects, readReplies, aborts, reverts, verified ? "passed" : "not passed", lastFinish);
     if (!haveFiles && !a.baselineFiles.empty()) haveFiles = writeOut();   // nothing was committed: the earlier draft stands, the best there is to hand on
     events::metric("tokens.work", haveFiles ? deliverableTokens(a.engine, out, totOut) : 0.0);   // the ledger's work ratio
     {
@@ -1109,7 +1110,7 @@ int runCanvasAttempt(const AttemptContext& a)
         (void)writeFile(attemptDir / "agent.json", m.str());
     }
     if (!haveFiles) {
-        std::fprintf(stderr, "llm-agent: no turn produced the requested files\n");
+        std::println(stderr, "llm-agent: no turn produced the requested files");
         recordAttemptFailure(attemptDir, "agent", FailureClass::formatError, "no reply was kept: " + std::to_string(calls) + " call(s), " + std::to_string(rejects) + " transaction(s) refused" + (sameRefusals >= 3 ? ", the same refusal three times running" : "") +
                                                                            (lastRefusal.empty() ? std::string{"; last finish "} + lastFinish : ". The last refusal: " + lastRefusal));
         return 3;
@@ -1118,7 +1119,7 @@ int runCanvasAttempt(const AttemptContext& a)
     if (!verified && lastFinish == "length") {
         recordAttemptFailure(attemptDir, "agent", FailureClass::oversize, "the reply was cut off at the " + std::to_string(a.maxTokens) + " token limit and the item's tests do not pass: it does not fit one attempt");
         events::note("reply cut off at the token limit: the item is too big for one attempt");
-        std::printf("size verdict: split (the reply was cut off at the %d token limit)\n", a.maxTokens);
+        std::println("size verdict: split (the reply was cut off at the {} token limit)", a.maxTokens);
         return 4;
     }
     return 0;

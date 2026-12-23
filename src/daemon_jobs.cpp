@@ -11,6 +11,7 @@
 #include <format>
 #include <system_error>
 #include <limits>
+#include <print>
 
 namespace sub0squad {
 
@@ -288,7 +289,7 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
                 (void)pipe->run(executor);
                 pipe->joinOrphans();
             } catch (const std::system_error& e) {
-                std::fprintf(stderr, "sub0squad: job %s: the runner could not start a thread: %s\n", id.c_str(), e.what());
+                std::println(stderr, "sub0squad: job {}: the runner could not start a thread: {}", id, e.what());
             }
             post([this, id] { onRunnerDone(id); });
         });

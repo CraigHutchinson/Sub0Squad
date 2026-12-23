@@ -80,11 +80,11 @@ canvas_agent|acting on it, one line each with its main risk;
 canvas_agent|and preserve every check the contract requires. 
 canvas_agent|and the affected callers. Check that the propose
 canvas_agent|bounded plan cut off; continuing to the edit wit
-canvas_agent|canvas turn %d: %ld prompt tokens, %ld completio
-canvas_agent|canvas turn %d: the same compile error three tim
-canvas_agent|canvas turn %d: the same refusal three times run
+canvas_agent|canvas turn {}: {} prompt tokens, {} completion 
+canvas_agent|canvas turn {}: the same refusal three times run
+canvas_agent|canvas turn {}: the same compile error three tim
 canvas_agent|committed (revision log in canvas.json); self-ch
-canvas_agent|done after %d call(s): canvas, %d commit(s), %d 
+canvas_agent|done after {} call(s): canvas, {} commit(s), {} 
 canvas_agent|functions or lines change, in what order, and wh
 canvas_agent|now replace a file whole: FILE, the complete new
 canvas_agent|only what is still missing, nothing already writ
@@ -122,14 +122,14 @@ llm_agent|[your previous reply is not repeated: the files
 llm_agent|[your previous reply was cut off at the token li
 llm_agent|\nBefore writing any code, reply with a short pl
 llm_agent|\nContinue the open block and finish it with the
-llm_agent|done after %d turn(s): %sself-check %s, finish=%
+llm_agent|done after {} turn(s): {}self-check {}, finish={
 llm_agent|llm-agent: --executor must be session or canvas 
 llm_agent|reply cut off at the token limit: the item is to
-llm_agent|size verdict: split (estimate %ld tokens for %ld
+llm_agent|size verdict: split (estimate {} tokens for {} t
 llm_agent|size verdict: split (the reply was cut off at th
 llm_agent|stagnated: the repair turn returned identical fi
-llm_agent|turn %d returned files identical to the previous
-llm_agent|turn %d, engine %s: %ld prompt tokens (system %l
+llm_agent|turn {} returned files identical to the previous
+llm_agent|turn {}, engine {}: {} prompt tokens (system {},
 overseer|. Do not read files or call the code under test 
 overseer|Most of the tests pass against the stub, so they
 overseer|Reply with the complete content of every file yo
@@ -176,29 +176,30 @@ planner_document|\nThe planning lead inspected these kits in the
 planner_document|\nThe read allowance is spent. Return the plan o
 planner_document|\n\nAn earlier reply was refused for these reaso
 planner_document|\n\nYou wrote the plan below (as files; `N| ` is
-planner_document|llm-planner: %d s of the wall budget left, too l
+planner_document|llm-planner: {} s of the wall budget left, too l
 planner_document|llm-planner: the plan as it stands was not revie
-planner_document|llm-planner: turn %d: answered %zu read request(
-planner_document|llm-planner: turn %d: the JSON was mended (quote
-planner_document|llm-planner: turn %d: valid, but %.2fx is below 
+planner_document|llm-planner: turn {}: answered {} read request(s
+planner_document|llm-planner: turn {}: the JSON was mended (quote
+planner_document|llm-planner: turn {}: valid, but {:.2f}x is belo
 planner_document|planned with the BAR NOT MET: best expected spee
 planner_document|the plan is refused: 'given' is for the owner's 
 planner_document|the plan is valid but too serial: its expected s
 planner_document|the reply holds no JSON object: reply with ONE p
 planner_document|the reply was cut off at the token limit: reply 
 planner_modules|Entry: include index.html in files and stub it. 
-planner_modules|llm-planner: per-module '%s': acceptance taken f
-planner_modules|llm-planner: per-module '%s': the dependency on 
+planner_modules|llm-planner: per-module '{}': the dependency on 
+planner_modules|llm-planner: per-module '{}': acceptance taken f
 planner_modules|llm-planner: per-module plan held with unresolve
-planner_modules|llm-planner: pre-review static check found %zu i
-planner_modules|planned %zu item(s) per-module for '%s' on kit %
+planner_modules|llm-planner: pre-review static check found {} is
+planner_modules|planned {} item(s) per-module for '{}' on kit {}
 planner_review|\n## Decisions (binding: they settle what cards 
-planner_review|llm-planner: plan-review round %d asked a tester
+planner_review|llm-planner: plan-review round {} asked a tester
 planner_review|llm-planner: plan-review: a settled disagreement
 planner_review|llm-planner: plan-review: no fewer blocking find
-planner_review|llm-planner: taking the plan of review round %d,
+planner_review|llm-planner: taking the plan of review round {},
 planner_review|llm-planner: the plan as it stands was not revie
-planner_review|llm-planner: the polished plan %s: the plan as i
+planner_review|llm-planner: the polished plan {}: the plan as i
 planner_review|llm-planner: the review asks for a module no car
 planner|llm-planner: plan-review: a finding line could n
 planner|\nThe planning lead inspected these kits in the 
+architect|llm-architect: engine '{}' is a command-line wor

@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <set>
 #include <sstream>
+#include <print>
 
 namespace sub0squad {
 
@@ -230,16 +231,16 @@ int runLlmReviewer(const std::vector<std::string>& args)
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "1700").c_str()), maxTokens = std::atoi(jobArg(args, "max-tokens", "2500").c_str());
     if (dir.empty() || itemId.empty() || attempt < 1 || (panel != 1 && panel != 2) || (independence != "other-engine" && independence != "fresh-context") ||
         (scopeMode != "off" && scopeMode != "echo" && scopeMode != "reviewed")) {
-        std::fprintf(stderr, "llm-reviewer: --workflow-dir, --item, --attempt and --engine are required; --independence is other-engine or fresh-context, --panel 1 or 2, --scope off, echo or reviewed\n");
+        std::println(stderr, "llm-reviewer: --workflow-dir, --item, --attempt and --engine are required; --independence is other-engine or fresh-context, --panel 1 or 2, --scope off, echo or reviewed");
         return 64;
     }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
-    if (!engine) { std::fprintf(stderr, "llm-reviewer: %s\n", engine.error().c_str()); return 64; }
+    if (!engine) { std::println(stderr, "llm-reviewer: {}", engine.error()); return 64; }
     auto plan = Plan::fromJson(slurp(dir / "plan.json"));
-    if (!plan || !plan->find(itemId)) { std::fprintf(stderr, "llm-reviewer: cannot load the plan or item\n"); return 1; }
+    if (!plan || !plan->find(itemId)) { std::println(stderr, "llm-reviewer: cannot load the plan or item"); return 1; }
     const WorkItem& item = *plan->find(itemId);
     const fs::path passDir = passDirectory(dir, itemId, attempt);
-    if (!fs::exists(passDir / "out")) { std::fprintf(stderr, "llm-reviewer: pass %d of '%s' has no output to review\n", attempt, itemId.c_str()); return 1; }
+    if (!fs::exists(passDir / "out")) { std::println(stderr, "llm-reviewer: pass {} of '{}' has no output to review", attempt, itemId); return 1; }
     EngineProfile ep = *engine;
     ep.temperature = 0.2;
     const std::string part = "reviewer-" + std::to_string(panel);
@@ -258,7 +259,7 @@ int runLlmReviewer(const std::vector<std::string>& args)
                                     itemId, part, "reviewer", attempt, turn};
         auto reply = calls.ask(ep, convo, call, maxTokens, timeoutSec);
         if (!reply) {
-            std::fprintf(stderr, "llm-reviewer: engine call failed: %s\n", reply.error().c_str());
+            std::println(stderr, "llm-reviewer: engine call failed: {}", reply.error());
             return 2;
         }
         // A reply of reads alone is answered and costs no turn while it asks for something new.
@@ -291,17 +292,17 @@ int runLlmReviewer(const std::vector<std::string>& args)
             calls.verdict(call, "accepted: " + review->verdict + " with " + std::to_string(review->findings.size()) + " finding(s)");
             if (!publishResult(reviewSummary(*review))) return 1;
             events::progress(kTurns, kTurns, "reviewed");
-            std::printf("reviewed '%s' pass %d: %s (%zu finding(s), %s)\n", itemId.c_str(), attempt, review->verdict.c_str(), review->findings.size(), independence.c_str());
+            std::println("reviewed '{}' pass {}: {} ({} finding(s), {})", itemId, attempt, review->verdict, review->findings.size(), independence);
             return 0;
         }
         lastError = review.error();
         calls.refused(call, "review-refused", lastError, reply->content);
         calls.verdict(call, "rejected: " + lastError + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
-        std::printf("turn %d rejected: %s\n", turn, lastError.c_str());
+        std::println("turn {} rejected: {}", turn, lastError);
         convo.push_back({"assistant", reply->content});
         convo.push_back({"user", renderPrompt("reviewer/rejected-retry", {{"error", lastError}})});
     }
-    std::printf("DECLINED: %s\n", lastError.c_str());
+    std::println("DECLINED: {}", lastError);
     return 3;
 }
 

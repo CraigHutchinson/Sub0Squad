@@ -260,15 +260,15 @@ std::vector<std::string> scenarioSelfTest(const std::string& only, const std::st
 int runScenarioCommand(const std::vector<std::string>& args)
 {
     if (args.empty() || args[0] == "list") {
-        for (const auto& s : scenarioCatalogue()) std::printf("%-12s %s\n", s.platform.c_str(), s.element.c_str());
+        for (const auto& s : scenarioCatalogue()) std::println("{:<12} {}", s.platform, s.element);
         return 0;
     }
     if (args[0] == "compare") {   // two result files side by side; exit 1 when B is worse than A beyond chance, so a script can gate on it
-        if (args.size() != 3) { std::fprintf(stderr, "scenario compare A.json B.json   (each a scenario-results.json written by `scenario run --out DIR`)\n"); return 64; }
+        if (args.size() != 3) { std::println(stderr, "scenario compare A.json B.json   (each a scenario-results.json written by `scenario run --out DIR`)"); return 64; }
         const auto slurp = [](const std::string& path) { std::ifstream in(path, std::ios::binary); std::stringstream ss; ss << in.rdbuf(); return ss.str(); };
-        for (int k = 1; k <= 2; ++k) if (!std::ifstream(args[static_cast<std::size_t>(k)])) { std::fprintf(stderr, "scenario compare: cannot read %s\n", args[static_cast<std::size_t>(k)].c_str()); return 64; }
+        for (int k = 1; k <= 2; ++k) if (!std::ifstream(args[static_cast<std::size_t>(k)])) { std::println(stderr, "scenario compare: cannot read {}", args[static_cast<std::size_t>(k)]); return 64; }
         const auto c = compareScenarioResults(slurp(args[1]), slurp(args[2]));
-        if (!c) { std::fprintf(stderr, "scenario compare: %s\n", c.error().c_str()); return 64; }
+        if (!c) { std::println(stderr, "scenario compare: {}", c.error()); return 64; }
         std::fputs(c->text().c_str(), stdout);
         return c->regressions ? 1 : 0;
     }
@@ -276,23 +276,24 @@ int runScenarioCommand(const std::vector<std::string>& args)
     const std::string only = jobArg(options, "only", "");
     if (args[0] == "selftest") {
         const auto problems = scenarioSelfTest(only, selfPath());
-        for (const auto& p : problems) std::printf("PROBLEM %s\n", p.c_str());
-        std::printf(problems.empty() ? "every scenario fixture is valid: the reference passes and the starting state does not\n" : "%zu problem(s)\n", problems.size());
+        for (const auto& p : problems) std::println("PROBLEM {}", p);
+        if (problems.empty()) std::println("every scenario fixture is valid: the reference passes and the starting state does not");
+        else std::println("{} problem(s)", problems.size());
         return problems.empty() ? 0 : 1;
     }
-    if (args[0] != "run") { std::fprintf(stderr, "scenario: list | selftest | run | compare A.json B.json\n"); return 64; }
+    if (args[0] != "run") { std::println(stderr, "scenario: list | selftest | run | compare A.json B.json"); return 64; }
     const std::string engine = jobArg(options, "engine", "");
-    if (engine.empty()) { std::fprintf(stderr, "scenario run: --engine is required\n"); return 64; }
+    if (engine.empty()) { std::println(stderr, "scenario run: --engine is required"); return 64; }
     const int trials = std::max(1, std::atoi(jobArg(options, "trials", "10").c_str()));
     const int parallel = std::max(1, std::atoi(jobArg(options, "parallel", "2").c_str()));
     const double minLower = std::atof(jobArg(options, "min-lower", "0.6").c_str());
     const std::string executor = jobArg(options, "executor", "session");
     const std::string treatment = jobArg(options, "treatment", "baseline"), repairTurns = jobArg(options, "repair-turns", "2"), maxTokens = jobArg(options, "max-tokens", "3500");
     const std::string stance = jobArg(options, "stance", "baseline");   // stance.hpp: an arm of docs/proving/experiments.md E1
-    if (stance != "baseline" && stance != "specialist") { std::fprintf(stderr, "scenario run: --stance must be baseline or specialist\n"); return 64; }
+    if (stance != "baseline" && stance != "specialist") { std::println(stderr, "scenario run: --stance must be baseline or specialist"); return 64; }
     const fs::path outDir = jobArg(options, "out", "out/scenarios");
     const long baseSeed = std::atol(jobArg(options, "seed", "1000").c_str());
-    if (std::string err; !adoptExe(selfPath(), err)) { std::fprintf(stderr, "scenario run: %s\n", err.c_str()); return 64; }
+    if (std::string err; !adoptExe(selfPath(), err)) { std::println(stderr, "scenario run: {}", err); return 64; }
     const std::string exe = exePath();
     const ProcResult ver = run({exe, "--version"}, ".", 10);
     std::string build = ver.output;
@@ -300,7 +301,7 @@ int runScenarioCommand(const std::vector<std::string>& args)
 
     json::Writer w;
     w.beginObject().kv("schema", "scenario-results-1").kv("build", build).kv("engine", engine).kv("treatment", treatment).kv("stance", stance).kv("executor", executor).kv("trials", trials).kv("minLower", minLower).key("results").beginArray();
-    std::printf("%-12s %-27s %8s %7s %7s %8s %9s %8s  %s\n", "platform", "element", "passed", "rate", "lower95", "seconds", "tokens", "changed", "verdict");
+    std::println("{:<12} {:<27} {:>8} {:>7} {:>7} {:>8} {:>9} {:>8}  {}", "platform", "element", "passed", "rate", "lower95", "seconds", "tokens", "changed", "verdict");
     int unreliable = 0;
     for (const auto& pd : platforms()) {
         for (const auto& d : defs()) {
@@ -349,8 +350,7 @@ int runScenarioCommand(const std::vector<std::string>& args)
             const double lower = wilsonLowerBound(ok, trials);
             const bool reliable = lower >= minLower;
             unreliable += reliable ? 0 : 1;
-            std::printf("%-12s %-27s %5d/%-2d %6.0f%% %7.2f %8.0f %9.0f %8s  %s\n", pd.platform, d.element, ok, trials, 100.0 * ok / trials, lower, secs / trials, tok / trials,
-                        changedN ? (std::to_string(static_cast<int>(100 * changed / changedN)) + "%").c_str() : "-", reliable ? "RELIABLE" : "not proven");
+            std::println("{:<12} {:<27} {:5}/{:<2} {:6.0f}% {:7.2f} {:8.0f} {:9.0f} {:>8}  {}", pd.platform, d.element, ok, trials, 100.0 * ok / trials, lower, secs / trials, tok / trials, changedN ? (std::to_string(static_cast<int>(100 * changed / changedN)) + "%").c_str() : "-", reliable ? "RELIABLE" : "not proven");
             std::fflush(stdout);
             w.beginObject().kv("platform", pd.platform).kv("element", d.element).kv("passed", ok).kv("trials", trials).kv("lower95", lower).kv("meanSeconds", secs / trials).kv("meanTokens", tok / trials)
                 .kv("meanChangedShare", changedN ? changed / changedN : -1.0).kvBool("reliable", reliable).endObject();

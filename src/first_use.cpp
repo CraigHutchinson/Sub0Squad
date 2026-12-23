@@ -27,6 +27,7 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+#include <print>
 
 namespace sub0squad {
 
@@ -180,51 +181,51 @@ std::string resolveProgram(const char* argv0)
 
 int runUp(const std::vector<std::string>& args, const std::string& exe)
 {
-    if (std::getenv("SUB0SQUAD_UP_ACTIVE")) { std::fprintf(stderr, "up: refusing to run inside a process that `up` started\n"); return 64; }
-    if (exe.empty()) { std::fprintf(stderr, "up: cannot find this program's own path; run it by its full path\n"); return 64; }
+    if (std::getenv("SUB0SQUAD_UP_ACTIVE")) { std::println(stderr, "up: refusing to run inside a process that `up` started"); return 64; }
+    if (exe.empty()) { std::println(stderr, "up: cannot find this program's own path; run it by its full path"); return 64; }
     sub0platform::setEnvironment("SUB0SQUAD_UP_ACTIVE", "1");   // inherited by what is started below, so nothing started by `up` can run `up` again
     const RuntimePaths paths = RuntimePaths::fromEnvironment();
-    if (const std::string err = paths.ensureDirectories(); !err.empty()) { std::fprintf(stderr, "up: %s\n", err.c_str()); return 1; }
+    if (const std::string err = paths.ensureDirectories(); !err.empty()) { std::println(stderr, "up: {}", err); return 1; }
     const fs::path upDir = paths.stateDir / "up";
     std::error_code ec;
     fs::create_directories(upDir, ec);
 
     const auto consent = parseOffMachineConsent(args);
-    if (!consent) { std::fprintf(stderr, "up: %s\n", consent.error().c_str()); return 2; }
-    if (consent->policy == OffMachinePolicy::ownerApprovedRun && daemonAnswers(paths)) { std::fprintf(stderr, "up: a daemon is already running and keeps its own policy: `sub0squad down` first\n"); return 1; }
+    if (!consent) { std::println(stderr, "up: {}", consent.error()); return 2; }
+    if (consent->policy == OffMachinePolicy::ownerApprovedRun && daemonAnswers(paths)) { std::println(stderr, "up: a daemon is already running and keeps its own policy: `sub0squad down` first"); return 1; }
 
     if (daemonAnswers(paths)) {
         // A daemon keeps running the program it was started from (catalogue row 20): after a rebuild it is an OLDER build than this command, and every
         // submit would be refused. `up` says so here, where the fix is one command away, instead of at the first submit.
         const std::string theirs = daemonBuild(paths);
-        if (theirs != buildId()) std::printf("daemon: already running, but it is ANOTHER BUILD of this program (%s; this command is %s). Restart it: `sub0squad down`, then `sub0squad up`. Until then submits are refused.\n", theirs.empty() ? "it does not say which" : theirs.c_str(), buildId().c_str());
-        else std::printf("daemon: already running\n");
+        if (theirs != buildId()) std::println("daemon: already running, but it is ANOTHER BUILD of this program ({}; this command is {}). Restart it: `sub0squad down`, then `sub0squad up`. Until then submits are refused.", theirs.empty() ? "it does not say which" : theirs, buildId());
+        else std::println("daemon: already running");
     }
     else {
         std::vector<std::string> argv = {exe, "serve", "--max-jobs", jobArg(args, "max-jobs", "4"), "--frontier", jobArg(args, "frontier", "stub")};
         for (std::size_t i = 0; i + 1 < args.size(); ++i)
             if (args[i].starts_with("--approve-")) argv.insert(argv.end(), {args[i], args[i + 1]});
-        if (const auto started = startDetached(argv, upDir / "daemon.log"); !started) { std::fprintf(stderr, "up: %s\n", started.error().c_str()); return 1; }
+        if (const auto started = startDetached(argv, upDir / "daemon.log"); !started) { std::println(stderr, "up: {}", started.error()); return 1; }
         bool up = false;
         for (int i = 0; i < kStartTenths && !up; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); up = daemonAnswers(paths); }
-        if (!up) { std::fprintf(stderr, "up: the daemon did not come up; see %s\n", (upDir / "daemon.log").string().c_str()); return 1; }
-        std::printf("daemon: started (log: %s)\n", (upDir / "daemon.log").string().c_str());
+        if (!up) { std::println(stderr, "up: the daemon did not come up; see {}", (upDir / "daemon.log").string()); return 1; }
+        std::println("daemon: started (log: {})", (upDir / "daemon.log").string());
     }
     const auto host = parsePortalHost(args, paths.stateDir);
-    if (!host) { std::fprintf(stderr, "up: %s\n", host.error().c_str()); return 2; }
-    if (jobFlag(args, "no-portal")) std::printf("portal: not started (--no-portal)\n");
+    if (!host) { std::println(stderr, "up: {}", host.error()); return 2; }
+    if (jobFlag(args, "no-portal")) std::println("portal: not started (--no-portal)");
     else {
         const int port = portalPort(args);   // 0: the system picks a free pair, so parallel instances never collide
         const std::string& bindHost = *host;
         const std::string displayHost = (bindHost == "0.0.0.0" || bindHost == "::" || bindHost == "[::]") ? std::string{"127.0.0.1"} : urlHost(bindHost);
         if (port != 0 && portInUse(bindHost, port))
-            std::printf("portal: port %d is already in use; open http://%s:%d/ (or pick another with --portal-port N)\n", port, displayHost.c_str(), port);
+            std::println("portal: port {} is already in use; open http://{}:{}/ (or pick another with --portal-port N)", port, displayHost, port);
         else {
             // The portal writes its port once it holds it: the URL printed is the one it serves, whether asked for or picked by the system.
             const fs::path portFile = upDir / "portal.port";
             fs::remove(portFile, ec);
             const auto pid = startDetached({exe, "portal", "--port", std::to_string(port), "--host", bindHost, "--port-file", portFile.string()}, upDir / "portal.log");
-            if (!pid) { std::fprintf(stderr, "up: %s\n", pid.error().c_str()); return 1; }
+            if (!pid) { std::println(stderr, "up: {}", pid.error()); return 1; }
             (void)sub0platform::writeFile(upDir / "portal.pid", std::to_string(*pid) + "\n");
             int serving = 0;
             for (int i = 0; i < kStartTenths && serving == 0; ++i) {
@@ -232,20 +233,16 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
                 std::ifstream in(portFile);
                 if (!(in >> serving)) serving = 0;
             }
-            if (serving == 0) { std::fprintf(stderr, "up: the portal did not start; see %s\n", (upDir / "portal.log").string().c_str()); return 1; }
+            if (serving == 0) { std::println(stderr, "up: the portal did not start; see {}", (upDir / "portal.log").string()); return 1; }
             if (isLoopbackHost(bindHost))
-                std::printf("portal: http://%s:%d/  (the work graph; click a node to watch its transcript live)\n", displayHost.c_str(), serving);
+                std::println("portal: http://{}:{}/  (the work graph; click a node to watch its transcript live)", displayHost, serving);
             else if (bindHost == "0.0.0.0" || bindHost == "::" || bindHost == "[::]")
-                std::printf("portal: http://127.0.0.1:%d/  (bound to %s; LAN-accessible at http://<this-host>:%d/)\n", serving, bindHost.c_str(), serving);
+                std::println("portal: http://127.0.0.1:{}/  (bound to {}; LAN-accessible at http://<this-host>:{}/)", serving, bindHost, serving);
             else
-                std::printf("portal: http://%s:%d/  (bound to %s; click a node to watch its transcript live)\n", displayHost.c_str(), serving, bindHost.c_str());
+                std::println("portal: http://{}:{}/  (bound to {}; click a node to watch its transcript live)", displayHost, serving, bindHost);
         }
     }
-    std::printf("\nnext:\n"
-                "  sub0squad do \"write a calculator in C++\"      start a project (the mock agent: no model needed)\n"
-                "  sub0squad project status                      what is running; `project wait w-000001` blocks until it ends\n"
-                "  results: %s/<workflow>/product and report.md\n"
-                "  sub0squad down                                end every running workflow and job, then stop the daemon and the portal\n", paths.workflowsDir().string().c_str());
+    std::println("\nnext:\n  sub0squad do \"write a calculator in C++\"      start a project (the mock agent: no model needed)\n  sub0squad project status                      what is running; `project wait w-000001` blocks until it ends\n  results: {}/<workflow>/product and report.md\n  sub0squad down                                end every running workflow and job, then stop the daemon and the portal", paths.workflowsDir().string());
     return 0;
 }
 
@@ -339,22 +336,22 @@ std::string joinIds(const std::vector<std::string>& ids)
 int runDown(const std::vector<std::string>& args)
 {
     for (const auto& a : args)
-        if (a != "--cancel") { std::fprintf(stderr, "down: unknown option %s (usage: sub0squad down [--cancel])\n", a.c_str()); return 2; }
+        if (a != "--cancel") { std::println(stderr, "down: unknown option {} (usage: sub0squad down [--cancel])", a); return 2; }
     const bool cancel = !args.empty();
     const RuntimePaths paths = RuntimePaths::fromEnvironment();
     int rc = 0;
     if (auto client = ControlClient::connect(paths)) {
         client->setReceiveTimeout(10);
         const Ended ended = endRunningWork(*client, cancel);
-        if (cancel) std::printf("workflows ended: %s\n", joinIds(ended.workflows).c_str());
+        if (cancel) std::println("workflows ended: {}", joinIds(ended.workflows));
         else {
-            std::printf("workflows paused: %s%s\n", joinIds(ended.paused).c_str(), ended.paused.empty() ? "" : " (after `sub0squad up`, `sub0squad project resume ID` continues them)");
-            if (!ended.left.empty()) std::printf("workflows left as they were: %s\n", joinIds(ended.left).c_str());
+            std::println("workflows paused: {}{}", joinIds(ended.paused), ended.paused.empty() ? "" : " (after `sub0squad up`, `sub0squad project resume ID` continues them)");
+            if (!ended.left.empty()) std::println("workflows left as they were: {}", joinIds(ended.left));
         }
-        std::printf("jobs ended: %s\n", joinIds(ended.jobs).c_str());
-        if (!ended.stillRunning.empty()) { std::printf("jobs STILL RUNNING after 20 s: %s\n", joinIds(ended.stillRunning).c_str()); rc = 1; }
-        if (client->request("shutdown")) std::printf("daemon: stopped\n"); else { std::printf("daemon: did not answer the stop request\n"); rc = 1; }
-    } else std::printf("daemon: not running\n");
+        std::println("jobs ended: {}", joinIds(ended.jobs));
+        if (!ended.stillRunning.empty()) { std::println("jobs STILL RUNNING after 20 s: {}", joinIds(ended.stillRunning)); rc = 1; }
+        if (client->request("shutdown")) std::println("daemon: stopped"); else { std::println("daemon: did not answer the stop request"); rc = 1; }
+    } else std::println("daemon: not running");
     const fs::path pidFile = paths.stateDir / "up" / "portal.pid";
     std::ifstream in(pidFile);
     long pid = 0;
@@ -363,9 +360,9 @@ int runDown(const std::vector<std::string>& args)
         const auto args = sub0platform::commandLine(pid).value_or(std::vector<std::string>{});
         const bool isPortal = std::ranges::any_of(args, [](const std::string& a) { return a.find("sub0squad") != std::string::npos; }) &&
                               std::ranges::find(args, std::string{"portal"}) != args.end();
-        if (isPortal && sub0platform::terminateProcess(pid)) std::printf("portal: stopped\n");
-        else std::printf("portal: not running\n");
-    } else std::printf("portal: not started by `up`\n");
+        if (isPortal && sub0platform::terminateProcess(pid)) std::println("portal: stopped");
+        else std::println("portal: not running");
+    } else std::println("portal: not started by `up`");
     std::error_code ec;
     fs::remove(pidFile, ec);
     return rc;
@@ -431,11 +428,11 @@ int runDoctor(const std::vector<std::string>& args, const std::string& exe, cons
 {
     int fixes = 0;
     for (const DoctorCheck& c : doctorChecks(args, exe, version)) {
-        std::printf("%-5s %s\n", c.level == "fix" ? "FIX" : c.level.c_str(), c.text.c_str());
+        std::println("{:<5} {}", c.level == "fix" ? "FIX" : c.level, c.text);
         if (c.level == "fix") ++fixes;
     }
-    if (fixes) std::printf("\n%d thing(s) to fix before a first run\n", fixes);
-    else std::printf("\nready: `sub0squad up`, then `sub0squad do \"write a calculator in C++\"`\n");
+    if (fixes) std::println("\n{} thing(s) to fix before a first run", fixes);
+    else std::println("\nready: `sub0squad up`, then `sub0squad do \"write a calculator in C++\"`");
     return fixes ? 1 : 0;
 }
 
@@ -445,7 +442,7 @@ int runPreflight(const std::vector<std::string>& args, const std::string& exe, c
 {
     int fixes = 0;
     const auto show = [&](const std::string& level, const std::string& text) {
-        std::printf("%-5s %s\n", level == "fix" ? "FIX" : level.c_str(), text.c_str());
+        std::println("{:<5} {}", level == "fix" ? "FIX" : level, text);
         if (level == "fix") ++fixes;
     };
     for (const DoctorCheck& c : doctorChecks(args, exe, version)) show(c.level, c.text);
@@ -481,8 +478,8 @@ int runPreflight(const std::vector<std::string>& args, const std::string& exe, c
             else show("note", "the engine does not report its slots: busy or idle cannot be told");
         }
     }
-    if (fixes) std::printf("\n%d thing(s) hold the machine: not free for a run\n", fixes);
-    else std::printf("\nfree: the machine can take a run\n");
+    if (fixes) std::println("\n{} thing(s) hold the machine: not free for a run", fixes);
+    else std::println("\nfree: the machine can take a run");
     return fixes ? 1 : 0;
 }
 
