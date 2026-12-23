@@ -9,7 +9,10 @@ const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const script = (html.match(/<script>([\s\S]*?)<\/script>/) || [])[1] ?? '';
 
 function load() {
-  const { document } = createDom();
+  const { document, add } = createDom();
+  add('output', { id: 'count' });
+  add('button', { id: 'inc' });
+  add('button', { id: 'reset' });
   const context = vm.createContext({ document, String });
   vm.runInContext(script + '\nthis.increment = increment; this.reset = reset; this.current = () => count;', context);
   return { document, context };
