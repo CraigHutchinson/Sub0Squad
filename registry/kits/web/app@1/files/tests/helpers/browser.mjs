@@ -337,6 +337,11 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   };
   page.hold = async (key, ms) => { await page.keyDown(key); await wait(ms); await page.keyUp(key); };
   page.type = async (text) => { for (const c of text) await page.press(c === '\n' ? 'Enter' : c); };
+  // Put `text` in one field, whatever holds the focus now: focus it, select what is there, and type over it.
+  page.fill = async (selector, text) => {
+    await page.eval((s) => { const el = document.querySelector(s); el.focus(); el.select?.(); }, selector);
+    if (text === '') await page.press('Delete'); else await page.type(text);
+  };
 
   page.screenshot = async (file) => {
     const png = Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64');

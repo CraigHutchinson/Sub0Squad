@@ -186,7 +186,12 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const std::string floatHint = (quoted.find("Float32Array") != std::string::npos || quoted.find("element[") != std::string::npos)
                 ? "Hint: Float32Array stores 32-bit floats (~7 decimal digits); compare matrix/vector elements with epsilon tolerance (e.g. Math.abs(actual - expected) < 1e-5), never strict Float64 equality.\n"
                 : "";
-            const std::string diag = a.note.empty() ? std::string{} : "Reviewer diagnosis:\n" + a.note + "\n";
+            // What a review of the failing item concluded goes with the failures, whichever pass it was made on: the tester cannot see what the product did
+            // (calc-12: the cause, the test's own helper, was diagnosed two passes before the send-back and never reached the tester).
+            std::string cause = a.note;
+            for (int n = static_cast<int>(a.attempt); n >= 1 && cause.empty(); --n)
+                cause = sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(a.fromItem, n) / "repair-guidance.txt");
+            const std::string diag = cause.empty() ? std::string{} : "A reviewer of the failing item concluded this (check it, it may be wrong):\n" + cause + "\n";
             (void)sub0platform::writeFile(disputePath,
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
                                           quoted + deepHint + floatHint + diag + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");

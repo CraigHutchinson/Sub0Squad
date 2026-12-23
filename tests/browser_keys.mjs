@@ -14,6 +14,13 @@ if (findChrome()) {
   await page.click('#t');
   await page.type(typed);
   assert.equal(await page.eval(() => document.querySelector('#t').value), typed);
+  // fill reaches its field whatever holds the focus, and replaces what was there
+  await page.setContent('<input id="a" value="old"><button id="b">b</button>');
+  await page.click('#b');
+  await page.fill('#a', '-7.5');
+  assert.equal(await page.eval(() => document.querySelector('#a').value), '-7.5');
+  await page.fill('#a', '');
+  assert.equal(await page.eval(() => document.querySelector('#a').value), '');
   await page.close();
 }
 process.exit(0);
