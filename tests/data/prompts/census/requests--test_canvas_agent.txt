@@ -5474,6 +5474,7 @@ The line numbers are those of the files shown below. Fix just those lines with e
 
 === CANVAS: calc/engine.py (revision 2, 2 lines) ===
 <view>
+(some fold targets are incomplete)
 === END CANVAS ===
 Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few functions wrong, edit just them; the approach wrong, the complete new file (in steps when it is long).
 The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
@@ -5587,6 +5588,7 @@ The line numbers are those of the files shown below. Fix just those lines with e
 
 === CANVAS: calc/engine.py (revision 2, 154 lines) ===
 <view>
+(some fold targets are incomplete)
 (folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )
 === END CANVAS ===
 
@@ -5701,6 +5703,7 @@ The line numbers are those of the files shown below. Fix just those lines with e
 
 === CANVAS: calc/engine.py (revision 2, 154 lines) ===
 <view>
+(some fold targets are incomplete)
 (folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )
 === END CANVAS ===
 Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
@@ -5817,6 +5820,7 @@ The line numbers are those of the files shown below. Fix just those lines with e
 
 === CANVAS: calc/engine.py (revision 2, 154 lines) ===
 <view>
+(some fold targets are incomplete)
 (folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )
 === END CANVAS ===
 Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
@@ -5935,6 +5939,7 @@ The line numbers are those of the files shown below. Fix just those lines with e
 
 === CANVAS: calc/engine.py (revision 3, 3 lines) ===
 <view>
+(some fold targets are incomplete)
 === END CANVAS ===
 Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few functions wrong, edit just them; the approach wrong, the complete new file (in steps when it is long).
 The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).

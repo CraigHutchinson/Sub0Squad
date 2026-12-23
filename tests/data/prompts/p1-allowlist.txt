@@ -196,3 +196,4 @@ planner|llm-planner: taking the plan of review round %d,
 planner|llm-planner: per-module '%s': the dependency on 
 designer|: a page's markup and styling are not modules. K
 designer|\nSend all of it again, changing only what the r
+agent_card|(folded regions hide their lines: ask for them w
