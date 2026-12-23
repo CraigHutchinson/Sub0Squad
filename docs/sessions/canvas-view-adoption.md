@@ -100,11 +100,12 @@ From `context_report.py` over logs and from each call's `compose.json`. **R** = 
 Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 
 ### 0. What each role is sent
-- **Squad:** `validation/context_report.py` (done). Extend it with: cached share and prompt time per role; reads issued and redundant; cut marks; blind
-  failures; paths accepted by two items; both repositories' revisions.
+- **Squad:** `validation/context_report.py`. It reports, per role, calls, sizes, tokens counted, cached share, prompt time, cuts and cut marks; per section,
+  what was sent of what there was; reads asked and reads of lines already shown; blind failures; paths accepted by two items; both revisions.
 - **Removes:** nothing.
-- **Proof:** its selftest. One table from a recorded run and one from the replays.
-- **First increment:** the cached-share and prompt-time columns. They show today's cost of rewriting the prompt every turn.
+- **Proof:** its selftest (`test_context_report`), and runs over the recorded proving runs.
+- **Done** (2026-12-23). From the recorded runs, at squad `f78d80c5` and canvas `36c021b`: `e2e/calc-12` 47 blind failures and `e2e/calc-10` 27, almost all
+  faults on the lines of test files the developer was never shown; no path accepted twice; the node reviewer's every call carries a cut mark.
 
 ### 1. The band, priced in the model's tokens
 - **Canvas:** finish the floor as FOLDING.md 4.5 designs it: lower to floors, then raise while the next step fits. Take a ranked list of targets from the

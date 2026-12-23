@@ -6,15 +6,111 @@
 
 Per role: calls, characters sent (median and largest), the tokens the engine counted, the share of replies cut off at the reply limit, and how many
 messages carry a mark that something was cut before sending. A second table says, per section of the canvas turns (`compose.ndjson`), how much of it
-there was and how much was sent. Reads files only. Standard library only."""
+there was and how much was sent. Then the reads each role asked for and how many asked for lines already in front of it, the gate faults on lines the
+author was never shown (blind failures), and the paths two items both had accepted. The first line names both repositories' revisions (of the checkout
+the report runs from, and the run's own build where it recorded one). Reads files only. Standard library only."""
 import json
 import pathlib
 import re
 import statistics
+import subprocess
 import sys
 import tempfile
 
 CUT = re.compile(r"\(cut\)|\[cut[:\]]|not shown: the files are over the size shown")
+
+
+NUMBERED = re.compile(r"^\s*(\d+)\| ")
+HEADER = re.compile(r"^=== (?:CANVAS|DRAFT|FILE|VIEW|READ|CONTENT)[: ]+([^\s(=:,]+)")
+READ = re.compile(r"^\s*=== READ: (\S+) LINES (\d+)(?:-(\d+))? ===", re.M)
+ANY_READ = re.compile(r"^\s*(?:=== READ: |READ B\d+)", re.M)
+FAULT = re.compile(r"((?:[\w.+-]+/)*[\w.+-]+\.[A-Za-z]+):(\d+)")
+
+
+def shown_lines(text):
+    """The lines a prompt holds, per file: numbered lines under the latest header that names a file, and the lines of a file pasted whole and unnumbered
+    (`=== FILE: path ===` to `=== END FILE ===`) as far as it goes without a cut."""
+    seen, path, pasted = {}, None, 0
+    for line in text.splitlines():
+        if header := HEADER.match(line):
+            path, pasted = header.group(1), 1 if line.startswith("=== FILE:") else 0
+        elif line.startswith("=== END") or CUT.search(line):
+            path, pasted = None, 0
+        elif path and (number := NUMBERED.match(line)):
+            seen.setdefault(path, set()).add(int(number.group(1)))
+            pasted = 0
+        elif path and pasted:
+            seen.setdefault(path, set()).add(pasted)
+            pasted += 1
+    return seen
+
+
+def reads_of(run):
+    """Per role: replies that asked to read, line ranges asked for, and ranges whose every line was already numbered in the messages of that call."""
+    rows = {}
+    for log in sorted(run.glob("home/state/jobs/*/run-*/model-calls.ndjson")):
+        for line in log.read_text(errors="replace").splitlines():
+            try:
+                call = json.loads(line)
+                messages = call["request"]["messages"]
+                reply = call.get("content") or ""
+            except (ValueError, KeyError, TypeError):
+                continue
+            if not messages or not ANY_READ.search(reply):
+                continue
+            role = role_of(messages[0].get("content") or "")
+            row = rows.setdefault(role, {"role": role, "replies": 0, "ranges": 0, "redundant": 0})
+            row["replies"] += 1
+            seen = shown_lines("\n".join(m.get("content") or "" for m in messages[1:]))
+            for path, first, last in READ.findall(reply):
+                row["ranges"] += 1
+                row["redundant"] += set(range(int(first), int(last or first) + 1)) <= seen.get(path, set())
+    return sorted(rows.values(), key=lambda r: r["role"])
+
+
+def blind_failures(run):
+    """Gate faults at a `file:line` the pass neither wrote nor was shown, as (node/pass, file, line)."""
+    found = []
+    for gate in sorted(run.glob("sandbox/nodes/*/pass-*/gate.txt")):
+        node = gate.parent
+        prompt = node / "prompt.txt"
+        if not prompt.is_file():
+            continue
+        seen = shown_lines(prompt.read_text(errors="replace"))
+        for path, number in sorted(set(FAULT.findall(gate.read_text(errors="replace")))):
+            if not (node / "out" / path).is_file() and int(number) not in seen.get(path, set()):
+                found.append((f"{node.parts[-2]}/{node.name}", path, int(number)))
+    return found
+
+
+def shared_paths(run):
+    """Paths more than one item had accepted, with the items: the second acceptance wrote over, or beside, the first."""
+    owners = {}
+    for accepted in sorted(run.glob("sandbox/nodes/*/accepted")):
+        for file in sorted(accepted.rglob("*")):
+            if file.is_file():
+                owners.setdefault(file.relative_to(accepted).as_posix(), []).append(accepted.parent.name)
+    return {path: items for path, items in owners.items() if len(items) > 1}
+
+
+def revisions(run):
+    """Both repositories' revisions: of the checkouts this report runs from, and the build the run recorded, so a measurement names what it measured."""
+    here = pathlib.Path(__file__).resolve().parent.parent
+    out = []
+    common = git(here, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    canvas = pathlib.Path(common).parent.parent / "Sub0Canvas" if common else here.parent / "Sub0Canvas"
+    for name, repo in (("squad", here), ("canvas", canvas)):
+        out.append(f"{name} {git(repo, 'rev-parse', '--short', 'HEAD') or 'unknown'}")
+    try:
+        out.append("run build " + json.loads((run / "sandbox/run-info.json").read_text())["build"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return ", ".join(out)
+
+
+def git(repo, *args):
+    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True) if repo.is_dir() else None
+    return done.stdout.strip() if done and done.returncode == 0 else ""
 
 
 def role_of(system):
@@ -94,6 +190,16 @@ def render(rows):
     return "\n".join(lines)
 
 
+def render_findings(reads, blind, shared):
+    lines = ["| role | replies with a read | ranges asked | already shown |", "|---|---|---|---|"]
+    lines += [f"| {r['role']} | {r['replies']} | {r['ranges']} | {r['redundant']} |" for r in reads]
+    lines += ["", f"Blind failures (gate faults on lines never shown): {len(blind)}"]
+    lines += [f"- {where}: {path}:{number}" for where, path, number in blind[:20]]
+    lines += ["", f"Paths accepted by two or more items: {len(shared)}"]
+    lines += [f"- {path}: {', '.join(items)}" for path, items in sorted(shared.items())[:20]]
+    return "\n".join(lines)
+
+
 def selftest():
     with tempfile.TemporaryDirectory() as d:
         run = pathlib.Path(d)
@@ -113,6 +219,24 @@ def selftest():
         (node / "compose.ndjson").write_text(json.dumps(turn) + "\nnot json\n")
         assert sections(run)[0] == {"section": "view", "seen": 2, "full": 110, "sent": 50, "cut": 1}, sections(run)
         assert "| view | 2 | 110 | 50 | 1 |" in render_sections(sections(run))
+        seen = {"request": {"messages": [{"content": "You are a developer."}, {"content": "=== CANVAS: a.py (revision 1) ===\n  1| x\n  2| y\n"}]},
+                "content": "=== READ: a.py LINES 1-2 ===\n=== READ: a.py LINES 3 ===\n"}
+        with (log / "model-calls.ndjson").open("a") as more:
+            more.write(json.dumps(seen) + "\n")
+        assert reads_of(run) == [{"role": "developer", "replies": 1, "ranges": 2, "redundant": 1}], reads_of(run)
+        (node / "prompt.txt").write_text("=== DRAFT: a.py ===\n  1| x\n")
+        assert shown_lines("=== FILE: t.py ===\na\nb\n=== END FILE ===\nc\n") == {"t.py": {1, 2}}
+        (node / "out").mkdir()
+        (node / "out" / "mine.py").write_text("")
+        (node / "gate.txt").write_text("a.py:1 fine, a.py:7 never shown, mine.py:9 its own")
+        assert blind_failures(run) == [("test-a/pass-1", "a.py", 7)], blind_failures(run)
+        for item in ("one", "two"):
+            (run / "sandbox/nodes" / item / "accepted").mkdir(parents=True)
+            (run / "sandbox/nodes" / item / "accepted" / "a.py").write_text("")
+        assert shared_paths(run) == {"a.py": ["one", "two"]}, shared_paths(run)
+        (run / "sandbox/run-info.json").write_text(json.dumps({"build": "9.9+abc"}))
+        assert revisions(run).startswith("squad ") and revisions(run).endswith("run build 9.9+abc"), revisions(run)
+        assert "Paths accepted by two or more items: 1" in render_findings(reads_of(run), blind_failures(run), shared_paths(run))
     print("context_report selftest: ok")
 
 
@@ -127,11 +251,13 @@ def main(argv):
     if not rows:
         print(f"no model calls under {argv[0]}", file=sys.stderr)
         return 1
-    cut = sections(pathlib.Path(argv[0]))
+    run = pathlib.Path(argv[0])
+    cut, reads, blind, shared = sections(run), reads_of(run), blind_failures(run), shared_paths(run)
     if "--json" in argv:
-        print(json.dumps({"roles": rows, "sections": cut}))
+        print(json.dumps({"revisions": revisions(run), "roles": rows, "sections": cut, "reads": reads,
+                          "blind": [list(b) for b in blind], "shared": shared}))
     else:
-        print(render(rows) + ("\n\n" + render_sections(cut) if cut else ""))
+        print(revisions(run) + "\n\n" + render(rows) + ("\n\n" + render_sections(cut) if cut else "") + "\n\n" + render_findings(reads, blind, shared))
     return 0
 
 
