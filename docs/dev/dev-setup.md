@@ -60,6 +60,10 @@ decision (issue #19, D7).
 
 Every test requires `build_current` (Ninja builds fail with `STALE BUILD` on unbuilt edits; Windows prints `LINK WILL FAIL` if a running binary holds the `.exe`). Always build all targets before `ctest`.
 
+While working, `ctest --test-dir BUILD $(scripts/select_tests.py BUILD)` runs only what the changed files can affect (documents, one test's source, a
+script its tests name); any source, header, registry or build change still runs everything, since every test is handed the whole program. The gate is
+unchanged.
+
 Tests carry one tier (`smoke`/`full`) and one area label in `cmake/TestTiers.cmake` (unlabelled tests fail configure):
 
 | Area | Smoke (`-L smoke`, ~30 s) | Full adds (`ctest --preset full`, ~13 min) |
