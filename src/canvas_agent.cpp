@@ -370,7 +370,7 @@ int runCanvasAttempt(const AttemptContext& a)
     const auto restoreBest = [&] {   // back to the best tested revision, as new revisions (the ones undone stay in the history); returns which were undone
         std::string undone;
         for (const auto& [path, rev] : bestRevision)
-            if (canvas.has(path) && canvas.revision(path) != rev) { undone += (undone.empty() ? "" : ", ") + path + " r" + std::to_string(canvas.revision(path)); (void)canvas.revertTo(path, rev, "harness"); }
+            if (canvas.has(path) && canvas.revision(path) != rev) { undone += (undone.empty() ? "" : ", ") + path + " r" + std::to_string(canvas.revision(path)); (void)canvas.revertTo(path, rev, "harness", canvas.revision(path)); }
         persistCanvas(canvas, attemptDir);
         return undone;
     };

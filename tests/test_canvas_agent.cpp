@@ -894,8 +894,8 @@ int main()
         const fs::path d = workflow("canvas-every-revision");
         Canvas canvas;
         canvas.addFile("src/a.cpp", "one\n");
-        CHECK(canvas.replaceText("src/a.cpp", "two\n", "dev").ok);
-        CHECK(canvas.replaceText("src/a.cpp", "three\n", "dev").ok);
+        CHECK(canvas.replaceText("src/a.cpp", "two\n", "dev", canvas.revision("src/a.cpp")).ok);
+        CHECK(canvas.replaceText("src/a.cpp", "three\n", "dev", canvas.revision("src/a.cpp")).ok);
         sub0squad::agent::persistCanvas(canvas, d);
         CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r1"), std::string("one\n"));
         CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r2"), std::string("two\n"));

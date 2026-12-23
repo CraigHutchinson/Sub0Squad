@@ -494,7 +494,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const auto restoreBest = [&](const std::string& why) {
         // Restored as new revisions by the harness, not by rewinding the canvas: the history and its log keep every revision tried since (the portal shows them).
         for (const auto& [path, text] : best->canvas.files())
-            if (canvas.text(path) != text) (void)canvas.replaceText(path, text, "harness");
+            if (canvas.text(path) != text) (void)canvas.replaceText(path, text, "harness", canvas.revision(path));
         for (std::size_t i = 0; i < res.sections.size() && i < best->removed.size(); ++i) res.sections[i].removed = best->removed[i];
         persistCanvas(canvas, attemptDir);
         ++res.reverted;
@@ -528,7 +528,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     for (const auto& f : item.files) if (auto c = checks.contract(f); !c.empty()) contract[f] = std::move(c);
     /// Add `signature` to the canvas as a stubbed section of `path` (a harness transaction, a new revision), with `restored` functions put back before it.
     const auto addSection = [&](const std::string& path, const std::string& name, const std::string& signature, const std::string& scope, const std::string& brief, const std::vector<std::string>& restored, bool member = false) {
-        if (!canvas.replaceText(path, withStubFunction(canvas.text(path), path, signature, scope, restored), "harness").ok) return false;
+        if (!canvas.replaceText(path, withStubFunction(canvas.text(path), path, signature, scope, restored), "harness", canvas.revision(path)).ok) return false;
         ForkSection s;
         s.name = name; s.file = path; s.symbol = name; s.brief = brief;
         const auto v = linesOf(canvas.text(path));
@@ -1101,7 +1101,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             const auto m = matchMend(builtinMends(), strict);
             if (!m || m->action != "silence-unused" || !canvas.has(m->file)) break;
             const auto mended = silenceUnused(canvas.text(m->file), m->file, m->line, m->column, m->symbol);
-            if (!mended || !canvas.replaceText(m->file, *mended, "harness").ok) break;
+            if (!mended || !canvas.replaceText(m->file, *mended, "harness", canvas.revision(m->file)).ok) break;
             ++res.mechanicalMends;
             persistCanvas(canvas, attemptDir);
             std::printf("assembly: `%s` at %s:%d is unused: marked [[maybe_unused]] by the harness\n", m->symbol.c_str(), m->file.c_str(), m->line);

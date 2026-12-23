@@ -124,7 +124,7 @@ int main(int argc, char** argv)
         cv.addFile("f", "a\nb\n");
         CHECK(cv.apply({"f", 1, "t", {{CanvasOp::Kind::insertAfter, 1, 0, "", "first"}, {CanvasOp::Kind::insertAfter, 1, 0, "", "second"}}}).ok);
         CHECK_EQ(cv.text("f"), std::string("a\nfirst\nsecond\nb\n"));
-        CHECK(cv.replaceText("f", "z\n", "t").ok && cv.revision("f") == 3 && cv.textAt("f", 2) == "a\nfirst\nsecond\nb\n");
+        CHECK(cv.replaceText("f", "z\n", "t", cv.revision("f")).ok && cv.revision("f") == 3 && cv.textAt("f", 2) == "a\nfirst\nsecond\nb\n");
     }
     // ---- block 6: throughput by default ----
     {

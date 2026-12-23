@@ -228,7 +228,7 @@ ModelCheck canvasModelCheck(int cases, unsigned seed)
             const int kind = pick(0, 9);
             if (kind == 0 && current > 1) {   // revert to an earlier revision
                 const int to = pick(1, current - 1);
-                const TxResult r = canvas.revertTo(path, to, "model");
+                const TxResult r = canvas.revertTo(path, to, "model", canvas.revision(path));
                 history.push_back(history[static_cast<std::size_t>(to) - 1]);
                 if (!r.ok || r.revision != current + 1) { fail(c, s, "revert was refused"); bad = true; }
             } else if (kind == 1 && current > 1) {
