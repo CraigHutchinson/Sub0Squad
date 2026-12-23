@@ -196,6 +196,9 @@ inline std::string goldenOwner(const std::string& scenario)
     if (scenario.starts_with("loop-")) return "loop";
     if (scenario.starts_with("mend-")) return "mends";
     if (scenario.starts_with("process-") || scenario.starts_with("stages-")) return "stages";
+    for (const std::string_view rules : {"happy-path", "ladder-small-item", "frontier-off", "divide-and-conquer", "cancel", "cancelled-job-keeps-its-attempt",
+                                         "cancel-during-integration", "sections-on-cpp", "v-ascent", "requests", "governance-defer"})
+        if (scenario == rules) return "rules";   // test_workflow.cpp; the exit-code scenarios of test_workflow_outcomes.cpp are "engine"
     return "engine";
 }
 

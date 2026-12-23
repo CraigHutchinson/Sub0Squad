@@ -472,7 +472,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 
@@ -532,7 +532,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 
@@ -590,7 +590,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 
@@ -642,7 +642,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 
@@ -695,7 +695,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 
@@ -742,7 +742,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 ## Decisions (binding: they settle what cards disagreed on)
@@ -803,7 +803,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 ## Decisions (binding: they settle what cards disagreed on)
@@ -864,7 +864,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 ## Decisions (binding: they settle what cards disagreed on)
@@ -919,7 +919,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 ## Decisions (binding: they settle what cards disagreed on)
@@ -974,7 +974,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 ## Decisions (binding: they settle what cards disagreed on)
@@ -1040,7 +1040,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 ## Decisions (binding: they settle what cards disagreed on)
@@ -1531,7 +1531,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 
@@ -1819,7 +1819,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 
@@ -2108,7 +2108,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 ## Decisions (binding: they settle what cards disagreed on)
@@ -2395,7 +2395,7 @@ Kit: web/app@1
 
 Numbers are whole numbers.
 
-## Errata (Plan Review Round 1)
+## Errata
 - negative numbers are numbers too
 
 ## Decisions (binding: they settle what cards disagreed on)

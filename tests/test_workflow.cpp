@@ -385,5 +385,6 @@ int main()
             else { bool failed = false; for (const auto& a : acts) if (a.kind == WorkflowAction::Kind::finish && a.finalState == WorkflowState::failed) failed = true; CHECK(failed); }
         }
     }
+    checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "actions", "rules");
     return finish();
 }
