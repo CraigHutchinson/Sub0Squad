@@ -103,9 +103,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     // Passes made against a contract that the parent has since revised (the send-back of a failing leaf) count against no budget of the new one.
     int oldContract = 0;
     for (const auto& d : wf.decisions) {
-        if (d.item != it.id || d.action != "askParent" || d.json.find("\"why\":\"failed\"") == std::string::npos) continue;
-        const auto at = d.json.find("\"rev\":");
-        if (at != std::string::npos && it.rev > std::atoi(d.json.c_str() + at + 6)) oldContract = std::max(oldContract, d.attempt);
+        if (d.item == it.id && d.action == "askParent" && d.why == "failed" && it.rev > d.rev) oldContract = std::max(oldContract, d.attempt);
     }
     for (const JobRecord* j : mine.of(it.id)) {
         if (!terminalJob(j)) v.active = true;

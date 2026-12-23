@@ -86,6 +86,10 @@ public:
     /// `!requests.openBlocking`. "" when the predicate is true.
     [[nodiscard]] std::string firstFalse(const Snapshot& snapshot) const;
     [[nodiscard]] const std::string& text() const { return text_; }
+    /// Whether the atom `atom` (as written: `plan.present`) is one of the predicate's terms, anywhere in it.
+    [[nodiscard]] bool mentions(std::string_view atom) const;
+    /// Whether the predicate IS that atom, with nothing beside it.
+    [[nodiscard]] bool is(std::string_view atom) const;
 
     struct Node;
 

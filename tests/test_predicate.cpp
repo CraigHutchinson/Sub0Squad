@@ -40,6 +40,11 @@ int main()
         s.planPresent = true; s.openBlocking = true;
         CHECK(eval("plan.present", s) && eval("requests.openBlocking", s));
     }
+    {   // what a step produces is read from its terms, not from its text
+        const auto one = Predicate::parse("plan.present", kVocabulary), both = Predicate::parse("plan.present && !requests.openBlocking", kVocabulary);
+        CHECK(one && one->is("plan.present") && one->mentions("plan.present"));
+        CHECK(both && !both->is("plan.present") && both->mentions("plan.present") && !both->mentions("brief.present"));
+    }
     // Stages: done, active, failed; a stage the snapshot has no facts for reads as false (total).
     {
         Snapshot s;

@@ -411,7 +411,19 @@ void WorkflowStore::apply(const JournalRecord& rec)
     }
     else if (rec.type == "workflowAmendRejected") w->rejectedAmends.insert(item + "#" + std::to_string(attempt));
     else if (rec.type == "workflowAwaitingPlan") { w->state = WorkflowState::awaitingPlan; w->awaitedPlan = true; w->note = "needs a plan: see " + note; }
-    else if (rec.type == "workflowDecision") w->decisions.push_back({item, static_cast<int>(attempt), action, tier, decisionJson});
+    else if (rec.type == "workflowDecision") {
+        DecisionRecord d{item, static_cast<int>(attempt), action, tier, decisionJson};
+        try {
+            json::withObject(decisionJson, [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) {
+                    const std::string_view k = json::keyOf(f);
+                    if (k == "why") d.why = json::toString(f.value());
+                    else if (k == "rev") d.rev = static_cast<int>(f.value().get_int64());
+                }
+            });
+        } catch (const simdjson::simdjson_error&) {}   // a decision with no object says neither
+        w->decisions.push_back(std::move(d));
+    }
     else if (rec.type == "workflowRequestRaised") { rq.attempt = static_cast<int>(attempt); rq.raisedAt = rec.ts; w->requests.push_back(std::move(rq)); }
     else if (rec.type == "workflowRequestAnswered") {
         for (auto& r : w->requests)

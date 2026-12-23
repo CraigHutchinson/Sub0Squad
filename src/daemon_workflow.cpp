@@ -3,6 +3,7 @@
 
 #include "sub0squad/workflow_status.hpp"
 #include "daemon_impl.hpp"
+#include "sub0squad/predicate.hpp"
 #include "file_util.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/referee.hpp"
@@ -704,10 +705,18 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     for (const RootStep& step : wf->spec.process.root) rootNodes.push_back("root." + step.name);
     const auto isRootNode = [&](const std::string& n) { return std::ranges::find(rootNodes, n) != rootNodes.end(); };
     // A step done by the plan or brief that now exists is not re-run by resetting its job; only its own named retry is refused, and the closure leaves it out.
+    // Which steps those are is read from their `done` terms: one that asks for more than the plan can be run again.
+    Vocabulary vocabulary;
+    for (const RootStep& step : wf->spec.process.root) { vocabulary.stages.push_back(step.name); vocabulary.steps.push_back(step.job.step); }
+    if (wf->spec.process.delegate) vocabulary.stages.push_back(wf->spec.process.delegate->name);
+    const auto doneTerms = [&](const RootStep& step) { return Predicate::parse(step.done, vocabulary); };
     const auto doneByState = [&](const std::string& n) {
         for (const RootStep& step : wf->spec.process.root)
             if ("root." + step.name == n)   // only while the plan or brief it produces exists: a planner that failed has no plan, and resetting its job is what runs it again
-                return (wf->plan && step.done.find("plan.present") != std::string::npos) || (!wf->brief.empty() && step.done.find("brief.present") != std::string::npos);
+                {
+                const auto done = doneTerms(step);
+                return done && ((wf->plan && done->is("plan.present")) || (!wf->brief.empty() && done->is("brief.present")));
+            }
         return false;
     };
     std::set<std::string> resetSet;
@@ -732,7 +741,8 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
             const JobRecord* latest = nullptr;
             for (const JobRecord* job : mine.all) if (job->spec.item.empty() && job->spec.role == step.job.step) latest = job;
             // A planner or clarifier whose job succeeded but whose plan or brief was rejected left the step undone: it is failed too.
-            const bool producedNothing = latest && latest->state == JobState::succeeded && ((step.done.find("plan.present") != std::string::npos && !wf->plan) || (step.done.find("brief.present") != std::string::npos && wf->brief.empty()));
+            const auto done = doneTerms(step);
+            const bool producedNothing = latest && latest->state == JobState::succeeded && done && ((done->mentions("plan.present") && !wf->plan) || (done->mentions("brief.present") && wf->brief.empty()));
             if (!latest || !isTerminal(latest->state) || (latest->state == JobState::succeeded && !producedNothing) || (!producedNothing && voidsTaskAttempt(*latest) && !faultedByHarness(*latest))) continue;
             for (std::size_t m = k; m < wf->spec.process.root.size(); ++m) if (!doneByState("root." + wf->spec.process.root[m].name)) resetSet.insert("root." + wf->spec.process.root[m].name);
             break;

@@ -102,7 +102,16 @@ enum class WorkflowVerb { pause, resume, retry, cancel };
 /// The reply text for a verb that the table refuses, naming the verbs that do act on that state; empty when the verb is allowed.
 [[nodiscard]] std::string verbRefusal(const std::string& id, WorkflowState state, WorkflowVerb verb);
 
-struct DecisionRecord { std::string item; int attempt = 0; std::string action; std::string tier; std::string json; };
+struct DecisionRecord
+{
+    std::string item;
+    int attempt = 0;
+    std::string action;
+    std::string tier;
+    std::string json;        ///< the whole decision as journalled
+    std::string why = {};    ///< `askParent`: why it asked ("failed", ...)
+    int rev = 0;             ///< `askParent`: the contract revision it asked at
+};
 
 /// A request: something a node, the engine or the owner raises that needs a decision or a clarification, and what became of it. Kinds:
 /// question | clarification | requirement | blocker | proposal | escalation. A blocking request holds the nodes in its scope (all nodes when the scope is empty).

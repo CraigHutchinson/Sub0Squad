@@ -362,6 +362,24 @@ std::expected<Predicate, std::string> Predicate::parse(std::string_view text, co
     return out;
 }
 
+bool Predicate::is(std::string_view atom) const
+{
+    return root_ && root_->kids.empty() && std::string_view{text_}.substr(root_->begin, root_->end - root_->begin) == atom;
+}
+
+bool Predicate::mentions(std::string_view atom) const
+{
+    std::vector<const Node*> open{root_.get()};
+    while (!open.empty()) {
+        const Node* node = open.back();
+        open.pop_back();
+        if (!node) continue;
+        if (node->kids.empty() && std::string_view{text_}.substr(node->begin, node->end - node->begin) == atom) return true;
+        for (const auto& kid : node->kids) open.push_back(kid.get());
+    }
+    return false;
+}
+
 bool Predicate::eval(const Snapshot& snapshot) const { return root_ && value(*root_, snapshot) != 0; }
 
 std::string Predicate::firstFalse(const Snapshot& snapshot) const { return root_ ? why(*root_, true, snapshot, text_) : std::string{"(empty)"}; }
