@@ -131,7 +131,7 @@ R27 to R29; one pass over `out/proving/e2e/run.sh` for ways it fails or pays twi
 
 | # | Sev | Finding | Outcome and weighing |
 |---|---|---|---|
-| R29 | H | A refused call was taken as an engine fault. A hosted author paused its node on the owner (the run has no ladder), a completion job failed (a planner part, or a whole design or validation run again) | Fixed: a 429 is asked again after a doubling wait, at most ten minutes, by the completion client and the adapter. A refusal costs nothing. The two leases stay: the daemon cannot know two engines are one bridge |
+| R29 | H | A refused call was taken as an engine fault. A hosted author paused its node on the owner (the run has no ladder), a completion job failed (a planner part, or a whole design or validation run again) | Fixed: asked again after a doubling wait, at most ten minutes. The completion client repeats any 429 but a used-up quota; the adapter only the bridge's own "slots busy", which costs nothing. The two leases stay: the daemon cannot know two engines are one bridge |
 | R27 | M | As above (round 3) | Fixed: the adapter adds the card, a shown file or the last failure only when the command line's text does not hold it, so nothing the model read is lost. Proof: each appears once in the sent prompt (the censuses do not cover the adapter) |
 | R30 | M | A hosted job was killed after 300 s, although one request may take 600 s: a paid reply thrown away | Fixed: 1500 s. Longest recorded job 124 s |
 | R31 | L | A pass run again (lost or refused) was not told what had been disputed: the first job had taken the file | Fixed |

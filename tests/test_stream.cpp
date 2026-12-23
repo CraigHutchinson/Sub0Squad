@@ -115,6 +115,10 @@ int main()
         const auto r = chatCompleteMessages(*e, {{"user", "hi"}}, 100, 2);
         CHECK(!r.has_value() && r.error().find("HTTP 429") != std::string::npos);
         CHECK_EQ(full.requestCount(), std::size_t{3});
+        fake::Engine spent({{.content = "insufficient_quota", .status = 429}});   // a used-up quota is not waited for
+        auto s = EngineProfile::parse(spent.profile());
+        CHECK(!chatCompleteMessages(*s, {{"user", "hi"}}, 100, 30).has_value());
+        CHECK_EQ(spent.requestCount(), std::size_t{1});
     }
     {   // Capture: a job's every request leaves one record with the body as sent, its seed, its label and what came back, a failure included.
         const auto dir = std::filesystem::temp_directory_path() / ("s0q-capture-" + std::to_string(Clock::now().time_since_epoch().count()));

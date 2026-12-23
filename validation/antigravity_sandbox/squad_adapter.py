@@ -6,6 +6,7 @@ A ``qwen*`` model goes through the loopback bridge (qwen_bridge.py), which holds
 card includes, the files to write as they stand, and prior failure evidence. A reviewed repair includes the selected
 review guidance and best judged coherent draft. Only the allowed files are written.
 """
+import io
 import json
 import math
 import os
@@ -430,16 +431,19 @@ BUSY_WAIT = 600  # seconds one job waits in total for a free bridge slot
 
 
 def when_free(call):
-    """``call()``, asked again after a doubling wait while the answer is HTTP 429. A 429 says the request was not taken (every bridge slot holds another
-    job's call), so asking again costs nothing; past ``BUSY_WAIT`` seconds of waiting the refusal is the outcome."""
+    """``call()``, asked again after a doubling wait while the bridge says every slot holds another job's call. It refuses before anything is sent upstream,
+    so asking again costs nothing; past ``BUSY_WAIT`` seconds of waiting the refusal is the outcome. A provider's own 429 (rate limit, quota) is not
+    repeated here: the harness decides that."""
     waited, delay = 0, 1
     while True:
         try:
             return call()
         except urllib.error.HTTPError as error:
-            if error.code != 429 or waited >= BUSY_WAIT:
+            if error.code != 429:
                 raise
-            error.close()
+            body = error.read(4096)
+            if b"slots busy" not in body or waited >= BUSY_WAIT:
+                raise urllib.error.HTTPError(error.url, error.code, error.reason, error.headers, io.BytesIO(body)) from None
         time.sleep(delay)
         waited, delay = waited + delay, min(delay * 2, 30)
 

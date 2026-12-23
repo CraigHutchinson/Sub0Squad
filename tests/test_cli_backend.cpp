@@ -64,14 +64,14 @@ int main(int argc, char** argv)
         }
         // A bridge whose slots are all taken refuses with 429 and charges nothing: the job waits and asks again, and the refusal is not its outcome.
         (void)sub0platform::writeFile(wrapper,
-            "import sys, urllib.error\n"
+            "import io, sys, urllib.error\n"
             "sys.path.insert(0, sys.argv.pop(1))\n"
             "import squad_adapter as adapter\n"
             "adapter.time.sleep = lambda seconds: None\n"
             "asked = []\n"
             "def busy(model, prompt):\n"
             "    asked.append(prompt)\n"
-            "    if len(asked) < int(model.split('-')[1]): raise urllib.error.HTTPError('u', 429, 'busy', {}, None)\n"
+            "    if len(asked) < int(model.split('-')[1]): raise urllib.error.HTTPError('u', 429, 'busy', {}, io.BytesIO(b'{\"error\": \"all bridge slots busy\"}'))\n"
             "    return '=== FILE: a.txt ===\\nhi\\n=== END ===\\n', {}\n"
             "adapter.PROVIDERS['fake'] = busy\n"
             "sys.exit(adapter.main(sys.argv[1:]))\n");
@@ -80,6 +80,20 @@ int main(int argc, char** argv)
         task.model = "fake-1000";   // never free: the wait is bounded and the refusal is then the outcome
         const WorkerOutcome refused = backend.run(task);
         CHECK(!refused.ok && refused.failureClass == std::optional<FailureClass>{FailureClass::rateLimited});
+        // A provider's own 429 is not repeated, and what it said still reaches the outcome.
+        (void)sub0platform::writeFile(wrapper,
+            "import io, sys, urllib.error\n"
+            "sys.path.insert(0, sys.argv.pop(1))\n"
+            "import squad_adapter as adapter\n"
+            "asked = []\n"
+            "def spent(model, prompt):\n"
+            "    asked.append(prompt)\n"
+            "    code = 'insufficient_quota' if len(asked) == 1 else 'asked_twice'\n"
+            "    raise urllib.error.HTTPError('u', 429, 'no', {}, io.BytesIO(('{\"error\": \"%s\"}' % code).encode()))\n"
+            "adapter.PROVIDERS['fake'] = spent\n"
+            "sys.exit(adapter.main(sys.argv[1:]))\n");
+        const WorkerOutcome spent = backend.run(task);
+        CHECK(!spent.ok && spent.failureClass == std::optional<FailureClass>{FailureClass::quotaExhausted});
         fs::remove_all(dir);
     }
 
