@@ -527,16 +527,25 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
     const bool wantRaw = rawEnv && std::string_view{rawEnv} == "1";
     // HTTP 429 says the server did not take the request (a bridge whose slots other jobs hold): it cost nothing, and is asked again after a doubling wait. The
     // waits of one call add up to at most its own timeout and never more than ten minutes, after which the refusal is the answer. A used-up quota is not
-    // waited for.
+    // waited for. A hosted engine's passing fault (500, 502, 503, 504: an upstream timeout or outage) may have been paid for, so it is asked only twice more:
+    // else one such reply in the designer or the planner fails the job, and every call that job had made is made again.
     const int room = std::clamp(timeoutSec, 0, 600);
-    for (int waited = 0, delay = 1;; waited += delay, delay = std::min(delay * 2, 30)) {
+    int faults = 0;
+    for (int waited = 0, delay = 1;;) {
         RawCapture raw;
         const std::int64_t asked = utcMs();
         auto reply = sink || guard ? streamChat(e, body, timeoutSec, sink, guard, raw, wantRaw) : wholeChat(e, body, timeoutSec, raw);
         captureCall(e, body, asked, reply, raw, wantRaw);
-        delay = std::min(delay, room - waited);
-        if (reply || raw.status != 429 || delay <= 0 || reply.error().find("quota") != std::string::npos) return reply;
-        std::this_thread::sleep_for(std::chrono::seconds{delay});
+        if (reply || reply.error().find("quota") != std::string::npos) return reply;
+        if (e.leavesMachine() && (raw.status == 500 || raw.status == 502 || raw.status == 503 || raw.status == 504) && faults < 2) {
+            std::this_thread::sleep_for(std::chrono::seconds{5 << (2 * faults++)});   // 5 s, then 20 s
+            continue;
+        }
+        const int wait = std::min(delay, room - waited);
+        if (raw.status != 429 || wait <= 0) return reply;
+        std::this_thread::sleep_for(std::chrono::seconds{wait});
+        waited += wait;
+        delay = std::min(delay * 2, 30);
     }
 }
 

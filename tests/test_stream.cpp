@@ -120,6 +120,14 @@ int main()
         CHECK(!chatCompleteMessages(*s, {{"user", "hi"}}, 100, 30).has_value());
         CHECK_EQ(spent.requestCount(), std::size_t{1});
     }
+    {   // A hosted engine's passing fault is asked again a little later, so one 503 does not fail a designer or planner job and repay all its calls.
+        fake::Engine flaky({{.content = "upstream_unavailable", .status = 503}, {.content = "Hello"}});
+        auto e = EngineProfile::parse(flaky.profile() + ",offmachine=1");
+        CHECK(e.has_value());
+        const auto r = chatCompleteMessages(*e, {{"user", "hi"}}, 100, 30);
+        CHECK(r.has_value() && r->content == "Hello");
+        CHECK_EQ(flaky.requestCount(), std::size_t{2});
+    }
     {   // Capture: a job's every request leaves one record with the body as sent, its seed, its label and what came back, a failure included.
         const auto dir = std::filesystem::temp_directory_path() / ("s0q-capture-" + std::to_string(Clock::now().time_since_epoch().count()));
         std::filesystem::create_directories(dir);
