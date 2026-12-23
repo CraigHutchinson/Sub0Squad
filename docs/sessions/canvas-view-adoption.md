@@ -186,6 +186,8 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Proof:** `test_planner` passes. No `substr` cut on cards, contracts or sources remains in `planner.cpp`. A project with a real `plan/` folder keeps both
   addresses apart.
 - **First increment:** cards mounted for the plan reviewer, in place of the 12000 cut.
+- **Partly done** (2026-12-23): a canvas worker's project `READ` also serves `@plan/<item>.md`, each item's contract, acceptance and examples. Findings,
+  decisions and gate results are not mounted, views carry no menu of them, and the plan reviewer is unchanged.
 
 ### 7. Reviewers and testers: change views and independence
 - **Canvas:** a filtered source (scope plus hidden prefixes, as `visibility.hpp` does for store items) if mount policy is not enough.

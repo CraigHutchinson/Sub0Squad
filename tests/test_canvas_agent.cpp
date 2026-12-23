@@ -313,6 +313,17 @@ int main()
         }
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reads\":3") != std::string::npos);
     }
+    {   // The plan is read beside the code: what another item promises, by its `@plan/` address.
+        Plan plan;
+        plan.items.emplace_back();
+        plan.items.back().id = "dev-engine";
+        plan.items.back().files = {"calc/engine.py"};
+        plan.items.back().card.contract = "evaluate(expr) -> float";
+        const auto project = agent::projectFiles({}, plan, fs::temp_directory_path() / "s0q-no-such-workflow");
+        bool found = false;
+        const std::string answer = agent::answerProjectRead({"@plan/" + plan.items.front().id + ".md", 0, 0, {}}, project, 20000, found);
+        CHECK(found && answer.find("evaluate(expr) -> float") != std::string::npos && answer.find("read only") != std::string::npos);
+    }
     {   // A project read is as large as the model can take, not a fixed cut: a long file is whole in a wide window and folded in a narrow one.
         std::string body = "def long_one():\n";
         for (int i = 0; i < 400; ++i) body += "    value_" + std::to_string(i) + " = " + std::to_string(i) + "\n";

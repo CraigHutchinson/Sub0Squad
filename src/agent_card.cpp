@@ -140,6 +140,19 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
     return card.str();
 }
 
+namespace {
+std::string planCard(const WorkItem& item)
+{
+    std::ostringstream card;
+    card << "# " << item.id << ": " << item.title << "\n\nFiles: ";
+    for (std::size_t i = 0; i < item.files.size(); ++i) card << (i ? ", " : "") << item.files[i];
+    card << "\n\n## Contract\n" << item.card.contract << "\n";
+    if (!item.card.acceptance.empty()) { card << "\n## Acceptance\n"; for (const auto& line : item.card.acceptance) card << "- " << line << "\n"; }
+    if (!item.card.examples.empty()) { card << "\n## Worked examples\n"; for (const auto& line : item.card.examples) card << "- " << line << "\n"; }
+    return card.str();
+}
+}  // namespace
+
 std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir)
 {
     std::map<std::string, ProjectFile> files;
@@ -150,6 +163,8 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
         for (fs::recursive_directory_iterator it(accepted, ec), last; !ec && it != last; it.increment(ec))
             if (it->is_regular_file(ec)) files[it->path().lexically_relative(accepted).generic_string()] = {slurp(it->path()), "accepted from " + item.id};
     }
+    // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, by the same READ that reads a file.
+    for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};
     return files;
 }
 

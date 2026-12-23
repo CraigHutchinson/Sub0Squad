@@ -7,6 +7,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 {{readInstruction}}
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
   41|     return "draft";
 and the label must read ready. The whole reply is:

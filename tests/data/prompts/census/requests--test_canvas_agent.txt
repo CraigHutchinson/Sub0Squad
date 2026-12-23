@@ -244,6 +244,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 The read allowance is used up. Work from the source shown and reply with an edit transaction.
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -291,6 +292,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -340,6 +342,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -390,6 +393,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -437,6 +441,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -479,6 +484,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. For a local edit use LINES with the visible source numbers (one number or an inclusive range). Cover all affected lines and write only their replacement. Read folded lines before using them. Preserve indentation and any unchanged lines within the range. SEARCH/REPLACE is also accepted.
 To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 Suppose line 7 should add two and line 8 should return one more. The reply is:
@@ -517,6 +523,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. For a local edit use LINES with the visible source numbers (one number or an inclusive range). Cover all affected lines and write only their replacement. Read folded lines before using them. Preserve indentation and any unchanged lines within the range. SEARCH/REPLACE is also accepted.
 To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 Suppose line 7 should add two and line 8 should return one more. The reply is:
@@ -562,6 +569,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 To see a hidden body, reply `READ B5` on its own line, using its marker from this view. Request multiple bodies in one reply. You have two read replies per attempt.
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -609,6 +617,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 To see a hidden body, reply `READ B5` on its own line, using its marker from this view. Request multiple bodies in one reply. You have two read replies per attempt.
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -657,6 +666,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 To see a hidden body, reply `READ B5` on its own line, using its marker from this view. Request multiple bodies in one reply. You have two read replies per attempt.
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -704,6 +714,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
 To see a hidden body, reply `READ B5` on its own line, using its marker from this view. Request multiple bodies in one reply. You have two read replies per attempt.
+The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
 and the label must read ready. The whole reply is:
@@ -1151,6 +1162,8 @@ Notes:
 Now reply with your edit.
 The lines you asked to read:
 === calc/engine.py lines 1-150 ===
+<view>
+[... 1 lines left out ...]
 <view>
 
 
@@ -7760,7 +7773,7 @@ The lines you asked to read:
 <view>
 
 === calc/nothing.py: no such file in the project ===
-The project's files: calc/__init__.py, calc/__main__.py, calc/engine.py, tests/eval_test.py, tests/helpers/cli.py, tests/helpers/tap.py
+The project's files: @plan/dev-app.md, @plan/dev-engine.md, @plan/test-app.md, @plan/test-engine.md, calc/__init__.py, calc/__main__.py, calc/engine.py, tests/eval_test.py, tests/helpers/cli.py, tests/helpers/tap.py
 
 
 No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
