@@ -747,7 +747,7 @@ int runCliAgent(const std::vector<std::string>& args)
                         task.promptText += "\nThe current content of " + file + " (reply with the whole file, changed as the contract says):\n=== FILE: " + file + " ===\n" +
                                            now->second.text + "\n=== END FILE ===\n";
                 if (attempt > 1 && !attemptDir.empty())
-                    if (const std::string why = sub0platform::readFileText(WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt - 1) / "gate.txt"); !why.empty())
+                    if (const std::string why = sub0platform::readFileText(WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt - 1) / "gate.txt"); !why.empty() && !why.starts_with("GATE PASS"))   // redone for a review or an enhancement: nothing failed
                         task.promptText += "\nYour last attempt failed its check:\n" + fitText(why, 12000) + "\n";
                 if (const std::string brief = checks.brief(); !brief.empty()) task.promptText += "\n\nThe project type:\n" + brief;
             }

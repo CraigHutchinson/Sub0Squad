@@ -373,6 +373,19 @@ int main(int argc, char** argv)
             CHECK_EQ(sub0platform::readFileText(seen), fs::absolute(wfDir / "nodes" / "core" / "pass-3" / "out").string() + "|1");
         }
 
+        {   // A node redone though its last pass passed its check (a review, an enhancement) is not told that the pass failed.
+            CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "pass-3" / "gate.txt", "GATE PASS: core attempt 3\n").has_value());
+            sub0platform::ProcessSpec sp;
+            sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", mockScript.string(), "--workflow-dir", wfDir.string(),
+                       "--item", "core", "--attempt", "4", "--model", "ok", "--prompt", "Implement add()"};
+            sp.stderrTo = sub0platform::Piped{};
+            sp.newSession = true;
+            const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+            CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+            const std::string sent = sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-4" / "task.json");
+            CHECK(!sent.empty() && sent.find("failed its check") == std::string::npos);
+        }
+
         fs::remove_all(wfDir);
     }
 
