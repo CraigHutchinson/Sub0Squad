@@ -1,5 +1,6 @@
 #include "job_args.hpp"
 #include "agent_impl.hpp"
+#include "sub0squad/prompts.hpp"
 #include "model_calls.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/paths.hpp"
@@ -77,7 +78,7 @@ int runLlmAgent(const std::vector<std::string>& args)
     const std::string system = systemBlock(workOf(*item), checks.brief(), stance);
     long testCount = 0;
     std::ostringstream card;
-    card << buildCard(dir, *plan, *item, itemId, treatment, testCount);
+    card << buildCard(dir, *plan, *item, itemId, treatment, testCount, windowRoom(engine->contextTokens, 2));
     std::string feedback;
     std::map<std::string, std::string> baselineFiles;  // the best earlier version a retry starts from: its edits apply to these
     const std::string disputeText = takeDispute(dir, itemId, attempt);   // guidance for this item (a disputed test, a send-down, the manager): consumed once
@@ -114,13 +115,13 @@ int runLlmAgent(const std::vector<std::string>& args)
                 }
             }
             if (text.empty()) continue;
-            drafts += "=== DRAFT: " + f + " (" + std::to_string(std::count(text.begin(), text.end(), '\n') + 1) + " lines) ===\n" + draftView(f, text, g, 9000) + "=== END DRAFT ===\n";
+            drafts += "=== DRAFT: " + f + " (" + std::to_string(std::count(text.begin(), text.end(), '\n') + 1) + " lines) ===\n" + draftView(f, text, g, windowRoom(engine->contextTokens, 2)) + "=== END DRAFT ===\n";
             baselineFiles[f] = text;
             if (draftGate.empty()) draftGate = g;
         }
         if (!drafts.empty())
             feedback = (origin.empty() ? std::string{"Your best earlier draft is below. It failed:\n"} : "An earlier draft from before '" + origin + "' was divided is below (it may be incomplete or wrong: keep what is right, fix the rest). It failed:\n") +
-                       clip(draftGate, 1200) + "\n" + drafts + "Change only what is needed and keep everything else. " + editSyntax() + "\n";
+                       fitText(draftGate, windowRoom(engine->contextTokens, 16)) + "\n" + drafts + "Change only what is needed and keep everything else. " + editSyntax() + "\n";
         else if (attempt > 1) feedback = "Your previous attempt produced nothing usable. Reply in the required file format.\n";
         if (!disputeText.empty()) feedback = disputeText + (feedback.empty() ? std::string{} : "\n" + feedback);
     }
@@ -373,11 +374,11 @@ int runLlmAgent(const std::vector<std::string>& args)
         const std::size_t fixedChars = convo[0].content.size() + convo[1].content.size();
         const long availTokens = static_cast<long>(engine->contextTokens) - maxTokens - 300;
         const long availChars = static_cast<long>(static_cast<double>(availTokens) * 3.2) - static_cast<long>(fixedChars) - 1500 - 1200;
-        const std::size_t perFile = static_cast<std::size_t>(std::clamp(availChars / std::max<long>(1, static_cast<long>(currentFiles.size())), 800L, 9000L));
+        const std::size_t perFile = static_cast<std::size_t>(std::max(availChars / std::max<long>(1, static_cast<long>(currentFiles.size())), 800L));
         std::string numbered;
         for (const auto& [path, text] : currentFiles) numbered += "=== DRAFT: " + path + " ===\n" + draftView(path, text, lastGate, perFile) + "=== END DRAFT ===\n";
         // The earlier reply is not repeated: the numbered files are the current state, and a long edit reply would only crowd the window.
-        continueWith("[your previous reply is not repeated: the files as they now stand are shown below]", false, std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} + (leftOut.empty() ? std::string{} : "Not applied from your reply:\n" + leftOut) + "Your files were checked by running the tests and failed:\n" + clip(lastGate, 1500) + "\n" + numbered + "Fix exactly these failures. " + std::string{editSyntax()});
+        continueWith("[your previous reply is not repeated: the files as they now stand are shown below]", false, std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} + (leftOut.empty() ? std::string{} : "Not applied from your reply:\n" + leftOut) + "Your files were checked by running the tests and failed:\n" + fitText(lastGate, windowRoom(engine->contextTokens, 16)) + "\n" + numbered + "Fix exactly these failures. " + std::string{editSyntax()});
     }
     events::metric("tokens.in", totIn);
     events::metric("tokens.out", totOut);

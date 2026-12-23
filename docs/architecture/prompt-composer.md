@@ -1,6 +1,6 @@
 # Prompt composer: design only
 
-Status: **design only, not scheduled** *(2026-12-15)*. Design by an Opus-class agent; needs the owner's go-ahead before any build. It builds
+Status: **the composer and the canvas executor on it are built** (2026-12-23, `composer.hpp`; [canvas view adoption](../sessions/canvas-view-adoption.md) step 2); the other executors and the held-back experiments are not. Designed *(2026-12-15)*. Design by an Opus-class agent; needs the owner's go-ahead before any build. It builds
 on [prompt-sources.md](prompt-sources.md) (prompt text in `registry/prompts/`), which is a precondition. Proposals marked **(provisional)**
 are open to review.
 

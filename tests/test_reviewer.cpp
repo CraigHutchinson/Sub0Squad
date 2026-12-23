@@ -283,6 +283,27 @@ int main()
         const std::string good = "VERDICT: revise\nSTATEMENT | a1 | met | test:evaluates a sum\nSTATEMENT | a2 | unmet |\n"
                                  "FINDING | wrong | a2 | 3 | S | now | calc/engine.py:12 | the stdlib-only rule is not shown to hold\n"
                                  "FINDING | more | extra | 1 | M | register |  | a history of results\n";
+        {   // Files too large for this reviewer are shown folded, nothing left out unsaid; what it asks to read is answered before it judges.
+            const std::string whole = slurp(passDir(d, 1) / "out" / "calc/engine.py");
+            std::string big = whole;
+            for (int f = 0; f < 120; ++f) {
+                big += "\ndef extra_" + std::to_string(f) + "(x):\n";
+                for (int i = 0; i < 12; ++i) big += "    x = x + " + std::to_string(i) + "  # filler of extra_" + std::to_string(f) + "\n";
+                big += "    return x\n";
+            }
+            put(passDir(d, 1) / "out" / "calc/engine.py", big);
+            fake::Engine engine({{"=== READ: calc/engine.py SYMBOL extra_119 ===\n"}, {good}});
+            std::string said;
+            CHECK_EQ(asJob(d, said, [&] { return runLlmReviewer(mock(d, 1, {"--engine", engine.profile(8192), "--independence", "fresh-context", "--timeout", "30"})); }), 0);
+            const auto rq = engine.requests();
+            CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+            if (rq.size() == 2) {
+                CHECK(has(rq[0].all(), "=== FILE: calc/engine.py (folded) ===") && has(rq[0].all(), "lines folded") && !has(rq[0].all(), "not shown: the files are over"));
+                CHECK(!has(rq[0].all(), "filler of extra_119"));
+                CHECK(has(rq[1].last(), "filler of extra_119") && has(rq[1].last(), "Now give your review."));
+            }
+            put(passDir(d, 1) / "out" / "calc/engine.py", whole);
+        }
         std::string result;
         {
             fake::Engine engine({{good}});

@@ -2,6 +2,9 @@
 #include "agent_impl.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/base_product.hpp"
+#include "sub0squad/paths.hpp"
+#include "sub0squad/review.hpp"
+#include "sub0squad/briefing.hpp"
 #include "sub0canvas/composed_source.hpp"
 #include "sub0canvas/memory_source.hpp"
 
@@ -74,8 +77,18 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
         for (const auto& signature : publicSignatures(slurp(file.source))) names += signature + "\n";
         files[path] = {names.empty() ? std::string{"(it declares no function)\n"} : names, "accepted from " + file.item + ", which is not built with you: its functions only"};
     }
-    // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, by the same READ that reads a file.
+    // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, and what the last pass of this item was told by the
+    // harness and its reviewer, by the same READ that reads a file.
     for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};
+    if (const WorkItem* mine = plan.find(forItem)) {
+        const WorkflowLayout layout{dir};
+        for (int pass = 1; !slurp(layout.passDir(mine->id, pass) / "gate.txt").empty(); ++pass) {
+            const fs::path at = layout.passDir(mine->id, pass);
+            files["@gate/" + mine->id + ".txt"] = {slurp(at / "gate.txt"), "what the harness found at pass " + std::to_string(pass)};
+            if (const auto review = reviewFromJson(slurp(at / "review.json")))
+                files["@findings/" + mine->id + ".md"] = {findingsGuidance(*review), "the reviewer's findings on pass " + std::to_string(pass)};
+        }
+    }
     return files;
 }
 

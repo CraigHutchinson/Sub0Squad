@@ -68,7 +68,7 @@ Docs: the healing rules live in [process-design.md](process-design.md) (mends, g
 ## 5. Held: Owner, Windows or Hosted CI
 
 - **`optimize-job`** (`src/optimizer.cpp`, `sandbox.hpp:63`) and the `llm-agent --treatment index|planfirst` it alone sends (`llm_agent.cpp:46,175`, `agent_card.cpp:132`): no test, the engine always sends `baseline`; it is a campaign tool in [../proving/experiments.md](../proving/experiments.md). Retire both together only on the owner's word.
-- **Experiment switches** forwarded by `shim.cpp:123`: `SUB0SQUAD_FIXSITE` (no test or script sets `1`), `THINKPLAN`, `T0_SIMPLE`, `EDIT_ADDRESS`, `FOLDS`, `ISSUE_LAYER`, `ISSUE_INLINE`: each closes when its experiment record does.
+- **Experiment switches** forwarded by `shim.cpp:123`: `SUB0SQUAD_FIXSITE` (no test or script sets `1`), `THINKPLAN`, `T0_SIMPLE`, `EDIT_ADDRESS`, `ISSUE_LAYER`, `ISSUE_INLINE`: each closes when its experiment record does.
 - **H7b intent:** if timeouts were meant not to trip the breaker, that is a behaviour change, not a deletion.
 - **L5 expiry:** when to drop the retired-form messages.
 - **Windows:** the Windows names in `shim.cpp:119` and the `_putenv_s` branches of the tests that R1 removes; check on the [Windows run](../sessions/windows-verification.md). The e2e heal tests (H10 to H12) build real C++ and are in the `full` tier, which PR CI does not run.

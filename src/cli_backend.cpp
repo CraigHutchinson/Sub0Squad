@@ -699,7 +699,7 @@ int runCliAgent(const std::vector<std::string>& args)
                 long testCount = 0;
                 // Who the worker is, that checking is part of the work and how to push back: the built-in agent's workers are told this too.
                 task.promptText = stanceText("baseline", workOf(*work), WorkerShape::files) + "\n\n" + task.promptText;
-                task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount);
+                task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, std::string::npos);   // a hosted model reads them whole
                 for (const std::string& said : {agent::takeDispute(workflowDir, item, attempt), agent::reviewFindingsFor(workflowDir, item, attempt)})
                     if (!said.empty()) task.promptText += "\n" + said + "\n";
                 const auto project = agent::projectFiles(checks.startingFiles(), *plan, workflowDir, item);

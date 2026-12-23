@@ -48,7 +48,7 @@ std::string latestFailure(const fs::path& dir, const std::string& item, int befo
 {
     for (int n = beforeAttempt - 1; n >= 1; --n) {
         const std::string g = slurp(WorkflowLayout{dir}.passDir(item, n) / "gate.txt");
-        if (!g.empty() && g.rfind("GATE PASS", 0) != 0) return g.size() > 1500 ? g.substr(0, 1500) : g;
+        if (!g.empty() && g.rfind("GATE PASS", 0) != 0) return g;
     }
     return {};
 }
@@ -96,13 +96,6 @@ std::string extractJson(const std::string& reply)
     const auto a = reply.find('{');
     const auto b = reply.rfind('}');
     return a == std::string::npos || b == std::string::npos || b < a ? std::string{} : reply.substr(a, b - a + 1);
-}
-
-std::string clipped(const std::string& s, std::size_t most)
-{
-    std::size_t n = std::min(s.size(), most);
-    while (n > 0 && n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;
-    return s.substr(0, n);
 }
 
 std::string examplesText(const WorkCard& c)
@@ -169,14 +162,14 @@ std::string requestText(const std::vector<std::string>& args, const fs::path& di
 
 /// The evidence an arbitrator reads about a pass: both reviews as written, the author's concerns (which are evidence, not conversation), the gate's text and why the
 /// earlier passes failed.
-std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, int pass)
+std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, int pass, std::size_t room)
 {
     const fs::path passDir = passDirectory(dir, itemId, pass);
     std::string out;
     for (const char* name : {"review.json", "review-2.json"})
-        if (const std::string text = slurp(passDir / name); !text.empty()) out += std::string{"The review "} + name + ":\n" + clipped(text, 4000) + "\n";
-    if (const std::string concerns = slurp(passDir / "concerns.md"); !concerns.empty()) out += "What the author objected to:\n" + clipped(concerns, 2000) + "\n";
-    if (const std::string gate = slurp(passDir / "gate.txt"); !gate.empty()) out += "The harness's text for this pass:\n" + clipped(gate, 1500) + "\n";
+        if (const std::string text = slurp(passDir / name); !text.empty()) out += std::string{"The review "} + name + ":\n" + fitText(text, room) + "\n";
+    if (const std::string concerns = slurp(passDir / "concerns.md"); !concerns.empty()) out += "What the author objected to:\n" + fitText(concerns, room) + "\n";
+    if (const std::string gate = slurp(passDir / "gate.txt"); !gate.empty()) out += "The harness's text for this pass:\n" + fitText(gate, room) + "\n";
     if (const std::string history = failureHistory(dir, itemId, pass); !history.empty()) out += "Why earlier passes failed:\n" + history;
     return out;
 }
@@ -259,7 +252,7 @@ int runMockArchitect(const std::vector<std::string>& args)
     if (mode == "rearchitect") {
         WorkCard c = it.card;
         const std::string failure = latestFailure(dir, itemId, attempt);
-        c.notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + failure.substr(0, 300)});
+        c.notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + fitText(failure, 300)});
         if (!writeCardRevision(dir, itemId, attempt, c, "(mock architect) the card is rewritten")) return 1;
         events::progress(1, 1, "rewritten");
         std::printf("rewrote the card of '%s'\n", itemId.c_str());
@@ -287,7 +280,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
     const WorkItem noItem;
     const WorkItem* found = plan->find(itemId);
     const WorkItem& it = found ? *found : noItem;
-    const std::string failure = latestFailure(dir, itemId, attempt);
+    const std::string failure = fitText(latestFailure(dir, itemId, attempt), windowRoom(engine->contextTokens, 8));
     const std::string repairGuidance = (mode == "decompose" || mode == "rearchitect")
         ? slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "repair-guidance.txt") : std::string{};
     std::expected<KitManifest, std::string> kit = std::unexpected(std::string{"the root has no kit of its own"});
@@ -324,14 +317,12 @@ int runLlmArchitect(const std::vector<std::string>& args)
         const auto charBudget = static_cast<std::size_t>(std::max(0, context - replyRoom - 512)) * 3;
         const auto appendEvidence = [&](const std::string& label, const std::string& text) {
             const std::string heading = "\n" + label + ":\n";
-            const std::string clippedNote = "\n[Remaining evidence omitted at the context budget]\n";
-            if (system.size() + user.size() + heading.size() + clippedNote.size() >= charBudget) return;
-            const auto room = charBudget - system.size() - user.size() - heading.size() - clippedNote.size();
+            if (system.size() + user.size() + heading.size() >= charBudget) return;
+            const auto room = charBudget - system.size() - user.size() - heading.size();
             user += heading;
             if (text.empty()) user += "[unavailable]";
             else {
-                user += clipped(text, room);
-                if (text.size() > room) user += clippedNote;
+                user += fitText(text, room);
             }
         };
         const auto current = layout.passDir(itemId, attempt);
@@ -427,7 +418,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         const WorkItem& shown = it;   // an earlier answer already revised the contract: the plan holds it
         const std::string asked = slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "concerns.md");
         if (asked.empty()) { std::fprintf(stderr, "llm-architect: attempt %d of '%s' asked nothing\n", attempt - 1, itemId.c_str()); return 1; }
-        user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
+        user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "revise") {
         system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}});
         const std::string asked = requestText(args, dir, itemId, attempt);
@@ -435,11 +426,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
         std::string constraints;
         for (const auto& c : constraintsOf(*plan, itemId)) constraints += "- " + c + "\n";
         user = "The request of the whole project: " + plan->task + "\n" + (constraints.empty() ? "" : "Constraints:\n" + constraints) + cardText(it) + examplesText(it.card) +
-               "\nThe node asks:\n" + clipped(asked, 3000) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
+               "\nThe node asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "arbitrate") {
         if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) { std::fprintf(stderr, "llm-architect: --question must name what is to be decided\n"); return 64; }
         system = renderPrompt("architect/arbitrate-system");
-        user = "Question: " + question + "\n" + (ofRoot ? "The whole project: " + plan->task + "\n" : cardText(it)) + "\n" + arbitrationEvidence(dir, itemId, attempt) + "\nDecide it.";
+        user = "Question: " + question + "\n" + (ofRoot ? "The whole project: " + plan->task + "\n" : cardText(it)) + "\n" + arbitrationEvidence(dir, itemId, attempt, windowRoom(engine->contextTokens, 8)) + "\nDecide it.";
     } else {
         std::fprintf(stderr, "llm-architect: unknown mode '%s'\n", mode.c_str());
         return 64;
@@ -538,11 +529,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
             else if (include && !parseCard(json, card)) error = "to include, the reply needs the whole new \"contract\"";
             else if (include && card.estimatedTokens() > Plan::kCardBudgetTokens) error = "the new card is over the token budget";
             else {
-                std::string reply = clipped(answer, 1200);
+                std::string reply = answer;
                 if (include) {
                     if (card.acceptance.empty()) card.acceptance = it.card.acceptance;
                     if (!writeCardRevision(dir, itemId, attempt, card, reply)) return 1;
-                    reply += "\nThe contract is now:\n" + clipped(card.contract, 2500);
+                    reply += "\nThe contract is now:\n" + card.contract;
                 }
                 calls.verdict(call, "accepted: the request is " + decision);
                 if (!publishAnswer(attemptDir, decision, reply)) return 1;

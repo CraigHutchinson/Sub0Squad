@@ -18,6 +18,7 @@
 #include "sub0squad/fork.hpp"
 
 #include "agent_impl.hpp"
+#include "sub0squad/prompts.hpp"
 #include "json_util.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/contract.hpp"
@@ -454,7 +455,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     long testCount = 0;
     const std::string disputeText = agent::takeDispute(o.dir, o.itemId, o.attempt);
     const std::string findings = agent::reviewFindingsFor(o.dir, o.itemId, o.attempt);
-    const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + (findings.empty() ? std::string{} : findings + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount);
+    const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + (findings.empty() ? std::string{} : findings + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount, windowRoom(o.engine.contextTokens, 2));
     const fs::path storeDir = o.dir / "store";
     const std::string docName = o.dir.filename().string();
     // Every engine call of the attempt, whichever section makes it, leaves one record in calls.ndjson (backbone review D3). Sections run at once, so the number is atomic.
@@ -599,7 +600,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             for (const auto& fn : restored) { const std::string first = fn.substr(0, fn.find('\n')); if (!first.empty() && first[0] != ' ' && first[0] != '\t') prototypes += trimmed(first) + ";\n"; }
             if (!prototypes.empty()) restored.insert(restored.begin(), prototypes);
         }
-        const std::string brief = "This function was MISSING from the file: the harness added its declaration. The build failed without it:\n" + clip(firstErrorLine(slurp(before / "gate.txt")), 400);
+        const std::string brief = "This function was MISSING from the file: the harness added its declaration. The build failed without it:\n" + firstErrorLine(slurp(before / "gate.txt"));
         if (!addSection(path, name, signature, scope, brief, restored, member)) { res.error = "mend add-section: the canvas refused the new section"; return finish(2, "skeleton"); }
         ensureMembers("This member function is DECLARED by its class in the file and nothing defined it, so the build failed. The harness added its definition as a stub.");   // one mend covers every such member
         std::printf("mend add-section: `%s` in %s; %zu earlier section(s) kept\n", name.c_str(), path.c_str(), res.sections.size() - 1);
@@ -701,7 +702,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             events::note("skeleton refused: " + bad.substr(0, 120));
             if (tryNo == 1) { res.error = "no usable skeleton: " + bad; return finish(2, "skeleton"); }
             primer.push_back({"assistant", "[your previous reply is not repeated here]"});
-            primer.push_back({"user", "That reply cannot be used: " + clip(bad, 1200) + "\nReply again with the structure only." + kPrimerAsk + pagePrimerNote(allowed)});
+            primer.push_back({"user", "That reply cannot be used: " + fitText(bad, windowRoom(o.engine.contextTokens, 16)) + "\nReply again with the structure only." + kPrimerAsk + pagePrimerNote(allowed)});
         }
         // The sections: every stub marker inside a named function, with the declaration the skeleton gives it.
         for (const auto& path : canvas.paths()) {
@@ -901,7 +902,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     if (blocked) {
                         // The section sees what it wrote, as it would stand in the file, with the file's line numbers the errors use (run-v9: a section
                         // told only "your reply is not repeated" could not see what to change).
-                        refusal = "your function does not pass the check, so it was not kept:\n" + clip(mine.empty() ? bad : mine, 1200);
+                        refusal = "your function does not pass the check, so it was not kept:\n" + fitText(mine.empty() ? bad : mine, windowRoom(o.engine.contextTokens, 16));
                         if (from > 0) shownBack = "Your function as you wrote it, with the line numbers the errors use:\n" + numbered(scratch.text(s.file), from, std::min(to, from + 150));
                         return false;
                     }
@@ -1033,7 +1034,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 return "\nWhat this error means and how to fix it: " + known->hint;
             };
             const auto writePrompt = [&](ForkSection& s) -> std::vector<ChatMessage> {
-                return {{"system", system}, {"user", prefix + "\nYou own `" + s.symbol + "` in " + s.file + "." + (s.brief.empty() ? std::string{} : " " + s.brief) + (s.lastRefusal.empty() ? std::string{} : " Your earlier reply was refused: " + clip(s.lastRefusal, 500) + hintFor(s)) +
+                return {{"system", system}, {"user", prefix + "\nYou own `" + s.symbol + "` in " + s.file + "." + (s.brief.empty() ? std::string{} : " " + s.brief) + (s.lastRefusal.empty() ? std::string{} : " Your earlier reply was refused: " + fitText(s.lastRefusal, windowRoom(o.engine.contextTokens, 32)) + hintFor(s)) +
                                                          " Reply with:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};
             };
             runPool(missing, writePrompt, firstPhase ? "section" : "rewrite" + std::to_string(round), firstPhase ? res.sectionTokens : res.integrationTokens, firstPhase);
@@ -1133,7 +1134,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             std::printf("assembly round %d: %zu function(s) hold compile errors; each goes to its owner\n", round + 1, owners.size());
             runPool(owners, [&](ForkSection& s) -> std::vector<ChatMessage> {
                 const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(s.file, canvas.text(s.file), s.symbol) + "=== END CANVAS ===\n";
-                return {{"system", system}, {"user", "The file was assembled from functions written separately. It does not compile yet, and these errors are inside YOUR function `" + s.symbol + "`:\n" + clip(findings[&s], 1500) + "\n" + view +
+                return {{"system", system}, {"user", "The file was assembled from functions written separately. It does not compile yet, and these errors are inside YOUR function `" + s.symbol + "`:\n" + fitText(findings[&s], windowRoom(o.engine.contextTokens, 16)) + "\n" + view +
                                                          "Your function is shown open; the others are folded to their declarations. Fix exactly these errors. Reply with:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};
             }, "compile" + std::to_string(round), res.integrationTokens, false);
             continue;
@@ -1176,8 +1177,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
         std::printf("assembly round %d: the tests failed; %zu section(s) go back\n", round + 1, implicated.size());
         runPool(implicated, [&](ForkSection& s) -> std::vector<ChatMessage> {
             const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(s.file, canvas.text(s.file), s.symbol) + "=== END CANVAS ===\n";
-            return {{"system", system}, {"user", card + "\nThe functions were written separately and merged. The merged file was checked by running the tests and failed:\n" + clip(gateText, 1500) + "\n" + quotedTests + view +
-                                                     (byMessage.count(s.name) ? "These failures carry a message that YOUR function produces, so the path that fails runs through it:\n" + clip(byMessage.at(s.name), 600) : std::string{}) +
+            return {{"system", system}, {"user", card + "\nThe functions were written separately and merged. The merged file was checked by running the tests and failed:\n" + fitText(gateText, windowRoom(o.engine.contextTokens, 16)) + "\n" + quotedTests + view +
+                                                     (byMessage.count(s.name) ? "These failures carry a message that YOUR function produces, so the path that fails runs through it:\n" + fitText(byMessage.at(s.name), windowRoom(o.engine.contextTokens, 32)) : std::string{}) +
                                                      "You own `" + s.symbol + "` in " + s.file + " (shown open; the others are folded). It may be at fault. Reply with the corrected function:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};
         }, "tests" + std::to_string(round), res.integrationTokens, false);
     }

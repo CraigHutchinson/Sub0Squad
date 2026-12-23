@@ -53,7 +53,6 @@ profile=${T0_PROCESS_PROFILE:-simple}
 case "$profile" in
     simple)
         export SUB0SQUAD_T0_SIMPLE=1 SUB0SQUAD_ISSUE_LAYER=0 SUB0SQUAD_FIXSITE=0 SUB0SQUAD_THINKPLAN=read-handoff
-        unset SUB0SQUAD_FOLDS
         ;;
     legacy) unset SUB0SQUAD_T0_SIMPLE ;;
     *) echo "run_t0: invalid T0_PROCESS_PROFILE: $profile" >&2; exit 4 ;;

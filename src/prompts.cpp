@@ -284,6 +284,11 @@ ScopeLevel scopeLevel(std::string_view name)
     return {std::string{level}, renderPrompt("scope/" + std::string{level}), ideation, design, plan, enhance};
 }
 
+std::size_t windowRoom(int contextTokens, int share)
+{
+    return static_cast<std::size_t>(std::max(1500L, static_cast<long>(contextTokens) * 3 / std::max(share, 1)));
+}
+
 std::string fitText(std::string_view text, std::size_t room)
 {
     if (text.size() <= room) return std::string{text};

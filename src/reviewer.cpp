@@ -4,6 +4,8 @@
 #include "job_args.hpp"
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
+#include "view.hpp"
+#include "sub0squad/composer.hpp"
 #include "sub0squad/prompts.hpp"
 #include "file_util.hpp"
 #include "json_util.hpp"
@@ -32,7 +34,55 @@ namespace {
 
 using files::slurp;
 
-constexpr std::size_t kGateRoom = 12000, kMaxPassing = 60;
+constexpr std::size_t kMaxPassing = 60;
+constexpr int kMaxReadReplies = 8;   ///< a runaway guard: each reply of reads must show lines not shown before
+
+/// The lines of `now` that `before` does not hold, as `path:line` focus references: what a change view keeps open.
+std::string changedLines(const std::string& path, const std::string& before, const std::string& now)
+{
+    std::multiset<std::string> old;
+    std::istringstream was(before);
+    for (std::string line; std::getline(was, line);) old.insert(line);
+    std::istringstream is(now);
+    std::string out;
+    int number = 0;
+    for (std::string line; std::getline(is, line);) {
+        ++number;
+        if (const auto at = old.find(line); at != old.end()) old.erase(at);
+        else out += path + ":" + std::to_string(number) + "\n";
+    }
+    return out;
+}
+
+/// The pass's files for a reviewer: whole when they fit `room` characters together; else one change view of them, folded from the changed lines and what
+/// the harness named, over the project they are built on. `folded` says which it is.
+std::string filesShown(const fs::path& dir, const Plan& plan, const WorkItem& item, const fs::path& out, std::size_t room, const std::string& gate, bool& folded)
+{
+    std::map<std::string, std::string> texts;
+    std::error_code ec;
+    if (fs::exists(out, ec))
+        for (const auto& name : files::filesUnder(out)) texts[name] = slurp(out / name);
+    std::size_t total = 0;
+    for (const auto& [name, text] : texts) total += text.size();
+    folded = total > room;
+    std::string shown;
+    if (!folded) {
+        for (const auto& [name, text] : texts) shown += "=== FILE: " + name + " ===\n" + text + "\n=== END FILE ===\n";
+        return texts.empty() ? std::string{"(the pass wrote no files)\n"} : shown;
+    }
+    agent::ViewInput input;
+    std::string focus = gate + "\n";
+    for (const auto& [name, entry] : agent::projectFiles({}, plan, dir, item.id)) {
+        if (const auto mine = texts.find(name); mine != texts.end()) focus += changedLines(name, entry.text, mine->second);
+        else input.project[name] = entry.text;
+    }
+    input.attempt = texts;
+    for (const auto& [name, text] : texts) input.own.push_back(name);
+    const agent::TokenScale scale;
+    const auto view = agent::renderView(input, {focus, {}}, {0, scale.tokens(std::string(room, ' ')), scale});
+    for (const auto& [name, rows] : view.own) shown += "=== FILE: " + name + " (folded) ===\n" + rows + "=== END FILE ===\n";
+    return shown;
+}
 
 /// Everything the reviewer is shown. Nothing here comes from the author's conversation: the card, the files, the verdict and the scope the author wrote down.
 std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode, std::size_t room)
@@ -50,23 +100,11 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     if (!ids.empty()) { o << "\nStatements it must meet:\n"; for (std::size_t i = 0; i < ids.size(); ++i) o << "- " << ids[i] << ": " << item.card.acceptance[i] << "\n"; }
     if (!item.card.examples.empty()) { o << "\nWorked examples:\n"; for (const auto& e : item.card.examples) o << "- " << e << "\n"; }
 
-    o << "\n# The files of this pass\n";
-    std::size_t total = 0;
-    std::error_code ec;
-    std::vector<std::string> names;
-    if (fs::exists(passDir / "out", ec)) names = files::filesUnder(passDir / "out");
-    std::ranges::sort(names);
-    for (const auto& name : names) {
-        const std::string text = slurp(passDir / "out" / name);
-        // Whole files while they fit the reviewer's window: a file shown in part draws findings about the part it cannot see, which no author can answer.
-        if (total >= room) { o << "(" << name << " not shown: the files are over the size shown)\n"; continue; }
-        const std::string shown = fitText(text, room - total);
-        total += shown.size();
-        o << "=== FILE: " << name << " ===\n" << shown << "\n=== END FILE ===\n";
-    }
-    if (names.empty()) o << "(the pass wrote no files)\n";
+    const std::string gate = slurp(passDir / "gate.txt");
+    bool folded = false;
+    o << "\n# The files of this pass\n" << filesShown(dir, plan, item, passDir / "out", room, gate, folded);
 
-    o << "\n# What the harness found\n" << fitText(slurp(passDir / "gate.txt"), kGateRoom) << "\n";
+    o << "\n# What the harness found\n" << fitText(gate, room / 4) << "\n";
     if (const auto verdict = verdictFromJson(slurp(passDir / "verdict.json"))) {
         o << "The harness ran " << verdict->tests << " test(s); " << verdict->failed << " failed.\n";
         if (!verdict->passing.empty()) {
@@ -206,17 +244,39 @@ int runLlmReviewer(const std::vector<std::string>& args)
     ep.temperature = 0.2;
     const std::string part = "reviewer-" + std::to_string(panel);
     agent::ModelCalls calls(dir, "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel));
-    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 2)}};   // about half the window, at three characters a token
+    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, windowRoom(engine->contextTokens, 2))}};
     constexpr int kTurns = 2;
     std::string lastError = "no reply";
+    std::map<std::string, std::string> passFiles;
+    for (const auto& name : files::filesUnder(passDir / "out")) passFiles[name] = slurp(passDir / "out" / name);
+    const auto project = agent::projectFiles({}, *plan, dir, itemId);
+    std::set<std::string> asked;
+    int readReplies = 0;
     for (int turn = 0; turn < kTurns; ++turn) {
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
-        const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn), itemId + " review t" + std::to_string(turn),
+        const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn + readReplies), itemId + " review t" + std::to_string(turn),
                                     itemId, part, "reviewer", attempt, turn};
         auto reply = calls.ask(ep, convo, call, maxTokens, timeoutSec);
         if (!reply) {
             std::fprintf(stderr, "llm-reviewer: engine call failed: %s\n", reply.error().c_str());
             return 2;
+        }
+        // A reply of reads alone is answered and costs no turn while it asks for something new.
+        if (const auto reads = parseReadRequests(reply->content); !reads.empty() && reply->content.find("VERDICT:") == std::string::npos) {
+            std::string answer;
+            bool fresh = false;
+            for (const auto& read : reads) {
+                answer += agent::resolveRead(read, passFiles, project, agent::projectReadRoom(ep.contextTokens, maxTokens)).text;
+                fresh = asked.insert(read.path + " " + read.symbol + " " + std::to_string(read.from) + "-" + std::to_string(read.to)).second || fresh;
+            }
+            if (fresh && readReplies < kMaxReadReplies) {
+                ++readReplies;
+                --turn;
+                calls.verdict(call, "read request answered");
+                convo.push_back({"assistant", reply->content});
+                convo.push_back({"user", answer + "\nNow give your review."});
+                continue;
+            }
         }
         auto review = readReply(reply->content, *plan, item, scopeMode == "reviewed" && latestScope(dir, itemId, attempt).has_value());
         if (review) {

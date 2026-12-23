@@ -123,7 +123,8 @@ const std::string& editSyntax()
 
 // The work card as the worker reads it: the task, the files, the context, the contract, the acceptance list, the provided tests of accepted dependencies
 // (whole, or by name with the `index` treatment) and the notes. Counts the tests it showed.
-std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& itemRef, const std::string& itemId, const std::string& treatment, long& testCount)
+std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& itemRef, const std::string& itemId, const std::string& treatment, long& testCount,
+                      std::size_t includeRoom)
 {
     const WorkItem* item = &itemRef;
     std::ostringstream card;
@@ -148,7 +149,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         testCount += std::count(allNames.begin(), allNames.end(), '\n');
         const std::string names = treatment == "index" ? allNames : std::string{};
         if (!names.empty()) card << "\nThe provided tests in " << inc << " are named as follows (the file itself is not shown; implement the contract so tests with these names pass):\n" << names;
-        else card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << clip(content, 7000) << "\n=== END FILE ===\n";
+        else card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << (content.size() <= includeRoom ? content : draftView(inc, content, "", includeRoom)) << "\n=== END FILE ===\n";
     }
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
     if (const std::string said = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "owner-requirements.txt"); !said.empty())
@@ -323,7 +324,7 @@ std::string takeDispute(const fs::path& dir, const std::string& itemId, int atte
     const fs::path itemDir = WorkflowLayout{dir}.nodeDir(itemId), file = itemDir / "dispute.txt";
     std::error_code ec;
     if (!fs::exists(file, ec)) return {};
-    std::string text = clip(slurp(file), 1500);
+    std::string text = slurp(file);
     fs::rename(file, itemDir / ("dispute-used-" + std::to_string(attempt) + ".txt"), ec);
     return text;
 }

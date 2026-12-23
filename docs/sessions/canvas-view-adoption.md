@@ -138,6 +138,8 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
   when the attempt began, the attempt's canvas over it, `@plan/` beside it, folded as one `foldProject` view. The item's files are whole when they fit,
   else their shape with what was read and what the failure names open; neighbours unfold while the view is under its floor. `compactFolds` and the
   `SUB0SQUAD_FOLDS` modes, the clamp, the reserves, the gate clips and the per-turn system rewrite are gone: the system message is the same on every turn.
+  Included files are given whole when they fit half the window, else folded with their lines numbered (the 7,000 character clip and the 1,500 character
+  dispute clip are gone).
 - **Left:** `draftView` still serves the session executor, the validator and whole project reads. `CanvasSource`, `EditedSource` over the run canvas and
   `CompositeSource` mounts wait for step 4; today one memory source holds the pin, with `EditedSource` over it.
 - **Proof:** `test_view`, `test_canvas_agent`, the census (reviewed: the read rule's words, the plan-turn line moved from the system message to the turn).
@@ -199,8 +201,10 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Proof:** `test_planner` passes. No `substr` cut on cards, contracts or sources remains in `planner.cpp`. A project with a real `plan/` folder keeps both
   addresses apart.
 - **First increment:** cards mounted for the plan reviewer, in place of the 12000 cut.
-- **Partly done** (2026-12-23): a canvas worker's project `READ` also serves `@plan/<item>.md`, each item's contract, acceptance and examples. Findings,
-  decisions and gate results are not mounted, views carry no menu of them, and the plan reviewer is unchanged.
+- **Done** (2026-12-23): every project `READ` and view serves `@plan/<item>.md`, `@gate/<item>.txt` and `@findings/<item>.md` (the item's last pass). The
+  12000 and 3000 planner cuts were already gone when this was checked. The architect's part-way clips (1500, 4000, 2000, 3000, 1200, 2500) are now whole
+  text or `fitText` at a share of the reader's window.
+- **Left:** `@decisions/` is not mounted; the plan reviewer and module authors do not get a band view of siblings; plan findings are not review-layer items.
 
 ### 7. Reviewers and testers: change views and independence
 - **Canvas:** a filtered source (scope plus hidden prefixes, as `visibility.hpp` does for store items) if mount policy is not enough.
@@ -210,6 +214,11 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Removes:** `kGateClip` and the 2500 cuts (`reviewer.cpp:33`, `:53`); the half-window file rule (`:218`).
 - **Proof:** a tester's view of a `tests` node cannot open the implementation when policy says so. Tagged unseen-content findings fall on replayed reviews.
 - **First increment:** the reviewer's change view.
+- **Done** (2026-12-23): files that fit half the reviewer's window are shown whole, as before; else one view of them, folded from the lines that differ
+  from what was accepted and from what the harness named, with `READ` answered before the review (new lines only, ceiling 8). Nothing is "not shown". A
+  tester's view already holds an implementation that depends on its tests at names only (decision 8), by the dependency-closure rule.
+- **Left:** no role policy file and no refusal message for a denied read; findings are not anchored to blocks or overlaid for the author.
+  **Unproven on a model:** that a folded review with reads cuts unseen-content findings.
 
 ### 8. Harness mends as canvas transactions
 - **Canvas:** nothing new: `declarationsOf` and `usesOf` cover it.
