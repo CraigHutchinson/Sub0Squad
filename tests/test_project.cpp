@@ -135,6 +135,7 @@ int main(int, char** argv)
         CHECK_EQ(sent.exitCode, 0);
         const std::string wf = sent.out.substr(0, 8);
         CHECK(waitWorkflow(sq, wf, "paused", 120000));
+        CHECK_EQ(sq.cli({"project", "wait", wf, "--timeout", "30"}, true).exitCode, 4);   // paused: neither done nor failed
         const auto dir = sq.home() / "state" / "workflows" / wf;
         sub0squad::Review review;
         review.node = "dev-engine";
@@ -216,8 +217,39 @@ int main(int, char** argv)
         CHECK_EQ(retry.exitCode, 0);
         const auto node = sq.home() / "state" / "workflows" / wf / "nodes" / "dev-engine";
         CHECK(slurp(node / "dispute.txt").find("Inspect the failing assertion before editing.") != std::string::npos);
-        CHECK(sq.cli({"request", "list", wf}).out.find("Inspect the failing assertion before editing.") != std::string::npos);
+        CHECK(slurp(node / "dispute.txt").find("the node is retried") == std::string::npos);
         CHECK(waitWorkflow(sq, wf, "failed", 120000));
+    }
+
+    { // What the daemon cannot write, it says: a run is never started, or a plan taken, without the file it reads.
+        Squad sq(exe, "projwrites");
+        sq.startDaemon(2);
+        const auto sandbox = sq.home() / "sandbox";
+        std::filesystem::create_directories(sandbox / "mends.json");
+        { std::ofstream f(sq.home() / "mends.json"); f << R"({"schema":"mends-1","mends":[]})"; }
+        const Result refused = sq.cli({"project", "submit", "--task", "calculator-py", "--sandbox", sandbox.string(), "--mends", (sq.home() / "mends.json").string()}, true);
+        CHECK(refused.exitCode != 0 && refused.out.find("cannot write") != std::string::npos);
+        const std::string wf = sq.cli({"project", "submit", "--task", "world-domination", "--sandbox", (sq.home() / "plan-box").string()}).out.substr(0, 8);
+        std::filesystem::create_directories(sq.home() / "plan-box" / "plan.json");
+        const Result plan = sq.cli({"project", "plan", wf, "--file", std::string{SUB0SQUAD_SOURCE_DIR} + "/registry/fixtures/calculator-py/plan.json"}, true);
+        CHECK(plan.exitCode != 0 && plan.out.find("cannot write") != std::string::npos);
+        CHECK_EQ(field(wfStatus(sq, wf), "state"), "awaiting-plan");
+    }
+
+    { // Retrying a node answers its own open blocker: it would otherwise go on holding the node.
+        Squad sq(exe, "projblocker");
+        sq.startDaemon(4);
+        const std::string wf = sq.cli({"project", "submit", "--task", "calculator-py", "--inject", "test-engine:1"}).out.substr(0, 8);
+        for (int i = 0; i < 500 && wfStatus(sq, wf).find("\"id\":\"dev-engine\"") == std::string::npos; ++i) sleepMs(10);
+        const std::string raised = sq.cli({"request", "raise", wf, "--kind", "blocker", "--scope", "dev-engine", "--blocking", "--title", "held"}, true).out;
+        CHECK(raised.find("\"ok\":true") != std::string::npos);
+        CHECK_EQ(sq.cli({"project", "pause", wf}, true).exitCode, 0);
+        for (int i = 0; i < 500 && field(wfStatus(sq, wf), "jobsActive") != "0"; ++i) sleepMs(10);
+        const Result retried = sq.cli({"project", "retry", wf, "dev-engine", "--no-downstream"}, true);
+        CHECK_EQ(retried.exitCode, 0);
+        const std::string listed = sq.cli({"request", "list", wf}).out;
+        CHECK(listed.find("answered") != std::string::npos && listed.find("open") == std::string::npos);
+        CHECK(waitWorkflow(sq, wf, "succeeded", 120000));
     }
 
     { // An unknown task name: no blueprint, so the workflow awaits a plan (the deferred architect) and can be cancelled while waiting.

@@ -233,6 +233,15 @@ int main()
         acts = s.step();
         CHECK(acts.size() == 1 && acts[0].finalState == WorkflowState::cancelled);
     }
+    { // A job stopped by `down` (or `cancel JOB`) was not judged: it is run again as the same attempt, with no decision taken from it.
+        SCENARIO("cancelled-job-keeps-its-attempt");
+        Sim s = startSim();
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        auto ids = s.run(s.step());
+        s.finishJob(ids[0], JobState::cancelled);
+        const auto acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "agent" && acts[0].job.attempt == 1);
+    }
     { // GW26 (10): cancelled while the integrator runs, the status says integration HAD started (a stage whose job exists is active, not waiting).
         SCENARIO("cancel-during-integration");
         Sim s = startSim(2, OffMachinePolicy::off, false);

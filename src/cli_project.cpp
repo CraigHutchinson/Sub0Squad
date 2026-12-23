@@ -952,7 +952,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
             bool offline = false;
             const std::string text = workflowStatusAnyway(paths, id, offline);
             std::string state;
-            if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text, false); return (state == "succeeded" || state == "paused") ? 0 : 1; }
+            if (!text.empty() && workflowTerminal(text, id, state)) { printWorkflows(text, false); return state == "succeeded" ? 0 : state == "paused" ? 4 : 1; }   // a paused run waits for someone: neither done nor failed
             if (!text.empty() && text.find("\"id\":\"" + id + "\"") == std::string::npos) {   // GW7a: never wait the whole timeout for a workflow nobody has
                 std::string known;
                 bool allOffline = false;

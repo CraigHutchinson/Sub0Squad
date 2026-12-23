@@ -12,7 +12,7 @@ sub0squad up [--frontier off] [--portal-port 0] [--portal-lan]# start detached d
 sub0squad do "task..." --agent llm --engine "$ENGINE" --executor fork --process planned
 sub0squad do "task..." --process iterative [--loop-script F] [--budget-tokens N] [--budget-cost C] [--budget-wall S]  # the loop core is the one engine
 sub0squad project watch w-000001 --json        # event-driven follow (returns cursor)
-sub0squad project wait w-000001 --timeout 900  # block until terminal (0=ok, 1=fail, 124=timeout)
+sub0squad project wait w-000001 --timeout 900  # block until terminal (0=ok, 1=fail, 4=paused, 124=timeout)
 sub0squad project status w-000001 --json       # works offline from journal
 sub0squad down [--cancel]                      # pause running workflows (resumable), cancel their jobs, stop daemon & portal
 ```

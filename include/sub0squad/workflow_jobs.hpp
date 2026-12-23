@@ -119,6 +119,8 @@ struct ConcernSaid { std::string kind, text; };
 [[nodiscard]] std::optional<FailureClass> jobFailureClass(const JobRecord& job);
 /// A failed/lost job with no work-quality verdict does not spend a task attempt.
 [[nodiscard]] bool voidsTaskAttempt(const JobRecord& job);
+/// Whether the job failed for a fault that is the harness's own: it is repaired, and the job run again.
+[[nodiscard]] bool faultedByHarness(const JobRecord& job);
 /// Engine identity from a job's profile or named engine lease.
 [[nodiscard]] std::string engineNameOf(const JobSpec& spec);
 /// A gate that could not judge: it left no verdict (killed, or lost), or says the harness is at fault. The work is not to blame.

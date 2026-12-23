@@ -429,6 +429,13 @@ bool voidsTaskAttempt(const JobRecord& job)
     return false;
 }
 
+bool faultedByHarness(const JobRecord& job)
+{
+    if (job.state != JobState::failed) return false;
+    const auto fault = jobFailureClass(job);
+    return fault && failureCategory(*fault) == FailureCategory::harness;
+}
+
 namespace {
 /// The loop core's scope check (loop-core.md B12): under a process that asks for one (`critique.scope` not `off`) the author is told to write `scope.json` first.
 /// Only the session and mock authors take it; today's engine, and a process that asks for none, add nothing to the command line.
@@ -843,11 +850,9 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
     const JobRecord* latest = nullptr;
     for (const JobRecord* job : mine.all)
         if (job->spec.item.empty() && job->spec.role == p.step) latest = job;
-    if (latest && voidsTaskAttempt(*latest)) {
-        if (const auto fault = jobFailureClass(*latest); fault && failureCategory(*fault) == FailureCategory::harness) {
-            out.push_back(finish(WorkflowState::paused, "stage '" + name + "' has an infrastructure fault; repair it before resuming"));
-            return true;
-        }
+    if (latest && faultedByHarness(*latest)) {
+        out.push_back(finish(WorkflowState::paused, "stage '" + name + "' has an infrastructure fault; repair it, then `sub0squad project resume " + wf.id + "`"));
+        return true;
     }
     if (facts.tries == 0) startIt();
     else if (facts.active) {}   // wait
@@ -1011,6 +1016,11 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         const bool disputed = d && d->action == "disputed";
         bool failed = false;
         const std::string& role = latest->spec.role;
+        // A job that was stopped (`down`, `cancel JOB`) was not judged: it is run again as the attempt it was, not as a next one decided from nothing.
+        if (!d && latest->state == JobState::cancelled && (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer")) {
+            out.push_back(start(role == "agent" ? agentJob(wf, st, *v.item, n, v.latestTier, rules.author, rules.wall) : architectJob(wf, st, *v.item, n, role.c_str(), rules.wall)));
+            return;
+        }
         if (!d && role == "agent" && latest->state == JobState::failed) {
             const auto fault = jobFailureClass(*latest);
             if (fault && failureCategory(*fault) == FailureCategory::provider && st.engineHealth) {

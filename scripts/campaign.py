@@ -270,7 +270,7 @@ class Campaign:
         while time.time() < deadline:
             w = self.cli("project", "wait", wid, "--timeout", "60", timeout=90)
             st = self.status(wid)
-            if st and st.get("state") in ("succeeded", "failed", "cancelled"):
+            if st and st.get("state") in ("succeeded", "failed", "cancelled", "paused"):
                 outcome = st["state"]
                 break
             if STOP["hard"]:

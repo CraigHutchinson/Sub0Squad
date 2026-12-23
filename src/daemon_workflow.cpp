@@ -20,6 +20,17 @@
 
 namespace sub0squad {
 
+namespace {
+
+/// "" once `text` is on disk at `path`, else why not: a write the daemon acts on is never assumed to have happened.
+[[nodiscard]] std::string writeRefusal(const std::filesystem::path& path, std::string_view text)
+{
+    const auto done = sub0platform::writeFile(path, text);
+    return done ? std::string{} : "cannot write " + path.string() + ": " + done.error().what();
+}
+
+}  // namespace
+
 void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const WorkflowAction& a)
 {
     switch (a.kind) {
@@ -126,7 +137,11 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                         break;
                     }
                 }
-                (void)sub0platform::writeFile(sandbox / "plan.json", merged->toJson());
+                if (const std::string refused = writeRefusal(sandbox / "plan.json", merged->toJson()); !refused.empty()) {
+                    record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, refused));
+                    logf("workflow %s: division of '%s' not applied: %s", wfId.c_str(), a.item.c_str(), refused.c_str());
+                    break;
+                }
                 const std::size_t before = wf->plan->items.size();
                 record("workflowPlanAmended", wfbody::planAmended(wfId, a.item, *merged));
                 logf("workflow %s: item '%s' divided into %zu items", wfId.c_str(), a.item.c_str(), merged->items.size() - before + 1);
@@ -143,7 +158,12 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             std::istringstream ids{a.note};
             for (std::string dep; std::getline(ids, dep, ',');)
                 for (auto& item : next.items) if (item.id == a.item) item.deps.push_back(dep);
-            (void)sub0platform::writeFile(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", next.toJson());
+            if (const std::string refused = writeRefusal(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", next.toJson()); !refused.empty()) {
+                // Not recorded, the engine would ask for the same wait for ever: the run stops here and says why.
+                record("workflowFinished", wfbody::finished(wfId, WorkflowState::paused, "'" + a.item + "' cannot wait for " + a.note + ": " + refused));
+                logf("workflow %s paused: %s", wfId.c_str(), refused.c_str());
+                break;
+            }
             record("workflowPlanWaits", wfbody::planAmended(wfId, a.item, next));
             logf("workflow %s: '%s' now waits for %s, which its tests import", wfId.c_str(), a.item.c_str(), a.note.c_str());
             break;
@@ -284,10 +304,10 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                 if (const auto bad = next.validate(); !bad) reason = bad.error();
                 else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.process.mayNarrow); !narrower.empty()) reason = narrower;
                 else if (const auto ok = validateAgainstSnapshot(next, sandbox); !ok) reason = ok.error();
+                else if (const std::string refused = writeRefusal(sandbox / "plan.json", next.toJson()); !refused.empty()) reason = refused;
                 else {
                     std::string by = "architect";
                     for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.role == "revise" && j.spec.item == a.item && j.spec.attempt == a.attempt) by = actorOf(j.spec);
-                    (void)sub0platform::writeFile(sandbox / "plan.json", next.toJson());
                     record("workflowContractRevised", wfbody::contractRevised(wfId, a.item, revised->rev, change->answer, by, next));
                     logf("workflow %s: the contract of '%s' is revision %d (%s)", wfId.c_str(), a.item.c_str(), revised->rev, by.c_str());
                     break;
@@ -359,7 +379,6 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     std::erase_if(pending, [&](const auto& entry) { return !wf->plan->find(entry.first); });   // a node the plan no longer has
     if (pending.empty()) return;
     record.pending.clear();
-    files::writeFile(file, record.toJson());   // taken before the reset, so it cannot be applied twice
     // Rewritten tests change what the code built against them must do: those items are redone with them.
     std::map<std::string, std::string> consumers;
     for (const WorkItem& it : wf->plan->items) {
@@ -377,8 +396,19 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     std::error_code ec;
     std::filesystem::remove_all(base, ec);
     std::filesystem::create_directories(base, ec);
-    for (const auto& [node, guidance] : pending)
-        std::filesystem::copy(layout.acceptedDir(node), base / node, std::filesystem::copy_options::recursive, ec);
+    for (const auto& [node, guidance] : pending) {
+        if (!std::filesystem::exists(layout.acceptedDir(node))) continue;   // nothing accepted yet: nothing to take back
+        if (!ec) std::filesystem::copy(layout.acceptedDir(node), base / node, std::filesystem::copy_options::recursive, ec);
+    }
+    if (ec) {   // without the copy a round that does not integrate could not be taken back: it is not started
+        logf("workflow %s: enhancement round %d not applied: what passed cannot be kept in %s: %s", id.c_str(), record.round, base.string().c_str(), ec.message().c_str());
+        return;
+    }
+    // Taken before the reset, so it cannot be applied twice.
+    if (const std::string refused = writeRefusal(file, record.toJson()); !refused.empty()) {
+        logf("workflow %s: enhancement round %d not applied: %s", id.c_str(), record.round, refused.c_str());
+        return;
+    }
     // An enhancement is a dispute, not a retry: the accepted version stays where it is, and a node whose improved pass cannot be made to work is restored to it.
     // Only the steps over the whole are run again.
     json::Writer w;
@@ -473,8 +503,10 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         if (!taken) return errorReply("cannot snapshot the kits: " + taken.error());
         spec->kits = std::move(*taken);
     }
-    if (!spec->mends.empty()) (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "mends.json", spec->mends + "\n");   // the gate reads the workflow's own mends from its sandbox
-    if (!spec->loopScript.empty()) (void)sub0platform::writeFile(std::filesystem::path{spec->sandboxDir} / "loop-script.json", spec->loopScript + "\n");   // the scripted agents read the loop script from their sandbox
+    // The gate reads the workflow's own mends, and the scripted agents the loop script, from the sandbox: a run without them is not the run asked for.
+    for (const auto& [name, text] : {std::pair{"mends.json", &spec->mends}, std::pair{"loop-script.json", &spec->loopScript}})
+        if (!text->empty())
+            if (const std::string refused = writeRefusal(std::filesystem::path{spec->sandboxDir} / name, *text + "\n"); !refused.empty()) return errorReply(refused);
     // Traceability T8-rest: full engine identity, resolved defaults, and switches in `<sandbox>/store/manifest.json`.
     using namespace std::chrono;
     const auto nowMs = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
@@ -567,7 +599,7 @@ std::string Daemon::Impl::doWorkflowPlan(const std::string& id, const std::strin
     if (!plan) return errorReply("plan rejected: " + plan.error());
     if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok)
         return errorReply("plan rejected: " + ok.error());
-    (void)sub0platform::writeFile(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", plan->toJson());
+    if (const std::string refused = writeRefusal(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", plan->toJson()); !refused.empty()) return errorReply(refused);
     record("workflowPlanned", wfbody::planned(id, *plan));
     logf("workflow %s: plan supplied, %zu item(s)", id.c_str(), plan->items.size());
     advanceWorkflows();
@@ -623,7 +655,17 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
     }
     // A pause asked for (`project pause`, `down`) stopped the run mid-way, so its own boundary still stands; a pause AT the boundary (--stop-after) is passed.
     if (stopAfter.empty() && wf->state == WorkflowState::paused && wf->note.starts_with("paused by request")) stopAfter = wf->spec.stopAfter;
-    record("workflowResumed", wfbody::resumed(id, stopAfter, "", {}));
+    // A root step the harness failed is paused for its repair: resumed, it runs again (else the same faulted job would pause it at once).
+    std::vector<std::string> again;
+    if (wf->state == WorkflowState::paused) {
+        const Mine mine = jobsOf(*wf, store);
+        for (const RootStep& step : wf->spec.process.root) {
+            const JobRecord* latest = nullptr;
+            for (const JobRecord* job : mine.all) if (job->spec.item.empty() && job->spec.role == step.job.step) latest = job;
+            if (latest && faultedByHarness(*latest)) again.push_back("root." + step.name);
+        }
+    }
+    record("workflowResumed", wfbody::resumed(id, stopAfter, again.empty() || store.jobs().empty() ? std::string{} : store.jobs().back().id, again));
     if (const WorkflowRecord* now = wfStore.find(id)) clearFinishStatus(*now);
     advanceWorkflows();
     json::Writer w;
@@ -691,7 +733,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
             for (const JobRecord* job : mine.all) if (job->spec.item.empty() && job->spec.role == step.job.step) latest = job;
             // A planner or clarifier whose job succeeded but whose plan or brief was rejected left the step undone: it is failed too.
             const bool producedNothing = latest && latest->state == JobState::succeeded && ((step.done.find("plan.present") != std::string::npos && !wf->plan) || (step.done.find("brief.present") != std::string::npos && wf->brief.empty()));
-            if (!latest || !isTerminal(latest->state) || (latest->state == JobState::succeeded && !producedNothing) || (!producedNothing && voidsTaskAttempt(*latest))) continue;
+            if (!latest || !isTerminal(latest->state) || (latest->state == JobState::succeeded && !producedNothing) || (!producedNothing && voidsTaskAttempt(*latest) && !faultedByHarness(*latest))) continue;
             for (std::size_t m = k; m < wf->spec.process.root.size(); ++m) if (!doneByState("root." + wf->spec.process.root[m].name)) resetSet.insert("root." + wf->spec.process.root[m].name);
             break;
         }
@@ -761,6 +803,12 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     const std::string afterJobId = store.jobs().empty() ? std::string{} : store.jobs().back().id;
     if (stopAfter.empty() && wf->state == WorkflowState::paused && wf->note.starts_with("paused by request")) stopAfter = wf->spec.stopAfter;   // as in resume
     const std::vector<std::string> resetVec(resetSet.begin(), resetSet.end());
+    // What was asked about a node before it was reset is answered by resetting it: an open blocker would go on holding it.
+    std::vector<std::string> settled;
+    for (const auto& r : wf->requests)
+        if (r.status == "open" && (r.kind == "blocker" || r.kind == "escalation") && r.scope.size() == 1 && resetSet.contains(r.scope[0])) settled.push_back(r.id);
+    for (const auto& rid : settled)   // recorded as answered only: an answer's guidance would go into the fresh attempt as if the owner had said it
+        record("workflowRequestAnswered", wfbody::requestAnswered(id, rid, "the node is retried", "retry", harness ? "harness" : "user"));
     record("workflowResumed", wfbody::resumed(id, stopAfter, afterJobId, resetVec));
     if (const WorkflowRecord* now = wfStore.find(id)) clearFinishStatus(*now);
     // Record scoped owner guidance after archiving the old passes and before any replacement job is admitted.

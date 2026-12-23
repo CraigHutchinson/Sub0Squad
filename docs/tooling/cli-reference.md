@@ -33,7 +33,7 @@ Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the suppli
 - `project recheck-engine ID ENGINE` — after checking the provider or restoring access, arm one half-open trial for the named configured engine. The command itself sends no model request, and normal workflow authorisation and caps still apply.
 - `project retry ID [NODE|root.STEP...] [--no-downstream] [--stop-after STAGE|NODE] [--guide NODE TEXT]` — resets failed or named nodes and, by default, their transitive downstream dependents in-place. A root step is named `root.STEP` (as in `project status`): its jobs are reset by role, with the later steps unless `--no-downstream`; a bare retry also resets a failed root step. Allowed in every state but `running` and `awaiting-plan`; the plan and clarify steps are refused while their plan or brief exists (retry the items instead), and a planner whose plan was rejected (or a failed one) is retried; so a `succeeded` workflow can be re-opened. Repeat `--guide` for specific reset roots to record scoped owner guidance before the first new attempt starts.
 - `project bundle WF [--scope plan|node:ID|product|all] [--out FILE]` — offline-readable; exports a self-contained Markdown review bundle from the workflow directory and Canvas store (`planning` & `issues` layers, plan/review artefacts, node contracts/accepted files, or `product/` files) to `FILE` or `stdout`.
-- `project wait ID` `[--timeout 0]` — polls every 300 ms; exits `0` succeeded|paused / `1` failed|cancelled / `2` unknown ID / `3` daemon down / `124` timeout.
+- `project wait ID` `[--timeout 0]` — polls every 300 ms; exits `0` succeeded / `4` paused / `1` failed|cancelled / `2` unknown ID / `3` daemon down / `124` timeout.
 - `project watch ID` `[--since CURSOR] [--timeout 0] [--grace 300] [--json]` — returns on next milestone (`0`), terminal (`1`), daemon offline ≥ grace (`3`), or timeout (`124`), always printing `cursor`.
 - `project cancel ID` (JSON) · `project answers [--forget]`.
 - A planner declares what its harness cannot deliver (`limitations` in `plan.json`) and raises one `requirement` request; a blocking one holds every item until `request answer … --resolution retry|stop`.
@@ -133,7 +133,7 @@ All `SUB0SQUAD_*` runtime, experiment, and test-override variables.
 
 Standard exit codes and daemon/safety enforcement across CLI commands.
 
-- `0` ok (or milestone in `project watch`, ≥1 pass in `replay`) · `1` runtime/check failure or `ok:false` · `2` usage/bad arg/unknown workflow ID · `3` daemon unreachable · `64` standalone usage/precondition error (`EX_USAGE`) · `124` timeout (run continues).
+- `0` ok (or milestone in `project watch`, ≥1 pass in `replay`) · `4` paused (`project wait`) · `1` runtime/check failure or `ok:false` · `2` usage/bad arg/unknown workflow ID · `3` daemon unreachable · `64` standalone usage/precondition error (`EX_USAGE`) · `124` timeout (run continues).
 - **Build-ID mismatch:** `submit`, `do`, `project submit`, `resume` send `buildId`; mismatch exits `1` (restart with `down && up`, or `--allow-build-mismatch` on submit/do).
 - **Off-machine refusal:** `offmachine=1` or non-loopback host exits `2` unless `--allow-off-machine` is passed. Built-in HTTP client enforces `http://` loopback (`127.0.0.1`, `localhost`, `::1`).
 - **Memory shedding:** `serve` sheds plain jobs below `--mem-shed-mib` (1536 MiB) and `--service` jobs below half that.
