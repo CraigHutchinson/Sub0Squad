@@ -318,6 +318,10 @@ int main(int, char** argv)
         for (const char* path : {"product/calc/engine.py", "nodes/dev-engine/accepted/calc/engine.py"})
             CHECK(has(sub0platform::readFileText(dir / path), "VALIDATED") && !has(sub0platform::readFileText(dir / path), "ENHANCED"));
         CHECK(!fs::exists(dir / "enhancement-unproved"));
+        // The copy that would be put back is staged: what a killed validator left half made is never taken for it.
+        CHECK(sub0platform::writeFile(dir / "validated-product.next/calc/half.py", "half\n").has_value());
+        CHECK_EQ(validate({{audit}}), 0);
+        CHECK(!fs::exists(dir / "validated-product.next") && !fs::exists(dir / "validated-product/calc/half.py") && fs::exists(dir / "validated-product/calc/engine.py"));
         removeTree(dir);
     }
     return finish();

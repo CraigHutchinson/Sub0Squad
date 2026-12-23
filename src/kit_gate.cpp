@@ -1,4 +1,5 @@
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/enhance.hpp"
 #include "sub0squad/stubs.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/paths.hpp"
@@ -848,6 +849,7 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
             if (const auto copied = copyTree(it->path(), accepted); !copied) return fail("the enhancement could not be taken back (what had passed is under enhancement-base): " + copied.error());
         }
         fs::remove_all(base, ec);
+        noteEnhancementRolledBack(workflowDir);
         std::println("ENHANCEMENT ROLLED BACK: the improved whole did not integrate ({}): {}", done.failed,
                      done.problems.empty() ? std::string{} : done.problems.front().message);
         return runIntegrate(workflowDir, budget, drive, driveStrict);
@@ -900,8 +902,13 @@ std::expected<void, std::string> keepValidated(const fs::path& workflowDir, cons
         if (const auto start = starting.find(path); owned == accepted.end() && start != starting.end() && start->second == text) continue;   // rolled back
         if (slurp(to) != text && !writeFile(to, text)) return std::unexpected("cannot keep the validated repair of '" + path + "'");
     }
+    // Staged and swapped: a validator killed while copying must not leave half a product to be put back as the validated one.
+    const fs::path staged = workflowDir / "validated-product.next";
+    fs::remove_all(staged, ec);
+    if (auto copied = copyTree(project, staged); !copied) return copied;
     fs::remove_all(workflowDir / "validated-product", ec);
-    if (auto copied = copyTree(project, workflowDir / "validated-product"); !copied) return copied;
+    fs::rename(staged, workflowDir / "validated-product", ec);
+    if (ec) return std::unexpected("cannot keep the validated product: " + ec.message());
     fs::remove(workflowDir / kEnhancementUnproved, ec);
     return {};
 }
@@ -918,6 +925,7 @@ std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, c
         if (fs::is_regular_file(kept / path, ec) && slurp(file.source) != slurp(kept / path) && !writeFile(file.source, slurp(kept / path)))
             return std::unexpected("cannot put back '" + path + "' of item '" + file.item + "'");
     fs::remove(workflowDir / kEnhancementUnproved, ec);
+    noteEnhancementRolledBack(workflowDir);
     return true;
 }
 

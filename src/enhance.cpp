@@ -34,6 +34,10 @@ std::string Enhancement::toJson() const
         w.beginObject().kv("node", f.node).kv("key", f.key).kv("value", static_cast<std::int64_t>(f.value)).kv("text", f.text).kv("anchor", f.anchor).endObject();
     w.endArray().key("taken").beginArray();
     for (const std::string& k : taken) w.str(k);
+    w.endArray().key("latest").beginArray();
+    for (const std::string& k : latest) w.str(k);
+    w.endArray().key("rolledBack").beginArray();
+    for (const std::string& k : rolledBack) w.str(k);
     w.endArray().key("pending").beginObject();
     for (const auto& [node, guidance] : pending) w.kv(node, guidance);
     w.endObject().endObject();
@@ -49,6 +53,8 @@ Enhancement Enhancement::fromJson(const std::string& text)
                 const std::string_view key = json::keyOf(f);
                 if (key == "round") out.round = static_cast<int>(static_cast<std::int64_t>(f.value().get_int64()));
                 else if (key == "taken") { for (auto k : f.value().get_array()) out.taken.insert(json::toString(k.value())); }
+                else if (key == "latest") { for (auto k : f.value().get_array()) out.latest.insert(json::toString(k.value())); }
+                else if (key == "rolledBack") { for (auto k : f.value().get_array()) out.rolledBack.insert(json::toString(k.value())); }
                 else if (key == "pending") { for (auto entry : f.value().get_object()) out.pending[std::string{json::keyOf(entry)}] = json::toString(entry.value()); }
                 else if (key == "registered") {
                     for (auto row : f.value().get_array()) {
@@ -95,6 +101,7 @@ Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredF
     Enhancement next;
     next.round = previous.round;
     next.taken = previous.taken;
+    next.rolledBack = previous.rolledBack;
     next.registered = found;
     for (const RegisteredFinding& f : previous.registered)   // what a rebuilt node's fresh reviews no longer repeat is still on record
         if (std::ranges::none_of(found, [&](const RegisteredFinding& g) { return g.key == f.key; })) next.registered.push_back(f);
@@ -108,6 +115,7 @@ Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredF
         if (guidance.empty()) guidance = kAsk;
         guidance += line;
         next.taken.insert(f.key);
+        next.latest.insert(f.key);
     }
     std::erase_if(next.pending, [](const auto& entry) { return entry.second.empty(); });
     if (!next.pending.empty()) ++next.round;
@@ -126,9 +134,19 @@ std::string withEnhancementSection(const std::string& report, const Enhancement&
     if (!out.empty() && out.back() != '\n') out += '\n';
     out += std::string{kBegin} + "\n## Registered findings\n\nWhat reviews kept for later, and whether the enhancement stage took it up (" + std::to_string(record.round) + " round(s)).\n\n";
     for (const RegisteredFinding& f : record.registered)
-        out += std::format("- [{}] {} (value {}): {}\n", record.taken.contains(f.key) ? "taken up" : "open", f.node, f.value, f.text);
+        out += std::format("- [{}] {} (value {}): {}\n", record.rolledBack.contains(f.key) ? "rolled back" : record.taken.contains(f.key) ? "taken up" : "open", f.node, f.value, f.text);
     out += std::string{kEnd} + "\n";
     return out;
+}
+
+void noteEnhancementRolledBack(const fs::path& sandbox)
+{
+    Enhancement record = Enhancement::fromJson(files::slurp(sandbox / "enhancement.json"));
+    if (record.latest.empty()) return;
+    record.rolledBack.merge(record.latest);
+    record.latest.clear();
+    files::writeFile(sandbox / "enhancement.json", record.toJson());
+    if (std::error_code ec; fs::exists(sandbox / "report.md", ec)) files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), record));
 }
 
 int runEnhance(const std::vector<std::string>& args)

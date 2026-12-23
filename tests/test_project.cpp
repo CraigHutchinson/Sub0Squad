@@ -116,6 +116,16 @@ int main(int, char** argv)
         const std::string report = withEnhancementSection("# report\n", first);
         CHECK(report.find("[taken up] dev-b (value 3): show the total") != std::string::npos);
         CHECK_EQ(withEnhancementSection(report, first), report);                      // replaced, not appended twice
+        // A round that was taken back is reported as that, not as taken up, and is not tried again.
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-rolled-back-" + std::to_string(sub0platform::currentProcess()));
+        std::filesystem::create_directories(dir);
+        { std::ofstream f(dir / "enhancement.json", std::ios::binary); f << first.toJson(); }
+        { std::ofstream f(dir / "report.md", std::ios::binary); f << report; }
+        noteEnhancementRolledBack(dir);
+        const std::string after = slurp(dir / "report.md");
+        CHECK(after.find("[rolled back] dev-b (value 3): show the total") != std::string::npos && after.find("[taken up]") == std::string::npos);
+        CHECK(nextRound(Enhancement::fromJson(slurp(dir / "enhancement.json")), found, 3, 1).pending.empty());
+        std::filesystem::remove_all(dir);
     }
     {   // after the build, a finding a reviewer registered re-opens its node once; integration runs again and the workflow succeeds
         Squad sq(exe, "projenhance");

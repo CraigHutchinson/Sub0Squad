@@ -28,6 +28,8 @@ struct Enhancement
     std::vector<RegisteredFinding> registered;
     std::set<std::string> taken;
     std::map<std::string, std::string> pending;   ///< node id to guidance
+    std::set<std::string> latest;                 ///< the keys the latest round took
+    std::set<std::string> rolledBack;             ///< taken keys whose round was taken back: not tried again, and reported as that
 
     [[nodiscard]] std::string toJson() const;
     /// An empty record when `text` is not one.
@@ -43,6 +45,9 @@ struct Enhancement
 
 /// The report's section on enhancements: every registered finding and whether it was taken up. Replaces an earlier section of the same report.
 [[nodiscard]] std::string withEnhancementSection(const std::string& report, const Enhancement& record);
+
+/// The latest round was taken back (it did not integrate or validate): records that and says so in the report.
+void noteEnhancementRolledBack(const std::filesystem::path& sandbox);
 
 /// `sub0squad enhance --workflow-dir DIR [--rounds N] [--min-value N]`: exit 0 with `enhancement.json` written, 64 on usage error.
 [[nodiscard]] int runEnhance(const std::vector<std::string>& args);
