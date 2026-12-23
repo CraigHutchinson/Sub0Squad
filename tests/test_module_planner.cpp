@@ -1,0 +1,101 @@
+// The planner's per-module path (`--per-module`): one pair of cards per module of a settled design, authored by a fake engine. What the harness owns (ids, files,
+// dependencies, gates) is set by the harness, not judged in the model's reply; one card that cannot be made costs that card, not the others; and a refused card is
+// shown to its author.
+#include "check.hpp"
+#include "fake_engine.hpp"
+#include "kit_run.hpp"
+#include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/planner.hpp"
+#include "sub0squad/runner.hpp"
+
+#include <fstream>
+#include <sstream>
+
+using namespace sub0squad;
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string slurp(const fs::path& p) { std::ifstream in(p, std::ios::binary); std::stringstream ss; ss << in.rdbuf(); return ss.str(); }
+void put(const fs::path& p, const std::string& t) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << t; }
+
+const char* const kDesign = R"(## app
+A counter shared by two modules.
+Split: divide
+
+## app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+Split: write - one function
+
+## app.beta
+Provides: beta(n)
+Observable: beta doubles
+Needs: app.alpha
+Check: it is exported
+Split: write - one function
+)";
+
+/// A module's reply: two cards and the stub. `id` and `deps` are what the model wrote for them, which the harness does not take on trust.
+std::string cards(const std::string& slug, const std::string& id, const std::string& deps, const std::string& contract)
+{
+    const auto item = [&](const std::string& itemId) {
+        return "{\"id\":\"" + itemId + "\",\"title\":\"t\",\"goal\":\"g\",\"files\":[\"tests/wrong.test.mjs\"],\"deps\":" + deps +
+               ",\"complexity\":1,\"card\":{\"context\":\"c\",\"contract\":\"" + contract +
+               "\",\"acceptance\":[\"the value is observed\"],\"examples\":[\"f(1) is 2\",\"f(2) is 3\",\"f(0) is 1\"]},\"gate\":{\"tests\":[\"tests/x.test.mjs\"],\"minTests\":1}}";
+    };
+    return "{\"items\":[" + item("test-" + slug) + "," + item(id) + "]}\n=== FILE: src/" + slug + ".js ===\nexport function " + slug.substr(4) +
+           "(n) { throw new Error('not implemented'); }\n=== END FILE ===\n";
+}
+
+std::vector<std::string> args(const fs::path& d, const fake::Engine& e)
+{
+    CHECK(snapshotKits(builtinKits(), d).has_value());
+    put(d / "design.md", kDesign);
+    return {"--workflow-dir", d.string(), "--engine", e.profile(32768), "--request", "a counter", "--design", "--per-module", "--kit", "web/app@1", "--slots", "1", "--timeout", "30"};
+}
+
+bool about(const fake::Request& r, const char* module) { return r.all().find(std::string{"# Target Module: "} + module + "\n") != std::string::npos; }
+
+}  // namespace
+
+int main()
+{
+    registerBuiltinRunners();
+    const std::string alpha = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1");
+    const std::string beta = cards("app-beta", "dev-app-beta", "[\"test-app-beta\",\"dev-app-alpha\"]", "beta(n) returns n * 2");
+    {   // an id that is no id and dependencies that go round are the harness's to set: no card is refused for them
+        const fs::path d = makeTempDir("module-cards-owned");
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-the product that already exists", "[\"dev-app-beta\",\"test-app-alpha\"]", "alpha(n) returns n + 1")};
+            return fake::Reply{beta};
+        });
+        CHECK_EQ(runLlmPlanner(args(d, engine)), 0);
+        CHECK_EQ(engine.requestCount(), std::size_t{2});
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-alpha") && plan->find("dev-app-alpha")->deps == std::vector<std::string>{"test-app-alpha"});
+        CHECK(plan && plan->find("dev-app-alpha")->files == std::vector<std::string>{"src/app-alpha.js"});
+        removeTree(d);
+    }
+    {   // a module whose card cannot be made costs that module only: the other is kept for the next run, and the refused reply is shown back to its author
+        const fs::path d = makeTempDir("module-cards-kept");
+        fake::Engine engine([&](const fake::Request& r, int) { return about(r, "app.alpha") ? fake::Reply{"I cannot do that."} : fake::Reply{beta}; });
+        CHECK(runLlmPlanner(args(d, engine)) != 0);
+        const auto requests = engine.requests();
+        std::size_t betaAsked = 0;
+        bool shownItsReply = false;
+        for (const auto& r : requests) {
+            if (about(r, "app.beta")) ++betaAsked;
+            else if (r.messages.size() == 4) shownItsReply = r.messages[2].first == "assistant" && r.messages[2].second == "I cannot do that.";
+        }
+        CHECK_EQ(betaAsked, std::size_t{1});   // authored although the module before it failed
+        CHECK(shownItsReply);
+        fake::Engine second([&](const fake::Request&, int) { return fake::Reply{alpha}; });
+        CHECK_EQ(runLlmPlanner(args(d, second)), 0);
+        CHECK_EQ(second.requestCount(), std::size_t{1});   // only the failed module is asked again
+        removeTree(d);
+    }
+    return finish();
+}

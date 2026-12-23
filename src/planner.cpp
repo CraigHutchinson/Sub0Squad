@@ -700,56 +700,38 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 }
                 mUser += "\n" + renderPrompt("planner/revision", {{"previous", previous}, {"findings", findings}}) + "\n";
             }
-            std::string err, prevErr;
-            int sameErrCount = 0;
-            for (int attempt = 1; attempt <= 6; ++attempt) {
-                std::string curUser = mUser;
-                if (!err.empty()) curUser += "\nFix error: " + err + "\n";
-                const std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", curUser}};
-                const ReplyBudget b = replyBudget(*engine, msgs, maxTokensArg);
-                int callNum = 0;
-                { std::scoped_lock lk(sharedMu); callNum = ++totalCalls; }
-                const std::string cid = "call/planner/mod-" + slug + "/a" + std::to_string(attempt);
-                const auto reply = model.ask(*engine, msgs, {cid, "planner " + m.id, "planner", m.id, "planner", attempt, callNum}, b.tokens, timeoutSec);
-                const auto failAttempt = [&](const std::string& reason) {
-                    if (reason == prevErr) ++sameErrCount; else { prevErr = reason; sameErrCount = 1; }
-                    err = reason;
-                };
-                if (!reply) { failAttempt(reply.error()); if (sameErrCount >= 2) break; continue; }
+            /// The cards a reply holds, with what the harness owns set from the design, or why they are refused. A refusal the author can put right only.
+            const auto cardsFrom = [&](const std::string& content, bool hollowAsked) -> std::expected<ModuleCards, std::string> {
                 std::string withoutBlocks;
-                auto stubs = extractFileBlocks(reply->content, withoutBlocks);
-                std::string rawJson = extractJsonObject(withoutBlocks);
-                if (rawJson.empty()) { failAttempt("missing JSON object"); if (sameErrCount >= 2) break; continue; }
+                auto stubs = extractFileBlocks(content, withoutBlocks);
+                const std::string rawJson = extractJsonObject(withoutBlocks);
+                if (rawJson.empty()) return std::unexpected(std::string{"missing JSON object"});
                 const std::size_t itemsPos = rawJson.find("\"items\"");
-                if (itemsPos == std::string::npos) { failAttempt("missing items array"); if (sameErrCount >= 2) break; continue; }
+                if (itemsPos == std::string::npos) return std::unexpected(std::string{"missing items array"});
                 const std::size_t arrOpen = rawJson.find('[', itemsPos);
                 const std::size_t arrClose = rawJson.rfind(']');
-                if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) { failAttempt("malformed items array"); if (sameErrCount >= 2) break; continue; }
-                std::string siblingPlaceholders;
-                for (std::size_t oi = 0; oi < design->leaves.size(); ++oi) {
-                    if (oi == idx) continue;
-                    const std::string oSlug = slugOf(design->leaves[oi].id);
-                    siblingPlaceholders += ",{\"id\":\"dev-" + oSlug + "\",\"title\":\"s\",\"goal\":\"s\",\"files\":[\"__sib_" + oSlug + ".js\"],\"deps\":[],\"complexity\":1,\"card\":{\"context\":\"s\",\"contract\":\"s\",\"acceptance\":[\"s\"],\"include\":[],\"notes\":[],\"examples\":[]},\"gate\":{\"tests\":[\"tests/__sib_" + oSlug + testSuffix + "\"],\"minTests\":1}}";
-                }
-                const std::string itemsBody = withoutTesterDeps(rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1), testId);
-                const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":[" + itemsBody + siblingPlaceholders + "]}";
-                auto parsed = Plan::fromJson(wrapped);
+                if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) return std::unexpected(std::string{"malformed items array"});
+                const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":["
+                                            + rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1) + "]}";
+                auto parsed = Plan::read(wrapped);
                 if (!parsed) {
-                    if (const std::string fixed = repairJson(wrapped); !fixed.empty()) parsed = Plan::fromJson(fixed);
+                    if (const std::string fixed = repairJson(wrapped); !fixed.empty()) parsed = Plan::read(fixed);
                 }
-                const std::size_t expectedTotal = 2 + (design->leaves.size() - 1);
-                if (!parsed || parsed->items.size() != expectedTotal) {
-                    failAttempt(parsed ? "expected 2 items" : parsed.error());
-                    if (sameErrCount >= 2) break;
-                    continue;
-                }
+                if (!parsed) return std::unexpected(parsed.error());
+                if (parsed->items.size() != 2) return std::unexpected(std::string{"expected 2 items"});
                 WorkItem& ti = parsed->items[0];
                 WorkItem& di = parsed->items[1];
                 if (workOf(ti) != Work::tests && workOf(di) == Work::tests) std::swap(ti, di);
+                // Ids, test files, dependencies and gates are the design's and the harness's: what the model wrote for them is not judged, only replaced.
                 ti.id = testId;
                 di.id = devId;
+                ti.complexity = std::clamp(ti.complexity, 1, 5);
+                di.complexity = std::clamp(di.complexity, 1, 5);
                 ti.files = {testFile};   // the tester writes its test file and nothing else; the developer never writes it
-                std::erase(di.files, testFile);
+                std::erase_if(di.files, [&](const std::string& f) {   // nor a test, nor another module's source
+                    if (f.starts_with("tests/")) return true;
+                    return std::ranges::any_of(design->leaves, [&](const DesignModule& other) { return other.id != m.id && canonicalSrc(slugOf(other.id)) == f && f != srcFile; });
+                });
                 if (di.files.empty()) di.files = {srcFile};
                 else if (std::ranges::find(di.files, srcFile) == di.files.end()) {
                     // A module that is only the page has no script of its own: forced to write one, it writes a file nothing imports, which the drive refuses.
@@ -763,35 +745,75 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 ti.gate.tests = {testFile};
                 di.gate.tests = {testFile};
                 if (std::ranges::find(di.card.include, testFile) == di.card.include.end()) di.card.include.push_back(testFile);
-                for (const auto& d : testDeps)
-                    if (std::ranges::find(ti.deps, d) == ti.deps.end()) ti.deps.push_back(d);
-                for (const auto& d : reqDeps)
-                    if (std::ranges::find(di.deps, d) == di.deps.end()) di.deps.push_back(d);
+                if (auto said = di.deps; !said.empty()) {
+                    std::erase_if(said, [&](const std::string& d) { return std::ranges::find(reqDeps, d) != reqDeps.end(); });
+                    for (const auto& d : said) std::fprintf(stderr, "llm-planner: per-module '%s': the dependency on '%s' is not in the design: left out\n", m.id.c_str(), d.c_str());
+                }
+                ti.deps = testDeps;
+                di.deps = reqDeps;
                 if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");
-                if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) { failAttempt("need >= 3 examples on both items"); if (sameErrCount >= 2) break; continue; }
-                if (ti.card.contract.empty() || di.card.contract.empty()) { failAttempt("empty contract"); if (sameErrCount >= 2) break; continue; }
+                if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) return std::unexpected(std::string{"need >= 3 examples on both items"});
+                if (ti.card.contract.empty() || di.card.contract.empty()) return std::unexpected(std::string{"empty contract"});
                 if (hollowAcceptance(di.card.acceptance)) {
-                    const std::string refusal = renderPrompt("planner/hollow-acceptance");
-                    if (prevErr != refusal) { failAttempt(refusal); continue; }
+                    if (!hollowAsked) return std::unexpected(renderPrompt("planner/hollow-acceptance"));
                     // Asked once and answered the same way: the card's own worked examples are what can be observed. One card never costs the whole plan.
                     for (const auto& example : di.card.examples) di.card.acceptance.push_back("Observable: " + example);
                     std::fprintf(stderr, "llm-planner: per-module '%s': acceptance taken from the card's examples\n", m.id.c_str());
                 }
-                std::string missingStub;
                 for (const auto& f : di.files) {
                     const auto itS = std::ranges::find_if(stubs, [&](const PlanFile& s) { return s.path == f; });
                     const bool isJs = f.ends_with(".js") || f.ends_with(".mjs");
                     if (itS == stubs.end()) {
-                        if (isJs) { missingStub = "missing FILE block with export declarations for " + f; break; }
+                        if (isJs) return std::unexpected("missing FILE block with export declarations for " + f);
                         stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
-                    } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos) {
-                        missingStub = "stub FILE block for " + f + " has no export declarations";
-                        break;
-                    }
+                    } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos)
+                        return std::unexpected("stub FILE block for " + f + " has no export declarations");
                 }
-                if (!missingStub.empty()) { failAttempt(missingStub); if (sameErrCount >= 2) break; continue; }
-                { std::scoped_lock lk(sharedMu); authored[idx] = {std::move(ti), std::move(di), std::move(stubs)}; }
-                return true;
+                // What a plan holds every item to (card size, entry lengths, paths) is held here, to this pair: found at assembly it would refuse the whole plan.
+                Plan pair;
+                pair.kit = kitId;
+                pair.items = {ti, di};
+                for (auto& item : pair.items) std::erase_if(item.deps, [&](const std::string& d) { return d != testId; });
+                if (const auto ok = pair.validate(); !ok) return std::unexpected(ok.error());
+                return ModuleCards{std::move(ti), std::move(di), std::move(stubs)};
+            };
+            const auto keep = [&](ModuleCards cards) {
+                const std::scoped_lock lk(sharedMu);
+                authored[idx] = std::move(cards);
+            };
+            // Cards authored for this very request are on disk: a planning job run again pays only for the modules that failed.
+            const fs::path kept = dir / "planner" / "cards" / (slug + "-" + std::to_string(std::hash<std::string>{}(modSysPrompt + mUser)) + ".md");
+            if (reviewNotes.empty() && fs::exists(kept))
+                if (auto cards = cardsFrom(slurp(kept), true)) { keep(std::move(*cards)); return true; }
+            std::string err, prevErr, refused;
+            int sameErrCount = 0;
+            bool hollowAsked = false;
+            for (int attempt = 1; attempt <= 6; ++attempt) {
+                std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", mUser}};
+                if (!refused.empty()) {
+                    msgs.push_back({"assistant", refused});
+                    msgs.push_back({"user", renderPrompt("planner/card-rejected", {{"error", err}})});
+                }
+                const ReplyBudget b = replyBudget(*engine, msgs, maxTokensArg);
+                int callNum = 0;
+                { std::scoped_lock lk(sharedMu); callNum = ++totalCalls; }
+                const agent::ModelCall call{"call/planner/mod-" + slug + "/a" + std::to_string(attempt), "planner " + m.id, "planner", m.id, "planner", attempt, callNum};
+                const auto reply = model.ask(*engine, msgs, call, b.tokens, timeoutSec);
+                if (reply) {
+                    auto cards = cardsFrom(reply->content, hollowAsked);
+                    if (cards) {
+                        if (reviewNotes.empty()) writeFile(kept, reply->content);
+                        keep(std::move(*cards));
+                        return true;
+                    }
+                    err = cards.error();
+                    refused = reply->content;
+                    hollowAsked = hollowAsked || err == renderPrompt("planner/hollow-acceptance");
+                    model.refused(call, "card-refused", err, reply->content);
+                } else
+                    err = reply.error();
+                if (err == prevErr) ++sameErrCount; else { prevErr = err; sameErrCount = 1; }
+                if (sameErrCount >= 2 && !(hollowAsked && sameErrCount == 2 && err == renderPrompt("planner/hollow-acceptance"))) break;
             }
             std::fprintf(stderr, "llm-planner: per-module '%s' failed: %s\n", m.id.c_str(), err.c_str());
             return false;
@@ -805,12 +827,12 @@ int runLlmPlanner(const std::vector<std::string>& args)
             pool.reserve(workers);
             for (std::size_t w = 0; w < workers; ++w) {
                 pool.emplace_back([&] {
-                    while (ok.load(std::memory_order_relaxed)) {
+                    for (;;) {
                         const std::size_t pos = next.fetch_add(1, std::memory_order_relaxed);
                         if (pos >= batch.size()) break;
                         const auto& [idx, notes] = batch[pos];
                         { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->leaves[idx].id); }
-                        if (!authorOne(idx, notes)) ok.store(false, std::memory_order_relaxed);
+                        if (!authorOne(idx, notes)) ok.store(false, std::memory_order_relaxed);   // the others are still authored
                     }
                 });
             }

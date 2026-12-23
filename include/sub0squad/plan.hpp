@@ -112,6 +112,9 @@ struct Plan
     [[nodiscard]] std::string toJson() const;
     /// Parse and validate: unique ids, known deps, acyclic, disjoint relative files, at least one item (no upper limit), cards within `cardBudgetTokens`. A plan-3 (or plan-2) is refused: write plan-4.
     [[nodiscard]] static std::expected<Plan, std::string> fromJson(std::string_view text, int cardBudgetTokens = kCardBudgetTokens);
+    /// The plan a text describes, not yet checked as a whole (`fromJson` is this and then `validate`): for a part of a plan whose ids, files and dependencies the
+    /// caller sets itself before it checks them.
+    [[nodiscard]] static std::expected<Plan, std::string> read(std::string_view text);
     [[nodiscard]] const WorkItem* find(std::string_view id) const;
     /// Ids of every item `id` depends on, directly or not.
     [[nodiscard]] std::set<std::string> dependencyClosure(const std::string& id) const;

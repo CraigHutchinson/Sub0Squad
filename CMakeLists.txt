@@ -280,6 +280,8 @@ sub0squad_add_test(test_ladder agents)
 target_compile_definitions(test_ladder PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 set_tests_properties(test_ladder PROPERTIES TIMEOUT 900)
 sub0squad_add_test(test_planner agents)
+sub0squad_add_test(test_module_planner agents)
+set_tests_properties(test_module_planner PROPERTIES TIMEOUT 300)
 target_compile_definitions(test_planner PRIVATE SUB0SQUAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(test_planner PROPERTIES TIMEOUT 300)
 # Every prompt the daemon builds, rendered over a matrix and compared with the files under tests/data/prompts/census (docs/architecture/prompt-sources.md).

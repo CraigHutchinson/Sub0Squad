@@ -63,5 +63,6 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `worker/system` | System prompt of the whole-file worker | reply format, brief, standing | `agent_card.cpp` | - | `brief`, `closed`, `stance` (+ partial `file-syntax`) |
 | `common/stub-rule` | What a stub file must be | one rule, shared wherever a stub is described | - | `planner/module-card-system`, `planner/system`, `architect/decompose-system`, `architect/flexible-decompose-system`, `triage/needs-plan` | none |
 | `planner/existing-module` | What a module author is given when the module already exists (`--base`) | the file's source; the contract keeps what it has and states the change; not the design | `planner.cpp` |
+| `planner/card-rejected` | Re-prompt a module author whose cards were refused, after its own reply | quotes the refusal; changes nothing else | `planner.cpp` | - | `error` |
 | `planner/revision` | What a module author is given when a plan review sends its cards back | the previous cards and the findings; findings outrank the design | `planner.cpp` | - | `previous`, `findings` |
 | `planner/hollow-acceptance` | Why a module card whose acceptance names nothing observable is sent back | one rejection line | `planner.cpp` | - | none |

@@ -197,6 +197,14 @@ int readInt(simdjson::ondemand::value v)
 
 std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardBudgetTokens)
 {
+    auto plan = read(text);
+    if (!plan) return plan;
+    if (auto ok = plan->validate(cardBudgetTokens); !ok) return std::unexpected(ok.error());
+    return plan;
+}
+
+std::expected<Plan, std::string> Plan::read(std::string_view text)
+{
     Plan plan;
     std::string schema;
     bool namesHarness = false;
@@ -316,7 +324,6 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
     if (namesHarness) return std::unexpected("a plan-4 names a \"kit\", not a \"harness\"");
     for (const auto& it : plan.items)
         if (!it.kit.empty()) if (const auto own = KitId::parse(it.kit); !own) return std::unexpected("item '" + it.id + "': kit: " + own.error());
-    if (auto ok = plan.validate(cardBudgetTokens); !ok) return std::unexpected(ok.error());
     return plan;
 }
 
