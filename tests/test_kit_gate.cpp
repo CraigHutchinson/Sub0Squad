@@ -1,6 +1,7 @@
 // The kit core's gate and integrator (include/sub0squad/kit_gate.hpp, docs/architecture/kit-core.md sections 5, 6, 8 and 9), and what the engine does with a
 // verdict: plan-4 and its checks; every step of the flow on a real Python workspace; deadlines; leftovers; reuse; a gate that cannot judge. argv[1] is the
 // program (the `kit-gate` job is run as the daemon runs it).
+#include "sub0squad/gate_records.hpp"
 #include "workflow_sim.hpp"
 
 #include "sub0squad/fixtures.hpp"
@@ -282,6 +283,22 @@ void flow(const fs::path& base, const fs::path& exe)
         }
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
     CHECK(!has(text(broken), "broken") && !fs::exists(dir / "enhancement-base"));
+    // a file that cannot be copied into the product fails the integration: it is never delivered without it
+    put(dir / "nodes/test-engine/accepted/calc/engine.py/x", "a folder where the product has a file\n");
+    CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 1);
+    fs::remove_all(dir / "nodes/test-engine/accepted/calc");
+    {   // accepted files that cannot be stored leave the version accepted before as it was (a link to nothing cannot be copied, whatever the file system)
+        const fs::path dangling = dir / "nodes/dev-app/pass-7/out/calc/half.py";
+        fs::create_directories(dangling.parent_path());
+        std::error_code linked;
+        fs::create_symlink(dir / "no-such-file", dangling, linked);
+        if (!linked) {   // Windows without the right to make links
+            put(dir / "nodes/dev-app/accepted/before", "kept\n");
+            CHECK(!publishAccepted(plan, *plan.find("dev-app"), 7, dir, 1, 0).has_value());
+            CHECK(fs::exists(dir / "nodes/dev-app/accepted/before"));
+            fs::remove(dir / "nodes/dev-app/accepted/before");
+        }
+    }
     fs::remove_all(dir / "nodes/dev-app/accepted");
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 1);
 

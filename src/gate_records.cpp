@@ -142,7 +142,7 @@ std::string suiteRatchet(const fs::path& dir, const std::string& itemId, const s
     return {};
 }
 
-void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, int tests, int failing,
+std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, int tests, int failing,
                      const std::vector<std::pair<std::string, std::string>>& extra)
 {
     const fs::path attemptDir = WorkflowLayout{dir}.passDir(item.id, attempt);
@@ -150,8 +150,15 @@ void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const 
     const bool revisionOnly = (plan.document == "shared" && !item.region.empty());
     const fs::path accDir = WorkflowLayout{dir}.acceptedDir(item.id);
     std::error_code ec;
+    // Made beside the old one and swapped in: a copy that fails part way leaves the version accepted before as it was.
+    const fs::path staged = accDir.string() + ".new";
+    fs::remove_all(staged, ec);
+    if (coordinator || revisionOnly) fs::create_directories(staged, ec);
+    else if (auto copied = copyTree(attemptDir / "out", staged); !copied) return copied;
     fs::remove_all(accDir, ec);
-    if (coordinator || revisionOnly) fs::create_directories(accDir, ec); else copyTree(attemptDir / "out", accDir);
+    fs::create_directories(staged, ec);   // an attempt that wrote nothing is accepted as nothing
+    fs::rename(staged, accDir, ec);
+    if (ec) return std::unexpected("cannot store the accepted files of '" + item.id + "': " + ec.message());
     // What the acceptance says about itself (GW26 item 1) plus content-addressed file provenance (traceability-f1.md)
     // and K3 revision-based acceptance (`{revision, region, document}`) for shared-document region items.
     const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -193,6 +200,7 @@ void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const 
     }
     aw.endArray().endObject();
     writeFile(WorkflowLayout{dir}.nodeDir(item.id) / "accepted.json", aw.take());
+    return {};
 }
 
 }  // namespace sub0squad

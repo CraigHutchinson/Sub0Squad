@@ -175,7 +175,7 @@ bool judge(const Fixture& fx, const Def& def, const std::string& item, int attem
     if (!tester || !dev) return false;
     std::error_code ec;
     fs::remove_all(WorkflowLayout{fx.dir}.acceptedDir(item), ec);
-    copyTree(WorkflowLayout{fx.dir}.passDir(item, attempt) / "out", WorkflowLayout{fx.dir}.acceptedDir(item));
+    if (!copyTree(WorkflowLayout{fx.dir}.passDir(item, attempt) / "out", WorkflowLayout{fx.dir}.acceptedDir(item))) return false;
     writeAttempt(fx, dev->id, 900, referenceFiles(fx, *dev, false));
     return gatePasses(fx, dev->id, 900);
 }

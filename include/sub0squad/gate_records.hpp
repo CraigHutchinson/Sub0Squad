@@ -7,6 +7,7 @@
 #include "sub0squad/mends.hpp"
 #include "sub0squad/plan.hpp"
 
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -30,8 +31,8 @@ using ContractOfFile = std::function<std::vector<ContractFunction>(const std::st
 /// The test-name ratchet (docs/sessions/design-first.md 5.2 H1): the names once accepted for the item that are neither in `ran` nor recorded as removed
 /// ("; " between them). When none is missing and `keep`, `ran` becomes the item's list.
 [[nodiscard]] std::string suiteRatchet(const std::filesystem::path& workflowDir, const std::string& itemId, const std::vector<std::string>& ran, bool keep);
-/// Publish an accepted attempt: `nodes/<id>/accepted/` and `accepted.json` (provenance; `extra` adds string fields).
-void publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir, int tests, int failing,
+/// Publish an accepted attempt: `nodes/<id>/accepted/` and `accepted.json` (provenance; `extra` adds string fields). On failure what was accepted before stands.
+[[nodiscard]] std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir, int tests, int failing,
                      const std::vector<std::pair<std::string, std::string>>& extra = {});
 
 }  // namespace sub0squad

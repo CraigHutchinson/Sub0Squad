@@ -4,6 +4,7 @@
 
 #include "sub0platform/file.hpp"
 
+#include <expected>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -17,14 +18,16 @@ namespace sub0squad::files {
 /// Write `text` to `p`, creating parent directories; false on failure.
 inline bool writeFile(const std::filesystem::path& p, const std::string& text) { return sub0platform::writeFile(p, text).has_value(); }
 
-/// Recursive copy that overwrites; a missing source is not an error.
-inline void copyTree(const std::filesystem::path& from, const std::filesystem::path& to)
+/// Recursive copy that overwrites; a missing source is not an error. What could not be copied is: a tree half there is judged, or delivered, as if it were whole.
+[[nodiscard]] inline std::expected<void, std::string> copyTree(const std::filesystem::path& from, const std::filesystem::path& to)
 {
     namespace fs = std::filesystem;
     std::error_code ec;
-    if (!fs::exists(from)) return;
+    if (!fs::exists(from)) return {};
     fs::create_directories(to, ec);
-    fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+    if (!ec) fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+    if (ec) return std::unexpected("cannot copy '" + from.generic_string() + "' to '" + to.generic_string() + "': " + ec.message());
+    return {};
 }
 
 /// Every file under `dir`, relative to it with generic separators, in the directory's own order.

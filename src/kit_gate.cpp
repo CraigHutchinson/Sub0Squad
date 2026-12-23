@@ -232,8 +232,13 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
 
     if (!req.publish) return;
     if (v.outcome == Outcome::pass && l) {
-        publishAccepted(l->plan, *l->item, req.attempt, req.workflowDir, v.tests, v.failed, {{"kit", l->kit.id.str()}, {"kitHash", l->kit.contentHash}, {"gate", l->kit.runner}});
-        clearAttemptFailure(attemptDir);
+        if (const auto stored = publishAccepted(l->plan, *l->item, req.attempt, req.workflowDir, v.tests, v.failed, {{"kit", l->kit.id.str()}, {"kitHash", l->kit.contentHash}, {"gate", l->kit.runner}}); !stored) {
+            v.outcome = Outcome::infra;   // nothing was wrong with the work
+            v.cls = FailureClass::workspaceCorrupt;
+            v.forWorker = "GATE NOT RUN: " + stored.error() + "\n";
+            writeFile(attemptDir / "gate.txt", v.forWorker);
+        } else
+            clearAttemptFailure(attemptDir);
     } else if (v.outcome == Outcome::fail) {
         const std::string first = firstErrorLine(v.forWorker);
         recordAttemptFailure(attemptDir, "gate", v.cls,
@@ -427,7 +432,11 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         seen.precheck = {finding(FailureClass::workspaceCorrupt, built.error())};
         return done();
     }
-    if (!coordinator) copyTree(mine, ws.root);
+    if (!coordinator)
+        if (const auto copied = copyTree(mine, ws.root); !copied) {
+            seen.precheck = {finding(FailureClass::workspaceCorrupt, copied.error())};
+            return done();
+        }
     if (seen.role == Role::tests) stubPromisedNames(l->plan, item, ws.root, seen.ownTests);
     const ScratchDir scratch{ws};
 
@@ -581,7 +590,7 @@ std::expected<void, std::string> buildBaseline(const KitManifest& kit, const Pla
                                                const std::filesystem::path& out, const std::vector<std::string>& ownTests, const Workspace& ws)
 {
     if (auto built = buildWorkspace(kit, plan, itemId, workflowDir, ws); !built) return built;
-    copyTree(WorkflowLayout{workflowDir}.acceptedDir(itemId), ws.root);   // what the node itself last had accepted
+    if (auto copied = copyTree(WorkflowLayout{workflowDir}.acceptedDir(itemId), ws.root); !copied) return copied;   // what the node itself last had accepted
     for (const auto& t : ownTests)
         if (!writeFile(ws.root / t, slurp(out / t))) return std::unexpected("cannot write '" + (ws.root / t).generic_string() + "'");
     return {};
@@ -652,7 +661,7 @@ template <class Check, class Refused>
     fs::remove_all(ws.root, ec);
     const RemovedAtEnd scratchWorkspace{ws.root};
     if (const auto built = buildWorkspace(l.kit, l.plan, req.itemId, req.workflowDir, ws); !built) return refused(finding(FailureClass::workspaceCorrupt, built.error()));
-    copyTree(files, ws.root);
+    if (const auto copied = copyTree(files, ws.root); !copied) return refused(finding(FailureClass::workspaceCorrupt, copied.error()));
     ScopedRunStore store(req.workflowDir, req.itemId, req.attempt, true);
     RunRequest run;
     run.kit = &l.kit;
@@ -704,7 +713,8 @@ std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Pl
                                                 const Workspace& ws)
 {
     if (auto written = writeFiles(startingFiles(kit, plan), ws.root); !written) return written;
-    for (const auto& dep : plan.dependencyClosure(itemId)) copyTree(WorkflowLayout{workflowDir}.acceptedDir(dep), ws.root);
+    for (const auto& dep : plan.dependencyClosure(itemId))
+        if (auto copied = copyTree(WorkflowLayout{workflowDir}.acceptedDir(dep), ws.root); !copied) return copied;
     return {};
 }
 
@@ -810,7 +820,7 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     for (const auto& it : l.plan.items) {
         const fs::path accepted = WorkflowLayout{workflowDir}.acceptedDir(it.id);
         if (!fs::exists(accepted, ec)) return fail("item '" + it.id + "' has no accepted output");
-        copyTree(accepted, project);
+        if (const auto copied = copyTree(accepted, project); !copied) return fail(copied.error());
     }
     if (const std::vector<Diagnostic> missing = l.runner->probe(l.kit); !missing.empty()) return fail(missing.front().message);
 
@@ -838,7 +848,7 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
         for (fs::directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
             const fs::path accepted = WorkflowLayout{workflowDir}.acceptedDir(it->path().filename().string());
             fs::remove_all(accepted, ec);
-            copyTree(it->path(), accepted);
+            if (const auto copied = copyTree(it->path(), accepted); !copied) return fail("the enhancement could not be taken back (what had passed is under enhancement-base): " + copied.error());
         }
         fs::remove_all(base, ec);
         std::println("ENHANCEMENT ROLLED BACK: the improved whole did not integrate ({}): {}", done.failed,
