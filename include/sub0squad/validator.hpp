@@ -21,8 +21,11 @@ struct RepairEdits
 };
 
 /// A repair reply read by the library's parser (every reply form it reads) and applied part by part to `files`: a part that cannot apply never costs the ones beside it.
-/// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused.
+/// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused, and so is an edit that leaves a validation check file with less to fail.
 [[nodiscard]] RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles);
+
+/// How many assertions, test cases and journey expectations a check file holds.
+[[nodiscard]] std::size_t checkCount(std::string_view text);
 
 /// The severity field of a `VISUAL_FINDING | severity | file | description` line: `blocking`, `major` or `minor`; empty when it is none of those.
 /// Only the field counts, so a description that says "major" does not raise a minor finding.

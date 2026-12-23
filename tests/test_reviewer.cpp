@@ -75,6 +75,13 @@ int main()
         CHECK(sub0squad::applyRepairReply("=== FILE: ../out.js ===\nx\n=== END FILE ===\n", files, unit).changed.empty());
         CHECK(!sub0squad::applyRepairReply("=== READ: src/a.js ===", files, unit).hasEdits);
     }
+    {   // a validation check that expects the wrong thing is corrected; one that is emptied is refused
+        const std::map<std::string, std::string> files{{"tests/sys-e2e-r1.test.mjs", "test('a', () => { assert.equal(x, 32); });\n"}};
+        const auto corrected = sub0squad::applyRepairReply("=== FILE: tests/sys-e2e-r1.test.mjs ===\ntest('a', () => { assert.equal(x, 12); });\n=== END FILE ===\n", files, {});
+        CHECK(corrected.changed.size() == 1 && corrected.problems.empty());
+        const auto emptied = sub0squad::applyRepairReply("=== FILE: tests/sys-e2e-r1.test.mjs ===\ntest('a', () => {});\n=== END FILE ===\n", files, {});
+        CHECK(emptied.changed.empty() && emptied.problems.size() == 1);
+    }
     const std::string ref = reference(), bad = defective();
 
     {   // Adaptive repair uses the best judged draft and the two failed gates; the retry receives the approved guidance.

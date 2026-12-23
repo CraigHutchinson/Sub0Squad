@@ -350,9 +350,26 @@ RepairEdits applyRepairReply(const std::string& reply, const std::map<std::strin
     out.problems = applied->skipped;
     for (const auto& [path, text] : canvas.files()) {
         const auto before = files.find(path);
-        if (before == files.end() || before->second != text) out.changed.emplace(path, text);
+        if (before != files.end() && before->second == text) continue;
+        // A wrong check is corrected, never emptied: a repair that leaves a check file with less to fail is refused.
+        const bool isCheck = path == "project-checks.json" || std::filesystem::path(path).filename().string().starts_with("sys-");
+        if (isCheck && before != files.end() && checkCount(text) < checkCount(before->second)) {
+            out.problems.push_back(path + ": refused, it removes assertions or expectations; correct the wrong value and keep every check");
+            continue;
+        }
+        out.changed.emplace(path, text);
     }
     return out;
+}
+
+std::size_t checkCount(std::string_view text)
+{
+    // What a check file holds that can fail: assertions in a test file, expectations in a project-checks file.
+    static constexpr std::string_view kMarks[] = {"assert", "expect(", "CHECK", "REQUIRE", "test(", "\"domTextContains\"", "\"mustShow\"", "\"mustHide\"", "\"canvas", "\"maxErrors\""};
+    std::size_t n = 0;
+    for (const std::string_view mark : kMarks)
+        for (auto at = text.find(mark); at != std::string_view::npos; at = text.find(mark, at + mark.size())) ++n;
+    return n;
 }
 
 std::string visualFindingSeverity(const std::string& line)
@@ -490,9 +507,9 @@ int runLlmValidator(const std::vector<std::string>& args)
         if (imgs.empty()) return out;
         std::ostringstream vu;
         vu << "# Request\n" << request << "\n\n";
-        if (!vision.empty()) vu << "# Design Vision\n" << vision.substr(0, std::min<std::size_t>(vision.size(), 4000)) << "\n\n";
+        if (!vision.empty()) vu << "# Design Vision\n" << fitText(vision, 8000) << "\n\n";
         const std::string pcText = files::slurp(project / "project-checks.json");
-        if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << pcText.substr(0, std::min<std::size_t>(pcText.size(), 4000)) << "\n\n";
+        if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, 8000) << "\n\n";
         if (!driveText.empty()) vu << "# Browser Drive Telemetry (drive.txt)\n" << driveText << "\n\n";
         vu << "# Attached Screenshots (in order)\n";
         std::vector<std::string> uris;
@@ -551,6 +568,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         return out;
     };
 
+    int idleRounds = 0;   // unresolved rounds in a row that improved nothing
     for (int round = 1; round <= validationRounds; ++round) {
         events::progress(round - 1, validationRounds + 1, std::format("integration/system test audit (round {})", round));
         const auto sources = readProductSources(project, kit.testSuffix);
@@ -579,8 +597,8 @@ int runLlmValidator(const std::vector<std::string>& args)
                 std::ostringstream auditUser;
                 auditUser << "# Request\n" << request << "\n\n";
                 auditUser << "# Kit\n" << kit.id.str() << " (testSuffix: " << kit.testSuffix << ")\n" << kit.brief << "\n\n";
-                if (!vision.empty()) auditUser << "# Feature Vision\n" << vision.substr(0, std::min<std::size_t>(vision.size(), 6000)) << "\n\n";
-                if (!brief.empty()) auditUser << "# Design Brief\n" << brief.substr(0, std::min<std::size_t>(brief.size(), 6000)) << "\n\n";
+                if (!vision.empty()) auditUser << "# Feature Vision\n" << fitText(vision, 24000) << "\n\n";
+                if (!brief.empty()) auditUser << "# Design Brief\n" << fitText(brief, 24000) << "\n\n";
                 if (!driveText.empty()) auditUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
                 auditUser << "# Existing Test Files\n";
                 for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
@@ -729,6 +747,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                 // Cache-friendly layout: stable prefix FIRST (Request + deterministic alphabetical Sub0Canvas folded project view + test files),
                 // volatile diagnostics LAST (project checks, drive report, failing tests, visual findings, attempt note) so KV cache hits across retries.
                 repUser << "# Request\n" << request << "\n\n";
+                if (!brief.empty()) repUser << "# Design Brief (what the product must do)\n" << fitText(brief, 24000) << "\n\n";
                 repUser << "# Product Source Files (Sub0Canvas Folded View)\n";
                 std::size_t rBudget = kRepairBudgets[netTry];
                 for (const auto& [path, body] : curSources) {
@@ -744,8 +763,9 @@ int runLlmValidator(const std::vector<std::string>& args)
                                 << extractExportSignatures(body, path) << "\n=== END EXPORTS ===\n\n";
                     }
                 }
-                repUser << "# Newly Authored Validation Test Files\n";
-                for (const auto& t : roundNewTests) {
+                repUser << "# Validation Test Files\n";
+                for (const auto& t : listTests(project, kit.testSuffix)) {
+                    if (l1Tests.contains(t)) continue;
                     repUser << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
                 }
                 const std::string pcText = files::slurp(project / "project-checks.json");
@@ -889,6 +909,11 @@ int runLlmValidator(const std::vector<std::string>& args)
         }
         if (fixed || bestFailed < initialFailed) {
             (void)refreshDrive();
+        }
+        idleRounds = !fixed && bestFailed >= initialFailed ? idleRounds + 1 : 0;
+        if (idleRounds == 2) {
+            reportMd << "- Stopped: two rounds in a row improved nothing.\n\n";
+            break;
         }
     }
 
