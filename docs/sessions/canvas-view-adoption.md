@@ -231,6 +231,11 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Removes:** the JavaScript regexes (`kit_gate.cpp:306-330`, `plan_checks.cpp:712-730`).
 - **Proof:** the same verdicts on `test_kit_gate`. A Python case is mended by the same code.
 - **First increment:** `stubPromisedNames` on the name queries.
+- **Done** (2026-12-23): both the gate's test-first stubs and the planner's scaffold mend use one rule (`stubs.hpp`): the kit states how an import is
+  written and what a stub is (`importPattern`, `moduleFiles`, `stubFunction`; web kits and `py/app@1`), and `declarationsOf`/`usesOf` say whether the
+  file has the name. Stubs are written as text to the gate's workspace and the scaffold, not as logged canvas transactions, which would add nothing: there
+  is no second writer. `checkWebScaffoldImports` stays web-only.
+- **Proof:** `test_plan` (JavaScript and Python), the kit gate tests.
 
 ### 9. Hosted workers over MCP
 - **Canvas:** a locked-root mode in which a caller's different root is refused; views served by bookmark; multi-file publication; claims by canonical target.
@@ -239,6 +244,10 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Removes:** the whole-file paste and the 3000 gate cut (`cli_backend.cpp:704-711`).
 - **Proof:** model-free first, in `test_agent_sandbox` and `test_agent_multi_sandbox`. Then one owner-approved paired run per host on a shootout fixture.
 - **First increment:** the locked root. It is a security fix on its own.
+- **Done** (2026-12-23): a hosted worker's process is given `SUB0CANVAS_WORKSPACE` (the attempt's `out/`) and `SUB0CANVAS_WORKSPACE_LOCKED=1`, so a
+  canvas MCP server it starts refuses any other root (Sub0Canvas's locked mode).
+- **Left:** no view or bookmark is served over MCP, the whole-file paste stays, and Squad writes no MCP configuration of its own. **Unproven on a host:**
+  that a hosted command-line passes its environment to the MCP servers it starts; one that does not would start the server unlocked.
 
 ### 10. The sweep
 - **Canvas:** delete `foldedViewFor`, `sectionViewFor`, `regionView`, `layerInline`, `layerFocus` and `layerSummary` once nothing calls them. Close Canvas

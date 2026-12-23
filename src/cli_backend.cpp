@@ -718,6 +718,9 @@ int runCliAgent(const std::vector<std::string>& args)
     task.model = model;
     task.timeoutSec = timeoutSec;
 
+    // A Sub0Canvas MCP server the worker starts serves this attempt's directory and refuses every other (canvas-view-adoption.md step 9): it inherits these.
+    sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE", fs::absolute(workspace).string());
+    sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE_LOCKED", "1");
     const WorkerOutcome outcome = backend->run(task);
     if (!attemptDir.empty() && !outcome.concerns.empty()) {
         (void)recordConcerns(attemptDir, item, 1, outcome.concerns);

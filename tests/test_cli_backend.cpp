@@ -334,6 +334,20 @@ int main(int argc, char** argv)
             CHECK(sent.find("DISPUTED-LINE") != std::string::npos && sent.find("OWNER-LINE") != std::string::npos);
         }
 
+        {   // A canvas MCP server a hosted worker starts is locked to its attempt's directory: the variables it reads are set for the worker's process.
+            const fs::path seen = wfDir / "seen-env.txt", probe = wfDir / "env_adapter.py";
+            CHECK(sub0platform::writeFile(probe, "import os, sys\nopen(r'" + seen.string() + "', 'w').write(os.environ.get('SUB0CANVAS_WORKSPACE', '') + '|' + os.environ.get('SUB0CANVAS_WORKSPACE_LOCKED', ''))\n"
+                                                 "os.execv(sys.executable, [sys.executable, r'" + mockScript.string() + "'] + sys.argv[1:])\n").has_value());
+            sub0platform::ProcessSpec sp;
+            sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", probe.string(), "--workflow-dir", wfDir.string(),
+                       "--item", "core", "--attempt", "3", "--model", "ok", "--prompt", "Implement add()"};
+            sp.stderrTo = sub0platform::Piped{};
+            sp.newSession = true;
+            const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+            CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+            CHECK_EQ(sub0platform::readFileText(seen), fs::absolute(wfDir / "nodes" / "core" / "pass-3" / "out").string() + "|1");
+        }
+
         fs::remove_all(wfDir);
     }
 
