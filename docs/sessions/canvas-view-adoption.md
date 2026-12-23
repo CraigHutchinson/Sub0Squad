@@ -253,8 +253,11 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **First increment:** the locked root. It is a security fix on its own.
 - **Done** (2026-12-23): a hosted worker's process is given `SUB0CANVAS_WORKSPACE` (the attempt's `out/`) and `SUB0CANVAS_WORKSPACE_LOCKED=1`, so a
   canvas MCP server it starts refuses any other root (Sub0Canvas's locked mode).
-- **Left:** no view or bookmark is served over MCP, the whole-file paste stays, and Squad writes no MCP configuration of its own. **Unproven on a host:**
-  that a hosted command-line passes its environment to the MCP servers it starts; one that does not would start the server unlocked.
+- **Fails closed** (2026-12-23): the lock no longer rests on the command-line passing its environment on. Squad's `claude` backend always passes
+  `--strict-mcp-config` (no server of the operator's own settings starts) and rewrites a given `--mcp-config` so every server's own `env` carries the lock
+  (`lockedMcpConfig`; one that cannot be rewritten is refused). Sub0Canvas's Codex plugin now forwards the lock variable.
+- **Left:** no view or bookmark is served over MCP and the whole-file paste stays. An external adapter (`--backend adapter`) only inherits the variables:
+  one that starts MCP servers must pass them on. **Unproven on a host:** a real `claude` run with a canvas server configured.
 
 ### 10. The sweep
 - **Canvas:** delete `foldedViewFor`, `sectionViewFor`, `regionView`, `layerInline`, `layerFocus` and `layerSummary` once nothing calls them. Close Canvas

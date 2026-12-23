@@ -78,3 +78,23 @@ shim, and Windows were not reviewed.
 - **Hygiene sweeps** (`printf`, splitting `test_workflow.cpp`, a tests-to-files selector): no behaviour at stake; the selector belongs with the gate work
   another session holds.
 
+
+## Round 2 (2026-12-23)
+
+Scope: the two findings left open after round one, and the code since `650c7568` as a run goes through it. Proofs are scripted engines, unit tests and
+counts over `out/proving/e2e`; no model ran.
+
+**Major findings: 1 new (R19), fixed. With the 2 carried in (R17/R18, R20), both fixed: 0 major findings remain open.**
+
+| # | Sev | Finding | Outcome and weighing |
+|---|---|---|---|
+| R17 | M | A gate test the card did not include was not on the card of any card reader (session, fork, hosted). No recorded plan has one (`checkPlan` and the plan mends add it), so this was a gap behind a guard, not the recorded cause | Fixed at `buildCard`: the card provides `include` and the gate's tests. The canvas view ranks them with the files it is built on. A READ by the tail a gate prints (`a.test.mjs`) answers with the one file it can mean |
+| R18 | M | The recorded blind failures of calc-10 and calc-12: two causes. Those runs' builds cut the middle of a long test file out of a hosted prompt (`[... 602 lines left out ...]`), fixed before this round (hosted cards are whole). And the report matched a gate's bare file name against the full path shown, counting lines that were shown | Report fixed. Recount of blind failures: calc-10 27 to 26 (all the old cut), calc-12 47 to 1 |
+| R19 | H | A module the plan review asked for, whose author failed, left two empty items: the whole plan was refused, losing every card already authored | Fixed: it is left out, with dependencies on it |
+| R20 | H | A hosted worker's canvas server was locked only if the command-line passed its environment on; without `--mcp-config` the operator's own servers could load | Fixed: see [canvas adoption](canvas-view-adoption.md) step 9. Carried in from round one |
+| R21 | M | The validator's repair was graded by unit tests it was not shown or told of | Fixed: those the failures name are shown whole, the rest are listed to READ |
+| R22 | L | A design polish reply cut at the token limit could replace the brief with a shorter one | Fixed: not used |
+| R23 | L | A landing refused over another item's lines is reported as a harness fault, which pauses the workflow, and resuming would refuse again | Not changed: a valid plan's editable sets are disjoint, so no run reaches it. If parts ever share a file, it must become a send-back to the author |
+
+Reviewed and left alone: the composer's fit, kept reads, the reviewer's folded view with reads, plan review and polish rounds, the near-pass floor and the
+stricter fake DOM. Not reviewed: the portal, daemon recovery changes, Windows.
